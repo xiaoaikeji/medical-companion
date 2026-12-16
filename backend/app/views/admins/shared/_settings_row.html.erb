@@ -1,0 +1,23 @@
+<%# Optional caption allows the integration field partial to supply its status badges. %>
+<% multiline = local_assigns[:multiline] %>
+<div class="<%= class_names("settings-row d-grid gap-2 column-gap-md-3 py-2", multiline ? "align-items-start" : "align-items-center") %>">
+  <div class="<%= "pt-md-2" if multiline %>">
+    <% if local_assigns[:caption] %>
+      <%= caption %>
+    <% else %>
+      <div class="d-flex align-items-center flex-wrap gap-1">
+        <% if local_assigns[:form] && local_assigns[:field] %>
+          <%= form.label field, label, class: class_names("form-label mb-0", required: local_assigns[:required]) %>
+        <% else %>
+          <span class="form-label mb-0"><%= label %></span>
+        <% end %>
+        <% if local_assigns[:help] %>
+          <%= render "admins/shared/field_help", label: "查看#{label}说明", text: help %>
+        <% end %>
+      </div>
+    <% end %>
+  </div>
+  <div class="settings-control">
+    <%= yield %>
+  </div>
+</div>

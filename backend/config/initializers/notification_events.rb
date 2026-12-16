@@ -1,0 +1,8 @@
+Rails.application.config.to_prepare do
+  Notifications::EventCatalog.register("phone_authorized", label: "手机号授权成功", template_message: false, group_notice: true, fields: {
+    occurred_at: { label: "授权时间", example: "2030-05-06 09:15:00", optional: true },
+    app: { label: "来源小程序", example: "示例小程序", optional: true },
+    user_no: { label: "用户编号", example: "12345678", optional: true },
+    phone_tail: { label: "手机号尾号", example: "0123", optional: true }
+  })
+end

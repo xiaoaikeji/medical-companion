@@ -1,0 +1,22 @@
+<% content_for :head do %>
+  <%= javascript_include_tag "admins/poster_background", defer: true %>
+<% end %>
+<% replacing = @poster.persisted? %>
+<% invalid = @poster.errors[:background].any? %>
+<div class="d-flex align-items-center gap-1 mb-2">
+  <%= form.label :background, replacing ? "替换海报底图" : "海报底图", id: "poster-background-label", class: class_names("form-label mb-0", required: !replacing) %>
+  <%= render "admins/shared/field_help", label: "查看海报底图要求",
+        text: "上传不带二维码的 JPG、PNG 或 WebP，最多 10 MB，最长边 6000 像素，总像素不超过 1800 万。#{"替换后先保存，再调整位置。" if replacing}" %>
+</div>
+<div class="dropzone" data-poster-background data-bs-toggle="dropzone"
+     data-bs-max-size="<%= MediaUpload::PURPOSES.fetch(:poster_background).fetch(:limit) %>"
+     data-bs-text-invalid-type="请选择 JPG、PNG 或 WebP 图片" data-bs-text-too-large="图片不能超过 10 MB"
+     data-bs-text-remove="清除所选文件">
+  <label class="<%= class_names('dropzone-area p-3', 'border-danger' => invalid) %>">
+    <%= form.file_field :background, accept: ".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp", required: !replacing,
+          class: "dropzone-input", aria: { labelledby: "poster-background-label poster-background-action", invalid: (true if invalid), describedby: ("background-error" if invalid) } %>
+    <%= render "layouts/admins/icon", name: :import, icon_class: "icon-md" %>
+    <span id="poster-background-action" class="dropzone-title">拖入图片或点击选择</span>
+  </label>
+</div>
+<%= admin_field_errors(@poster, :background) %>

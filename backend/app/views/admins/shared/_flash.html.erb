@@ -1,0 +1,4 @@
+<% local_assigns.fetch(:messages, flash).each do |type, message| %>
+  <% next unless %w[notice alert].include?(type.to_s) %>
+  <div <%= tag.attributes(id: "demo-submission-feedback") if type.to_s == "alert" && message == StarterDemo::MESSAGE %> class="alert alert-<%= type.to_s == 'alert' ? 'danger' : 'success' %> mb-3" role="alert"><%= message %></div>
+<% end %>

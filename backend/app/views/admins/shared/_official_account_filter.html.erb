@@ -1,0 +1,9 @@
+<% if accounts.any? %>
+  <section class="card mb-3 flex-shrink-0"><div class="list-group list-group-flush">
+    <%= render "admins/shared/list_filter_row", label: "公众号", key: :app_id, include_all: false,
+      options: accounts.to_h { |account| [account.id, account.display_name] }, selected: selected&.id,
+      filter_url: ->(filters) { path.call(filters[:app_id]) } %>
+  </div>
+    <%= render "admins/shared/filter_reset", url: path.call(nil) if local_assigns.fetch(:show_reset, true) && selected && selected != accounts.first %>
+  </section>
+<% end %>

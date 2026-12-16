@@ -1,0 +1,59 @@
+<% content_for :title, "机构资料" %>
+<% content_for :head do %>
+  <%= stylesheet_link_tag "leaflet/leaflet" %>
+  <%= javascript_include_tag "leaflet/leaflet", "gcoord/gcoord.global.prod", "admins/map_picker", defer: true %>
+<% end %>
+<%= render "admins/system_settings/navigation", title: "机构资料" %>
+<% image = { asset: image_admins_system_settings_organization_path, title: "机构图片" } if @profile.record&.organization_image&.attached? %>
+<% cancel = capture do %>
+  <%= link_to edit_admins_system_settings_organization_path, class: "btn", data: { settings_discard: true } do %>
+    <%= render "layouts/admins/icon", name: :close %>取消
+  <% end %>
+<% end %>
+<%= form_with model: @profile, scope: :organization, url: admins_system_settings_organization_path, method: :patch, class: "card settings-sheet", data: { admin_form: true } do |f| %>
+  <%= f.hidden_field :revision, value: @form_revision || @profile.revision %>
+  <%= render layout: "admins/shared/configuration_card", locals: { title: "关于我们", record: @profile, settings: true,
+    title_help: "通过小程序页面配置添加「关于我们」入口。", footer_actions: cancel } do %>
+    <%= render layout: "admins/shared/settings_row", locals: { form: f, field: :company_name, label: "机构名称" } do %>
+      <%= f.text_field :company_name, class: "form-control" %>
+    <% end %>
+    <%= render layout: "admins/shared/settings_row", locals: { form: f, field: :mobile, label: "电话" } do %>
+      <%= f.telephone_field :mobile, class: "form-control", placeholder: "例如 010-00000000" %>
+    <% end %>
+    <%= render layout: "admins/shared/settings_row", locals: { form: f, field: :show_phone_on_homepage, label: "首页显示联系电话" } do %>
+      <div class="form-check form-switch mb-0">
+        <%= f.check_box :show_phone_on_homepage, class: "form-check-input", role: "switch" %>
+      </div>
+    <% end %>
+    <%= render layout: "admins/shared/settings_row", locals: { form: f, field: :address, label: "地址", multiline: true,
+          help: "只改地址并保存会清除原定位。可在保存前重新选点，或稍后选点恢复导航。" } do %>
+      <div class="input-group flex-nowrap">
+        <%= f.text_field :address, class: "form-control" %>
+        <%= button_tag type: :button, class: "btn text-nowrap", data: { bs_toggle: "modal", bs_target: "#location-map-picker" },
+          aria: { controls: "location-map-picker" } do %>
+          <%= render "layouts/admins/icon", name: :map_pin %>地图选点
+        <% end %>
+      </div>
+      <%= tag.output [@profile.address_longitude, @profile.address_latitude].compact.join(", ").presence || "未选点",
+        id: "location-map-position", class: "form-hint d-block text-break", aria: { label: "当前地图选点" } %>
+      <%= f.hidden_field :address_longitude, disabled: !@profile.location_submitted %>
+      <%= f.hidden_field :address_latitude, disabled: !@profile.location_submitted %>
+    <% end %>
+    <%= render layout: "admins/shared/settings_row", locals: { form: f, field: :time_range, label: "营业时间" } do %>
+      <%= f.text_field :time_range, class: "form-control", placeholder: "例如 周一至周六 08:00–17:30" %>
+    <% end %>
+    <%= render layout: "admins/shared/settings_row", locals: { form: f, field: :introduction, label: "机构简介", multiline: true } do %>
+      <%= f.text_area :introduction, class: "form-control", rows: 4 %>
+    <% end %>
+    <%= render layout: "admins/shared/settings_row", locals: { form: f, field: :announcement, label: "机构公告", multiline: true,
+          help: "填写并保存后显示在小程序首页。清空并保存后收起机构公告。" } do %>
+      <%= f.text_area :announcement, class: "form-control", rows: 4 %>
+    <% end %>
+    <%= render "admins/shared/single_image_field", form: f, image: image, label: "机构图片",
+          limit: MediaUpload::PURPOSES.fetch(:content_image).fetch(:limit) / 1.megabyte,
+          modal_id: "organization-image", variant: :tile, ratio: "ratio-16x9", fit: "object-contain",
+          settings_row: true, inline: true, compact_picker: true, size_hint: "建议使用 16:9 的横图。" %>
+  <% end %>
+<% end %>
+<%= render "admins/shared/image_modal", image: image, modal_id: "organization-image" if image %>
+<%= render "admins/shared/map_picker" %>

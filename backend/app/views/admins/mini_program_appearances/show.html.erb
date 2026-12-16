@@ -1,0 +1,81 @@
+<% content_for :title, "小程序外观" %>
+<%= render "admins/shared/list_page_header", title: "小程序外观", icon: :brush %>
+
+<% if @app %>
+  <section class="card mb-3" aria-label="选择小程序">
+    <div class="list-group list-group-flush">
+      <%= render "admins/shared/list_filter_row", label: "小程序", key: :app_id, options: mini_program_scope_options(@apps),
+        selected: @app.id, include_all: false,
+        after_options: (@app.accessible? ? nil : tag.span("小程序已停用", class: "badge bg-warning-lt align-self-center ms-2")),
+        filter_url: ->(changes) { admins_mini_program_appearance_path(changes) } %>
+    </div>
+  </section>
+  <%= form_with url: admins_app_page_presentation_path(@app), method: :patch, class: "card" do %>
+    <div class="card-body mini-program-presentation">
+      <%= hidden_field_tag "presentation[lock_version]", @presentation_version || @app.lock_version %>
+      <%= render "admins/shared/form_errors", record: @presentation %>
+      <div class="mini-program-editor">
+        <fieldset>
+          <legend class="card-title mb-3">当前外观</legend>
+          <div class="mini-program-appearance-previews form-selectgroup d-grid gap-2 gap-sm-3">
+            <% MiniProgramPresentation::APPEARANCES.each do |value| %>
+              <label class="form-selectgroup-item">
+                <%= radio_button_tag "presentation[appearance]", value, @presentation.appearance == value, class: "form-selectgroup-input" %>
+                <span class="form-selectgroup-label p-1 p-sm-2 pt-sm-1">
+                  <span class="d-flex align-items-center justify-content-center gap-2 py-2 fw-medium">
+                    <span class="form-selectgroup-check"></span>外观 <%= value %>
+                  </span>
+                  <%= image_tag "admins/mini_program_appearances/home-#{value.downcase}.svg", class: "d-block w-100 h-auto", width: 678, height: 1468, alt: "" %>
+                </span>
+              </label>
+            <% end %>
+          </div>
+        </fieldset>
+        <fieldset class="d-flex flex-column">
+          <legend class="card-title mb-3">底部导航</legend>
+          <div class="row gx-3 small text-secondary d-none d-sm-flex pb-2" aria-hidden="true">
+            <span class="col-3">入口</span><span class="col-5">显示名称</span><span class="col-2">排序</span><span class="col-2 text-center">显示</span>
+          </div>
+          <% icons = { "home" => :home, "feedback" => :templates, "profile" => :user } %>
+          <% MiniProgramPresentation::TABS.each do |key, tab| %>
+            <% title = tab.label %>
+            <% row = @presentation.tabs&.fetch(key, {}) || {} %>
+            <% name = "presentation[tabs][#{key}]" %>
+            <div class="border-top py-3 py-sm-2 d-flex flex-column justify-content-center flex-grow-1" role="group" aria-label="<%= title %>">
+              <div class="row gx-3 gy-2 align-items-center">
+                <span class="col-8 col-sm-3 order-first fw-medium d-flex align-items-center gap-2">
+                  <%= render "layouts/admins/icon", name: icons.fetch(key), icon_class: "text-secondary" %><%= title %>
+                </span>
+                <div class="col-7 col-sm-5">
+                  <%= label_tag "#{key}-label", "显示名称", class: "form-label d-sm-none" %>
+                  <%= text_field_tag "#{name}[label]", row["label"], id: "#{key}-label", class: "form-control", required: true, maxlength: MiniProgramPresentation::MAX_LABEL, aria: { label: "#{title}的显示名称" } %>
+                </div>
+                <div class="col-5 col-sm-2">
+                  <%= label_tag "#{key}-order", "排序", class: "form-label d-sm-none" %>
+                  <%= number_field_tag "#{name}[sort_order]", row["sort_order"], id: "#{key}-order", class: "form-control px-sm-2", required: true, min: 0, max: 999, aria: { label: "#{title}的排序" } %>
+                </div>
+                <div class="col-4 col-sm-2 order-first order-sm-last d-flex justify-content-end justify-content-sm-center">
+                  <label class="form-check form-switch d-flex align-items-center gap-2 p-0 mb-0">
+                    <%= hidden_field_tag "#{name}[enabled]", "0", id: nil %>
+                    <%= check_box_tag "#{name}[enabled]", "1", @presentation.enabled?(key), class: "form-check-input m-0", role: "switch", aria: { label: "显示#{title}入口" } %>
+                    <span class="form-check-label d-sm-none">显示</span>
+                  </label>
+                </div>
+              </div>
+            </div>
+          <% end %>
+        </fieldset>
+      </div>
+    </div>
+    <div class="card-footer">
+      <div class="btn-list justify-content-center column-gap-4 row-gap-3">
+        <%= render "admins/shared/submit_button", label: "保存", icon: :save %>
+      </div>
+    </div>
+  <% end %>
+<% else %>
+  <% apps_link = link_to admins_apps_path, class: "btn" do %>
+    <%= render "layouts/admins/icon", name: :device_mobile %>应用列表
+  <% end %>
+  <section class="card"><%= render "admins/shared/list_empty", icon: :device_mobile, title: "暂无微信小程序", actions: apps_link %></section>
+<% end %>

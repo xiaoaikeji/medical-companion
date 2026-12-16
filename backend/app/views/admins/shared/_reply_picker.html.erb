@@ -1,0 +1,18 @@
+<% content_for :head do %><%= javascript_include_tag "admins/reply_picker", defer: true %><% end %>
+<%= render "admins/shared/enhanced_select_assets" %>
+<% active = binding["mode"].in?(%w[reply both]); code_id = local_assigns[:code_id]; preview_editor = local_assigns[:preview_editor] %>
+<%= hidden_field_tag "reply_binding[revision]", config.revision, data: { reply_revision: true } %>
+<%= tag.fieldset class: class_names("mt-3", "d-none" => !active), disabled: !active,
+      data: { reply_picker: true, app_id: @app&.id, new: (new_admins_app_reply_content_path(@app, inline: 1) unless preview_editor),
+              edit_base: (admins_app_reply_contents_path(@app) unless preview_editor), preview_editor: preview_editor, code_id: code_id,
+              saved_reply_id: (config.code_binding(code_id)["reply_id"] if code_id) } do %>
+  <label class="form-label required" for="channel-reply">回复内容</label>
+  <%= select_tag "reply_binding[reply_id]", options_for_select(config.replies.map { |id, r| [r["name"], id] }, binding["reply_id"]),
+        include_blank: "请选择回复内容", required: true, disabled: !active, class: "form-select", id: "channel-reply",
+        data: { reply_choice: true, enhanced_select: "search" } %>
+  <div class="d-flex flex-wrap gap-2 mt-2">
+    <button type="button" class="btn btn-sm" data-reply-new><%= render "layouts/admins/icon", name: :plus %>新增回复内容</button>
+    <button type="button" class="btn btn-sm btn-outline-primary" data-reply-edit aria-describedby="reply-edit-hint" <%= "disabled" if binding["reply_id"].blank? %>><%= render "layouts/admins/icon", name: :edit %>编辑回复</button>
+  </div>
+  <p class="form-hint mt-2 mb-0 d-none" id="reply-edit-hint" data-reply-edit-hint role="status">请先保存渠道码的新回复选择，再打开编辑。</p>
+<% end %>

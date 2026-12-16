@@ -1,0 +1,42 @@
+import { computed, shallowRef } from 'vue'
+import { API_ORIGIN, wechatAppId } from '@/request/http.js'
+import { normalizePresentation, needsCustomTabBar } from '@/config/appearance.js'
+
+function cacheKey() {
+  const appId = wechatAppId()
+  return API_ORIGIN && appId ? 'peizhen.presentation:' + API_ORIGIN + ':' + appId : ''
+}
+
+function initialPresentation() {
+  try {
+    const key = cacheKey()
+    if (key) return normalizePresentation(uni.getStorageSync(key))
+  } catch { /* A fresh install or unavailable storage uses the default until the request completes. */ }
+  return normalizePresentation()
+}
+
+const presentation = shallowRef(initialPresentation())
+export const thirdAppearance = computed(() => presentation.value.appearance === 'C')
+export const customAppearance = computed(() => presentation.value.appearance !== 'A')
+export const appearanceClass = computed(() => thirdAppearance.value ? 'appearance-themed appearance-c' : customAppearance.value ? 'appearance-themed' : '')
+export const pausedAppearanceClass = shallowRef('')
+export const appearanceTabBar = computed(() => presentation.value.tab_bar)
+export const homeTabHidden = computed(() => !appearanceTabBar.value.some(tab => tab.icon === 'home'))
+export const customTabBar = computed(() => needsCustomTabBar(presentation.value))
+
+export function clearPresentationForPause() {
+  pausedAppearanceClass.value = appearanceClass.value
+  applyPresentation(null)
+}
+
+export function applyPresentation(config) {
+  const next = normalizePresentation(config)
+  const changed = JSON.stringify(next) !== JSON.stringify(presentation.value)
+  if (changed) presentation.value = next
+  try {
+    const key = cacheKey()
+    if (!key) return
+    if (!config) uni.removeStorageSync(key)
+    else if (changed) uni.setStorageSync(key, next)
+  } catch { /* The in-memory presentation still applies when WeChat storage is unavailable. */ }
+}

@@ -1,0 +1,38 @@
+// Project styles go here. Tabler is loaded separately by the layout.
+@use "shared/typography";
+@use "admins/header";
+@use "admins/collapse";
+@use "admins/list";
+@use "admins/app_details";
+@use "admins/official_menu";
+@use "admins/appearance";
+@use "admins/posters";
+@use "admins/job_monitor";
+@use "admins/settings";
+
+.home-banner-preview { max-height: 20rem; }
+
+.avatar-upload-action {
+  width: 1.25rem;
+  height: 1.25rem;
+  min-width: 0;
+  min-height: 0;
+
+  &::before {
+    content: "";
+    position: absolute;
+    inset: calc(-.125rem - var(--tblr-btn-border-width));
+  }
+}
+
+.official-menu-media-preview {
+  max-width: 15rem;
+  max-height: 10rem;
+  object-fit: contain;
+}
+
+.reply-cover-thumb {
+  width: 5rem;
+  height: 4rem;
+  flex: 0 0 auto;
+}

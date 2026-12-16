@@ -1,0 +1,13 @@
+<%= render "admins/shared/enhanced_select_assets" %>
+<%= render "admins/system_settings/navigation", title: "在线客服" %>
+<%= form_with scope: :contact, url: admins_system_settings_contact_path, method: :patch, class: "card settings-sheet", data: { admin_form: true } do |f| %>
+  <%= f.hidden_field :revision, value: @settings.revision %>
+  <%= render layout: "admins/shared/configuration_card", locals: { title: "小程序客服", record: @settings, settings: true } do %>
+    <%= render "admins/shared/configuration_field", form: f, record: @settings, field: :consult_requires_login, label: "需登录后咨询",
+          field_data: @settings.form_field("consult_requires_login"), choices: [["否", "0"], ["是", "1"]], enhanced_select: "single", settings: true %>
+    <% { "consult_corp_id" => "企业 ID", "consult_url" => "微信客服链接" }.each do |key, label| %>
+      <%= render "admins/shared/configuration_field", form: f, record: @settings, field: key.to_sym, label: label, settings: true,
+          field_data: @settings.form_field(key), help: "两项均留空时使用小程序原生客服。填写企业微信提供的公开 ID 和客服链接可改用微信客服。" %>
+    <% end %>
+  <% end %>
+<% end %>

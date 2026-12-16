@@ -1,0 +1,12 @@
+.settings-sheet .settings-row {
+  --settings-control-width: 32rem;
+  grid-template-columns: minmax(0, var(--settings-control-width));
+}
+
+@media (min-width: 768px) {
+  .settings-sheet .settings-row {
+    grid-template-columns: 14rem minmax(0, var(--settings-control-width));
+  }
+}
+
+.settings-sheet .ts-wrapper.single .ts-control { min-block-size: var(--tblr-control-min-height); }

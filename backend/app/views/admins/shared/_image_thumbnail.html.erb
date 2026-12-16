@@ -1,0 +1,7 @@
+<% tile = local_assigns[:variant] == :tile %>
+<% fit = local_assigns.fetch(:fit, "object-cover") %>
+<% ratio = local_assigns.fetch(:ratio, "ratio-4x3") %>
+<% wrapper = tile ? "ratio #{ratio} d-block w-100" : "d-inline-flex" %>
+<button type="button" class="<%= class_names("p-0 border-0 bg-transparent rounded", wrapper, "mw-100" => local_assigns[:variant] == :banner) %>" data-bs-toggle="modal" data-bs-target="#<%= modal_id %>" aria-label="放大查看<%= image[:title] %>">
+  <%= image_tag image[:asset], class: admin_thumbnail_image_class(local_assigns[:variant], local_assigns.fetch(:size, "avatar-md"), fit), alt: image[:title], loading: "lazy" %>
+</button>

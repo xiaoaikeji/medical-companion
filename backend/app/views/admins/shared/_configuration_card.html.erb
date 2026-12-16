@@ -1,0 +1,29 @@
+<%# Render as a layout inside a card form/section. The preview uses a non-submitting button. %>
+<% if local_assigns[:title] %>
+  <div class="card-header flex-wrap gap-2">
+    <h2 class="card-title"><%= title %></h2>
+    <% if local_assigns[:title_help] %><%= render "admins/shared/field_help", label: "查看#{title}说明", text: title_help %><% end %>
+    <% if local_assigns[:header_actions] %><div class="card-actions"><%= header_actions %></div><% end %>
+  </div>
+<% end %>
+<div class="card-body">
+  <%= render "admins/shared/form_errors", record: record, focusable: local_assigns[:settings] if local_assigns[:record] %>
+  <%= yield %>
+</div>
+<% settings = local_assigns[:settings] %>
+<% if settings %>
+  <% content_for :head do %><%= javascript_include_tag "admins/settings", defer: true %><% end %>
+<% end %>
+<div class="card-footer bg-transparent">
+  <div class="<%= class_names("btn-list justify-content-center column-gap-4 row-gap-3", local_assigns[:footer_actions_class]) %>">
+    <%= footer_actions if local_assigns[:footer_actions] %>
+    <% if local_assigns[:clear_target] %>
+      <%= render "admins/shared/clear_configuration_button", target: clear_target, disabled: local_assigns[:clear_disabled] %>
+    <% end %>
+    <% if local_assigns.fetch(:preview, false) %>
+      <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#component-notice"><%= render "layouts/admins/icon", name: :save %>保存设置</button>
+    <% else %>
+      <%= render "admins/shared/submit_button", label: "保存设置", icon: :save %>
+    <% end %>
+  </div>
+</div>

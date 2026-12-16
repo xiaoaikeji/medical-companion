@@ -1,0 +1,83 @@
+<% content_for :title, "用户详情" %>
+<%= render layout: "admins/shared/list_page_header", locals: { title: "用户详情", icon: :users } do %>
+  <%= link_to admins_users_path(@list_context), class: "btn text-nowrap" do %><%= render "layouts/admins/icon", name: :arrow_left %>返回列表<% end %>
+<% end %>
+
+<section class="card mb-3">
+  <div class="card-header justify-content-between gap-2">
+    <%= render "admins/shared/user_identity", user: @user, detail: true %>
+    <%= user_status_badge(@user.status) %>
+  </div>
+  <div class="card-body">
+    <%= render "admins/shared/field_rows", columns: 3, fields: {
+          "用户编号" => @user.user_no, "所属平台" => App::PROVIDERS[@user.platform], "已验证手机号" => @user.verified_mobile,
+          "最近登录" => admin_list_time(@user.last_login_at, fallback: "尚未登录")
+        } %>
+  </div>
+</section>
+
+<% profile = @user.login_profile %>
+<section class="card mb-3">
+  <div class="card-header"><h2 class="card-title">首次登录资料</h2></div>
+  <div class="card-body">
+    <%= render "admins/shared/field_rows", columns: 3, fields: {
+          "首次地区" => user_region(profile["region"], include_country: true), "设备型号" => profile["device_model"], "操作系统" => profile["operating_system"]
+        } %>
+  </div>
+</section>
+
+<section class="card">
+  <div class="card-header"><h2 class="card-title">应用身份</h2></div>
+  <% if @identities.empty? %>
+    <div class="card-body text-secondary">暂无应用身份</div>
+  <% else %>
+    <div class="list-group list-group-flush">
+      <% @identities.each do |identity| %>
+        <div class="list-group-item">
+          <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+            <h3 class="h4 mb-0 text-break"><%= identity.app_name.presence || identity.appid %></h3>
+            <span class="badge bg-secondary-lt"><%= App::PROVIDERS.fetch(identity.provider) %><%= App::TYPES.fetch(identity.app_type) %></span>
+          </div>
+          <% fields = { "AppID" => identity.appid, "绑定状态" => user_status_badge(identity.status) }
+             if identity.app_type == "mini_program"
+               fields.merge!("登录次数" => identity.sign_in_count, "最近登录" => admin_list_time(identity.last_sign_in_at),
+                             "首次入口场景" => user_entry_scene(identity, with_code: true), "首次渠道参数" => identity.first_entry["channel_scene"])
+             elsif identity.app_type == "official_account"
+               fan = identity.official_account_fan
+               fields.merge!(
+                 "关注状态" => (fan ? official_account_follow_badge(fan) : nil),
+                 "关注渠道" => fan&.channel(@fan_channels_by_app.fetch(identity.app_id, {})),
+                 "登录小程序" => (@logged_in_mini_program ? "是" : "否"),
+                 "关注时间" => admin_list_time(fan&.subscribed_at),
+                 "取关时间" => admin_list_time(fan&.unsubscribed_at)
+               )
+             end
+             fields.merge!("OpenID" => identity.openid, "UnionID" => identity.unionid) if current_admin.super_admin? %>
+          <%= render "admins/shared/field_rows", columns: 3, fields: fields %>
+        </div>
+      <% end %>
+    </div>
+  <% end %>
+</section>
+
+<section class="card mt-3"><div class="card-header"><h2 class="card-title">用户动态</h2></div>
+  <div class="list-group list-group-flush">
+    <% if @history.empty? %><div class="list-group-item text-secondary">暂无用户动态</div><% end %>
+    <% @history.each do |log| %>
+      <div class="list-group-item">
+        <div class="row g-2 align-items-center">
+          <div class="col">
+            <% if log.action == "mini_program.entry" %>
+              <% identity = @identities.detect { |row| row.id == log.target_id } %>
+              <div class="fw-medium text-break">进入<%= identity.app_name.presence || identity.appid %></div>
+              <div class="small text-secondary"><%= safe_entry_scene(log, identity) %></div>
+            <% end %>
+          </div>
+          <div class="col-auto"><%= render "admins/operation_logs/status", status: log.status %></div>
+          <time class="col-12 col-sm-auto small text-secondary text-nowrap" datetime="<%= log.created_at.iso8601 %>"><%= admin_list_time(log.created_at) %></time>
+        </div>
+      </div>
+    <% end %>
+  </div>
+  <%= render "admins/shared/pagination", pagy: @history_pagy, url: ->(page) { admins_user_path(@user, @list_context.merge(history_page: page)) } %>
+</section>

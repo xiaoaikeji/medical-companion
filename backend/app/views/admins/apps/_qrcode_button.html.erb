@@ -1,0 +1,3 @@
+<button type="button" class="btn btn-sm text-nowrap" title="正式版小程序码" data-bs-toggle="modal" data-bs-target="#app-qrcode"
+  data-qrcode-url="<%= admins_app_qrcode_path(app) %>" data-qrcode-title="正式版小程序码"
+  data-app-name="<%= app.display_name %>" data-appid="<%= app.appid %>"><%= render "layouts/admins/icon", name: :qrcode %><%= label %></button>

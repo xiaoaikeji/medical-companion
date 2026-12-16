@@ -1,0 +1,101 @@
+<% title = @refunds ? "退款记录" : "收款记录" %>
+<% list_path = ->(filters = {}) { @refunds ? admins_refund_records_path(filters) : admins_payment_records_path(filters) } %>
+<% date_label = @refunds ? "发起日期" : "付款日期" %>
+<% search_placeholder = @refunds ? "业务单号 / 支付单号 / 退款单号" : "业务单号 / 支付单号 / 微信交易号" %>
+<% empty = @date_errors.empty? && @records.empty? %>
+<% content_for :title, title %>
+<% content_for :fill_content, "true" if empty %>
+<%= render "admins/shared/list_page_header", title: title, icon: :wallet %>
+
+<% if @refunds %>
+  <section class="card mb-3 flex-shrink-0" aria-label="退款筛选">
+    <div class="list-group list-group-flush">
+      <%= render "admins/shared/list_filter_row", label: "状态", key: :status, options: Admins::FinancialRecordsController::REFUND_LABELS,
+        selected: @filters[:status], filter_url: ->(changes) { list_path.call(@filters.merge(changes).compact) } %>
+    </div>
+  </section>
+<% end %>
+
+<section class="<%= class_names("card", "flex-fill" => empty) %>" aria-label="<%= title %>">
+  <div class="card-header flex-shrink-0">
+    <%= form_with url: list_path.call, method: :get, class: "list-search", data: { date_search: true }, html: { role: "search", aria: { label: "搜索#{title}" } } do |form| %>
+      <%= form.hidden_field :status, value: @filters[:status] if @filters[:status] %>
+      <div class="list-keyword">
+        <%= form.search_field :q, value: @filters[:q], class: "form-control", placeholder: search_placeholder, aria: { label: "单号" } %>
+      </div>
+      <%= render "admins/shared/list_date_range", id: "record-range", name: :date_range, label: date_label, value: @filters[:date_range], error: @date_errors[:date_range] %>
+      <div class="list-search-actions">
+        <%= form.button type: "submit", class: "btn text-nowrap" do %><%= render "layouts/admins/icon", name: :search %>搜索<% end %>
+        <% if @filters.any? %>
+          <%= link_to list_path.call, class: "btn text-nowrap" do %><%= render "layouts/admins/icon", name: :rotate %>重置筛选<% end %>
+        <% end %>
+      </div>
+      <%= render "admins/shared/list_date_feedback" %>
+    <% end %>
+  </div>
+  <% if empty %>
+    <%= render "admins/shared/list_empty", icon: :wallet, title: "暂无#{title}", description: ("可调整筛选条件后重新搜索。" if @filters.any?) %>
+  <% elsif @date_errors.blank? %>
+    <table class="table table-fixed table-vcenter card-table table-hover admin-list-table mb-0">
+      <thead>
+        <tr>
+          <th scope="col" class="list-column-id px-2">ID</th>
+          <th scope="col" class="col-lg-2 px-2">业务单号</th>
+          <th scope="col" class="d-none d-lg-table-cell col-lg-2 px-2"><%= @refunds ? "退款单号" : "支付单号" %></th>
+          <th scope="col" class="d-none d-xl-table-cell px-2"><%= @refunds ? "类型" : "微信交易号" %></th>
+          <th scope="col" class="d-none d-md-table-cell text-end px-2"><%= @refunds ? "申请金额" : "应付金额" %></th>
+          <th scope="col" class="text-end px-2"><%= @refunds ? "实退现金" : "实付现金" %></th>
+          <% if @refunds %><th scope="col" class="d-none d-xl-table-cell px-2">状态</th><% end %>
+          <th scope="col" class="d-none d-lg-table-cell list-column-time px-2"><%= @refunds ? "发起时间" : "付款时间" %></th>
+          <th scope="col" class="list-column-action px-2">操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% @records.each do |row| %>
+          <% time = admin_list_time(row[:recorded_at]&.in_time_zone) || "—" %>
+          <% number = @refunds ? row[:refund_no] : row[:payment_no] %>
+          <% detail = @refunds ? row[:refund_kind] : row[:transaction_no] %>
+          <% state = Admins::FinancialRecordsController::REFUND_LABELS.fetch(row[:status], "—") if @refunds %>
+          <tr>
+            <td class="text-secondary px-2"><%= render "admins/shared/list_text", text: "##{row.id}" %></td>
+            <td class="px-2">
+              <%= render "admins/shared/list_text", text: row[:order_no] %>
+              <div class="d-lg-none small text-secondary"><%= render "admins/shared/list_text", text: time %></div>
+              <% if @refunds %><div class="d-xl-none small"><%= state %></div><% end %>
+            </td>
+            <td class="d-none d-lg-table-cell px-2"><%= render "admins/shared/list_text", text: number %></td>
+            <td class="d-none d-xl-table-cell px-2"><%= render "admins/shared/list_text", text: detail %></td>
+            <td class="d-none d-md-table-cell text-end text-nowrap px-2"><%= financial_amount(row[:amount_cents]) %></td>
+            <td class="text-end text-nowrap px-2"><%= financial_amount(row[:cash_cents]) %></td>
+            <% if @refunds %><td class="d-none d-xl-table-cell px-2"><%= state %></td><% end %>
+            <td class="d-none d-lg-table-cell text-nowrap px-2"><%= time %></td>
+            <td class="px-2">
+              <button class="btn btn-sm btn-info text-nowrap" data-bs-toggle="modal" data-bs-target="#record-<%= row.id %>">
+                <%= render "layouts/admins/icon", name: :eye %>查看
+              </button>
+            </td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+    <%= render "admins/shared/pagination", pagy: @pagy, url: ->(page) { list_path.call(@filters.merge(page: page)) } %>
+  <% end %>
+</section>
+<% @records&.each do |row| %>
+  <div id="record-<%= row.id %>" class="modal modal-blur fade" tabindex="-1" aria-label="<%= title %>详情">
+    <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+      <div class="modal-header"><h2 class="modal-title"><%= title %>详情</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
+      </div>
+      <div class="modal-body">
+        <% fields = { "业务单号" => row[:order_no], "支付单号" => row[:payment_no], "微信交易号" => row[:transaction_no] } %>
+        <% if @refunds %>
+          <% fields.merge!("退款单号" => row[:refund_no], "退款类型" => row[:refund_kind], "状态" => Admins::FinancialRecordsController::REFUND_LABELS[row[:status]]) %>
+        <% end %>
+        <% fields.merge!((@refunds ? "申请金额" : "应付金额") => financial_amount(row[:amount_cents]),
+              (@refunds ? "实退现金" : "实付现金") => financial_amount(row[:cash_cents]), date_label => admin_list_time(row[:recorded_at]&.in_time_zone)) %>
+        <%= render "admins/shared/field_rows", fields: fields %>
+      </div>
+    </div></div>
+  </div>
+<% end %>

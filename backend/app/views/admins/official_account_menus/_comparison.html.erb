@@ -1,0 +1,29 @@
+<% submitted = Wechat::MenuButtons.wire(menu.pending_buttons) %>
+<% observed = Wechat::MenuButtons.wire(menu.observed_buttons) %>
+<% differences = menu_differences(submitted, observed) %>
+<% if differences.any? %>
+  <div class="table-responsive mt-2">
+    <table class="table table-sm table-vcenter mb-0" aria-label="按菜单位置核对差异">
+      <thead><tr><th scope="col">菜单位置</th><th scope="col">差异项</th><th scope="col">上次提交</th><th scope="col">微信当前菜单</th></tr></thead>
+      <tbody>
+        <% differences.each do |position, field, before, after| %>
+          <tr><td class="text-nowrap"><%= position %></td><th scope="row"><%= field %></th>
+            <td class="text-break"><%= before.nil? ? "无" : before %></td><td class="text-break"><%= after.nil? ? "无" : after %></td></tr>
+        <% end %>
+      </tbody>
+    </table>
+  </div>
+<% end %>
+<% [["上次提交", "submitted-menu-json", submitted], ["微信当前菜单", "observed-menu-json", observed]].each do |label, id, buttons| %>
+  <details class="mt-2">
+    <summary><%= label %>（<%= buttons.size %> 个一级菜单）</summary>
+    <div class="code-block code-block-scroll mt-1">
+      <button type="button" class="code-block-copy" hidden data-bs-toggle="clipboard" data-bs-target="#<%= id %>" aria-label="复制<%= label %> JSON">
+        <span class="clipboard-label"><%= render "layouts/admins/icon", name: :copy %></span>
+        <span class="clipboard-feedback" hidden><%= render "layouts/admins/icon", name: :check %><span class="visually-hidden">已复制</span></span>
+      </button>
+      <pre tabindex="0" aria-label="<%= label %> JSON"><code id="<%= id %>"><%= JSON.pretty_generate(buttons) %></code></pre>
+    </div>
+    <p class="form-hint mb-0" role="status" data-copy-error hidden>浏览器未允许复制，已选中内容，可手动复制。</p>
+  </details>
+<% end %>

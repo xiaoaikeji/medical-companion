@@ -1,0 +1,123 @@
+class OperationLogDetails
+  Projection = Data.define(:rows, :omitted)
+  ID = 1..(2**63 - 1)
+  INTEGER = (-2**31)...(2**31)
+  COUNT = 0...2**31
+  WECHAT_APPID = /\Awx[0-9a-f]{16}\z/i
+  VERSION = /\A[0-9]{1,6}(?:\.[0-9]{1,6}){1,3}\z/
+
+  ADMIN = { "fields" => %w[username name role enabled password], "reason" => %w[账号校验失败 数据库写入失败] }.freeze
+  APP = { "fields" => %w[provider app_type appid nickname memo status wechat_original_id appsecret callback_token callback_encoding_aes_key],
+    "reason" => :app_reason }.freeze
+  APPEARANCE = { "fields" => AppearanceSettings::OPTIONS.keys,
+    "reason" => [ "外观已发生变化，请刷新页面后重试", "外观选项无效", "外观未保存，数据库写入失败，请重试" ] }.freeze
+  LINK = { "app_id" => ID, "position" => Link::POSITIONS.keys, "reason" => [ "保存失败", "状态未能保存，请重试" ] }.freeze
+  LINK_EDIT = LINK.merge("fields" => %w[app app_id position name link_type status sort_order url params image target_appid]).freeze
+  LINK_STATUS = LINK.merge("fields" => %w[status], "status_value" => Link::STATUSES.keys).freeze
+  PLUGIN = { "plugin_appid" => WECHAT_APPID }.freeze
+  PLUGIN_VERSION = PLUGIN.merge("version" => VERSION).freeze
+  MEDIA = { "kind" => %w[image voice video], "code" => INTEGER }.freeze
+  OPEN_PLATFORM = { "operation_id" => ID, "open_appid" => WECHAT_APPID, "previous_open_appid" => WECHAT_APPID }.freeze
+
+  # Legacy details are presentation input. A known key does not make its value safe.
+  RULES = {
+    "admin.create" => ADMIN, "admin.update" => ADMIN,
+    "admin.password" => ADMIN.merge("fields" => %w[password]),
+    "app.create" => APP, "app.update" => APP,
+    "app.destroy" => { "reason" => AppConfiguration::DELETE_AUDIT_REASONS },
+    "app.user_sharing" => { "fields" => %w[unionid_app_groups] },
+    "appearance.update" => APPEARANCE, "personal_appearance.update" => APPEARANCE,
+    "storage_settings.update" => { "fields" => StorageSettings::FIELDS.keys, "reason" => %w[配置版本冲突 配置校验失败 数据库写入失败] },
+    "storage_settings.refresh" => { "reason" => [ "配置已保存，存储客户端刷新失败" ] },
+    "organization.update" => { "fields" => OrganizationProfile::FIELDS + %w[image], "reason" => [ OrganizationProfile::FAILURE, OrganizationProfile::INVALID_LOCATION ] },
+    "contact.update" => { "fields" => ContactSettings::FIELDS },
+    "map_settings.update" => { "fields" => MapSettings::FIELDS.keys },
+    "wechat_pay.update" => { "fields" => WechatPaySettings::LABELS.keys },
+    "link.create" => LINK_EDIT, "link.update" => LINK_EDIT, "link.destroy" => LINK,
+    "link.enable" => LINK_STATUS, "link.disable" => LINK_STATUS,
+    "link.reorder" => LINK.merge("fields" => %w[sort_order], "sort_order" => INTEGER),
+    "poster.save" => { "fields" => Poster::FIELDS.map(&:to_s) + %w[id image_width image_height] },
+    "poster.delete" => { "reason" => %w[海报删除失败] },
+    "notification.group_create" => { "fields" => %w[name enabled messages event] },
+    "notification.group_update" => { "fields" => %w[name enabled messages event] },
+    "notification.group_enable" => { "reason" => [ "模板启用失败" ] },
+    "notification.group_disable" => { "reason" => [ "模板停用失败" ] },
+    "notification.retry" => { "message_ids" => :count, "reason" => [ "只能补发已明确失败的消息", "该通知正在发送，请稍后查看结果" ] },
+    "notification.reply_save" => { "fields" => %w[name messages variables_version send_interval qrcodes] },
+    "notification.rules_save" => { "fields" => %w[rules_save] },
+    "notification.code_bind" => { "fields" => %w[code_bind] },
+    "notification.template_bind" => { "fields" => %w[template_bind] },
+    "notification.template_unbind" => { "fields" => %w[template_unbind] },
+    "wechat.notification_settings" => {
+      "fields" => %w[webhook_key same_robot],
+      "reason" => [
+        "配置已变化，请刷新后再保存", "机器人 Key 格式无效", "请重新填写机器人 Key 或清除系统配置",
+        "请填写有效的机器人 Key 或完整 Webhook 地址", "新 Key 已登记在其他通知群",
+        "生效的机器人 Key 已轮换，请填写当前 Key 或更新部署配置", "通知类型无效", "通知设置未保存，请核对部署配置"
+      ]
+    },
+    "wechat.fan_sync" => { "sync_id" => ID },
+    "wechat.fan_user_merge" => { "merged_user_id" => ID, "reattached_user_app_ids" => :ids, "reason" => %w[historical_duplicate mini_program_login_backfill official_account_backfill] },
+    "wechat.channel_qrcode_create" => { "channel_id" => ID },
+    "wechat.menu_publish" => { "count" => COUNT, "code" => INTEGER },
+    "wechat.menu_pull" => { "count" => COUNT, "code" => INTEGER, "result" => %w[mismatch] },
+    "wechat.menu_media" => MEDIA, "wechat.reply_card_cover_upload" => MEDIA,
+    "wechat.plugin_apply" => PLUGIN, "wechat.plugin_unbind" => PLUGIN,
+    "wechat.plugin_update" => PLUGIN_VERSION, "wechat.plugin_verify" => PLUGIN_VERSION,
+    "wechat.open_platform_create" => OPEN_PLATFORM, "wechat.open_platform_bind" => OPEN_PLATFORM,
+    "wechat.open_platform_unbind" => OPEN_PLATFORM, "wechat.open_platform_sync" => OPEN_PLATFORM
+  }.freeze
+
+  LABELS = {
+    "fields" => "变更字段", "reason" => "原因", "app_id" => "应用编号", "position" => "展示位置",
+    "status_value" => "设置状态", "sort_order" => "排序", "message_ids" => "补发条目数", "event" => "通知事件",
+    "sync_id" => "同步任务编号", "merged_user_id" => "已归并粉丝用户编号", "reattached_user_app_ids" => "保留应用身份编号", "channel_id" => "渠道编号", "count" => "菜单项数量", "code" => "微信错误码",
+    "result" => "核对结果", "kind" => "素材类型", "plugin_appid" => "插件 AppID", "version" => "插件版本",
+    "outcome" => "核实结果", "remote_status" => "微信状态", "operation_id" => "操作编号",
+    "open_appid" => "开放平台 AppID", "previous_open_appid" => "原开放平台 AppID"
+  }.freeze
+
+  def self.for(log)
+    details = log.details
+    return Projection.new({}, !details.nil?) unless details.is_a?(Hash)
+
+    allowed = RULES.fetch(log.action, {}).each_with_object({}) do |(key, rule), fields|
+      next unless details.key?(key)
+
+      value = safe_value(key, details[key], rule)
+      fields[key] = value unless value.nil?
+    end
+    rows = allowed.to_h { |key, value| [ LABELS.fetch(key), display_value(value) ] }
+    Projection.new(rows, allowed != details)
+  end
+
+  def self.safe_value(key, value, rule)
+    if key.in?(%w[fields filter_types])
+      return unless value.is_a?(Array)
+
+      names = value & rule
+      return names if value.empty? || names.any?
+      return
+    end
+    case rule
+    when Array then value if rule.include?(value)
+    when Range then value if value.is_a?(Integer) && rule.cover?(value)
+    when Regexp then value if value.is_a?(String) && rule.match?(value)
+    when :ids then value if value.is_a?(Array) && value.all? { |id| id.is_a?(Integer) && id.positive? }
+    when :boolean then value if value == true || value == false
+    when :count then value.size if value.is_a?(Array)
+    when :app_reason then AppConfiguration.audit_reason(value)
+    end
+  end
+
+  def self.display_value(value)
+    case value
+    when Array then value.presence&.join("、") || "无"
+    when TrueClass then "是"
+    when FalseClass then "否"
+    else value
+    end
+  end
+
+  private_class_method :safe_value, :display_value
+end

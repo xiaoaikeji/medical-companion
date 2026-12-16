@@ -1,0 +1,4 @@
+<%= link_to "账号与密码", edit_admins_account_path, class: "dropdown-item" %>
+<button type="button" class="dropdown-item" data-bs-toggle="offcanvas" data-bs-target="#theme-settings" aria-controls="theme-settings">个人外观</button>
+<div class="dropdown-divider"></div>
+<%= button_to "退出登录", destroy_admin_session_path, method: :delete, class: "dropdown-item", form: { class: "m-0", data: { demo_read: true } } %>

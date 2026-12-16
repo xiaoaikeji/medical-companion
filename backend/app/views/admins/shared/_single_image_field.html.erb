@@ -1,0 +1,79 @@
+<% unless content_for?(:single_image_field_script) %>
+  <% content_for :single_image_field_script, "true" %>
+  <% content_for :head do %><%= javascript_include_tag "admins/single_image_field", defer: true %><% end %>
+<% end %>
+<% record = form.object %>
+<% invalid = record.errors[:image].any? %>
+<% required = local_assigns.fetch(:required, false) %>
+<% removable = image && local_assigns.fetch(:removable, true) %>
+<% removing = removable && params.dig(form.object_name, :remove_image) == "1" %>
+<% inline = local_assigns[:inline] %>
+<% tile = local_assigns[:variant] == :tile %>
+<% panel = local_assigns[:panel] %>
+<% compact_picker = local_assigns[:compact_picker] %>
+<% banner = local_assigns[:variant] == :banner %>
+<% stacked_avatar = !inline && !tile && !banner %>
+<% size = local_assigns.fetch(:size, "avatar-md") %>
+<% fit = local_assigns.fetch(:fit, "object-cover") %>
+<% ratio = local_assigns.fetch(:ratio, "ratio-4x3") %>
+<% settings_row = local_assigns[:settings_row] %>
+<% field_label = capture do %>
+  <div class="<%= class_names("d-flex flex-wrap align-items-center gap-1", ("mb-2" unless settings_row)) %>">
+    <%= form.label :image, label, class: class_names("form-label mb-0", required: required) %>
+    <%= render "admins/shared/field_help", label: "查看#{label}要求",
+      text: "支持 JPG、PNG 和 WebP，单张最多 #{limit} MB。#{local_assigns[:size_hint]}" %>
+  </div>
+<% end %>
+<% picker = capture do %>
+  <div class="<%= class_names("row g-3 align-items-center" => inline, "form-fieldset mb-0" => panel) %>">
+    <% preview_class = inline ? (tile ? "col-12 col-lg-4" : "col-auto") : "mb-3" %>
+    <div class="<%= class_names(preview_class, "d-none" => !image, "opacity-50" => removing) %>" data-image-preview>
+      <div class="<%= class_names("d-flex", "justify-content-center" => stacked_avatar) %>">
+        <% if image %>
+          <div class="<%= class_names("w-100" => tile, "mw-100" => banner) %>" data-image-saved>
+            <%= render "admins/shared/image_thumbnail", image: image, modal_id: modal_id, size: size, fit: fit,
+              variant: local_assigns[:variant], ratio: ratio %>
+          </div>
+        <% end %>
+        <div class="<%= class_names("d-none", "ratio #{ratio} w-100" => tile, "mw-100" => banner) %>" data-image-selected>
+          <%= tag.img alt: "所选#{label}", class: admin_thumbnail_image_class(local_assigns[:variant], size, fit) %>
+        </div>
+      </div>
+    </div>
+    <div class="<%= "col" if inline %>">
+      <div class="<%= class_names("d-flex align-items-start gap-2", "flex-wrap" => inline || compact_picker) %>">
+        <div class="<%= (inline ? "flex-fill" : "w-0 flex-grow-1") unless compact_picker %>">
+          <%= form.file_field :image, accept: "image/jpeg,image/png,image/webp", required: required,
+            class: admin_field_class(record, :image, compact_picker ? "btn-check" : "form-control"),
+            aria: { invalid: (true if invalid), describedby: ("image-error" if invalid) } %>
+          <% if compact_picker %>
+            <%= form.label :image, class: class_names("btn text-nowrap", "border-danger" => invalid), data: { image_trigger: true } do %>
+              <%= render "layouts/admins/icon", name: :cloud_upload %>
+              <span data-image-picker-label data-choose-label="选择图片" data-replace-label="更换图片"><%= (image && !removing) ? "更换图片" : "选择图片" %></span>
+            <% end %>
+          <% end %>
+          <%= admin_field_errors(record, :image) unless compact_picker %>
+        </div>
+        <% if removable %>
+          <%= form.hidden_field :remove_image, value: removing ? "1" : "0", data: { image_remove_value: true } %>
+        <% end %>
+        <button type="button" class="<%= class_names("btn text-nowrap", "btn-outline-danger" => !removing, "d-none" => !removable) %>" data-image-remove <%= tag.attributes(data: { image_clear_label: (image ? "撤销更换" : "清除选择") }) if compact_picker && !removable %>>
+          <span class="<%= "d-none" if removing %>" data-image-trash><%= render "layouts/admins/icon", name: :trash %></span>
+          <span class="<%= "d-none" unless removing %>" data-image-undo><%= render "layouts/admins/icon", name: :rotate %></span>
+          <span data-image-action-label><%= removing ? "撤销移除" : "移除" %></span>
+        </button>
+      </div>
+      <%= admin_field_errors(record, :image) if compact_picker %>
+    </div>
+  </div>
+<% end %>
+<% if settings_row %>
+  <%= render layout: "admins/shared/settings_row", locals: { caption: field_label } do %>
+    <div data-single-image-field><%= picker %></div>
+  <% end %>
+<% else %>
+  <div data-single-image-field>
+    <%= field_label %>
+    <%= picker %>
+  </div>
+<% end %>

@@ -1,0 +1,138 @@
+<% content_for :title, "用户列表" %>
+<% empty = @users.empty? %>
+<% content_for :fill_content, "true" if empty %>
+
+<%= render layout: "admins/shared/list_page_header", locals: { title: "用户列表", icon: :users } do %>
+  <% if current_admin.super_admin? && @official_account_selected && @can_sync_fans && !@fan_sync&.busy? %>
+    <button type="button" class="btn text-nowrap" data-bs-toggle="modal" data-bs-target="#fan-sync"><%= render "layouts/admins/icon", name: :rotate %>同步已有粉丝</button>
+  <% end %>
+<% end %>
+
+<section class="card mb-3 flex-shrink-0" aria-label="用户筛选条件">
+  <div class="list-group list-group-flush">
+    <% if @apps.present? %>
+      <%= render "admins/shared/list_filter_row", label: "使用应用", key: :app_id, options: user_app_filter_options(@apps),
+            selected: @filters[:app_id], row_class: "text-break",
+            filter_url: ->(changes) {
+              next_filters = @filters.merge(changes)
+              if changes.key?(:app_id) && (changes[:app_id].nil? || !@apps.find { |app| app.id == changes[:app_id] }&.wechat_official_account?)
+                next_filters.delete(:follow_status)
+              end
+              admins_users_path(next_filters.compact)
+            } %>
+    <% end %>
+    <% if @official_account_selected %>
+      <%= render "admins/shared/list_filter_row", label: "关注状态", key: :follow_status, options: Admins::UsersController::FOLLOW_STATUSES,
+            selected: @filters[:follow_status], filter_url: ->(changes) { admins_users_path(@filters.merge(changes).compact) } %>
+    <% end %>
+    <%= render "admins/shared/list_filter_row", label: "账号状态", key: :status, options: Admins::UsersController::STATUSES,
+          selected: @filters[:status], filter_url: ->(changes) { admins_users_path(@filters.merge(changes).compact) } %>
+  </div>
+</section>
+
+<% if current_admin.super_admin? && @official_account_selected %>
+  <% if !@can_sync_fans %>
+    <div class="alert alert-warning mb-3">启用公众号并配置 AppSecret 后可同步该公众号的粉丝。<%= link_to "编辑应用", edit_admins_app_path(@selected_app) %></div>
+  <% end %>
+  <% if @fan_sync&.busy? %>
+    <div class="alert alert-info mb-3">正在同步。<%= link_to "刷新结果", admins_users_path(@list_context) %></div>
+  <% elsif @fan_sync && @fan_sync.state != "success" %>
+    <div class="alert alert-warning mb-3">上次同步未完成。<%= @fan_sync.error.presence || "请重新同步。" %></div>
+  <% end %>
+<% end %>
+
+<section class="<%= class_names("card user-list-card", "flex-fill" => empty) %>" aria-label="用户记录" data-user-list>
+  <div class="card-header flex-shrink-0">
+    <%= form_with url: admins_users_path, method: :get, class: "list-search", html: { role: "search", aria: { label: "搜索用户" } } do |form| %>
+      <% @filters.except(:q).each do |key, value| %><%= hidden_field_tag key, value %><% end %>
+      <div class="list-keyword">
+        <%= form.search_field :q, value: @filters[:q], class: "form-control text-truncate", placeholder: "昵称 / 手机号 / 用户编号", aria: { label: "昵称、手机号或用户编号" } %>
+      </div>
+      <%= form.button type: "submit", class: "btn text-nowrap" do %><%= render "layouts/admins/icon", name: :search %>搜索<% end %>
+      <% if @filters.any? %>
+        <%= link_to admins_users_path, class: "btn text-nowrap" do %><%= render "layouts/admins/icon", name: :rotate %>重置筛选<% end %>
+      <% end %>
+      <% if current_admin.super_admin? && @official_account_selected && @fan_sync&.state == "success" %>
+        <span class="text-secondary align-self-center">上次同步 <%= admin_list_time(@fan_sync.updated_at) %> · 已关注 <%= number_with_delimiter(@fan_sync.fan_count) %> 人</span>
+      <% end %>
+    <% end %>
+  </div>
+
+  <% if empty %>
+    <%= render "admins/shared/list_empty", icon: :users, title: (@filters.any? ? "没有找到匹配的用户" : "暂无用户"),
+          description: (@filters.any? ? "试试其他关键词，或重置筛选。" : "用户登录小程序或关注公众号后，会显示在这里。") %>
+  <% elsif @official_account_selected %>
+    <table class="table table-fixed table-vcenter card-table table-hover admin-list-table mb-0">
+      <thead><tr>
+        <th scope="col" class="list-column-id px-2">ID</th>
+        <th scope="col" class="px-2">用户</th>
+        <th scope="col" class="user-follow-status px-2">关注状态</th>
+        <th scope="col" class="user-channel px-2">关注渠道</th>
+        <th scope="col" class="user-mini-program px-2">登录小程序</th>
+        <th scope="col" class="list-column-status px-2">账号状态</th>
+        <th scope="col" class="user-followed-at px-2">关注时间</th>
+        <th scope="col" class="user-unfollowed-at px-2">取关时间</th>
+        <th scope="col" class="list-column-action px-2">操作</th>
+      </tr></thead>
+      <tbody>
+        <% @users.each do |user| %>
+          <% detail = admins_user_path(user, @list_context) %>
+          <% fan = @fans_by_user[user.id] %>
+          <tr>
+            <td class="text-secondary px-2"><%= render "admins/shared/list_text", text: "##{user.id}" %></td>
+            <td class="px-2"><%= render "admins/shared/user_identity", user: user, url: detail %></td>
+            <td class="user-follow-status px-2"><%= fan ? official_account_follow_badge(fan) : "—" %></td>
+            <td class="user-channel px-2"><%= render "admins/shared/list_text", text: fan&.channel(@channels).presence || "—" %></td>
+            <td class="user-mini-program px-2"><%= @joined_mini_program_user_ids.include?(user.id) ? "是" : "否" %></td>
+            <td class="px-2"><%= user_status_badge(user.status) %></td>
+            <td class="user-followed-at px-2"><%= render "admins/shared/list_text", text: admin_list_time(fan&.subscribed_at) %></td>
+            <td class="user-unfollowed-at px-2"><%= render "admins/shared/list_text", text: admin_list_time(fan&.unsubscribed_at) %></td>
+            <td class="px-2"><%= link_to detail, class: "btn btn-sm btn-info text-nowrap" do %><%= render "layouts/admins/icon", name: :eye %>查看<% end %></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+    <%= render "admins/shared/pagination", pagy: @pagy, url: ->(page) { admins_users_path(@filters.merge(page: page)) } %>
+  <% else %>
+    <table class="table table-fixed table-vcenter card-table table-hover admin-list-table mb-0">
+      <thead><tr>
+        <th scope="col" class="list-column-id px-2">ID</th>
+        <th scope="col" class="px-2">用户</th>
+        <th scope="col" class="user-phone px-2">已验证手机号</th>
+        <th scope="col" class="user-apps px-2">使用应用</th>
+        <th scope="col" class="user-source px-2">首次来源</th>
+        <th scope="col" class="user-region px-2">首次地区</th>
+        <th scope="col" class="user-logins px-2">登录次数</th>
+        <th scope="col" class="list-column-status px-2">状态</th>
+        <th scope="col" class="user-login px-2">最近登录</th>
+        <th scope="col" class="list-column-action px-2">操作</th>
+      </tr></thead>
+      <tbody>
+        <% @users.each do |user| %>
+          <% detail = admins_user_path(user, @list_context) %>
+          <tr>
+            <td class="text-secondary px-2"><%= render "admins/shared/list_text", text: "##{user.id}" %></td>
+            <td class="px-2"><%= render "admins/shared/user_identity", user: user, url: detail %></td>
+            <td class="user-phone px-2"><%= render "admins/shared/list_text", text: user.verified_mobile.presence || "—" %></td>
+            <td class="user-apps px-2">
+              <% identities = @identities_by_user.fetch(user.id, []) %>
+              <%= render "admins/shared/list_text", text: identities.map { |identity| identity.app_name.presence || identity.appid }.join("、").presence || "—" %>
+            </td>
+            <td class="user-source px-2"><%= render "admins/shared/list_text", text: user_entry_sources(identities) || "—" %></td>
+            <td class="user-region px-2"><%= render "admins/shared/list_text", text: user_region(user.first_region) || "—" %></td>
+            <td class="user-logins px-2"><%= identities.sum(&:sign_in_count) %></td>
+            <td class="px-2"><%= user_status_badge(user.status) %></td>
+            <td class="user-login px-2"><%= render "admins/shared/list_text", text: admin_list_time(user.last_login_at, fallback: "尚未登录") %></td>
+            <td class="px-2"><%= link_to detail, class: "btn btn-sm btn-info text-nowrap" do %><%= render "layouts/admins/icon", name: :eye %>查看<% end %></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+    <%= render "admins/shared/pagination", pagy: @pagy, url: ->(page) { admins_users_path(@filters.merge(page: page)) } %>
+  <% end %>
+</section>
+
+<% if current_admin.super_admin? && @official_account_selected && @can_sync_fans && !@fan_sync&.busy? %>
+  <%= form_with url: sync_admins_app_fans_path(@selected_app, @list_context.except(:app_id)), id: "fan-sync-form", class: "d-none" do %><% end %>
+  <%= render "admins/shared/confirmation_modal", modal_id: "fan-sync", form_id: "fan-sync-form", title: "同步已有粉丝", context: "#{@selected_app.display_name} · #{@selected_app.appid}", description: "从微信读取本公众号的关注名单。完整同步后更新关注状态，历史记录保留。", color: "primary", confirm_label: "确认同步", confirm_icon: :rotate %>
+<% end %>

@@ -1,0 +1,17 @@
+<% content_for :title, "用户共享" %>
+<%= render "admins/shared/enhanced_select_assets" %>
+<%= render layout: "admins/shared/list_page_header", locals: { title: "用户共享", icon: :device_mobile } do %>
+  <%= link_to admins_apps_path, class: "btn" do %><%= render "layouts/admins/icon", name: :device_mobile %>应用列表<% end %>
+<% end %>
+<% if @settings.apps.empty? %>
+  <% content_for :fill_content, "true" %>
+  <div class="card flex-fill"><%= render "admins/shared/list_empty", icon: :device_mobile, title: "暂无微信应用" %></div>
+<% else %>
+  <%= form_with scope: :sharing, url: admins_user_sharing_path, method: :patch, class: "card", data: { admin_form: true } do |f| %>
+    <%= f.hidden_field :revision, value: @settings.revision %>
+    <%= render layout: "admins/shared/configuration_card", locals: { title: "微信开放平台分组", record: @settings,
+          title_help: "请先在微信开放平台核实归属。同一开放平台账号下的微信小程序与微信公众号可选同一组，通过 UnionID 关联同一用户。首次入组或移出原组后，将在下次登录或同步时重新核对 UnionID。" } do %>
+      <%= render "admins/shared/app_group_fields", apps: @settings.apps, slots: @settings.group_slots, group_number: @settings.method(:group_number) %>
+    <% end %>
+  <% end %>
+<% end %>

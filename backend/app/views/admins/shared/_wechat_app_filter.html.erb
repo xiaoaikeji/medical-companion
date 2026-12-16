@@ -1,0 +1,5 @@
+<section class="card mb-3 flex-shrink-0" aria-label="小程序筛选条件">
+  <div class="list-group list-group-flush">
+    <%= render "admins/shared/list_filter_row", label: "小程序", key: :app_id, options: apps.to_h { |a| [a.id, a.display_name] }, selected: selected&.id, filter_url: filter_url %>
+  </div>
+</section>

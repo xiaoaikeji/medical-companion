@@ -1,0 +1,308 @@
+require "test_helper"
+
+class PageLinksTest < ActionDispatch::IntegrationTest
+  test "each location inherits independently and an entirely disabled override stays empty" do
+    sign_in_as("super_admin")
+    first = App.create!(provider: "wechat", appid: "wx-page-a", nickname: "App A", status: "auditing")
+    second = App.create!(provider: "wechat", appid: "wx-page-b", nickname: "App B", status: "active")
+    common_one = create_banner("通用一")
+    common_two = create_banner("通用二")
+    menu_items = %w[常见问题 意见反馈 联系我们].map { |name| Link.create!(position: "profile_menu", name:).id }
+
+    get admins_page_links_path(app_id: first.id)
+    assert_select ".card-title .badge", text: "跟随通用"
+    assert_select "table tbody a", text: "编辑", count: 0
+    override = create_banner("专属轮播", app: first)
+
+    first_config = config(first)
+    assert_equal "auditing", first_config.fetch("status")
+    assert_equal "App A", first_config.fetch("nickname")
+    banner = first_config.dig("links", "home_banner").sole
+    assert_equal override.id, banner.fetch("id")
+    assert_equal menu_items, ids(first_config, "profile_menu")
+    second_config = config(second)
+    assert_equal [ common_one.id, common_two.id ], ids(second_config, "home_banner")
+    assert_equal menu_items, ids(second_config, "profile_menu")
+
+    image_path = URI.parse(banner.fetch("image_url")).path
+    get image_path
+    assert_response :ok
+    assert_equal "image/png", response.media_type
+    get image_path.sub(first.appid, second.appid)
+    assert_response :not_found
+
+    patch admins_page_link_path(common_two), params: { link: { name: "调整轮播", link_type: "none", sort_order: -1 } }
+    assert_response :see_other
+    assert_equal [ override.id ], ids(config(first), "home_banner")
+    assert_equal [ common_two.id, common_one.id ], ids(config(second), "home_banner")
+    assert_equal "调整轮播", json_response.dig("links", "home_banner", 0, "name")
+
+    delete admins_app_path(first)
+    assert_redirected_to admins_app_path(first)
+    assert_equal first.id, override.reload.app_id
+    assert_match(/专属页面配置/, flash[:alert])
+
+    patch status_admins_page_link_path(override), params: { status: "disabled" }
+    assert_response :see_other
+    assert_empty ids(config(first), "home_banner")
+    assert_equal menu_items, ids(json_response, "profile_menu")
+    assert_equal [ common_two.id, common_one.id ], ids(config(second), "home_banner")
+    get image_path
+    assert_response :not_found
+
+    patch status_admins_page_link_path(override), params: { status: "active" }
+    assert_response :see_other
+    assert_equal [ override.id ], ids(config(first), "home_banner")
+    get admins_page_links_path(app_id: first.id)
+    assert_select ".card-title .badge", text: "使用专属配置"
+    assert_includes css_select("#delete_link_#{override.id}-confirmation-description").text, "删除后，此位置将恢复通用配置"
+    assert_no_difference "Link.count" do
+      delete admins_page_link_path(override)
+      assert_match(/重新确认/, flash[:alert])
+    end
+    delete admins_page_link_path(override), params: { restore_shared: "1" }
+    assert_response :see_other
+    assert_equal [ common_two.id, common_one.id ], ids(config(first), "home_banner")
+    assert_equal menu_items, ids(json_response, "profile_menu")
+    assert_equal %w[link.create link.disable link.enable link.destroy], Log.where(target_type: "Link", target_id: override.id, status: "success").order(:id).pluck(:action)
+    assert_equal %w[link.create link.reorder link.update], Log.where(target_type: "Link", target_id: common_two.id).order(:id).pluck(:action)
+
+    route = Link.create!(position: "profile_menu", name: "在线咨询", link_type: "contact", app: first)
+    assert_equal [ route.id ], ids(config(first), "profile_menu")
+    patch status_admins_page_link_path(route), params: { status: "disabled" }
+    assert_empty ids(config(first), "profile_menu")
+    assert_equal menu_items, ids(config(second), "profile_menu")
+    first.update!(status: "disabled")
+    get api_app_configuration_path(first.provider, first.appid)
+    assert_response :forbidden
+    assert_equal({ "provider" => "wechat", "appid" => first.appid, "nickname" => "App A", "status" => "disabled" }, json_response)
+    assert_equal [ common_two.id, common_one.id ], ids(config(second), "home_banner")
+    first.update!(status: "active")
+    assert_equal [ common_two.id, common_one.id ], ids(config(first), "home_banner")
+    douyin = App.create!(provider: "douyin", appid: "tt-page-a", status: "active")
+    assert_equal({ "home_banner" => [], "profile_menu" => [] }, config(douyin).fetch("links"))
+  end
+
+  test "appearance and navigation belong to the selected WeChat app across appearances" do
+    first = App.create!(provider: "wechat", appid: "wx-first-appearance", status: "active")
+    second = App.create!(provider: "wechat", appid: "wx-second-appearance", status: "active")
+    menu = Link.create!(position: "profile_menu", name: "通用菜单")
+    sign_in_as("super_admin")
+    get admins_page_links_path
+    assert_select "form input[name='presentation[appearance]']", count: 0
+    get admins_page_links_path(app_id: first.id, position: "profile_menu")
+    assert_select "a[href=?]", admins_mini_program_appearance_path(app_id: first.id), text: "小程序外观"
+    get admins_mini_program_appearance_path(app_id: first.id)
+    assert_select "#sidebar-menu a[aria-current=page]", text: "小程序外观"
+    assert_select "nav[aria-label=小程序] a[href=?]", admins_mini_program_appearance_path(app_id: second.id)
+    assert_select "form[action=?]", admins_app_page_presentation_path(first) do
+      assert_select "input[type=radio][value=A][checked]"
+      assert_select "input[type=checkbox][checked]", count: 2
+    end
+
+    defaults = config(first)
+    assert_equal "A", defaults["appearance"]
+    assert_equal %w[home profile], defaults.fetch("tab_bar").pluck("icon")
+    input = MiniProgramPresentation.for(first).settings
+    input["tabs"].each_value { |row| row["enabled"] = row["enabled"] ? "1" : "0" }
+    input["tabs"]["profile"].merge!("label" => "个人中心", "sort_order" => "0")
+    input["tabs"]["home"]["sort_order"] = "2"
+    input.merge!("appearance" => "B", "lock_version" => first.lock_version)
+    path = admins_app_page_presentation_path(first, position: "profile_menu")
+    patch path, params: { presentation: input }
+    assert_redirected_to admins_mini_program_appearance_path(app_id: first.id)
+    follow_redirect!
+    assert_select "input[type=radio][value=B][checked]"
+    assert_select "input#profile-label[value='个人中心']"
+    assert_select "input[type=checkbox][name='presentation[tabs][feedback][enabled]'][checked]", count: 0
+    result = config(first)
+    assert_equal "B", result["appearance"]
+    assert_equal [
+      { "label" => "个人中心", "url" => "/pages/ucenter/index", "link_type" => "tab", "icon" => "profile" },
+      defaults.fetch("tab_bar").first
+    ], result["tab_bar"]
+    assert_equal [ menu.id ], ids(result, "profile_menu")
+    assert_equal defaults.values_at("appearance", "tab_bar", "links"), config(second).values_at("appearance", "tab_bar", "links")
+
+    patch path, params: { presentation: input.merge("appearance" => "A") }
+    assert_match(/已变更/, flash[:alert])
+    assert_equal "B", config(first)["appearance"]
+    input.merge!("appearance" => "C", "lock_version" => first.reload.lock_version)
+    patch path, params: { presentation: input }
+    assert_response :see_other
+    assert_equal [ "C", result["tab_bar"], result["links"] ], config(first).values_at("appearance", "tab_bar", "links")
+    assert_equal "A", config(second)["appearance"]
+    input.merge!("appearance" => "A", "lock_version" => first.reload.lock_version)
+    patch path, params: { presentation: input }
+    assert_response :see_other
+    assert_equal [ "A", result["tab_bar"], result["links"] ], config(first).values_at("appearance", "tab_bar", "links")
+
+    input["lock_version"] = first.reload.lock_version
+    input["tabs"].each_value { |row| row["enabled"] = "0" }
+    patch path, params: { presentation: input }
+    assert_response :unprocessable_content
+    assert_select "[role=alert]", /至少显示一个/
+    assert_equal result["tab_bar"], config(first)["tab_bar"]
+    assert_equal 3, Log.where(action: "app.page_presentation", target_type: "App", target_id: first.id).count
+  end
+
+  test "the optional feedback page preserves legacy settings and is scoped to the app" do
+    legacy_tabs = {
+      "home" => { "label" => "服务首页", "enabled" => true, "sort_order" => 4 },
+      "profile" => { "label" => "个人中心", "enabled" => false, "sort_order" => 20 }
+    }
+    app = App.create!(provider: "wechat", appid: "wx-legacy-menu", status: "active",
+      page_presentation: { "appearance" => "B", "tabs" => legacy_tabs })
+    other = App.create!(provider: "wechat", appid: "wx-default-menu", status: "active")
+    sign_in_as("super_admin")
+    assert_no_changes -> { app.reload.attributes.slice("page_presentation", "lock_version") } do
+      get admins_mini_program_appearance_path(app_id: app.id)
+      assert_response :ok
+      assert_select "input#feedback-label[value='意见反馈']"
+      assert_select "input#feedback-order[value='15']"
+      assert_select "input[aria-label='显示意见反馈入口'][checked]", count: 0
+      current = config(app)
+      assert_equal "B", current["appearance"]
+      assert_equal %w[服务首页], current["tab_bar"].pluck("label")
+    end
+
+    form_tabs = legacy_tabs.deep_dup
+    form_tabs.each_value { |row| row["enabled"] = row["enabled"] ? "1" : "0" }
+    path = admins_app_page_presentation_path(app)
+    save = ->(rows) do
+      patch path, params: { presentation: { appearance: "B", lock_version: app.reload.lock_version, tabs: rows } }
+      assert_redirected_to admins_mini_program_appearance_path(app_id: app.id)
+    end
+    save.call(form_tabs.merge("feedback" => { "label" => "意见反馈", "enabled" => "1", "sort_order" => "15" },
+      "profile" => form_tabs["profile"].merge("enabled" => "1")))
+    result = config(app)["tab_bar"]
+    assert_equal %w[home feedback profile], result.pluck("icon")
+    assert_equal({ "label" => "意见反馈", "url" => "/pages/ucenter/feedback", "link_type" => "page", "icon" => "feedback" }, result.second)
+    assert_equal %w[home profile], config(other)["tab_bar"].pluck("icon")
+
+    save.call(form_tabs.merge("feedback" => { "label" => "提建议", "enabled" => "1", "sort_order" => "0" }))
+    save.call(form_tabs)
+    assert_equal %w[提建议 服务首页], config(app)["tab_bar"].pluck("label")
+    save.call(form_tabs.merge("feedback" => { "label" => "提建议", "enabled" => "0", "sort_order" => "0" }))
+    assert_equal %w[服务首页], config(app)["tab_bar"].pluck("label")
+  end
+
+  test "the appearance sidebar opens directly with zero or one WeChat mini program" do
+    sign_in_as("super_admin")
+    get admins_mini_program_appearance_path
+    assert_response :success
+    assert_select "h2", text: "暂无微信小程序"
+    assert_select "nav[aria-label=小程序]", count: 0
+    assert_select "form input[name='presentation[appearance]']", count: 0
+    app = App.create!(provider: "wechat", appid: "wx-appearance-only", nickname: "唯一小程序", status: "active")
+    get admins_mini_program_appearance_path
+    assert_response :success
+    assert_select "nav[aria-label=小程序] a", count: 1
+    assert_select "nav[aria-label=小程序] a.active[aria-current=page][href=?]", admins_mini_program_appearance_path(app_id: app.id), text: app.display_name
+    assert_select ".card-header", text: app.display_name, count: 0
+    assert_select "form[action=?]", admins_app_page_presentation_path(app)
+  end
+
+  test "only super admins may save presentation and only for a WeChat mini program" do
+    app = App.create!(provider: "wechat", appid: "wx-test-scope", status: "active")
+    sign_in_as("operator")
+    get admins_mini_program_appearance_path
+    assert_response :forbidden
+    patch admins_app_page_presentation_path(app)
+    assert_response :forbidden
+    delete destroy_admin_session_path
+    sign_in_as("super_admin")
+    douyin = App.create!(provider: "douyin", appid: "tt-test-scope", status: "active")
+    official = App.create!(provider: "wechat", app_type: "official_account", appid: "wx-oa-scope")
+    [ douyin, official ].each do |other|
+      get admins_mini_program_appearance_path(app_id: other.id)
+      assert_response :not_found
+      patch admins_app_page_presentation_path(other)
+      assert_response :not_found
+    end
+    refute config(douyin).key?("appearance")
+    input = MiniProgramPresentation.for(app).settings.merge("lock_version" => app.lock_version)
+    input["tabs"].delete("starter")
+    patch admins_app_page_presentation_path(app), params: { presentation: input.merge("appearance" => "unknown") }
+    assert_response :unprocessable_content
+    assert_select "[role=alert]", /有效的外观/
+    assert_equal({}, app.reload.page_presentation)
+  end
+
+  test "page configuration reads and writes require a super administrator" do
+    link = Link.create!(position: "profile_menu", name: "通用菜单")
+    %w[operator customer_service].each do |role|
+      sign_in_as(role)
+      follow_redirect!
+      assert_select "#sidebar-menu a", text: "小程序页面配置", count: 0
+
+      [ admins_page_links_path, new_admins_page_link_path, edit_admins_page_link_path(link), image_admins_page_link_path(link) ].each do |path|
+        get path
+        assert_response :forbidden
+      end
+      assert_no_changes -> { [ Link.count, link.reload.attributes ] } do
+        post admins_page_links_path(position: "profile_menu"), params: { link: { name: "无权创建" } }
+        assert_response :forbidden
+        patch admins_page_link_path(link), params: { link: { name: "无权编辑" } }
+        assert_response :forbidden
+        patch status_admins_page_link_path(link), params: { status: "disabled" }
+        assert_response :forbidden
+        delete admins_page_link_path(link)
+        assert_response :forbidden
+      end
+      delete destroy_admin_session_path
+    end
+  end
+
+  test "destination validation keeps page and tab routes distinct and accepts the implemented platform actions" do
+    sign_in_as("super_admin")
+    %w[page tab webview miniprogram].zip([
+      { url: "/pages/index/index" }, { url: "/pages/ucenter/feedback" },
+      { url: "http://example.com" }, { url: "pages/index/index" }
+    ]).each do |type, destination|
+      assert_no_difference "Link.count" do
+        post admins_page_links_path(position: "profile_menu"), params: { link: { name: type, link_type: type, **destination } }
+        assert_response :unprocessable_content
+      end
+    end
+
+    {
+      "none" => {}, "contact" => {}, "page" => { url: "/pages/ucenter/feedback" }, "tab" => { url: "/pages/index/index" },
+      "webview" => { url: "https://example.com/guide" },
+      "miniprogram" => { url: "pages/index/index", target_appid: "wx-target-app", page_query: "from=profile_menu&sort=recent" }
+    }.each do |type, destination|
+      post admins_page_links_path(position: "profile_menu"), params: { link: { name: type, link_type: type, **destination } }
+      assert_response :see_other
+    end
+    assert_equal({ "target_appid" => "wx-target-app", "query" => { "from" => "profile_menu", "sort" => "recent" } }, Link.find_by!(link_type: "miniprogram").params)
+
+    post admins_page_links_path, params: { link: { name: "无图轮播", link_type: "none" } }
+    assert_response :unprocessable_content
+    assert_select "#image-error", text: "请上传轮播图"
+  end
+
+  private
+
+  def sign_in_as(role)
+    admin = Admin.create!(username: role, role:)
+    post admin_session_path, params: { admin: { username: admin.username, password: "123456" } }
+    assert_redirected_to admins_root_path
+  end
+
+  def create_banner(name, app: nil)
+    image = fixture_file_upload("storage.png", "image/png")
+    post admins_page_links_path(app_id: app&.id, position: "home_banner"), params: { link: { name:, link_type: "none", image: } }
+    assert_response :see_other
+    Link.find_by!(name:)
+  end
+
+  def config(app)
+    get api_app_configuration_path(app.provider, app.appid)
+    assert_response :ok
+    assert_equal "no-store", response.headers["Cache-Control"]
+    json_response
+  end
+
+  def ids(configuration, position) = configuration.dig("links", position).pluck("id")
+  def json_response = response.parsed_body
+end

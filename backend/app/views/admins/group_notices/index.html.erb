@@ -1,0 +1,78 @@
+<% content_for :title, "通知列表" %>
+<% empty = @templates.empty? %>
+<% content_for :fill_content, "true" if empty %>
+<%= render layout: "admins/shared/list_page_header", locals: { title: "通知列表", icon: :bell } do %>
+  <%= link_to new_admins_group_notice_path(event: @kind), class: "btn btn-primary text-nowrap" do %><%= render "layouts/admins/icon", name: :plus %>新增模板<% end %>
+<% end %>
+
+<section class="card mb-3 flex-shrink-0" aria-label="通知模板筛选">
+  <div class="list-group list-group-flush">
+    <%= render "admins/shared/list_filter_row", label: "触发事件", key: :event, options: Notifications::EventCatalog.group_labels,
+      selected: @kind, filter_url: ->(filters) { admins_group_notices_path(filters.compact) } %>
+  </div>
+</section>
+
+<section class="<%= class_names("card", "flex-fill" => empty) %>" aria-label="通知模板">
+  <%= render "admins/shared/filter_reset", url: admins_group_notices_path if @kind %>
+  <% if empty %>
+    <%= render "admins/shared/list_empty", icon: :bell, title: "暂无通知模板",
+      description: (@kind ? "当前事件没有通知模板。" : "新增模板后，可为业务事件配置通知。") %>
+  <% else %>
+    <table class="table table-fixed table-vcenter card-table table-hover admin-list-table mb-0">
+      <thead>
+        <tr>
+          <th scope="col" class="list-column-id px-2">ID</th>
+          <th scope="col" class="px-2">模板名称</th>
+          <th scope="col" class="d-none d-xl-table-cell px-2">类型</th>
+          <th scope="col" class="d-none d-md-table-cell px-2">触发事件</th>
+          <th scope="col" class="list-column-status px-2">状态</th>
+          <th scope="col" class="d-none d-xl-table-cell list-column-time px-2">更新时间</th>
+          <th scope="col" class="col-5 col-lg-3 px-2">操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% @templates.each do |row| %>
+          <% event = Notifications::EventCatalog.group_labels.fetch(row.event) %>
+          <% edit_url = edit_admins_group_notice_path(row, event: @kind, **list_page_params) %>
+          <tr>
+            <td class="text-secondary px-2"><%= render "admins/shared/list_text", text: "##{row.id}" %></td>
+            <td class="px-2">
+              <%= render "admins/shared/list_text", text: row.name, url: edit_url %>
+              <div class="d-md-none small text-secondary"><%= render "admins/shared/list_text", text: event %></div>
+            </td>
+            <td class="d-none d-xl-table-cell px-2">企业微信</td>
+            <td class="d-none d-md-table-cell px-2"><%= render "admins/shared/list_text", text: event %></td>
+            <td class="px-2"><span class="badge bg-<%= row.enabled? ? "success" : "secondary" %>-lt"><%= row.enabled? ? "使用中" : "未启用" %></span></td>
+            <td class="d-none d-xl-table-cell text-nowrap px-2"><%= admin_list_time(row.updated_at) %></td>
+            <td class="px-2">
+              <div class="d-flex flex-wrap gap-1">
+                <%= link_to edit_url, class: "btn btn-sm btn-outline-primary text-nowrap" do %><%= render "layouts/admins/icon", name: :edit %>编辑<% end %>
+                <%= link_to new_admins_group_notice_path(copy_id: row.id), class: "btn btn-sm text-nowrap" do %><%= render "layouts/admins/icon", name: :copy %>复制<% end %>
+                <button type="button" class="btn btn-sm btn-outline-<%= row.enabled? ? "warning" : "success" %> text-nowrap"
+                  data-bs-toggle="modal" data-bs-target="#<%= dom_id(row, :status) %>-confirm">
+                  <%= render "layouts/admins/icon", name: (row.enabled? ? :alert : :check) %><%= row.enabled? ? "停用" : "启用" %>
+                </button>
+              </div>
+            </td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+    <%= render "admins/shared/pagination", pagy: @pagy, url: ->(page) { admins_group_notices_path(event: @kind, page: page) } %>
+  <% end %>
+</section>
+
+<% @templates.each do |row| %>
+  <% action = row.enabled? ? "停用" : "启用" %>
+  <% form_id = dom_id(row, :status) %>
+  <% url = row.enabled? ? disable_admins_group_notice_path(row) : enable_admins_group_notice_path(row) %>
+  <% description = if row.enabled?
+    "停用后，此事件暂停使用该模板发送通知。"
+  else
+    "若该事件已有启用模板，将切换为此模板。"
+  end %>
+  <%= form_with url: url, method: :patch, id: form_id, hidden: true do %><% end %>
+  <%= render "admins/shared/confirmation_modal", modal_id: "#{form_id}-confirm", form_id: form_id,
+    title: "#{action}通知模板", context: row.name, description: description, color: "warning",
+    confirm_label: "确认#{action}", cancel_icon: :close, confirm_icon: (row.enabled? ? :alert : :check) %>
+<% end %>

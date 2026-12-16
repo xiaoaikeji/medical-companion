@@ -1,0 +1,71 @@
+<% content_for :title, "编辑海报" %>
+<%= render "admins/shared/enhanced_select_assets" %>
+<%= javascript_include_tag "admins/poster_layout", defer: true %>
+<%= javascript_include_tag "admins/poster_editor", defer: true %>
+<%= render layout: "admins/shared/list_page_header", locals: { title: "编辑海报", icon: :templates } do %>
+  <%= link_to admins_posters_path(list_page_params), class: "btn" do %><%= render "layouts/admins/icon", name: :arrow_left %>返回列表<% end %>
+  <button type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#delete-poster-confirmation"><%= render "layouts/admins/icon", name: :trash %>删除</button>
+<% end %>
+<%= form_with model: @poster, url: admins_poster_path(@poster, list_page_params), class: "card", html: { id: "poster-editor" }, data: { admin_form: true, background: background_admins_poster_path(@poster), code_url: admins_poster_code_path } do |f| %>
+  <div class="card-header flex-wrap gap-2">
+    <h2 class="card-title">底图与扫码目标</h2>
+    <%= render "admins/shared/field_help", label: "查看二维码位置和导出说明",
+          text: "拖动码框调整位置，拖右下角调整大小，也可输入原图像素。预览按可用空间缩放，导出的 PNG 保留原图分辨率和码框位置。" %>
+  </div>
+  <div class="card-body">
+    <%= render "admins/shared/form_errors", record: @poster %>
+    <div class="row g-4">
+      <div class="col-lg-5">
+        <div class="mb-3"><%= f.label :name, "海报名称", class: "form-label required" %><%= f.text_field :name, required: true, maxlength: 120, size: nil, class: admin_field_class(@poster, :name) %><%= admin_field_errors(@poster, :name) %></div>
+        <div class="mb-3"><%= render "background_field", form: f %></div>
+        <div class="mb-3"><%= f.label :target_kind, "扫码目标", class: "form-label required" %><%= f.select :target_kind, Poster::TARGETS.invert, { include_blank: "请选择扫码目标" }, class: "form-select", data: { enhanced_select: "single", code_input: true } %></div>
+        <div class="mb-3"><%= f.label :app_id, "微信应用", class: "form-label required" %><%= f.select :app_id, @apps.map { |a| ["#{a.display_name}（#{App::TYPES[a.app_type]}）", a.id, { "data-app-type": a.app_type }] }, { include_blank: "请选择微信应用" }, class: "form-select", data: { enhanced_select: "search", code_input: true } %></div>
+        <div data-target-kind="official_account" class="mb-3">
+          <div class="d-flex align-items-center gap-1 mb-2">
+            <%= f.label :official_account_qrcode_id, "已有公众号渠道码", class: "form-label mb-0" %>
+            <%= render "admins/shared/field_help", label: "查看渠道码说明", text: "扫码可关注公众号，并触发所选渠道码已配置的回复。" %>
+          </div>
+          <%= f.select :official_account_qrcode_id, @codes.map { |c| ["#{c.app.display_name} / #{c.name}", c.id, { "data-app-id": c.app_id }] }, { include_blank: "请选择该公众号的渠道码" }, class: "form-select", data: { enhanced_select: "search", code_input: true } %>
+        </div>
+        <div data-target-kind="mini_program">
+          <div class="mb-3">
+            <div class="d-flex align-items-center gap-1 mb-2">
+              <%= f.label :page_path, "小程序页面路径", class: "form-label mb-0" %>
+              <%= render "admins/shared/field_help", label: "查看页面路径要求", text: "填写已发布的小程序页面路径，开头不带 /。" %>
+            </div>
+            <%= f.text_field :page_path, placeholder: "pages/registration/index", class: "form-control", data: { code_input: true } %>
+          </div>
+          <div class="mb-3">
+            <div class="d-flex align-items-center gap-1 mb-2">
+              <%= f.label :page_query, "页面参数", class: "form-label mb-0" %>
+              <%= render "admins/shared/field_help", label: "查看页面参数要求", text: "由使用方提供，开头不带 ?。页面路径和参数合计最多 128 字节。" %>
+            </div>
+            <%= f.text_field :page_query, placeholder: "event_id=launch", class: "form-control", data: { code_input: true } %>
+          </div>
+        </div>
+        <div class="row g-2 mb-3">
+          <% { qr_x: "距左（像素）", qr_y: "距上（像素）", qr_size: "边长（像素）" }.each do |field, label| %>
+            <div class="col-4"><%= f.label field, label, class: "form-label" %><%= f.number_field field, min: (field == :qr_size ? 1 : 0), max: 6000, step: 1, class: admin_field_class(@poster, field), data: { layout_input: true } %><%= admin_field_errors(@poster, field) %></div>
+          <% end %>
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+          <button type="button" class="btn btn-primary" data-poster-preview disabled><%= render "layouts/admins/icon", name: :eye %><span data-poster-preview-label>预览海报</span></button>
+          <button type="button" class="btn btn-outline-secondary" data-poster-download disabled><%= render "layouts/admins/icon", name: :export %>下载 PNG</button>
+        </div>
+        <p class="text-secondary mt-2 mb-0" data-poster-status role="status" aria-live="polite">选择扫码目标后预览。</p>
+      </div>
+      <div class="col-lg-7">
+        <%= render "admins/shared/poster_canvas" %>
+        <div class="text-secondary small mt-2">原图 <%= @poster.image_width %> × <%= @poster.image_height %> 像素</div>
+      </div>
+    </div>
+  </div>
+  <div class="card-footer btn-list justify-content-center column-gap-4 row-gap-3">
+    <%= link_to admins_posters_path(list_page_params), class: "btn" do %><%= render "layouts/admins/icon", name: :arrow_left %>返回列表<% end %>
+    <%= render "admins/shared/submit_button", label: "保存", icon: :save %>
+  </div>
+<% end %>
+<%= form_with url: admins_poster_path(@poster), method: :delete, id: "delete-poster-form", class: "d-none" do %><% end %>
+<%= render "admins/shared/confirmation_modal", form_id: "delete-poster-form", modal_id: "delete-poster-confirmation",
+      title: "确认删除海报", context: @poster.name, description: "删除后无法再从后台编辑或下载这张海报。",
+      color: "danger", confirm_label: "确认删除", confirm_icon: :trash, cancel_icon: :close %>

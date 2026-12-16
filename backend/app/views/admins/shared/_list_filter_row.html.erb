@@ -1,0 +1,18 @@
+<% text_color_class = local_assigns[:text_color_class] %>
+<div class="<%= class_names("list-group-item py-2", local_assigns[:row_class]) %>">
+  <div class="row g-2 align-items-center">
+    <div class="<%= class_names("col-12 col-md-2 col-xl-1", text_color_class || "text-secondary") %>"><%= label %></div>
+    <div class="col"><nav class="nav nav-pills" aria-label="<%= label %>">
+      <% choices = local_assigns.fetch(:include_all, true) ? { nil => "全部" }.merge(options) : options %>
+      <% choices.each do |value, title| %>
+        <% hint = local_assigns[:option_hints]&.[](value) %>
+        <%= link_to title, filter_url.call(key => value), class: class_names("nav-link", selected == value ? "active" : text_color_class), aria: { current: ("page" if selected == value) },
+          title: hint, data: { bs_toggle: ("tooltip" if hint) } %>
+      <% end %>
+      <%= local_assigns[:after_options] %>
+    </nav></div>
+    <% if local_assigns[:action] %>
+      <div class="col-auto ms-auto"><%= action %></div>
+    <% end %>
+  </div>
+</div>

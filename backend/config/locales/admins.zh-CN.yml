@@ -1,0 +1,26 @@
+zh-CN:
+  admin_ui:
+    system_name: 小艾陪诊系统
+  activerecord:
+    models:
+      admin: 管理员
+    attributes:
+      admin:
+        username: 用户名
+        name: 姓名
+        role: 角色
+        enabled: 账号状态
+        password: 密码
+        password_confirmation: 确认密码
+        current_password: 当前密码
+  devise:
+    failure:
+      already_authenticated: 已登录
+      unauthenticated: 请先登录管理后台
+      invalid: 用户名或密码不正确
+      inactive: 账号已停用
+      not_found_in_database: 用户名或密码不正确
+    sessions:
+      signed_in: 登录成功
+      signed_out: 已退出登录
+      already_signed_out: 已退出登录

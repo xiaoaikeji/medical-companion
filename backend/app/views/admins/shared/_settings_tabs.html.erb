@@ -1,0 +1,6 @@
+<%# locals: (tabs:, mobile_three: false) %>
+<nav class="<%= class_names("nav nav-tabs mb-3", ("row row-cols-3 row-cols-sm-auto mx-0" if mobile_three)) %>" aria-label="系统设置">
+  <% tabs.each do |label, path, active| %>
+    <%= link_to label, path, class: class_names("nav-link text-center", active: active), aria: { current: ("page" if active) } %>
+  <% end %>
+</nav>

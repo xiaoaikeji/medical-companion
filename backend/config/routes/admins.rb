@@ -1,0 +1,80 @@
+devise_for :admins, path: "admins", only: :sessions, controllers: { sessions: "admins/sessions" }
+
+namespace :admins do
+  root "dashboard#index"
+  resources :posters, only: %i[index new create edit update destroy] do
+    get :background, on: :member
+  end
+  resource :poster_code, only: :create
+  resource :background_jobs, only: :show
+  resource :account, only: %i[edit update]
+  resources :plugins, only: :index
+  resource :user_sharing, only: %i[edit update], controller: "user_sharing"
+  resources :group_notices, except: %i[show destroy] do
+    post :preview, on: :collection
+    patch :enable, on: :member
+    patch :disable, on: :member
+  end
+  resources :notifications, only: %i[index show] do
+    post :retry_failed, on: :member
+  end
+  resources :template_messages, only: :index
+  resources :reply_contents, only: :index
+  resources :wechat_notifications, only: :index
+  resources :official_account_menus, only: :index
+  resources :official_account_fans, only: :index
+  resources :channel_qrcodes, only: :index
+  resource :mini_program_appearance, only: :show
+  resources :page_links, only: %i[index new create edit update destroy] do
+    patch :status, on: :member
+    get :image, on: :member
+  end
+  resources :apps do
+    patch "page_presentation", to: "mini_program_appearances#update", as: :page_presentation
+    patch :disable, on: :member
+    resource :template_message, only: %i[update destroy], controller: "template_messages"
+    resources :reply_contents, only: %i[new create edit update] do
+      post :media, on: :collection
+      get :image, on: :collection
+    end
+    resource :reply_rules, only: %i[edit update]
+
+    resources :channel_qrcodes, only: %i[new create show edit update]
+    resources :fans, controller: "official_account_fans", only: :show do
+      post :sync, on: :collection
+    end
+    resource :official_account_menu, only: [], controller: "official_account_menus" do
+      post :publish
+      post :pull
+      post :media
+      get :articles
+      get :image
+    end
+    resources :plugins, only: %i[create update destroy], controller: "app_plugins" do
+      post :verify, on: :member
+    end
+    resource :qrcode, only: :show, controller: "wechat_qrcodes" do
+      post :refresh
+    end
+  end
+  resources :administrators, only: %i[index new create edit update]
+  resource :personal_appearance, only: %i[update destroy], controller: "personal_appearance"
+  namespace :system_settings do
+    resource :wechat_pay, only: %i[edit update], controller: "wechat_pay"
+    resource :map, only: %i[edit update], controller: "map"
+    resource :organization, only: %i[edit update], controller: "organization" do
+      get :image
+    end
+    resource :contact, only: %i[edit update], controller: "contact"
+    resource :storage, only: %i[edit update], controller: "storage"
+    resource :wecom_notifications, only: %i[edit update], controller: "wecom_notifications"
+    resource :appearance, only: %i[edit update], controller: "appearance"
+  end
+  # 兼容旧存储页的书签和已打开的表单。
+  resource :system_settings, only: %i[edit update], controller: "system_settings/storage"
+  resources :system_logs, only: :index
+  get "payment_records", to: "financial_records#index", defaults: { kind: "payments" }
+  get "refund_records", to: "financial_records#index", defaults: { kind: "refunds" }
+  resources :operation_logs, only: %i[index show]
+  resources :users, only: %i[index show]
+end

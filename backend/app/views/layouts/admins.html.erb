@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="zh-CN" <%= tag.attributes(admin_theme_attributes) %>>
+  <head>
+    <title><%= safe_join([content_for(:title), t("admin_ui.system_name")].compact, " · ") %></title>
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <%= csrf_meta_tags %>
+    <%= csp_meta_tag %>
+    <link rel="icon" href="/icon.png?v=2" type="image/png">
+    <link rel="icon" href="/icon.svg?v=2" type="image/svg+xml" data-theme-favicon>
+    <link rel="apple-touch-icon" href="/icon.png?v=2">
+    <%= javascript_include_tag "admins/demo_mode", defer: true if StarterDemo.enabled? %>
+    <%= yield :head %>
+    <%= javascript_include_tag "admins/theme_settings", data: { values: admin_appearance.values, native_defaults: AppearanceSettings::TABLER_DEFAULTS } %>
+    <%= stylesheet_link_tag "tabler/css/tabler.min", "tabler/css/tabler-vendors.min", "tabler/css/tabler-themes.min", "application", "data-turbo-track": "reload" %>
+    <%= javascript_include_tag "tabler/libs/vanilla-calendar-pro/index", defer: true, "data-turbo-track": "reload" %>
+    <%= javascript_include_tag "tabler/js/tabler.min", defer: true, "data-turbo-track": "reload" %>
+    <%= javascript_include_tag "admins/datepicker", defer: true, "data-turbo-track": "reload" %>
+    <%= javascript_include_tag "admins/list_records", defer: true, "data-turbo-track": "reload" %>
+    <%= javascript_include_tag "admins/forms", defer: true, "data-turbo-track": "reload" %>
+    <%= javascript_include_tag "admins/password_toggle", defer: true, "data-turbo-track": "reload" %>
+    <%= javascript_include_tag "admins/storage_settings", defer: true, "data-turbo-track": "reload" %>
+  </head>
+  <body class="app-admins">
+    <% if StarterDemo.enabled? %>
+      <template id="demo-feedback"><%= render "admins/shared/flash", messages: { alert: StarterDemo::MESSAGE } %></template>
+    <% end %>
+    <a href="#content" class="visually-hidden-focusable skip-link">跳转到主要内容</a>
+    <div class="page">
+      <%= render "layouts/admins/sidebar" %>
+      <%= render "layouts/admins/header" %>
+      <div class="page-wrapper">
+        <main id="content" class="page-body">
+          <div class="<%= class_names("container-xl", "d-flex flex-column flex-fill" => content_for?(:fill_content)) %>"><%= render "admins/shared/flash" %><%= yield %></div>
+        </main>
+      </div>
+    </div>
+    <%= render "layouts/admins/theme_settings" %>
+  </body>
+</html>

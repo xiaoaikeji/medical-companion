@@ -1,0 +1,34 @@
+<header class="navbar navbar-expand d-print-none" aria-label="顶部导航">
+  <div class="container-xl flex-nowrap gap-2">
+    <a href="<%= admins_root_path %>" class="navbar-brand d-none gap-2 flex-shrink-0 fs-2" data-admin-horizontal-brand aria-label="<%= t("admin_ui.system_name") %>首页">
+      <%= render "layouts/admins/brand_mark" %>
+      <span class="d-none d-xl-inline"><%= t("admin_ui.system_name") %></span>
+    </a>
+    <div class="navbar-nav flex-row flex-shrink-0 order-last">
+      <div class="nav-item">
+        <%= render "layouts/admins/theme_button", button_class: "nav-link px-2", label: "个人外观" %>
+      </div>
+      <div class="nav-item dropdown">
+        <a href="#" class="nav-link d-flex lh-1 p-0 px-2" data-bs-toggle="dropdown" aria-expanded="false" aria-label="打开管理员菜单">
+          <span class="avatar avatar-sm bg-primary-lt"><%= current_admin.display_name.first %></span>
+          <div class="d-none d-xxl-block ps-2"><div><%= current_admin.display_name %></div><div class="mt-1 small text-secondary"><%= current_admin.role_name %></div></div>
+        </a>
+        <div class="dropdown-menu dropdown-menu-end dropdown-menu-arrow">
+          <%= render "layouts/admins/account_actions" %>
+        </div>
+      </div>
+    </div>
+    <nav class="nav-overflow admin-header__nav" aria-label="快捷导航" data-bs-toggle="nav-overflow" data-bs-more-text="更多">
+      <ul class="navbar-nav flex-row flex-nowrap">
+        <% shortcut_navigation.each do |label, path, icon, active| %>
+          <li class="nav-item flex-shrink-0<%= " active" if active %>">
+            <a class="<%= class_names("nav-link", "text-primary" => active) %>" href="<%= path %>" aria-current="<%= active ? "page" : "false" %>">
+              <span class="nav-link-icon"><%= render "layouts/admins/icon", name: icon %></span>
+              <span class="nav-link-title"><%= label %></span>
+            </a>
+          </li>
+        <% end %>
+      </ul>
+    </nav>
+  </div>
+</header>

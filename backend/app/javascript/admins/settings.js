@@ -1,0 +1,25 @@
+const settingsForm = document.querySelector("form.settings-sheet");
+
+if (settingsForm) {
+  const clear = settingsForm.querySelector('.card-footer [data-bs-toggle="modal"]');
+  if (clear) {
+    const dialog = document.querySelector(clear.dataset.bsTarget);
+    dialog?.addEventListener("shown.bs.modal", () => {
+      dialog.querySelector('.modal-footer [data-bs-dismiss="modal"]').focus();
+    });
+    dialog?.addEventListener("keydown", (event) => {
+      if (event.key !== "Tab") return;
+
+      // Keep the browser from taking focus into its toolbar at either end of the dialog.
+      const buttons = dialog.querySelectorAll("button:not(:disabled)");
+      const first = buttons[0];
+      const last = buttons[buttons.length - 1];
+      if (event.target !== (event.shiftKey ? first : last)) return;
+
+      event.preventDefault();
+      (event.shiftKey ? last : first).focus();
+    });
+  }
+
+  settingsForm.querySelector(".alert[role=alert]")?.focus();
+}

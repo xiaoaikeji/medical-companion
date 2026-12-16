@@ -1,0 +1,9 @@
+<%# 搜索按钮后统一显示，顺序与 list_date_range 的渲染顺序一致。 %>
+<% if content_for?(:list_date_errors) %>
+  <div class="list-feedback" role="group" tabindex="-1" aria-labelledby="date-feedback-title">
+    <h2 class="feedback-title" id="date-feedback-title">
+      <%= render "layouts/admins/icon", name: :alert %><span aria-live="polite">请检查日期</span>
+    </h2>
+    <%= content_for :list_date_errors %>
+  </div>
+<% end %>

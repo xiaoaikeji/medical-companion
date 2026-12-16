@@ -1,0 +1,74 @@
+<% content_for :title, title %>
+<% content_for :head do %><%= javascript_include_tag "admins/page_links", defer: true %><% end %>
+<%= render "admins/shared/enhanced_select_assets" %>
+<% context = { app_id: @app&.id, position: @position, **list_page_params } %>
+<% list_url = admins_page_links_path(context) %>
+<% save_url = @link.persisted? ? admins_page_link_path(@link, list_page_params) : list_url %>
+<% banner = @link.banner? %>
+<% image = { asset: image_admins_page_link_path(@link), title: @link.name } if @link.image.attached? %>
+<%= render layout: "admins/shared/list_page_header", locals: { title: title, icon: :device_mobile } do %>
+  <%= link_to list_url, class: "btn text-nowrap" do %><%= render "layouts/admins/icon", name: :arrow_left %>返回列表<% end %>
+<% end %>
+
+<%= form_with model: @link, url: save_url, class: "card", data: { admin_form: true, page_link_form: true } do |f| %>
+  <div class="card-header">
+    <h2 class="card-title d-flex flex-wrap align-items-center gap-2">
+      <%= @app&.display_name || "通用配置" %> · <%= Link::POSITIONS.fetch(@position) %>
+      <%= render "admins/shared/field_help", label: "查看保存生效说明", text: (@app ? "保存后，此位置使用本小程序的专属配置。" : "保存后，正在跟随此位置的微信小程序将在下次启动时读取变更。") %>
+    </h2>
+  </div>
+  <div class="card-body">
+    <%= render "admins/shared/form_errors", record: @link %>
+    <div class="row g-3">
+      <div class="col-md-6">
+        <%= f.label :name, "名称", class: "form-label required" %>
+        <%= f.text_field :name, required: true, maxlength: 120, size: nil, class: admin_field_class(@link, :name), aria: { describedby: ("name-error" if @link.errors[:name].any?) } %>
+        <%= admin_field_errors(@link, :name) %>
+      </div>
+      <div class="col-md-6">
+        <div class="d-flex align-items-center gap-1 mb-2">
+          <%= f.label :sort_order, "排序", class: "form-label required mb-0" %>
+          <%= render "admins/shared/field_help", label: "查看排序规则", text: "数值越小越靠前，数值相同时按 ID 从小到大排列。" %>
+        </div>
+        <%= f.number_field :sort_order, required: true, step: 1, class: admin_field_class(@link, :sort_order), aria: { describedby: ("sort_order-error" if @link.errors[:sort_order].any?) } %>
+        <%= admin_field_errors(@link, :sort_order) %>
+      </div>
+      <div class="col-md-6">
+        <div class="d-flex align-items-center gap-1 mb-2">
+          <%= f.label :link_type, "点击行为", class: "form-label required mb-0" %>
+          <span data-page-link-fields="contact" <%= tag.attributes(hidden: @link.link_type != "contact") %>>
+            <%= render "admins/shared/field_help", label: "查看客服使用说明", text: "打开当前小程序的客服会话。请先在微信公众平台配置小程序客服。" %>
+          </span>
+        </div>
+        <%= f.select :link_type, Link::TYPES.invert, {}, class: admin_field_class(@link, :link_type, "form-select"), required: true,
+          data: { enhanced_select: "single", page_link_type: true }, aria: { describedby: ("link_type-error" if @link.errors[:link_type].any?) } %>
+        <%= admin_field_errors(@link, :link_type) %>
+      </div>
+      <%= render "destinations", form: f %>
+
+      <% if @link.new_record? %>
+        <div class="col-12">
+          <label class="form-check form-switch mb-0"><%= f.check_box :status, { class: "form-check-input", role: "switch" }, "active", "disabled" %><span class="form-check-label">启用</span></label>
+          <%= admin_field_errors(@link, :status) %>
+        </div>
+      <% end %>
+      <div class="col-12">
+        <% if banner %>
+          <div class="row"><div class="col-12 col-md-6">
+            <%= render "admins/shared/single_image_field", form: f, image: image, label: "轮播图片",
+              limit: 10, modal_id: dom_id(@link, :image), variant: :banner, compact_picker: true, required: !image, removable: false,
+              size_hint: "建议使用 1412 × 448 像素的横图。" %>
+          </div></div>
+        <% else %>
+          <%= render "admins/shared/avatar_upload", form: f, image: image, label: "菜单图标",
+            limit: 10, stacked: true, shape: :square, padded: true %>
+        <% end %>
+      </div>
+    </div>
+  </div>
+  <div class="card-footer btn-list justify-content-center column-gap-4 row-gap-3">
+    <%= link_to list_url, class: "btn" do %><%= render "layouts/admins/icon", name: :close %>取消<% end %>
+    <%= render "admins/shared/submit_button", label: "保存", icon: :save %>
+  </div>
+<% end %>
+<%= render "admins/shared/image_modal", image: image, modal_id: dom_id(@link, :image) if image && banner %>

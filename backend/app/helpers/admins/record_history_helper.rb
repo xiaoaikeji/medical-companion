@@ -1,0 +1,51 @@
+module Admins::RecordHistoryHelper
+  SYSTEM_SOURCES = { "admin" => "管理员", "user" => "用户", "job" => "后台任务", "scheduler" => "调度",
+    "webhook" => "渠道回调", "api" => "接口", "system" => "系统", "console" => "控制台" }.freeze
+
+  def operation_log_title(log) = log_action_name(log.action)
+
+  def system_record_summary(log)
+    case log.action
+    when "wechat_pay.gateway_error"
+      Wechat::PaymentV3Client.diagnostic_details(log.details)[:reason] || "微信支付网关异常（历史详情已隐藏）"
+    when "admin.create" then "控制台初始化管理员"
+    end
+  end
+
+  def record_target_link(log)
+    label = "查看业务记录"
+    path = record_target_path(log)
+    return unless path
+
+    link_to path, class: "btn btn-sm btn-info text-nowrap" do
+      safe_join([ render("layouts/admins/icon", name: :eye), label ])
+    end
+  end
+
+  def record_target_path(log)
+    id = log.target_id
+    case log.target_type
+    when "GroupNoticeTemplate" then edit_admins_group_notice_path(id) if current_admin.super_admin? && GroupNoticeTemplate.exists?(id)
+    when "Notification" then admins_notification_path(id) if current_admin.super_admin? && Notification.exists?(id)
+    when "App" then admins_app_path(id) if current_admin.super_admin? && App.exists?(id)
+    when "Setting"
+      return unless current_admin.super_admin? && Setting.exists?(id)
+      case log.action
+      when "storage_settings.update", "storage_settings.refresh" then edit_admins_system_settings_storage_path
+      when "appearance.update" then edit_admins_system_settings_appearance_path
+      when "wechat_pay.update" then edit_admins_system_settings_wechat_pay_path
+      when "organization.update" then edit_admins_system_settings_organization_path
+      when "contact.update" then edit_admins_system_settings_contact_path
+      when "map_settings.update" then edit_admins_system_settings_map_path
+      when "wechat.notification_settings" then edit_admins_system_settings_wecom_notifications_path
+      when "app.user_sharing" then edit_admins_user_sharing_path
+      end
+    when "Admin"
+      return if log.action == "personal_appearance.update"
+      return edit_admins_account_path if log.action == "admin.password" && id == current_admin.id
+      edit_admins_administrator_path(id) if current_admin.super_admin? && Admin.exists?(id)
+    when "Link" then edit_admins_page_link_path(id) if current_admin.super_admin? && Link.exists?(id)
+    when "Poster" then edit_admins_poster_path(id) if current_admin.super_admin? && Poster.exists?(id)
+    end
+  end
+end

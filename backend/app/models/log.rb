@@ -1,0 +1,78 @@
+class Log < ApplicationRecord
+  OPERATION_EVENTS = {
+    [ "notification", "notification.group_create" ] => "新增通知模板",
+    [ "notification", "notification.group_update" ] => "编辑通知模板",
+    [ "notification", "notification.group_enable" ] => "启用通知模板",
+    [ "notification", "notification.group_disable" ] => "停用通知模板",
+    [ "poster", "poster.save" ] => "保存通用海报",
+    [ "poster", "poster.delete" ] => "删除通用海报",
+    [ "wechat", "wechat.reply_card_cover_upload" ] => "上传小程序卡片封面",
+    [ "notification", "notification.template_unbind" ] => "解除微信模板绑定",
+    [ "notification", "notification.retry" ] => "补发失败通知",
+    [ "notification", "notification.reply_save" ] => "保存回复内容",
+    [ "notification", "notification.rules_save" ] => "保存自动回复规则",
+    [ "notification", "notification.code_bind" ] => "配置渠道码回复",
+    [ "notification", "notification.template_bind" ] => "配置微信模板消息",
+    [ "wechat", "wechat.channel_qrcode_create" ] => "新增公众号渠道二维码",
+    [ "wechat", "wechat.fan_sync" ] => "同步公众号粉丝",
+    [ "wechat", "wechat.fan_user_merge" ] => "归并重复粉丝账号",
+    [ "wechat", "wechat.menu_publish" ] => "发布公众号菜单",
+    [ "wechat", "wechat.menu_pull" ] => "读取公众号菜单",
+    [ "wechat", "wechat.menu_media" ] => "上传公众号菜单素材",
+    [ "wechat", "wechat.notification_settings" ] => "修改微信通知设置",
+    [ "wechat", "wechat.authorize" ] => "发起平台授权",
+    [ "wechat", "wechat.authorized" ] => "完成平台授权",
+    [ "wechat", "wechat.open_platform_create" ] => "创建开放平台账号",
+    [ "wechat", "wechat.open_platform_bind" ] => "绑定开放平台账号",
+    [ "wechat", "wechat.open_platform_unbind" ] => "解绑开放平台账号",
+    [ "wechat", "wechat.open_platform_sync" ] => "同步开放平台绑定",
+    [ "wechat", "wechat.qrcode_refresh" ] => "刷新小程序码缓存",
+    [ "wechat", "wechat.plugin_apply" ] => "申请使用插件",
+    [ "wechat", "wechat.plugin_update" ] => "更新插件版本",
+    [ "wechat", "wechat.plugin_unbind" ] => "解除插件",
+    [ "wechat", "wechat.plugin_verify" ] => "核实插件版本",
+    [ "app", "app.create" ] => "新增应用",
+    [ "app", "app.user_sharing" ] => "修改用户共享",
+    [ "app", "app.update" ] => "修改应用资料、密钥或状态",
+    [ "app", "app.destroy" ] => "删除应用",
+    [ "app", "app.page_presentation" ] => "修改小程序外观和底部导航",
+    [ "app", "link.create" ] => "新增小程序页面配置",
+    [ "app", "link.update" ] => "修改小程序页面配置",
+    [ "app", "link.reorder" ] => "调整小程序页面配置顺序",
+    [ "app", "link.enable" ] => "启用小程序页面配置",
+    [ "app", "link.disable" ] => "停用小程序页面配置",
+    [ "app", "link.destroy" ] => "删除小程序页面配置",
+    [ "security", "admin.sign_in" ] => "管理员登录",
+    [ "security", "admin.sign_out" ] => "管理员退出",
+    [ "security", "admin.create" ] => "新增管理员",
+    [ "security", "admin.update" ] => "修改管理员",
+    [ "security", "admin.password" ] => "修改本人密码",
+    [ "security", "storage_settings.update" ] => "修改存储配置",
+    [ "security", "storage_settings.refresh" ] => "刷新存储客户端",
+    [ "settings", "appearance.update" ] => "修改默认外观",
+    [ "settings", "wechat_pay.update" ] => "修改微信支付设置",
+    [ "settings", "organization.update" ] => "修改机构资料",
+    [ "settings", "contact.update" ] => "修改在线客服",
+    [ "settings", "map_settings.update" ] => "修改地图服务设置",
+    [ "settings", "personal_appearance.update" ] => "修改个人外观"
+  }.freeze
+
+  def self.operations_visible_to(admin)
+    operations = where(source: "admin", [ :category, :action ] => OPERATION_EVENTS.keys)
+    return operations if admin.super_admin?
+
+    operations.where(actor_type: admin.class.name, actor_id: admin.id)
+  end
+
+  validates :source, :category, :action, :status, presence: true
+  def readonly? = persisted?
+
+  # 只传变更字段名和安全结果，不接收请求参数或密钥原值。
+  def self.record!(action:, category:, actor: nil, target: nil, details: {}, request: nil, source: "admin", status: "success", correlation_id: nil)
+    safe_details = ActiveSupport::ParameterFilter.new(Rails.application.config.filter_parameters).filter(details)
+    create!(source: source, category: category, action: action, status: status,
+      actor_type: actor&.class&.name, actor_id: actor&.id, target_type: target&.class&.name, target_id: target&.id,
+      details: safe_details, request_id: request&.request_id, correlation_id: correlation_id || request&.request_id,
+      ip_address: request&.remote_ip, user_agent: request&.user_agent&.truncate(2000))
+  end
+end

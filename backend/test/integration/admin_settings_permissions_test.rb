@@ -1,0 +1,125 @@
+require "test_helper"
+
+class AdminSettingsPermissionsTest < ActionDispatch::IntegrationTest
+  setup do
+    @storage = Setting.create!(key: "tencent_cos", settings: { "region" => "ap-shanghai" })
+    @storage.write_value("secret_key", "permission-test-only-key")
+    @storage.save!
+    @appearance = Setting.create!(key: "appearance", settings: { "navbar_style" => "floating" })
+    @other = Admin.create!(username: "other_admin", role: "operator", appearance_overrides: { "theme_primary" => "red" })
+  end
+
+  test "super admin sees the settings menus and can edit global settings and clear storage" do
+    admin = sign_in_role("super_admin")
+    assert_select "header nav a[href^='/admins/system_settings']", count: 0
+    access = [ edit_admins_system_settings_wechat_pay_path, edit_admins_system_settings_map_path,
+      edit_admins_system_settings_wecom_notifications_path, edit_admins_system_settings_organization_path, edit_admins_system_settings_contact_path, edit_admins_system_settings_storage_path ]
+    assert_select "#sidebar-menu li.dropdown" do |groups|
+      navigation = groups.to_h { |group| [ group.at_css(".dropdown-toggle").text.strip, group.css(".dropdown-item").map { |a| a["href"] } ] }
+      assert_equal %w[用户管理 财务管理 应用管理 运营管理 系统管理], navigation.keys
+      assert_equal [ admins_payment_records_path, admins_refund_records_path ], navigation.fetch("财务管理")
+      assert_equal [ admins_users_path ], navigation.fetch("用户管理")
+      assert_equal [ admins_apps_path, edit_admins_user_sharing_path,
+        admins_official_account_menus_path, admins_reply_contents_path ], navigation.fetch("应用管理")
+      assert_equal [ admins_page_links_path, admins_mini_program_appearance_path, admins_channel_qrcodes_path, admins_posters_path,
+        admins_group_notices_path, admins_notifications_path ], navigation.fetch("运营管理")
+      assert_equal [ access.first, edit_admins_system_settings_appearance_path, admins_administrators_path,
+        admins_operation_logs_path, admins_system_logs_path, admins_background_jobs_path ], navigation.fetch("系统管理")
+    end
+    check_personal_appearance(admin)
+
+    [ access ].each do |tabs|
+      tabs.each do |path|
+        get path
+        assert_response :success
+        assert_select "#sidebar-menu .dropdown.active .dropdown-toggle[aria-expanded=true] .nav-link-title", text: "系统管理"
+        assert_select "#sidebar-menu .dropdown-item[aria-current=page][href=?]", tabs.first, count: 1
+        nav_links = css_select("nav[aria-label='系统设置'] a")
+        assert_equal tabs, nav_links.map { |link| link["href"] }
+        expected_labels = %w[微信支付 地图服务 企业微信 机构资料 在线客服 存储设置]
+        assert_equal expected_labels, nav_links.map { |link| link.text.strip }
+        assert_select "nav[aria-label='系统设置'] a.active[aria-current=page]", count: 1 do |links|
+          assert_equal path, links.first["href"]
+        end
+      end
+    end
+    get edit_admins_system_settings_path
+    assert_response :success
+    assert_select "nav[aria-label='系统设置'] a.active[href=?]", access.last
+    assert_no_changes -> { Admin.order(:id).pluck(:id, :appearance_overrides) } do
+      patch admins_system_settings_appearance_path, params: { revision: AppearanceSettings.new.revision, appearance: { navbar_style: "default" } }
+      assert_redirected_to edit_admins_system_settings_appearance_path
+      assert_empty @appearance.reload.settings
+      patch admins_system_settings_storage_path, params: { storage_settings: { revision: StorageSettings.new.revision, region: "ap-beijing" } }
+      assert_redirected_to edit_admins_system_settings_storage_path
+      assert_equal "ap-beijing", @storage.reload.settings.fetch("region")
+      patch admins_system_settings_path, params: { storage_settings: { revision: StorageSettings.new.revision, clear_fields: StorageSettings::FIELDS.keys } }
+      assert_redirected_to edit_admins_system_settings_storage_path
+      assert_empty @storage.reload.settings
+    end
+  end
+
+  %w[operator customer_service].each do |role|
+    test "#{role} has only personal appearance access across current and legacy settings routes" do
+      admin = sign_in_role(role)
+      assert_select "#sidebar-menu a[href=?]", admins_users_path, text: "用户列表"
+      assert_select "a[href^='/admins/system_settings']", count: 0
+      assert_select "#sidebar-menu .dropdown-toggle", text: /应用管理|运营管理/, count: 0
+      assert_select "#sidebar-menu a[href=?]", admins_notifications_path, count: 0
+      assert_select "#sidebar-menu a[href=?]", admins_operation_logs_path
+      check_personal_appearance(admin)
+
+      assert_no_changes -> { Setting.order(:key).pluck(:key, :settings) } do
+        [ edit_admins_system_settings_storage_path, edit_admins_system_settings_path, edit_admins_system_settings_appearance_path ].each do |path|
+          get path
+          assert_response :forbidden
+          assert_not_includes response.body, "permission-test-only-key"
+          assert_select "nav[aria-label='系统设置'], form[action^='/admins/system_settings']", count: 0
+        end
+        [ admins_system_settings_storage_path, admins_system_settings_path ].each do |path|
+          revision = StorageSettings.new.revision
+          patch path, params: { storage_settings: { revision: revision, region: "ap-beijing" } }
+          assert_response :forbidden
+          patch path, params: { storage_settings: { revision: revision, clear_fields: StorageSettings::FIELDS.keys } }
+          assert_response :forbidden
+        end
+        patch admins_system_settings_appearance_path, params: { revision: AppearanceSettings.new.revision, appearance: { navbar_style: "default" } }
+        assert_response :forbidden
+      end
+    end
+  end
+
+  test "an invalid storage configuration cannot preempt the global appearance permission check" do
+    sign_in_role("operator")
+    Setting.create!(key: "active_storage", settings: { "service" => false })
+    get edit_admins_system_settings_appearance_path
+    assert_response :forbidden
+  end
+
+  private
+
+  def sign_in_role(role)
+    admin = Admin.create!(username: role, role: role)
+    post admin_session_path, params: { admin: { username: admin.username, password: "123456" } }
+    assert_redirected_to admins_root_path
+    follow_redirect!
+    assert_response :success
+    admin
+  end
+
+  def check_personal_appearance(admin)
+    assert_select "header button[aria-label='个人外观'][data-bs-target='#theme-settings']"
+    assert_select "#theme-settings[data-url=?] #reset-theme-settings", admins_personal_appearance_path
+    revision = css_select("#theme-settings").first["data-revision"]
+    assert_no_changes -> { [ @appearance.reload.settings, @other.reload.appearance_overrides ] } do
+      patch admins_personal_appearance_path, params: { admin_id: @other.id, revision: revision, appearance: { theme_primary: "purple" } }, as: :json
+      assert_response :success
+      assert_equal({ "theme_primary" => "purple" }, admin.reload.appearance_overrides)
+      assert_equal({ "theme_primary" => "red" }, @other.reload.appearance_overrides)
+      delete admins_personal_appearance_path, params: { admin_id: @other.id, revision: response.parsed_body.fetch("revision") }, as: :json
+      assert_response :success
+      assert_empty admin.reload.appearance_overrides
+      assert_equal "floating", response.parsed_body.fetch("values").fetch("navbar_style")
+    end
+  end
+end

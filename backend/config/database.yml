@@ -1,0 +1,16 @@
+default: &default
+  adapter: postgresql
+  encoding: unicode
+  max_connections: <%= ENV.fetch("RAILS_MAX_THREADS", 5) %>
+
+development:
+  <<: *default
+  database: <%= ENV.fetch("PEIZHEN_DATABASE_PREFIX", "medical_companion") %>_development
+
+test:
+  <<: *default
+  database: <%= ENV.fetch("PEIZHEN_DATABASE_PREFIX", "medical_companion") %>_test
+
+production:
+  <<: *default
+  url: <%= ENV["DATABASE_URL"] %>

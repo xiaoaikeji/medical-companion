@@ -1,0 +1,25 @@
+#!/usr/bin/env ruby
+require "securerandom"
+
+def system!(*args)
+  system(*args, exception: true)
+end
+
+Dir.chdir(File.expand_path("..", __dir__)) do
+  abort "请在开发环境执行 bin/setup" unless ENV.fetch("RAILS_ENV", "development") == "development"
+  system("bundle", "check") || system!("bundle", "install")
+  # Never replace an existing key or generate a new key for an existing ciphertext.
+  external = %w[PRIMARY_KEY DETERMINISTIC_KEY KEY_DERIVATION_SALT].count do |suffix|
+    !ENV["ACTIVE_RECORD_ENCRYPTION_#{suffix}"].to_s.empty?
+  end
+  abort "请同时配置三个 ACTIVE_RECORD_ENCRYPTION 变量" if external.between?(1, 2)
+  if external.zero? && !File.exist?("config/credentials.yml.enc") && !File.exist?("config/credentials/development.yml.enc")
+    if ENV["RAILS_MASTER_KEY"].to_s.empty? && !File.exist?("config/master.key")
+      File.open("config/master.key", File::CREAT | File::EXCL | File::WRONLY, 0o600) { |f| f.write(SecureRandom.hex(16)) }
+    end
+    system!("bin/rails", "settings:encryption_keys")
+  end
+  system!("bin/rails", "db:prepare", "dartsass:build")
+  puts "首次使用请先运行 bin/rails admin:create。另开终端运行 bin/jobs。"
+  exec "bin/dev" unless ARGV.include?("--skip-server")
+end

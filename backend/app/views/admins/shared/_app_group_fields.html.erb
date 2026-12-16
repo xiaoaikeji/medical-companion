@@ -1,0 +1,15 @@
+<%# locals: (apps:, slots:, group_number:) %>
+<% choices = [["独立使用", "0"]] + slots.map { |number| ["共享组 #{number}", number.to_s] } %>
+<div class="row g-3">
+  <% apps.each do |app| %>
+    <div class="col-md-6 col-xl-4">
+      <div class="d-flex flex-wrap align-items-center gap-2 mb-1">
+        <%= label_tag dom_id(app, :group), app.display_name, class: "form-label mb-0" %>
+        <span class="badge bg-secondary-lt"><%= App::TYPES.fetch(app.app_type) %></span>
+      </div>
+      <% if app.nickname.present? %><div class="text-secondary small mb-1"><%= app.appid %></div><% end %>
+      <%= select_tag "sharing[memberships][#{app.appid}]", options_for_select(choices, group_number.call(app.appid) || "0"),
+            id: dom_id(app, :group), class: "form-select", data: { enhanced_select: "single" }, aria: { label: "#{app.display_name} 的共享组" } %>
+    </div>
+  <% end %>
+</div>

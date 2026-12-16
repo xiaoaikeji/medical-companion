@@ -1,0 +1,33 @@
+<% content_for :title, "企业微信" %>
+<%= render "admins/system_settings/navigation", title: "企业微信" %>
+<% can_clear = @settings.stored_key?; revision = @settings.revision; webhook = @settings.webhook_field %>
+<% history_link = capture do %>
+  <%= link_to admins_notifications_path, class: "btn" do %><%= render "layouts/admins/icon", name: :history %>通知记录<% end %>
+<% end %>
+<%= form_with scope: :notification_settings, url: admins_system_settings_wecom_notifications_path, method: :patch, class: "card settings-sheet", data: { admin_form: true } do |f| %>
+  <%= f.hidden_field :revision, value: revision %>
+  <%= render layout: "admins/shared/configuration_card", locals: { title: "企业微信群机器人", record: @settings, settings: true, header_actions: history_link,
+        clear_target: "#clear-notification-configuration", clear_disabled: !can_clear } do %>
+    <%= render "admins/shared/configuration_field", form: f, record: @settings, field: :webhook_key, label: "企业微信群机器人 Key",
+          field_data: webhook, placeholder: "请输入 Key 或完整 Webhook 地址", settings: true %>
+    <% if webhook.configured %>
+      <%= render layout: "admins/shared/settings_row", locals: { form: f, field: :same_robot, label: "为原群机器人轮换 Key",
+            help: "勾选后，原群的待发和补发任务使用新 Key。更换通知群时请保留未勾选。" } do %>
+        <div class="form-check mb-0">
+          <%= f.check_box :same_robot, checked: @rotate_same_robot == true, class: "form-check-input" %>
+        </div>
+      <% end %>
+    <% end %>
+  <% end %>
+<% end %>
+<% if can_clear %>
+  <%= form_with scope: :notification_settings, url: admins_system_settings_wecom_notifications_path, method: :patch,
+        id: "clear-notification-configuration-form", class: "d-none" do |f| %>
+    <%= f.hidden_field :revision, value: revision, id: nil %>
+    <%= f.hidden_field :clear_key, value: "1", id: nil %>
+  <% end %>
+  <%= render "admins/shared/confirmation_modal", modal_id: "clear-notification-configuration", form_id: "clear-notification-configuration-form",
+      title: "确认清除系统配置", context: "企业微信群机器人 Key",
+      description: "清除数据库中的 Key 后，将按环境变量、Rails credentials 的顺序读取。",
+      color: "warning", confirm_label: "确认清除", confirm_icon: :trash, cancel_icon: :close %>
+<% end %>

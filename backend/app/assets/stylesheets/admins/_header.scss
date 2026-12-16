@@ -1,0 +1,27 @@
+.app-admins .admin-header__nav .nav-item.active::after { display: none; }
+
+@media (max-width: 991.98px) {
+  .navbar-vertical .navbar-toggler {
+    width: 2.75rem;
+    height: 2.75rem;
+  }
+
+  .navbar-vertical .admin-sidebar-account .navbar-nav {
+    --tblr-sidebar-inset: 0;
+    --tblr-sidebar-nav-padding-x: .375rem;
+    --tblr-sidebar-nav-padding-y: .375rem;
+    min-height: 0;
+  }
+
+  html:not([data-bs-navbar-position="vertical"]) .admin-sidebar-account {
+    visibility: hidden; // Balance the sidebar toggle when the account is already in the top bar.
+  }
+}
+
+.admin-sidebar-role {
+  display: block;
+}
+
+html[data-bs-navbar-position="vertical"] .admin-sidebar-role {
+  display: none;
+}

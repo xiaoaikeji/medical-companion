@@ -1,0 +1,32 @@
+<% content_for :head do %>
+  <%= javascript_include_tag "admins/export_selection", defer: true %>
+<% end %>
+<div class="modal modal-blur fade" id="<%= modal_id %>" tabindex="-1" aria-labelledby="<%= modal_id %>-title" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <%= form_with url: url, id: form_id, method: local_assigns.fetch(:method, :post), class: "modal-content", data: { turbo: false, demo_read: true } do |form| %>
+      <div class="modal-header">
+        <h2 class="modal-title" id="<%= modal_id %>-title"><%= title %></h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
+      </div>
+      <div class="modal-body">
+        <% filters.each do |key, value| %>
+          <%= hidden_field_tag key, value, id: nil %>
+        <% end %>
+        <%= yield form if block_given? %>
+        <p class="text-secondary mb-0">当前筛选共 <%= count %> <%= unit %><span aria-hidden="true"> · </span>本页已选 <span data-export-selected-count>0</span> <%= unit %></p>
+        <% if local_assigns[:limit_message] %><p class="form-hint mb-0"><%= limit_message %></p><% end %>
+      </div>
+      <div class="modal-footer">
+        <div class="btn-list justify-content-end">
+          <button type="button" class="btn" data-bs-dismiss="modal"><%= render "layouts/admins/icon", name: :close %>取消</button>
+          <%= form.button type: :submit, name: :export_scope, value: "all", disabled: local_assigns[:limit_message].present?, class: "btn btn-outline-secondary text-nowrap" do %>
+            <%= render "layouts/admins/icon", name: :export %>按当前筛选导出全部
+          <% end %>
+          <%= form.button type: :submit, name: :export_scope, value: "selected", class: "btn btn-primary text-nowrap", disabled: true, data: { export_selected: true } do %>
+            <%= render "layouts/admins/icon", name: :export %>仅导出已选
+          <% end %>
+        </div>
+      </div>
+    <% end %>
+  </div>
+</div>

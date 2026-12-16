@@ -1,0 +1,47 @@
+<% content_for :title, "存储设置" %>
+<%= render "admins/shared/enhanced_select_assets" %>
+<% fields = StorageSettings::FIELDS.keys.index_with { |field| @settings.form_field(field) } %>
+<% revision = @settings.revision; can_clear = @settings.stored? %>
+<% choices = [["本地存储", "local"], ["腾讯云 COS", "tencent_cos"], ["阿里云 OSS", "aliyun_oss"]] %>
+<% provider_fields = {
+  "tencent_cos" => { "region" => "例如 ap-shanghai", "bucket" => "例如 starter-1234567890", "secret_id" => "请输入 SecretId", "secret_key" => "请输入 SecretKey" },
+  "aliyun_oss" => { "oss_region" => "例如 cn-hangzhou", "oss_bucket" => "例如 starter-media", "oss_access_key_id" => "请输入 AccessKey ID", "oss_access_key_secret" => "请输入 AccessKey Secret" }
+} %>
+<% unless StorageConfiguration::SERVICES.include?(fields.fetch("service").value) %>
+  <% choices.unshift(["存储方式无效，请重新选择", "", { disabled: true, selected: true }]) %>
+<% end %>
+<%= render "admins/system_settings/navigation", title: "存储设置" %>
+<%= form_with url: admins_system_settings_storage_path, scope: :storage_settings, method: :patch, class: "card settings-sheet", data: { admin_form: true, storage_settings: true } do |form| %>
+  <%= form.hidden_field :revision, value: revision %>
+  <%= render layout: "admins/shared/configuration_card", locals: { title: "文件存储", record: @settings, settings: true, clear_target: "#clear-storage-settings-confirmation", clear_disabled: !can_clear } do %>
+    <div data-storage-service>
+      <%= render "admins/shared/configuration_field", form: form, record: @settings, field: "service", label: "存储方式",
+            field_data: fields.fetch("service"), choices: choices, enhanced_select: "single", settings: true %>
+    </div>
+    <% provider_fields.each do |provider, placeholders| %>
+      <% enabled = fields.fetch("service").value == provider %>
+      <%= tag.fieldset data: { storage_provider: provider }, hidden: !enabled, disabled: !enabled do %>
+        <% placeholders.each do |field, placeholder| %>
+          <% field_data = fields.fetch(field) %>
+          <%= render "admins/shared/configuration_field", form: form, record: @settings, field: field,
+                label: StorageSettings::LABELS.fetch(field), field_data: field_data, placeholder: placeholder,
+                settings: true %>
+        <% end %>
+        <% if provider == "tencent_cos" %>
+          <% endpoint = fields.fetch("endpoint") %>
+          <%= tag.details open: @settings.errors[:endpoint].any? || endpoint.source == IntegrationSettings::DAMAGED_SOURCE do %>
+            <summary class="py-2">自定义 API 地址</summary>
+            <%= render "admins/shared/configuration_field", form: form, record: @settings, field: "endpoint",
+                  label: StorageSettings::LABELS.fetch("endpoint"), field_data: endpoint, settings: true,
+                  placeholder: "未自定义时按地域生成", help: "仅在使用自定义 COS 网关或专用网络入口时填写 HTTPS 地址。" %>
+          <% end %>
+        <% end %>
+      <% end %>
+    <% end %>
+  <% end %>
+<% end %>
+<%= form_with url: admins_system_settings_storage_path, scope: :storage_settings, method: :patch, id: "clear-storage-settings", class: "d-none", data: { admin_form: true } do |form| %>
+  <%= form.hidden_field :revision, value: revision, id: "clear-storage-settings-revision" %>
+  <% StorageSettings::FIELDS.each_key do |field| %><%= hidden_field_tag "storage_settings[clear_fields][]", field, id: nil %><% end %>
+<% end %>
+<%= render "admins/shared/confirmation_modal", modal_id: "clear-storage-settings-confirmation", title: "确认清除系统配置", context: "文件存储", description: "清除所有存储方式的系统覆盖后，将按 ENV、credentials 读取。存储方式无其他配置时恢复本地存储。", confirm_label: "确认清除", color: "warning", confirm_icon: :trash, cancel_icon: :close, form_id: "clear-storage-settings" %>

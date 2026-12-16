@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="zh-CN" <%= tag.attributes(admin_theme_attributes) %>>
+  <head>
+    <title>管理员登录 · <%= t("admin_ui.system_name") %></title>
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <%= csrf_meta_tags %><%= csp_meta_tag %>
+    <link rel="icon" href="/icon.svg?v=2" type="image/svg+xml" data-theme-favicon>
+    <%= javascript_include_tag "admins/theme_settings", data: { values: admin_appearance.values, native_defaults: AppearanceSettings::TABLER_DEFAULTS } %>
+    <%= stylesheet_link_tag "tabler/css/tabler.min", "tabler/css/tabler-themes.min", "application" %>
+    <%= javascript_include_tag "tabler/js/tabler.min", defer: true %>
+    <%= javascript_include_tag "admins/password_toggle", defer: true %>
+    <%= javascript_include_tag "admins/forms", defer: true %>
+  </head>
+  <body>
+    <main class="page page-center" id="content">
+      <div class="container py-4">
+        <div class="row justify-content-center">
+          <div class="col-sm-9 col-md-7 col-lg-6 col-xl-5 col-xxl-4">
+            <div class="d-flex justify-content-center mb-4">
+              <%= link_to admins_root_path, class: "navbar-brand navbar-brand-autodark m-0 gap-2 fs-2" do %>
+                <%= render "layouts/admins/brand_mark" %>
+                <span><%= t("admin_ui.system_name") %></span>
+              <% end %>
+            </div>
+            <%= yield %>
+          </div>
+        </div>
+      </div>
+    </main>
+    <%= render "layouts/admins/theme_button", button_class: "btn btn-floating btn-icon btn-primary d-print-none", label: "自定义主题" %>
+    <%= render "layouts/admins/theme_settings" %>
+  </body>
+</html>

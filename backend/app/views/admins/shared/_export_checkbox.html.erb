@@ -1,0 +1,6 @@
+<% if local_assigns[:form_id] %>
+  <%= tag.input type: "checkbox", class: "form-check-input table-selectable-check m-0 flex-shrink-0",
+        name: "selected_ids[]", value: record_id, form: form_id, aria: { label: label } %>
+<% else %>
+  <%= tag.input type: "checkbox", class: "form-check-input m-0 flex-shrink-0", data: { bs_select_all_check: true }, aria: { label: label } %>
+<% end %>

@@ -1,0 +1,30 @@
+<% content_for :title, "地图服务" %>
+<%= render "admins/shared/enhanced_select_assets" %>
+<% content_for :head do %><%= javascript_include_tag "admins/map_settings", defer: true %><% end %>
+<%= render "admins/system_settings/navigation", title: "地图服务" %>
+<%= form_with scope: :map, url: admins_system_settings_map_path, method: :patch, class: "card settings-sheet", data: { admin_form: true, map_settings: true } do |f| %>
+  <%= f.hidden_field :revision, value: @settings.revision %>
+  <%= render layout: "admins/shared/configuration_card", locals: { title: "IP 归属地", record: @settings, settings: true,
+        clear_target: "#clear-map-key", clear_disabled: !@settings.stored? } do %>
+    <% choices = MapSettings::PROVIDERS.map { |value, label| [label, value] } %>
+    <% choices.unshift(["请选择地图服务商", "", { disabled: true }]) unless @settings.provider %>
+    <%= render "admins/shared/configuration_field", form: f, record: @settings, field: :provider, label: "地图服务商",
+          field_data: @settings.form_field("provider"), choices: choices, enhanced_select: "single", settings: true %>
+    <% [["baidu", "ak", "百度地图服务端 AK", "使用已开通普通 IP 定位的服务端 AK。"],
+        ["tencent", "tencent_key", "腾讯地图 WebService Key", "开通 WebService IP 定位，并将任务服务器的公网出口 IP 加入授权名单。"]].each do |provider, field, label, help| %>
+      <%= tag.fieldset data: { map_credential: provider }, hidden: @settings.provider != provider, disabled: @settings.provider != provider do %>
+        <%= render "admins/shared/configuration_field", form: f, record: @settings, field: field, label: label,
+              field_data: @settings.form_field(field), help: help, settings: true %>
+      <% end %>
+    <% end %>
+  <% end %>
+<% end %>
+<% if @settings.stored? %>
+  <%= form_with scope: :map, url: admins_system_settings_map_path, method: :patch, id: "clear-map-form", class: "d-none" do |f| %>
+    <%= f.hidden_field :revision, value: @settings.revision, id: nil %>
+    <%= f.hidden_field :clear_settings, value: "1", id: nil %>
+  <% end %>
+  <%= render "admins/shared/confirmation_modal", modal_id: "clear-map-key", form_id: "clear-map-form",
+        title: "清除地图服务配置", context: "地图服务商和两家的密钥", description: "清除本页系统配置后，按环境变量和 Rails credentials 读取。未指定服务商时使用百度地图。",
+        color: "warning", confirm_label: "确认清除", confirm_icon: :trash, cancel_icon: :close %>
+<% end %>

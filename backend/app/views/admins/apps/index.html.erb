@@ -1,0 +1,68 @@
+<% content_for :title, "应用管理" %>
+<% empty = @apps.empty? %>
+<% content_for :head do %><%= javascript_include_tag "admins/app_qrcode", defer: true %><% end %>
+<% content_for :fill_content, "true" if empty %>
+<%= render layout: "admins/shared/list_page_header", locals: { title: "应用管理", icon: :device_mobile } do %>
+  <%= link_to new_admins_app_path(application_context_params), class: "btn btn-primary text-nowrap" do %><%= render "layouts/admins/icon", name: :plus %>新增应用<% end %>
+<% end %>
+
+<section class="card mb-3 flex-shrink-0" aria-label="应用筛选条件">
+  <div class="list-group list-group-flush">
+    <% { provider: ["平台", App::PROVIDERS], app_type: ["应用类型", @types], status: ["运行状态", App::STATUSES] }.each do |key, (label, options)| %>
+      <%= render "admins/shared/list_filter_row", label: label, key: key, options: options, include_all: key == :status, selected: @filters[key], filter_url: ->(changes) { admins_apps_path(@filters.merge(changes).compact) } %>
+    <% end %>
+  </div>
+</section>
+
+<section class="<%= class_names("card app-list-card", "flex-fill" => empty) %>" aria-label="应用列表">
+  <div class="card-header flex-shrink-0">
+    <%= form_with url: admins_apps_path, method: :get, class: "list-search", html: { role: "search", aria: { label: "搜索应用" } } do |f| %>
+      <% @filters.except("q").each do |key, value| %><%= hidden_field_tag key, value %><% end %>
+      <div class="list-keyword">
+        <%= f.search_field :q, value: @filters["q"], placeholder: "名称 / AppID", aria: { label: "应用名称或 AppID" }, class: "form-control text-truncate" %>
+      </div>
+      <%= f.button type: "submit", class: "btn text-nowrap" do %><%= render "layouts/admins/icon", name: :search %>搜索<% end %>
+      <% if @filters.slice("q", "status").any? || @filters["provider"] != "wechat" || @filters["app_type"] != App::TYPES.keys.first %>
+        <%= link_to admins_apps_path, class: "btn text-nowrap" do %><%= render "layouts/admins/icon", name: :rotate %>重置筛选<% end %>
+      <% end %>
+    <% end %>
+  </div>
+  <% if empty %>
+    <%= render "admins/shared/list_empty", icon: :package, title: (@filters.slice("q", "status").any? ? "没有找到匹配的应用" : "暂无此类型的应用"), description: ("试试其他关键词，或重置筛选。" if @filters.slice("q", "status").any?) %>
+  <% else %>
+    <table class="table table-fixed table-vcenter card-table table-hover admin-list-table mb-0">
+      <thead><tr>
+        <th scope="col" class="list-column-id px-2">ID</th>
+        <th scope="col" class="app-platform px-2">应用平台</th>
+        <th scope="col" class="px-2">应用名称</th>
+        <th scope="col" class="app-appid list-column-number px-2">AppID</th>
+        <th scope="col" class="list-column-status px-2">运行状态</th>
+        <th scope="col" class="app-created list-column-time px-2">创建时间</th>
+        <th scope="col" class="app-actions px-2">操作</th>
+      </tr></thead>
+      <tbody>
+        <% @apps.each do |app| %>
+          <% detail_url = admins_app_path(app, application_context_params) %>
+          <tr>
+            <td class="text-secondary px-2"><%= render "admins/shared/list_text", text: "##{app.id}" %></td>
+            <td class="app-platform px-2"><%= app.platform_label %></td>
+            <td class="px-2"><%= render "admins/shared/list_text", text: app.display_name, url: detail_url %></td>
+            <td class="app-appid px-2"><%= render "admins/shared/list_text", text: app.appid, url: detail_url %></td>
+            <td class="px-2"><%= app_status_badge(app.status) %></td>
+            <td class="app-created px-2"><%= admin_list_time(app.created_at) %></td>
+            <td class="app-action-cell px-2"><div class="d-flex flex-wrap gap-1">
+              <%= link_to detail_url, class: "btn btn-sm btn-info text-nowrap" do %><%= render "layouts/admins/icon", name: :eye %>查看<% end %>
+              <%= render "qrcode_button", app: app, label: "二维码" if app_direct_qrcode_available?(app) %>
+              <%= link_to edit_admins_app_path(app, application_context_params), class: "btn btn-sm btn-outline-primary text-nowrap" do %><%= render "layouts/admins/icon", name: :edit %>编辑<% end %>
+              <button type="button" class="btn btn-sm btn-outline-danger text-nowrap" data-bs-toggle="modal" data-bs-target="#<%= dom_id(app, :delete) %>-confirmation"><%= render "layouts/admins/icon", name: :trash %>删除</button>
+            </div></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+    <%= render "admins/shared/pagination", pagy: @pagy, url: ->(page) { admins_apps_path(@filters.merge(page: page)) } %>
+  <% end %>
+</section>
+
+<%= render "qrcode_modal" if @apps.any?(&:code_capable?) %>
+<%= render partial: "delete_confirmation", collection: @apps, as: :app %>

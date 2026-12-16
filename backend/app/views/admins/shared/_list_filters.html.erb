@@ -1,0 +1,29 @@
+<% visible_count = local_assigns.fetch(:visible_count, 5) %>
+<% visible, extra = rows.first(visible_count), rows.drop(visible_count) %>
+<% expanded = extra.any? { |row| row[:selected].present? } %>
+<% toggle_in_header = local_assigns[:toggle_in_header] %>
+<% if extra.any? %>
+  <% toggle = capture do %>
+    <button type="button" class="btn <%= toggle_in_header ? 'btn-outline-secondary' : 'btn-sm' %> text-nowrap" data-bs-toggle="collapse" data-bs-target="#<%= id %>" aria-controls="<%= id %>" aria-expanded="<%= expanded %>">
+      <span data-collapse-label="collapsed"><%= render "layouts/admins/icon", name: :chevron_down %>更多筛选</span>
+      <span data-collapse-label="expanded"><%= render "layouts/admins/icon", name: :chevron_up %>收起筛选</span>
+    </button>
+  <% end %>
+<% end %>
+<%= yield(toggle) if toggle_in_header %>
+<section class="card mb-3 flex-shrink-0" aria-label="<%= label %>">
+  <div class="list-group list-group-flush">
+    <% visible.each_with_index do |row, index| %>
+      <%= render "admins/shared/list_filter_row", **row, filter_url: filter_url, action: (toggle if !toggle_in_header && index == visible.length - 1) %>
+    <% end %>
+  </div>
+  <% if extra.any? %>
+    <div id="<%= id %>" class="<%= class_names("collapse", show: expanded) %>">
+      <div class="list-group list-group-flush border-top">
+        <% extra.each do |row| %>
+          <%= render "admins/shared/list_filter_row", **row, filter_url: filter_url %>
+        <% end %>
+      </div>
+    </div>
+  <% end %>
+</section>

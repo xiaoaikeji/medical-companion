@@ -1,0 +1,22 @@
+<% content_for :title, "插件列表" %>
+<% empty = @load_error.nil? && @plugins.blank? %>
+<% content_for :fill_content, "true" if empty %>
+<%= render layout: "admins/shared/list_page_header", locals: { title: "插件列表", icon: :puzzle } do %><% end %>
+<% if @apps.any? %>
+  <section class="card mb-3 flex-shrink-0"><div class="list-group list-group-flush">
+    <%= render "admins/shared/list_filter_row", label: "小程序", key: :app_id, include_all: false,
+      options: @apps.to_h { |app| [app.id, app.display_name] }, selected: @app&.id,
+      filter_url: ->(changes) { admins_plugins_path(changes) } %>
+  </div></section>
+<% end %>
+<section class="<%= class_names("card", "flex-fill" => empty) %>" aria-label="插件记录"><% if @app %>
+  <%= render "admins/shared/filter_reset", url: admins_plugins_path %>
+  <div class="card-header flex-wrap gap-2"><h2 class="card-title"><%= @app.display_name %> 的插件</h2>
+    <div class="card-actions"><%= link_to admins_app_path(@app, tab: "plugins"), class: "btn" do %><%= render "layouts/admins/icon", name: :settings %>管理插件<% end %></div>
+  </div>
+  <% if @load_error %><div class="card-body"><p class="alert alert-warning" role="alert"><%= @load_error %></p>
+    <%= link_to admins_plugins_path(app_id: @app.id), class: "btn" do %><%= render "layouts/admins/icon", name: :rotate %>重新读取<% end %>
+  </div><% else %><%= render "admins/apps/plugin_table", plugins: @plugins, manage: false %><% end %>
+<% else %>
+  <%= render "admins/shared/list_empty", icon: :puzzle, title: @apps.any? ? "请选择小程序" : "暂无微信小程序" %>
+<% end %></section>

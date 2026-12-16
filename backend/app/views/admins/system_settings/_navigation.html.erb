@@ -1,0 +1,9 @@
+<%= render layout: "admins/shared/list_page_header", locals: { title: title, icon: :settings } do %>
+  <%= local_assigns[:actions] %>
+<% end %>
+<% pages = settings_navigation.values.find { |tabs| tabs.any? { |_, _, controller| controller == controller_path } } %>
+<% if pages && pages.size > 1 %>
+  <% compact_tabs = pages.any? { |_, _, _, tab| tab } %>
+  <% tabs = pages.map { |label, path, controller, tab| [label, path, controller == controller_path && (tab.nil? || tab == @tab)] } %>
+  <%= render "admins/shared/settings_tabs", tabs: tabs, mobile_three: compact_tabs %>
+<% end %>

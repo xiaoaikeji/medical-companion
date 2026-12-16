@@ -1,0 +1,14 @@
+<%# locals: (id:, name:, label:, value: nil, error: nil) %>
+<% error_id = "#{id}-error" if error.present? %>
+<div class="list-date">
+  <%= render "admins/shared/date_field", id: id, name: name, prefix: label, value: value,
+        selection_mode: "multiple-ranged", placeholder: "起止日期", clearable: false, error_id: error_id %>
+</div>
+<% if error_id %>
+  <% content_for :list_date_errors do %>
+    <div class="feedback-item">
+      <%= link_to label, "##{id}", aria: { describedby: error_id } %>
+      <span class="d-block" id="<%= error_id %>"><%= error %></span>
+    </div>
+  <% end %>
+<% end %>
