@@ -1,3 +1,4 @@
+import { redeem } from './benefits.js'
 import { checkSlot, finish, paymentId, terminal } from './booking.js'
 import { settled, updateStatus, closeOrder } from './settlement.js'
 import { minute } from '../mock/booking.js'
@@ -19,12 +20,9 @@ export function startService(a, o, version, code, assisted = false, actual = o.a
     return '本次验证未通过，原安排验证码无效'
   if (actual < o.arrived || !checkSlot(a, { ...o, started: actual }, 0, true).person)
     return '履约人员或时段已失效，请联系客服'
-  const pass = a.passes.find((p) => p.id === o.quote.pass)
   if (o.quote.pass) {
-    if (!pass || pass.held < 1 || pass.frozen || o.start > pass.expires) return '次卡需重新核实'
-    pass.held--
-    pass.used++
-    o.used = true
+    const err = redeem(a, o, actual)
+    if (err) return err
   }
   if (assisted) o.assistance = { at: actual, by: '本地客服', reason: o.help?.reason || '无法取得验证码' }
   o.code = ''

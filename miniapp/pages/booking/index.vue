@@ -1,4 +1,5 @@
 <script setup>
+import {addPoints,claim,groupFor,refreshAccount} from '@/utils/benefits.js'
 import { careIcons } from '@/config/care-icons.js'
 import { ref, computed, reactive, watch } from 'vue'
 import { onLoad, onShow, onUnload } from '@dcloudio/uni-app'
@@ -10,7 +11,7 @@ import { place } from '@/store/booking.js'
 import { serviceDuration } from '@/utils/catalog.js'
 import { settle } from '@/utils/settlement.js'
 import { checkSlot, windowFor, pickPatient, draftError, offers, quote, submit } from '@/utils/booking.js'
-import { localTime, formatTime, day, minute, now, workers, money, simulation, benefits } from '@/mock/booking.js'
+import { localTime, formatTime, day, minute, now, workers, money, simulation } from '@/mock/booking.js'
 const valid = privatePage()
 const d = reactive({
   key: 'D' + Date.now(),
@@ -56,6 +57,11 @@ const home = computed(() => elder.value || d.item.category === 'nursing' || d.it
 const urgent = computed(() => d.item.category === 'nursing' || d.item.id === 'surgery')
 const choices = computed(() => offers(user.value, d))
 const total = computed(() => quote(user.value, d))
+watch(()=>[d.plan,d.item?.id],()=>{
+  const plan=choices.value.find(p=>p.id===d.plan)
+  const g=groupFor(user.value.passes.find(c=>c.id===plan?.pass),plan?.group)
+  if (d.item) d.item.minutes=g?.minutes||catalog.value?.items.find(i=>i.id===d.item.id)?.minutes||d.item.minutes
+})
 const limit = computed(() => windowFor(d))
 const constraints = computed(() => checkSlot(user.value, d))
 const preferences = { language: '沟通语言', mobility: '行动情况', needs: '照护需求' }
@@ -67,6 +73,12 @@ onLoad((q) => {
   if (!valid.value || !item) return
   const old = user.value.orders.find((o) => o.no === q.again)
   d.item = { ...item }
+  if(q.pass){
+
+
+    d.plan=q.group?q.pass+'-'+q.group:q.pass
+
+  }
   d.region = old?.region || region.value
   d.price = Math.round(item.price * 100)
   d.days = catalog.value.days
@@ -78,6 +90,7 @@ onLoad((q) => {
 })
 onShow(() => {
   if (!valid.value) return
+  refreshAccount(user.value)
   if (selection.key === d.key && selection.patientId) {
     pickPatient(d, selection.patientId)
     selection.key = selection.patientId = ''
@@ -174,7 +187,10 @@ function simulate(e) {
       delivery: agency.value ? '当面交接' : '',
     })
   if (index === 7) {
-    benefits(user.value)
+    const a=user.value
+    if(!a.level.rank)a.level={rank:1,source:'体验赠送'}
+    if(!a.pointLog.some(l=>l.no==='体验积分'))addPoints(a,3000,'体验积分','活动赠分')
+    claim(a,'service')
     d.plan = ''
   }
   if (index === 8 && user.value.coupons[0]) {
@@ -506,8 +522,9 @@ function again() {
             >
             <text v-if="!p.reason" class="bc-link">实付 ¥{{ money(p.amount) }}</text>
           </view>
+          <view class="bc-row coupons" @tap="go('benefits/index',{tab:'coupons'})">领取优惠券<text class="bc-link">去领券 ›</text></view>
           <view class="bc-row points" v-if="!total.pass" @tap="d.usePoints = !d.usePoints"
-            >积分 {{ user.points }} · 100分抵1元，最多抵10%<text>{{
+            >积分 {{ user.points }} · {{d.item.pointsRate??100}}分抵1元，最多抵{{d.item.pointsCap??10}}%<text>{{
               !total.combine ? '不可用' : d.usePoints ? '已启用' : '未启用'
             }}</text></view
           >

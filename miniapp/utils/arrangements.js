@@ -1,3 +1,4 @@
+import { limitOf } from './benefits.js'
 import { workers, localTime, day } from '../mock/booking.js'
 import { checkSlot, quote, occupy, samePrice, terminal } from './booking.js'
 import { settle, settled, updateStatus, closeOrder, invite, retire } from './settlement.js'
@@ -53,7 +54,14 @@ export function confirmOffer(a, o, version) {
   if (!price.amount) settle(a, o)
 }
 export function grant(a, o, k, version) {
-  if (!o.assigned || o.owner!==a.id || o.ended || terminal(o) || version !== o.version || !o.requirements.includes(k))
+  if (
+    !o.assigned ||
+    o.owner !== a.id ||
+    o.ended ||
+    terminal(o) ||
+    version !== o.version ||
+    !o.requirements.includes(k)
+  )
     return '原安排已失效，请刷新'
   const doc = a.family.find((p) => p.id === o.patientId)?.documents[k]
   if (!doc) return '请先补充对应证件'
@@ -74,7 +82,8 @@ export function changeRequest(a, o, kind, patch, reason) {
   if (kind === '换人' && (!patch.requested || patch.requested === (o.assigned || o.requested)))
     return '请先选择其他人员'
   if (kind === '换对象' && (!patch.patientId || patch.patientId === o.patientId)) return '请选择另一份档案'
-  if (kind === '变更地点' && (!patch.location?.trim() || patch.location === o.location)) return '请填写新的地点'
+  if (kind === '变更地点' && (!patch.location?.trim() || patch.location === o.location))
+    return '请填写新的地点'
   o.change = { kind, patch: { ...patch }, reason, version: o.version }
   o.review = '申请待客服复核，原安排保留'
 }
@@ -87,11 +96,17 @@ export function reviewChange(a, o, conflict = false, confirmed = false) {
   const s = checkSlot(a, d)
   const family = a.family.find((p) => p.id === d.patientId)
   const card = a.passes.find((p) => p.id === o.quote.pass)
-  if (!s.person || conflict || !family || (card && (d.start > card.expires || card.frozen))) {
+  if (
+    !s.person ||
+    conflict ||
+    !family ||
+    (o.quote.pass && !card) ||
+    (card && (d.start > limitOf(card) || card.frozen))
+  ) {
     o.change = null
     o.review =
       '变更未通过 · ' +
-      (!family ? '档案已失效' : card && d.start > card.expires ? '超过卡有效期' : '时段、人员或资格冲突') +
+      (!family ? '档案已失效' : card && d.start > limitOf(card) ? '超过卡有效期' : '时段、人员或资格冲突') +
       '，原安排保留'
     o.changes.push(o.review)
     return o.review
@@ -111,9 +126,9 @@ export function reviewChange(a, o, conflict = false, confirmed = false) {
       ' ' +
       o.patient +
       ' ' +
-      o.location
+      o.location,
   )
-  retire(o,'已变更')
+  retire(o, '已变更')
   Object.assign(o, c.patch)
   if (c.kind === '换人') {
     o.originalRequested ??= o.requested
@@ -138,8 +153,8 @@ export function reviewChange(a, o, conflict = false, confirmed = false) {
   o.arrived = o.code = ''
   o.checkin = o.help = null
   o.contacts = []
-  if(!o.assigned) invite(a,o)
-  else updateStatus(a,o)
+  if (!o.assigned) invite(a, o)
+  else updateStatus(a, o)
 }
 export function lookupNotice(account, message) {
   if (!account || !message || message.owner !== account.id) return { error: '当前账号无权查看这条提醒' }

@@ -1,10 +1,10 @@
 <script setup>
 import { computed } from 'vue'
 import { currentOrder } from '@/store/booking.js'
-import { user, fallback } from '@/store/local.js'
+import { user, fallback,go } from '@/store/local.js'
 import { settled, checkout } from '@/utils/settlement.js'
 import { money } from '@/mock/booking.js'
-const { order: o, open } = currentOrder()
+const { order: o, open } = currentOrder(true)
 const title = computed(
   () =>
     ({ 已付款: '支付成功', 权益结清: '权益已确认', 核实中: '支付结果核实中', 已关闭: '交易已关闭' })[
@@ -14,7 +14,7 @@ const title = computed(
     '尚未付款'
 )
 const hint = computed(() =>
-  settled(o.value)
+  o.value.kind&&settled(o.value)?(o.value.card?'新卡已发放，预约时再选择服务对象':'新等级已生效，可在会员中心查看') :settled(o.value)
     ? o.value.payment === '权益结清'
       ? '已占用本次权益，验证开始后核销'
       : o.value.hold
@@ -26,6 +26,12 @@ const hint = computed(() =>
         ? '未支付，相关占用已释放'
         : '订单仍未支付，可在截止前继续支付'
 )
+function detail(){
+ const x=o.value
+ if(!x.kind)return open('orders/detail',true)
+ if(!settled(x))return go('benefits/purchase',{no:x.no},true)
+ return x.card?go('benefits/cards',{card:x.card},true):go('benefits/index',{},true)
+}
 function home() {
   uni.switchTab({ url: fallback })
 }
@@ -40,12 +46,12 @@ function query() {
       <view class="mark">{{ settled(o) ? '✓' : o.payment === '核实中' ? '…' : '!' }}</view>
       <view class="title">{{ title }}</view
       ><view class="bc-note"
-        >{{ settled(o) ? '您的陪诊服务已预约成功' : '' }}<view>{{ hint }}</view></view
+        >{{ !o.kind&&settled(o) ? '您的陪诊服务已预约成功' : '' }}<view>{{ hint }}</view></view
       >
       <view class="amt">¥{{ money(o.amount) }}</view
       ><view class="bc-note">订单号 {{ o.no }}</view>
       <view class="bc-between actions">
-        <view class="bc-line bc-grow detail" @tap="open('orders/detail', true)">查看订单</view>
+        <view class="bc-line bc-grow detail" @tap="detail">{{o.kind&&settled(o)?o.card?'查看新卡':'会员中心':'查看订单'}}</view>
         <view v-if="o.payment === '核实中'" class="bc-primary bc-grow query" @tap="query">查原单</view>
         <view v-else-if="o.status === '待付款'" class="bc-primary bc-grow retry" @tap="open('booking/pay', true)"
           >继续支付</view

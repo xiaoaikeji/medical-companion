@@ -1,3 +1,5 @@
+import { createMarket } from '../mock/benefits.js'
+import { initBenefits, refreshAccount, transfer } from '../utils/benefits.js'
 import { createTeam, qualified, copy } from '../utils/schedule.js'
 import { now } from '../mock/booking.js'
 import { synchronize } from '../utils/staff.js'
@@ -14,6 +16,14 @@ import { localAccount, switchable } from '@/utils/family.js'
 import { availability } from '@/utils/catalog.js'
 
 const accounts = reactive({})
+export const market = reactive(createMarket())
+export const localAccountById = (id) => accounts[id]
+export function refreshBenefits() {
+  for (const r of market.gifts)
+    if (r.status === '待领取' && r.end <= businessTime())
+      transfer(accounts[r.owner], accounts[r.owner], r.key, '到期')
+  for (const account of Object.values(accounts)) refreshAccount(account)
+}
 export const team = reactive(createTeam())
 let serial = 1
 let reference = Date.now()
@@ -28,6 +38,9 @@ export function synchronizeOrders() {
   for (const { account, order } of records()) synchronize(account, order, Date.now(), businessTime())
 }
 function attach(account) {
+  initBenefits(account, market)
+  const trial = account.passes.find((c) => c.id === 'first' && c.ids[0] === 'trial')
+  if (trial) Object.assign(trial, { ids: ['halfday'], minutes: 120 })
   account.agenda = () => records().map((r) => r.order)
   account.nextNumber = () => ++serial
   account.time = businessTime
@@ -88,7 +101,10 @@ watch(
       }
       accounts[id] = account
     }
-    if (id) restoreSamples(accounts[id], services)
+    if (id) {
+      restoreSamples(accounts[id], services)
+      refreshBenefits()
+    }
   },
   { immediate: true, flush: 'sync' },
 )
@@ -176,7 +192,7 @@ export function changeRole(staff) {
   }
   uni.reLaunch({ url: staff ? '/pages/join/staff' : fallback })
 }
-export function accountSlot(id, staff = false, no = '') {
+export function accountSlot(id, staff = false, no = '', giftKey = '') {
   if (!demoMode) return toast('当前使用后台账号')
   invalidate()
   lab.disabled = lab.closed = false
@@ -185,16 +201,71 @@ export function accountSlot(id, staff = false, no = '') {
   if (!signedIn.value) signIn()
   if (staff && allowed.value) return changeRole(true)
   if (staff) toast('当前不具备服务人员资格')
-  uni.reLaunch({ url: no ? '/pages/orders/detail?no=' + encodeURIComponent(no) : fallback })
+  uni.reLaunch({
+    url: giftKey
+      ? '/pages/benefits/cards?key=' + encodeURIComponent(giftKey)
+      : no
+        ? '/pages/orders/detail?no=' + encodeURIComponent(no)
+        : fallback,
+  })
+}
+// Opt-in handoff between development builds. Never store session credentials or profile images.
+const fixtureKey = () => cacheKey('synthetic-orders-v5')
+export function checkpoint(restore = false) {
+  if (!demoMode || !owner.value || owner.value !== 'demo') return toast('请使用下单测试账号')
+  if (!restore) {
+    const samples = Object.fromEntries(
+      Object.entries(accounts).map(([id, { market, team, application, ...a }]) => [id, a]),
+    )
+    const synthetic = JSON.parse(
+      JSON.stringify({ market, accounts: samples, team, serial, time: businessTime() }, (key, v) =>
+        [
+          'avatar',
+          'material',
+          'images',
+          'photo',
+          'point',
+          'access',
+          'phone',
+          'emergencyPhone',
+          'mobile',
+          'payout',
+          'proofs',
+        ].includes(key) && !(typeof v === 'string' && v.startsWith('/static/care/'))
+          ? undefined
+          : v,
+      ),
+    )
+    try {
+      uni.setStorageSync(fixtureKey(), synthetic)
+    } catch {
+      return toast('本机存储失败，请检查空间')
+    }
+    return toast('本机测试进度已保存')
+  }
+  const data = uni.getStorageSync(fixtureKey())
+  if (!data?.accounts?.demo || !data.market?.sales) return toast('没有本轮记录')
+  if (market.sales.length || records().some((r) => !r.order.legacy))
+    return toast('本轮已有交易，请先核对当前进度')
+  Object.assign(market, data.market)
+  team.splice(0, team.length, ...data.team)
+  serial = data.serial
+  reference = Date.now() - (data.time - now)
+  for (const [id, item] of Object.entries(data.accounts)) accounts[id] = attach(item)
+  refreshBenefits()
+  accountSlot('demo')
 }
 export function resetPreview() {
+  if (demoMode) uni.removeStorageSync(fixtureKey())
   if (!demoMode) return toast('当前使用后台账号')
   lab.verifyMobile = false
   for (const id of Object.keys(accounts)) {
     uni.removeStorageSync(cacheKey(id))
-    if (accounts[id].avatar) uni.getFileSystemManager().removeSavedFile({ filePath: accounts[id].avatar, fail() {} })
+    if (accounts[id].avatar)
+      uni.getFileSystemManager().removeSavedFile({ filePath: accounts[id].avatar, fail() {} })
     delete accounts[id]
   }
+  Object.assign(market, createMarket())
   notice.value = null
   lab.open = true
   team.splice(0, team.length, ...createTeam())

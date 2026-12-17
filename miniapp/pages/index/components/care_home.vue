@@ -3,9 +3,17 @@ import { careIcons } from '@/config/care-icons.js'
 import { computed, ref } from 'vue'
 import { appName } from '@/store/app-configuration.js'
 import { homeData, pending, openService, serviceCategory, chooseScenario } from '@/store/catalog.js'
-import { go, people, lab, user, requireUser } from '@/store/local.js'
+import { market,go, people, lab, user, requireUser } from '@/store/local.js'
 import { scenarios } from '@/request/catalog.js'
 
+let startX=0,moved=false
+function touch(e){startX=e.touches[0]?.clientX; moved=false}
+function drag(e){if(Math.abs(e.touches[0]?.clientX-startX)>8)moved=true}
+function deal(name){
+ if(moved)return
+ const plan=market.plans.find(p=>p.name===name)
+ go('benefits/cards',{plan:plan?.id})
+}
 const category = ref('accompany')
 const hero = computed(() => homeData.value.banner)
 const trustIcons = [careIcons.shield, careIcons.check, careIcons.support]
@@ -40,10 +48,10 @@ function shortcut(item) {
       </view>
     </view>
     <view v-if="homeData.packages" class="sec deals">
-      <view class="kkhead">优惠套餐</view>
+      <view class="kkhead bc-between" @tap="go('benefits/cards')">优惠套餐<text class="smore">查看全部 ›</text></view>
       <scroll-view scroll-x enhanced :show-scrollbar="false">
         <view class="kkgrid">
-          <view v-for="item in homeData.packages" :key="item.name" class="kk3" aria-role="button" @tap="pending('套餐详情')">
+          <view v-for="item in homeData.packages" :key="item.name" class="kk3" aria-role="button" @touchstart="touch" @touchmove="drag" @tap="deal(item.name)">
             <view class="kkimgw"><image class="kkimg" mode="aspectFill" :src="item.photo" /><text v-if="item.tag" class="kktag" :class="{ g: item.tag === '限首次' }">{{ item.tag }}</text></view>
             <view class="kt">
               <view class="kn">{{ item.name }}</view><view class="kd">{{ item.desc }}</view>
@@ -53,7 +61,7 @@ function shortcut(item) {
         </view>
       </scroll-view>
     </view>
-    <view v-if="hero" class="anxiang" @tap="pending('赠卡')">
+    <view v-if="hero" class="anxiang" @tap="requireUser() && go('benefits/cards',{tab:'gift'})">
       <image class="art" src="/static/care/gift.png" /><view class="ax"><view class="al1">{{ hero.gift[0] }}</view><view class="al2">{{ hero.gift[1] }}</view></view><view class="ab">一键赠送 ›</view>
     </view>
     <custom-catalog home :category="category" @select="category = $event" />
@@ -128,7 +136,7 @@ function shortcut(item) {
 .kk3 .kp .yen { font-size:11px; font-weight:700 }
 .kk3 .kp .num { font-size:18px; font-weight:700 }
 .kk3 .kp .unit { font-size:10px; color:#64796e; margin-left:4px; }
-.kkhead { font-size:16px; font-weight:650; padding:0 16px 9px; }
+.kkhead { min-height:44px; font-size:16px; font-weight:650; padding:0 16px 9px; }
 .anxiang { display:flex; align-items:center; margin:8px 12px 0; padding:9px 12px; background:linear-gradient(135deg,#F3F8F5,#FFF4DC); border-radius:12px; box-shadow:0 3px 12px rgba(26,90,71,.07) }
 .anxiang .art { width:48px; height:48px; flex-shrink:0; margin-right:8px }
 .anxiang .ax { flex:1; min-width:0; overflow:hidden }

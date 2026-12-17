@@ -1,10 +1,21 @@
+import {
+  resolvePoints,
+  accrue,
+  availability,
+  issue,
+  feeQuote,
+  nextId,
+  mine,
+  refreshAccount,
+  when,
+} from './benefits.js'
 import { workers, now, localTime } from '../mock/booking.js'
-import { checkSlot, paymentId, release, terminal } from './booking.js'
+import { quote, occupy, samePrice, checkSlot, paymentId, release, terminal } from './booking.js'
 import { queryAfterCashier } from './wechat-pay.js'
 
 export const settled = (o) => ['已付款', '权益结清'].includes(o.payment)
 export function updateStatus(a, o) {
-  if (!settled(o) || terminal(o) || o.started) return
+  if (o.kind || !settled(o) || terminal(o) || o.started) return
   const p = a.family.find((x) => x.id === o.patientId)
   const ready = o.requirements.every((k) => p?.documents[k] && o.grants[k] === o.assigned)
   o.status = o.assigned && o.start && ready ? '待服务' : '待确认'
@@ -72,6 +83,24 @@ export function closeOrder(a, o) {
 }
 export function settle(a, o) {
   if (o.status !== '待付款') return
+  if (o.kind) {
+    if (!mine(a).includes(o)) return
+    if (o.kind === 'fee' && !samePrice(feeQuote(a, o.item.rank), o.quote)) {
+      o.review = '资格或抵扣已变化，原款交客服核实'
+      o.payment = '核实中'
+      return
+    }
+    if (o.kind === 'card') issue(a, o)
+    else a.level = { rank: o.item.rank, no: o.no, source: '付费升级' }
+    o.payment = o.amount ? '已付款' : '权益结清'
+    o.status = '已完成'
+    o.deadline = 0
+    o.completedAt = when(a)
+    resolvePoints(a, o, true)
+    accrue(a, o)
+    return
+  }
+  resolvePoints(a, o, true)
   o.payment = o.amount ? '已付款' : '权益结清'
   o.status = '待确认'
   o.deadline = 0
@@ -93,7 +122,12 @@ export async function checkout(a, o, i, isQuery = false) {
     settle(a, o)
     return
   }
-  if (!isQuery && !checkSlot(a, o).person) {
+  if (o.kind && !mine(a).includes(o)) return
+  if (!isQuery && o.kind === 'fee' && !samePrice(feeQuote(a, o.item.rank), o.quote)) {
+    o.review = '资格已变化，请核对原单后重新选择'
+    return
+  }
+  if (!o.kind && !isQuery && !checkSlot(a, o).person) {
     o.review = '人员或时段已失效，请返回订单重新安排'
     return
   }
@@ -177,4 +211,41 @@ export function restoreSamples(account, services) {
       offset: Math.floor((Date.parse(o.created.replace(' ', 'T') + ':00+08:00') - now) / 60000),
     })
   }
+}
+
+// Service orders and non-service purchases share the cashier, but never share scheduling.
+export function purchase(a, kind, id, shown, key, plan = '', usePoints = true) {
+  const prior = mine(a).find((o) => o.key === key)
+  if (prior) return { order: prior }
+  refreshAccount(a)
+  const m = a.market,
+    fee = kind === 'fee'
+  const item = fee ? m.levels[id] : m.plans.find((p) => p.id === id)
+  if (!item || !key || (!fee && kind !== 'card')) return { error: '方案已变化' }
+  const pending = mine(a).find((o) => o.status === '待付款' && o.kind === kind && (fee || o.item.id === id))
+  if (pending) return { order: pending }
+  const reason = !fee && availability(a, item).reason
+  if (reason) return { error: reason }
+  const q = fee ? feeQuote(a, +id) : quote(a, { kind, item, price: item.price, plan, usePoints })
+  if (q.reason || !samePrice(q, shown)) return { error: q.reason || '金额或资格已变化，请重新确认' }
+  const o = {
+    kind,
+    key,
+    owner: a.id,
+    name: item.name,
+    no: nextId(m, fee ? 'M' : 'T'),
+    item: JSON.parse(JSON.stringify(item)),
+    previous: { ...a.level },
+    price: item.price,
+    created: localTime(when(a)),
+    grants: {},
+    version: 1,
+    issues: [],
+    segments: [],
+  }
+  occupy(a, o, q)
+  m.sales.unshift(o)
+  const order = m.sales[0]
+  if (!q.amount) settle(a, order)
+  return { order }
 }

@@ -74,3 +74,21 @@
   .work .bc-primary,.work .bc-line,.work .bc-chip { transition:none; }
   .work .bc-primary:active,.work .bc-line:active,.work .bc-chip:active { transform:none; }
 }
+
+.equity {
+  .bc-hero { position:relative; overflow:hidden; border-radius:0 0 20px 20px; padding:22px 18px; }
+  .figure { font-size:32px; font-weight:650; margin:8px 0; font-variant-numeric:tabular-nums; }
+  .strong { color:#153f31; font-weight:600; font-size:15px; }
+  .gold { font-size:12px; color:#ffe5b4; padding:5px 10px; border-radius:18px; border:1px solid #e4c48788; }
+  .lab { padding:16px 12px; font-size:12px; text-align:center; color:#62786e; }
+  .bc-row { min-height:48px; overflow-wrap:anywhere; }
+  .bc-chip { min-height:44px; }
+  .bc-money { white-space:nowrap; }
+  .bc-line,.bc-primary { margin:0; font-size:14px; transition:opacity 120ms ease-out,transform 120ms ease-out; }
+  .bc-primary:active,.bc-line:active { transform:scale(.98); }
+  .bc-primary::after,.bc-line::after { border:0; }
+  .bc-bar .bc-primary,.bc-bar .bc-line { padding-inline:14px; }
+  .bc-note { margin:5px 0; }
+  textarea { width:100%; box-sizing:border-box; min-height:92px; height:110px; }
+  @media(prefers-reduced-motion:reduce){.bc-line,.bc-primary{transition:none;transform:none}}
+}

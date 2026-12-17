@@ -5,7 +5,10 @@ import { cards as originals } from '@/mock/orders.js'
 import { careIcons } from '@/config/care-icons.js'
 import { avatar, nickname as currentName, chooseAvatar, saving, binding, verifyPhone, mobile } from '@/store/account.js'
 import { shortcuts, openOrders, owner } from '@/store/orders.js'
-import { team,go,user,notice,allowed,changeRole,lab,accountSlot,resetPreview,exitPreview,toast } from '@/store/local.js'
+import {onShow} from '@dcloudio/uni-app'
+import {remaining,passState} from '@/utils/benefits.js'
+import { demoMode } from '@/store/session.js'
+import { checkpoint,market,refreshBenefits,businessTime,team,go,user,notice,allowed,changeRole,lab,accountSlot,resetPreview,exitPreview,toast } from '@/store/local.js'
 import { saveFamily } from '@/utils/family.js'
 import { lookupNotice } from '@/utils/arrangements.js'
 import { pending } from '@/store/catalog.js'
@@ -14,10 +17,12 @@ import { applyPresentation } from '@/store/appearance.js'
 
 defineEmits(['login','logout','phone','failed'])
 defineProps({ phoneLabel: String, links: Array })
-const scenarios = ['普通用户','长昵称','审核中','休息中','接单中','人员停用','外观 B','外观 C','应用暂停','模拟账号二','返回账号一','重置样例','切换入驻开关','核验失败','提交失败','登录失败','过期续登','注销后登录','账号停用','列表失败','打开上次模拟提醒','补齐至10份档案', ...team.map(w=>'测试账号 · '+w.name)]
+const scenarios = ['普通用户','长昵称','审核中','休息中','接单中','人员停用','外观 B','外观 C','应用暂停','模拟账号二','返回账号一','重置样例','切换入驻开关','核验失败','提交失败','登录失败','过期续登','注销后登录','账号停用','列表失败','打开上次模拟提醒','补齐至10份档案', ...team.map(w=>'测试账号 · '+w.name),...(demoMode?['保存本轮虚构样例到本机','继续上轮虚构样例']:[])]
 const cards=computed(()=>user.value?.passes?.map(p=>({
-  name:p.name,icon:originals.find(x=>x.name===p.name)?.icon||'ticket',balance:'可用'+p.count+'次'+(p.held?' · 已占'+p.held+'次':'')
-})).reverse()||[])
+ id:p.id,name:p.name,icon:originals.find(x=>x.name===p.name)?.icon||'ticket',balance:passState(p,businessTime())+' · 余'+remaining(p)+'次'
+})).sort((a,b)=>Number(a.id==='heart')-Number(b.id==='heart'))||[])
+onShow(refreshBenefits)
+const level=computed(()=>market.levels[user.value?.level?.rank||0])
 const state = ref('普通用户')
 const rolePanel=ref(false)
 const identity=computed(()=>{
@@ -29,6 +34,8 @@ const identity=computed(()=>{
 const nickname = computed(() => state.value === '长昵称' ? '陪家人看病的超长昵称测试用户小艾' : currentName.value)
 function change({ detail }) {
   const choice = scenarios[detail.value]
+  if(choice?.includes('虚构样例'))return checkpoint(choice.startsWith('继续'))
+  if(!choice)return
   if(choice.startsWith('测试账号'))return accountSlot(team[Number(detail.value)-22].user,true)
   if(choice==='打开上次模拟提醒'){
     const r=lookupNotice(user.value,notice.value)
@@ -67,12 +74,12 @@ function change({ detail }) {
           <view class="uname">{{ owner ? nickname : '点击登录' }}</view>
           <view class="usub">{{ owner ? '完善资料，享受专属服务' : '登录后查看订单与权益' }}</view>
         </view>
-        <view v-if="owner" class="ubadge" @tap.stop="pending('会员权益')">普通会员</view>
+        <view v-if="owner" class="ubadge" @tap.stop="go('benefits/index')">{{level.name}}</view>
       </view>
       <view v-if="owner" class="ustats">
-        <view class="ustat" @tap="pending('优惠券')"><text class="b">{{user.coupons.filter(c=>!c.held&&c.expires>0).length}}</text><text class="span">优惠券</text></view><view class="udiv" />
-        <view class="ustat" @tap="pending('我的卡券')"><text class="b">{{ cards.length }}</text><text class="span">我的卡券</text></view><view class="udiv" />
-        <view class="ustat" @tap="pending('积分')"><text class="b">{{user.points}}</text><text class="span">积分</text></view>
+        <view class="ustat" @tap="go('benefits/index',{tab:'coupons'})"><text class="b">{{user.coupons.filter(c=>!c.held&&c.expires>businessTime()).length}}</text><text class="span">优惠券</text></view><view class="udiv" />
+        <view class="ustat" @tap="go('benefits/cards',{tab:'mine'})"><text class="b">{{ cards.length }}</text><text class="span">我的卡券</text></view><view class="udiv" />
+        <view class="ustat" @tap="go('benefits/index',{tab:'points'})"><text class="b">{{user.points}}</text><text class="span">积分</text></view>
       </view>
     </view>
     <template v-if="owner">
@@ -86,8 +93,8 @@ function change({ detail }) {
         </view>
       </view>
       <view class="sec">
-        <view class="sh" aria-role="button" @tap="pending('我的卡券')"><view class="st">我的卡券</view><view class="smore">查看全部 ›</view></view>
-        <view v-for="card in cards" :key="card.name" class="citem" hover-class="touch" aria-role="button" @tap="pending('卡券详情')">
+        <view class="sh" aria-role="button" @tap="go('benefits/cards',{tab:'mine'})"><view class="st">我的卡券</view><view class="smore">查看全部 ›</view></view>
+        <view v-for="card in cards" :key="card.id" class="citem" hover-class="touch" aria-role="button" @tap="go('benefits/cards',{card:card.id})">
           <image class="art" :src="careIcons[card.icon]" />
           <view class="ci"><text class="cin">{{ card.name }}</text><text class="cid">{{ card.balance }}</text></view>
           <image class="ca" :src="careIcons.arrow" />

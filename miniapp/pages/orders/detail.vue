@@ -163,7 +163,7 @@ function run(e) {
     } else result = s.error || '未找到合适人员'
   }
   if (i === 23 && o.completeAt) confirmCompletion(o)
-  if (i === 24) a.member = !a.member
+  if (i === 24 && !a.level.rank) a.level={rank:1,source:'体验赠送'}
   if (i === 25 && editable.value && !o.arrived) cancel(a, o, '平台无法安排')
   info(result)
   uni.pageScrollTo({ scrollTop: 0, duration: 100 })

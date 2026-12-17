@@ -3,9 +3,9 @@ import { ref, computed } from 'vue'
 import { onShow, onHide, onUnload } from '@dcloudio/uni-app'
 import { money } from '@/mock/booking.js'
 import { currentOrder } from '@/store/booking.js'
-import { user } from '@/store/local.js'
+import { user,go } from '@/store/local.js'
 import { checkout, channels } from '@/utils/settlement.js'
-const { order: o, open } = currentOrder()
+const { order: o, open } = currentOrder(true)
 const tick = ref(Date.now()),
   choice = ref(0)
 let timer
@@ -43,7 +43,7 @@ async function pay() {
     <view class="bc-card">
       <view class="bc-title">订单信息</view>
       <view class="bc-row"
-        >服务项目<text>{{ o.name }}</text></view
+        >{{o.kind==='fee'?'目标等级':o.kind?'所购套餐':'服务项目'}}<text>{{ o.name }}</text></view
       >
       <view class="bc-row"
         >订单编号<text>{{ o.no }}</text></view
@@ -65,7 +65,7 @@ async function pay() {
       ><view class="bc-small"
         >实付 <text class="bc-money">¥{{ money(o.amount) }}</text></view
       >
-      <view v-if="o.status !== '待付款' || o.review" class="bc-primary" @tap="open('orders/detail', true)"
+      <view v-if="o.status !== '待付款' || o.review" class="bc-primary" @tap="o.kind?go('benefits/purchase',{no:o.no},true):open('orders/detail',true)"
         >查看订单</view
       >
       <view v-else class="bc-primary pay" @tap="pay">{{ querying || !left ? '查询原单' : '确认支付' }}</view>
