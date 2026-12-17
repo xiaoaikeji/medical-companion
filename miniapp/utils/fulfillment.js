@@ -89,6 +89,7 @@ export function payExtra(a, o, result, query = false) {
     o.review = '加时冲突，款项转客服核实，原结束时间不变'
   } else {
     x.staff = o.assigned
+    x.staffAccount = a.team?.find((p) => p.id === x.staff)?.user
     x.from = finish(o)
     x.to = x.from + x.minutes * minute
     x.status = '已付待履行'
@@ -106,6 +107,7 @@ export function complete(a, o, early = false, time = Date.now(), actualEnd, feed
   if (early && o.handover) o.handover.status = '已中断，待核实'
   o.status = '待用户确认完成'
   o.finishedBy = o.assigned
+  o.finishedAccount = a.team?.find((p) => p.id === o.assigned)?.user
   o.report = feedback
   o.feedback = feedback
     ? feedback.authorized

@@ -11,6 +11,7 @@ export function actual(a, o, actor) {
     actor &&
     !actor.closed &&
     actor.id !== a.id &&
+    (!o.finishedAccount || o.finishedAccount === actor.id) &&
     a.team?.some(
       (w) =>
         w.user === actor.id &&

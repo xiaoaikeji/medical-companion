@@ -1,6 +1,6 @@
 <script setup>
 // #ifdef PEIZHEN_PREVIEW
-import { lab,consume,accountSlot } from '@/store/local.js'
+import { lab,consume,restoreLogin } from '@/store/local.js'
 const register=ref(false)
 import { preview as careLogin } from '@/store/catalog.js'
 // #endif
@@ -131,7 +131,7 @@ function rejectPrivacy() {
         <text class="permission-note">登录后可查看本人资料和管理手机号。</text>
         <button class="login-button" :disabled="busy" @tap="login">{{ buttonText }}</button>
         <!-- #ifdef PEIZHEN_PREVIEW -->
-        <view v-if="careLogin && lab.disabled" class="bc-note" @tap="accountSlot('demo')">开发预览 · 恢复账号</view>
+        <view v-if="careLogin && lab.disabled" class="bc-note" @tap="restoreLogin()">开发预览 · 恢复账号</view>
         <!-- #endif -->
         <text v-if="feedback" class="permission-result" role="status">{{ feedback }}</text>
       </view>

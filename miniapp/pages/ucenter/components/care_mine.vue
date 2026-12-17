@@ -11,13 +11,12 @@ import { demoMode } from '@/store/session.js'
 import { checkpoint,market,refreshBenefits,businessTime,team,go,user,notice,allowed,changeRole,lab,accountSlot,resetPreview,exitPreview,toast } from '@/store/local.js'
 import { saveFamily } from '@/utils/family.js'
 import { lookupNotice } from '@/utils/arrangements.js'
-import { pending } from '@/store/catalog.js'
 import { pauseApp } from '@/utils/app-access.js'
 import { applyPresentation } from '@/store/appearance.js'
 
 defineEmits(['login','logout','phone','failed'])
 defineProps({ phoneLabel: String, links: Array })
-const scenarios = ['普通用户','长昵称','审核中','休息中','接单中','人员停用','外观 B','外观 C','应用暂停','模拟账号二','返回账号一','重置样例','切换入驻开关','核验失败','提交失败','登录失败','过期续登','注销后登录','账号停用','列表失败','打开上次模拟提醒','补齐至10份档案', ...team.map(w=>'测试账号 · '+w.name),...(demoMode?['保存本轮虚构样例到本机','继续上轮虚构样例']:[])]
+const scenarios = ['普通用户','长昵称','审核中','休息中','接单中','人员停用','外观 B','外观 C','应用暂停','模拟账号二','返回账号一','重置样例','切换入驻开关','核验失败','提交失败','登录失败','过期续登','注销检查','账号停用','列表失败','打开上次模拟提醒','补齐至10份档案', ...team.map(w=>'测试账号 · '+w.name),...(demoMode?['保存本轮虚构样例到本机','继续上轮虚构样例','清结测试账号']:[])]
 const cards=computed(()=>user.value?.passes?.map(p=>({
  id:p.id,name:p.name,icon:originals.find(x=>x.name===p.name)?.icon||'ticket',balance:passState(p,businessTime())+' · 余'+remaining(p)+'次'
 })).sort((a,b)=>Number(a.id==='heart')-Number(b.id==='heart'))||[])
@@ -28,7 +27,7 @@ const rolePanel=ref(false)
 const identity=computed(()=>{
   const a=user.value?.application
   if(allowed.value) return {title:'切换身份',badge:a.rest?'休息中':'接单中',income:true}
-  if(a) return {title:'申请进度',badge:a.disabled?'人员停用':a.bound?a.status:'待绑定'}
+  if(a) return {income:!!a.week||!!a.disabled,title:'申请进度',badge:a.disabled?'人员停用':a.bound?a.status:'待绑定'}
   return {title:'服务人员入驻',badge:'招募中'}
 })
 const nickname = computed(() => state.value === '长昵称' ? '陪家人看病的超长昵称测试用户小艾' : currentName.value)
@@ -49,7 +48,8 @@ function change({ detail }) {
   if(choice==='切换入驻开关'){lab.open=!lab.open;return toast(lab.open?'已开放申请':'已关闭新申请')}
   if(choice.includes('失败')){lab.fault=choice;return toast('下次'+choice)}
   if(choice==='过期续登')return exitPreview('过期')
-  if(choice==='注销后登录')return exitPreview('注销')
+  if(choice==='注销检查')return go('ucenter/closure')
+  if(choice==='清结测试账号')return accountSlot('settled')
   if(choice==='账号停用')return exitPreview('停用')
   if(!owner.value)return
   if(choice==='补齐至10份档案'){
@@ -109,7 +109,7 @@ function change({ detail }) {
       <view v-if="owner && (lab.open || user.application)" class="mi join" @tap="allowed ? rolePanel=true : go('join/index')">
         <image class="art" :src="careIcons.shield" /><text class="mn">{{ identity.title }}</text><text class="mbadge">{{ identity.badge }}</text><image class="marrow" :src="careIcons.arrow" />
       </view>
-      <view v-if="owner && identity.income" class="mi" @tap="pending('我的收入')"><image class="art" :src="careIcons.pass" /><text class="mn">我的收入</text></view>
+      <view v-if="owner && identity.income" class="mi income" @tap="go('staff/income')"><image class="art" :src="careIcons.pass" /><text class="mn">我的收入</text></view>
       <custom-consultation><view class="mi" hover-class="touch"><image class="art" :src="careIcons.support" /><text class="mn">联系客服</text><image class="marrow" :src="careIcons.arrow" /></view></custom-consultation>
       <navigator class="mi" url="/pages/ucenter/organization"><image class="art" :src="careIcons.about" /><text class="mn">关于{{ appName }}</text><image class="marrow" :src="careIcons.arrow" /></navigator>
       <navigator class="mi" :class="{ end: !links.length }" url="/pages/ucenter/feedback"><image class="art" :src="careIcons.document" /><text class="mn">意见反馈</text></navigator>

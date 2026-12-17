@@ -1,3 +1,4 @@
+import { wallet, reconcile } from '../utils/income.js'
 import { score } from '../utils/reviews.js'
 import { createMarket } from '../mock/benefits.js'
 import { initBenefits, refreshAccount, transfer } from '../utils/benefits.js'
@@ -6,7 +7,7 @@ import { now } from '../mock/booking.js'
 import { synchronize } from '../utils/staff.js'
 import { services } from '../mock/services.js'
 import { restoreSamples } from '../utils/settlement.js'
-// 只在 PEIZHEN_PREVIEW 编译。所有模拟资料限本次运行，切换账号按编号分开。
+// 仅开发预览。账号按编号隔离，只有离线测试账号主动保存的虚构样例可跨编译续用。
 import { computed, reactive, ref, watch } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { signedIn, profile, signIn, signOut, demoMode } from '@/store/session.js'
@@ -36,7 +37,9 @@ export function records() {
   return Object.values(accounts).flatMap((account) => account.orders.map((order) => ({ account, order })))
 }
 export function synchronizeOrders() {
-  for (const { account, order } of records()) synchronize(account, order, Date.now(), businessTime())
+  const rows = records()
+  for (const { account, order } of rows) synchronize(account, order, Date.now(), businessTime())
+  reconcile(rows, team, localAccountById, businessTime())
 }
 function attach(account) {
   initBenefits(account, market)
@@ -47,6 +50,8 @@ function attach(account) {
   account.nextNumber = () => ++serial
   account.time = businessTime
   account.team = team
+  wallet(account)
+  account.identity ??= account.id
   const worker = team.find((w) => w.user === account.id)
   if (worker) {
     account.application = worker
@@ -96,6 +101,7 @@ watch(
     invalidate()
     if (id && !accounts[id]) {
       const account = attach(localAccount(id, orders))
+      if (id === lab.successor) account.identity = lab.original
       if (demoMode) {
         const saved = uni.getStorageSync(cacheKey(id))
         if (saved?.nickname) account.nickname = saved.nickname
@@ -194,9 +200,17 @@ export function changeRole(staff) {
   }
   uni.reLaunch({ url: staff ? '/pages/join/staff' : fallback })
 }
+export function restoreLogin() {
+  const a = accounts[slot.value]
+  if (!demoMode || !a || !lab.disabled || a.closed) return
+  a.accountDisabled = false
+  if (a.application) a.application.accountDisabled = false
+  accountSlot(a.id)
+}
 export function accountSlot(id, staff = false, no = '', giftKey = '') {
   if (!demoMode) return toast('当前使用后台账号')
   invalidate()
+  if (accounts[id]?.closed || accounts[id]?.accountDisabled) return toast('原账号不可用')
   lab.disabled = lab.closed = false
   lab.fault = ''
   slot.value = id
@@ -278,6 +292,7 @@ export function resetPreview() {
   }
   Object.assign(market, createMarket())
   notice.value = null
+  lab.original = lab.successor = ''
   lab.open = true
   team.splice(0, team.length, ...createTeam())
   reference = Date.now()
@@ -292,10 +307,21 @@ export async function exitPreview(reason) {
   lab.busy = true
   try {
     if (reason === '注销') {
+      const a = user.value
+      if (!a?.closed) return toast('请先完成注销检查')
+      notice.value = null
+      uni.removeStorageSync(cacheKey(a.id))
+      const snapshot = uni.getStorageSync(fixtureKey())
+      if (snapshot?.accounts?.[a.id]) uni.removeStorageSync(fixtureKey())
+      lab.original = a.identity
       lab.closed = true
-      slot.value = 'fresh-' + Date.now()
+      slot.value = lab.successor = 'fresh-' + Date.now()
     }
-    if (reason === '停用') lab.disabled = true
+    if (reason === '停用') {
+      user.value.accountDisabled = true
+      if (user.value.application) user.value.application.accountDisabled = true
+      lab.disabled = true
+    }
     await signOut()
     if (reason === '过期' && !lab.closed && !lab.disabled && configurationStatus.value === 'demo')
       await signIn()

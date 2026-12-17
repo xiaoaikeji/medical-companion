@@ -78,6 +78,7 @@ export function claimReason(a, c, channel = '主动领取') {
   if (!c?.enabled || !c.channels.includes(channel) || when(a) < c.starts || when(a) >= c.until)
     return '活动未开放或已结束'
   const all = a.market.claims.filter((x) => x.activity === c.id)
+  if (channel === '新人' && all.some((x) => x.identity === (a.identity || a.id))) return '本活动新人礼已领取'
   if (all.length >= c.stock) return '已领光'
   if (all.filter((x) => x.owner === a.id).length >= c.limit) return '已达领取上限'
 }
@@ -86,7 +87,12 @@ export function claim(a, id, channel) {
     err = claimReason(a, c, channel)
   if (err) return err
   const no = nextId(a.market, 'V')
-  a.market.claims.push({ activity: id, owner: a.id, no })
+  a.market.claims.push({
+    activity: id,
+    owner: a.id,
+    identity: channel === '新人' ? a.identity || a.id : null,
+    no,
+  })
   a.coupons.push({
     ...JSON.parse(JSON.stringify(c)),
     id: no,

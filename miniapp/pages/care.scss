@@ -92,8 +92,9 @@
   textarea { width:100%; box-sizing:border-box; min-height:92px; height:110px; }
   @media(prefers-reduced-motion:reduce){.bc-line,.bc-primary{transition:none;transform:none}}
 }
+.bc .bc-card.bc-row { padding:14px; }
 .equity {
-  .bc-card.bc-row{padding:14px}
+  .bc-note.bc-spaced { margin:12px 18px; }
   .ledger {display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;margin-top:16px;font-size:17px;font-weight:650;font-variant-numeric:tabular-nums}
   .ledger text {font-size:12px;color:#d5eee4;font-weight:400}
   .dev {font-size:12px;color:#587469;line-height:22px;padding:12px;text-align:center}

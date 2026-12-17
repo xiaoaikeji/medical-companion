@@ -1,5 +1,6 @@
 <script setup>
 import { computed, ref } from 'vue'
+import { demoMode } from '@/store/session.js'
 import { currentOrder } from '@/store/booking.js'
 import { user as a, toast, consume } from '@/store/local.js'
 import {
@@ -63,9 +64,26 @@ const title = computed(() =>
 const plan = computed(() =>
   planRefund(a.value, x.value, Math.min(netCap.value, amount.value ?? suggested.value ?? 0)),
 )
-const events = ['核准', '未明', '成功', '本地写入失败', '补记', '核实失败', '驳回']
+const events = ['核准', '未明', '成功', '本地写入失败', '补记', '核实失败', '驳回', '客服核定金额']
 function event(r, i) {
-  if (!x.value) return
+  if (!x.value || !demoMode) return
+  if (events[i] === '客服核定金额') {
+    const bill = x.value
+    if (r.status !== '待审核') return toast('原笔已核实')
+    return uni.showModal({
+      title: '开发预览 · 客服定额',
+      editable: true,
+      placeholderText: '核定金额（元）',
+      success: (res) => {
+        if (!res.confirm || !o.value || x.value !== bill) return
+        const err = refundEvent(a.value, o.value, bill, r.no, '核准', {
+          amount: cents(res.content),
+          reason: '本地客服已核实原单与协商金额',
+        })
+        if (err) toast(err)
+      },
+    })
+  }
   const err = refundEvent(a.value, o.value, x.value, r.no, events[i])
   if (err) toast(err)
 }
@@ -204,7 +222,11 @@ function send() {
           <view v-if="r.conflict || (r.closed && !r.receipt)" class="bc-note">{{
             r.conflict || r.note
           }}</view>
-          <picker v-if="!r.closed" class="simulate" :range="events" @change="event(r, $event.detail.value)"
+          <picker
+            v-if="demoMode && !r.closed"
+            class="simulate"
+            :range="events"
+            @change="event(r, $event.detail.value)"
             ><view class="dev">开发预览 · 客服与渠道事件 ›</view></picker
           >
         </view></view
@@ -216,7 +238,7 @@ function send() {
           can ? title : '暂无可退份额'
         }}</view></view
       >
-      <custom-panel v-if="panel" :title="title" @close="panel = false">
+      <custom-panel class="case-panel" v-if="panel" :title="title" @close="panel = false">
         <view class="bc-note">{{
           pass ? '核准后退 1 次' : '本次上限 ¥' + money(netCap) + ' · 其他在途已扣除'
         }}</view>

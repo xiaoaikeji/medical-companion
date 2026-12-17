@@ -12,7 +12,9 @@ import { finish, offers, terminal, checkSlot } from '@/utils/booking.js'
 import { settled, dispatch, expireInvitation, withdraw, updateStatus, invite, closeOrder } from '@/utils/settlement.js'
 import { propose, confirmOffer, grant, reviewChange, lookupNotice } from '@/utils/arrangements.js'
 import {score} from '@/utils/reviews.js'
-import {records} from '@/store/local.js'
+import {commission,verifyPayee} from '@/utils/income.js'
+import {payments} from '@/utils/refunds.js'
+import {records,synchronizeOrders} from '@/store/local.js'
 import { startService, resolve, confirmCompletion, cancel } from '@/utils/fulfillment.js'
 
 const { order, card, open } = currentOrder()
@@ -218,6 +220,23 @@ function confirmStart() {
 }
 const worker=computed(()=>team.find(w=>w.id===(order.value?.assigned||order.value?.invitation?.staff)))
 const candidates=ref([])
+const decisions=computed(()=>{
+ const o=order.value
+ if(!o||o.status!=='已完成'||!o.finishedBy)return []
+ return payments(o).filter(x=>x.started&&!x.earning&&!x.posted&&(o.early||o.commissionReview||x.status==='部分履约待核实')).map(x=>{
+ const staff=[...new Set([o.finishedBy,...(o.serviceHistory||[]).map(h=>h.staff)])]
+ return {x,staff,options:staff.map(id=>'核实由'+(team.find(w=>w.id===id)?.name||id)+'收款') }
+ })
+})
+function choosePayee(line,i){
+ const o=order.value
+ if(!o||!payments(o).includes(line.x))return
+ const staff=line.staff[i]
+ const error=verifyPayee(o,line.x,staff,commission(o,line.x),'本地客服按当次实际履约记录核定')
+ if(error)return info(error)
+ line.x.decision.account=team.find(w=>w.id===staff)?.user
+ synchronizeOrders()
+}
 function transfer(){
   if(!order.value)return
   candidates.value=handoverCandidates(user.value,order.value,businessTime())
@@ -463,6 +482,7 @@ function again() {
     <view v-if="order.extra" class="bc-alert bc-spaced" @tap="open('orders/extra')">加时 {{order.extra.minutes}} 分钟 · {{order.extra.status}} ›</view>
     <view class="bc-card">
       <view class="bc-title">开发预览 · 双端联动</view>
+      <picker v-for="line in decisions" :key="line.x.no" :range="line.options" @change="choosePayee(line,$event.detail.value)"><view class="bc-row">模拟核实计佣人<text>{{line.x.no}} ›</text></view></picker>
       <view v-if="order.handover && order.status==='服务中'" class="bc-row transfer" @tap="transfer">模拟客服核实交接<text>选择承接人 ›</text></view>
       <view v-if="worker && !order.legacy" class="bc-row switch-worker" @tap="accountSlot(worker.user,true)">切到服务测试账号<text>{{worker.name}} ›</text></view>
       <view v-else-if="editable && order.start" class="bc-row dispatch" @tap="chooseDispatcher">模拟客服派单<text>选择人员 ›</text></view>

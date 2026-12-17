@@ -4,7 +4,6 @@ import { onLoad, onShow } from '@dcloudio/uni-app'
 import { go, changeRole, records, consume } from '@/store/local.js'
 import { avatar, saving, chooseAvatar } from '@/store/account.js'
 import {score} from '@/utils/reviews.js'
-import { pending } from '@/store/catalog.js'
 import { useStaff, openOrder, timerLabel, shortTime } from '@/store/staff.js'
 import { dateKey, ranges, hm } from '@/utils/schedule.js'
 import { localTime } from '@/mock/booking.js'
@@ -264,7 +263,7 @@ onShow(() => {
           ><image class="symbol" :src="careIcons.check" /><text class="bc-grow">我的评价</text
           >{{ score(records(),p.id) || '暂无评价' }} ›</view
         >
-        <view class="bc-row" @tap="pending('我的收入')"
+        <view class="bc-row income" @tap="go('staff/income')"
           ><image class="symbol" :src="careIcons.pass" /><text class="bc-grow">我的收入</text>›</view
         >
         <view class="bc-row account" @tap="go('ucenter/account')"
