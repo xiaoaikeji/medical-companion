@@ -61,11 +61,32 @@ class Log < ApplicationRecord
     [ "settings", "personal_appearance.update" ] => "修改个人外观"
   }.freeze
 
+  DIRECTORY_TARGETS = {
+    "directory.area" => "Area", "directory.hospital" => "Hospital",
+    "directory.default_area_id" => "Setting", "directory.hospital_enabled" => "Setting"
+  }.freeze
+
+  def self.directory_changes
+    changes = where(source: "admin", category: "settings", status: "success", actor_type: "Admin",
+      [ :action, :target_type ] => DIRECTORY_TARGETS.to_a).where.not(target_id: nil)
+    changes.where.not(target_type: "Setting").or(changes.where(target_type: "Setting",
+      target_id: Setting.where(key: "booking").select(:id)))
+  end
+
+  def directory_change?
+    source == "admin" && category == "settings" && status == "success" &&
+      actor_type == "Admin" && target_id.present? && DIRECTORY_TARGETS.fetch(action, false) == target_type
+  end
+
   def self.operations_visible_to(admin, access: Admins::UserAccess.new(admin))
     operations = where(source: "admin", [ :category, :action ] => OPERATION_EVENTS.keys)
     return operations if access.global_admin?
 
-    operations.where(actor_type: admin.class.name, actor_id: admin.id)
+    personal = operations.where(actor_type: admin.class.name, actor_id: admin.id)
+      .where.not(category: "settings", action: DIRECTORY_TARGETS.keys)
+    return personal unless Directory::Change.manage?(access, admin)
+
+    personal.or(operations.where(id: directory_changes.select(:id)))
   end
 
   validates :source, :category, :action, :status, presence: true

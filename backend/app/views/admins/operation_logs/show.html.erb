@@ -12,11 +12,15 @@
   <% end %>
 <% end %>
 <section class="card"><div class="card-body">
-  <%= render "admins/shared/field_rows", columns: 3, fields: {
-        "操作类型" => operation_log_title(@log), "操作人" => (@actor&.display_name || log_subject_label(@log.actor_type, @log.actor_id)),
-        "对象" => log_subject_label(@log.target_type, @log.target_id), "结果" => render("status", status: @log.status),
-        "来源" => "后台管理", "IP" => @log.ip_address, "请求编号" => (@log.request_id if @log.request_id.to_s.match?(/\A[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\z/i)), "操作时间" => admin_list_time(@log.created_at)
-      } %>
+  <% fields = { "操作类型" => operation_log_title(@log), "操作人" => (@actor&.display_name || log_subject_label(@log.actor_type, @log.actor_id)),
+       "对象" => operation_log_target(@log), "结果" => render("status", status: @log.status),
+       "操作时间" => (@log.directory_change? ? l(@log.created_at, format: "%Y-%m-%d %H:%M:%S") : admin_list_time(@log.created_at)),
+       "来源" => "后台管理" } %>
+  <% if @request_metadata_visible %>
+    <% fields["IP"] = @log.ip_address %>
+    <% fields["请求编号"] = @log.request_id if @log.request_id.to_s.match?(/\A[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\z/i) %>
+  <% end %>
+  <%= render "admins/shared/field_rows", columns: 3, fields: fields %>
   <% if @details.rows.any? || @details.omitted %>
     <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-4 mb-3">
       <h2 class="h3 mb-0">操作详情</h2>

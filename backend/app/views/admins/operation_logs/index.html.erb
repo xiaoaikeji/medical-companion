@@ -15,10 +15,17 @@
   <div class="card-header flex-shrink-0">
     <%= form_with url: admins_operation_logs_path, method: :get, class: "row g-2 align-items-center w-100", data: { date_search: true }, html: { role: "search", aria: { label: "筛选操作日志" } } do |form| %>
       <%= form.hidden_field :status, value: @filters[:status] if @filters[:status] %>
-      <div class="col-12 col-sm-6 col-xl-2">
-        <%= form.select :operation, options_for_select([["全部操作", ""]] + AdminsHelper::LOG_ACTIONS.map { |value, label| [label, value] }, @filters[:operation]), {}, class: "form-select", data: { enhanced_select: "single" }, aria: { label: "操作类型" } %>
-      </div>
-      <% if user_access.global_admin? %>
+      <% if @filters[:directory_target] %>
+        <%= form.hidden_field :operation, value: @filters[:operation] %>
+        <%= form.hidden_field :directory_target, value: @filters[:directory_target] %>
+        <%= form.hidden_field :actor_id, value: @filters[:actor_id] if @filters[:actor_id] %>
+        <div class="col-12 col-xl-auto"><span class="badge bg-blue-lt text-wrap"><%= log_action_name(@filters[:operation]) %> · 对象 #<%= @filters[:directory_target] %><%= " · 已按经办人筛选" if @filters[:actor_id] %></span></div>
+      <% else %>
+        <div class="col-12 col-sm-6 col-xl-2">
+          <%= form.select :operation, options_for_select([["全部操作", ""]] + @action_options.map { |value, label| [label, value] }, @filters[:operation]), {}, class: "form-select", data: { enhanced_select: "single" }, aria: { label: "操作类型" } %>
+        </div>
+      <% end %>
+      <% if @actor_options %>
         <div class="col-12 col-sm-6 col-xl-2">
           <%= form.select :actor_id, [["全部操作人", "all"]] + @actor_options.map { |admin| [admin.display_name, admin.id] },
                 { selected: @filters[:actor_id] || "all" }, class: "form-select", aria: { label: "操作人" },
@@ -44,6 +51,7 @@
     <%= render "admins/shared/list_empty", icon: :chart, title: (@filters.any? ? "没有符合条件的日志" : "暂无操作日志"), description: (@filters.any? ? "试试其他条件，或重置筛选。" : "后续操作记录会显示在这里。") %>
   <% elsif @date_errors.blank? %>
     <table class="table table-fixed table-vcenter card-table table-hover admin-list-table mb-0">
+      <caption class="visually-hidden">操作日志列表</caption>
       <thead><tr>
         <th scope="col" class="list-column-id px-2">ID</th>
         <th scope="col" class="px-2">操作类型</th>
@@ -56,14 +64,21 @@
       <tbody>
         <% @logs.each do |log| %>
           <% actor = (@actors[log.actor_id] if log.actor_type == "Admin") %>
+          <% actor_label = actor&.display_name || log_subject_label(log.actor_type, log.actor_id) %>
+          <% target_label = operation_log_target(log) %>
           <tr>
             <td class="text-secondary px-2"><%= render "admins/shared/list_text", text: "##{log.id}" %></td>
-            <td class="px-2"><%= render "admins/shared/list_text", text: operation_log_title(log) %></td>
-            <td class="d-none d-sm-table-cell"><%= render "admins/shared/list_text", text: actor&.display_name || log_subject_label(log.actor_type, log.actor_id) %></td>
-            <td class="d-none d-md-table-cell"><%= render "admins/shared/list_text", text: log_subject_label(log.target_type, log.target_id) %></td>
+            <td class="px-2 py-2">
+              <%= render "admins/shared/list_text", text: operation_log_title(log) %>
+              <div class="d-sm-none text-secondary small"><%= render "admins/shared/list_text", text: "操作人：#{actor_label}" %></div>
+              <div class="d-md-none text-secondary small"><%= render "admins/shared/list_text", text: "对象：#{target_label}" %></div>
+              <div class="d-lg-none text-secondary small"><time datetime="<%= log.created_at.iso8601 %>"><%= admin_list_time(log.created_at) %></time></div>
+            </td>
+            <td class="d-none d-sm-table-cell"><%= render "admins/shared/list_text", text: actor_label %></td>
+            <td class="d-none d-md-table-cell"><%= render "admins/shared/list_text", text: target_label %></td>
             <td class="px-2"><%= render "status", status: log.status %></td>
             <td class="d-none d-lg-table-cell text-nowrap px-2"><%= admin_list_time(log.created_at) %></td>
-            <td class="px-2"><%= link_to admins_operation_log_path(log, @list_context), class: "btn btn-sm btn-info text-nowrap" do %><%= render "layouts/admins/icon", name: :eye %>查看<% end %></td>
+            <td class="px-2"><%= link_to admins_operation_log_path(log, @list_context), class: "btn btn-sm btn-info text-nowrap", aria: { label: "查看日志 ##{log.id}：#{operation_log_title(log)}" } do %><%= render "layouts/admins/icon", name: :eye %>查看<% end %></td>
           </tr>
         <% end %>
       </tbody>

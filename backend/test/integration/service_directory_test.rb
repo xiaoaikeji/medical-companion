@@ -135,7 +135,7 @@ class ServiceDirectoryTest < ActionDispatch::IntegrationTest
     assert_equal %w[场地维护 恢复营业], Directory::Change.history("hospital", @campus).order(:id).map { |row| row.details["reason"] }
   end
 
-  test "W06 per-object history is shared by maintainers, not a route into others' operations" do
+  test "W06 guarded history bookmarks lead to the unified log without showing other operations" do
     open(@city)
     record = Directory::Change.history("area", @city).sole
     assert_equal [ false, true ], %w[before after].map { |key| record.details.dig(key, "enabled") }
@@ -145,18 +145,30 @@ class ServiceDirectoryTest < ActionDispatch::IntegrationTest
     patch admins_area_path(@city), params: { revision: version("area", @city), area: { note: "第二次修改" } }
     assert_response :see_other
     sign_in @manager
+    filters = { operation: "directory.area", directory_target: @city.id }
     get admins_directory_history_path("area", target: @city.id)
+    assert_redirected_to admins_operation_logs_path(filters)
+    follow_redirect!
     assert_response :ok
-    assert_includes response.body, "版本 2"
-    assert_includes response.body, "第二次修改"
-    get admins_directory_history_path("area", target: @city.id, actor_id: @manager.id, date_range: Date.current.iso8601)
+    assert_select "tbody tr", count: 2
+    latest = Directory::Change.history("area", @city).order(:id).last
+    assert_select "tbody a[href=?]", admins_operation_log_path(latest, filters)
+    get admins_operation_log_path(latest, filters)
     assert_response :ok
+    assert_select "dt", text: "配置版本"
+    assert_select "dd", text: "2"
+    assert_select "dd", text: "内部备注"
     refute_includes response.body, "第二次修改"
+    assert_equal "第二次修改", latest.reload.details.dig("after", "note")
+    get admins_directory_history_path("area", target: @city.id, actor_id: @manager.id, date_range: Date.current.iso8601)
+    follow_redirect!
+    assert_response :ok
+    assert_select "tbody tr", count: 1
+    assert_select "tbody td", text: "##{record.id}"
     get admins_directory_history_path("area", target: @city.id, date_range: "2026-02-31")
+    follow_redirect!
     assert_response :unprocessable_content
-    assert_select "form[data-date-search] .list-feedback #history-days-error", count: 1
-    get admins_operation_log_path(Directory::Change.history("area", @city).order(:id).last)
-    assert_response :not_found
+    assert_select "form[data-date-search] .list-feedback #log-date-range-error", count: 1
     get admins_directory_history_path("wechat", target: @city.id)
     assert_response :not_found
   end
@@ -172,6 +184,7 @@ class ServiceDirectoryTest < ActionDispatch::IntegrationTest
     assert_equal({ "hospital_enabled" => false, "unrelated" => "not-for-browser" }, Directory.booking.settings)
     refute_includes Directory::Change.history("hospital_enabled", Directory.booking).pluck(:details).to_json, "not-for-browser"
     get admins_directory_history_path("hospital_enabled")
+    follow_redirect!
     assert_response :ok
     refute_includes response.body, "not-for-browser"
     Log.connection.add_check_constraint(:logs, "action <> 'directory.default_area_id'", name: "force_history_failure")

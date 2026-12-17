@@ -3,7 +3,6 @@
 <% content_for :title, title %>
 <%= render layout: "admins/shared/list_page_header", locals: { title: title, icon: :map_pin } do %>
   <% if @hospital.persisted? %>
-    <%= directory_history_link("hospital", @hospital) %>
     <button type="button" class="btn btn-sm <%= archived ? "btn-outline-primary" : "btn-outline-danger" %>" data-bs-toggle="modal" data-bs-target="#archive-campus">
       <%= render "layouts/admins/icon", name: archived ? :rotate : :trash %><%= archived ? "恢复" : "归档" %>
     </button>

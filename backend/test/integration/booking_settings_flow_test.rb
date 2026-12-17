@@ -23,7 +23,7 @@ class BookingSettingsFlowTest < ActionDispatch::IntegrationTest
     assert_select "#booking-settings-form [data-admin-submit]", count: 1
     assert_select "#booking-settings-form [role='switch'][checked]", count: 1
     assert_select "#booking-settings-form [data-clear-directory]", count: 1
-    assert_select "#booking-settings-form a[aria-label='查看默认地区历史']", count: 1
+    assert_select "#booking-settings-form a[href*='/history']", count: 0
     assert_select "#sidebar-menu .dropdown-item[aria-current=page]", text: "预约设置"
     [ admins_areas_path, admins_hospitals_path ].each do |path|
       get path
@@ -121,11 +121,14 @@ class BookingSettingsFlowTest < ActionDispatch::IntegrationTest
 
     sign_in @peer
     %w[default_area_id hospital_enabled].each do |kind|
+      filters = { operation: "directory.#{kind}", directory_target: Directory.booking.id }
       get admins_directory_history_path(kind)
+      assert_redirected_to admins_operation_logs_path(filters)
+      follow_redirect!
       assert_response :ok
-      assert_select "a[href=?]", admins_booking_settings_path, text: "返回预约设置"
-      assert_select "#sidebar-menu .dropdown-item[aria-current=page]", text: "预约设置"
-      assert_select "article", count: 1, text: /booking_writer/
+      log = Directory::Change.history(kind, Directory.booking).sole
+      assert_select "tbody tr", count: 1, text: /booking_writer/
+      assert_select "tbody a[href=?]", admins_operation_log_path(log, filters)
     end
   end
 

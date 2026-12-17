@@ -17,7 +17,6 @@
                   label: "默认地区", area: @form.selected_area, placeholder: "不设默认，可搜索已开放地区", lookup_path: admins_booking_area_options_path %>
           </div>
           <button type="button" class="btn btn-outline-secondary text-nowrap" data-clear-directory="booking_settings_default_area_id" aria-label="清空默认地区">清空</button>
-          <%= directory_history_link("default_area_id", label: "查看默认地区历史") %>
         </div>
         <% if @form.errors.any? %><div class="form-hint">当前生效：<%= @effective_default&.full_path || "未设置" %></div><% end %>
       <% end %>
@@ -27,7 +26,6 @@
           <div class="form-check form-switch mb-0">
             <%= form.check_box :hospital_enabled, { checked: @form.hospital_enabled?, class: "form-check-input", role: "switch" }, "1", "0" %>
           </div>
-          <%= directory_history_link("hospital_enabled", label: "查看医院列表历史") %>
         </div>
         <% if @form.errors.any? %><div class="form-hint">当前生效：<%= @effective_hospital ? "已开启" : "已关闭" %></div><% end %>
       <% end %>

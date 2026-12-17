@@ -21,8 +21,6 @@ class OperationLogDetails
 
   # Legacy details are presentation input. A known key does not make its value safe.
   RULES = {
-    "directory.area" => { "version" => ID }, "directory.hospital" => { "version" => ID },
-    "directory.default_area_id" => { "version" => ID }, "directory.hospital_enabled" => { "version" => ID },
     "admin.create" => ADMIN, "admin.update" => ADMIN,
     "admin.password" => ADMIN.merge("fields" => %w[password]),
     "app.create" => APP, "app.update" => APP,
@@ -80,6 +78,8 @@ class OperationLogDetails
   }.freeze
 
   def self.for(log)
+    return directory_summary(log.details) if log.directory_change?
+
     details = log.details
     return Projection.new({}, !details.nil?) unless details.is_a?(Hash)
 
@@ -121,5 +121,21 @@ class OperationLogDetails
     end
   end
 
-  private_class_method :safe_value, :display_value
+  # Only field labels and the version are projected. Retained snapshots,
+  # internal notes and reasons are not echoed into the operation log.
+  def self.directory_summary(details)
+    return Projection.new({}, false) unless details.is_a?(Hash)
+
+    rows = {}
+    version = details["version"]
+    rows["配置版本"] = version if version.is_a?(Integer) && ID.cover?(version)
+    before, after = details.values_at("before", "after")
+    if before.is_a?(Hash) && after.is_a?(Hash)
+      labels = Directory::Change::LABELS.filter_map { |key, label| label if before[key] != after[key] }
+      rows["变更字段"] = labels.join("、") if labels.any?
+    end
+    Projection.new(rows, false)
+  end
+
+  private_class_method :safe_value, :display_value, :directory_summary
 end

@@ -1,7 +1,5 @@
 <% content_for :title, "编辑地区" %>
-<%= render layout: "admins/shared/list_page_header", locals: { title: "编辑地区", icon: :map_pin } do %>
-  <%= directory_history_link("area", @area) %>
-<% end %>
+<%= render "admins/shared/list_page_header", title: "编辑地区", icon: :map_pin %>
 <%= render layout: "admins/directory/editing", locals: { record: @area, endpoint: admins_area_path(@area, @context) } do |form| %>
   <div class="col-sm-6">
     <div class="form-label">所属地区</div>

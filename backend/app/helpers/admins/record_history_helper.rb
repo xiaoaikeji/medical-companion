@@ -4,6 +4,16 @@ module Admins::RecordHistoryHelper
 
   def operation_log_title(log) = log_action_name(log.action)
 
+  def operation_log_target(log)
+    return log_subject_label(log.target_type, log.target_id) unless log.directory_change?
+
+    case log.target_type
+    when "Area" then @log_areas[log.target_id]&.full_path || "地区 ##{log.target_id}"
+    when "Hospital" then @log_hospitals[log.target_id]&.name || "院区 ##{log.target_id}"
+    else Directory::Change::ACTIONS.fetch(log.action.delete_prefix("directory."))
+    end
+  end
+
   def system_record_summary(log)
     case log.action
     when "wechat_pay.gateway_error"
