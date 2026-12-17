@@ -1,4 +1,7 @@
 <script setup>
+// #ifdef PEIZHEN_PREVIEW
+import { preview } from '@/store/catalog.js'
+// #endif
 import { appearanceClass } from '@/store/appearance.js'
 import { computed, ref, watch } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
@@ -17,10 +20,24 @@ const hasContact = computed(() => canNavigate.value || organization.value.addres
 function sizeImage({ detail: { width, height } }) {
   imageRatio.value = height > 0 ? width / height : 1
 }
+// #ifdef PEIZHEN_PREVIEW
+function leaveOrganization() {
+  if (getCurrentPages().length > 1) uni.navigateBack()
+  else uni.switchTab({ url: '/pages/ucenter/index' })
+}
+// #endif
 onShow(checkAppAccess)
 </script>
 
 <template>
+  <!-- #ifdef PEIZHEN_PREVIEW -->
+  <view v-if="preview && !hasIdentity && !hasContact && !organization.introduction" class="care-page">
+    <view class="care-header"><custom-page-header title="关于我们" inverse back /></view>
+    <custom-page-status theme-class="care-state" kind="empty" title="暂无机构资料"
+      description="机构简介和联系方式尚未发布" primary="返回" @primary="leaveOrganization" />
+  </view>
+  <template v-else>
+  <!-- #endif -->
   <view class="organization-page" :class="appearanceClass">
     <view class="organization-header"><custom-page-header title="关于我们" back /></view>
     <view v-if="hasIdentity || hasContact" class="organization-card">
@@ -55,6 +72,9 @@ onShow(checkAppAccess)
       {{ configurationStatus === 'loading' ? '正在读取机构资料' : configurationStatus === 'error' ? '机构资料暂不可用' : '暂无机构资料' }}
     </view>
   </view>
+  <!-- #ifdef PEIZHEN_PREVIEW -->
+  </template>
+  <!-- #endif -->
 </template>
 
 <style scoped>

@@ -58,7 +58,9 @@ export async function requestApp(appId, path, { method = 'GET', data, upload, to
 export async function loadAppConfiguration() {
   try {
     const appId = wechatAppId()
-    if (!appId && process.env.NODE_ENV !== 'production') return { status: 'demo' }
+    // #ifdef PEIZHEN_PREVIEW
+    if (!API_ORIGIN && process.env.NODE_ENV !== 'production') return { status: 'demo' }
+    // #endif
     if (!appId || !API_ORIGIN) return { status: 'error' }
     const response = await uni.request({
       url: buildApiUrl(appId, 'configuration'),

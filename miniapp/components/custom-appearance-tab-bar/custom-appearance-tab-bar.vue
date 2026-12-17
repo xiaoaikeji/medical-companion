@@ -4,30 +4,47 @@ import { feedbackUrl } from '@/config/appearance.js'
 import { requestTabLogin } from '@/utils/guest-tab.js'
 import { openPageLink } from '@/utils/page-link.js'
 
-const props = defineProps({ current: { type: String, required: true } })
+let previewBar = false
+// #ifdef PEIZHEN_PREVIEW
+previewBar = true
+// #endif
+const emit=defineEmits(['select'])
+const props = defineProps({ staffIndex: { type:Number, default:-1 }, current: { type: String, required: true } })
 
+import { computed } from 'vue'
+const tabs=computed(()=>{
+  // #ifdef PEIZHEN_PREVIEW
+  if(props.staffIndex>=0) return appearanceTabBar.value.map((t,i)=>({...t,label:['工作台','接单','服务订单','我的'][i],index:i}))
+  // #endif
+  return appearanceTabBar.value
+})
+function activeTab(item){return props.staffIndex>=0 ? item.index===props.staffIndex : item.url===props.current}
 function open(item) {
+  if(props.staffIndex>=0)return emit('select',item.index)
   if (item.url === feedbackUrl) {
     if (item.url !== props.current) openPageLink({ ...item, url: item.url + '?tab=1' })
     return
   }
   if (item.url !== props.current) return openPageLink(item)
-  if (item.url !== '/pages/index/index') requestTabLogin(item.url)
+  if ((!previewBar || appearanceClass.value) && item.url !== '/pages/index/index') requestTabLogin(item.url)
 }
 
 function icon(item) {
-  const active = item.url === props.current
+  const active = activeTab(item)
+  // #ifdef PEIZHEN_PREVIEW
+  if (!appearanceClass.value) return '/static/tabbar/care/' + item.icon + (active ? '-active' : '') + '.png'
+  // #endif
   if (active && thirdAppearance.value) return '/static/tabbar/third/' + item.icon + '.png'
   return '/static/tabbar/' + item.icon + (active ? '-active' : '') + '.png'
 }
 </script>
 
 <template>
-  <view class="tab-bar-space" />
+  <view class="tab-bar-space" :class="appearanceClass" />
   <view class="tab-bar" :class="appearanceClass">
-    <button v-for="item in appearanceTabBar" :key="item.url" class="tab-item"
-      :class="{ 'tab-selected': item.url === current }" :aria-label="item.label"
-      :aria-current="item.url === current ? 'page' : undefined" hover-class="tab-pressed" @tap="open(item)">
+    <button v-for="item in tabs" :key="item.url" class="tab-item"
+      :class="{ 'tab-selected': activeTab(item) }" :aria-label="item.label"
+      :aria-current="activeTab(item) ? 'page' : undefined" hover-class="tab-pressed" @tap="open(item)">
       <image class="tab-icon" mode="aspectFit" aria-hidden="true"
         :src="icon(item)" />
       <text class="tab-label">{{ item.label }}</text>
@@ -73,4 +90,12 @@ function icon(item) {
 .tab-pressed { background: #f6f8fb; }
 .tab-icon { width: 52rpx; height: 52rpx; }
 .tab-label { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* #ifdef PEIZHEN_PREVIEW */
+.tab-bar:not(.appearance-themed), .tab-bar-space:not(.appearance-themed) { height: calc(58px + env(safe-area-inset-bottom)); }
+.tab-bar:not(.appearance-themed) { border-color: #e2ebe5; }
+.tab-bar:not(.appearance-themed) .tab-item { font-size: 11px; gap: 4px; color: #61796c; }
+.tab-bar:not(.appearance-themed) .tab-selected { color: #187658; font-weight: 600; }
+.tab-bar:not(.appearance-themed) .tab-icon { width: 22px; height: 22px; }
+
+/* #endif */
 </style>

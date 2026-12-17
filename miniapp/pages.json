@@ -9,6 +9,35 @@
         "enablePullDownRefresh": true
       }
     },
+    // #ifdef PEIZHEN_PREVIEW
+    { "path": "pages/service/index", "style": { "navigationStyle": "custom", "enablePullDownRefresh": true } },
+    { "path": "pages/service/detail", "style": { "navigationStyle": "custom", "enablePullDownRefresh": true } },
+    { "path": "pages/orders/index", "style": { "navigationStyle": "custom", "enablePullDownRefresh": true } },
+    { "path": "pages/people/index", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/people/profile", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/people/shared", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/family/index", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/family/edit", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/family/documents", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/ucenter/saved", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/ucenter/account", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/join/index", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/staff/skills", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/staff/schedule", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/staff/edit", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/staff/leave", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/staff/detail", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/staff/arrival", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/staff/service", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/join/staff", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/booking/index", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/booking/pay", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/booking/result", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/orders/detail", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/booking/place", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/orders/change", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/orders/extra", "style": { "navigationStyle": "custom" } },
+    // #endif
     {
       "path": "pages/ucenter/index",
       "style": {
@@ -62,6 +91,10 @@
         "iconPath": "static/tabbar/home.png",
         "selectedIconPath": "static/tabbar/home-active.png"
       },
+      // #ifdef PEIZHEN_PREVIEW
+      { "pagePath": "pages/service/index", "text": "服务", "iconPath": "static/tabbar/care/service.png", "selectedIconPath": "static/tabbar/care/service-active.png" },
+      { "pagePath": "pages/orders/index", "text": "订单", "iconPath": "static/tabbar/care/order.png", "selectedIconPath": "static/tabbar/care/order-active.png" },
+      // #endif
       {
         "pagePath": "pages/ucenter/index",
         "text": "我的",

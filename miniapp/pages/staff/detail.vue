@@ -1,0 +1,217 @@
+<script setup>
+import { ref, computed } from 'vue'
+import { useStaffOrder, timerLabel } from '@/store/staff.js'
+import { careIcons } from '@/config/care-icons.js'
+import { back, toast } from '@/store/local.js'
+import { localTime } from '@/mock/booking.js'
+import { selectPhoto } from '@/utils/native.js'
+import { toMs, dateKey } from '@/utils/schedule.js'
+const { member: p, row: r, at, time, act, message, fields, reveal, closeFields, open, tick } = useStaffOrder()
+const panel = ref(''),
+  reason = ref(''),
+  photo = ref(''),
+  date = ref(''),
+  departure = ref(''),
+  journey = ref('')
+const invitation = computed(() => r.value?.stage === 'invite')
+const live = computed(() => r.value?.stage === 'active')
+const action = computed(() => (invitation.value ? '拒接' : r.value?.started ? '申请交接' : '申请退出'))
+function request() {
+  panel.value = action.value
+  reason.value = ''
+}
+function submit() {
+  const name = panel.value
+  if (!act(name, { reason: reason.value })) return
+  panel.value = ''
+  if (name === '拒接') back()
+  else toast('已提交客服，原安排保留')
+}
+async function choose() {
+  const path = await selectPhoto()
+  if (path && r.value) photo.value = path
+}
+function compensation() {
+  if (
+    act('申请补偿', {
+      reason: reason.value,
+      journey: journey.value,
+      departure: toMs(date.value || dateKey(time.value), departure.value),
+      photo: photo.value,
+    })
+  )
+    toast('已提交补偿申请')
+}
+function accept() {
+  if (act('接受')) toast('已接单')
+}
+</script>
+<template>
+  <view class="care-page bc work">
+    <view class="care-header"
+      ><custom-page-header inverse back :title="invitation ? '邀请详情' : '服务单详情'"
+    /></view>
+    <template v-if="r && p">
+      <view class="bc-hero">
+        <view class="bc-between"
+          ><view class="bc-head">{{ r.title }}</view>
+          <text class="clock" v-if="invitation">{{ timerLabel(r.until - at + 999) }}</text></view
+        >
+        <view class="bc-sub">{{
+          invitation
+            ? '请在倒计时结束前处理，超时后邀请自动撤回'
+            : r.stage === 'history'
+              ? '服务已结束，敏感资料已收回'
+              : r.stage === 'compensation'
+                ? '原服务已取消，可申请出发或到场补偿'
+                : r.missing.length
+                  ? '人员已接单，等待下单人补齐并授权材料'
+                  : r.started
+                    ? '服务进行中'
+                    : r.arrived
+                      ? '已签到，等待验证开始'
+                      : '到场后请先签到，再验证开始'
+        }}</view>
+      </view>
+      <view
+        v-if="message || r.warning || r.restricted || (invitation && p.rest)"
+        class="bc-alert bc-spaced"
+        >{{ message || r.restricted || r.warning || '休息中，请先在工作台恢复接单' }}</view
+      >
+      <view class="bc-card">
+        <view class="bc-between"
+          ><view class="field-title">{{ r.name }}</view
+          ><text class="bc-tag">{{ r.type }}</text></view
+        >
+        <view class="meta"
+          ><image :src="careIcons.calendar" />{{ r.time }} 至 {{ localTime(r.end).slice(5) }}</view
+        >
+        <view class="meta"><image :src="careIcons.pin" />{{ r.area }}</view>
+        <view class="meta"><image :src="careIcons.person" />{{ r.person }} {{ r.ability || '' }}</view>
+        <view class="bc-rule" />
+        <view class="bc-between"
+          ><text class="bc-note">订单号</text><text class="bc-small">{{ r.no }}</text></view
+        >
+        <template v-if="invitation || live">
+          <view class="bc-between"
+            >预估基础佣金<text class="bc-money">¥{{ r.estimate }}</text></view
+          >
+          <view class="bc-note">{{ r.formula }}，有争议时暂停结算</view>
+        </template>
+      </view>
+      <view v-if="live" class="bc-card">
+        <view class="bc-title">履约进度</view>
+        <view class="bc-row" v-if="r.task">{{ r.task }} · {{ r.delivery }}</view>
+        <view class="bc-alert" v-if="r.missing.length"
+          >待补材料 · {{ r.missing.join('、') }}。未齐前请勿开始。</view
+        >
+        <view class="bc-row reveal" v-if="!r.restricted" @tap="reveal()"
+          >本单授权资料<text class="status">按需查看 ›</text></view
+        >
+        <view class="bc-row"
+          >到场签到<text>{{ r.arrived ? localTime(r.arrived) : r.checkin || '未签到' }}</text></view
+        >
+        <view v-if="r.late" class="bc-note">实际到场晚 {{ r.late }} 分钟，已提醒客服核实。</view>
+        <view v-if="r.started" class="bc-row"
+          >验证开始<text>{{ localTime(r.started) }}</text></view
+        >
+        <view v-if="r.help || r.exit || r.handover" class="bc-alert"
+          >{{ r.help || r.handover || '退出申请 · ' + r.exit }} {{ r.exitResult || '' }}</view
+        >
+        <view v-if="r.missing.length" class="backlink" @tap="act('求助', { reason: '缺少材料' })"
+          >缺少材料，联系平台处理 ›</view
+        >
+        <view v-if="r.exit !== '待审核' && !r.handover" class="backlink request" @tap="request"
+          >{{ action }} ›</view
+        >
+      </view>
+      <view v-if="r.stage === 'history'" class="bc-card">
+        <view class="bc-title">服务记录</view>
+        <view class="bc-note">{{
+          r.paused
+            ? '自动完成已暂停，等待客服处理'
+            : r.early
+              ? '提前结束，已处理'
+              : r.completeAt
+                ? '已提交完成，等待用户确认'
+                : '用户信息已隐藏'
+        }}</view>
+      </view>
+      <view v-if="r.stage === 'compensation'" class="bc-card">
+        <view class="bc-title">出发与到场补偿</view>
+        <view v-if="r.compensation" class="bc-alert">{{ r.compensation }} {{ r.result || '' }}</view>
+        <template v-else>
+          <view class="bc-note">已出发或到场且未开始服务可申请，金额由平台核实，不影响用户退款。</view>
+          <view class="bc-row"
+            >出发时间<picker mode="date" @change="date = $event.detail.value"
+              >{{ date || dateKey(time) }} ›</picker
+            >
+            <picker mode="time" @change="departure = $event.detail.value"
+              >{{ departure || '选择时间' }} ›</picker
+            ></view
+          >
+          <input class="bc-input" placeholder="行程说明" v-model="journey" />
+          <input class="bc-input" placeholder="申请原因" v-model="reason" />
+          <view class="bc-row" @tap="choose"
+            >出发凭证<text>{{ photo ? '已选择' : '选择图片' }} ›</text></view
+          >
+          <view class="bc-primary" @tap="compensation">提交补偿申请</view>
+        </template>
+      </view>
+      <custom-staff-lab class="dev-staff" :no="r.no" @updated="tick" />
+      <view class="bc-bar" v-if="invitation">
+        <view class="bc-line reject" @tap="request">拒绝邀请</view>
+        <view class="bc-primary bc-grow accept" :class="{ 'bc-muted': p.rest }" @tap="accept">接受邀请</view>
+      </view>
+      <view class="bc-bar" v-if="live">
+        <view
+          ><custom-consultation><view class="bc-line">联系客服</view></custom-consultation></view
+        >
+        <view class="bc-primary bc-grow next" v-if="r.started" @tap="open('service')">服务中与结束</view>
+        <view
+          class="bc-primary bc-grow next"
+          v-else-if="!r.restricted && !r.missing.length"
+          @tap="open('arrival')"
+          >{{ r.arrived ? '验证开始' : r.checkin === '客服核实中' ? '查看签到进度' : '到场签到' }}</view
+        >
+        <text v-else class="bc-small">等待核实</text>
+      </view>
+      <custom-order-fields
+        class="privacy"
+        :fields="fields"
+        :urgent="r.urgent"
+        @close="closeFields"
+        @urgent="reveal(true)"
+      />
+      <custom-panel class="decision" v-if="panel" :title="panel" @close="panel = ''">
+        <view class="bc-note">{{
+          invitation ? '拒接后释放本次预留时段，安排交回客服处理。' : '请说明原因，客服核实前保留原安排。'
+        }}</view>
+        <view v-if="invitation" class="bc-options">
+          <view
+            v-for="s in ['时间冲突', '距离过远', '临时有事']"
+            :key="s"
+            class="bc-chip reason"
+            :class="{ 'bc-on': reason === s }"
+            @tap="reason = s"
+            >{{ s }}</view
+          >
+        </view>
+        <textarea class="bc-input explain" v-model="reason" placeholder="填写原因" :cursor-spacing="100" />
+        <view class="bc-primary confirm" @tap="submit">{{ invitation ? '确认拒接' : '提交申请' }}</view>
+      </custom-panel>
+    </template>
+    <view v-else class="bc-card"
+      ><view class="bc-title">安排已失效</view
+      ><view class="bc-note">邀请已结束、安排已变更或当前身份无权查看。</view
+      ><view class="bc-line" @tap="back">返回</view></view
+    >
+  </view>
+</template>
+<style scoped>
+.clock {
+  font-size: 25px;
+  font-weight: 650;
+  color: #ffe2a3;
+}
+</style>

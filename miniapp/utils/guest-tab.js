@@ -2,7 +2,7 @@ import { signedIn } from '@/store/session.js'
 import { canUseApp } from '@/utils/app-access.js'
 import { watch } from 'vue'
 import { customTabBar } from '@/store/appearance.js'
-import { nativeTabs } from '@/config/appearance.js'
+import { nativeTabs, userTabs } from '@/config/appearance.js'
 
 let activeTab = ''
 let publicEntry = ''
@@ -15,14 +15,21 @@ export function switchFromHomeCard(url) {
 }
 
 function syncNativeTabBar() {
-  if (customTabBar.value) uni.hideTabBar({ animation: false })
-  else uni.showTabBar({ animation: false })
+  const pages = getCurrentPages()
+  const current = '/' + pages[pages.length - 1]?.route
+  if (![...nativeTabs, ...userTabs].some(tab => tab.url === current)) return
+  // A rapid reLaunch may destroy this native tab before the bridge replies.
+  const options = { animation: false, fail(error) {
+    if (!error?.errMsg?.includes('not TabBar page')) console.warn('底栏状态更新失败')
+  } }
+  if (customTabBar.value) uni.hideTabBar(options)
+  else uni.showTabBar(options)
 }
 
 watch(customTabBar, () => {
   const pages = getCurrentPages()
   const route = pages[pages.length - 1]?.route
-  if (nativeTabs.some(tab => tab.url === '/' + route)) syncNativeTabBar()
+  if ([...nativeTabs, ...userTabs].some(tab => tab.url === '/' + route)) syncNativeTabBar()
 })
 
 export function handleTabShow(url) {
@@ -32,6 +39,9 @@ export function handleTabShow(url) {
   activeTab = url
   publicEntry = ''
   // 从二级页返回也会触发 onShow，此时仍是原来的底栏页。
+  // #ifdef PEIZHEN_PREVIEW
+  return
+  // #endif
   if (changed && !fromHomeCard && url !== '/pages/index/index') requestTabLogin(url)
 }
 

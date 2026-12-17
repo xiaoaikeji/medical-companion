@@ -1,0 +1,227 @@
+<script setup>
+import { computed } from 'vue'
+import { catalog, openService, region } from '@/store/catalog.js'
+import { serviceDuration, availability } from '@/utils/catalog.js'
+const items = computed(
+  () =>
+    catalog.value?.items
+      .filter((s) => s.category === 'sharedchild')
+      .map((s) => ({ ...s, reason: availability(s, region.value, catalog.value.days) })) || []
+)
+</script>
+<template>
+  <view class="care-page bc">
+    <view class="care-header"><custom-page-header inverse back title="共享儿女" /></view>
+    <view class="shhero"
+      ><image class="banner" src="/static/care/shared.png" mode="aspectFill" /><view class="shm" /><view
+        class="shc"
+        ><view class="k">共享儿女 · 暖心陪伴</view><view class="t">不是儿女，胜似儿女</view
+        ><view class="s">子女远程下单 · 上门签到反馈 · 服务全程留痕</view></view
+      ></view
+    >
+    <view class="shintro"
+      ><view class="bold">长者陪伴在国外又称“共享儿女”</view
+      ><view class="copy"
+        >为独居、空巢及入住养老院的长者提供居家陪伴谈心、兴趣陪练、认知友好陪伴与养老院探访。子女可异地下单，请选择长者所在地。长者无需手机或医疗资料。</view
+      >
+      <text class="shtag">上门服务</text><text class="shtag">实名认证</text><text class="shtag">子女可查</text>
+    </view>
+    <view class="shpromo"
+      ><image class="photo" mode="aspectFill" src="/static/care/talk.png" /><view class="center"
+        ><view class="bold">把陪伴，交给「共享儿女」</view
+        ><view class="copy">上门签到 · 状态反馈 · 让远方的牵挂有回应。</view></view
+      ></view
+    >
+    <view class="shsec2"
+      ><view class="bold">陪伴服务</view><view class="bc-note">按需选择，温暖到家</view>
+      <view v-for="s in items" :key="s.id" class="ptcard" @tap="openService(s.id)">
+        <image v-if="s.photo" class="photo" :src="s.photo" mode="aspectFill" />
+        <view v-else class="photo bc-empty-photo">暂无图片</view><view
+          class="bc-grow"
+        >
+          <view class="bold"
+            >{{ s.name }} <text class="ptdur">{{ serviceDuration(s) }}</text
+            ><text v-if="s.tag" class="pthot">{{ s.tag }}</text></view
+          >
+          <view class="ptdesc">{{ s.desc }}</view
+          ><view class="bc-between"
+            ><text class="bc-money">¥{{ s.price }}<text class="bc-small"> / 次</text></text
+            ><text class="warm">{{ s.reason ? '查看说明' : '立即下单' }}</text></view
+          >
+        </view>
+      </view>
+    </view>
+    <view class="bc-bar" v-if="items.length"
+      ><view style="width: 88px; flex: none"
+        ><custom-consultation><view class="bc-line">咨询客服</view></custom-consultation></view
+      ><view class="bc-primary bc-grow" @tap="openService(items[0].id)"
+        >¥{{ items[0].price }} {{ items[0].reason ? '查看说明' : '立即下单' }}</view
+      ></view
+    >
+  </view>
+</template>
+<style scoped>
+.bc-bar{padding:8px 12px calc(12px + env(safe-area-inset-bottom));gap:9px}
+.bc-bar .bc-line{border-color:#17a398;color:#128e83;font-size:11px;min-height:34px;padding:7px 10px;border-radius:18px}
+.bc-bar .bc-primary{min-height:38px;background:linear-gradient(135deg,#1fb6a8,#128e83);font-size:13px;font-weight:700}
+
+.bold {
+  font-weight: 650;
+}
+.warm {
+  background: linear-gradient(120deg, #f5a629, #f18918);
+  color: white;
+  padding: 7px 17px;
+  font-size: 12px;
+  border-radius: 18px;
+}
+.shsec2 {
+  margin: 14px 12px;
+}
+.shpromo {
+  display: flex;
+  gap: 9px;
+  margin: 9px 12px 0;
+  background: #fff;
+  border-radius: 12px;
+  padding: 9px;
+  box-shadow: 0 2px 9px rgba(160, 90, 30, 0.05);
+}
+.shpromo .photo {
+  width: 82px;
+  height: 64px;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+.shpromo .center {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+}
+.shpromo .bold {
+  font-size: 13px;
+  font-weight: 700;
+}
+.shpromo .copy {
+  font-size: 10px;
+  color: #5c7266;
+  line-height: 1.5;
+  margin-top: 5px;
+}
+.ptcard {
+  display: flex;
+  align-items: stretch;
+  gap: 9px;
+  background: #fff;
+  border-radius: 13px;
+  padding: 10px;
+  margin-bottom: 9px;
+  box-shadow: 0 2px 9px rgba(160, 90, 30, 0.05);
+}
+.ptcard:last-child {
+  margin-bottom: 0;
+}
+.ptcard .photo {
+  width: 74px;
+  height: 74px;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+.ptcard image.photo {
+  background: #f5e6d3;
+}
+.ptdesc {
+  font-size: 10px;
+  color: #5c7266;
+  line-height: 1.5;
+  margin: 5px 0;
+}
+.ptname {
+  font-size: 15px;
+  font-weight: 700;
+}
+.ptdur {
+  font-size: 10px;
+  color: #5c7266;
+  background: #f2efeb;
+  border-radius: 4px;
+  padding: 3px 7px;
+}
+.pthot {
+  font-size: 10px;
+  color: #d9761e;
+  background: #fff0dc;
+  border-radius: 4px;
+  padding: 3px 7px;
+}
+.shhero {
+  position: relative;
+  height: 180px;
+  overflow: hidden;
+  border-radius: 0 0 16px 16px;
+}
+.shhero .banner {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 100%;
+  height: 100%;
+}
+.shhero .shm {
+  position: absolute;
+  left: 0;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  background: linear-gradient(180deg, rgba(70, 36, 12, 0.28), rgba(70, 36, 12, 0.72));
+}
+.shhero .shc {
+  position: relative;
+  z-index: 2;
+  padding: 30px 16px 0;
+}
+.shhero .k {
+  font-size: 11px;
+  color: #ffd9a0;
+}
+.shhero .t {
+  font-size: 23px;
+  font-weight: 700;
+  color: #fff;
+  margin-top: 6px;
+}
+.shhero .s {
+  font-size: 11px;
+  color: rgba(255, 255, 255, 0.85);
+  margin-top: 7px;
+}
+.shintro {
+  position: relative;
+  z-index: 3;
+  margin: -20px 12px 0;
+  background: #fff;
+  border-radius: 14px;
+  padding: 14px;
+  box-shadow: 0 4px 14px rgba(160, 90, 30, 0.08);
+}
+.shintro .bold {
+  font-size: 15px;
+}
+.shintro .copy {
+  font-size: 12px;
+  color: #5c7266;
+  line-height: 1.7;
+  margin-top: 7px;
+}
+.shtag {
+  display: inline-block;
+  font-size: 10px;
+  color: #b46820;
+  background: #fff0dc;
+  border-radius: 4px;
+  padding: 3px 7px;
+  margin: 8px 7px 0 0;
+}
+</style>

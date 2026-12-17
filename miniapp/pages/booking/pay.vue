@@ -1,0 +1,115 @@
+<script setup>
+import { ref, computed } from 'vue'
+import { onShow, onHide, onUnload } from '@dcloudio/uni-app'
+import { money } from '@/mock/booking.js'
+import { currentOrder } from '@/store/booking.js'
+import { user } from '@/store/local.js'
+import { checkout, channels } from '@/utils/settlement.js'
+const { order: o, open } = currentOrder()
+const tick = ref(Date.now()),
+  choice = ref(0)
+let timer
+function stop() {
+  clearInterval(timer)
+}
+onShow(() => {
+  stop()
+  tick.value = Date.now()
+  timer = setInterval(() => (tick.value = Date.now()), 1000)
+})
+onHide(stop)
+onUnload(stop)
+const left = computed(() => Math.max(0, Math.ceil((o.value.deadline - tick.value) / 1000)))
+const countdown = computed(() => Math.floor(left.value / 60) + ':' + String(left.value % 60).padStart(2, '0'))
+const querying = computed(() => o.value.payment === '核实中')
+async function pay() {
+  if (!o.value || o.value.busy) return
+  await checkout(user.value, o.value, choice.value, querying.value)
+  if (o.value && !o.value.review) open('booking/result', true)
+}
+</script>
+<template>
+  <view v-if="o" class="bc care-page">
+    <view class="care-header"><custom-page-header inverse back title="支付订单" /></view>
+    <view class="sum"
+      ><view>支付金额</view><view class="num"><text>¥</text>{{ money(o.amount) }}</view></view
+    >
+    <view class="bc-card">
+      <view class="bc-title">选择支付方式</view>
+      <view class="bc-between way"
+        ><view class="wx">微</view><text class="bc-grow">微信支付</text><view class="radio"
+      /></view>
+    </view>
+    <view class="bc-card">
+      <view class="bc-title">订单信息</view>
+      <view class="bc-row"
+        >服务项目<text>{{ o.name }}</text></view
+      >
+      <view class="bc-row"
+        >订单编号<text>{{ o.no }}</text></view
+      >
+      <view class="bc-row" v-if="o.paymentNo"
+        >支付编号<text>{{ o.paymentNo }}</text></view
+      >
+      <view v-if="querying" class="bc-alert">款项核实中，仅可查询原交易，请勿重复支付。</view>
+      <view class="bc-note" v-else-if="o.status === '待付款'"
+        >{{ left ? '剩余付款时间 ' + countdown : '时间已到，请核实关单状态'
+        }}{{ o.hold ? ' · 该时段为你保留至付款截止时间' : '' }}</view
+      >
+      <view v-if="o.review" class="bc-alert">{{ o.review }}</view>
+    </view>
+    <picker :range="channels" @change="choice = +$event.detail.value"
+      ><view class="bc-spaced bc-note">开发预览 · {{ channels[choice] }} ›</view></picker
+    >
+    <view class="bc-bar"
+      ><view class="bc-small"
+        >实付 <text class="bc-money">¥{{ money(o.amount) }}</text></view
+      >
+      <view v-if="o.status !== '待付款' || o.review" class="bc-primary" @tap="open('orders/detail', true)"
+        >查看订单</view
+      >
+      <view v-else class="bc-primary pay" @tap="pay">{{ querying || !left ? '查询原单' : '确认支付' }}</view>
+    </view>
+  </view>
+</template>
+<style scoped>
+.sum {
+  text-align: center;
+  padding: 26px 0 10px;
+  color: #798d82;
+  font-size: 12px;
+}
+.num {
+  font-size: 38px;
+  font-weight: 700;
+  color: #d96b3b;
+  margin-top: 6px;
+}
+.num text {
+  font-size: 18px;
+}
+.way {
+  font-size: 13px;
+  padding: 12px;
+}
+.wx {
+  background: #1aad19;
+  color: #fff;
+  width: 30px;
+  line-height: 30px;
+  text-align: center;
+  border-radius: 8px;
+  font-weight: 700;
+}
+.radio {
+  border: 2px solid #2e8b6e;
+  background: #2e8b6e;
+  box-shadow: inset 0 0 0 4px white;
+  border-radius: 50%;
+  width: 18px;
+  height: 18px;
+}
+.pay {
+  padding: 12px 26px;
+}
+</style>

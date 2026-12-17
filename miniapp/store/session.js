@@ -7,12 +7,15 @@ import { configurationStatus, onAppDisabled } from './app-configuration.js'
 import { createEntryQueue } from './entry-scenes.js'
 
 const appId = wechatAppId()
-export const demoMode = !appId && process.env.NODE_ENV !== 'production'
-const storageKey = demoMode ? 'peizhen-demo-session' : 'peizhen-session:' + API_ORIGIN + ':' + appId
+let localSession = false
+// #ifdef PEIZHEN_PREVIEW
+localSession = !API_ORIGIN && process.env.NODE_ENV !== 'production'
+// #endif
+export const demoMode = localSession
+const storageKey = (demoMode ? 'peizhen-local:' : 'peizhen-session:' + API_ORIGIN + ':') + appId
 const saved = uni.getStorageSync(storageKey)
-export const signedIn = ref(!!(demoMode ? saved?.user_no || saved?.phone : saved?.token))
-const demoUser = mobile => ({ user_no: 'demo', nickname: '体验用户', mobile })
-export const profile = ref(demoMode && signedIn.value ? demoUser(saved.mobile || saved.phone) : null)
+export const signedIn = ref(!!(demoMode ? saved?.user_no : saved?.token))
+export const profile = ref(demoMode && signedIn.value ? { user_no: saved.user_no } : null)
 let profileVersion = 0
 let handlingAppDisabled = false
 const entries = demoMode ? null : createEntryQueue({ storage: uni, sessionKey: storageKey, submit: postVisit })
@@ -92,9 +95,11 @@ export function requestForUser(path, options) {
 
 export async function signIn() {
   if (demoMode) {
-    profile.value ||= demoUser('')
+    // #ifdef PEIZHEN_PREVIEW
+    profile.value ||= { user_no: 'demo' }
     save(profile.value)
     signedIn.value = true
+    // #endif
     return
   }
   if (configurationStatus.value === 'disabled') throw new Error('当前小程序已暂停服务')
@@ -103,15 +108,16 @@ export async function signIn() {
   finally { retryEntryReports() }
 }
 
-export async function bindPhone({ code, phone }) {
+export async function bindPhone({ code } = {}) {
   if (!signedIn.value) throw new Error('请先登录')
   const version = profileVersion
-  const result = demoMode ? demoUser(phone) : await client.request('phone_binding', { method: 'POST', data: { code } })
+  if (!code?.trim()) throw new Error('未取得微信手机号凭证')
+  if (demoMode) throw new Error('未接入手机号验证服务，未绑定')
+  const result = await client.request('phone_binding', { method: 'POST', data: { code }, expectedStatus: 200 })
   if (!signedIn.value || version !== profileVersion) throw new Error('账号状态已更新，请重新查看资料')
-  if (!result?.mobile || !result.user_no) throw new Error('未取得验证手机号，请重试')
+  if (!result?.mobile || !result.user_no || result.user_no !== client.userNo) throw new Error('未取得验证手机号，请重试')
   profileVersion++
   profile.value = result
-  if (demoMode) save(result)
   return result
 }
 

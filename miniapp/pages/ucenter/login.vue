@@ -1,9 +1,17 @@
 <script setup>
+// #ifdef PEIZHEN_PREVIEW
+import { lab,consume,accountSlot } from '@/store/local.js'
+const register=ref(false)
+import { preview as careLogin } from '@/store/catalog.js'
+// #endif
+// #ifndef PEIZHEN_PREVIEW
+const careLogin = false
+// #endif
 import { computed, ref, watch } from 'vue'
 import { onLoad, onUnload } from '@dcloudio/uni-app'
 import { demoMode, readProfile, retryEntryReports, signedIn, signIn } from '@/store/session.js'
 import { loginFailureState } from '@/utils/login-context.js'
-import { appearanceClass, customAppearance } from '@/store/appearance.js'
+import { appearanceClass } from '@/store/appearance.js'
 
 import { openEnterpriseChat } from '@/utils/consultation.js'
 
@@ -18,7 +26,7 @@ const busy = ref(false)
 const profileRetry = ref(false)
 const privacyVisible = ref(false)
 const privacyName = ref('《用户隐私保护指引》')
-const privacySupported = computed(() => customAppearance.value && !demoMode && typeof wx !== 'undefined' &&
+const privacySupported = computed(() => typeof wx !== 'undefined' &&
   typeof wx.getPrivacySetting === 'function' && typeof wx.openPrivacyContract === 'function')
 let target = {}
 let leaving = false
@@ -41,12 +49,23 @@ watch(signedIn, active => {
 
 const retryingProfile = computed(() => profileRetry.value && signedIn.value)
 const buttonText = computed(() => {
+  // #ifdef PEIZHEN_PREVIEW
+  if (careLogin.value && register.value) return '确认重新注册'
+  // #endif
   if (retryingProfile.value) return busy.value ? '读取中…' : '重新读取'
   return busy.value ? '登录中…' : demoMode ? '体验登录' : '微信登录'
 })
 
 async function login() {
   if (busy.value || leaving) return
+  // #ifdef PEIZHEN_PREVIEW
+  if (careLogin.value) {
+    if (lab.disabled) { feedback.value='账号已停用，暂不能登录'; return }
+    if (lab.closed && !register.value) { register.value=true;feedback.value='原账号已注销。再次点击确认注册新账号，不恢复原资料。';return }
+    if (consume('登录失败')) { feedback.value='登录失败，请重试';return }
+    lab.closed=false
+  }
+  // #endif
   busy.value = true
   feedback.value = ''
   const retryOnly = retryingProfile.value
@@ -93,10 +112,17 @@ function rejectPrivacy() {
 </script>
 
 <template>
-  <view class="login-page" :class="appearanceClass">
-    <custom-page-header title="授权登录" back />
+  <view class="login-page" :class="[appearanceClass, { 'care-login': careLogin }]">
+    <view :class="{ 'care-header': careLogin }"><custom-page-header title="授权登录" :inverse="careLogin" back /></view>
     <view class="login-content">
+      <!-- #ifdef PEIZHEN_PREVIEW -->
+      <view v-if="careLogin" class="care-logo"><image class="app-logo" src="/static/care/watermark.png" mode="aspectFit" aria-label="小艾陪诊" /></view>
+      <template v-else>
+      <!-- #endif -->
       <image class="app-logo" src="/static/ucenter/app-logo.png" mode="aspectFit" aria-label="应用标志" />
+      <!-- #ifdef PEIZHEN_PREVIEW -->
+      </template>
+      <!-- #endif -->
       <view v-if="continueConsultation && signedIn" class="permission">
         <custom-consultation label="进入客服"><view class="login-button">进入客服</view></custom-consultation>
       </view>
@@ -104,6 +130,9 @@ function rejectPrivacy() {
         <text class="permission-title">{{ demoMode ? '本机体验' : '微信账号登录' }}</text>
         <text class="permission-note">登录后可查看本人资料和管理手机号。</text>
         <button class="login-button" :disabled="busy" @tap="login">{{ buttonText }}</button>
+        <!-- #ifdef PEIZHEN_PREVIEW -->
+        <view v-if="careLogin && lab.disabled" class="bc-note" @tap="accountSlot('demo')">开发预览 · 恢复账号</view>
+        <!-- #endif -->
         <text v-if="feedback" class="permission-result" role="status">{{ feedback }}</text>
       </view>
     </view>
@@ -159,4 +188,14 @@ function rejectPrivacy() {
 .privacy-agree { border-radius: 18rpx; color: #fff; background: var(--appearance-action); }
 .privacy-reject { margin-top: 18rpx; color: #2e3541; background: transparent; }
 .privacy-agree::after, .privacy-reject::after { border: 0; }
+/* #ifdef PEIZHEN_PREVIEW */
+.care-login { background: linear-gradient(180deg,#edf7f0,#fbfdfb 65%); min-height:100vh; }
+.care-logo { display:flex; align-items:center; justify-content:center; width:348rpx; height:348rpx; margin:auto; }
+.care-logo .app-logo { width:260rpx; height:260rpx; }
+.care-login .permission { position:relative; border-top-color:#d7e5dc; }
+.care-login .permission::before { content:''; position:absolute; width:38px; height:3px; background:#c9a063; border-radius:2px; top:-2px; left:calc(50% - 19px); }
+.care-login .permission .permission-title { font-size:18px; font-weight:600; color:#1a5a47; }
+.care-login .permission .permission-note { color:#5c7266; font-size:13px; }
+.care-login .permission .login-button { min-height:44px; line-height:44px; border-radius:24px; background:linear-gradient(115deg,#308869,#185840); color:white; font-size:15px; font-weight:600; box-shadow:0 5px 13px rgba(26,90,71,.13); }
+/* #endif */
 </style>

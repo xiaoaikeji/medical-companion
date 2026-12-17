@@ -1,0 +1,22 @@
+// 外观 A 的本地预览共用同一份图标。页面只调整尺寸、底色和选中状态。
+export const careIcons = {
+  person: '/static/tabbar/care/profile-active.png',
+  mobile: '/static/care/mobile.svg',
+  support: '/static/care/support.svg',
+  advisor: '/static/care/advisor.svg',
+  family: '/static/care/companions.svg',
+  care: '/static/care/nursing.svg',
+  training: '/static/care/training.png',
+  agency: '/static/care/agency.png',
+  pin: '/static/care/pin.png',
+  clock: '/static/care/clock.png',
+  calendar: '/static/care/calendar.png',
+  document: '/static/care/document.png',
+  shield: '/static/care/shield.png',
+  check: '/static/care/check.png',
+  arrow: '/static/care/arrow.png',
+  ticket: '/static/care/ticket.png',
+  pass: '/static/care/pass.png',
+  about: '/static/care/about.png',
+  settings: '/static/care/sun.png',
+}

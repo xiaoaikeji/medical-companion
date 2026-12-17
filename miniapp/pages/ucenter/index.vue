@@ -8,24 +8,38 @@ import { locationPoint } from '@/utils/location.js'
 import { organizationProfile, pageLinks } from '@/store/app-configuration.js'
 import { appearanceClass, customTabBar, homeTabHidden, thirdAppearance } from '@/store/appearance.js'
 
+// #ifdef PEIZHEN_PREVIEW
+import { avatar as previewAvatar, nickname as previewNickname, saveAccount } from '@/store/account.js'
+import CareMine from './components/care_mine.vue'
+import { preview, startPreview } from '@/store/catalog.js'
+import { configurationStatus } from '@/store/app-configuration.js'
+import { applyPresentation } from '@/store/appearance.js'
+watch([configurationStatus, preview], startPreview, { immediate: true })
+// #endif
+
 const myPage = '/pages/ucenter/index'
-const defaultAvatar = '/static/ucenter/wechat-avatar.svg'
-const failedAvatar = ref('')
 const choosingNickname = ref(false)
 const nicknameDraft = ref('')
 const pendingNickname = ref('')
 let profileSave = Promise.resolve()
 const saving = ref(false)
-const canEdit = computed(() => signedIn.value && !demoMode)
-const displayName = computed(() => (canEdit.value && (profile.value?.display_name || profile.value?.nickname)) || '微信用户')
-const avatar = computed(() => canEdit.value && profile.value?.avatar_url || '')
-const avatarInitial = computed(() => profile.value?.avatar_initial || Array.from(displayName.value)[0])
-
+const canEdit = computed(() => signedIn.value)
+const displayName = computed(() => {
+  // #ifdef PEIZHEN_PREVIEW
+  if (demoMode) return previewNickname.value || '微信用户'
+  // #endif
+  return (canEdit.value && (profile.value?.display_name || profile.value?.nickname)) || '微信用户'
+})
+const avatar = computed(() => {
+  // #ifdef PEIZHEN_PREVIEW
+  if (demoMode) return previewAvatar.value || ''
+  // #endif
+  return canEdit.value && profile.value?.avatar_url || ''
+})
 onShow(() => {
   handleTabShow(myPage)
   checkAppAccess()
   if (canEdit.value) {
-    failedAvatar.value = ''
     readProfile().catch(() => {}) // An offline refresh keeps the last confirmed profile.
   }
 })
@@ -43,7 +57,7 @@ async function authorizePhone(detail) {
   binding.value = true
   try {
     await bindPhone(detail)
-    uni.showToast({ title: demoMode ? '已使用体验号码' : '手机号已验证', icon: 'none' })
+    uni.showToast({ title: '手机号已验证', icon: 'none' })
   } catch (error) {
     uni.showToast({ title: error.message || '绑定失败，请重试', icon: 'none' })
   } finally {
@@ -62,6 +76,9 @@ function saveProfile(change) {
     if (!canEdit.value || profile.value?.user_no !== owner) return
     saving.value = true
     try {
+      // #ifdef PEIZHEN_PREVIEW
+      if (demoMode) return await saveAccount(change)
+      // #endif
       await updateProfile(change)
     } catch (error) {
       if (canEdit.value && profile.value?.user_no === owner) {
@@ -73,8 +90,7 @@ function saveProfile(change) {
   })
 }
 
-function chooseAvatar(event) {
-  const avatarPath = event.detail?.avatarUrl
+function chooseAvatar(avatarPath) {
   if (avatarPath) saveProfile({ avatarPath })
 }
 
@@ -140,15 +156,16 @@ function confirmLogout() {
 </script>
 
 <template>
+  <!-- #ifdef PEIZHEN_PREVIEW -->
+  <care-mine v-if="preview" :links="serviceLinks" :phone-label="phoneLabel" @phone="authorizePhone" @failed="phoneError"
+    @login="requestTabLogin(myPage)" @logout="confirmLogout" />
+  <template v-else>
+  <!-- #endif -->
   <view class="profile-page" :class="appearanceClass">
     <custom-page-header :back="homeTabHidden" />
     <view class="user-heading">
-      <button v-if="canEdit" class="profile-avatar-button" open-type="chooseAvatar" hover-class="none" aria-label="更换头像"
-        :disabled="saving || !profile" @chooseavatar="chooseAvatar">
-        <image v-if="avatar && avatar !== failedAvatar" class="user-avatar" :src="avatar" mode="aspectFill" @error="failedAvatar = avatar" />
-        <text v-else class="user-avatar profile-monogram" aria-hidden="true">{{ avatarInitial }}</text>
-      </button>
-      <image v-else class="user-avatar" :src="defaultAvatar" mode="aspectFit" @tap="requestTabLogin(myPage)" />
+      <custom-account-avatar :src="avatar" :guest="!canEdit" size="120rpx" :disabled="saving || !profile"
+        @choose="chooseAvatar" @login="requestTabLogin(myPage)" />
       <button v-if="canEdit" class="profile-name" hover-class="none" aria-label="选择微信昵称"
         :disabled="saving || !!pendingNickname || !profile" @tap="chooseNickname">{{ (choosingNickname && nicknameDraft) || displayName }}</button>
       <text v-else-if="demoMode && signedIn" class="profile-name">{{ displayName }}</text>
@@ -168,7 +185,7 @@ function confirmLogout() {
             <text>{{ service.name }}</text>
           </view>
         </custom-page-link>
-        <custom-phone-authorization v-if="signedIn" :label="phoneLabel" @authorized="authorizePhone" @failed="phoneError">
+        <custom-phone-authorization v-if="signedIn" :label="phoneLabel" :disabled="binding" @authorized="authorizePhone" @failed="phoneError" @denied="phoneError">
           <view class="service"><view class="service-icon phone-icon" aria-hidden="true" /><text>{{ binding ? '正在验证…' : phoneLabel }}</text></view>
         </custom-phone-authorization>
         <view v-if="signedIn" class="service logout" aria-role="button" @tap="confirmLogout">
@@ -177,8 +194,14 @@ function confirmLogout() {
         </view>
       </view>
     </view>
+    <!-- #ifdef PEIZHEN_PREVIEW -->
+    <button v-if="demoMode" @tap="applyPresentation(null)">返回外观 A</button>
+    <!-- #endif -->
     <custom-appearance-tab-bar v-if="customTabBar" :current="myPage" />
   </view>
+  <!-- #ifdef PEIZHEN_PREVIEW -->
+  </template>
+  <!-- #endif -->
 </template>
 
 <style scoped>

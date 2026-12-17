@@ -2,6 +2,7 @@
 import { appearanceClass } from '@/store/appearance.js'
 
 defineProps({
+  compact: Boolean,
   kind: { type: String, default: 'page' },
   themeClass: String,
   title: { type: String, required: true },
@@ -13,10 +14,20 @@ const emit = defineEmits(['primary', 'secondary'])
 </script>
 
 <template>
-  <view class="page-status" :class="themeClass ?? appearanceClass">
+  <view class="page-status" :class="[themeClass ?? appearanceClass, { compact }]">
     <view class="status-card">
       <view class="status-message" role="status">
+        <!-- #ifdef PEIZHEN_PREVIEW -->
+        <view v-if="themeClass === 'care-state' && kind !== 'loading'" class="illustration" aria-hidden="true">
+          <view class="leaf" />
+          <view class="sheet"><view class="clip" /><view class="cross" /><view class="lines" /></view>
+          <view class="seal" :class="kind"><view class="seal-mark" /></view>
+        </view>
+        <view v-else class="status-icon" aria-hidden="true">
+        <!-- #endif -->
+        <!-- #ifndef PEIZHEN_PREVIEW -->
         <view class="status-icon" aria-hidden="true">
+        <!-- #endif -->
           <view class="status-symbol" :class="kind" />
         </view>
         <text class="status-title">{{ title }}</text>
@@ -101,4 +112,66 @@ const emit = defineEmits(['primary', 'secondary'])
 .status-secondary { background: var(--status-tint); color: var(--status-ink); }
 @keyframes status-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .status-symbol.loading { animation: none; } }
+/* #ifdef PEIZHEN_PREVIEW */
+.page-status.care-state {
+  --status-ink: #217259;
+  --status-tint: #e2f1e9;
+  min-height: 0;
+  padding: clamp(38px, 12vh, 126px) 16px 32px;
+  background: transparent;
+}
+.care-state.compact { padding: 16px 4px; }
+.care-state.compact .illustration { transform: scale(.65); margin: -20px 0 -14px; }
+.care-state.compact .status-title { font-size: 16px; }
+.care-state.compact .status-actions { margin-top: 15px; }
+.care-state .status-card { padding: 0; border: none; background: transparent; }
+.care-state .status-title { font-size: 18px; color: #183e31; }
+.care-state .status-description { font-size: 13px; color: #60786d; max-width: 265px; }
+.care-state .status-actions { margin-top: 24px; width: 156px; max-width: 100%; }
+.care-state .status-primary {
+  border-radius: 24px;
+  background: linear-gradient(115deg, #308869, #185840);
+  line-height: 44px;
+  min-height: 44px;
+  box-shadow: 0 5px 13px rgba(26, 90, 71, .13);
+  font-size: 15px;
+}
+.care-state .status-primary:active { opacity: .82; }
+.illustration {
+  position: relative;
+  width: 148px;
+  height: 112px;
+  margin-bottom: 12px;
+  background: radial-gradient(ellipse closest-side, #d4eae0 0%, rgba(213, 238, 225, 0) 100%);
+}
+.illustration::before, .illustration::after {
+  content: ''; position: absolute; border-radius: 50%; width: 6px; height: 6px; background: #e7bd77;
+  top: 21px; right: 20px; box-shadow: -105px 18px #96ccb1, -13px -12px 0 -1px #badccb;
+}
+.illustration::after { left: 18px; top: 99px; width: 112px; height: 8px; background: #d8ebe1; box-shadow: none; }
+.sheet {
+  position: absolute; z-index: 1; left: 42px; top: 14px; width: 62px; height: 80px;
+  border-radius: 10px; background: linear-gradient(130deg,#fff,#effaf4);
+  border: 4px solid #5aa88b; transform: rotate(-8deg); box-sizing: border-box;
+  box-shadow: -3px 4px #36866b, 0 6px 12px #b7d9c9;
+}
+.clip { position: absolute; top: -8px; left: 12px; width: 30px; height: 11px; border-radius: 4px; background: linear-gradient(#ffe1a9,#dba858); }
+.cross, .cross::after { width: 16px; height: 5px; border-radius: 2px; background: #5aa88b; }
+.cross { margin: 20px auto 15px; }
+.cross::after { display: block; content: ''; transform: rotate(90deg); }
+.lines { width: 32px; height: 4px; border-radius: 4px; background: #c0ded0; margin: auto; box-shadow: 0 9px #c0ded0; }
+.leaf, .leaf::after { position: absolute; width: 16px; height: 31px; border-radius: 100% 0; background: #b0d9c2; bottom: 8px; left: 20px; transform: rotate(-76deg); }
+.leaf::after { content: ''; bottom: 1px; left: 12px; transform: rotate(40deg); background: #8dc7ad; }
+.seal {
+  position: absolute; right: 21px; bottom: 9px; z-index: 2; border: 3px solid #f4fbf7;
+  width: 36px; height: 36px; border-radius: 50%; background: linear-gradient(135deg,#3d9878,#14604b);
+  box-shadow: 0 4px 8px #22594524; display: flex; align-items: center; justify-content: center; box-sizing: content-box;
+}
+.seal.lock .seal-mark { position: relative; margin-top: 5px; width: 16px; height: 12px; background: #fff; border-radius: 3px; }
+.seal.lock .seal-mark::before { content: ''; position: absolute; left: 2px; top: -8px; width: 8px; height: 10px; border: 2px solid white; border-radius: 8px; }
+.seal.empty .seal-mark { position: relative; width: 15px; height: 15px; border-radius: 50%; border: 2px solid white; transform: translate(-2px,-2px); }
+.seal.empty .seal-mark::after { content: ''; position: absolute; width: 9px; height: 2px; right: -7px; bottom: -4px; transform: rotate(45deg); background: white; border-radius: 2px; }
+.seal.error { background: #bd7636; }
+.seal.error .seal-mark::after { content: '!'; color: white; font-weight: 700; font-size: 22px; }
+/* #endif */
 </style>

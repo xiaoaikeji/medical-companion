@@ -2,17 +2,22 @@ import { computed, shallowRef } from 'vue'
 import { API_ORIGIN, wechatAppId } from '@/request/http.js'
 import { normalizePresentation, needsCustomTabBar } from '@/config/appearance.js'
 
+let preview = false
+// #ifdef PEIZHEN_PREVIEW
+preview = typeof __PEIZHEN_PREVIEW__ !== 'undefined' && __PEIZHEN_PREVIEW__
+// #endif
+
 function cacheKey() {
   const appId = wechatAppId()
-  return API_ORIGIN && appId ? 'peizhen.presentation:' + API_ORIGIN + ':' + appId : ''
+  return API_ORIGIN && appId ? (preview ? 'peizhen.preview.presentation:' : 'peizhen.presentation:') + API_ORIGIN + ':' + appId : ''
 }
 
 function initialPresentation() {
   try {
     const key = cacheKey()
-    if (key) return normalizePresentation(uni.getStorageSync(key))
+    if (key) return normalizePresentation(uni.getStorageSync(key), preview)
   } catch { /* A fresh install or unavailable storage uses the default until the request completes. */ }
-  return normalizePresentation()
+  return normalizePresentation(null, preview)
 }
 
 const presentation = shallowRef(initialPresentation())
@@ -30,7 +35,7 @@ export function clearPresentationForPause() {
 }
 
 export function applyPresentation(config) {
-  const next = normalizePresentation(config)
+  const next = normalizePresentation(config, preview)
   const changed = JSON.stringify(next) !== JSON.stringify(presentation.value)
   if (changed) presentation.value = next
   try {

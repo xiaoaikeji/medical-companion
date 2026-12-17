@@ -7,8 +7,16 @@ const destinations = [
 ]
 export const nativeTabs = destinations.filter(item => item.link_type === 'tab')
 
-export function normalizePresentation(config) {
+export const userTabs = [
+  nativeTabs[0],
+  { icon: 'service', label: '服务', url: '/pages/service/index', link_type: 'tab' },
+  { icon: 'order', label: '订单', url: '/pages/orders/index', link_type: 'tab' },
+  nativeTabs[1],
+]
+
+export function normalizePresentation(config, preview = false) {
   const appearance = ['B', 'C'].includes(config?.appearance) ? config.appearance : 'A'
+  if (preview && appearance === 'A') return { appearance, tab_bar: userTabs }
   const tabs = []
   if (Array.isArray(config?.tab_bar)) {
     for (const item of config.tab_bar) {

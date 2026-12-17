@@ -1,5 +1,5 @@
 <script setup>
-import { computed } from 'vue'
+import { computed, watch } from 'vue'
 import { onPullDownRefresh, onShow } from '@dcloudio/uni-app'
 import { appearanceClass, customAppearance, customTabBar, thirdAppearance } from '@/store/appearance.js'
 import { appName, configurationStatus, organizationProfile as organization, pageLinks } from '@/store/app-configuration.js'
@@ -7,6 +7,12 @@ import { handleTabShow } from '@/utils/guest-tab.js'
 import { checkAppAccess } from '@/utils/app-access.js'
 import { callOrganization } from '@/utils/call-organization.js'
 import { locationPoint, openLocation } from '@/utils/location.js'
+
+// #ifdef PEIZHEN_PREVIEW
+import CareHome from './components/care_home.vue'
+import { preview, startPreview, refreshCatalog, sheet } from '@/store/catalog.js'
+watch([configurationStatus, preview], startPreview, { immediate: true })
+// #endif
 
 const home = '/pages/index/index'
 const profile = '/pages/ucenter/index'
@@ -17,11 +23,22 @@ const showAbout = computed(() => ['company_name', 'address', 'introduction', 'im
 const title = computed(() => organization.value.company_name || appName.value)
 onShow(() => handleTabShow(home))
 onPullDownRefresh(async () => {
+  // #ifdef PEIZHEN_PREVIEW
+  if (preview.value) {
+    try { if (!sheet.value) await refreshCatalog() } finally { uni.stopPullDownRefresh() }
+    return
+  }
+  // #endif
   try { await checkAppAccess() } finally { uni.stopPullDownRefresh() }
 })
 </script>
 
 <template>
+  <!-- #ifdef PEIZHEN_PREVIEW -->
+  <page-meta :page-style="sheet ? 'overflow:hidden' : ''" />
+  <care-home v-if="preview" />
+  <template v-else>
+  <!-- #endif -->
   <view class="home" :class="[appearanceClass, { grid: customAppearance && !thirdAppearance }]">
     <custom-page-header title="首页" />
     <view class="inner">
@@ -63,6 +80,9 @@ onPullDownRefresh(async () => {
     </view>
     <custom-appearance-tab-bar v-if="customTabBar" :current="home" />
   </view>
+  <!-- #ifdef PEIZHEN_PREVIEW -->
+  </template>
+  <!-- #endif -->
 </template>
 
 <style scoped>
