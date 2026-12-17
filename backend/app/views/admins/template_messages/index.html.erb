@@ -1,11 +1,12 @@
 <% content_for :title, '微信模板消息' %>
 <% bindings = @config&.data&.fetch('template_bindings', {}) || {} %>
 <% available = @app && (@templates.present? || bindings.any?) %>
-<% content_for :fill_content, "true" unless available %>
+<% no_events = Notifications::EventCatalog.for_templates.empty? %>
+<% content_for :fill_content, "true" if no_events || !available %>
 <%= render layout: 'admins/shared/list_page_header', locals: { title: '微信模板消息', icon: :templates } do %><%= link_to admins_reply_contents_path(app_id: @app&.id), class: 'btn' do %><%= render "layouts/admins/icon", name: :templates %>回复内容<% end %><% end %>
 <%= render 'admins/shared/official_account_filter', accounts: @accounts, selected: @app, path: ->(id) { admins_template_messages_path(app_id: id) } %>
-<% if Notifications::EventCatalog.for_templates.empty? %>
-  <section class="card"><%= render "admins/shared/list_empty", title: "暂无可绑定事件", icon: :templates, description: "项目登记通知事件后，可为公众号绑定微信模板。" %></section>
+<% if no_events %>
+  <section class="card flex-fill" aria-label="微信模板状态"><%= render "admins/shared/list_empty", title: "暂无可绑定事件", icon: :templates, description: "项目登记通知事件后，可为公众号绑定微信模板。" %></section>
 <% elsif available %>
   <%= render 'admins/shared/enhanced_select_assets' %>
   <% content_for :head do %><%= javascript_include_tag 'admins/template_messages', defer: true %><% end %>

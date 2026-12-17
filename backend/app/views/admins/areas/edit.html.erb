@@ -11,6 +11,6 @@
   </div>
   <div class="col-sm-6">
     <%= form.label :is_hot, "热门地区", class: "form-label" %>
-    <%= form.select :is_hot, [["是", true], ["否", false]], {}, class: "form-select", data: { enhanced_select: "single" } %>
+    <%= form.select :is_hot, [["是", true], ["否", false]], {}, class: "form-select", data: { enhanced_select: "single", inline_dropdown: true } %>
   </div>
 <% end %>

@@ -24,7 +24,7 @@
           <%= render "admins/shared/field_help", text: enable_help, label: "查看生效条件", trigger: "hover focus click" %>
         </div>
         <% choices = @area_list ? [["开放", true], ["关闭", false]] : [["启用", true], ["停用", false]] %>
-        <%= form.select :enabled, choices, {}, class: "form-select", data: { enhanced_select: "single" } %>
+        <%= form.select :enabled, choices, {}, class: "form-select", data: { enhanced_select: "single", inline_dropdown: true } %>
       </div>
       <div class="col-12">
         <div class="d-flex align-items-center flex-wrap gap-1 mb-1">
