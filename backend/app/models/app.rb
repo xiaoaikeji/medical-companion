@@ -1,4 +1,6 @@
 class App < ApplicationRecord
+  include BusinessReferences
+
   PROVIDERS = { "wechat" => "微信", "douyin" => "抖音" }.freeze
   TYPES = { "mini_program" => "小程序", "official_account" => "公众号" }.freeze
   scope :wechat_accounts, -> { where(provider: "wechat") }
@@ -41,7 +43,8 @@ class App < ApplicationRecord
   private
 
   def protect_history
-    blocker = deletion_blocker
+    lock! if persisted?
+    blocker = deletion_blocker || business_reference_reason
     return unless blocker
 
     errors.add(:base, blocker)

@@ -9,7 +9,7 @@ class NotificationRecoveryTest < ActionDispatch::IntegrationTest
   setup do
     install_wechat_stubs
     @account = App.create!(provider: "wechat", appid: "wxRecovery")
-    @admin = Admin.create!(username: "notification_recovery", role: "super_admin")
+    @admin = create_authorized_admin!(username: "notification_recovery")
     sign_in @admin
     @target = Notifications::Channels::WecomGroup.target("local-test-recovery-group")
     @calls = []
@@ -217,7 +217,7 @@ class NotificationRecoveryTest < ActionDispatch::IntegrationTest
     get edit_admins_system_settings_wecom_notifications_path
     assert_response :success
     revision = css_select("#notification_settings_revision").sole["value"]
-    writer = Admin.create!(username: "wecom_settings_writer", role: "super_admin")
+    writer = create_authorized_admin!(username: "wecom_settings_writer")
     saved, rejected = "demo-wecom-saved-by-writer", "demo-wecom-stale-input"
     open_session do |other|
       other.post admin_session_path, params: { admin: { username: writer.username, password: "123456" } }

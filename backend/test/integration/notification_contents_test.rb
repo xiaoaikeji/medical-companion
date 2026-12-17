@@ -15,7 +15,7 @@ class NotificationContentsTest < ActionDispatch::IntegrationTest
   def input(texts) = texts.each_with_index.map { |text, i| { id: "text_#{i}", type: "text", content: { text: text } } }
 
   test "each group event can preview and save the text supplied by its new template form" do
-    sign_in Admin.create!(username: "notice_editor", role: "super_admin")
+    sign_in create_authorized_admin!(username: "notice_editor")
 
     Notifications::EventCatalog.group_labels.each do |event, label|
       get new_admins_group_notice_path(event: event)

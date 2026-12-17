@@ -1,29 +1,36 @@
 <% content_for :title, "工作台" %>
-<%= render "admins/shared/chart_assets" %>
+<%= render "admins/shared/chart_assets" if user_access.statistics? %>
 <%= render layout: "admins/shared/list_page_header", locals: { title: "工作台", icon: :home } do %>
-  <% if current_admin.super_admin? %>
+  <% unless user_access.statistics? %>
+    <%= link_to admins_users_path, class: "btn" do %><%= render "layouts/admins/icon", name: :users %>用户列表<% end %>
+  <% end %>
+  <% if user_access.global_admin? %>
     <%= link_to admins_background_jobs_path, class: "btn" do %><%= render "layouts/admins/icon", name: :clock %>后台任务<% end %>
   <% end %>
 <% end %>
-<div class="row g-3 mb-3">
-  <% dashboard_metrics.each do |label, value, path, icon| %>
-    <div class="col-6 <%= "col-lg-3" if current_admin.super_admin? %>">
-      <%= link_to path, class: "card card-link h-100" do %>
-        <div class="card-body d-flex align-items-center gap-3">
-          <span class="avatar bg-primary-lt d-none d-sm-inline-flex"><%= render "layouts/admins/icon", name: icon %></span>
-          <div><div class="text-secondary"><%= label %></div><div class="h1 mb-0 mt-1"><%= number_with_delimiter(value) %></div></div>
-        </div>
-      <% end %>
+<% if user_access.statistics? %>
+  <div class="row g-3 mb-3">
+    <% dashboard_metrics.each do |label, value, path, icon| %>
+      <div class="col-6 <%= "col-lg-3" if user_access.global_admin? %>">
+        <%= link_to path, class: "card card-link h-100" do %>
+          <div class="card-body d-flex align-items-center gap-3">
+            <span class="avatar bg-primary-lt d-none d-sm-inline-flex"><%= render "layouts/admins/icon", name: icon %></span>
+            <div><div class="text-secondary"><%= label %></div><div class="h1 mb-0 mt-1"><%= number_with_delimiter(value) %></div></div>
+          </div>
+        <% end %>
+      </div>
+    <% end %>
+  </div>
+<% end %>
+<div class="row g-3">
+  <% if user_access.statistics? %>
+    <div class="col-12 col-xl-7">
+      <%= render "admins/shared/chart_card", title: "新增用户", subtitle: "近 7 天", type: "line",
+            categories: @days.map { |day| day.strftime("%m/%d") },
+            series: [{ name: "新增用户", color: "primary", data: @new_users }], empty_message: "暂无新增用户" %>
     </div>
   <% end %>
-</div>
-<div class="row g-3">
-  <div class="col-12 col-xl-7">
-    <%= render "admins/shared/chart_card", title: "新增用户", subtitle: "近 7 天", type: "line",
-          categories: @days.map { |day| day.strftime("%m/%d") },
-          series: [{ name: "新增用户", color: "primary", data: @new_users }], empty_message: "暂无新增用户" %>
-  </div>
-  <div class="col-12 col-xl-5">
+  <div class="<%= class_names("col-12", "col-xl-5" => user_access.statistics?) %>">
     <section class="card h-100">
       <div class="card-header"><h2 class="card-title">最近操作</h2><%= link_to "查看全部", admins_operation_logs_path, class: "ms-auto" %></div>
       <div class="list-group list-group-flush">

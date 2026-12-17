@@ -11,7 +11,7 @@ class AppConfiguration
   DISABLE_FAILED = "停用失败，请刷新页面后重试"
   DELETE_FAILED = "删除失败，请重试"
   DELETE_REFERENCED = "已有业务引用记录，只能停用"
-  DELETE_AUDIT_REASONS = (App::DELETION_REASONS.values + [ "请先在小程序用户共享中移除此应用", DELETE_FAILED, DELETE_REFERENCED ]).uniq.freeze
+  DELETE_AUDIT_REASONS = (App::DELETION_REASONS.values + [ "请先在小程序用户共享中移除此应用", DELETE_FAILED, DELETE_REFERENCED, BusinessReferences::UNAVAILABLE ]).uniq.freeze
   AUDIT_REASONS = [
     SAVE_FAILED, DISABLE_FAILED, ENCRYPTION_UNAVAILABLE,
     "请核对标出的应用资料", "配置已变更，请刷新页面后重新填写", "停用请求只能提交页面版本，请刷新后重试",

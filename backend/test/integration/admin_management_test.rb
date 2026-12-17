@@ -2,7 +2,7 @@ require "test_helper"
 
 class AdminManagementTest < ActionDispatch::IntegrationTest
   setup do
-    @root = Admin.create!(username: "root", role: "super_admin")
+    @root = create_authorized_admin!(username: "root")
     StorageConfiguration.reset!
   end
 
@@ -227,7 +227,7 @@ class AdminManagementTest < ActionDispatch::IntegrationTest
   end
 
   test "storage rejects known robot paths and keeps even formerly public addresses write-only" do
-    reader = Admin.create!(username: "storage_reader", role: "super_admin")
+    reader = create_authorized_admin!(username: "storage_reader")
     legacy = Setting.create!(key: "tencent_cos")
     legacy.update_columns(settings: {
       "region" => "https://example.invalid/?key=legacy-region-fixture",
@@ -274,7 +274,7 @@ class AdminManagementTest < ActionDispatch::IntegrationTest
     replacement = "https://storage.example.invalid/s3/new-private-fixture"
     legacy = Setting.create!(key: "tencent_cos")
     legacy.update_columns(settings: { "endpoint" => previous })
-    reader = Admin.create!(username: "private_endpoint_reader", role: "super_admin")
+    reader = create_authorized_admin!(username: "private_endpoint_reader")
     login(@root)
     buffer = StringIO.new
     logger = ActiveSupport::Logger.new(buffer)

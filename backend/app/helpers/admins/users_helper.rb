@@ -41,7 +41,7 @@ module Admins::UsersHelper
       source = [ user_entry_scene(identity), identity.first_entry["channel_scene"] ].compact_blank.join(" · ")
       next if source.empty?
       programs.many? ? "#{identity.app_name.presence || identity.appid} · #{source}" : source
-    end.join("、").presence
+    end
   end
 
   def user_region(region, include_country: false)

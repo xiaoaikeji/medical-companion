@@ -9,7 +9,7 @@ class StarterDemoTest < ActionDispatch::IntegrationTest
     @previous_mode = ENV["STARTER_DEMO_MODE"]
     ENV["STARTER_DEMO_MODE"] = "1"
     install_wechat_stubs
-    sign_in Admin.create!(username: "demo_operator", role: "super_admin")
+    sign_in create_authorized_admin!(username: "demo_operator")
   end
 
   teardown do

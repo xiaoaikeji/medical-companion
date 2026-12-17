@@ -10,7 +10,7 @@ module Wechat
     end
 
     def create!(row, key, validate: nil)
-      raise Error, "需要超级管理员权限" unless @actor.super_admin?
+      raise Error, "需要超级管理员权限" unless Admins::UserAccess.new(@actor).global_admin?
       scene = @verifier.verified(key.to_s, purpose: purpose)
       raise Error, "表单已失效，请重新打开展示该公众号的新增页" unless scene
       row.scene = scene

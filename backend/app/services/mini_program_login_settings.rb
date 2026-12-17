@@ -26,7 +26,7 @@ class MiniProgramLoginSettings
   def group_number(appid) = groups.index { |group| group.include?(appid) }&.next
 
   def revision
-    Digest::SHA256.hexdigest([ "wechat", value, apps.map(&:appid) ].to_json)
+    Digest::SHA256.hexdigest([ "wechat", value, apps.map { |app| [ app.appid, app.open_platform_account_id ] } ].to_json)
   end
 
   def save(input, expected_revision:, actor:, request:)
@@ -81,8 +81,11 @@ class MiniProgramLoginSettings
     end
     groups = slots.map { |members| Array(members).sort }
     apps_by_appid = apps.index_by(&:appid)
-    if groups.any? { |members| members.filter_map { |appid| apps_by_appid[appid]&.open_platform_account_id }.uniq.size > 1 }
-      raise Invalid, "同一共享组内不能包含不同微信开放平台的应用"
+    groups.each do |members|
+      next unless members.many?
+      next if Wechat::UserIdentity.confirmed_group?(apps_by_appid.values_at(*members), members)
+
+      raise Invalid, "同一共享组内不能包含不同微信开放平台的应用，请先核实每个应用的归属"
     end
     groups
   end

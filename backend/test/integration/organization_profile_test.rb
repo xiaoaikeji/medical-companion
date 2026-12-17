@@ -2,7 +2,7 @@ require "test_helper"
 
 class OrganizationProfileTest < ActionDispatch::IntegrationTest
   test "organization settings publish only the organization profile and log changed fields" do
-    admin = Admin.create!(username: "organization_admin", role: "super_admin")
+    admin = create_authorized_admin!(username: "organization_admin")
     post admin_session_path, params: { admin: { username: admin.username, password: Admin::DEFAULT_PASSWORD } }
     assert_redirected_to admins_root_path
     get edit_admins_system_settings_organization_path
@@ -67,7 +67,7 @@ class OrganizationProfileTest < ActionDispatch::IntegrationTest
   end
 
   test "organization text can be saved with invalid storage while image uploads report failure" do
-    admin = Admin.create!(username: "organization_admin", role: "super_admin")
+    admin = create_authorized_admin!(username: "organization_admin")
     post admin_session_path, params: { admin: { username: admin.username, password: Admin::DEFAULT_PASSWORD } }
     Setting.create!(key: "active_storage", settings: { "service" => "invalid" })
 
@@ -90,7 +90,7 @@ class OrganizationProfileTest < ActionDispatch::IntegrationTest
   end
 
   test "only a complete saved map point is public and reopening the edit form retains it" do
-    admin = Admin.create!(username: "organization_admin", role: "super_admin")
+    admin = create_authorized_admin!(username: "organization_admin")
     post admin_session_path, params: { admin: { username: admin.username, password: Admin::DEFAULT_PASSWORD } }
     app = App.create!(provider: "wechat", appid: "organization-map-demo", status: "active")
     config_path = api_app_configuration_path(app.provider, app.appid)

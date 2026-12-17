@@ -1,9 +1,20 @@
+function listTextFits(text) {
+  // CJK glyphs can extend slightly beyond a compact line box without
+  // overflowing the two-line clamp.
+  const leading = text.classList.contains("admin-list-text-lines") ? 2 : 0;
+  return text.scrollWidth <= text.clientWidth && text.scrollHeight <= text.clientHeight + leading;
+}
+
 document.addEventListener("show.bs.tooltip", (event) => {
   const text = event.target;
   if (!text.matches("[data-list-text]")) return;
 
-  if (text.scrollWidth <= text.clientWidth && text.scrollHeight <= text.clientHeight) {
-    event.preventDefault();
+  if (listTextFits(text)) event.preventDefault();
+});
+
+window.addEventListener("resize", () => {
+  for (const text of document.querySelectorAll("[data-list-text][aria-describedby]")) {
+    if (listTextFits(text)) window.tabler?.Tooltip.getInstance(text)?.hide();
   }
 });
 

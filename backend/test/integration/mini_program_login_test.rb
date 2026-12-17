@@ -109,6 +109,7 @@ class MiniProgramLoginTest < ActionDispatch::IntegrationTest
     refute_equal user_a, user_b
     [ user_a, user_b ].each { |user| user.update!(mobile: @phone, mobile_verified_at: Time.current) }
     c = App.create!(provider: "wechat", appid: "store_login_c", status: "active", appsecret: SecureRandom.hex)
+    confirm_platform!(@a, @b, c)
     group = Setting.create!(key: "wechat", settings: { "unionid_app_groups" => [ [ @a.appid, c.appid ] ] })
     assert_equal user_a.user_no, me(c, login(c))["user_no"]
     group.update!(settings: { "unionid_app_groups" => [ [ @a.appid, @b.appid, c.appid ] ] })

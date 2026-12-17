@@ -7,7 +7,7 @@ class WechatPluginsTest < ActionDispatch::IntegrationTest
 
   setup do
     install_wechat_stubs
-    @admin = Admin.create!(username: "plugin_admin", role: "super_admin")
+    @admin = create_authorized_admin!(username: "plugin_admin")
     sign_in @admin
     @a, @b = %w[wxPluginA wxPluginB].map do |id|
       app = App.create!(provider: "wechat", appid: id)

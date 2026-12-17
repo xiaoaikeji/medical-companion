@@ -120,8 +120,12 @@ class Admin < ApplicationRecord
 
   def retain_enabled_super_admin
     return unless role_in_database == "super_admin" && enabled_in_database && (!super_admin? || !enabled?)
-    if self.class.where(role: "super_admin", enabled: true).where.not(id: id).none?
+    others = self.class.where(role: "super_admin", enabled: true).where.not(id: id)
+    if others.none?
       errors.add(:base, "至少保留一个启用的超级管理员")
+    elsif Admins::UserAccess.new(self.class.find(id)).global_admin? &&
+        others.none? { |admin| Admins::UserAccess.new(admin).global_admin? }
+      errors.add(:base, "至少保留一个启用的全局超级管理员")
     end
   end
 end

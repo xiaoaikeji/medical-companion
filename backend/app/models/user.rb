@@ -1,4 +1,7 @@
 class User < ApplicationRecord
+  include BusinessReferences
+
+  before_destroy :protect_business_history, prepend: true
   has_many :user_apps, dependent: :restrict_with_error
   has_one_attached :avatar
   attr_readonly :platform, :user_no
@@ -31,9 +34,8 @@ class User < ApplicationRecord
     mobile if mobile_verified_at?
   end
 
-  # Projects must include their persisted business references in this guard.
-  # Both identity audit and locked merging consult it before removing a user.
-  def business_history? = false
+  # Both identity audit and locked merging consult this guard.
+  def business_history? = business_reference_reason.present?
 
   def notification_deliverable?(event, generation: 0)
     event != "phone_authorized" || Notifications::GroupNotice.deliverable?(event, generation: generation)
@@ -52,6 +54,14 @@ class User < ApplicationRecord
   end
 
   private
+
+  def protect_business_history
+    lock! if persisted?
+    return unless business_history?
+
+    errors.add(:base, "已有业务引用记录，不能删除用户")
+    throw :abort
+  end
 
   def invalidate_previous_sessions
     self.session_version += 1

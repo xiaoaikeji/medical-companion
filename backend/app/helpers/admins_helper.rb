@@ -9,7 +9,7 @@ module AdminsHelper
     if current_admin.view_financial_records?
       items << [ "收款记录", admins_payment_records_path, :wallet, controller_path == "admins/financial_records" && request.path_parameters[:kind] == "payments" ]
     end
-    if current_admin.super_admin?
+    if user_access.global_admin?
       items << [ "应用列表", admins_apps_path, :device_mobile, controller_path == "admins/apps" ]
       items << [ "通知记录", admins_notifications_path, :templates, controller_path == "admins/notifications" ]
     end
@@ -40,7 +40,7 @@ module AdminsHelper
       ] ]
     end
     system_pages = []
-    if current_admin.super_admin?
+    if user_access.global_admin?
       groups << [ "应用管理", :device_mobile, [
         [ "应用列表", admins_apps_path, %w[admins/apps admins/plugins admins/app_plugins admins/wechat_qrcodes admins/template_messages] ],
         [ "用户共享", edit_admins_user_sharing_path, "admins/user_sharing" ],
@@ -62,7 +62,7 @@ module AdminsHelper
       system_pages << [ "管理员列表", admins_administrators_path, "admins/administrators" ]
     end
     system_pages << [ "操作日志", admins_operation_logs_path, "admins/operation_logs" ]
-    if current_admin.super_admin?
+    if user_access.global_admin?
       system_pages << [ "系统记录", admins_system_logs_path, "admins/system_logs" ]
       system_pages << [ "后台任务", admins_background_jobs_path, "admins/background_jobs" ]
     end

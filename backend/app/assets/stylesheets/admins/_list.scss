@@ -64,12 +64,11 @@
 
 .user-list-card {
   container-type: inline-size;
-  .user-phone { width: max(7.5rem, 10%); }
-  .user-apps { width: 17%; }
-  .user-source { width: 12%; }
+  .user-phone { width: 7.5rem; }
+  .user-apps .admin-list-text-lines { text-wrap: balance; }
   .user-region { width: 10%; }
   .user-logins { width: 4.75rem; }
-  .user-login { width: max(9.25rem, 12%); }
+  .user-login { width: 9.5rem; }
   .user-follow-status { width: 5.5rem; }
   .user-channel { width: 13%; }
   .user-mini-program { width: 5.75rem; }
@@ -77,6 +76,18 @@
   .user-unfollowed-at { width: max(8.75rem, 12%); }
 }
 
+@media (min-width: 576px) {
+  .user-list-card .list-keyword { width: 14rem; }
+}
+// Keep the timestamp stable. Share remaining space between app and source
+// until there is room for two application names on one line.
+@container (width > 68rem) {
+  .user-apps { width: 19cqi; }
+  .user-phone + .user-apps { width: 11.5cqi; }
+}
+@container (width > 49rem) {
+  .user-name { width: clamp(8.5rem, 14cqi, 14rem); }
+}
 @container (max-width: 65rem) {
   .user-region, .user-unfollowed-at { display: none; }
 }

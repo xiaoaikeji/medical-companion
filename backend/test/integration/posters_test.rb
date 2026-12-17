@@ -8,7 +8,7 @@ class PostersTest < ActionDispatch::IntegrationTest
   include PosterFiles
   setup do
     install_wechat_stubs
-    @admin = Admin.create!(username: "poster_admin", role: "super_admin")
+    @admin = create_authorized_admin!(username: "poster_admin")
     sign_in @admin
     @apps = %w[wxPosterA wxPosterB].map do |appid|
       app = App.create!(provider: "wechat", status: "active", appid: appid, nickname: appid)

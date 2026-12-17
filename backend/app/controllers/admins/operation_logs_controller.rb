@@ -9,9 +9,9 @@ module Admins
 
     def index
       @status_options = STATUSES.transform_values(&:first)
-      scope = Log.operations_visible_to(current_admin)
+      scope = Log.operations_visible_to(current_admin, access: user_access)
       @filters = filter_params
-      if current_admin.super_admin?
+      if user_access.global_admin?
         @actor_options = Admin.where(id: scope.where(actor_type: "Admin").select(:actor_id)).order(:username)
         scope = scope.where(actor_type: "Admin", actor_id: @filters[:actor_id]) if @filters[:actor_id]
       end
@@ -34,7 +34,7 @@ module Admins
     end
 
     def show
-      @log = Log.operations_visible_to(current_admin).find(params[:id])
+      @log = Log.operations_visible_to(current_admin, access: user_access).find(params[:id])
       @details = OperationLogDetails.for(@log)
       @actor = Admin.find_by(id: @log.actor_id) if @log.actor_type == "Admin"
       @list_context = filter_params.merge(params.permit(:page).to_h)
@@ -44,7 +44,7 @@ module Admins
 
     def filter_params
       keys = %i[operation status date_range from to]
-      keys << :actor_id if current_admin.super_admin?
+      keys << :actor_id if user_access.global_admin?
       filters = params.permit(*keys).to_h.compact_blank
       filters.delete(:actor_id) if filters[:actor_id] == "all"
       filters

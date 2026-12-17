@@ -99,7 +99,7 @@ class AdminSettingsPermissionsTest < ActionDispatch::IntegrationTest
   private
 
   def sign_in_role(role)
-    admin = Admin.create!(username: role, role: role)
+    admin = create_authorized_admin!(username: role, role: role)
     post admin_session_path, params: { admin: { username: admin.username, password: "123456" } }
     assert_redirected_to admins_root_path
     follow_redirect!

@@ -8,7 +8,7 @@ class NotificationTemplateOccurrencesTest < ActionDispatch::IntegrationTest
 
   setup do
     install_wechat_stubs
-    @admin = Admin.create!(username: "notice_template_confirmation", role: "super_admin")
+    @admin = create_authorized_admin!(username: "notice_template_confirmation")
     sign_in @admin
     @a, @b = %w[wxDemoVenueA wxDemoVenueB].map do |appid|
       account = App.create!(provider: "wechat", app_type: "official_account", appid: appid)

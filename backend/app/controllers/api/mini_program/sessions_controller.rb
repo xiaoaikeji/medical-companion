@@ -10,6 +10,10 @@ module Api
           render_error(:too_many_requests, "rate_limited", "登录请求过于频繁，请在一分钟后重试")
         }
 
+      rescue_from BusinessReferences::LookupError, ActiveRecord::RecordNotDestroyed, ActiveRecord::InvalidForeignKey do
+        render_error(:service_unavailable, "identity_unavailable", "暂时无法核实账号关联，请稍后重试")
+      end
+
       def create
         render json: MiniProgramLogin.new(@app).call(params[:code], context: visit_context, ip: IpLocation.from_request(request)), status: :created
       end

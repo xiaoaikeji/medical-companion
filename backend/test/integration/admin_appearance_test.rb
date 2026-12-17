@@ -3,7 +3,7 @@ require "test_helper"
 class AdminAppearanceTest < ActionDispatch::IntegrationTest
   setup do
     @a = Admin.create!(username: "appearance_a", role: "operator")
-    @b = Admin.create!(username: "appearance_b", role: "super_admin")
+    @b = create_authorized_admin!(username: "appearance_b")
   end
 
   test "personal color follows the account while navigation follows the current global default" do

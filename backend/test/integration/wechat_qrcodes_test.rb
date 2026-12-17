@@ -9,7 +9,7 @@ class WechatQrcodesTest < ActionDispatch::IntegrationTest
 
   setup do
     install_wechat_stubs
-    sign_in Admin.create!(username: "qr_admin", role: "super_admin")
+    sign_in create_authorized_admin!(username: "qr_admin")
     @a, @b = %w[wxStoreA wxStoreB].map { |id| App.create!(provider: "wechat", appid: id, status: "active", appsecret: "demo-#{id}") }
     @tokens = []
     @images = []

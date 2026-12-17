@@ -4,20 +4,20 @@ module Admins
     FOLLOW_STATUSES = { "subscribed" => "已关注", "unsubscribed" => "已取消关注" }.freeze
 
     def index
-      @apps = App.select(:id, :provider, :app_type, :appid, :nickname).order(:id)
-      @selected_app = App.find(params[:app_id]) if params[:app_id].present?
+      @apps = user_access.apps.select(:id, :provider, :app_type, :appid, :nickname).order(:id)
+      @selected_app = selected_app
       @official_account_selected = @selected_app&.wechat_official_account?
       @filters = {
-        q: params[:q].to_s.strip.presence,
+        q: user_list_query,
         status: params[:status].presence_in(STATUSES.keys),
         app_id: @selected_app&.id,
         follow_status: (@official_account_selected ? params[:follow_status].presence_in(FOLLOW_STATUSES.keys) : nil)
       }.compact
 
-      rows = User.select(:id, :platform, :nickname, :avatar_url, :mobile, :mobile_verified_at, :status, :last_login_at,
-                         "users.login_profile -> 'region' AS first_region")
+      rows = visible_users
+      rows = rows.select("users.login_profile -> 'region' AS first_region") if user_access.profile?
       if @selected_app
-        app_users = UserApp.for_app(@selected_app)
+        app_users = user_access.identities.for_app(@selected_app)
         if @filters[:follow_status]
           app_users = app_users.joins(:official_account_fan)
             .where(official_account_fans: { subscribed: @filters[:follow_status] == "subscribed" })
@@ -25,9 +25,10 @@ module Admins
         rows = rows.where(id: app_users.select(:user_id))
       end
       rows = rows.where(status: @filters[:status]) if @filters[:status]
-      rows = rows.matching_identity(@filters[:q], verified_mobile: true) if @filters[:q]
+      rows = rows.matching_identity(@filters[:q], verified_mobile: user_access.mobile?) if @filters[:q]
 
-      @pagy, @users = pagy(rows.order(User.arel_table[:last_login_at].desc.nulls_last, id: :desc))
+      rows = rows.order(User.arel_table[:last_login_at].desc.nulls_last) if user_access.profile?
+      @pagy, @users = pagy(rows.order(id: :desc))
       @identities_by_user = identities.where(user_id: @users.map(&:id)).preload(:official_account_fan).group_by(&:user_id)
       @list_context = @filters.merge(page: (@pagy.page if @pagy.page > 1)).compact
 
@@ -47,7 +48,7 @@ module Admins
             set << user.id
           end
         end
-        if current_admin.super_admin?
+        if user_access.sync_fans?
           @can_sync_fans = Wechat::AccessToken.configured?(@selected_app)
           @fan_sync = OfficialAccountFanSync.where(app: @selected_app).order(id: :desc).first
         end
@@ -55,11 +56,16 @@ module Admins
     end
 
     def show
-      @user = User.find(params[:id])
+      rows = visible_users.select(:user_no)
+      rows = rows.select(:login_profile) if user_access.profile?
+      if (app = selected_app)
+        rows = rows.where(id: user_access.identities.for_app(app).select(:user_id))
+      end
+      @user = rows.find(params[:id])
       @identities = identities.where(user_id: @user.id)
-        .select(:status, :last_sign_in_at)
+        .select(:status)
         .preload(:official_account_fan)
-      @identities = @identities.select(:openid, :unionid) if current_admin.super_admin?
+      @identities = @identities.select(:openid, :unionid) if user_access.identifiers?
       oa_app_ids = @identities.filter_map { |identity| identity.app_id if identity.app_type == "official_account" }.uniq
       oa_scenes = @identities.filter_map { |identity| identity.official_account_fan&.qr_scene }.uniq
       @fan_channels_by_app = if oa_app_ids.any? && oa_scenes.any?
@@ -71,16 +77,30 @@ module Admins
       @logged_in_mini_program = @identities.any? do |identity|
         identity.provider == "wechat" && identity.app_type == "mini_program" && identity.sign_in_count.to_i > 0
       end
-      owner = Log.where(source: "user", actor_type: "User", actor_id: @user.id)
-      visits = owner.where(category: "mini_program", action: "mini_program.entry", target_type: "UserApp", target_id: @identities.map(&:id))
-      @history_pagy, @history = pagy(visits.order(created_at: :desc, id: :desc), page_key: "history_page")
-      @list_context = params.permit(:q, :status, :follow_status, :app_id, :page)
+      if user_access.visits?
+        owner = Log.where(source: "user", actor_type: "User", actor_id: @user.id)
+        visits = owner.where(category: "mini_program", action: "mini_program.entry", target_type: "UserApp", target_id: @identities.map(&:id))
+        @history_pagy, @history = pagy(visits.order(created_at: :desc, id: :desc), page_key: "history_page")
+      end
+      @list_context = params.permit(:status, :follow_status, :app_id).merge(list_page_params).merge(q: user_list_query).compact
     end
 
     private
 
+    def selected_app
+      id = user_app_filter_id
+      user_access.apps.find(id) if id
+    end
+
+    def visible_users
+      rows = user_access.users.select(:id, :platform, :nickname, :avatar_url, :status)
+      rows = rows.select(:mobile, :mobile_verified_at) if user_access.mobile?
+      rows = rows.select(:last_login_at) if user_access.profile?
+      rows
+    end
+
     def identities
-      UserApp.joins(:app).select(:id, :user_id, :provider, :appid, :sign_in_count, :first_entry,
+      user_access.identities.select(:id, :user_id, :provider, :appid, :sign_in_count, :last_sign_in_at, :first_entry,
         "apps.id AS app_id", "apps.app_type", "apps.nickname AS app_name").order(:id)
     end
   end

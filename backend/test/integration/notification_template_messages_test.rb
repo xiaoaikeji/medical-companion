@@ -8,7 +8,7 @@ class NotificationTemplateMessagesTest < ActionDispatch::IntegrationTest
 
   setup do
     install_wechat_stubs
-    @admin = Admin.create!(username: "template_admin", role: "super_admin")
+    @admin = create_authorized_admin!(username: "template_admin")
     sign_in @admin
     @a, @b = %w[wxTemplateA wxTemplateB].map do |appid|
       App.create!(provider: "wechat", app_type: "official_account", appid: appid).tap do |account|

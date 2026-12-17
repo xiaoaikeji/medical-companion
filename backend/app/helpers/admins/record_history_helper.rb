@@ -25,11 +25,11 @@ module Admins::RecordHistoryHelper
   def record_target_path(log)
     id = log.target_id
     case log.target_type
-    when "GroupNoticeTemplate" then edit_admins_group_notice_path(id) if current_admin.super_admin? && GroupNoticeTemplate.exists?(id)
-    when "Notification" then admins_notification_path(id) if current_admin.super_admin? && Notification.exists?(id)
-    when "App" then admins_app_path(id) if current_admin.super_admin? && App.exists?(id)
+    when "GroupNoticeTemplate" then edit_admins_group_notice_path(id) if user_access.global_admin? && GroupNoticeTemplate.exists?(id)
+    when "Notification" then admins_notification_path(id) if user_access.global_admin? && Notification.exists?(id)
+    when "App" then admins_app_path(id) if user_access.global_admin? && App.exists?(id)
     when "Setting"
-      return unless current_admin.super_admin? && Setting.exists?(id)
+      return unless user_access.global_admin? && Setting.exists?(id)
       case log.action
       when "storage_settings.update", "storage_settings.refresh" then edit_admins_system_settings_storage_path
       when "appearance.update" then edit_admins_system_settings_appearance_path
@@ -43,9 +43,9 @@ module Admins::RecordHistoryHelper
     when "Admin"
       return if log.action == "personal_appearance.update"
       return edit_admins_account_path if log.action == "admin.password" && id == current_admin.id
-      edit_admins_administrator_path(id) if current_admin.super_admin? && Admin.exists?(id)
-    when "Link" then edit_admins_page_link_path(id) if current_admin.super_admin? && Link.exists?(id)
-    when "Poster" then edit_admins_poster_path(id) if current_admin.super_admin? && Poster.exists?(id)
+      edit_admins_administrator_path(id) if user_access.global_admin? && Admin.exists?(id)
+    when "Link" then edit_admins_page_link_path(id) if user_access.global_admin? && Link.exists?(id)
+    when "Poster" then edit_admins_poster_path(id) if user_access.global_admin? && Poster.exists?(id)
     end
   end
 end

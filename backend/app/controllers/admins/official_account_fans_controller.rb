@@ -3,19 +3,25 @@ module Admins
     before_action :require_super_admin!, only: :sync
 
     def index
-      accounts = App.wechat_official_accounts.order(:id)
-      app = params[:app_id].present? ? accounts.find(params[:app_id]) : accounts.first
+      accounts = user_access.apps.wechat_official_accounts.order(:id)
+      id = user_app_filter_id
+      app = id ? accounts.find(id) : accounts.first
       redirect_to admins_users_path(user_list_params(app))
     end
 
     def show
-      app = App.wechat_official_accounts.find(params[:app_id])
-      fan = OfficialAccountFan.for_app(app).preload(:user_app).find(params[:id])
+      app = user_access.apps.wechat_official_accounts.find(user_app_filter_id)
+      fan = OfficialAccountFan.for_app(app).where(user_app_id: user_access.identities.select(:id))
+        .preload(:user_app).find(params[:id])
       redirect_to admins_user_path(fan.user_app.user_id, user_list_params(app))
     end
 
     def sync
-      app = App.wechat_official_accounts.find(params[:app_id])
+      unless user_access.sync_fans?
+        return render file: Rails.public_path.join("403.html"), layout: false, status: :forbidden
+      end
+
+      app = user_access.apps.wechat_official_accounts.find(user_app_filter_id)
       path = admins_users_path(user_list_params(app))
       started = Wechat::OfficialAccountFans.new(app).request_sync!(current_admin, request: request)
       redirect_to path, notice: started ? "已开始同步，稍后刷新本页查看结果" : "该公众号正在同步", status: :see_other
@@ -26,7 +32,7 @@ module Admins
     private
 
     def user_list_params(app)
-      permitted = params.permit(:q, :status, :follow_status, :page).to_h.symbolize_keys.compact_blank
+      permitted = params.permit(:status, :follow_status).to_h.symbolize_keys.merge(list_page_params, q: user_list_query).compact_blank
       if permitted[:status].in?(UsersController::FOLLOW_STATUSES.keys)
         permitted[:follow_status] ||= permitted.delete(:status)
       end

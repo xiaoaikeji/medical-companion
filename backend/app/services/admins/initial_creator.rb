@@ -27,6 +27,8 @@ module Admins
           name: "超级管理员",
           require_explicit_password: production
         )
+        Setting.create!(key: "admin_user_access:#{admin.id}",
+          settings: { role: admin.role, app_ids: "all", user_ids: "all" })
         Log.record!(action: "admin.create", category: "security", actor: admin, target: admin, source: "console")
         output.puts "已创建超级管理员：#{admin.username}"
         admin

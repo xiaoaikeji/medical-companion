@@ -8,7 +8,7 @@ class NotificationDeliveryTest < ActionDispatch::IntegrationTest
 
   setup do
     install_wechat_stubs
-    @admin = Admin.create!(username: "notification_admin", role: "super_admin")
+    @admin = create_authorized_admin!(username: "notification_admin")
     sign_in @admin
     @account = App.create!(provider: "wechat", appid: "wxnotifications001")
     setting = Setting.create!(key: "wechat_notifications")

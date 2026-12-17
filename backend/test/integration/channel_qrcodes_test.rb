@@ -8,7 +8,7 @@ class ChannelQrcodesTest < ActionDispatch::IntegrationTest
 
   setup do
     install_wechat_stubs
-    @admin = Admin.create!(username: "channels_admin", role: "super_admin")
+    @admin = create_authorized_admin!(username: "channels_admin")
     sign_in @admin
     @a, @b = %w[wx1111111111111111 wx2222222222222222].map do |id|
       app = App.create!(provider: "wechat", appid: id, app_type: "official_account", nickname: "院区#{id.last}")

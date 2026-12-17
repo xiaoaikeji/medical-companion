@@ -3,7 +3,13 @@ require "test_helper"
 class AdminUsersTest < ActionDispatch::IntegrationTest
   include Devise::Test::IntegrationHelpers
 
+  # The original Starter contract includes raw verified phones and all apps.
+  # PeizhenUserAccessTest exercises the installed, narrower project policy.
+  teardown { Admins::UserAccess.policy = @project_policy }
+
   setup do
+    @project_policy = Admins::UserAccess.policy
+    Admins::UserAccess.policy = Admins::UserAccess::DEFAULT_POLICY
     @reader = Admin.create!(username: "user_reader", role: "customer_service")
     sign_in @reader
     @a = App.create!(provider: "wechat", appid: "fixture_store", nickname: "门店小程序")

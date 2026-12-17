@@ -57,6 +57,10 @@ class AdminsInitialCreatorTest < ActiveSupport::TestCase
     end
 
     assert_equal "hosp_admin", admin.username
+    access = Admins::UserAccess.new(admin)
+    assert access.global_admin?
+    assert_not access.sync_fans?
+    assert_not access.mobile?
     assert admin.super_admin?
     assert admin.valid_password?(secret)
     assert_not admin.valid_password?(Admin::DEFAULT_PASSWORD)

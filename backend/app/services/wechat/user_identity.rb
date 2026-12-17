@@ -12,10 +12,14 @@ module Wechat
       return [] unless app&.provider == "wechat" && group.is_a?(Array) && group.size >= 2 && group.include?(app.appid)
 
       apps = App.wechat_accounts.where(appid: group).select(:id, :appid, :open_platform_account_id).to_a
-      platforms = apps.filter_map(&:open_platform_account_id).uniq
-      return [] if platforms.size > 1
+      confirmed_group?(apps, group) ? apps.map(&:appid) : []
+    end
 
-      apps.map(&:appid)
+    def confirmed_group?(apps, group)
+      return false if group.size < 2 || apps.size != group.size
+
+      platforms = apps.map(&:open_platform_account_id).uniq
+      platforms.size == 1 && platforms.first.present?
     end
 
     def lock_unionid!(unionid)

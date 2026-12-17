@@ -189,7 +189,7 @@ class WechatPaymentsTest
       end
       [ status, headers, raw ]
     end
-    admin = Admin.create!(username: "gateway_diagnostics", role: "super_admin")
+    admin = create_authorized_admin!(username: "gateway_diagnostics")
     post admin_session_path, params: { admin: { username: admin.username, password: Admin::DEFAULT_PASSWORD } }
     [ [ 401, "SIGN_ERROR", "签名错误" ], [ 404, "ORDER_NOT_EXIST", "订单不存在" ] ].each do |http_status, error_code, reason|
       status, code = http_status, error_code

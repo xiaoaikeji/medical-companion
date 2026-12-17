@@ -40,7 +40,17 @@ module Wechat
       (fan_user.user_apps.pluck(:appid) & target.user_apps.pluck(:appid)).empty?
     end
 
-    def merge_pure_fan!(fan_user, into:, allowed_appids:, unionid:, reason:, actor: nil)
+    def merge_pure_fan!(fan_user, **options)
+      User.transaction(requires_new: true) { merge_locked!(fan_user, **options) }
+    end
+
+    def merge_locked!(fan_user, into:, allowed_appids:, unionid:, reason:, actor: nil)
+      group = MiniProgramLoginSettings.trusted_group(allowed_appids.first, lock: "FOR SHARE")
+      return unless group && group.sort == allowed_appids.sort
+
+      apps = App.wechat_accounts.where(appid: group).select(:id, :open_platform_account_id).order(:id).to_a
+      return unless UserIdentity.confirmed_group?(apps, group)
+
       locked = User.where(id: [ fan_user.id, into.id ]).order(:id).lock.index_by(&:id)
       source = locked[fan_user.id]
       target = locked[into.id]
@@ -71,6 +81,8 @@ module Wechat
       )
       target
     end
+
+    private_class_method :merge_locked!
 
     def audit
       unionids = UserApp.where(provider: "wechat")
@@ -106,7 +118,7 @@ module Wechat
 
           group_appids = groups[group_index]
           group_apps = group_appids.filter_map { |appid| apps_by_appid[appid] }
-          if group_apps.filter_map(&:open_platform_account_id).uniq.size > 1
+          unless UserIdentity.confirmed_group?(group_apps, group_appids)
             conflicts << conflict_entry(unionid: unionid, reason: "open_platform_mismatch", identities: group_identities, sharing_group: group_appids)
             next
           end
@@ -163,7 +175,7 @@ module Wechat
           next unless group
 
           group_apps = App.wechat_accounts.where(appid: group).select(:id, :appid, :open_platform_account_id).to_a
-          next if group_apps.filter_map(&:open_platform_account_id).uniq.size > 1
+          next unless UserIdentity.confirmed_group?(group_apps, group)
 
           UserIdentity.lock_unionid!(entry[:unionid])
           all_ids = ([ entry[:target_user_id] ] + entry[:source_user_ids]).uniq.sort

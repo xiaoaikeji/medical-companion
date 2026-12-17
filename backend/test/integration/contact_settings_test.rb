@@ -11,7 +11,7 @@ class ContactSettingsTest < ActionDispatch::IntegrationTest
     sign_in Admin.create!(username: "reader", role: "operator")
     patch path, params: input
     assert_response :forbidden
-    sign_in Admin.create!(username: "editor", role: "super_admin")
+    sign_in create_authorized_admin!(username: "editor")
     get edit_admins_system_settings_contact_path
     assert_response :success
     patch path, params: input

@@ -3,7 +3,7 @@ require "test_helper"
 class OperationLogsTest < ActionDispatch::IntegrationTest
   test "operators and customer service see their own actions and only root sees both" do
     operator, support, root = %w[operator customer_service super_admin].map do |role|
-      Admin.create!(username: role, role: role)
+      create_authorized_admin!(username: role, role: role)
     end
     personal_logs = [ operator, support ].index_with do |admin|
       login(admin)

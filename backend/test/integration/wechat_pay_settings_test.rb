@@ -7,7 +7,7 @@ class WechatPaySettingsTest < ActionDispatch::IntegrationTest
   setup { generate_payment_keys }
 
   test "switching merchants shows blank credential fields and names the required materials" do
-    admin = Admin.create!(username: "switch_merchant", role: "super_admin")
+    admin = create_authorized_admin!(username: "switch_merchant")
     post admin_session_path, params: { admin: { username: admin.username, password: Admin::DEFAULT_PASSWORD } }
     old = payment_settings("v3")
     platform = payment_certificate(@wechat_key, "Test Platform")
@@ -46,7 +46,7 @@ class WechatPaySettingsTest < ActionDispatch::IntegrationTest
     field = "WECHAT_PAY_BACKUP_VERIFICATION_PEM"
     previous = ENV[field]
     ENV[field] = OpenSSL::PKey::RSA.generate(2048).public_key.to_pem
-    admin = Admin.create!(username: "disable_backup", role: "super_admin")
+    admin = create_authorized_admin!(username: "disable_backup")
     post admin_session_path, params: { admin: { username: admin.username, password: Admin::DEFAULT_PASSWORD } }
     input = payment_settings("v3").merge("revision" => WechatPaySettings.new.revision)
     patch admins_system_settings_wechat_pay_path, params: { wechat_pay: input }
@@ -83,7 +83,7 @@ class WechatPaySettingsTest < ActionDispatch::IntegrationTest
     previous_pem = ENV["WECHAT_PAY_V2_CERTIFICATE"]
     ENV[field] = @v2_key
     ENV["WECHAT_PAY_V2_CERTIFICATE"] = @certificate.to_pem
-    admin = Admin.create!(username: "payments_settings", role: "super_admin")
+    admin = create_authorized_admin!(username: "payments_settings")
     post admin_session_path, params: { admin: { username: admin.username, password: Admin::DEFAULT_PASSWORD } }
     get edit_admins_system_settings_wechat_pay_path
     assert_response :success

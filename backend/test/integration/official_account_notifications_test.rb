@@ -8,7 +8,7 @@ class OfficialAccountNotificationsTest < ActionDispatch::IntegrationTest
 
   setup do
     install_wechat_stubs
-    @admin = Admin.create!(username: "reply_admin", role: "super_admin")
+    @admin = create_authorized_admin!(username: "reply_admin")
     sign_in @admin
     @a, @b = %w[wxReplyA wxReplyB].map do |appid|
       App.create!(provider: "wechat", app_type: "official_account", appid: appid, nickname: appid).tap do |account|

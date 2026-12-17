@@ -8,7 +8,7 @@ class OfficialAccountFansTest < ActionDispatch::IntegrationTest
 
   setup do
     install_wechat_stubs
-    @admin = Admin.create!(username: "fans_admin", role: "super_admin")
+    @admin = create_authorized_admin!(username: "fans_admin", sync_fans: true)
     sign_in @admin
     @a, @b = %w[wx1111111111111111 wx2222222222222222].map do |id|
       app = App.create!(provider: "wechat", appid: id, app_type: "official_account", nickname: "服务号 #{id.last}")
@@ -16,6 +16,7 @@ class OfficialAccountFansTest < ActionDispatch::IntegrationTest
       app
     end
     @mini = App.create!(provider: "wechat", appid: "wx3333333333333333", status: "active", appsecret: SecureRandom.hex)
+    confirm_platform!(@a, @mini, operator: @admin)
     @ids = %w[first second]
     @profiles = {}
     @requests = []
@@ -95,7 +96,7 @@ class OfficialAccountFansTest < ActionDispatch::IntegrationTest
     post sync_admins_app_fans_path(@mini)
     assert_response :not_found
     %w[operator customer_service].each do |role|
-      sign_in Admin.create!(username: "fan_#{role}", role: role)
+      sign_in create_authorized_admin!(username: "fan_#{role}", role: role)
       get admins_official_account_fans_path(app_id: @a.id)
       assert_redirected_to admins_users_path(app_id: @a.id)
       follow_redirect!

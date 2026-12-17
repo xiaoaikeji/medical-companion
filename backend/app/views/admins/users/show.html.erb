@@ -10,21 +10,23 @@
   </div>
   <div class="card-body">
     <%= render "admins/shared/field_rows", columns: 3, fields: {
-          "用户编号" => @user.user_no, "所属平台" => App::PROVIDERS[@user.platform], "已验证手机号" => @user.verified_mobile,
-          "最近登录" => admin_list_time(@user.last_login_at, fallback: "尚未登录")
-        } %>
+          "用户编号" => @user.user_no, "所属平台" => App::PROVIDERS[@user.platform],
+          "最近登录" => admin_list_time(user_access.profile? ? @user.last_login_at : @identities.filter_map(&:last_sign_in_at).max, fallback: "尚未登录")
+        }.tap { |fields| fields["已验证手机号"] = user_access.mobile_for(@user) if user_access.mobile? } %>
   </div>
 </section>
 
-<% profile = @user.login_profile %>
-<section class="card mb-3">
-  <div class="card-header"><h2 class="card-title">首次登录资料</h2></div>
-  <div class="card-body">
-    <%= render "admins/shared/field_rows", columns: 3, fields: {
-          "首次地区" => user_region(profile["region"], include_country: true), "设备型号" => profile["device_model"], "操作系统" => profile["operating_system"]
-        } %>
-  </div>
-</section>
+<% if user_access.profile? %>
+  <% profile = @user.login_profile %>
+  <section class="card mb-3">
+    <div class="card-header"><h2 class="card-title">首次登录资料</h2></div>
+    <div class="card-body">
+      <%= render "admins/shared/field_rows", columns: 3, fields: {
+            "首次地区" => user_region(profile["region"], include_country: true), "设备型号" => profile["device_model"], "操作系统" => profile["operating_system"]
+          } %>
+    </div>
+  </section>
+<% end %>
 
 <section class="card">
   <div class="card-header"><h2 class="card-title">应用身份</h2></div>
@@ -52,7 +54,7 @@
                  "取关时间" => admin_list_time(fan&.unsubscribed_at)
                )
              end
-             fields.merge!("OpenID" => identity.openid, "UnionID" => identity.unionid) if current_admin.super_admin? %>
+             fields.merge!("OpenID" => identity.openid, "UnionID" => identity.unionid) if user_access.identifiers? %>
           <%= render "admins/shared/field_rows", columns: 3, fields: fields %>
         </div>
       <% end %>
@@ -60,24 +62,26 @@
   <% end %>
 </section>
 
-<section class="card mt-3"><div class="card-header"><h2 class="card-title">用户动态</h2></div>
-  <div class="list-group list-group-flush">
-    <% if @history.empty? %><div class="list-group-item text-secondary">暂无用户动态</div><% end %>
-    <% @history.each do |log| %>
-      <div class="list-group-item">
-        <div class="row g-2 align-items-center">
-          <div class="col">
-            <% if log.action == "mini_program.entry" %>
-              <% identity = @identities.detect { |row| row.id == log.target_id } %>
-              <div class="fw-medium text-break">进入<%= identity.app_name.presence || identity.appid %></div>
-              <div class="small text-secondary"><%= safe_entry_scene(log, identity) %></div>
-            <% end %>
+<% if user_access.visits? %>
+  <section class="card mt-3"><div class="card-header"><h2 class="card-title">用户动态</h2></div>
+    <div class="list-group list-group-flush">
+      <% if @history.empty? %><div class="list-group-item text-secondary">暂无用户动态</div><% end %>
+      <% @history.each do |log| %>
+        <div class="list-group-item">
+          <div class="row g-2 align-items-center">
+            <div class="col">
+              <% if log.action == "mini_program.entry" %>
+                <% identity = @identities.detect { |row| row.id == log.target_id } %>
+                <div class="fw-medium text-break">进入<%= identity.app_name.presence || identity.appid %></div>
+                <div class="small text-secondary"><%= safe_entry_scene(log, identity) %></div>
+              <% end %>
+            </div>
+            <div class="col-auto"><%= render "admins/operation_logs/status", status: log.status %></div>
+            <time class="col-12 col-sm-auto small text-secondary text-nowrap" datetime="<%= log.created_at.iso8601 %>"><%= admin_list_time(log.created_at) %></time>
           </div>
-          <div class="col-auto"><%= render "admins/operation_logs/status", status: log.status %></div>
-          <time class="col-12 col-sm-auto small text-secondary text-nowrap" datetime="<%= log.created_at.iso8601 %>"><%= admin_list_time(log.created_at) %></time>
         </div>
-      </div>
-    <% end %>
-  </div>
-  <%= render "admins/shared/pagination", pagy: @history_pagy, url: ->(page) { admins_user_path(@user, @list_context.merge(history_page: page)) } %>
-</section>
+      <% end %>
+    </div>
+    <%= render "admins/shared/pagination", pagy: @history_pagy, url: ->(page) { admins_user_path(@user, @list_context.merge(history_page: page)) } %>
+  </section>
+<% end %>

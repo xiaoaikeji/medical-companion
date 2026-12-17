@@ -8,7 +8,7 @@ class WechatDirectCallbacksTest < ActionDispatch::IntegrationTest
 
   setup do
     install_wechat_stubs
-    @admin = Admin.create!(username: "callback_owner", role: "super_admin")
+    @admin = create_authorized_admin!(username: "callback_owner")
     sign_in @admin
     @a, @b = %w[A B].map do |suffix|
       configure_account(App.create!(provider: "wechat", app_type: "official_account", appid: "wxLobby#{suffix}"))

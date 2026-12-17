@@ -4,7 +4,7 @@ class MiniProgramLoginSettingsTest < ActionDispatch::IntegrationTest
   include Devise::Test::IntegrationHelpers
 
   setup do
-    @root = Admin.create!(username: "settings_root", role: "super_admin")
+    @root = create_authorized_admin!(username: "settings_root")
     sign_in @root
   end
 
@@ -22,6 +22,12 @@ class MiniProgramLoginSettingsTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_content
     assert_nil Setting.find_by(key: "wechat")
 
+    save_groups(revision, base)
+    assert_response :unprocessable_content
+    assert_select "[role=alert]", /核实每个应用/
+    assert_nil Setting.find_by(key: "wechat")
+    confirm_platform!(a, b, c, official, operator: @root)
+    revision = edit_revision(edit_admins_user_sharing_path)
     save_groups(revision, base)
     assert_redirected_to edit_admins_user_sharing_path
     row = Setting.find_by!(key: "wechat")

@@ -4,7 +4,7 @@ class AdminListDatesTest < ActionDispatch::IntegrationTest
   include Devise::Test::IntegrationHelpers
 
   setup do
-    sign_in Admin.create!(username: "date_filters", role: "super_admin")
+    sign_in create_authorized_admin!(username: "date_filters")
   end
 
   test "invalid search dates keep the filters without rendering results or a false empty state" do

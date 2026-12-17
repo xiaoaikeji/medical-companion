@@ -13,9 +13,30 @@ module Admins
       render file: Rails.public_path.join("503.html"), layout: false, status: :service_unavailable
     end
 
-    helper_method :list_page_params
+    helper_method :list_page_params, :user_access
 
     private
+
+    def user_access
+      @user_access ||= UserAccess.new(current_admin)
+    end
+
+    # Old bookmarks can still contain a phone search after field access is
+    # withdrawn. Keep it out of search inputs, detail links and redirects.
+    def user_list_query
+      query = params[:q].to_s.strip.presence if params[:q].is_a?(String)
+      return query if user_access.mobile? || !query&.match?(/\d{11}/)
+
+      "••••"
+    end
+
+    def user_app_filter_id
+      id = params[:app_id]
+      return if id.nil? || id == ""
+      raise ActiveRecord::RecordNotFound unless id.is_a?(String) && id.match?(/\A[1-9]\d*\z/)
+
+      id
+    end
 
     def demo_read_action?
       case controller_path
@@ -81,7 +102,7 @@ module Admins
     end
 
     def require_super_admin!
-      render file: Rails.public_path.join("403.html"), layout: false, status: :forbidden unless current_admin.super_admin?
+      render file: Rails.public_path.join("403.html"), layout: false, status: :forbidden unless user_access.global_admin?
     end
 
     def refresh_storage_configuration

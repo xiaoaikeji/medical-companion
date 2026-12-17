@@ -8,7 +8,7 @@ class AppsTest < ActionDispatch::IntegrationTest
   teardown { remove_wechat_stubs }
 
   test "唯一应用的 AppSecret 无法解密时仍提供独立停用入口" do
-    admin = Admin.create!(username: "single_app_admin", role: "super_admin")
+    admin = create_authorized_admin!(username: "single_app_admin")
     sign_in admin
     app = App.create!(provider: "wechat", appid: "wxOnly", status: "active", nickname: "门店",
       memo: "原资料", appsecret: "demo-only")
@@ -53,7 +53,7 @@ class AppsTest < ActionDispatch::IntegrationTest
   end
 
   test "未配置密钥的微信应用可查看基本资料" do
-    sign_in Admin.create!(username: "boss", role: "super_admin")
+    sign_in create_authorized_admin!(username: "boss")
     app = App.create!(provider: "wechat", appid: "wxDetail")
     get admins_app_path(app)
     assert_response :success
@@ -62,7 +62,7 @@ class AppsTest < ActionDispatch::IntegrationTest
   end
 
   test "单条 AppSecret 损坏时编辑资料和停用保留原密文" do
-    sign_in Admin.create!(username: "credential_admin", role: "super_admin")
+    sign_in create_authorized_admin!(username: "credential_admin")
     app = App.create!(provider: "wechat", appid: "wxDamaged", status: "active", appsecret: "original-demo")
     other = App.create!(provider: "wechat", appid: "wxUnaffected", status: "active", appsecret: "other-demo")
     corrupt = damage_secret(app)
@@ -92,7 +92,7 @@ class AppsTest < ActionDispatch::IntegrationTest
   end
 
   test "仅替换或清除损坏密钥，验证失败不提交且只影响目标应用" do
-    sign_in Admin.create!(username: "credential_repair_admin", role: "super_admin")
+    sign_in create_authorized_admin!(username: "credential_repair_admin")
     app = App.create!(provider: "wechat", appid: "wxDamaged", status: "active", appsecret: "original-demo")
     other = App.create!(provider: "wechat", appid: "wxUnaffected", status: "active", appsecret: "other-demo")
     corrupt = damage_secret(app)
@@ -138,7 +138,7 @@ class AppsTest < ActionDispatch::IntegrationTest
   end
 
   test "主密钥不匹配时不能当成单条密文损坏处理" do
-    sign_in Admin.create!(username: "master_key_admin", role: "super_admin")
+    sign_in create_authorized_admin!(username: "master_key_admin")
     app = App.create!(provider: "wechat", appid: "wxMismatch", status: "active", appsecret: "original-demo")
     other = App.create!(provider: "wechat", appid: "wxUnaffected", status: "active", appsecret: "other-demo")
     ciphertext = app.ciphertext_for(:appsecret)
@@ -183,7 +183,7 @@ class AppsTest < ActionDispatch::IntegrationTest
   end
 
   test "先按平台和类型选择账号，详情保留来源筛选，抖音仅支持小程序" do
-    sign_in Admin.create!(username: "app_scope_admin", role: "super_admin")
+    sign_in create_authorized_admin!(username: "app_scope_admin")
     app = App.create!(provider: "wechat", app_type: "official_account", appid: "wxStore", nickname: "门店")
     App.create!(provider: "douyin", appid: "dyStore")
     get admins_apps_path
@@ -201,7 +201,7 @@ class AppsTest < ActionDispatch::IntegrationTest
   end
 
   test "启用要求平台验证成功，清除覆盖后恢复本应用部署密钥" do
-    sign_in Admin.create!(username: "boss", role: "super_admin")
+    sign_in create_authorized_admin!(username: "boss")
     key = "MINI_APP_WECHAT_wxDemo_APPSECRET"
     ENV[key] = "fallback-demo"
     app = App.create!(provider: "wechat", appid: "wxDemo", appsecret: "database-demo")
@@ -235,7 +235,7 @@ class AppsTest < ActionDispatch::IntegrationTest
   end
 
   test "来源、并发轮换、身份与删除审计按应用隔离" do
-    sign_in Admin.create!(username: "boss", role: "super_admin")
+    sign_in create_authorized_admin!(username: "boss")
     key = "MINI_APP_WECHAT_wxB_APPSECRET"
     ENV[key] = "env-demo"
     post admins_apps_path, params: { app: { provider: "wechat", appid: "wxA", appsecret: "demo-a" } }
@@ -279,7 +279,7 @@ class AppsTest < ActionDispatch::IntegrationTest
   end
 
   test "首次启用的凭据验证令牌供其他功能共用" do
-    sign_in Admin.create!(username: "direct_verify", role: "super_admin")
+    sign_in create_authorized_admin!(username: "direct_verify")
     app = App.create!(provider: "wechat", appid: "wxEnable", status: "disabled")
     issued = 0
     @stubs.post("/cgi-bin/stable_token") do
@@ -293,7 +293,7 @@ class AppsTest < ActionDispatch::IntegrationTest
   end
 
   test "空授权草稿随空应用清除，已发生的授权与操作历史保留" do
-    sign_in Admin.create!(username: "direct_history", role: "super_admin")
+    sign_in create_authorized_admin!(username: "direct_history")
     empty, used = %w[wxEmpty wxUsed].map { |id| App.create!(provider: "wechat", appid: id) }
     empty.create_app_authorization!
     used.create_app_authorization!(revoked_at: 1.day.ago)
@@ -303,7 +303,7 @@ class AppsTest < ActionDispatch::IntegrationTest
   end
 
   test "有真实用户或公众号通知配置时保留记录并分别提示原因" do
-    sign_in Admin.create!(username: "deletion_admin", role: "super_admin")
+    sign_in create_authorized_admin!(username: "deletion_admin")
     mini = App.create!(provider: "wechat", appid: "wxUsedMini")
     user_app = UserApp.create!(app: mini, user: User.create!(platform: "wechat"), openid: "local-deletion-fan")
     account = App.create!(provider: "wechat", app_type: "official_account", appid: "wxConfiguredOA")

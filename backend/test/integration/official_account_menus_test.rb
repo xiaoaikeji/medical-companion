@@ -7,7 +7,7 @@ class OfficialAccountMenusTest < ActionDispatch::IntegrationTest
 
   setup do
     install_wechat_stubs
-    @admin = Admin.create!(username: "menu_admin", role: "super_admin")
+    @admin = create_authorized_admin!(username: "menu_admin")
     sign_in @admin
     @a, @b = %w[wx1111111111111111 wx2222222222222222].map do |id|
       app = App.create!(appid: id, provider: "wechat", app_type: "official_account")

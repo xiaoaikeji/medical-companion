@@ -23,6 +23,11 @@ class MiniProgramLoginConcurrencyTest < ActiveSupport::TestCase
   teardown do
     remove_wechat_stubs
     @setting&.destroy!
+    if @platform
+      App.where(open_platform_account: @platform).update_all(open_platform_account_id: nil)
+      @platform.destroy!
+      @platform.operator.destroy!
+    end
     all_appids = @apps.map(&:appid) + [ @official.appid ]
     ids = UserApp.where(appid: all_appids).pluck(:user_id)
     ua_ids = UserApp.where(appid: all_appids).pluck(:id)
@@ -49,6 +54,7 @@ class MiniProgramLoginConcurrencyTest < ActiveSupport::TestCase
   end
 
   test "simultaneous new bindings from two confirmed apps converge on one platform user" do
+    @platform = confirm_platform!(*@apps, @official)
     @setting = Setting.create!(key: "wechat", settings: { unionid_app_groups: [ @apps.map(&:appid) ] })
     @unionid = "fixture-#{SecureRandom.hex}"
     together(*@apps.map { |app| -> { login(app) } })
@@ -57,6 +63,7 @@ class MiniProgramLoginConcurrencyTest < ActiveSupport::TestCase
   end
 
   test "simultaneous official account follow and mini program login converge on one user" do
+    @platform = confirm_platform!(*@apps, @official)
     @setting = Setting.create!(key: "wechat", settings: { unionid_app_groups: [ [ @apps.first.appid, @official.appid ] ] })
     @unionid = "fixture-#{SecureRandom.hex}"
     together(

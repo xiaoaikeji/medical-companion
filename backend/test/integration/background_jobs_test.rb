@@ -29,7 +29,7 @@ class BackgroundJobsTest < ActionDispatch::IntegrationTest
   test "snapshot distinguishes queued from completed and shows processes queues and safe failure details read only" do
     data = snapshot
     BackgroundJobOverview.define_singleton_method(:fetch) { data }
-    sign_in Admin.create!(username: "job_super", role: "super_admin")
+    sign_in create_authorized_admin!(username: "job_super")
     get admins_background_jobs_path
     assert_response :success
     assert_select "[data-job-queue]", count: 1
@@ -46,7 +46,7 @@ class BackgroundJobsTest < ActionDispatch::IntegrationTest
   test "empty queues missing process heartbeat and no execution records each have their own state" do
     data = snapshot(empty: true)
     BackgroundJobOverview.define_singleton_method(:fetch) { data }
-    sign_in Admin.create!(username: "job_empty", role: "super_admin")
+    sign_in create_authorized_admin!(username: "job_empty")
     get admins_background_jobs_path
     assert_response :success
     [ "队列为空", "暂无工作进程心跳", "暂无执行记录", "当前没有等待重试或最终失败的任务" ].each { |text| assert_includes response.body, text }
@@ -54,7 +54,7 @@ class BackgroundJobsTest < ActionDispatch::IntegrationTest
 
   test "Redis outages are unavailable and cannot be mistaken for an empty healthy queue" do
     BackgroundJobOverview.define_singleton_method(:fetch) { raise RedisClient::CannotConnectError, "redis://private-secret" }
-    sign_in Admin.create!(username: "job_unavailable", role: "super_admin")
+    sign_in create_authorized_admin!(username: "job_unavailable")
     get admins_background_jobs_path
     assert_response :success
     assert_select "[data-jobs-unavailable]", count: 1
@@ -66,7 +66,7 @@ class BackgroundJobsTest < ActionDispatch::IntegrationTest
     data = snapshot
     BackgroundJobOverview.define_singleton_method(:fetch) { data }
     BackgroundJobHistory.define_singleton_method(:fetch) { |*| raise RedisClient::CannotConnectError, "private history" }
-    sign_in Admin.create!(username: "job_history_unavailable", role: "super_admin")
+    sign_in create_authorized_admin!(username: "job_history_unavailable")
     get admins_background_jobs_path
     assert_response :success
     assert_select "[data-job-queue='default']", count: 1

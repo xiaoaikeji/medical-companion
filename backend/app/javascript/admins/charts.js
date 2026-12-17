@@ -51,7 +51,7 @@ document.addEventListener("DOMContentLoaded", () => {
       legend: { show: false },
       markers: { size: interactive && type === "area" ? 4 : 0 },
       states: { active: { filter: { type: "none" } } },
-      stroke: { curve: interactive ? "smooth" : "straight", width: type === "area" ? 2 : 0 },
+      stroke: { curve: interactive ? "smooth" : "straight", width: type === "bar" ? 0 : 2 },
       fill: type === "area" ? { type: "gradient", gradient: { type: "vertical", shadeIntensity: 0, opacityFrom: 0.24, opacityTo: 0.04, stops: [0, 100] } } : { opacity: 1 },
       plotOptions: { bar: { columnWidth: "65%", borderRadius: 2 } },
       yaxis: { min: 0, max: yTicks * yStep, tickAmount: yTicks, decimalsInFloat: 0 },

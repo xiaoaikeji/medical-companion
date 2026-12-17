@@ -8,7 +8,7 @@ class MapProvidersTest < ActionDispatch::IntegrationTest
 
   setup do
     install_wechat_stubs
-    @admin = Admin.create!(username: "settings_map", role: "super_admin")
+    @admin = create_authorized_admin!(username: "settings_map")
     sign_in @admin
   end
   teardown { remove_wechat_stubs }

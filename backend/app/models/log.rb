@@ -57,9 +57,9 @@ class Log < ApplicationRecord
     [ "settings", "personal_appearance.update" ] => "修改个人外观"
   }.freeze
 
-  def self.operations_visible_to(admin)
+  def self.operations_visible_to(admin, access: Admins::UserAccess.new(admin))
     operations = where(source: "admin", [ :category, :action ] => OPERATION_EVENTS.keys)
-    return operations if admin.super_admin?
+    return operations if access.global_admin?
 
     operations.where(actor_type: admin.class.name, actor_id: admin.id)
   end

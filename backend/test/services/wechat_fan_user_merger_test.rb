@@ -6,6 +6,7 @@ class WechatFanUserMergerTest < ActiveSupport::TestCase
     @mp = App.create!(provider: "wechat", app_type: "mini_program", appid: "mp_merge_a", nickname: "门店小程序")
     @oa = App.create!(provider: "wechat", app_type: "official_account", appid: "oa_merge_a", nickname: "服务服务号")
     @oa_unshared = App.create!(provider: "wechat", app_type: "official_account", appid: "oa_unshared", nickname: "独立公众号")
+    confirm_platform!(@mp, @oa, operator: @admin)
     @setting = Setting.create!(key: "wechat", settings: { "unionid_app_groups" => [ [ @mp.appid, @oa.appid ] ] })
   end
 
@@ -75,6 +76,22 @@ class WechatFanUserMergerTest < ActiveSupport::TestCase
     assert_nil Wechat::FanUserMerger.merge_pure_fan!(source, **options)
     assert_equal source.id, fan.reload.user_id
     assert_equal "保留资料", source.reload.nickname
+  end
+
+  test "unverified platform membership prevents matching, historical and direct merge" do
+    target = User.create!(platform: "wechat", last_login_at: Time.current)
+    source = User.create!(platform: "wechat")
+    UserApp.create!(app: @mp, user: target, openid: "mini", unionid: "same")
+    fan = UserApp.create!(app: @oa, user: source, openid: "oa", unionid: "same")
+    group = [ @mp.appid, @oa.appid ]
+    assert_equal 1, Wechat::FanUserMerger.audit[:mergeable].size
+    @oa.update!(open_platform_account: nil)
+    assert_empty Wechat::UserIdentity.find_shared_users(@mp, group, "same")
+    assert_empty Wechat::FanUserMerger.apply!(dry_run: false)[:applied_merges]
+    assert_nil Wechat::FanUserMerger.merge_pure_fan!(source, into: target, allowed_appids: group,
+      unionid: "same", reason: "historical_duplicate")
+    assert_equal source.id, fan.reload.user_id
+    assert User.exists?(source.id)
   end
 
   test "preserves conflict pairs with explicit reasons and leaves all records untouched" do

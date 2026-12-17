@@ -76,11 +76,14 @@ module Admins
     end
 
     def destroy
-      @app.with_lock do
+      @app.with_lock(requires_new: true) do
         @app.destroy!
         audit("destroy")
       end
       redirect_to admins_apps_path(helpers.application_list_context), notice: "应用已删除", status: :see_other
+    rescue BusinessReferences::LookupError
+      audit("destroy", status: "failed", details: { reason: BusinessReferences::UNAVAILABLE })
+      redirect_to admins_app_path(@app, helpers.application_context_params), alert: BusinessReferences::UNAVAILABLE
     rescue ActiveRecord::ActiveRecordError => error
       message = @app.errors[:base].first
       message ||= error.record.errors[:base].first if error.is_a?(ActiveRecord::RecordNotDestroyed) && error.record

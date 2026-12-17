@@ -20,7 +20,21 @@ module ActiveSupport
     # Setup all fixtures in test/fixtures/*.yml for all tests in alphabetical order.
     fixtures :all
 
-    # Add more helper methods to be used by all tests here...
+    def confirm_platform!(*apps, operator: nil)
+      operator ||= Admin.create!(username: "platform_#{SecureRandom.hex(6)}", role: "super_admin")
+      platform = OpenPlatformAccount.create!(operator: operator, created_via_app: apps.first,
+        name: "测试开放平台", open_appid: "wx#{SecureRandom.hex(8)}")
+      apps.each { |app| app.update!(open_platform_account: platform) }
+      platform
+    end
+
+    # Exercise the real project policy. Test users have no implicit grant.
+    def create_authorized_admin!(username:, role: "super_admin", sync_fans: false)
+      admin = Admin.create!(username: username, role: role)
+      Setting.create!(key: "admin_user_access:#{admin.id}",
+        settings: { role: role, app_ids: "all", user_ids: "all", sync_fans: sync_fans })
+      admin
+    end
   end
 end
 

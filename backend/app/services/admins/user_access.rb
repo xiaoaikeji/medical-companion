@@ -1,0 +1,68 @@
+module Admins
+  # Resolve once per request, never from request parameters. A project may replace
+  # .policy in to_prepare. Only explicit :all is unbounded; a bad grant never is.
+  class UserAccess
+    DEFAULT_POLICY = ->(_admin) {
+      { app_ids: :all, user_ids: :all, fields: %i[mobile profile identifiers visits], sync_fans: true }
+    }
+
+    class_attribute :policy, instance_accessor: false, default: DEFAULT_POLICY
+
+    def initialize(admin)
+      @statistics = true
+      @super_admin = admin.enabled? && admin.super_admin?
+      grant = self.class.policy&.call(admin) if admin.enabled? && Admin::ROLES.key?(admin.role)
+      return unless grant.is_a?(Hash) && valid_ids?(grant[:app_ids]) && valid_ids?(grant[:user_ids])
+
+      @statistics = grant.fetch(:statistics, true) == true
+      @mask_mobile = grant[:mask_mobile] == true
+      @app_ids = grant[:app_ids]
+      @user_ids = grant[:user_ids]
+      @fields = grant[:fields] if grant[:fields].is_a?(Array)
+      @sync_fans = grant[:sync_fans] == true
+    end
+
+    def apps
+      @app_ids == :all ? App.all : App.where(id: @app_ids || [])
+    end
+
+    def identities
+      rows = UserApp.joins(:app)
+      rows = rows.where(apps: { id: @app_ids || [] }) unless @app_ids == :all
+      @user_ids == :all ? rows : rows.where(user_id: @user_ids || [])
+    end
+
+    def users
+      rows = @user_ids == :all ? User.all : User.where(id: @user_ids || [])
+      @app_ids == :all ? rows : rows.where(id: identities.select(:user_id))
+    end
+
+    def global? = @app_ids == :all && @user_ids == :all
+    def statistics? = @statistics
+    def mobile? = field?(:mobile)
+
+    def mobile_for(user)
+      return unless mobile? && (number = user.verified_mobile.presence)
+      return number unless @mask_mobile
+
+      number.length > 7 ? "#{number.first(3)}****#{number.last(4)}" : "****"
+    end
+
+    def profile? = @app_ids == :all && field?(:profile)
+    def identifiers? = @super_admin && field?(:identifiers)
+    def visits? = field?(:visits)
+
+    def global_admin? = @super_admin && global?
+
+    # A sync can merge linked identities in other apps, not just this account.
+    def sync_fans? = global_admin? && @sync_fans
+
+    private
+
+    def field?(key) = @fields&.include?(key)
+
+    def valid_ids?(ids)
+      ids == :all || (ids.is_a?(Array) && ids.all? { |id| id.is_a?(Integer) && id.positive? })
+    end
+  end
+end

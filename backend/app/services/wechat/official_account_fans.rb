@@ -6,8 +6,8 @@ module Wechat
     end
 
     def request_sync!(actor, request: nil)
-      raise Error, "需要超级管理员权限" unless actor.super_admin?
       run = @app.with_lock do
+        authorize_sync!(actor)
         require_direct_access!
         previous = OfficialAccountFanSync.active.find_by(app: @app)
         return false if previous&.busy?
@@ -33,10 +33,13 @@ module Wechat
         begin
           @app.with_lock do
             return if run.reload.state == "success" || OfficialAccountFanSync.where(app: @app).where("id > ?", run.id).exists?
+            authorize_sync!(run.operator)
             require_direct_access!
             run.update!(state: "running", error: nil)
           end
           pull!(run)
+        rescue BusinessReferences::LookupError, ActiveRecord::RecordNotDestroyed, ActiveRecord::InvalidForeignKey
+          finish!(run, "failed", error: BusinessReferences::UNAVAILABLE)
         rescue Error, Wechat::BaseClient::Rejected, HttpConnection::Unavailable => error
           finish!(run, "failed", error: error.message)
           raise if error.is_a?(HttpConnection::Unavailable) || (error.is_a?(Wechat::BaseClient::Rejected) && (error.invalid_token? || error.code == -1))
@@ -70,6 +73,11 @@ module Wechat
 
     private
 
+    def authorize_sync!(operator)
+      allowed = Admin.uncached { Admins::UserAccess.new(Admin.find(operator.id)).sync_fans? }
+      raise Error, "无权同步该公众号" unless allowed
+    end
+
     def require_direct_access!
       raise Error, "请选择微信公众号" unless @app.wechat_official_account?
       AccessToken.credential!(@app)
@@ -81,13 +89,16 @@ module Wechat
       cursors = Set.new
       cursor = nil
       loop do
+        authorize_sync!(run.operator)
         ids, following, total = AccessToken.with_token(@app) { |token| @client.page(token, cursor) }
         raise Error, "微信名单出现重复记录，请重新同步" unless ids.all? { |id| seen.add?(id) }
         ids.each_slice(100) do |batch|
+          authorize_sync!(run.operator)
           original_group = Wechat::UserIdentity.sharing_group(@app)
           profiles = AccessToken.with_token(@app) { |token| @client.profiles(token, batch) }
           @app.with_lock do
             return unless run.reload.state == "running"
+            authorize_sync!(run.operator)
             require_direct_access!
             peers = Wechat::UserIdentity.sharing_group(@app, lock: "FOR SHARE")
             if profiles.any? { |row| row["unionid"].to_s.strip.present? } && original_group != peers
@@ -108,6 +119,7 @@ module Wechat
       end
       @app.with_lock do
         return unless run.reload.state == "running"
+        authorize_sync!(run.operator)
         require_direct_access!
         OfficialAccountFan.for_app(@app).where(subscribed: true, observed_at: ...started, updated_at: ...started)
           .update_all(subscribed: false, observed_at: started, updated_at: Time.current)

@@ -7,6 +7,7 @@
 </div>
 
 <%= form_with model: @administrator, scope: :account, url: admins_account_path, method: :patch, class: "card", data: { admin_form: true } do |form| %>
+  <input type="text" autocomplete="username" value="<%= @administrator.username %>" hidden>
   <div class="card-header gap-3">
     <span class="avatar bg-primary-lt rounded-circle flex-shrink-0" aria-hidden="true"><%= @administrator.display_name.first %></span>
     <div class="d-flex flex-wrap align-items-center gap-2">
