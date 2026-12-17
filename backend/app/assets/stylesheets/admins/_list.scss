@@ -245,3 +245,11 @@
   }
   .list-feedback .feedback-item a { min-height: 2.25rem; }
 }
+
+.directory-select { width: min(100%, 18rem); min-width: 0; }
+.directory-area-name [data-list-text] { min-inline-size: 0; }
+.directory-table .directory-status { width: 7rem; }
+
+@media (max-width: 575.98px) {
+  .directory-select { width: 100%; }
+}

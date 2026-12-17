@@ -21,6 +21,8 @@ class OperationLogDetails
 
   # Legacy details are presentation input. A known key does not make its value safe.
   RULES = {
+    "directory.area" => { "version" => ID }, "directory.hospital" => { "version" => ID },
+    "directory.default_area_id" => { "version" => ID }, "directory.hospital_enabled" => { "version" => ID },
     "admin.create" => ADMIN, "admin.update" => ADMIN,
     "admin.password" => ADMIN.merge("fields" => %w[password]),
     "app.create" => APP, "app.update" => APP,

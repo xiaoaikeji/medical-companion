@@ -10,3 +10,19 @@
 }
 
 .settings-sheet .ts-wrapper.single .ts-control { min-block-size: var(--tblr-control-min-height); }
+
+.booking-directory-picker {
+  flex: 1 1 12rem;
+  min-inline-size: 0;
+  max-inline-size: 20rem;
+}
+
+// Keeping the selected label on one line also keeps the footer in place on blur.
+.booking-directory-picker .ts-control { flex-wrap: nowrap; }
+.booking-directory-picker .ts-control > .item {
+  min-inline-size: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.booking-directory-picker .ts-control > input { min-inline-size: 1ch; }

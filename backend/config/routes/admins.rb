@@ -2,6 +2,17 @@ devise_for :admins, path: "admins", only: :sessions, controllers: { sessions: "a
 
 namespace :admins do
   root "dashboard#index"
+  resources :area_options, only: :index
+  resources :areas, only: %i[index show edit update]
+  resources :hospitals, only: %i[index show new create edit update] do
+    member do
+      patch :archive
+      patch :restore
+    end
+  end
+  resource :booking_settings, only: %i[show update]
+  get "booking_settings/area_options", to: "area_options#opened", as: :booking_area_options
+  get "directory/:kind/history", to: "directory_history#index", as: :directory_history
   resources :posters, only: %i[index new create edit update destroy] do
     get :background, on: :member
   end

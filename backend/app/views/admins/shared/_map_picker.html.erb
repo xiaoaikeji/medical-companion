@@ -1,4 +1,5 @@
-<div class="modal modal-blur fade" id="location-map-picker" tabindex="-1" aria-labelledby="location-map-title" aria-hidden="true">
+<div class="modal modal-blur fade" id="location-map-picker"
+     data-longitude-id="<%= longitude_id %>" data-latitude-id="<%= latitude_id %>" data-position-id="<%= local_assigns.fetch(:position_id, "location-map-position") %>" <%= tag.attributes(data: { position_action_id: local_assigns[:position_action_id] }) %> tabindex="-1" aria-labelledby="location-map-title" aria-hidden="true">
   <div class="modal-dialog modal-lg modal-dialog-centered" role="document">
     <div class="modal-content">
       <div class="modal-header">

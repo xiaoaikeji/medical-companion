@@ -39,6 +39,17 @@ module AdminsHelper
         [ "退款记录", admins_refund_records_path, ("admins/financial_records" if kind == "refunds") ]
       ] ]
     end
+    if user_access.global?
+      history = "admins/directory_history"
+      kind = request.path_parameters[:kind]
+      groups << [ "地区与医院", :map_pin, [
+        [ "地区管理", admins_areas_path, [ "admins/areas", (history if kind == "area") ].compact ],
+        [ "医院管理", admins_hospitals_path, [ "admins/hospitals", (history if kind == "hospital") ].compact ]
+      ] ]
+      groups << [ "业务设置", :settings, [
+        [ "预约设置", admins_booking_settings_path, [ "admins/booking_settings", (history if Directory::Change::SETTING_KEYS.include?(kind)) ].compact ]
+      ] ]
+    end
     system_pages = []
     if user_access.global_admin?
       groups << [ "应用管理", :device_mobile, [

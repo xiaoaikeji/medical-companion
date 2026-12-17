@@ -36,6 +36,8 @@ module Admins
       if permitted[:status].in?(UsersController::FOLLOW_STATUSES.keys)
         permitted[:follow_status] ||= permitted.delete(:status)
       end
+      permitted.delete(:status) unless permitted[:status].in?(UsersController::STATUSES.keys)
+      permitted.delete(:follow_status) unless permitted[:follow_status].in?(UsersController::FOLLOW_STATUSES.keys)
       permitted[:app_id] = app.id if app
       permitted
     end

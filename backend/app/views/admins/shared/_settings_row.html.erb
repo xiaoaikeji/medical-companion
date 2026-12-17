@@ -12,7 +12,7 @@
           <span class="form-label mb-0"><%= label %></span>
         <% end %>
         <% if local_assigns[:help] %>
-          <%= render "admins/shared/field_help", label: "查看#{label}说明", text: help %>
+          <%= render "admins/shared/field_help", label: "查看#{label}说明", text: help, trigger: local_assigns[:help_trigger] %>
         <% end %>
       </div>
     <% end %>

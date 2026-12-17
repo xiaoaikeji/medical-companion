@@ -1,8 +1,11 @@
 // Tabler handles the modal; this binding confirms account disabling and marks real submissions busy.
 window.adminForms = {
   needsDisableConfirmation(form) {
-    return form.dataset.disableConfirmation && form.dataset.confirmed !== "true" &&
-      form.elements.namedItem(form.dataset.disableField || "administrator[enabled]")?.value === (form.dataset.disableValue || "false");
+    if (!form.dataset.disableConfirmation || form.dataset.confirmed === "true") return false;
+
+    // A switch posts Rails' hidden off value and, when checked, a later on value.
+    const values = new FormData(form).getAll(form.dataset.disableField || "administrator[enabled]");
+    return values[values.length - 1] === (form.dataset.disableValue || "false");
   },
 
   setBusy(form, busy) {
@@ -32,7 +35,15 @@ document.addEventListener("submit", (event) => {
 
   if (window.adminForms.needsDisableConfirmation(form)) {
     event.preventDefault();
-    window.tabler.Modal.getOrCreateInstance(document.getElementById(form.dataset.disableConfirmation)).show();
+    const modal = document.getElementById(form.dataset.disableConfirmation);
+    const trigger = event.submitter;
+    if (form.id === "booking-settings-form") {
+      modal.addEventListener("shown.bs.modal", () => modal.querySelector(".modal-footer [data-bs-dismiss='modal']:not([data-admin-confirm-form])")?.focus(), { once: true });
+      modal.addEventListener("hidden.bs.modal", () => {
+        if (form.dataset.confirmed !== "true") trigger?.focus();
+      }, { once: true });
+    }
+    window.tabler.Modal.getOrCreateInstance(modal).show();
     return;
   }
 
@@ -45,6 +56,8 @@ document.addEventListener("click", (event) => {
   const form = document.getElementById(button.dataset.adminConfirmForm);
   if (!form) return;
   form.dataset.confirmed = "true";
+  const confirmInput = button.dataset.confirmInput && form.elements.namedItem(button.dataset.confirmInput);
+  if (confirmInput) confirmInput.value = "1";
   const submitter = document.getElementById(button.dataset.adminConfirmSubmitter || "");
   form.requestSubmit(submitter || undefined);
 });
@@ -59,6 +72,7 @@ window.addEventListener("pageshow", (event) => {
   }, 0);
   document.querySelectorAll("form[data-admin-form]").forEach((form) => {
     delete form.dataset.confirmed;
+    if (form.id === "booking-settings-form") form.elements.namedItem("confirm_close").value = "0";
     window.adminForms.setBusy(form, false);
   });
   if (event.persisted) {

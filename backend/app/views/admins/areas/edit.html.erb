@@ -1,0 +1,18 @@
+<% content_for :title, "编辑地区" %>
+<%= render layout: "admins/shared/list_page_header", locals: { title: "编辑地区", icon: :map_pin } do %>
+  <%= directory_history_link("area", @area) %>
+<% end %>
+<%= render layout: "admins/directory/editing", locals: { record: @area, endpoint: admins_area_path(@area, @context) } do |form| %>
+  <div class="col-sm-6">
+    <div class="form-label">所属地区</div>
+    <div class="fw-semibold text-break"><%= @area.full_path %></div>
+    <div class="text-secondary small" data-directory-effective>
+      区划码 <%= @effective_area.src_id %> · 当前生效：<%= @effective_area.enabled? ? "已开放" : "未开放" %> ·
+      <%= area_coverage(@effective_area) %><%= " · 当前默认" if @effective_area.enabled? && @effective_area.id == @default_id %>
+    </div>
+  </div>
+  <div class="col-sm-6">
+    <%= form.label :is_hot, "热门地区", class: "form-label" %>
+    <%= form.select :is_hot, [["是", true], ["否", false]], {}, class: "form-select", data: { enhanced_select: "single" } %>
+  </div>
+<% end %>

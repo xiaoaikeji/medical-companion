@@ -1,0 +1,4 @@
+<% title = @area_list ? "地区详情" : "院区详情" %>
+<% content_for :title, title %>
+<%= render "admins/shared/list_page_header", title: title, icon: :map_pin %>
+<%= render "admins/directory/detail", record: @record, back: @back %>

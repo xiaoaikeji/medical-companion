@@ -1,0 +1,67 @@
+<% archived = @hospital.archived? %>
+<% title = archived ? "已归档院区" : (@hospital.persisted? ? "编辑院区" : "新增院区") %>
+<% content_for :title, title %>
+<%= render layout: "admins/shared/list_page_header", locals: { title: title, icon: :map_pin } do %>
+  <% if @hospital.persisted? %>
+    <%= directory_history_link("hospital", @hospital) %>
+    <button type="button" class="btn btn-sm <%= archived ? "btn-outline-primary" : "btn-outline-danger" %>" data-bs-toggle="modal" data-bs-target="#archive-campus">
+      <%= render "layouts/admins/icon", name: archived ? :rotate : :trash %><%= archived ? "恢复" : "归档" %>
+    </button>
+  <% end %>
+<% end %>
+<% if archived %>
+  <%= render "admins/directory/detail", record: @hospital, back: admins_hospitals_path(@context) %>
+<% else %>
+  <% content_for :head do %>
+    <%= stylesheet_link_tag "leaflet/leaflet" %>
+    <%= javascript_include_tag "leaflet/leaflet", "gcoord/gcoord.global.prod", "admins/map_picker", defer: true %>
+  <% end %>
+  <% endpoint = @hospital.persisted? ? admins_hospital_path(@hospital, @context) : admins_hospitals_path(@context) %>
+  <%= render layout: "admins/directory/editing", locals: { record: @hospital, endpoint: endpoint } do |form| %>
+    <div class="col-md-6">
+      <%= form.label :name, "医院及院区全名", class: "form-label required" %>
+      <%= form.text_field :name, class: admin_field_class(@hospital, :name, "form-control w-100"), required: true, maxlength: 200, size: 1, placeholder: "例如：示例医院东院区", aria: { describedby: ("name-error" if @hospital.errors[:name].any?) } %>
+      <%= admin_field_errors(@hospital, :name) %>
+    </div>
+    <div class="col-md-6">
+      <%= form.label :area_id, "实际所在地区", class: "form-label required" %>
+      <%= render "admins/shared/area_select", id: "hospital_area_id", name: "hospital[area_id]", label: "实际所在地区",
+            area: @hospital.area, required: true, error: @hospital.errors[:area], describedby: ("area-error" if @hospital.errors[:area].any?) %>
+      <%= admin_field_errors(@hospital, :area) %>
+    </div>
+    <div class="col-12">
+      <%= form.label :address, "院区地址", class: "form-label required" %>
+      <div class="input-group">
+        <%= form.text_field :address, class: admin_field_class(@hospital, :address), required: true, maxlength: 500, size: 1, placeholder: "街道、门牌及入口", aria: { describedby: ("address-error" if @hospital.errors[:address].any?) } %>
+        <button type="button" class="btn text-nowrap" data-bs-toggle="modal" data-bs-target="#location-map-picker" aria-controls="location-map-picker"><%= render "layouts/admins/icon", name: :map_pin %>地图选点</button>
+      </div>
+      <%= admin_field_errors(@hospital, :address) %>
+      <% coordinates = [@hospital.longitude, @hospital.latitude].compact.map { |number| number.to_s("F") }.join(", ") %>
+      <%= tag.output coordinates.presence || "未选点", id: "location-map-position", class: "text-secondary small d-block text-break", aria: { label: "当前地图选点" } %>
+      <%= form.hidden_field :position_action, value: @hospital.position_action || "keep" %>
+      <%= form.hidden_field :longitude, value: @hospital.longitude&.to_s("F") %>
+      <%= form.hidden_field :latitude, value: @hospital.latitude&.to_s("F") %>
+      <%= admin_field_errors(@hospital, :longitude) %><%= admin_field_errors(@hospital, :latitude) %>
+      <% if @hospital.persisted? %>
+        <label class="form-check mt-2 mb-0" data-check-location="<%= @hospital.area_id_in_database %>" hidden>
+          <%= check_box_tag "hospital[location_confirmed]", "1", @hospital.location_confirmed, class: "form-check-input" %>
+          <span class="form-check-label">已核对新地区的详细地址和地图位置</span>
+        </label>
+      <% end %>
+    </div>
+  <% end %>
+  <%= render "admins/shared/map_picker", longitude_id: "hospital_longitude", latitude_id: "hospital_latitude", position_action_id: "hospital_position_action" %>
+<% end %>
+<% if @hospital.persisted? %>
+  <% action = archived ? "恢复" : "归档"; path = archived ? restore_admins_hospital_path(@hospital, @context) : archive_admins_hospital_path(@hospital, @context) %>
+  <% body = capture do %>
+    <%= form_with url: path, id: "transition-form", method: :patch, data: { admin_form: true } do |form| %>
+      <%= hidden_field_tag :revision, @revision, id: "transition-revision" %>
+      <%= form.label :directory_reason, "#{action}原因", class: "form-label required" %>
+      <%= form.text_area :directory_reason, required: true, maxlength: 300, rows: 2, class: "form-control" %>
+    <% end %>
+  <% end %>
+  <%= render "admins/shared/confirmation_modal", modal_id: "archive-campus", title: "确认#{action}院区", context: @hospital.name_in_database,
+      description: archived ? "恢复后仍为停用，核对资料后再手动启用。" : "归档将停用院区。未保存的修改不会一并提交。",
+      confirm_label: "确认#{action}", color: archived ? "primary" : "danger", confirm_icon: archived ? :rotate : :trash, form_id: "transition-form", form_body: body %>
+<% end %>

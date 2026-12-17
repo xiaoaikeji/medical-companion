@@ -1,0 +1,53 @@
+<% content_for :title, "预约设置" %>
+<%= render "admins/shared/list_page_header", title: "预约设置", icon: :settings %>
+<% if @form %>
+  <%= render "admins/shared/enhanced_select_assets" %>
+  <% content_for :head do %><%= javascript_include_tag "admins/directory", defer: true %><% end %>
+  <%= form_with model: @form, scope: :booking_settings, url: admins_booking_settings_path, method: :patch,
+        id: "booking-settings-form", class: "card settings-sheet", data: { admin_form: true,
+        disable_confirmation: ("close-directory" if @effective_hospital), disable_field: "booking_settings[hospital_enabled]", disable_value: "0" } do |form| %>
+    <%= hidden_field_tag :confirm_close, "0" %>
+    <% @form.tokens.each do |kind, token| %><%= hidden_field_tag "setting_token[#{kind}]", token %><% end %>
+    <%= render layout: "admins/shared/configuration_card", locals: { title: "地区与医院", record: @form, focusable: true, settings: true } do %>
+      <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :default_area_id, label: "默认地区",
+            help: "各小程序共用。没有有效的上次手选时才用默认地区；只可设置已开放入口。", help_trigger: "hover focus click" } do %>
+        <div class="d-flex flex-wrap align-items-center gap-2">
+          <div class="booking-directory-picker">
+            <%= render "admins/shared/area_select", id: "booking_settings_default_area_id", name: "booking_settings[default_area_id]",
+                  label: "默认地区", area: @form.selected_area, placeholder: "不设默认，可搜索已开放地区", lookup_path: admins_booking_area_options_path %>
+          </div>
+          <button type="button" class="btn btn-outline-secondary text-nowrap" data-clear-directory="booking_settings_default_area_id" aria-label="清空默认地区">清空</button>
+          <%= directory_history_link("default_area_id", label: "查看默认地区历史") %>
+        </div>
+        <% if @form.errors.any? %><div class="form-hint">当前生效：<%= @effective_default&.full_path || "未设置" %></div><% end %>
+      <% end %>
+      <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :hospital_enabled, label: "小程序医院列表",
+            help: "关闭后各小程序不再展示可选院区，后台仍能维护；院区资料及各自状态不变。", help_trigger: "hover focus click" } do %>
+        <div class="d-flex flex-wrap align-items-center gap-3">
+          <div class="form-check form-switch mb-0">
+            <%= form.check_box :hospital_enabled, { checked: @form.hospital_enabled?, class: "form-check-input", role: "switch" }, "1", "0" %>
+          </div>
+          <%= directory_history_link("hospital_enabled", label: "查看医院列表历史") %>
+        </div>
+        <% if @form.errors.any? %><div class="form-hint">当前生效：<%= @effective_hospital ? "已开启" : "已关闭" %></div><% end %>
+      <% end %>
+    <% end %>
+  <% end %>
+  <% if @effective_hospital %>
+    <%= render "admins/shared/confirmation_modal", modal_id: "close-directory", title: "确认关闭小程序医院列表",
+          description: "所有小程序将停止展示可选院区，后台仍可维护。确认后本次设置一并保存；取消不会写入。",
+          confirm_label: "确认并保存", color: "warning", confirm_icon: :alert, form_id: "booking-settings-form", confirm_data: { confirm_input: "confirm_close" } %>
+  <% end %>
+<% else %>
+  <section class="card settings-sheet" id="booking-settings-readonly">
+    <div class="card-header"><h2 class="card-title">地区与医院</h2></div>
+    <div class="card-body">
+      <%= render layout: "admins/shared/settings_row", locals: { label: "默认地区" } do %>
+        <span class="text-break"><%= @effective_default&.full_path || "未设置" %></span>
+      <% end %>
+      <%= render layout: "admins/shared/settings_row", locals: { label: "小程序医院列表" } do %>
+        <span class="badge <%= @effective_hospital ? "bg-success-lt" : "bg-secondary-lt" %>"><%= @effective_hospital ? "已开启" : "已关闭" %></span>
+      <% end %>
+    </div>
+  </section>
+<% end %>

@@ -1,0 +1,51 @@
+<% kind = @area_list ? "area" : "hospital"; active = record.persisted? && record.enabled_in_database %>
+<% return_path = @area_list ? admins_areas_path(@context) : admins_hospitals_path(@context) %>
+<%= render "admins/shared/enhanced_select_assets" %>
+<% content_for :head do %><%= javascript_include_tag "admins/directory", defer: true %><% end %>
+<%= form_with model: record, url: endpoint, id: "entry-form", class: "card", html: { novalidate: true },
+    data: { admin_form: true, disable_confirmation: ("disable-entry" if active), disable_field: "#{kind}[enabled]" } do |form| %>
+  <%= hidden_field_tag :revision, @revision if record.persisted? %>
+  <div class="card-body"><%= render "admins/shared/form_errors", record: record, focusable: true %>
+    <div class="row g-3">
+      <%= yield form %>
+      <div class="col-sm-6">
+        <div class="d-flex align-items-center flex-wrap gap-1 mb-1">
+          <%= form.label :sort, "排序", class: "form-label required mb-0" %>
+          <% sort_help = @area_list ? "后台已开放优先；小程序热门优先。同组先按排序值、再按 ID 升序。" : "先按排序值、再按 ID 升序。" %>
+          <%= render "admins/shared/field_help", text: sort_help, label: "查看排序说明", trigger: "hover focus click" %>
+        </div>
+        <%= form.number_field :sort, class: admin_field_class(record, :sort), min: 0, max: 2147483647, required: true, aria: { describedby: ("sort-error" if record.errors[:sort].any?) } %>
+        <%= admin_field_errors(record, :sort) %>
+      </div>
+      <div class="col-sm-6">
+        <div class="d-flex align-items-center flex-wrap gap-1 mb-1">
+          <%= form.label :enabled, @area_list ? "地区入口" : "院区状态", class: "form-label required mb-0" %>
+          <% enable_help = @area_list ? "关闭本地区入口不等于停用辖下院区，也不会更改下级入口。" : "用户能否选择，还取决于地区覆盖和预约设置中的医院列表开关。" %>
+          <%= render "admins/shared/field_help", text: enable_help, label: "查看生效条件", trigger: "hover focus click" %>
+        </div>
+        <% choices = @area_list ? [["开放", true], ["关闭", false]] : [["启用", true], ["停用", false]] %>
+        <%= form.select :enabled, choices, {}, class: "form-select", data: { enhanced_select: "single" } %>
+      </div>
+      <div class="col-12">
+        <div class="d-flex align-items-center flex-wrap gap-1 mb-1">
+          <%= form.label :note, "内部备注", class: "form-label mb-0" %>
+          <%= render "admins/shared/field_help", text: "选填，仅供后台运营，不向用户展示。", label: "查看备注说明", trigger: "hover focus click" %>
+        </div>
+        <%= form.text_area :note, rows: 3, class: "form-control", placeholder: "例如：节假日前复核" %>
+      </div>
+    </div>
+  </div>
+  <div class="card-footer bg-transparent"><div class="btn-list justify-content-center column-gap-4 row-gap-3">
+    <%= link_to return_path, class: "btn" do %><%= render "layouts/admins/icon", name: :close %>取消<% end %>
+    <%= render "admins/shared/submit_button", label: "保存", icon: :save %>
+  </div></div>
+<% end %>
+<% if active %>
+  <% warning = if @area_list
+       record.id == @default_id ? "该地区是当前默认，停用后将同步清空默认地区。" : "用户不能再单独选择该地区，已开放的下级入口不受影响。"
+     else "所有小程序都将停止展示该院区。"
+     end %>
+  <%= render "admins/shared/confirmation_modal", modal_id: "disable-entry", title: @area_list ? "确认关闭入口" : "确认停用院区",
+        context: @area_list ? record.full_path : record.name, description: warning, confirm_label: "确认并保存",
+        color: "warning", confirm_icon: :alert, form_id: "entry-form" %>
+<% end %>

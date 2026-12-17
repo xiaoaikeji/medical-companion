@@ -1,0 +1,7 @@
+<%# Load shared/enhanced_select_assets once. Only render the current value, not a full national directory. %>
+<% selected = local_assigns[:area] %>
+<%= select_tag name, options_for_select(selected ? [[selected.full_path, selected.id]] : [], selected&.id),
+    include_blank: true, id: id, class: class_names("form-select", "is-invalid": local_assigns[:error].present?),
+    required: local_assigns[:required], data: { area_options: local_assigns.fetch(:lookup_path, admins_area_options_path), enhanced_select: "search",
+    placeholder: local_assigns.fetch(:placeholder, "输入地区名、拼音或区划码") },
+    aria: { label: label, invalid: local_assigns[:error].present?, describedby: local_assigns[:describedby] } %>

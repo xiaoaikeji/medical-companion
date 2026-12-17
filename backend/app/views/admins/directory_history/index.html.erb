@@ -1,0 +1,55 @@
+<% content_for :title, "配置修改历史" %>
+<% empty = @date_errors.empty? && @changes.empty? %>
+<% content_for :fill_content, "true" if empty %>
+<%= render layout: "admins/shared/list_page_header", locals: { title: "配置修改历史", icon: :history } do %>
+  <%= link_to @back, class: "btn" do %><%= render "layouts/admins/icon", name: :arrow_left %><%= @back_label %><% end %>
+<% end %>
+<% path = admins_directory_history_path(@kind) %>
+<section class="<%= class_names("card", "flex-fill" => empty) %>">
+  <div class="card-body py-3 flex-grow-0">
+    <h2 class="card-title text-break mb-2"><%= @subject %><%= " · ##{@record.id}" unless @record.is_a?(Setting) %></h2>
+    <%= form_with url: path, method: :get, data: { date_search: true }, html: { role: "search", class: "d-flex align-items-center flex-wrap gap-2" } do |form| %>
+      <% @history_params.compact.each do |key, value| %><%= hidden_field_tag key, value %><% end %>
+      <div class="directory-select">
+        <%= form.select :actor_id, [["全部经办人", ""]] + @operators, { selected: @operator }, class: "form-select", aria: { label: "经办人" }, data: { bs_toggle: "combobox", bs_search_placeholder: "搜索经办人" } %>
+      </div>
+      <%= render "admins/shared/list_date_range", id: "history-days", name: :date_range, value: @range, label: "修改", error: @date_errors[:date_range] %>
+      <div class="btn-list">
+        <%= form.button type: "submit", class: "btn" do %><%= render "layouts/admins/icon", name: :search %>筛选<% end %>
+        <% if @operator || @range.present? %>
+          <%= link_to admins_directory_history_path(@kind, @history_params), class: "btn" do %><%= render "layouts/admins/icon", name: :rotate %>重置筛选<% end %>
+        <% end %>
+      </div>
+      <% if @date_errors.any? %><div class="w-100"><%= render "admins/shared/list_date_feedback" %></div><% end %>
+    <% end %>
+  </div>
+  <% if empty %>
+    <%= render "admins/shared/list_empty", icon: :history, title: @operator || @range.present? ? "未找到符合条件的历史" : "暂无修改历史" %>
+  <% elsif @date_errors.blank? %>
+    <div class="list-group list-group-flush">
+      <% @changes.each do |log| %>
+        <% info = log.details; before = info.fetch("before"); after = info.fetch("after") %>
+        <article class="list-group-item">
+          <div class="d-flex align-items-center flex-wrap gap-2 mb-2">
+            <span class="badge bg-blue-lt">版本 <%= info["version"] %></span>
+            <strong class="text-break"><%= info["operator"] %></strong>
+            <span class="text-secondary">修改 <%= l(log.created_at, format: "%Y-%m-%d %H:%M:%S") %></span>
+            <span class="text-secondary">生效 <%= l(Time.zone.parse(info["effective_at"]), format: "%Y-%m-%d %H:%M:%S") %></span>
+          </div>
+          <% if info["reason"].present? %><p class="text-break mb-2">原因：<%= info["reason"] %></p><% end %>
+          <table class="table table-sm table-fixed table-vcenter mb-0">
+            <thead><tr><th scope="col" class="w-25 text-wrap">字段</th><th scope="col">修改前</th><th scope="col">修改后</th></tr></thead>
+            <tbody>
+              <% after.each do |key, value| %>
+                <% next if !Directory::Change::LABELS.key?(key) || before[key] == value %>
+                <tr><th scope="row" class="text-wrap"><%= Directory::Change::LABELS[key] %></th>
+                <% [before[key], value].each do |item| %><td class="text-wrap text-break"><%= directory_value(key, item) %></td><% end %></tr>
+              <% end %>
+            </tbody>
+          </table>
+        </article>
+      <% end %>
+    </div>
+    <%= render "admins/shared/pagination", pagy: @pagy, url: ->(page) { admins_directory_history_path(@kind, @history_params.merge(page: page, date_range: @range, actor_id: @operator)) } %>
+  <% end %>
+</section>

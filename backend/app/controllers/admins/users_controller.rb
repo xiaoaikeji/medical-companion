@@ -82,7 +82,10 @@ module Admins
         visits = owner.where(category: "mini_program", action: "mini_program.entry", target_type: "UserApp", target_id: @identities.map(&:id))
         @history_pagy, @history = pagy(visits.order(created_at: :desc, id: :desc), page_key: "history_page")
       end
-      @list_context = params.permit(:status, :follow_status, :app_id).merge(list_page_params).merge(q: user_list_query).compact
+      @list_context = list_page_params.merge(
+        status: params[:status].presence_in(STATUSES.keys),
+        follow_status: params[:follow_status].presence_in(FOLLOW_STATUSES.keys), app_id: app&.id, q: user_list_query
+      ).compact
     end
 
     private

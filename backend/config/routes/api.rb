@@ -15,5 +15,8 @@ namespace :api do
     resource :me, only: %i[show update], controller: :profiles
     resource :phone_binding, only: :create
     resources :entry_scenes, only: :create
+    resources :areas, only: :index
+    patch "area_selection", to: "areas#select_area", as: :area_selection
+    resources :hospitals, only: :index
   end
 end

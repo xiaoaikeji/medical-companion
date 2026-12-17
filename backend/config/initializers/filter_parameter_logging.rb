@@ -10,6 +10,7 @@ Rails.application.config.filter_parameters += [
   # SQL bind logging sees these JSON columns as a whole, including legacy values.
   /\A(?:settings|details|payload|response_data|error_message|payment_data|refund_data)\z/i,
   /\A(?:name|remark|gender|age)\z/i,
+  /\A(?:area|hospital|directory_reason|booking_settings|setting_token)(?:\z|\[|%5b)/i,
   :passw, :email, :secret, :token, :_key, :crypt, :salt, :certificate, :otp, :ssn, :cvv, :cvc,
   :mobile, :phone, :authorization, :private_key, :auth_code, :pre_auth_code, :state, :signature, :echostr, :ticket, :xml, :database_url, :redis_url,
   :ciphertext, :req_info, :webhook, :verification_pem, :wechatid, :userstr, /\Aprivacy\z/i, :buttons, :media_id, :head_image,

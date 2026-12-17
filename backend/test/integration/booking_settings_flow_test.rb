@@ -1,0 +1,214 @@
+require "test_helper"
+
+class BookingSettingsFlowTest < ActionDispatch::IntegrationTest
+  include Devise::Test::IntegrationHelpers
+
+  setup do
+    @writer = create_authorized_admin!(username: "booking_writer", role: "operator")
+    @peer = create_authorized_admin!(username: "booking_peer", role: "operator")
+    @desk = create_authorized_admin!(username: "booking_desk", role: "customer_service")
+    @city = place(330100, "杭州市")
+    @other = place(360100, "南昌市")
+    @west = place(330106, "西湖区", parent: @city)
+    @east = place(330102, "上城区", parent: @city, enabled: false)
+    @nw = place(360103, "西湖区", parent: @other)
+    @campus = Hospital.create!(area: @east, name: "样例医院", address: "示例街", enabled: true)
+    @config = Setting.create!(key: "booking", settings: {
+      default_area_id: @city.id, hospital_enabled: true, verify_mobile: false, max_days: 0
+    })
+  end
+
+  test "only appointment settings edits global defaults and openings, clerk only sees effective values" do
+    state = form(@writer)
+    assert_select "#booking-settings-form [data-admin-submit]", count: 1
+    assert_select "#booking-settings-form [role='switch'][checked]", count: 1
+    assert_select "#booking-settings-form [data-clear-directory]", count: 1
+    assert_select "#booking-settings-form a[aria-label='查看默认地区历史']", count: 1
+    assert_select "#sidebar-menu .dropdown-item[aria-current=page]", text: "预约设置"
+    [ admins_areas_path, admins_hospitals_path ].each do |path|
+      get path
+      assert_response :ok
+      assert_select "#directory-setting, #booking-settings-form, [data-admin-submit]", count: 0
+      assert_select "a[href*='/history']", count: 0
+    end
+    assert_raises(ActionController::RoutingError) do
+      Rails.application.routes.recognize_path("/admins/directory/default_area_id", method: :patch)
+    end
+
+    sign_in @desk
+    get admins_booking_settings_path
+    assert_response :ok
+    assert_select "#booking-settings-readonly", text: /杭州市.*已开启/m
+    assert_select "#booking-settings-form, #booking-settings-readonly [data-admin-submit], #booking-settings-readonly a", count: 0
+    get admins_booking_area_options_path(q: "杭州市")
+    assert_response :forbidden
+    get admins_directory_history_path("default_area_id")
+    assert_response :forbidden
+    submit(state, "default_area_id" => @other.id.to_s)
+    assert_response :forbidden
+    assert_equal @city.id, settings["default_area_id"]
+  end
+
+  test "L14 search only open places, stable IDs include both homonymous paths and the sixtieth result" do
+    candidates = (1..60).map { |i| place(190_000+i, format("待检索地区%02d", i)) }
+    state = form(@writer)
+    assert_select "#booking_settings_default_area_id option", count: 2
+    get admins_booking_area_options_path(q: "西湖区")
+    assert_response :ok
+    assert_equal [ "#{@city.fullname} / 西湖区", "#{@other.fullname} / 西湖区" ], response.parsed_body.pluck("text")
+    get admins_booking_area_options_path(q: "上城区")
+    assert_response :ok
+    assert_empty response.parsed_body
+    get admins_booking_area_options_path(q: "待检索地区60")
+    assert_response :ok
+    assert_equal [ candidates.last.id.to_s ], response.parsed_body.pluck("value")
+
+    submit(state, "default_area_id" => candidates.last.id.to_s)
+    assert_redirected_to admins_booking_settings_path
+    assert_equal candidates.last.id, settings["default_area_id"]
+    state = form
+    assert_equal candidates.last.id.to_s, state[:values]["default_area_id"]
+
+    submit(state, "default_area_id" => "")
+    assert_redirected_to admins_booking_settings_path
+    assert_nil settings["default_area_id"]
+    state = form
+    candidates.first.update!(enabled: false)
+    submit(state, "default_area_id" => candidates.first.id.to_s)
+    assert_response :unprocessable_content
+    assert_select "[role=alert]", text: /必须是已开放/
+    assert_nil settings["default_area_id"]
+    assert_equal 2, histories("default_area_id").size
+  end
+
+  test "one save writes both fields separately exactly once and both applications read the same result" do
+    person = User.create!(platform: "wechat", nickname: "同一位验收用户")
+    [ "verify_a", "verify_b" ].each do |key|
+      app = App.create!(provider: "wechat", status: "active", appid: key)
+      ua = UserApp.create!(app: app, user: person, openid: key)
+      (@headers ||= {})[key] = { "Authorization" => "Bearer #{MiniProgramSession.issue!(ua).fetch(:token)}" }
+    end
+    choices = { "default_area_id" => @other.id.to_s, "hospital_enabled" => "0" }
+    state = form(@writer)
+    submit(state, choices)
+    assert_response :unprocessable_content
+    assert_select "[role=alert]", text: /请确认/
+    assert_select "option[value=?][selected]", @other.id.to_s
+    assert_select "[role=switch][checked]", count: 0
+    assert_equal [ @city.id, true ], settings.values_at("default_area_id", "hospital_enabled")
+    assert_empty histories("default_area_id")
+    assert_empty histories("hospital_enabled")
+
+    submit(state, choices, confirm: "1")
+    assert_redirected_to admins_booking_settings_path
+    assert_equal [ @other.id, false, false, 0 ], settings.values_at("default_area_id", "hospital_enabled", "verify_mobile", "max_days")
+    assert_equal [ true, nil ], [ @campus.reload.enabled?, @campus.deleted_at ]
+    assert_equal [ [ @city.id, @other.id, 1 ] ], values("default_area_id")
+    assert_equal [ [ true, false, 1 ] ], values("hospital_enabled")
+    submit(state, choices, confirm: "1")
+    assert_response :unprocessable_content
+    assert_match /已变化/, response.body
+    assert_equal 1, histories("hospital_enabled").size
+
+    @headers.each do |key, header|
+      get api_mini_program_areas_path(key), headers: header
+      assert_response :ok
+      assert_equal @other.id, response.parsed_body["current_area_id"]
+      get api_mini_program_hospitals_path(key, area_id: @city.id), headers: header
+      assert_response :ok
+      assert_equal [ "closed", [] ], response.parsed_body.values_at("status", "items")
+    end
+
+    sign_in @peer
+    %w[default_area_id hospital_enabled].each do |kind|
+      get admins_directory_history_path(kind)
+      assert_response :ok
+      assert_select "a[href=?]", admins_booking_settings_path, text: "返回预约设置"
+      assert_select "#sidebar-menu .dropdown-item[aria-current=page]", text: "预约设置"
+      assert_select "article", count: 1, text: /booking_writer/
+    end
+  end
+
+  test "second history failure rolls both settings and the first history back with both drafts still visible" do
+    state = form(@writer)
+    real = Log.method(:record!)
+    capture = []
+    recorder = ->(**args) do
+      capture << args[:action]
+      raise ActiveRecord::RecordNotSaved if args[:action] == "directory.hospital_enabled"
+      real.call(**args)
+    end
+    Log.define_singleton_method(:record!, &recorder)
+    begin
+      submit(state, { "default_area_id" => @other.id.to_s, "hospital_enabled" => "0" }, confirm: "1")
+    ensure
+      Log.define_singleton_method(:record!, real)
+    end
+    assert_response :unprocessable_content
+    assert_equal %w[directory.default_area_id directory.hospital_enabled], capture
+    assert_equal [ @city.id, true, false, 0 ], settings.values_at("default_area_id", "hospital_enabled", "verify_mobile", "max_days")
+    assert_empty histories("default_area_id")
+    assert_empty histories("hospital_enabled")
+    assert_select "[role=alert]", text: /均保留原值/
+    assert_select "#booking_settings_default_area_id option[value=?][selected]", @other.id.to_s
+    assert_select "#booking_settings_hospital_enabled[checked]", count: 0
+  end
+
+  test "untouched fields from an older signed form cannot clobber another editor, ABA and removed grants are rejected" do
+    writer = form(@writer)
+    peer = form(@peer)
+    submit(peer, { "hospital_enabled" => "0" }, confirm: "1")
+    assert_redirected_to admins_booking_settings_path
+    sign_in @writer
+    submit(writer, "default_area_id" => @other.id.to_s)
+    assert_redirected_to admins_booking_settings_path
+    assert_equal [ @other.id, false ], settings.values_at("default_area_id", "hospital_enabled")
+
+    fresh = form
+    submit(fresh, "default_area_id" => @city.id.to_s)
+    assert_response :see_other
+    submit(writer, "default_area_id" => @nw.id.to_s)
+    assert_response :unprocessable_content
+    assert_match /默认地区已变化/, response.body
+    assert_equal [ @city.id, false ], settings.values_at("default_area_id", "hospital_enabled")
+
+    # A signed form cannot be submitted on behalf of another editor.
+    submit(peer, "default_area_id" => @nw.id.to_s)
+    assert_response :unprocessable_content
+    assert_equal @city.id, settings["default_area_id"]
+
+    active = form
+    assert_no_difference("Log.where(action: 'directory.default_area_id').count") { submit(active) }
+    assert_redirected_to admins_booking_settings_path
+    grant = Setting.find_by!(key: "admin_user_access:#{@writer.id}")
+    grant.update!(settings: grant.settings.merge("app_ids" => []))
+    submit(active, "default_area_id" => @nw.id.to_s)
+    assert_response :forbidden
+    assert_equal @city.id, settings["default_area_id"]
+  end
+
+  private
+
+  def place(code, text, parent: nil, enabled: true)
+    Area.create!(src: "booking-settings-fixture", src_id: code, name: text, fullname: text, parent: parent, enabled: enabled)
+  end
+
+  def form(actor = nil)
+    sign_in actor if actor
+    get admins_booking_settings_path
+    assert_response :ok
+    html = Nokogiri::HTML(response.body)
+    { tokens: Directory::Change::SETTING_KEYS.to_h { |k| [ k, html.at_css("input[name='setting_token[#{k}]']")["value"] ] },
+      values: { "default_area_id" => html.at_css("#booking_settings_default_area_id option[selected]")&.[]("value").to_s,
+                "hospital_enabled" => html.at_css("#booking_settings_hospital_enabled[checked]") ? "1" : "0" } }
+  end
+
+  def submit(state, values = nil, confirm: "0", **additional)
+    patch admins_booking_settings_path, params: { booking_settings: state.fetch(:values).merge(values || additional),
+      setting_token: state.fetch(:tokens), confirm_close: confirm }
+  end
+
+  def histories(kind) = Directory::Change.history(kind, @config).order(:id)
+  def values(kind) = histories(kind).map { |log| [ log.details["before"][kind], log.details["after"][kind], log.details["version"] ] }
+  def settings = @config.reload.settings
+end

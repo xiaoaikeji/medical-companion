@@ -5,6 +5,7 @@ window.initializeAdminSelects = (root = document) => {
     if (select.tomselect) return;
 
     const options = { create: false, copyClassesToDropdown: false, dropdownParent: select.hasAttribute("data-inline-dropdown") ? null : (select.closest(".modal-content") || "body") };
+    if (select.dataset.areaOptions) Object.assign(options, window.adminAreaOptions(select));
     const submitOnChange = select.hasAttribute("data-submit-on-change");
     if (select.dataset.enhancedSelect === "single") options.controlInput = null;
     if (options.controlInput === null || submitOnChange) {

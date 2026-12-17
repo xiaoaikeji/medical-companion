@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_14_090400) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_17_060100) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -105,6 +105,32 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_14_090400) do
     t.check_constraint "status::text = ANY (ARRAY['active'::character varying::text, 'auditing'::character varying::text, 'disabled'::character varying::text])", name: "apps_status_valid"
   end
 
+  create_table "areas", force: :cascade do |t|
+    t.bigint "parent_id"
+    t.bigint "src_id", null: false
+    t.string "src", null: false
+    t.string "version"
+    t.string "name", null: false
+    t.string "fullname", null: false
+    t.string "pinyin"
+    t.string "cidx"
+    t.decimal "latitude", precision: 18, scale: 10
+    t.decimal "longitude", precision: 18, scale: 10
+    t.boolean "is_hot", default: false, null: false
+    t.datetime "last_active_at"
+    t.string "zip_code", limit: 60
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.integer "sort", default: 0, null: false
+    t.boolean "enabled", default: false, null: false
+    t.text "note"
+    t.index ["parent_id"], name: "index_areas_on_parent_id"
+    t.index ["sort", "id"], name: "open_area_order", where: "enabled"
+    t.index ["src", "src_id"], name: "index_areas_on_src_and_src_id", unique: true
+    t.check_constraint "latitude IS NULL AND longitude IS NULL OR latitude IS NOT NULL AND longitude IS NOT NULL AND latitude >= '-90'::integer::numeric AND latitude <= 90::numeric AND longitude >= '-180'::integer::numeric AND longitude <= 180::numeric", name: "areas_point"
+    t.check_constraint "parent_id IS NULL OR id <> parent_id", name: "areas_not_own_parent"
+  end
+
   create_table "group_notice_templates", force: :cascade do |t|
     t.datetime "created_at", null: false
     t.boolean "enabled", default: false, null: false
@@ -114,6 +140,25 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_14_090400) do
     t.string "name", null: false
     t.datetime "updated_at", null: false
     t.index ["event"], name: "index_group_notice_templates_on_event", unique: true, where: "enabled"
+  end
+
+  create_table "hospitals", force: :cascade do |t|
+    t.bigint "area_id", null: false
+    t.string "name", limit: 200, null: false
+    t.string "address", limit: 500, null: false
+    t.decimal "longitude", precision: 10, scale: 7
+    t.decimal "latitude", precision: 10, scale: 7
+    t.integer "sort", default: 0, null: false
+    t.boolean "enabled", default: false, null: false
+    t.text "note"
+    t.datetime "deleted_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["area_id", "name", "address"], name: "current_campus", unique: true, where: "(deleted_at IS NULL)"
+    t.index ["area_id", "sort", "id"], name: "visible_hospitals", where: "(enabled AND (deleted_at IS NULL))"
+    t.index ["area_id"], name: "index_hospitals_on_area_id"
+    t.check_constraint "deleted_at IS NULL OR NOT enabled", name: "archived_hospitals_disabled"
+    t.check_constraint "latitude IS NULL AND longitude IS NULL OR latitude IS NOT NULL AND longitude IS NOT NULL AND latitude >= '-90'::integer::numeric AND latitude <= 90::numeric AND longitude >= '-180'::integer::numeric AND longitude <= 180::numeric AND (longitude <> 0::numeric OR latitude <> 0::numeric)", name: "hospital_point"
   end
 
   create_table "links", force: :cascade do |t|
@@ -377,6 +422,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_14_090400) do
   add_foreign_key "app_authorizations", "admins", column: "initiator_id"
   add_foreign_key "app_authorizations", "apps"
   add_foreign_key "apps", "open_platform_accounts"
+  add_foreign_key "areas", "areas", column: "parent_id", on_delete: :restrict
+  add_foreign_key "hospitals", "areas", on_delete: :restrict
   add_foreign_key "links", "apps", on_delete: :restrict
   add_foreign_key "official_account_callbacks", "apps"
   add_foreign_key "official_account_fan_events", "apps"

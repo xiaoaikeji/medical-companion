@@ -1,7 +1,8 @@
 const dialog = document.getElementById("location-map-picker");
-const longitude = document.getElementById("organization_address_longitude");
-const latitude = document.getElementById("organization_address_latitude");
-const position = document.getElementById("location-map-position");
+const longitude = document.getElementById(dialog.dataset.longitudeId);
+const latitude = document.getElementById(dialog.dataset.latitudeId);
+const position = document.getElementById(dialog.dataset.positionId);
+const positionAction = document.getElementById(dialog.dataset.positionActionId || "");
 const readout = dialog.querySelector("[data-map-coordinate]");
 const status = dialog.querySelector("[data-map-status]");
 const confirm = dialog.querySelector("[data-map-confirm]");
@@ -67,12 +68,15 @@ function createMap() {
 function fillLocation(selected) {
   [longitude.value, latitude.value] = selected || ["", ""];
   longitude.disabled = latitude.disabled = false;
+  if (positionAction) positionAction.value = selected ? "select" : "clear";
+  longitude.dispatchEvent(new Event("change", { bubbles: true }));
   position.textContent = selected ? selected.join(", ") : "未选点";
 }
 
 dialog.addEventListener("shown.bs.modal", () => {
   point = longitude.value && latitude.value ? [longitude.value, latitude.value] : null;
-  clear.disabled = !point;
+  clear.disabled = !point && positionAction?.value !== "invalid";
+  confirm.disabled = true;
   if (!window.L || !window.gcoord) {
     status.textContent = "地图加载失败，请刷新后重试。";
     return;
@@ -80,11 +84,12 @@ dialog.addEventListener("shown.bs.modal", () => {
   if (!map) createMap();
   marker.remove();
   map.invalidateSize();
-  if (point) {
+  if (point && Number.isFinite(Number(point[0])) && Number.isFinite(Number(point[1])) && Math.abs(point[0]) <= 180 && Math.abs(point[1]) <= 90) {
     const [lng, lat] = gcoord.transform(point.map(Number), gcoord.GCJ02, gcoord.WGS84);
     map.setView([lat, lng], 18);
     marker.setLatLng([lat, lng]).addTo(map);
   } else {
+    point = null;
     map.setView([35, 105], 4);
   }
   // Reopening at the same center leaves failed tiles in Leaflet's grid.

@@ -25,7 +25,7 @@ module Admins
     # withdrawn. Keep it out of search inputs, detail links and redirects.
     def user_list_query
       query = params[:q].to_s.strip.presence if params[:q].is_a?(String)
-      return query if user_access.mobile? || !query&.match?(/\d{11}/)
+      return query if user_access.mobile? || !query&.match?(/(?:\d[ 	()-]*){11}/)
 
       "••••"
     end
