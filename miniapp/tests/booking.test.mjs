@@ -1,0 +1,373 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { localAccount, setDocument } from '../utils/family.js'
+import { services } from '../mock/services.js'
+import { now, minute, day, benefits, workers } from '../mock/booking.js'
+import {
+  checkSlot,
+  available,
+  submit,
+  draftError,
+  pickPatient,
+  quote,
+  offers,
+  finish,
+  windowFor,
+} from '../utils/booking.js'
+import { accept, dispatch, settle, checkout, updateStatus } from '../utils/settlement.js'
+import {
+  grant,
+  propose,
+  confirmOffer,
+  amend,
+  changeRequest,
+  reviewChange,
+  lookupNotice,
+} from '../utils/arrangements.js'
+import {
+  arrive,
+  startService,
+  requestExtra,
+  approveExtra,
+  payExtra,
+  complete,
+  confirmCompletion,
+  block,
+  resolve,
+  cancel,
+} from '../utils/fulfillment.js'
+const sample = (id = 'report') => {
+  const a = localAccount('demo')
+  const item = { ...services.find((x) => x.id === id), extra: id === 'halfday' ? 50 : 0 }
+  const d = {
+    key: '1',
+    region: '上海',
+    days: 7,
+    item,
+    price: item.price * 100,
+    patientId: 'p1',
+    location: '体验医院',
+    campus: '东',
+    requested: id === 'report' ? 'lin' : '',
+    start: now + 120 * minute,
+    contact: '测试',
+    phone: '10000000000',
+    task: '取报告',
+    delivery: '交接',
+    reuse: true,
+  }
+  return { a, d }
+}
+const create = (a, d, opts) => submit(a, d, quote(a, d), opts).order
+function paidCard() {
+  const { a, d } = sample('halfday')
+  const o = create(a, { ...d, plan: 'heart' })
+  settle(a, o)
+  if (!o.invitation) dispatch(a, o, checkSlot(a, o).person?.id)
+  accept(a, o, o.invitation?.staff, o.invitation?.id)
+  return { a, d, o }
+}
+test('C01–04 select per draft, contacts and preferences isolated', () => {
+  const { a, d } = sample()
+  assert.match(draftError(a, { ...d, patientId: '' }), /对象/)
+  assert.match(draftError(a, { ...d, task: '' }), /事项/)
+  assert.match(draftError(a, { ...d, phone: '' }), /电话/)
+  Object.assign(d, { emergency: '体验', ability: '日语', grants: { medical: 'lin' }, care: { language: '日语' } })
+  pickPatient(d, 'p2')
+  assert.deepEqual(d.grants, {})
+  assert.equal(d.emergency + d.ability, '')
+  assert.equal(a.family[0].language, '普通话')
+  assert.equal(d.contact, '测试')
+  const p = workers.find((x) => x.id === 'zhao')
+  assert.equal(available(a, d, p), false)
+  assert.ok(available(a, { ...d, district: p.district }, p))
+  assert.ok(!available(a, { ...d, district: p.district, ability: '日语' }, p))
+  assert.ok(!available(a, { ...d, district: p.district }, { ...p, user: a.id }))
+})
+test('C05 minute boundary, today +7, time pending and overnight continuous duty', () => {
+  const { a, d } = sample('surgery')
+  assert.equal(windowFor(d).earliest, now + day * 2)
+  assert.match(checkSlot(a, { ...d, start: now + day * 2 - minute }).error, /时间/)
+  assert.ok(checkSlot(a, { ...d, start: now + day * 7 }).person)
+  assert.ok(checkSlot(a, { ...d, start: now + day * 8 }).error)
+  const night = sample('emergency').d
+  night.start = now + 13 * 60 * minute
+  const p = checkSlot(a, night).person
+  assert.ok(p)
+  assert.equal(available(a, night, { ...p, until: finish(night) - minute }), false)
+  assert.equal(available(a, night, { ...p, dates: { '2026-12-18': [] } }), false)
+  assert.equal(available(a, night, { ...p, leave: [[night.start + minute, night.start + 2 * minute]] }), false)
+  const r = sample().d
+  const o = create(a, { ...r, start: 0, undecided: true })
+  assert.equal(o.hold, '')
+  assert.equal(o.status, '待付款')
+})
+test('C05/07 travel margins, attendance and duplicate alert are separate', () => {
+  const { a, d } = sample()
+  const o = create(a, d)
+  assert.equal(o.hold, 'lin')
+  const next = (t) => checkSlot(a, { ...d, start: finish(o) + t * minute })
+  assert.ok(next(9).empty)
+  assert.ok(next(10).person)
+  d.campus = ''
+  assert.ok(next(29).empty)
+  assert.ok(next(30).person)
+  assert.equal(checkSlot(a, d).duplicate, o.no)
+  const m = sample('halfday').d
+  const z = create(a, { ...m, key: '2' })
+  assert.ok(z)
+  assert.match(checkSlot(a, m).error, /到场/)
+  assert.ok(!checkSlot(a, { ...m, start: finish(z) }).error)
+})
+test('C06 lowest net cents, explicit zero caps, locked coupon, invalidated pass', () => {
+  const { a, d } = sample()
+  benefits(a)
+  assert.equal(quote(a, d).amount, 15228)
+  assert.equal(quote(a, d).points, 1692)
+  const q = quote(a, { ...d, plan: 'c30' })
+  assert.equal(q.points, 0)
+  assert.equal(q.amount, 15800)
+  assert.equal(a.points, 3000)
+  assert.equal(quote(a, { ...d, item: { ...d.item, pointsCap: 0 } }).points, 0)
+  assert.match(quote(a, { ...d, plan: 'heart' }).reason, /不适用/)
+  assert.ok(quote(a, { ...sample('halfday').d, plan: 'heart', start: now + 7 * day }).reason)
+  assert.equal(a.passes[0].count, 4)
+  const old = quote(a, d)
+  assert.match(submit(a, { ...d, price: 19000 }, old).error, /金额/)
+  const o = create(a, { ...d, plan: 'c30' })
+  assert.equal(a.coupons[0].held, o.no)
+  assert.ok(offers(a, d).find((p) => p.coupon).reason)
+  cancel(a, o, '时间')
+  assert.equal(a.coupons[0].held, '')
+})
+test('C07/08 coordination is opt-in, same id and price, eligibility rechecked', () => {
+  const { a, d } = sample()
+  benefits(a)
+  Object.assign(d, { plan: 'c30', scenario: '无人可接' })
+  assert.equal(submit(a, d, quote(a, d)).empty, true)
+  const o = create(a, d, { coordinate: true })
+  assert.equal(o.status, '待客服协调')
+  assert.equal(o.estimate, 15800)
+  assert.equal(o.hold || o.deadline || a.coupons[0].held, undefined)
+  assert.equal(create(a, d), o)
+  assert.equal(a.orders.length, 1)
+  propose(a, o)
+  const old = o.offer.version
+  propose(a, o)
+  assert.ok(confirmOffer(a, o, old))
+  a.coupons[0].expires = 0
+  assert.ok(confirmOffer(a, o, o.offer.version))
+  assert.equal(o.payment, '未付')
+  o.offer.plan = 'cash'
+  o.offer.usePoints = false
+  assert.ok(confirmOffer(a, o, o.offer.version))
+  assert.equal(o.price, 18800)
+  assert.equal(confirmOffer(a, o, o.offer.version), undefined)
+  assert.equal(o.amount, 18800)
+  assert.ok(o.deadline)
+  assert.equal(o.hold, 'lin')
+})
+test('C09–11 ambiguous payment retains time and transaction until queried', async () => {
+  const { a, d } = sample()
+  const o = create(a, d),
+    deadline = o.deadline
+  await checkout(a, o, 1)
+  assert.equal(o.payment, '未付')
+  assert.equal(o.deadline, deadline)
+  const no = o.paymentNo
+  await checkout(a, o, 4)
+  cancel(a, o, '时间')
+  await checkout(a, o, 0)
+  assert.equal(o.payment, '核实中')
+  assert.equal(o.hold, 'lin')
+  await checkout(a, o, 6, true)
+  assert.equal(o.paymentNo, no)
+  assert.equal(o.payment, '已付款')
+  assert.ok(!o.assigned)
+  cancel(a, o, '时间')
+  assert.equal(o.refund, '退款处理中')
+  assert.equal(o.hold, '')
+  const z = create(a, { ...d, key: '2' })
+  z.deadline = Date.now() - 1
+  await checkout(a, z, 0)
+  assert.equal(z.payment, '已关闭')
+  assert.equal(z.status, '已取消')
+})
+test('C12–14 and C17 acceptance, per person grant, change conflict, stale authorization and reminders', () => {
+  const { a, d } = sample()
+  const o = create(a, d)
+  settle(a, o)
+  if (!o.invitation) dispatch(a, o, checkSlot(a, o).person?.id)
+  accept(a, o, o.invitation?.staff, o.invitation?.id)
+  const msg = { owner: a.id, no: o.no, version: o.version }
+  assert.equal(o.status, '待确认')
+  assert.ok(arrive(a, o))
+  setDocument(a, 'p1', 'identity', 'DEMO')
+  updateStatus(a, o)
+  assert.equal(o.status, '待确认')
+  grant(a, o, 'identity', o.version)
+  assert.equal(o.status, '待服务')
+  setDocument(a, 'p1', 'identity', 'UPDATED')
+  assert.ok(arrive(a, o))
+  grant(a, o, 'identity', o.version)
+  arrive(a, o)
+  const code = o.code
+  amend(a, o, { contact: '家属', phone: '10000000001' })
+  assert.equal(a.family[0].phone, undefined)
+  const start = o.start + day
+  changeRequest(a, o, '改期', { start }, '时间')
+  reviewChange(a, o, true)
+  assert.equal(o.start, d.start)
+  changeRequest(a, o, '改期', { start }, '时间')
+  reviewChange(a, o)
+  assert.equal(o.start, d.start)
+  reviewChange(a, o, false, true)
+  assert.equal(o.start, start)
+  assert.ok(lookupNotice(a, msg).error)
+  assert.ok(lookupNotice(localAccount('other'), msg).error)
+  assert.ok(grant(a, o, 'identity', msg.version))
+  arrive(a, o)
+  assert.ok(startService(a, o, msg.version, code))
+  assert.ok(!o.started)
+  startService(a, o, o.version, '', true)
+  assert.equal(o.status, '服务中')
+})
+test('C14–16 held, redeemed once, independent extensions and pending completion', () => {
+  const { a, o } = paidCard()
+  const p = a.passes[0]
+  assert.equal(o.paymentNo, undefined)
+  arrive(a, o)
+  assert.equal(p.held, 1)
+  assert.equal(o.started, undefined)
+  startService(a, o, o.version, o.code)
+  assert.equal(p.used, 3)
+  assert.ok(startService(a, o, o.version, ''))
+  const end = finish(o)
+  requestExtra(a, o, 1, '人员')
+  assert.ok(approveExtra(a, o, '人员'))
+  approveExtra(a, o, '下单人')
+  payExtra(a, o, '核实中')
+  assert.equal(finish(o), end)
+  assert.ok(payExtra(a, o, '成功'))
+  payExtra(a, o, '成功', true)
+  assert.equal(finish(o), end + 60 * minute)
+  requestExtra(a, o, 1, '下单人')
+  approveExtra(a, o, '人员')
+  payExtra(a, o, '成功')
+  assert.equal(o.segments.length, 2)
+  assert.notEqual(o.segments[0].paymentNo, o.segments[1].paymentNo)
+  assert.equal(o.amount, 0)
+  assert.equal(a.orders.length, 1)
+  assert.equal(p.held, 0)
+  complete(a, o, false, now)
+  block(o, '投诉', now + minute)
+  block(o, '退款', now + 2 * minute)
+  resolve(o, '投诉', now + 3 * minute)
+  assert.equal(o.completeAt, 0)
+  assert.ok(confirmCompletion(o))
+  resolve(o, '退款', now + 4 * minute)
+  assert.equal(o.completeAt, now + day + 3 * minute)
+  confirmCompletion(o)
+  assert.equal(o.status, '已完成')
+})
+test('C11/16 cancellation at arrival needs review, interruption is not a refund', () => {
+  const first = paidCard()
+  arrive(first.a, first.o)
+  cancel(first.a, first.o, '不需要')
+  assert.equal(first.o.status, '待服务')
+  cancel(first.a, first.o, '不需要', true)
+  assert.equal(first.a.passes[0].count, 4)
+  const { a, o } = paidCard()
+  arrive(a, o)
+  startService(a, o, o.version, o.code)
+  complete(a, o, true)
+  assert.ok(o.issues.length)
+  resolve(o, '提前中断')
+  assert.equal(o.status, '已完成')
+  assert.equal(o.refund, undefined)
+})
+test('C07/08 withdraw closes with zero charge, no reservation or discount consumption', () => {
+  const { a, d } = sample()
+  benefits(a)
+  d.scenario = '无人可接'
+  d.plan = 'c30'
+  const o = create(a, d, { coordinate: true })
+  cancel(a, o, '不再需要')
+  assert.equal(o.amount, 0)
+  assert.ok(o.withdrawn)
+  assert.equal(o.hold, '')
+  assert.equal(a.coupons[0].held, undefined)
+  assert.equal(a.points, 3000)
+  assert.equal(o.refund, undefined)
+})
+test('C07 named staff cannot silently change when someone else could serve', () => {
+  const { a, d } = sample()
+  d.district = '浦东新区'
+  d.scenario = '指定人员临时无空'
+  assert.match(checkSlot(a, d).error, /换人/)
+  assert.ok(checkSlot(a, { ...d, requested: '' }).person)
+})
+test('C08 rejected stale offer retains the original application', () => {
+  const { a, d } = sample()
+  const o = create(a, { ...d, scenario: '无人可接' }, { coordinate: true })
+  propose(a, o)
+  o.offer.invalid = true
+  assert.ok(confirmOffer(a, o, o.offer.version))
+  assert.equal(o.status, '待客服协调')
+  assert.equal(o.deadline, undefined)
+  propose(a, o)
+  o.offer.until = 0
+  confirmOffer(a, o, o.offer.version)
+  assert.equal(o.status, '已取消')
+})
+test('C09 different cashier returns always respect original order inquiry', async () => {
+  for (const [i, payment] of ['已付款', '未付', '未付', '未付', '核实中', '已关闭', '已付款'].entries()) {
+    const { a, d } = sample()
+    const o = create(a, d)
+    await checkout(a, o, i)
+    assert.equal(o.payment, payment)
+    assert.notEqual(o.paymentNo, o.no)
+    assert.equal(a.orders.length, 1)
+  }
+})
+test('C12/13 reassignment invalidates current grant, code, notice and old pages', () => {
+  const { a, d } = sample()
+  d.district = '浦东新区'
+  const o = create(a, d)
+  settle(a, o)
+  if (!o.invitation) dispatch(a, o, checkSlot(a, o).person?.id)
+  accept(a, o, o.invitation?.staff, o.invitation?.id)
+  setDocument(a, 'p1', 'identity', 'DEMO')
+  grant(a, o, 'identity', o.version)
+  arrive(a, o)
+  const v = o.version
+  changeRequest(a, o, '换人', { requested: 'zhao' }, '时间')
+  reviewChange(a, o)
+  assert.equal(o.assigned, 'lin')
+  reviewChange(a, o, false, true)
+  assert.equal(o.code, '')
+  assert.equal(o.arrived, '')
+  if (!o.invitation) dispatch(a, o, checkSlot(a, o).person?.id)
+  accept(a, o, o.invitation?.staff, o.invitation?.id)
+  assert.equal(o.assigned, 'zhao')
+  assert.equal(o.status, '待确认')
+  assert.ok(grant(a, o, 'identity', v))
+  assert.deepEqual(o.grants, {})
+  assert.ok(lookupNotice(a, { owner: a.id, no: o.no, version: v }).error)
+})
+test('C15 charge still being checked and payment conflict never extend duration', () => {
+  const { a, o } = paidCard()
+  arrive(a, o)
+  startService(a, o, o.version, o.code)
+  const end = finish(o)
+  requestExtra(a, o, 1, '人员')
+  approveExtra(a, o, '下单人')
+  payExtra(a, o, '核实中')
+  assert.equal(o.reserved, 60)
+  o.scenario = '下一单占用'
+  payExtra(a, o, '成功', true)
+  assert.equal(finish(o), end)
+  assert.equal(o.segments[0].status, '款项待客服核实')
+  assert.ok(requestExtra(a, o, 1, '人员'))
+  assert.equal(a.passes[0].used, 3)
+})

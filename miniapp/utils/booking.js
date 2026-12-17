@@ -1,0 +1,224 @@
+import { covers, qualified, roster, heldBy } from './schedule.js'
+import { bookingWindow } from './catalog.js'
+import { now, day, minute, localTime, labels } from '../mock/booking.js'
+
+export const terminal = (o) => ['已完成', '已取消'].includes(o.status)
+const overlaps = (a, b, c, d) => a < d && b > c
+export const finish = (o) => (o.started || o.start) + (o.item.minutes + (o.extended || 0)) * minute
+export const clock = (d) => now + (d.offset || 0) * minute
+export const windowFor = (d) => bookingWindow(d.item, d.region, d.days, clock(d))
+
+export function pickPatient(d, id) {
+  if (id === d.patientId) return
+  Object.assign(d, {
+    patientId: id,
+    care: {},
+    emergency: '',
+    emergencyPhone: '',
+    reuse: false,
+    grants: {},
+    ability: '',
+  })
+}
+export function draftError(a, d) {
+  if (!a.family.some((p) => p.id === d.patientId)) return '请选择服务对象'
+  if (!d.contact?.trim() || !/^1\d{10}$/.test(d.phone)) return '请填写本单联系人和有效的联系电话'
+  if (d.item.category === 'agency') {
+    if (!d.task?.trim() || !d.delivery) return '请确认办理事项和交接方式'
+  } else if (!d.location?.trim()) return '请确认本次服务地点'
+  if (d.item.category === 'nursing' || d.item.id === 'surgery') {
+    if (!d.reuse && (!d.emergency?.trim() || !/^1\d{10}$/.test(d.emergencyPhone))) return '请确认本次紧急联系人'
+  }
+  if (!d.start && !(d.item.category === 'agency' && d.undecided)) return '请选择服务时间'
+  return ''
+}
+export function available(a, d, person, extra = 0, existing = false) {
+  const {scenario} = d
+  if (!person || person.user===a.id || !qualified(person,d,d.start ? finish(d)+extra*minute : clock(d),existing)) return false
+  if (
+    ['无人可接', '仅有下单人本人', '资质提前到期'].includes(scenario) ||
+    (scenario === '指定人员临时无空' && person.id === d.requested)
+  )
+    return false
+  if (!d.start) return true
+  const start = d.started || d.start,
+    end = finish(d) + extra * minute
+  if ((!existing || extra) && !covers(person, d, start, end)) return false
+  if (scenario === '前单赶路不足' || scenario === '下一单占用') return false
+  return !(a.agenda?.() || a.orders).some((o) => {
+    if ((d.no && o.no === d.no) || !heldBy(o,person.id)) return false
+    const gap = (d.campus && o.campus === d.campus ? (a.sameCampusMinutes ?? 10) : (a.travelMinutes ?? 30)) * minute
+    return overlaps(start, end, (o.started || o.start) - gap, finish(o) + gap + (o.reserved || 0) * minute)
+  })
+}
+export function checkSlot(a, d, extra = 0, live = false) {
+  const w = windowFor(d)
+  const start = d.started || d.start
+  if (!live) {
+    if (w.reason) return { error: w.reason }
+    if (start && (start < w.earliest || start >= w.end || start % minute))
+      return { error: '不在可约时间内，请重选' }
+    if (start && d.item.nightWindow) {
+      const time = (start / minute + 480) % 1440,
+        { from, until } = d.item.nightWindow
+      if ((time < from ? time + 1440 : time) + d.item.minutes > 1440 + until)
+        return { error: '请选择完整夜间时段' }
+    }
+  }
+  let duplicate
+  if (start)
+    for (const o of a.orders) {
+      if (!o.start || o.ended || terminal(o) || (d.no && o.no === d.no) || o.patientId !== d.patientId) continue
+      if (
+        !overlaps(start, finish(d) + extra * minute, o.started || o.start, finish(o) + (o.reserved || 0) * minute)
+      )
+        continue
+      if ((d.item.requiresPresence ?? d.item.category !== 'agency') && (o.item.requiresPresence ?? o.item.category !== 'agency'))
+        return { error: '服务对象已有需要到场的预约，请重选时段' }
+      if (o.item.id === d.item.id) duplicate = o.no
+    }
+  const pool = roster(a).filter((p) => available(a, d, p, extra, live && p.id===d.assigned))
+  const id = d.assigned || d.requested
+  const person = id ? pool.find((p) => p.id === id) : pool[0]
+  if (!person && (pool.length || !start)) return { error: '人员暂不可用，请换人、改期或补全时间' }
+  return { person, duplicate, empty: !person, pool }
+}
+
+// 所有成交价及抵扣额均为整数分。试算不改余额。
+export function offers(a, d) {
+  const price = d.price
+  const plans = [{ id: 'cash', label: '单次付费', off: 0, combine: true }]
+  if (a.member) plans.push({ id: 'member', label: '会员九折', off: Math.floor(price / 10), combine: true })
+  for (const c of a.coupons)
+    plans.push({
+      id: c.id,
+      label: c.name,
+      off: Math.min(c.off, price),
+      coupon: c.id,
+      combine: c.combine,
+      reason: c.expires <= clock(d) ? '已过期' : c.held ? '已占用或使用' : '',
+    })
+  const result = plans
+    .map((p) => {
+      const rest = price - p.off
+      const rate = d.item.pointsRate ?? 100,
+        limit = d.item.pointsCap ?? 10
+      const can = p.combine && d.item.pointsEnabled !== false && rate > 0 && limit > 0
+      const max = can ? Math.min(Math.floor((rest * limit) / 100), Math.floor((a.points * 100) / rate), rest) : 0
+      const credit = d.usePoints === false ? 0 : max
+      return {
+        ...p,
+        max,
+        price,
+        credit,
+        points: Math.ceil((credit * rate) / 100),
+        amount: rest - credit,
+        combine: can,
+      }
+    })
+    .sort((x, y) => Number(!!x.reason) - Number(!!y.reason) || x.amount - y.amount)
+  for (const c of [...a.passes].sort((x, y) => x.expires - y.expires)) {
+    const reason = !c.ids.includes(d.item.id)
+      ? '不适用此项目'
+      : !c.count || c.frozen
+        ? '无可用次数'
+        : (d.start || clock(d)) > c.expires
+          ? '超出卡有效期'
+          : !d.start
+            ? '请先确认时间'
+            : ''
+    result.push({
+      id: c.id,
+      label: c.name + ' · ' + c.group,
+      pass: c.id,
+      price,
+      amount: 0,
+      off: price,
+      credit: 0,
+      points: 0,
+      info: '用1次 · 可用' + c.count + '次 · 至' + localTime(c.expires).slice(0, 10),
+      reason,
+    })
+  }
+  return result
+}
+export const quote = (a, d) => {
+  const list = offers(a, d)
+  return d.plan ? list.find((x) => x.id === d.plan) || { reason: '权益已变更，请重新选择' } : list[0]
+}
+export const samePrice = (x, y) =>
+  x && y && ['id', 'price', 'amount', 'points', 'credit', 'off', 'reason'].every((k) => x[k] === y[k])
+export function occupy(a, o, q) {
+  const pass = a.passes.find((p) => p.id === q.pass)
+  if (pass) {
+    pass.count--
+    pass.held++
+  }
+  const coupon = a.coupons.find((p) => p.id === q.coupon)
+  if (coupon) coupon.held = o.no
+  a.points -= q.points
+  Object.assign(o, {
+    quote: { ...q },
+    amount: q.amount,
+    status: '待付款',
+    payment: '未付',
+    deadline: q.amount ? Date.now() + 900000 : 0,
+    hold: o.start ? o.requested : '',
+    occupied: true,
+  })
+  delete o.estimate
+}
+export function release(a, o) {
+  o.hold = ''
+  if (!o.occupied) return
+  const pass = a.passes.find((p) => p.id === o.quote.pass)
+  if (pass && !o.used) {
+    pass.count++
+    pass.held--
+  }
+  const coupon = a.coupons.find((p) => p.held === o.no)
+  if (coupon) coupon.held = ''
+  a.points += o.quote.points
+  o.occupied = false
+}
+export const paymentId = (a) => '20261217090000' + String(a.nextNumber?.() ?? ++a.sequence).padStart(6, '0')
+export function submit(a, d, shown, opts = {}) {
+  const existing = a.orders.find((o) => o.key === d.key)
+  if (existing) return { order: existing }
+  const error = draftError(a, d)
+  if (error) return { error }
+  const s = checkSlot(a, d)
+  if (s.error) return s
+  if (s.duplicate && !opts.duplicate) return { duplicate: s.duplicate }
+  if (s.empty && !opts.coordinate) return { empty: true }
+  const q = quote(a, d)
+  if (q.reason || !samePrice(shown, q)) return { error: q.reason || '金额已变化，请重新确认' }
+  const o = {
+    ...JSON.parse(JSON.stringify(d)),
+    owner: a.id,
+    app: '小艾陪诊',
+    no: 'XA261217' + String(a.nextNumber?.() ?? ++a.sequence).padStart(5, '0'),
+    name: d.item.name,
+    type: labels[d.item.category],
+    patient: a.family.find((p) => p.id === d.patientId).name,
+    created: localTime(clock(d)),
+    time: localTime(d.start),
+    requestedPerson: roster(a).find((p) => p.id === d.requested)?.name,
+    commission: { percent: 80, extraPercent: 100, days: 3, ...d.item.commission },
+    version: 1,
+    grants: {},
+    requirements: [],
+    segments: [],
+    issues: [],
+    changes: [],
+    quote: q,
+    payment: '未付',
+    location: d.location || d.region + ' · 待核实',
+    scenario: '',
+    status: '待客服协调',
+    estimate: q.amount,
+  }
+  if (!s.empty) occupy(a, o, q)
+  a.orders.unshift(o)
+  return { order: a.orders[0] }
+}

@@ -8,6 +8,10 @@ export async function requestWechatPayment(paymentNo, params, queryPayment) {
       fail: (error) => resolve(/\bcancel(?:led)?\b/i.test(error?.errMsg || '') ? 'cancelled' : 'failed'),
     })
   }).catch(() => 'failed')
+  return queryAfterCashier(cashier, paymentNo, queryPayment)
+}
+
+export async function queryAfterCashier(cashier, paymentNo, queryPayment) {
   const payment = await queryPayment(paymentNo)
   return { cashier, payment }
 }
