@@ -120,6 +120,7 @@ export function addPoints(a, n, no, type = '消费赠分', expires) {
   a.batches.push(b)
   movement(a, type, n, no, b.id)
   if (paid) a.pointLog[0].offset = paid
+  return b
 }
 export function ordered(a) {
   return [...a.batches].sort((x, y) => (x.expires || Infinity) - (y.expires || Infinity) || x.at - y.at)
@@ -192,7 +193,7 @@ export function accrue(a, o) {
   o.accrued = true
   if (!o.quote.pass && o.kind !== 'fee') {
     o.reward = Math.floor((net(o) * (o.item.grantPerYuan ?? 1)) / 100)
-    addPoints(a, o.reward, o.no)
+    o.rewardBatch = addPoints(a, o.reward, o.no)?.id
   }
   upgrade(a)
 }

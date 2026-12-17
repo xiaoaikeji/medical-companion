@@ -1,0 +1,282 @@
+<script setup>
+import { computed, ref } from 'vue'
+import { currentOrder } from '@/store/booking.js'
+import { user as a, toast, consume } from '@/store/local.js'
+import {
+  available,
+  payments,
+  held,
+  cardFor,
+  estimate,
+  applyRefund,
+  refundEvent,
+  planRefund,
+  cents,
+} from '@/utils/refunds.js'
+import { left, groupFor } from '@/utils/benefits.js'
+import { localTime, money } from '@/mock/booking.js'
+const { order: o } = currentOrder(true)
+const index = ref(0),
+  mode = ref('整卡退出'),
+  count = ref(1),
+  sum = ref(''),
+  reason = ref(''),
+  focus = ref(false),
+  panel = ref(false),
+  error = ref('')
+const bills = computed(() => (o.value ? payments(o.value) : []))
+const x = computed(() => bills.value[index.value])
+const netCap = computed(() => available(x.value))
+const card = computed(() => (o.value?.kind === 'card' ? cardFor(a.value, o.value) : null))
+const history = computed(() => [...(x.value?.refunds || [])].reverse())
+const g = computed(() => groupFor(card.value, mode.value))
+const pass = computed(() => !index.value && o.value?.quote?.pass)
+const shares = computed(() => (g.value ? [{ key: g.value.key, n: count.value }] : []))
+const suggested = computed(() =>
+  g.value
+    ? estimate(x.value, card.value, shares.value)
+    : mode.value === '整卡退出' || o.value.kind === 'fee' || x.value.status === '未履行待核退'
+      ? netCap.value
+      : null,
+)
+const amount = computed(() => (sum.value ? cents(sum.value) : undefined))
+const transferable = computed(() => !card.value || card.value.owner === a.value.id)
+const can = computed(
+  () =>
+    netCap.value > 0 ||
+    (!x.value.amount &&
+      !x.value.restored &&
+      !x.value.refunds?.some((r) => !r.closed) &&
+      (pass.value ? o.value.used : o.value.kind === 'fee' || x.value.quote?.coupon || x.value.quote?.points)),
+)
+const title = computed(() =>
+  pass.value
+    ? '申请退次'
+    : o.value.kind === 'fee'
+      ? '会员售后'
+      : card.value
+        ? '购卡售后'
+        : index.value
+          ? '加时售后'
+          : '服务售后',
+)
+const plan = computed(() =>
+  planRefund(a.value, x.value, Math.min(netCap.value, amount.value ?? suggested.value ?? 0)),
+)
+const events = ['核准', '未明', '成功', '本地写入失败', '补记', '核实失败', '驳回']
+function event(r, i) {
+  if (!x.value) return
+  const err = refundEvent(a.value, o.value, x.value, r.no, events[i])
+  if (err) toast(err)
+}
+let key
+function choose(value) {
+  mode.value = value
+  count.value = 1
+  sum.value = ''
+  error.value = ''
+}
+function start() {
+  key = 'request-' + Date.now()
+  choose(card.value && !card.value.void ? '整卡退出' : o.value.kind === 'fee' ? '退会' : '仅退金额')
+  if (!transferable.value) choose('仅退金额')
+  reason.value = ''
+  panel.value = true
+}
+function send() {
+  focus.value = false
+  if (!can.value || !panel.value) return
+  if (!reason.value.trim()) {
+    focus.value = true
+    error.value = '请填写申请原因'
+    return
+  }
+  if (g.value && !sum.value) {
+    error.value = '分组退请先确认金额，避免误退整卡'
+    return
+  }
+  if (consume('提交失败')) {
+    error.value = '网络异常，已保留申请内容'
+    return
+  }
+  const res = applyRefund(a.value, o.value, x.value, {
+    key,
+    amount: amount.value,
+    reason: reason.value,
+    exit: mode.value === '整卡退出',
+    keep: mode.value === '只退差额',
+    shares: shares.value,
+  })
+  if (res.error) {
+    error.value = res.error
+    return
+  }
+  panel.value = false
+  toast('已提交，进度以原笔记录为准')
+}
+</script>
+<template>
+  <page-meta :page-style="panel ? 'overflow:hidden' : ''" />
+  <view class="care-page bc equity">
+    <view class="care-header"><custom-page-header inverse back title="售后与退款" /></view>
+    <template v-if="x && !o.legacy">
+      <view class="bc-hero"
+        ><view class="bc-between"
+          ><text class="bc-head">{{ o.name }}</text
+          ><text class="gold">{{ o.status }}</text></view
+        >
+        <view class="bc-sub">{{ x.no }} · {{ pass ? '按原核销记录办理' : '退款退回原支付渠道' }}</view>
+        <view v-if="x.amount" class="ledger"
+          ><view v-for="(v, i) in [x.refunded || 0, held(x), netCap]" :key="i"
+            ><view>¥{{ money(v) }}</view
+            ><text>{{ ['已退', '在途', '可申请'][i] }}</text></view
+          ></view
+        >
+      </view>
+      <view v-if="bills.length > 1" class="bc-card bc-options"
+        ><view
+          v-for="(b, i) in bills"
+          :key="b.no"
+          class="bc-chip bill"
+          :class="{ 'bc-on': i === index }"
+          @tap="index = i"
+          >{{ i ? '加时 ' + i : '基础服务' }} · ¥{{ money(b.amount) }}</view
+        ></view
+      >
+      <view class="bc-card"
+        ><view class="bc-title">{{ title }}</view>
+        <view v-if="pass" class="bc-note">{{
+          o.returned
+            ? '已退回原卡 1 次'
+            : o.used
+              ? '核实后退回原卡本组 1 次，不退购卡款。'
+              : '未开始，本次预约已释放占用。'
+        }}</view>
+        <view v-else class="bc-row"
+          >原实付<text class="bc-money">¥{{ money(x.amount) }}</text></view
+        >
+        <view v-if="o.kind === 'fee'" class="bc-note"
+          >升级抵扣 ¥{{ money(o.quote.off) }} ·
+          {{ o.quote.from || '无前序付费单' }}。退会将复核原资格，只退差额须保留净实付。</view
+        >
+        <view v-if="card && !transferable" class="bc-alert"
+          >已被领取，需客服核实双方权益，款项仅按原单处理。</view
+        >
+        <template v-else-if="card"
+          ><view v-for="item in card.groups" :key="item.key" class="bc-row"
+            >{{ item.name
+            }}<text
+              >可用 {{ left(item) }} · 占 {{ item.held }} · 用 {{ item.used }} · 锁 {{ item.locked }}</text
+            ></view
+          ></template
+        >
+        <view v-if="card?.gift" class="bc-alert">请先在持卡详情撤回赠送</view>
+        <view v-if="o.kind === 'card' && a.qualificationReview" class="bc-note">{{
+          a.qualificationReview
+        }}</view>
+        <view v-if="x.quote?.points || x.quote?.coupon" class="bc-note"
+          >原抵扣 {{ x.quote.points }} 分{{ x.quote.coupon ? ' · 已用券' : '' }}，退清后核对可返份额。</view
+        >
+      </view>
+      <view class="bc-card"
+        ><view class="bc-title">处理进度</view
+        ><view v-if="!x.refunds?.length" class="bc-note">暂无申请。提交后可在这里逐笔核对。</view>
+        <view v-for="r in history" :key="r.no" class="case">
+          <view class="bc-between"
+            ><text>{{ r.no }} · {{ r.kind === 'card' ? '购卡' : r.kind === 'fee' ? '会费' : r.kind }}</text
+            ><text class="bc-link status">{{ r.status }}</text></view
+          >
+          <view class="bc-note">{{ localTime(r.at) }} · {{ r.reason }}</view>
+          <view v-if="x.amount" class="bc-note"
+            >申请 {{ r.requested == null ? '客服核定' : '¥' + money(r.requested) }} ·
+            {{ r.approved ? '核准' : r.closed ? '已释放' : '预留' }} ¥{{ money(r.amount) }}</view
+          >
+          <view v-if="r.shares.length && transferable" class="bc-note"
+            >{{ r.exit ? '整卡退出' : '分组退'
+            }}{{ r.reference != null ? ' · 参考 ¥' + money(r.reference) : ' · 缺参考价值，待核实' }}</view
+          >
+          <view class="bc-note" v-if="r.plan"
+            >{{ r.auto ? '自动审核' : '客服核准' }} ·
+            {{ r.status === '待补记' ? '渠道已退，待补记' : r.receipt || r.note }}
+            <text v-if="r.plan.credit"> · 返 {{ r.plan.credit - (r.expired || 0) }} 分</text
+            ><text v-if="r.plan.recover"> · 扣回 {{ r.plan.recover }} 赠分</text> {{ r.plan.voucher }}</view
+          >
+          <view v-if="r.conflict || (r.closed && !r.receipt)" class="bc-note">{{
+            r.conflict || r.note
+          }}</view>
+          <picker v-if="!r.closed" class="simulate" :range="events" @change="event(r, $event.detail.value)"
+            ><view class="dev">开发预览 · 客服与渠道事件 ›</view></picker
+          >
+        </view></view
+      >
+      <view class="bc-bar"
+        ><view style="width: 108px; flex: none"
+          ><custom-consultation><view class="bc-line">联系客服</view></custom-consultation></view
+        ><view class="bc-primary bc-grow apply" :class="{ 'bc-muted': !can }" @tap="can && start()">{{
+          can ? title : '暂无可退份额'
+        }}</view></view
+      >
+      <custom-panel v-if="panel" :title="title" @close="panel = false">
+        <view class="bc-note">{{
+          pass ? '核准后退 1 次' : '本次上限 ¥' + money(netCap) + ' · 其他在途已扣除'
+        }}</view>
+        <view v-if="card && !card.void && transferable" class="bc-options"
+          ><view
+            v-for="item in card.groups"
+            :key="item.key"
+            class="bc-chip group"
+            :class="{ 'bc-on': mode === item.key }"
+            @tap="left(item) && choose(item.key)"
+            >{{ item.name }}</view
+          ></view
+        >
+        <view v-if="(card && transferable && !card.void) || o.kind === 'fee'" class="bc-options"
+          ><view
+            v-for="s in card ? ['整卡退出', '仅退金额'] : ['退会', '只退差额']"
+            :key="s"
+            class="bc-chip"
+            :class="{ 'bc-on': mode === s }"
+            @tap="choose(s)"
+            >{{ s }}</view
+          ></view
+        >
+        <view v-if="g" class="bc-row"
+          >本组退次<view class="bc-options"
+            ><view class="bc-chip" @tap="count = Math.max(1, count - 1)">−</view
+            ><view class="bc-chip">{{ count }}</view
+            ><view class="bc-chip more" @tap="count = Math.min(left(g), count + 1)">＋</view></view
+          ></view
+        >
+        <view v-if="x.amount" class="bc-row"
+          >申请金额（元）<input
+            v-model="sum"
+            type="digit"
+            class="amount"
+            :cursor-spacing="100"
+            :placeholder="suggested == null ? '留空交客服核定' : '参考 ' + money(suggested)"
+        /></view>
+        <view class="bc-note" v-if="g"
+          >按购卡时各组参考价值累计分摊 ·
+          {{ suggested == null ? '缺少依据，待核实' : '参考 ¥' + money(suggested) }}</view
+        >
+        <view v-if="card" class="bc-note"
+          >整卡退出或退清实付将作废全部剩余次数。分组退请填写申请金额，申请金额与份额分别核定。</view
+        >
+        <view v-if="o.kind === 'fee'" class="bc-note">退会将结束本笔资格，退清前客服将核对后续升级单。</view>
+        <textarea
+          v-model="reason"
+          class="case-text reason"
+          :focus="focus"
+          :cursor-spacing="90"
+          placeholder="请说明申请原因，勿填写病历和联系方式"
+        />
+        <view v-if="amount || suggested" class="bc-note"
+          >预计{{ plan.recover ? '扣回 ' + plan.recover + ' 赠分，' : '' }}积分余额
+          {{ a.points + plan.credit - plan.recover }} {{ plan.voucher }}，以核准及到账结果为准。</view
+        >
+        <view v-if="error" class="bc-alert">{{ error }}</view
+        ><view class="bc-primary send" @tap="send">提交申请</view></custom-panel
+      > </template
+    ><view v-else class="bc-card">未找到本人原交易</view></view
+  >
+</template>

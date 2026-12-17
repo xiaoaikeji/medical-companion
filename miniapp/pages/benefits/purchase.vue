@@ -111,6 +111,7 @@ function cancel() {
         >
         <view v-if="sale?.review" class="bc-alert">{{ sale.review }}</view>
       </view>
+      <view v-if="sale?.status==='已完成'" class="bc-card bc-row after" @tap="go('orders/after',{no:sale.no})">售后与退款<text class="bc-link">{{sale.refund||'查看或申请'}} ›</text></view>
       <view class="bc-alert bc-spaced" v-if="price.reason || error">{{ price.reason || error }}</view>
       <view
         v-if="sale && sale.status === '待付款' && sale.payment !== '核实中'"

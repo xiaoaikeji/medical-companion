@@ -11,12 +11,14 @@ import { localTime, documents, money } from '@/mock/booking.js'
 import { finish, offers, terminal, checkSlot } from '@/utils/booking.js'
 import { settled, dispatch, expireInvitation, withdraw, updateStatus, invite, closeOrder } from '@/utils/settlement.js'
 import { propose, confirmOffer, grant, reviewChange, lookupNotice } from '@/utils/arrangements.js'
-import { startService, block, resolve, confirmCompletion, cancel } from '@/utils/fulfillment.js'
+import {score} from '@/utils/reviews.js'
+import {records} from '@/store/local.js'
+import { startService, resolve, confirmCompletion, cancel } from '@/utils/fulfillment.js'
 
 const { order, card, open } = currentOrder()
 const panel = ref(''),
   message = ref(''),
-  reason = ref(''),
+  reason = ref(''),cancelText=ref(''),
   seen = ref(0),
   stamp = ref(Date.now()),
   revealed = ref(false)
@@ -80,7 +82,7 @@ function hide() {
 onHide(hide)
 onUnload(hide)
 onLoad((q) => {
-  if (q.action === 'cancel') panel.value = '取消预约'
+  if (q.action === 'cancel') order.value?.started?open('orders/after'):panel.value = '取消预约'
 })
 function tick() {
   const o = order.value
@@ -145,8 +147,8 @@ function run(e) {
     revealed.value = false
   }
   if (i === 14 && o.ended) {o.feedbackGrant=false;o.feedback=''}
-  if (i === 16 || i === 17 || i === 18) resolve(o, ['投诉', '退款', '提前中断'][i - 16])
-  if (i === 19 && o.refund === '退款处理中') o.refund = '已到账'
+  if (i === 16 && !o.complaints?.length || i === 17 && ![o,...o.segments].some(x=>x.refunds?.length) || i === 18) resolve(o, ['投诉', '退款', '提前中断'][i - 16])
+  if (i === 19 && !o.refunds?.length && o.refund === '退款处理中') o.refund = '已到账'
   if (i === 20 && o.cancelReview) result = cancel(a, o, o.cancelReason, true)
   if (i === 21) {
     const r = lookupNotice(a, notice.value)
@@ -199,11 +201,15 @@ function grantPanel(k) {
   panel.value = order.value.grants[k] ? '撤销本项授权' : '授权当前承接人'
 }
 function endOrder() {
+  if(!order.value)return
+  if(!reason.value)return info('请选择取消原因')
+  if(order.value.started)return info('服务已开始，请从售后申请')
+  order.value.cancelText=cancelText.value.trim()
   panel.value = ''
   if (order.value) info(cancel(user.value, order.value, reason.value))
 }
 function dispute(s) {
-  block(order.value, s)
+  open(s==='投诉'?'orders/complaint':'orders/after')
   panel.value = ''
 }
 function confirmStart() {
@@ -447,6 +453,11 @@ function again() {
       <view class="bc-note">{{ order.item.notice }}</view>
       <custom-consultation><view class="bc-line">联系客服</view></custom-consultation>
     </view>
+    <view class="bc-card" v-if="!order.legacy">
+      <view v-if="order.status==='已完成'&&order.finishedBy" class="bc-row review" @tap="open('orders/review')">服务评价<text class="bc-link">{{order.rating?'查看评价':'去评价'}} ›</text></view>
+      <view v-if="settled(order)&&(order.started||order.status==='已取消')" class="bc-row after" @tap="open('orders/after')">售后与退款<text class="bc-link">{{order.refund||'查看或申请'}} ›</text></view>
+      <view class="bc-row complain" @tap="open('orders/complaint')">订单投诉<text class="bc-link">{{order.complaints?.[0]?.status||'问题反馈'}} ›</text></view>
+    </view>
     <view v-if="order.checkin && !order.arrived && editable" class="bc-alert bc-spaced">到场签到 · {{order.checkin.status}}</view>
     <view v-if="order.help || order.qualificationReview || order.handover" class="bc-alert bc-spaced">{{order.qualificationReview || order.help?.status || order.handover?.status}}</view>
     <view v-if="order.extra" class="bc-alert bc-spaced" @tap="open('orders/extra')">加时 {{order.extra.minutes}} 分钟 · {{order.extra.status}} ›</view>
@@ -461,7 +472,7 @@ function again() {
     >
     <view class="bc-bar">
       <view class="bc-link list" @tap="openOrders('全部')">我的订单</view>
-      <view v-if="!terminal(order) && !order.ended" class="bc-line cancel" @tap="panel = '取消预约'">{{
+      <view v-if="!terminal(order) && !order.ended" class="bc-line cancel" @tap="order.started?open('orders/after'):panel='取消预约'">{{
         card.coordinating ? '撤回' : order.started ? '申请退款' : '取消'
       }}</view>
       <view v-if="card.canPay" class="bc-primary pay" @tap="open('booking/pay')">{{
@@ -477,7 +488,7 @@ function again() {
       </template>
       <template v-if="panel==='客服派单 · 本地预览'">
         <view class="bc-note">一次仅邀一位，接单前由对方确认。</view>
-        <view v-for="w in candidates" :key="w.id" class="bc-row candidate" @tap="sendTo(w.id)">{{w.name}} · {{w.score||'暂无评价'}}<text class="bc-link">发出邀请 ›</text></view>
+        <view v-for="w in candidates" :key="w.id" class="bc-row candidate" @tap="sendTo(w.id)">{{w.name}} · {{score(records(),w.id)||'暂无评价'}}<text class="bc-link">发出邀请 ›</text></view>
       </template>
       <template v-if="panel === '取消预约'">
         <view class="bc-note">{{
@@ -489,7 +500,7 @@ function again() {
                 ? '已签到，客服核实尚未开始后全退'
                 : card.canPay
                   ? '确认未付且关单后才释放相关占用'
-                  : '未开始服务将全退，到账以退款进度为准'
+                  : order.quote.pass?'取消后释放本次占用，不退购卡款':'未开始将按原支付全退，退清后核对抵扣积分和优惠券'
         }}</view>
         <view class="bc-options"
           ><view
@@ -501,6 +512,7 @@ function again() {
             >{{ s }}</view
           ></view
         >
+        <input class="bc-input cancel-note" placeholder="补充说明（选填）" v-model="cancelText" :cursor-spacing="90"/>
         <view class="bc-primary end" @tap="endOrder">{{ order.started ? '提交核实' : '确认取消' }}</view>
       </template>
       <template v-if="panel === '重选结算方式'">

@@ -2,7 +2,7 @@
 import { ref, computed } from 'vue'
 import { useStaffOrder, timerLabel } from '@/store/staff.js'
 import { careIcons } from '@/config/care-icons.js'
-import { back, toast } from '@/store/local.js'
+import { go, back, toast } from '@/store/local.js'
 import { localTime } from '@/mock/booking.js'
 import { selectPhoto } from '@/utils/native.js'
 import { toMs, dateKey } from '@/utils/schedule.js'
@@ -158,6 +158,7 @@ function accept() {
           <view class="bc-primary" @tap="compensation">提交补偿申请</view>
         </template>
       </view>
+      <view v-if="r.status==='已完成'" class="bc-card bc-row review" @tap="go('orders/review',{no:r.no})">评价下单人<text class="bc-link">仅平台可见 ›</text></view>
       <custom-staff-lab class="dev-staff" :no="r.no" @updated="tick" />
       <view class="bc-bar" v-if="invitation">
         <view class="bc-line reject" @tap="request">拒绝邀请</view>

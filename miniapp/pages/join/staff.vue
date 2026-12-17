@@ -3,6 +3,7 @@ import { computed, ref } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import { go, changeRole, records, consume } from '@/store/local.js'
 import { avatar, saving, chooseAvatar } from '@/store/account.js'
+import {score} from '@/utils/reviews.js'
 import { pending } from '@/store/catalog.js'
 import { useStaff, openOrder, timerLabel, shortTime } from '@/store/staff.js'
 import { dateKey, ranges, hm } from '@/utils/schedule.js'
@@ -259,9 +260,9 @@ onShow(() => {
         >
       </view>
       <view class="bc-card bc-list">
-        <view class="bc-row" @tap="pending('评价明细')"
+        <view class="bc-row reviews" @tap="go('orders/review')"
           ><image class="symbol" :src="careIcons.check" /><text class="bc-grow">我的评价</text
-          >{{ p.score || '暂无评价' }} ›</view
+          >{{ score(records(),p.id) || '暂无评价' }} ›</view
         >
         <view class="bc-row" @tap="pending('我的收入')"
           ><image class="symbol" :src="careIcons.pass" /><text class="bc-grow">我的收入</text>›</view

@@ -1,3 +1,4 @@
+import { score } from '../utils/reviews.js'
 import { createMarket } from '../mock/benefits.js'
 import { initBenefits, refreshAccount, transfer } from '../utils/benefits.js'
 import { createTeam, qualified, copy } from '../utils/schedule.js'
@@ -41,6 +42,7 @@ function attach(account) {
   initBenefits(account, market)
   const trial = account.passes.find((c) => c.id === 'first' && c.ids[0] === 'trial')
   if (trial) Object.assign(trial, { ids: ['halfday'], minutes: 120 })
+  account.lookup = localAccountById
   account.agenda = () => records().map((r) => r.order)
   account.nextNumber = () => ++serial
   account.time = businessTime
@@ -219,21 +221,23 @@ export function checkpoint(restore = false) {
     )
     const synthetic = JSON.parse(
       JSON.stringify({ market, accounts: samples, team, serial, time: businessTime() }, (key, v) =>
-        [
-          'avatar',
-          'material',
-          'images',
-          'photo',
-          'point',
-          'access',
-          'phone',
-          'emergencyPhone',
-          'mobile',
-          'payout',
-          'proofs',
-        ].includes(key) && !(typeof v === 'string' && v.startsWith('/static/care/'))
-          ? undefined
-          : v,
+        key === 'images' && Array.isArray(v)
+          ? v.filter((p) => typeof p === 'string' && p.startsWith('/static/care/'))
+          : [
+                'avatar',
+                'material',
+                'images',
+                'photo',
+                'point',
+                'access',
+                'phone',
+                'emergencyPhone',
+                'mobile',
+                'payout',
+                'proofs',
+              ].includes(key) && !(typeof v === 'string' && v.startsWith('/static/care/'))
+            ? undefined
+            : v,
       ),
     )
     try {
@@ -251,7 +255,14 @@ export function checkpoint(restore = false) {
   team.splice(0, team.length, ...data.team)
   serial = data.serial
   reference = Date.now() - (data.time - now)
-  for (const [id, item] of Object.entries(data.accounts)) accounts[id] = attach(item)
+  for (const [id, item] of Object.entries(data.accounts)) {
+    for (const o of item.orders) {
+      if (o.rating) o.rating.images ??= []
+      if (o.report) o.report.images ??= []
+      for (const c of o.complaints || []) c.images ??= []
+    }
+    accounts[id] = attach(item)
+  }
   refreshBenefits()
   accountSlot('demo')
 }
@@ -323,7 +334,14 @@ export const people = computed(() =>
         ),
     )
     return items.length
-      ? [{ ...person, projects: items.map((s) => s.id), price: Math.min(...items.map((s) => s.price)) }]
+      ? [
+          {
+            ...person,
+            score: score(records(), person.id),
+            projects: items.map((s) => s.id),
+            price: Math.min(...items.map((s) => s.price)),
+          },
+        ]
       : []
   }),
 )

@@ -13,6 +13,7 @@ import { workers, now, localTime } from '../mock/booking.js'
 import { quote, occupy, samePrice, checkSlot, paymentId, release, terminal } from './booking.js'
 import { queryAfterCashier } from './wechat-pay.js'
 
+import { cancelBenefits } from './refunds.js'
 export const settled = (o) => ['已付款', '权益结清'].includes(o.payment)
 export function updateStatus(a, o) {
   if (o.kind || !settled(o) || terminal(o) || o.started) return
@@ -63,6 +64,7 @@ export function invite(a, o) {
   if (o.requested && o.start) o.review = dispatch(a, o, o.requested) || ''
 }
 export function closeOrder(a, o) {
+  if (o.busy) return false
   if (terminal(o) || o.started || o.payment === '核实中') return false
   if (o.status === '待客服协调') {
     o.withdrawn = true
@@ -79,6 +81,7 @@ export function closeOrder(a, o) {
   o.version++
   o.offer = null
   release(a, o)
+  if (a.market && settled(o) && !o.kind && !o.quote.pass && !o.legacy) cancelBenefits(a, o)
   return true
 }
 export function settle(a, o) {
@@ -147,6 +150,7 @@ export async function checkout(a, o, i, isQuery = false) {
     if (payment === 'paid') settle(a, o)
     else if (payment === 'closed') {
       o.payment = '未付'
+      o.busy = false
       closeOrder(a, o)
     } else o.payment = payment === 'unpaid' ? '未付' : '核实中'
     o.result =

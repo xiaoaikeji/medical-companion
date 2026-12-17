@@ -205,10 +205,11 @@ export function release(a, o) {
     pass.count++
     pass.held--
   }
+  o.occupied = false
+  if (a.market && o.pointsResolved) return
   const coupon = a.coupons.find((p) => p.held === o.no)
   if (coupon) coupon.held = ''
   resolvePoints(a, o, false)
-  o.occupied = false
 }
 export const paymentId = (a) => '20261217090000' + String(a.nextNumber?.() ?? ++a.sequence).padStart(6, '0')
 export function submit(a, d, shown, opts = {}) {
