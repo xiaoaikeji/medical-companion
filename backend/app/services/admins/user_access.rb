@@ -37,7 +37,8 @@ module Admins
       @app_ids == :all ? rows : rows.where(id: identities.select(:user_id))
     end
 
-    def global? = @app_ids == :all && @user_ids == :all
+    def all_users_in_scope? = @user_ids == :all
+    def global? = @app_ids == :all && all_users_in_scope?
     def statistics? = @statistics
     def mobile? = field?(:mobile)
 

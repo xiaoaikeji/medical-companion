@@ -13,9 +13,8 @@ module Admins
     private
 
     def check_directory_access
-      return directory_denied unless user_access.global?
       readonly = action_name.in?(%w[index show]) && controller_name.in?(%w[areas hospitals booking_settings])
-      return directory_denied unless manage_directory? || readonly
+      return directory_denied unless manage_directory? || (readonly && directory_readable?)
 
       @booking = Directory.booking
       @default_id = @booking.settings["default_area_id"]

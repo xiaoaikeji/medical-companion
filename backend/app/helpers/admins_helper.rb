@@ -39,7 +39,7 @@ module AdminsHelper
         [ "退款记录", admins_refund_records_path, ("admins/financial_records" if kind == "refunds") ]
       ] ]
     end
-    if user_access.global?
+    if directory_readable?
       history = "admins/directory_history"
       kind = request.path_parameters[:kind]
       groups << [ "地区与医院", :map_pin, [

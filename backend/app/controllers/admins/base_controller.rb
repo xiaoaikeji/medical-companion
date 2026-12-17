@@ -13,12 +13,21 @@ module Admins
       render file: Rails.public_path.join("503.html"), layout: false, status: :service_unavailable
     end
 
-    helper_method :list_page_params, :user_access
+    helper_method :list_page_params, :user_access, :directory_readable?
 
     private
 
     def user_access
       @user_access ||= UserAccess.new(current_admin)
+    end
+
+    # The catalog is shared across mini programs. An app grant never authorizes
+    # editing the catalog, viewing its history or reading another app's users.
+    def directory_readable?
+      return true if user_access.global?
+      return false unless current_admin.role.in?(%w[operator customer_service]) && user_access.all_users_in_scope?
+
+      @directory_readable ||= user_access.apps.wechat_mini_programs.exists?(status: "active")
     end
 
     # Old bookmarks can still contain a phone search after field access is

@@ -1,7 +1,7 @@
 module Admins
   class AreaOptionsController < BaseController
     def index
-      return head :forbidden unless user_access.global?
+      return head :forbidden unless directory_readable?
 
       options(Area.all)
     end
