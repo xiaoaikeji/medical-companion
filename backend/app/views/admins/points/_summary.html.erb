@@ -1,0 +1,11 @@
+<section class="card mb-3 flex-shrink-0">
+  <div class="card-header justify-content-between gap-2">
+    <%= render "admins/shared/user_identity", user: @user, detail: true %>
+    <span class="text-secondary text-nowrap">编号 <%= @user.user_no %></span>
+  </div>
+  <div class="card-body">
+    <%= render "admins/shared/field_rows", columns: 3, fields: { "账面余额" => @book.balance, "可用" => @book.available, "占用中" => @book.held } %>
+    <% if @book.due.any? %><div class="text-warning mt-2">已到期 <%= @book.due.sum(&:free) %>，已从可用数量中扣除，入账前将先清理。</div><% end %>
+    <% if @book.balance.negative? %><div class="text-danger mt-2">后续到账先补足欠额。</div><% end %>
+  </div>
+</section>

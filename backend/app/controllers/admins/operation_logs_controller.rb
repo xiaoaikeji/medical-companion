@@ -11,7 +11,7 @@ module Admins
       @status_options = STATUSES.transform_values(&:first)
       @filters = filter_params
       scope = visible_logs
-      @action_options = AdminsHelper::LOG_ACTIONS
+      @action_options = helpers.log_action_options
       @action_options = @action_options.except(*Log::DIRECTORY_TARGETS.keys) unless directory_log_access?
       if user_access.global_admin? && !@filters.key?(:directory_target)
         @actor_options = Admin.where(id: scope.where(actor_type: "Admin").select(:actor_id)).order(:username)

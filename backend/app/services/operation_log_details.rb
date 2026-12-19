@@ -87,6 +87,16 @@ class OperationLogDetails
   end
 
   def self.for(log)
+    if log.category == "points" && log.details.is_a?(Hash)
+      labels = log.action == "points.adjust" ?
+        { "operation_id" => "操作编号", "delta" => "变动数量", "balance" => "调整后余额", "correction_id" => "纠正原操作" } :
+        { "days_before" => "原有效天数", "days_after" => "新有效天数", "version" => "配置版本" }
+      rows = labels.filter_map do |key, label|
+        value = log.details[key]
+        [ label, value.zero? && key.start_with?("days_") ? "永久" : value ] if value.is_a?(Integer)
+      end
+      return Projection.new(rows.to_h, false)
+    end
     return directory_summary(log.details) if log.directory_change?
 
     details = log.details

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_17_060100) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_19_010000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -322,6 +322,60 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_17_060100) do
     t.index ["operator_id"], name: "index_open_platform_accounts_on_operator_id"
   end
 
+  create_table "point_operations", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.bigint "actor_id"
+    t.bigint "reference_id"
+    t.string "number", limit: 100, null: false
+    t.string "source", limit: 100, null: false
+    t.string "kind", limit: 100, null: false
+    t.string "platform", limit: 100, null: false
+    t.string "appid"
+    t.bigint "order_id"
+    t.string "operation_key", limit: 100, null: false
+    t.string "fingerprint", limit: 64, null: false
+    t.integer "amount", null: false
+    t.datetime "deadline"
+    t.datetime "paid_at"
+    t.text "remark", null: false
+    t.jsonb "allocation", default: {}, null: false
+    t.jsonb "discarded", default: {}, null: false
+    t.jsonb "extensions", default: {}, null: false
+    t.datetime "created_at", null: false
+    t.index ["actor_id"], name: "index_point_operations_on_actor_id"
+    t.index ["kind", "source", "number"], name: "index_point_operations_on_kind_and_source_and_number", unique: true
+    t.index ["operation_key"], name: "index_point_operations_on_operation_key", unique: true
+    t.index ["reference_id"], name: "one_point_correction", unique: true, where: "((kind)::text = ANY ((ARRAY['manual_add'::character varying, 'manual_sub'::character varying])::text[]))"
+    t.index ["reference_id"], name: "one_point_hold_outcome", unique: true, where: "((kind)::text = ANY ((ARRAY['release'::character varying, 'spend'::character varying])::text[]))"
+    t.index ["user_id", "id"], name: "index_point_operations_on_user_id_and_id", unique: true
+    t.index ["user_id"], name: "index_point_operations_on_user_id"
+    t.check_constraint "amount > 0 AND btrim(remark) <> ''::text", name: "positive_point_request"
+    t.check_constraint "kind::text = ANY (ARRAY['grant'::character varying, 'manual_add'::character varying, 'manual_sub'::character varying, 'hold'::character varying, 'release'::character varying, 'spend'::character varying, 'return'::character varying, 'revoke'::character varying, 'expire'::character varying]::text[])", name: "known_point_event"
+  end
+
+  create_table "points", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.bigint "point_operation_id", null: false
+    t.bigint "source_id"
+    t.bigint "order_id"
+    t.string "kind", limit: 30, null: false
+    t.integer "points", null: false
+    t.integer "balance", null: false
+    t.datetime "expires_at"
+    t.string "idempotency_key", limit: 100, null: false
+    t.text "remark", null: false
+    t.datetime "created_at", null: false
+    t.index ["expires_at", "user_id"], name: "index_points_on_expires_at_and_user_id", where: "(expires_at IS NOT NULL)"
+    t.index ["idempotency_key"], name: "index_points_on_idempotency_key", unique: true
+    t.index ["point_operation_id", "source_id"], name: "index_points_on_point_operation_id_and_source_id", unique: true
+    t.index ["point_operation_id"], name: "index_points_on_point_operation_id"
+    t.index ["source_id"], name: "index_points_on_source_id"
+    t.index ["user_id", "id"], name: "index_points_on_user_id_and_id", unique: true
+    t.index ["user_id"], name: "index_points_on_user_id"
+    t.check_constraint "(kind::text = ANY (ARRAY['manual_add'::character varying, 'grant'::character varying]::text[])) AND points > 0 AND source_id IS NULL OR kind::text = 'return'::text AND points > 0 AND source_id IS NOT NULL OR (kind::text = ANY (ARRAY['expire'::character varying, 'manual_sub'::character varying, 'revoke'::character varying, 'spend'::character varying]::text[])) AND points < 0 AND source_id IS NOT NULL AND expires_at IS NULL", name: "point_direction_and_source"
+    t.check_constraint "balance >= 0 OR (kind::text = ANY (ARRAY['revoke'::character varying, 'grant'::character varying, 'manual_add'::character varying, 'return'::character varying]::text[]))", name: "point_debt_limit"
+  end
+
   create_table "posters", force: :cascade do |t|
     t.bigint "app_id"
     t.datetime "created_at", null: false
@@ -386,6 +440,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_17_060100) do
     t.datetime "updated_at", null: false
     t.string "user_no", limit: 8, null: false
     t.integer "session_version", default: 0, null: false
+    t.integer "points", default: 0, null: false
     t.index ["id"], name: "users_pending_ip_location", where: "((login_profile ? 'first_ip'::text) AND (NOT (login_profile ? 'region'::text)))"
     t.index ["user_no"], name: "index_users_on_user_no", unique: true
     t.check_constraint "(platform::text = ANY (ARRAY['wechat'::character varying::text, 'douyin'::character varying::text])) AND (status::text = ANY (ARRAY['active'::character varying::text, 'disabled'::character varying::text])) AND user_no::text ~ '^[1-9][0-9]{7}$'::text", name: "valid_terminal_user"
@@ -434,6 +489,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_17_060100) do
   add_foreign_key "official_account_qrcodes", "apps"
   add_foreign_key "open_platform_accounts", "admins", column: "operator_id"
   add_foreign_key "open_platform_accounts", "apps", column: "created_via_app_id"
+  add_foreign_key "point_operations", "admins", column: "actor_id", on_delete: :restrict
+  add_foreign_key "point_operations", "point_operations", column: ["user_id", "reference_id"], primary_key: ["user_id", "id"], on_delete: :restrict
+  add_foreign_key "point_operations", "users", on_delete: :restrict
+  add_foreign_key "points", "point_operations", column: ["user_id", "point_operation_id"], primary_key: ["user_id", "id"], on_delete: :restrict
+  add_foreign_key "points", "points", column: ["user_id", "source_id"], primary_key: ["user_id", "id"], on_delete: :restrict
+  add_foreign_key "points", "users", on_delete: :restrict
   add_foreign_key "posters", "apps"
   add_foreign_key "posters", "official_account_qrcodes"
   add_foreign_key "user_apps", "apps", column: ["provider", "appid"], primary_key: ["provider", "appid"]

@@ -1,0 +1,221 @@
+require "test_helper"
+require_relative "../support/wechat_http_test"
+
+class PeizhenPointsTest < ActionDispatch::IntegrationTest
+  include Devise::Test::IntegrationHelpers
+  include WechatHttpTest
+
+  setup do
+    assert_equal PeizhenPoints, Points.policy
+    @operator = create_authorized_admin!(username: "points_operator", role: "operator")
+    @support = create_authorized_admin!(username: "points_support", role: "customer_service")
+    @owner = create_authorized_admin!(username: "points_owner")
+    @user = User.create!(platform: "wechat", nickname: "测试用户")
+    @other = User.create!(platform: "douyin", nickname: @user.nickname)
+    [ @user, @other ].each { |who| who.verify_mobile!("10000000123") }
+    sign_in @operator
+  end
+
+  test "trusted login across two apps, source filters, same mobile isolation and support restrictions" do
+    install_wechat_stubs
+    apps = %w[alpha beta].map { |appid| App.create!(provider: "wechat", appid: appid, status: "active", appsecret: SecureRandom.hex) }
+    confirm_platform!(*apps)
+    Setting.create!(key: "wechat", settings: { unionid_app_groups: [ apps.map(&:appid) ] })
+    first = UserApp.create!(app: apps.first, user: @user, openid: "open-a", unionid: "shared")
+    @stubs.get("/sns/jscode2session") { response_for(openid: "open-b", unionid: first.unionid, session_key: "fixture") }
+    post api_mini_program_session_path(apps.last.appid), params: { code: SecureRandom.hex }, as: :json
+    assert_response :created
+    assert_equal @user, UserApp.for_app(apps.last).sole.user
+    apps.each_with_index do |app, i|
+      2.times { PeizhenPoints.completed!(buyer: @user, app: app, number: "10000000000#{i}", net_cents: 10_000 * (i + 1)) }
+    end
+    sign_in @support
+    apps.each do |app|
+      get admins_user_path(@user, app_id: app.id)
+      assert_response :ok
+      assert_select "a", text: "积分明细"
+      get admins_user_points_path(@user, back: { app_id: app.id })
+      assert_response :ok
+      assert_select "dd", text: "300", count: 2
+      assert_select "tbody tr", count: 2
+      assert_select "a", text: "调整积分", count: 0
+      assert_select "tbody", text: /alpha/
+      assert_select "tbody", text: /beta/
+      get admins_user_points_path(@user, origin: app.appid)
+      assert_select "dd", text: "300", count: 2
+      assert_select "tbody tr", text: /#{app.appid}/, count: 1
+      refute_includes response.body, @user.mobile
+    end
+    get admins_user_points_path(@other)
+    assert_select "dd", text: "0", count: 3
+    assert_equal 0, @other.reload.points
+    get new_admins_user_point_path(@user)
+    assert_response :forbidden
+    post preview_admins_user_points_path(@user), params: { adjustment: { amount: 3 } }
+    assert_response :forbidden
+    post admins_user_points_path(@user), params: { amount: 99, direction: "manual_sub" }, headers: { "Accept" => "*/*" }
+    assert_response :forbidden
+    post admins_user_points_path(@user), params: { amount: 99, direction: "manual_sub" }, as: :json
+    assert_response :forbidden
+    patch admins_point_settings_path, params: { point_settings: { valid_days: 0 } }
+    assert_response :forbidden
+    assert_equal [ 300, 2, 0 ], state
+    sign_in @operator
+    token = preview
+    2.times { submit(token) }
+    assert_equal [ 400, 3, 1 ], state
+    apps.each do |app|
+      get admins_user_points_path(@user, origin: app.appid)
+      assert_select "dd", text: "400", count: 2
+    end
+    puts "verified WeChat A+B: 100+200; duplicate adjustment -> #{state.inspect}; separate account=#{@other.reload.points}"
+  ensure
+    remove_wechat_stubs
+  end
+
+  test "signed preview binds target, operator, account and expiry" do
+    token = preview
+    assert_empty PointEntry.all
+    post admins_user_points_path(@other), params: { confirm_token: token }
+    assert_response :conflict
+    sign_in @owner
+    post admins_user_points_path(@user), params: { confirm_token: token }
+    assert_response :conflict
+    sign_in @operator
+    travel 16.minutes do
+      post admins_user_points_path(@user), params: { confirm_token: token }
+      assert_response :conflict
+    end
+    assert_equal [ 0, 0, 0 ], state
+    assert_equal 0, @other.reload.points
+    submit(preview)
+    assert_equal [ 100, 1, 1 ], state
+    post admins_user_points_path(@user), params: { confirm_token: token }
+    assert_response :conflict
+    assert_equal [ 100, 1, 1 ], state
+    get new_admins_user_point_path(@user)
+    post preview_admins_user_points_path(@user), params: { form_token: field(:form_token),
+      adjustment: { direction: "manual_sub", amount: "101", remark: "不可扣负" } }
+    assert_response :unprocessable_content
+    assert_select "#amount-error", text: "可用数量不足"
+  end
+
+  test "legacy scope can read authorized targets, direct links and old forms recheck revocation" do
+    app = App.create!(provider: "wechat", appid: "limited", status: "active")
+    UserApp.create!(app: app, user: @user, openid: "visible")
+    submit(preview)
+    log = Log.find_by!(action: "points.adjust")
+    get admins_operation_log_path(log)
+    assert_response :success
+    assert_select "a[href=?]", admins_user_points_path(@user)
+    assert_select "dt", text: "操作编号"
+    assert_equal @operator.id, log.actor_id
+    assert_equal @user.id, log.target_id
+    assert_equal [ @user.point_entries.sole.id ], log.details["entry_ids"]
+    peer = create_authorized_admin!(username: "second_operator", role: "operator")
+    [ peer, @support ].each do |admin|
+      sign_in admin
+      get admins_operation_logs_path(operation: "points.adjust")
+      assert_select "tbody tr", count: 0
+      get admins_operation_log_path(log)
+      assert_response :not_found
+    end
+    sign_in @owner
+    get admins_operation_log_path(log)
+    assert_response :ok
+    sign_in @operator
+    token = preview
+    grant = Setting.find_by!(key: "admin_user_access:#{@operator.id}")
+    grant.update!(settings: grant.settings.merge("app_ids" => [ app.id ]))
+    get admins_user_points_path(@user)
+    assert_response :ok
+    get admins_user_points_path(@other)
+    assert_response :not_found
+    get admins_point_settings_path
+    assert_response :forbidden
+    grant.update!(settings: grant.settings.merge("user_ids" => []))
+    post admins_user_points_path(@user), params: { confirm_token: token }
+    assert_response :not_found
+    get admins_user_points_path(@user)
+    assert_response :not_found
+    get admins_operation_log_path(log)
+    assert_response :not_found
+    get admins_operation_logs_path(operation: "points.adjust")
+    assert_select "tbody tr", count: 0
+    assert_equal [ 100, 1, 1 ], state
+  end
+
+  test "daily and permanent rules affect only new lots and invalidate outstanding previews" do
+    submit(preview)
+    first = @user.point_entries.sole
+    assert_in_delta 365.days.to_i, first.expires_at - first.created_at, 1
+    original = first.expires_at
+    pending = preview
+    get admins_point_settings_path
+    data = { revision: field("point_settings[revision]"), valid_days: "1", reason: "临时活动" }
+    patch admins_point_settings_path, params: { point_settings: data }
+    assert_response :see_other
+    follow_redirect!
+    assert_select "input[name='point_settings[valid_days]'][value='1']"
+    post admins_user_points_path(@user), params: { confirm_token: pending }
+    assert_response :conflict
+    submit(preview)
+    second = @user.point_entries.order(:id).last
+    patch admins_point_settings_path, params: { point_settings: data.merge(valid_days: "0") }
+    assert_response :conflict
+    get admins_point_settings_path
+    patch admins_point_settings_path, params: { point_settings: data.merge(valid_days: "0", revision: field("point_settings[revision]")) }
+    assert_response :see_other
+    submit(preview)
+    assert_nil @user.point_entries.order(:id).last.expires_at
+    assert_equal original, first.reload.expires_at
+    travel 2.days do
+      2.times { PointExpiryWorker.new.perform }
+      assert_equal 200, @user.reload.points
+      assert_equal second.id, PointEntry.where(kind: "expire").sole.source_id
+    end
+    assert_equal 2, Log.where(action: "points.configure").count
+  end
+
+  test "entry and audit errors leave no residue, retry from original confirmation only once" do
+    %w[points logs].each_with_index do |table, i|
+      token = preview
+      hook = ->(*args) { raise ActiveRecord::RecordNotSaved if args.last[:sql].include?(%(INSERT INTO "#{table}")) }
+      ActiveSupport::Notifications.subscribed(hook, "sql.active_record") do
+        post admins_user_points_path(@user), params: { confirm_token: token }
+      end
+      assert_response :unprocessable_content
+      assert_equal token, field(:confirm_token)
+      assert_includes response.body, "保存失败"
+      assert_equal [ i * 100, i, i ], state
+      assert_equal i, Points::Book.read(@user).batches.size
+      2.times { submit(token) }
+      assert_equal [ (i + 1) * 100, i + 1, i + 1 ], state
+    end
+  end
+
+  private
+
+  def state
+    [ @user.reload.points, @user.point_entries.count, Log.where(action: "points.adjust", target_id: @user.id).count ]
+  end
+
+  def field(name) = css_select("input[name='#{name}']").first["value"]
+
+  def preview
+    get new_admins_user_point_path(@user)
+    assert_response :ok
+    post preview_admins_user_points_path(@user), params: { form_token: field(:form_token),
+      adjustment: { amount: "100", direction: "manual_add", remark: "补偿" } }
+    assert_response :ok
+    assert_select "dt", text: "调整后"
+    field(:confirm_token)
+  end
+
+  def submit(token)
+    post admins_user_points_path(@user), params: { confirm_token: token }
+    assert_response :see_other
+    follow_redirect!
+    assert_response :ok
+  end
+end

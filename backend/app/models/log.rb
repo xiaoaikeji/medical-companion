@@ -80,10 +80,12 @@ class Log < ApplicationRecord
 
   def self.operations_visible_to(admin, access: Admins::UserAccess.new(admin))
     operations = where(source: "admin", [ :category, :action ] => OPERATION_EVENTS.keys)
-    return operations if access.global_admin?
+    points = Points.log_scope(admin, access)
+    return operations.or(points) if access.global_admin?
 
     personal = operations.where(actor_type: admin.class.name, actor_id: admin.id)
       .where.not(category: "settings", action: DIRECTORY_TARGETS.keys)
+    personal = personal.or(points)
     return personal unless Directory::Change.manage?(access, admin)
 
     personal.or(operations.where(id: directory_changes.select(:id)))

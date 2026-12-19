@@ -1,5 +1,7 @@
 class User < ApplicationRecord
   include BusinessReferences
+  has_many :point_entries
+  protect_business_reference("已有积分历史") { |user| PointOperation.exists?(user_id: user.id) }
 
   before_destroy :protect_business_history, prepend: true
   has_many :user_apps, dependent: :restrict_with_error

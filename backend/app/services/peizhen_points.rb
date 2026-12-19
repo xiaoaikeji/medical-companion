@@ -1,0 +1,58 @@
+# Personal rewards follow the already verified account, never a phone number or a service recipient.
+module PeizhenPoints
+  def self.label = "积分"
+  def self.titles = { "grant" => "消费赠分", "revoke" => "退款追回", "return" => "退款退分" }
+  def self.default_days = 365
+  def self.allow_debt? = true
+
+  def self.lock_grant(admin)
+    Setting.lock.find_by(key: "admin_user_access:#{admin.id}")
+  end
+
+  def self.permissions(admin, scope)
+    return [] unless Admin::ROLES.key?(admin.role)
+    return [ :read ] if admin.role == "customer_service"
+
+    rights = [ :read, scope.global_admin? ? :all_logs : :own_logs ]
+    if admin.role.in?(%w[super_admin operator])
+      rights << :adjust
+      rights << :configure if scope.global?
+    end
+    rights
+  end
+
+  def self.return_expiry(now, responsibility, previous)
+    raise Points::Pending, "请先核实退款责任" unless responsibility.in?(%i[user platform])
+    return [ Time.iso8601(previous), false ] if responsibility == :user && previous
+
+    days = Setting.find_by(key: "marketing")&.settings&.fetch("expired_point_days", 7) || 7
+    raise Points::Mismatch, "请核实退分补用期限" unless days.is_a?(Integer) && days.positive?
+
+    [ now + days.days, responsibility == :user ]
+  end
+
+  def self.reward(net_cents, rate)
+    unless [ net_cents, rate ].all? { |n| n.is_a?(Integer) && n >= 0 }
+      raise Points::Error, "请核对净实付和成交时赠分比例"
+    end
+    net_cents * rate / 100
+  end
+
+  # The future order service supplies eligible net cents and the rate fixed at purchase.
+  def self.completed!(buyer:, app:, number:, net_cents:, rate: 1, order_id: nil)
+    raise Points::Denied unless app&.code_capable? && buyer.platform == "wechat"
+
+    amount = reward(net_cents, rate)
+    return if amount.zero?
+
+    Points::Ledger.new(buyer).grant!(key: "service:#{number}", source: "service", number: number, amount: amount,
+      remark: "服务完单", app: app, order_id: order_id)
+  end
+
+  def self.suggested_recovery(grant:, net_cents:, rate:, waived: 0)
+    raise Points::Error unless grant.kind == "grant" && waived.is_a?(Integer) && waived >= 0
+
+    recovered = Points::Book.read(grant.user).recovered[grant.entries.sole.id]
+    [ grant.amount - reward(net_cents, rate) - recovered - waived, 0 ].max
+  end
+end

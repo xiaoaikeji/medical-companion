@@ -39,6 +39,7 @@ module AdminsHelper
         [ "退款记录", admins_refund_records_path, ("admins/financial_records" if kind == "refunds") ]
       ] ]
     end
+    business = []
     if directory_readable?
       history = "admins/directory_history"
       kind = request.path_parameters[:kind]
@@ -46,10 +47,12 @@ module AdminsHelper
         [ "地区管理", admins_areas_path, [ "admins/areas", (history if kind == "area") ].compact ],
         [ "医院管理", admins_hospitals_path, [ "admins/hospitals", (history if kind == "hospital") ].compact ]
       ] ]
-      groups << [ "业务设置", :settings, [
-        [ "预约设置", admins_booking_settings_path, [ "admins/booking_settings", (history if Directory::Change::SETTING_KEYS.include?(kind)) ].compact ]
-      ] ]
+      business << [ "预约设置", admins_booking_settings_path, [ "admins/booking_settings", (history if Directory::Change::SETTING_KEYS.include?(kind)) ].compact ]
     end
+    if Points.access(current_admin, user_access).include?(:configure)
+      business << [ "#{Points.label}设置", admins_point_settings_path, "admins/point_settings" ]
+    end
+    groups << [ "业务设置", :settings, business ] if business.any?
     system_pages = []
     if user_access.global_admin?
       groups << [ "应用管理", :device_mobile, [
@@ -121,7 +124,13 @@ module AdminsHelper
     tag.div(message, class: "invalid-feedback d-block", id: id) if message
   end
 
-  def log_action_name(action) = LOG_ACTIONS.fetch(action, action)
+  def log_action_options
+    return LOG_ACTIONS unless Points.enabled? && Points.access(current_admin, user_access).intersect?(%i[own_logs all_logs])
+
+    LOG_ACTIONS.merge("points.adjust" => "调整#{Points.label}", "points.configure" => "修改#{Points.label}设置")
+  end
+
+  def log_action_name(action) = log_action_options.fetch(action, action)
 
   def admin_list_time(time, fallback: "—")
     time ? l(time, format: "%Y-%m-%d %H:%M") : fallback

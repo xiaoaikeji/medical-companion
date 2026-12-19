@@ -41,10 +41,15 @@ module Admins::RecordHistoryHelper
   def record_target_path(log)
     id = log.target_id
     case log.target_type
+    when "User"
+      if log.action == "points.adjust" && Points.access(current_admin, user_access).include?(:read) && user_access.users.exists?(id)
+        admins_user_points_path(id)
+      end
     when "GroupNoticeTemplate" then edit_admins_group_notice_path(id) if user_access.global_admin? && GroupNoticeTemplate.exists?(id)
     when "Notification" then admins_notification_path(id) if user_access.global_admin? && Notification.exists?(id)
     when "App" then admins_app_path(id) if user_access.global_admin? && App.exists?(id)
     when "Setting"
+      return admins_point_settings_path if log.action == "points.configure" && Points.access(current_admin, user_access).include?(:configure)
       return unless user_access.global_admin? && Setting.exists?(id)
       case log.action
       when "storage_settings.update", "storage_settings.refresh" then edit_admins_system_settings_storage_path

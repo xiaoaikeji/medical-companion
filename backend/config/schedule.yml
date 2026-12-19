@@ -7,3 +7,9 @@ mini_program_sessions_cleanup:
 user_ip_location:
   cron: "*/5 * * * *"
   class: "UserIpLocationWorker"
+<% if Points.enabled? %>
+point_expiry:
+  cron: "*/10 * * * *"
+  class: "PointExpiryWorker"
+  description: <%= "清理到期#{Points.label}".to_json %>
+<% end %>

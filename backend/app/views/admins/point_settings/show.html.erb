@@ -1,0 +1,24 @@
+<% title = "#{Points.label}设置" %>
+<% content_for :title, title %>
+<%= render "admins/shared/list_page_header", title: title, icon: :settings %>
+<%= form_with model: @form, scope: :point_settings, url: admins_point_settings_path, method: :patch,
+      class: "card settings-sheet", data: { admin_form: true } do |form| %>
+  <%= form.hidden_field :revision %>
+  <%= render layout: "admins/shared/configuration_card", locals: { title: "发放规则", record: @form, settings: true } do %>
+    <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :valid_days, label: "有效期", required: true, help_trigger: "hover focus click",
+          help: "从到账时起计算。填 0 表示永久，保存后仅影响新发批次。" } do %>
+      <div class="input-group">
+        <%= form.text_field :valid_days, size: nil, inputmode: "numeric", required: true, maxlength: 5,
+              class: admin_field_class(@form, :valid_days),
+              aria: { invalid: @form.errors[:valid_days].any?, describedby: ("valid_days-error" if @form.errors[:valid_days].any?) }, placeholder: "0 表示永久" %>
+        <span class="input-group-text">天（0 为永久）</span>
+      </div>
+      <%= admin_field_errors(@form, :valid_days) %>
+    <% end %>
+    <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :reason, label: "修改原因", required: true } do %>
+      <%= form.text_field :reason, size: nil, required: true, maxlength: 300, class: admin_field_class(@form, :reason),
+              aria: { invalid: @form.errors[:reason].any?, describedby: ("reason-error" if @form.errors[:reason].any?) }, placeholder: "请勿填写个人敏感信息" %>
+      <%= admin_field_errors(@form, :reason) %>
+    <% end %>
+  <% end %>
+<% end %>
