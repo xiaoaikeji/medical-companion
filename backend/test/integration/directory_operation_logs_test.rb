@@ -23,8 +23,8 @@ class DirectoryOperationLogsTest < ActionDispatch::IntegrationTest
 
   test "Q01 and Q10 the global administrator sees all four actions and safe readable details" do
     sign_in @root
-    labels = %w[修改地区 维护院区 修改默认地区 修改医院列表开关]
-    names = [ @area.full_path, @campus.name, "默认地区", "医院列表" ]
+    labels = %w[修改地区 修改院区 修改默认地区 修改医院列表开关]
+    names = [ @area.full_path, "#{@campus.name} ##{@campus.id}", "默认地区", "医院列表" ]
     @directory.values.zip(labels, names).each do |log, action, target|
       get admins_operation_logs_path(operation: log.action)
       assert_response :ok
@@ -44,6 +44,33 @@ class DirectoryOperationLogsTest < ActionDispatch::IntegrationTest
     assert_equal "内部留档测试值-061", @directory.fetch("area").reload.details.dig("after", "note")
     assert_equal [ "示例路旧值", "示例路内部新值" ],
       @directory.fetch("hospital").reload.details.values_at("before", "after").map { |s| s["address"] }
+  end
+
+  test "same names, renames, archive and missing snapshots keep event identity" do
+    sign_in @manager
+    attrs = { area_id: @other.id, address: "绝不回显", name: @campus.name, enabled: true }
+    campus = Directory::Change.new(actor: @writer, revision: nil).hospital(nil, attrs)
+    names = [ campus.name, "第一次改名", "第二次改名" ]
+    names.drop(1).each do |name|
+      change("hospital", campus.reload).hospital(campus.id, attrs.merge(name: name))
+    end
+    change("hospital", campus.reload).hospital(campus.id, {}, action: "archive", reason: "关闭")
+    history = Directory::Change.history("hospital", campus).order(:id)
+    assert_equal 4, history.count
+    get admins_operation_logs_path(operation: "directory.hospital")
+    assert_select "tbody tr", count: 5
+    assert_includes response.body, "#{@campus.name} ##{@campus.id}"
+    history.zip(names + [ names.last ]).each_with_index do |(log, name), index|
+      get admins_operation_log_path(log)
+      assert_response :ok
+      assert_select "dd", text: "#{name} ##{campus.id}"
+      assert_select "dd", text: index.zero? ? "新增院区" : "修改院区"
+      refute_includes response.body, "绝不回显"
+    end
+    legacy = Log.record!(category: "settings", action: "directory.hospital", actor: @writer, target: campus)
+    get admins_operation_log_path(legacy)
+    assert_select "dd", text: "院区 ##{campus.id}"
+    refute_includes response.body, names.last
   end
 
   test "Q02 and Q03 a maintainer sees own regular logs and the four colleague changes only" do

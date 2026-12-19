@@ -77,7 +77,6 @@ module Admins
     def load_directory_objects(logs)
       targets = logs.select(&:directory_change?).group_by(&:target_type)
       @log_areas = Area.where(id: targets.fetch("Area", []).map(&:target_id)).preload(parent: :parent).index_by(&:id)
-      @log_hospitals = Hospital.where(id: targets.fetch("Hospital", []).map(&:target_id)).index_by(&:id)
     end
   end
 end

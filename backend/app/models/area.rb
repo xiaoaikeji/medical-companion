@@ -18,8 +18,11 @@ class Area < ApplicationRecord
     return all if text.blank?
 
     word = sanitize_sql_like(text.strip)
+    pinyin = word.gsub(/[|[:space:]]/, "")
+    return none if pinyin.empty?
+
     where("name ILIKE :term OR fullname ILIKE :term OR REPLACE(pinyin, '|', '') ILIKE :pinyin OR src_id::text = :code",
-      term: "%#{word}%", pinyin: "%#{word.delete(' |')}%", code: word)
+      term: "%#{word}%", pinyin: "%#{pinyin}%", code: word)
   end
 
   def self.subtree_ids(root)

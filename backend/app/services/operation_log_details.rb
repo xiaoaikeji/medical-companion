@@ -77,6 +77,15 @@ class OperationLogDetails
     "open_appid" => "开放平台 AppID", "previous_open_appid" => "原开放平台 AppID"
   }.freeze
 
+  # A historical label must never fall back to the current hospital.
+  def self.campus(log)
+    return unless log.action == "directory.hospital" && log.details.is_a?(Hash)
+
+    snapshot = log.details["after"]
+    name = snapshot["campus"] if snapshot.is_a?(Hash)
+    name if name.is_a?(String) && name.present? && name.length <= 200
+  end
+
   def self.for(log)
     return directory_summary(log.details) if log.directory_change?
 

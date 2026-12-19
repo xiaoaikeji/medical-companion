@@ -2,14 +2,20 @@ module Admins::RecordHistoryHelper
   SYSTEM_SOURCES = { "admin" => "管理员", "user" => "用户", "job" => "后台任务", "scheduler" => "调度",
     "webhook" => "渠道回调", "api" => "接口", "system" => "系统", "console" => "控制台" }.freeze
 
-  def operation_log_title(log) = log_action_name(log.action)
+  def operation_log_title(log)
+    if log.directory_change? && log.target_type == "Hospital" && OperationLogDetails.campus(log)
+      before = log.details["before"]
+      return before.empty? ? "新增院区" : "修改院区" if before.is_a?(Hash)
+    end
+    log_action_name(log.action)
+  end
 
   def operation_log_target(log)
     return log_subject_label(log.target_type, log.target_id) unless log.directory_change?
 
     case log.target_type
     when "Area" then @log_areas[log.target_id]&.full_path || "地区 ##{log.target_id}"
-    when "Hospital" then @log_hospitals[log.target_id]&.name || "院区 ##{log.target_id}"
+    when "Hospital" then "#{OperationLogDetails.campus(log) || '院区'} ##{log.target_id}"
     else Directory::Change::ACTIONS.fetch(log.action.delete_prefix("directory."))
     end
   end
