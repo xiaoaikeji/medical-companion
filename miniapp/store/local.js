@@ -1,9 +1,13 @@
+import { wallet, reconcile } from '../utils/income.js'
+import { score } from '../utils/reviews.js'
+import { createMarket } from '../mock/benefits.js'
+import { initBenefits, refreshAccount, transfer } from '../utils/benefits.js'
 import { createTeam, qualified, copy } from '../utils/schedule.js'
 import { now } from '../mock/booking.js'
 import { synchronize } from '../utils/staff.js'
 import { services } from '../mock/services.js'
 import { restoreSamples } from '../utils/settlement.js'
-// 只在 PEIZHEN_PREVIEW 编译。所有模拟资料限本次运行，切换账号按编号分开。
+// 仅开发预览。账号按编号隔离，只有离线测试账号主动保存的虚构样例可跨编译续用。
 import { computed, reactive, ref, watch } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
 import { signedIn, profile, signIn, signOut, demoMode } from '@/store/session.js'
@@ -14,6 +18,14 @@ import { localAccount, switchable } from '@/utils/family.js'
 import { availability } from '@/utils/catalog.js'
 
 const accounts = reactive({})
+export const market = reactive(createMarket())
+export const localAccountById = (id) => accounts[id]
+export function refreshBenefits() {
+  for (const r of market.gifts)
+    if (r.status === '待领取' && r.end <= businessTime())
+      transfer(accounts[r.owner], accounts[r.owner], r.key, '到期')
+  for (const account of Object.values(accounts)) refreshAccount(account)
+}
 export const team = reactive(createTeam())
 let serial = 1
 let reference = Date.now()
@@ -25,13 +37,21 @@ export function records() {
   return Object.values(accounts).flatMap((account) => account.orders.map((order) => ({ account, order })))
 }
 export function synchronizeOrders() {
-  for (const { account, order } of records()) synchronize(account, order, Date.now(), businessTime())
+  const rows = records()
+  for (const { account, order } of rows) synchronize(account, order, Date.now(), businessTime())
+  reconcile(rows, team, localAccountById, businessTime())
 }
 function attach(account) {
+  initBenefits(account, market)
+  const trial = account.passes.find((c) => c.id === 'first' && c.ids[0] === 'trial')
+  if (trial) Object.assign(trial, { ids: ['halfday'], minutes: 120 })
+  account.lookup = localAccountById
   account.agenda = () => records().map((r) => r.order)
   account.nextNumber = () => ++serial
   account.time = businessTime
   account.team = team
+  wallet(account)
+  account.identity ??= account.id
   const worker = team.find((w) => w.user === account.id)
   if (worker) {
     account.application = worker
@@ -81,6 +101,7 @@ watch(
     invalidate()
     if (id && !accounts[id]) {
       const account = attach(localAccount(id, orders))
+      if (id === lab.successor) account.identity = lab.original
       if (demoMode) {
         const saved = uni.getStorageSync(cacheKey(id))
         if (saved?.nickname) account.nickname = saved.nickname
@@ -88,7 +109,10 @@ watch(
       }
       accounts[id] = account
     }
-    if (id) restoreSamples(accounts[id], services)
+    if (id) {
+      restoreSamples(accounts[id], services)
+      refreshBenefits()
+    }
   },
   { immediate: true, flush: 'sync' },
 )
@@ -176,26 +200,99 @@ export function changeRole(staff) {
   }
   uni.reLaunch({ url: staff ? '/pages/join/staff' : fallback })
 }
-export function accountSlot(id, staff = false, no = '') {
+export function restoreLogin() {
+  const a = accounts[slot.value]
+  if (!demoMode || !a || !lab.disabled || a.closed) return
+  a.accountDisabled = false
+  if (a.application) a.application.accountDisabled = false
+  accountSlot(a.id)
+}
+export function accountSlot(id, staff = false, no = '', giftKey = '') {
   if (!demoMode) return toast('当前使用后台账号')
   invalidate()
+  if (accounts[id]?.closed || accounts[id]?.accountDisabled) return toast('原账号不可用')
   lab.disabled = lab.closed = false
   lab.fault = ''
   slot.value = id
   if (!signedIn.value) signIn()
   if (staff && allowed.value) return changeRole(true)
   if (staff) toast('当前不具备服务人员资格')
-  uni.reLaunch({ url: no ? '/pages/orders/detail?no=' + encodeURIComponent(no) : fallback })
+  uni.reLaunch({
+    url: giftKey
+      ? '/pages/benefits/cards?key=' + encodeURIComponent(giftKey)
+      : no
+        ? '/pages/orders/detail?no=' + encodeURIComponent(no)
+        : fallback,
+  })
+}
+// Opt-in handoff between development builds. Never store session credentials or profile images.
+const fixtureKey = () => cacheKey('synthetic-orders-v5')
+export function checkpoint(restore = false) {
+  if (!demoMode || !owner.value || owner.value !== 'demo') return toast('请使用下单测试账号')
+  if (!restore) {
+    const samples = Object.fromEntries(
+      Object.entries(accounts).map(([id, { market, team, application, ...a }]) => [id, a]),
+    )
+    const synthetic = JSON.parse(
+      JSON.stringify({ market, accounts: samples, team, serial, time: businessTime() }, (key, v) =>
+        key === 'images' && Array.isArray(v)
+          ? v.filter((p) => typeof p === 'string' && p.startsWith('/static/care/'))
+          : [
+                'avatar',
+                'material',
+                'images',
+                'photo',
+                'point',
+                'access',
+                'phone',
+                'emergencyPhone',
+                'mobile',
+                'payout',
+                'proofs',
+              ].includes(key) && !(typeof v === 'string' && v.startsWith('/static/care/'))
+            ? undefined
+            : v,
+      ),
+    )
+    try {
+      uni.setStorageSync(fixtureKey(), synthetic)
+    } catch {
+      return toast('本机存储失败，请检查空间')
+    }
+    return toast('本机测试进度已保存')
+  }
+  const data = uni.getStorageSync(fixtureKey())
+  if (!data?.accounts?.demo || !data.market?.sales) return toast('没有本轮记录')
+  if (market.sales.length || records().some((r) => !r.order.legacy))
+    return toast('本轮已有交易，请先核对当前进度')
+  Object.assign(market, data.market)
+  team.splice(0, team.length, ...data.team)
+  serial = data.serial
+  reference = Date.now() - (data.time - now)
+  for (const [id, item] of Object.entries(data.accounts)) {
+    for (const o of item.orders) {
+      if (o.rating) o.rating.images ??= []
+      if (o.report) o.report.images ??= []
+      for (const c of o.complaints || []) c.images ??= []
+    }
+    accounts[id] = attach(item)
+  }
+  refreshBenefits()
+  accountSlot('demo')
 }
 export function resetPreview() {
+  if (demoMode) uni.removeStorageSync(fixtureKey())
   if (!demoMode) return toast('当前使用后台账号')
   lab.verifyMobile = false
   for (const id of Object.keys(accounts)) {
     uni.removeStorageSync(cacheKey(id))
-    if (accounts[id].avatar) uni.getFileSystemManager().removeSavedFile({ filePath: accounts[id].avatar, fail() {} })
+    if (accounts[id].avatar)
+      uni.getFileSystemManager().removeSavedFile({ filePath: accounts[id].avatar, fail() {} })
     delete accounts[id]
   }
+  Object.assign(market, createMarket())
   notice.value = null
+  lab.original = lab.successor = ''
   lab.open = true
   team.splice(0, team.length, ...createTeam())
   reference = Date.now()
@@ -210,10 +307,21 @@ export async function exitPreview(reason) {
   lab.busy = true
   try {
     if (reason === '注销') {
+      const a = user.value
+      if (!a?.closed) return toast('请先完成注销检查')
+      notice.value = null
+      uni.removeStorageSync(cacheKey(a.id))
+      const snapshot = uni.getStorageSync(fixtureKey())
+      if (snapshot?.accounts?.[a.id]) uni.removeStorageSync(fixtureKey())
+      lab.original = a.identity
       lab.closed = true
-      slot.value = 'fresh-' + Date.now()
+      slot.value = lab.successor = 'fresh-' + Date.now()
     }
-    if (reason === '停用') lab.disabled = true
+    if (reason === '停用') {
+      user.value.accountDisabled = true
+      if (user.value.application) user.value.application.accountDisabled = true
+      lab.disabled = true
+    }
     await signOut()
     if (reason === '过期' && !lab.closed && !lab.disabled && configurationStatus.value === 'demo')
       await signIn()
@@ -252,7 +360,14 @@ export const people = computed(() =>
         ),
     )
     return items.length
-      ? [{ ...person, projects: items.map((s) => s.id), price: Math.min(...items.map((s) => s.price)) }]
+      ? [
+          {
+            ...person,
+            score: score(records(), person.id),
+            projects: items.map((s) => s.id),
+            price: Math.min(...items.map((s) => s.price)),
+          },
+        ]
       : []
   }),
 )

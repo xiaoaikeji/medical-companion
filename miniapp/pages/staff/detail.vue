@@ -1,9 +1,10 @@
 <script setup>
 import { ref, computed } from 'vue'
+import { demoMode } from '@/store/session.js'
 import { useStaffOrder, timerLabel } from '@/store/staff.js'
 import { careIcons } from '@/config/care-icons.js'
-import { back, toast } from '@/store/local.js'
-import { localTime } from '@/mock/booking.js'
+import { go, back, toast } from '@/store/local.js'
+import { localTime, money } from '@/mock/booking.js'
 import { selectPhoto } from '@/utils/native.js'
 import { toMs, dateKey } from '@/utils/schedule.js'
 const { member: p, row: r, at, time, act, message, fields, reveal, closeFields, open, tick } = useStaffOrder()
@@ -139,25 +140,49 @@ function accept() {
       </view>
       <view v-if="r.stage === 'compensation'" class="bc-card">
         <view class="bc-title">出发与到场补偿</view>
-        <view v-if="r.compensation" class="bc-alert">{{ r.compensation }} {{ r.result || '' }}</view>
+        <view v-if="r.compensation" class="bc-alert result"
+          >{{ r.compensation }} {{ r.result || '' }}
+          <view v-if="r.compensationAmount"
+            >¥{{ money(r.compensationAmount) }} · 流水 {{ r.compensationFund }}</view
+          >
+        </view>
         <template v-else>
           <view class="bc-note">已出发或到场且未开始服务可申请，金额由平台核实，不影响用户退款。</view>
           <view class="bc-row"
             >出发时间<picker mode="date" @change="date = $event.detail.value"
               >{{ date || dateKey(time) }} ›</picker
             >
-            <picker mode="time" @change="departure = $event.detail.value"
+            <picker class="departure" mode="time" @change="departure = $event.detail.value"
               >{{ departure || '选择时间' }} ›</picker
             ></view
           >
-          <input class="bc-input" placeholder="行程说明" v-model="journey" />
-          <input class="bc-input" placeholder="申请原因" v-model="reason" />
+          <input class="bc-input journey" :cursor-spacing="100" placeholder="行程说明" v-model="journey" />
+          <input class="bc-input cause" :cursor-spacing="100" placeholder="申请原因" v-model="reason" />
           <view class="bc-row" @tap="choose"
             >出发凭证<text>{{ photo ? '已选择' : '选择图片' }} ›</text></view
           >
-          <view class="bc-primary" @tap="compensation">提交补偿申请</view>
+          <picker
+            v-if="demoMode"
+            class="sample"
+            :range="['载入虚构行程凭证']"
+            @change="photo = '/static/care/three.png'"
+            ><view class="bc-note">开发预览 · 虚构凭证 ›</view></picker
+          >
+          <view class="bc-primary compensation" @tap="compensation">提交补偿申请</view>
         </template>
       </view>
+      <view
+        v-if="r.stage === 'history' || r.stage === 'compensation'"
+        class="bc-card bc-row income"
+        @tap="go('staff/income')"
+        >我的收入<text class="bc-link">查看明细 ›</text></view
+      >
+      <view
+        v-if="r.status === '已完成'"
+        class="bc-card bc-row review"
+        @tap="go('orders/review', { no: r.no })"
+        >评价下单人<text class="bc-link">仅平台可见 ›</text></view
+      >
       <custom-staff-lab class="dev-staff" :no="r.no" @updated="tick" />
       <view class="bc-bar" v-if="invitation">
         <view class="bc-line reject" @tap="request">拒绝邀请</view>

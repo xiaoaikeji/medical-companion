@@ -1,7 +1,8 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
-import { go, saved, toggleSave, people, personItems } from '@/store/local.js'
+import {ratings} from '@/utils/reviews.js'
+import { go, records, saved, toggleSave, people, personItems } from '@/store/local.js'
 import { openOrders } from '@/store/orders.js'
 import { catalog, region, regions, sheet, openService } from '@/store/catalog.js'
 import { bookingWindow, serviceDuration } from '@/utils/catalog.js'
@@ -11,6 +12,7 @@ onLoad((q) => {
   id.value = q.id
 })
 const person = computed(() => people.value.find((p) => p.id === id.value))
+const reviews=computed(()=>ratings(records(),id.value))
 const projects = computed(() =>
   personItems(id.value).map((item) => ({
     ...item,
@@ -61,12 +63,12 @@ const projects = computed(() =>
         </view>
       </view>
       <view class="bc-card"
-        ><view class="bc-title">公开评价</view
-        ><view class="bc-note">
-          <text v-if="person.score" class="bc-star filled rating" aria-hidden="true" />
-          {{ person.score ? person.score + '　沟通耐心，按约定时间到达。' : '暂无评价' }}
-        </view></view
-      >
+        ><view class="bc-title">公开评价</view>
+        <view v-for="r in reviews" :key="r.id" class="case public-review">
+          <view class="bc-between">{{r.name}}<text><text class="bc-star filled rating" />{{r.stars}} 星</text></view>
+          <view v-if="r.text" class="bc-note">{{r.text}}</view>
+          <custom-case-images :images="r.images" readonly/>
+        </view><view v-if="!reviews.length" class="bc-note">暂无评价</view></view>
       <view class="bc-bar"
         ><view style="width: 105px; flex: none"
           ><custom-consultation><view class="bc-line">咨询客服</view></custom-consultation></view

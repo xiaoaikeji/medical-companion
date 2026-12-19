@@ -1,0 +1,237 @@
+<script setup>
+import { ref, computed, reactive } from 'vue'
+import { onLoad } from '@dcloudio/uni-app'
+import { records, user, owner, lab, active, allowed, go, toast, consume } from '@/store/local.js'
+import {
+  reasonFor,
+  rate,
+  actual,
+  finished,
+  score,
+  live,
+  moderate,
+  appeal,
+  appealResult,
+} from '@/utils/reviews.js'
+import { localTime } from '@/mock/booking.js'
+const no = ref(''),
+  epoch = lab.epoch,
+  staff = lab.role === '服务人员',
+  edit = ref(false),
+  error = ref(''),
+  focus = ref(false)
+const actor = computed(
+  () => epoch === lab.epoch && (staff ? allowed.value && active.value : owner.value) && user.value,
+)
+const rows = computed(() =>
+  actor.value
+    ? records().filter(({ account, order }) =>
+        staff ? actual(account, order, actor.value) : account === actor.value && finished(order),
+      )
+    : [],
+)
+const row = computed(() => rows.value.find((r) => r.order.no === no.value))
+const o = computed(() => row.value?.order)
+const current = computed(() => o.value?.rating)
+const can = computed(() => o.value && !reasonFor(row.value.account, o.value, actor.value))
+const list = computed(() => rows.value.filter(({ order: o }) => live(o.rating) || o.appeal))
+const avg = computed(() => score(records(), actor.value?.application?.id))
+const events = [
+  '文字通过',
+  '全部通过',
+  '图片未通过',
+  '文字未通过',
+  '结果未知',
+  '隐私隐藏',
+  '复核恢复',
+  '载入样例图',
+]
+const model = reactive({ stars: 0, text: '', images: [], version: 0 }),
+  proof = reactive({ text: '', images: [] })
+const selected = ref(null)
+onLoad((q) => {
+  no.value = q.no || ''
+  if (o.value && can.value && (staff || !current.value || current.value.state === '需修改')) begin()
+})
+function begin() {
+  if (!staff && current.value) {
+    const { stars, text, images, version } = current.value
+    Object.assign(model, { stars, text, images: [...images], version })
+  }
+  edit.value = true
+}
+function submit() {
+  if (!o.value || !edit.value) return
+  error.value = consume('提交失败')
+    ? '网络异常，请重试'
+    : rate(row.value.account, o.value, actor.value, model) || ''
+  if (!error.value) edit.value = false
+}
+function simulate(e) {
+  const event = events[e.detail.value]
+  if (!o.value || staff) return
+  if (event === '载入样例图' && edit.value) {
+    model.images.push('/static/care/three.png')
+    return
+  }
+  if (!current.value) return
+  const err = moderate(o.value, current.value.version, event)
+  if (err) toast(err)
+  if (current.value.state === '需修改') begin()
+}
+function open(r) {
+  selected.value = { no: r.order.no, version: r.order.rating.version }
+  proof.text = ''
+  proof.images = []
+  error.value = ''
+}
+function send() {
+  const r = list.value.find((r) => r.order.no === selected.value?.no)
+  if (!r) return toast('请刷新收到的评价')
+  error.value = appeal(r.account, r.order, actor.value, { ...proof, version: selected.value.version }) || ''
+  if (!error.value) selected.value = null
+  else focus.value = true
+}
+</script>
+<template>
+  <page-meta :page-style="selected ? 'overflow:hidden' : ''" />
+  <view class="care-page bc equity">
+    <view class="care-header"><custom-page-header inverse back :title="no ? '服务评价' : '我的评价'" /></view>
+    <template v-if="staff && !no && actor">
+      <view class="bc-hero"
+        ><view class="bc-head">{{ avg || '暂无评价' }}</view
+        ><view class="bc-sub">仅统计当前公开的评价 · 申诉期间正常计分</view></view
+      >
+      <view v-for="entry in list" :key="entry.order.no" class="bc-card received">
+        <view class="bc-title">{{ entry.order.name }} · {{ entry.order.no }}</view>
+        <template v-if="live(entry.order.rating)"
+          ><view class="bc-between"
+            >{{ entry.order.rating.nickname
+            }}<text class="stars">{{ entry.order.rating.stars }} 星</text></view
+          >
+          <view class="bc-note">{{ entry.order.rating.text }}</view>
+          <custom-case-images :images="entry.order.rating.images" readonly
+        /></template>
+        <template v-if="entry.order.appeal">
+          <view class="bc-row appeal-progress"
+            >第 {{ entry.order.appeal.version }} 版申诉<text>{{ entry.order.appeal.status }}</text></view
+          >
+          <picker
+            v-if="!entry.order.appeal.closed"
+            :range="['维持原评价', '核实隐私隐藏']"
+            class="decision"
+            @change="appealResult(entry.order, Number($event.detail.value) === 1)"
+            ><view class="dev">开发预览 · 申诉结论 ›</view></picker
+          >
+        </template>
+        <view v-else class="bc-row appeal" @tap="open(entry)"
+          >第 {{ entry.order.rating.version }} 版<text class="bc-link">申诉 ›</text></view
+        >
+      </view>
+      <view v-if="!list.length" class="bc-card">还没有收到公开评价</view>
+      <custom-panel v-if="selected" title="评价申诉" @close="selected = null">
+        <view class="bc-note"
+          >申诉针对收到的第 {{ selected.version }} 版，仅平台核实。不会变更订单、结算或资料权限。</view
+        >
+        <textarea
+          v-model="proof.text"
+          :focus="focus"
+          class="case-text cause"
+          :cursor-spacing="100"
+          placeholder="请说明原因和事实依据"
+        />
+        <custom-case-images v-model:images="proof.images" /><view class="bc-alert" v-if="error">{{
+          error
+        }}</view
+        ><view class="bc-primary send" @tap="send">提交申诉</view></custom-panel
+      >
+    </template>
+    <template v-else-if="o">
+      <view class="bc-hero"
+        ><view class="bc-head">{{ staff ? '评价下单人' : o.person }}</view
+        ><view class="bc-sub">{{ o.name }} · {{ o.no }}</view></view
+      >
+      <view v-if="!staff && current" class="bc-card">
+        <view class="bc-row"
+          ><text class="stars">{{ current.stars }} 星 · 第 {{ current.version }} 版</text
+          ><text class="bc-link status">{{ current.hidden ? '已隐藏' : current.state }}</text></view
+        >
+        <view class="bc-note" v-if="current.text">{{ current.text }}</view>
+        <custom-case-images v-if="!edit" :images="current.images" readonly />
+        <view v-if="current.reason" class="bc-alert">{{ current.reason }}</view>
+        <view v-if="current.first" class="bc-note">{{
+          current.revised
+            ? '已使用修改机会'
+            : '可修改一次，截止 ' + localTime(current.first + (actor.editHours ?? 24) * 3600000)
+        }}</view>
+        <view v-else class="bc-note">图文全部通过后匿名公开，等待期间不计分。</view>
+        <view v-if="can && !edit" class="bc-line revise" @tap="begin">修改评价</view>
+      </view>
+      <view v-if="edit && can" class="bc-card">
+        <view class="bc-title">{{ staff ? '本次配合情况' : '本次服务体验' }}</view>
+        <view class="rating-row"
+          ><view
+            v-for="n in 5"
+            :key="n"
+            class="star"
+            :aria-label="n + '星'"
+            aria-role="button"
+            @tap="model.stars = n"
+            ><text class="bc-star" :class="{ filled: n <= model.stars }" /></view
+        ></view>
+        <view class="bc-note"
+          >{{
+            staff
+              ? '仅授权平台人员可见，请勿评价就医人的健康状况。'
+              : '仅星级可直接公开，文字和图片需全部通过检测。'
+          }}请避开姓名、病历、证件及联系方式。</view
+        >
+        <textarea
+          class="case-text content"
+          v-model="model.text"
+          :cursor-spacing="120"
+          placeholder="说说本次体验（选填）"
+        />
+        <custom-case-images v-model:images="model.images" />
+        <view v-if="error" class="bc-alert">{{ error }}</view>
+        <view class="bc-bar"
+          ><view class="bc-primary bc-grow publish" @tap="submit">{{
+            model.version ? '提交修改' : '提交评价'
+          }}</view></view
+        >
+      </view>
+      <view v-else-if="staff || !current" class="bc-card">{{
+        staff && o.reverse ? '已提交 · 仅授权平台人员可查看' : '暂无可用评价机会'
+      }}</view>
+      <picker v-if="!staff" class="moderation" :range="events" @change="simulate"
+        ><view class="dev">开发预览 · 内容检测与样例图 ›</view></picker
+      >
+      <view v-if="!staff" class="bc-card bc-row profile" @tap="go('people/profile', { id: o.finishedBy })"
+        >人员主页<text class="bc-link">查看公开评价 ›</text></view
+      >
+    </template>
+    <view v-else class="bc-card">本单暂无可查看的评价</view>
+  </view>
+</template>
+<style scoped>
+.rating-row {
+  display: flex;
+  justify-content: center;
+}
+.star {
+  width: 50px;
+  height: 50px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 31px;
+  color: #c8943e;
+}
+.star:active {
+  opacity: 0.6;
+}
+.stars {
+  color: #9b691a;
+  font-weight: 600;
+}
+</style>

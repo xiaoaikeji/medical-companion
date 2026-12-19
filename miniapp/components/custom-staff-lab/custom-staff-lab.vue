@@ -1,5 +1,6 @@
 <script setup>
 import { computed } from 'vue'
+import { compensationResult } from '@/utils/income.js'
 import {
   lab,
   active,
@@ -36,7 +37,7 @@ const actions = computed(() => {
   if (o.handover && !o.ended) names.push('客服确认原人员继续履约')
   if (o.completeAt) names.push('模拟满24小时')
   if (o.early) names.push('客服核实部分履约')
-  if (o.compensation?.status === '待审核') names.push('客服驳回补偿')
+  if (o.compensation?.status === '待审核') names.push('客服驳回补偿', '客服核准补偿 30 元')
   return names
 })
 function run(e) {
@@ -78,8 +79,9 @@ function run(e) {
     if (name === '客服确认原人员继续履约' && !o.restricted) o.handover = null
     if (name === '模拟满24小时') error = confirmCompletion(o)
     if (name === '客服核实部分履约') resolve(o, '提前中断')
-    if (name === '客服驳回补偿')
-      Object.assign(o.compensation, { status: '已驳回', result: '凭证无法核实出发时间' })
+    if (name === '客服驳回补偿') error = compensationResult(user.value, o, 0, '凭证无法核实出发时间')
+    if (name === '客服核准补偿 30 元')
+      error = compensationResult(user.value, o, 3000, '已核实出发凭证，平台承担')
   }
   synchronizeOrders()
   emit('updated')

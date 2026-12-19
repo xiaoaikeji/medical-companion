@@ -1,3 +1,13 @@
+import {
+  memberOffer,
+  couponReason,
+  passOffers,
+  groupFor,
+  holdPoints,
+  resolvePoints,
+  when,
+  expirePoints,
+} from './benefits.js'
 import { covers, qualified, roster, heldBy } from './schedule.js'
 import { bookingWindow } from './catalog.js'
 import { now, day, minute, localTime, labels } from '../mock/booking.js'
@@ -27,14 +37,20 @@ export function draftError(a, d) {
     if (!d.task?.trim() || !d.delivery) return '请确认办理事项和交接方式'
   } else if (!d.location?.trim()) return '请确认本次服务地点'
   if (d.item.category === 'nursing' || d.item.id === 'surgery') {
-    if (!d.reuse && (!d.emergency?.trim() || !/^1\d{10}$/.test(d.emergencyPhone))) return '请确认本次紧急联系人'
+    if (!d.reuse && (!d.emergency?.trim() || !/^1\d{10}$/.test(d.emergencyPhone)))
+      return '请确认本次紧急联系人'
   }
   if (!d.start && !(d.item.category === 'agency' && d.undecided)) return '请选择服务时间'
   return ''
 }
 export function available(a, d, person, extra = 0, existing = false) {
-  const {scenario} = d
-  if (!person || person.user===a.id || !qualified(person,d,d.start ? finish(d)+extra*minute : clock(d),existing)) return false
+  const { scenario } = d
+  if (
+    !person ||
+    person.user === a.id ||
+    !qualified(person, d, d.start ? finish(d) + extra * minute : clock(d), existing)
+  )
+    return false
   if (
     ['无人可接', '仅有下单人本人', '资质提前到期'].includes(scenario) ||
     (scenario === '指定人员临时无空' && person.id === d.requested)
@@ -46,8 +62,9 @@ export function available(a, d, person, extra = 0, existing = false) {
   if ((!existing || extra) && !covers(person, d, start, end)) return false
   if (scenario === '前单赶路不足' || scenario === '下一单占用') return false
   return !(a.agenda?.() || a.orders).some((o) => {
-    if ((d.no && o.no === d.no) || !heldBy(o,person.id)) return false
-    const gap = (d.campus && o.campus === d.campus ? (a.sameCampusMinutes ?? 10) : (a.travelMinutes ?? 30)) * minute
+    if ((d.no && o.no === d.no) || !heldBy(o, person.id)) return false
+    const gap =
+      (d.campus && o.campus === d.campus ? (a.sameCampusMinutes ?? 10) : (a.travelMinutes ?? 30)) * minute
     return overlaps(start, end, (o.started || o.start) - gap, finish(o) + gap + (o.reserved || 0) * minute)
   })
 }
@@ -68,16 +85,25 @@ export function checkSlot(a, d, extra = 0, live = false) {
   let duplicate
   if (start)
     for (const o of a.orders) {
-      if (!o.start || o.ended || terminal(o) || (d.no && o.no === d.no) || o.patientId !== d.patientId) continue
+      if (!o.start || o.ended || terminal(o) || (d.no && o.no === d.no) || o.patientId !== d.patientId)
+        continue
       if (
-        !overlaps(start, finish(d) + extra * minute, o.started || o.start, finish(o) + (o.reserved || 0) * minute)
+        !overlaps(
+          start,
+          finish(d) + extra * minute,
+          o.started || o.start,
+          finish(o) + (o.reserved || 0) * minute,
+        )
       )
         continue
-      if ((d.item.requiresPresence ?? d.item.category !== 'agency') && (o.item.requiresPresence ?? o.item.category !== 'agency'))
+      if (
+        (d.item.requiresPresence ?? d.item.category !== 'agency') &&
+        (o.item.requiresPresence ?? o.item.category !== 'agency')
+      )
         return { error: '服务对象已有需要到场的预约，请重选时段' }
       if (o.item.id === d.item.id) duplicate = o.no
     }
-  const pool = roster(a).filter((p) => available(a, d, p, extra, live && p.id===d.assigned))
+  const pool = roster(a).filter((p) => available(a, d, p, extra, live && p.id === d.assigned))
   const id = d.assigned || d.requested
   const person = id ? pool.find((p) => p.id === id) : pool[0]
   if (!person && (pool.length || !start)) return { error: '人员暂不可用，请换人、改期或补全时间' }
@@ -87,8 +113,9 @@ export function checkSlot(a, d, extra = 0, live = false) {
 // 所有成交价及抵扣额均为整数分。试算不改余额。
 export function offers(a, d) {
   const price = d.price
-  const plans = [{ id: 'cash', label: '单次付费', off: 0, combine: true }]
-  if (a.member) plans.push({ id: 'member', label: '会员九折', off: Math.floor(price / 10), combine: true })
+  const plans = [{ id: 'cash', label: d.kind ? '按套餐价' : '单次付费', off: 0, combine: true }]
+  const member = memberOffer(a, d)
+  if (member) plans.push(member)
   for (const c of a.coupons)
     plans.push({
       id: c.id,
@@ -96,7 +123,7 @@ export function offers(a, d) {
       off: Math.min(c.off, price),
       coupon: c.id,
       combine: c.combine,
-      reason: c.expires <= clock(d) ? '已过期' : c.held ? '已占用或使用' : '',
+      reason: couponReason(c, d, Math.max(clock(d), when(a))),
     })
   const result = plans
     .map((p) => {
@@ -104,7 +131,9 @@ export function offers(a, d) {
       const rate = d.item.pointsRate ?? 100,
         limit = d.item.pointsCap ?? 10
       const can = p.combine && d.item.pointsEnabled !== false && rate > 0 && limit > 0
-      const max = can ? Math.min(Math.floor((rest * limit) / 100), Math.floor((a.points * 100) / rate), rest) : 0
+      const max = can
+        ? Math.min(Math.floor((rest * limit) / 100), Math.floor((Math.max(a.points, 0) * 100) / rate), rest)
+        : 0
       const credit = d.usePoints === false ? 0 : max
       return {
         ...p,
@@ -117,29 +146,7 @@ export function offers(a, d) {
       }
     })
     .sort((x, y) => Number(!!x.reason) - Number(!!y.reason) || x.amount - y.amount)
-  for (const c of [...a.passes].sort((x, y) => x.expires - y.expires)) {
-    const reason = !c.ids.includes(d.item.id)
-      ? '不适用此项目'
-      : !c.count || c.frozen
-        ? '无可用次数'
-        : (d.start || clock(d)) > c.expires
-          ? '超出卡有效期'
-          : !d.start
-            ? '请先确认时间'
-            : ''
-    result.push({
-      id: c.id,
-      label: c.name + ' · ' + c.group,
-      pass: c.id,
-      price,
-      amount: 0,
-      off: price,
-      credit: 0,
-      points: 0,
-      info: '用1次 · 可用' + c.count + '次 · 至' + localTime(c.expires).slice(0, 10),
-      reason,
-    })
-  }
+  if (!d.kind) result.push(...passOffers(a, d, Math.max(clock(d), when(a))))
   return result
 }
 export const quote = (a, d) => {
@@ -147,16 +154,35 @@ export const quote = (a, d) => {
   return d.plan ? list.find((x) => x.id === d.plan) || { reason: '权益已变更，请重新选择' } : list[0]
 }
 export const samePrice = (x, y) =>
-  x && y && ['id', 'price', 'amount', 'points', 'credit', 'off', 'reason'].every((k) => x[k] === y[k])
+  x &&
+  y &&
+  [
+    'id',
+    'source',
+    'level',
+    'from',
+    'prior',
+    'mode',
+    'rank',
+    'price',
+    'amount',
+    'points',
+    'credit',
+    'off',
+    'reason',
+  ].every((k) => x[k] === y[k])
 export function occupy(a, o, q) {
-  const pass = a.passes.find((p) => p.id === q.pass)
+  const pass = groupFor(
+    a.passes.find((p) => p.id === q.pass),
+    q.group,
+  )
   if (pass) {
     pass.count--
     pass.held++
   }
   const coupon = a.coupons.find((p) => p.id === q.coupon)
   if (coupon) coupon.held = o.no
-  a.points -= q.points
+  holdPoints(a, o, q.points)
   Object.assign(o, {
     quote: { ...q },
     amount: q.amount,
@@ -171,20 +197,25 @@ export function occupy(a, o, q) {
 export function release(a, o) {
   o.hold = ''
   if (!o.occupied) return
-  const pass = a.passes.find((p) => p.id === o.quote.pass)
+  const pass = groupFor(
+    a.passes.find((p) => p.id === o.quote.pass),
+    o.quote.group,
+  )
   if (pass && !o.used) {
     pass.count++
     pass.held--
   }
+  o.occupied = false
+  if (a.market && o.pointsResolved) return
   const coupon = a.coupons.find((p) => p.held === o.no)
   if (coupon) coupon.held = ''
-  a.points += o.quote.points
-  o.occupied = false
+  resolvePoints(a, o, false)
 }
 export const paymentId = (a) => '20261217090000' + String(a.nextNumber?.() ?? ++a.sequence).padStart(6, '0')
 export function submit(a, d, shown, opts = {}) {
   const existing = a.orders.find((o) => o.key === d.key)
   if (existing) return { order: existing }
+  if (a.market) expirePoints(a)
   const error = draftError(a, d)
   if (error) return { error }
   const s = checkSlot(a, d)

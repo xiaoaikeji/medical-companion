@@ -93,7 +93,9 @@ export function staffView(a, o, p, at = Date.now()) {
       ' 天结算',
     compensation: o.compensation?.status,
     result: o.compensation?.result,
-    paused: !!o.issues?.length,
+    compensationAmount:o.compensation?.amount,
+    compensationFund:o.compensation?.fund,
+    paused: !!(o.issues?.length||o.complaints?.some(c=>!c.closed)||o.refunds?.some(r=>!r.closed)),
     early: o.early,
     completeAt: o.completeAt,
   }

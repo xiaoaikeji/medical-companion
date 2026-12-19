@@ -10,6 +10,9 @@
       }
     },
     // #ifdef PEIZHEN_PREVIEW
+    { "path": "pages/benefits/index", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/benefits/cards", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/benefits/purchase", "style": { "navigationStyle": "custom" } },
     { "path": "pages/service/index", "style": { "navigationStyle": "custom", "enablePullDownRefresh": true } },
     { "path": "pages/service/detail", "style": { "navigationStyle": "custom", "enablePullDownRefresh": true } },
     { "path": "pages/orders/index", "style": { "navigationStyle": "custom", "enablePullDownRefresh": true } },
@@ -33,6 +36,11 @@
     { "path": "pages/booking/index", "style": { "navigationStyle": "custom" } },
     { "path": "pages/booking/pay", "style": { "navigationStyle": "custom" } },
     { "path": "pages/booking/result", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/orders/after", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/orders/review", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/orders/complaint", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/staff/income", "style": { "navigationStyle": "custom" } },
+    { "path": "pages/ucenter/closure", "style": { "navigationStyle": "custom" } },
     { "path": "pages/orders/detail", "style": { "navigationStyle": "custom" } },
     { "path": "pages/booking/place", "style": { "navigationStyle": "custom" } },
     { "path": "pages/orders/change", "style": { "navigationStyle": "custom" } },
