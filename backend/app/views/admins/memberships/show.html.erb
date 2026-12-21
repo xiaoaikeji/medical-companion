@@ -42,7 +42,7 @@
           <%= f.label :reason, "赠送原因", class: "form-label required" %>
           <%= f.text_field :reason, value: @gift_reason, required: true, size: nil, maxlength: 300, class: "form-control", placeholder: "请填写赠送原因" %>
         </div>
-        <div class="col-auto"><%= render "admins/shared/submit_button", label: "确认赠送", icon: :save %></div>
+        <div class="col-12 d-flex justify-content-center"><%= render "admins/shared/submit_button", label: "确认赠送", icon: :save %></div>
       </div></div>
     <% end %>
   <% end %>

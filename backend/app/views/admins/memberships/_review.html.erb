@@ -63,7 +63,7 @@
           <%= f.text_field :reason, size: nil, maxlength: 300, required: purchase, placeholder: "请填写复核原因",
                 id: "review-reason-#{row.id}", class: "form-control" %>
         </div>
-        <div class="col-auto"><%= render "admins/shared/submit_button", label: "确认复核", icon: :save %></div>
+        <div class="col-12 d-flex justify-content-center"><%= render "admins/shared/submit_button", label: "确认复核", icon: :save %></div>
       </div>
     <% end %>
   <% end %>

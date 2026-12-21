@@ -21,7 +21,7 @@ class AdminSettingsPermissionsTest < ActionDispatch::IntegrationTest
       assert_equal [ admins_users_path ], navigation.fetch("用户管理")
       assert_equal [ admins_areas_path, admins_hospitals_path ], navigation.fetch("区域管理")
       assert_equal [ admins_booking_settings_path, admins_point_settings_path ], navigation.fetch("业务管理")
-      assert_equal [ admins_membership_settings_path, admins_membership_levels_path ], navigation.fetch("会员管理")
+      assert_equal [ admins_membership_levels_path, admins_membership_settings_path ], navigation.fetch("会员管理")
       assert_equal [ admins_apps_path, edit_admins_user_sharing_path,
         admins_official_account_menus_path, admins_reply_contents_path ], navigation.fetch("应用管理")
       assert_equal [ admins_page_links_path, admins_mini_program_appearance_path, admins_channel_qrcodes_path, admins_posters_path,

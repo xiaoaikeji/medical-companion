@@ -55,8 +55,8 @@ module AdminsHelper
     groups << [ "业务管理", :settings, business ] if business.any?
     if Memberships.allowed?(current_admin, user_access, :configure)
       groups << [ "会员管理", :user, [
-        [ "#{Memberships.label}设置", admins_membership_settings_path, "admins/membership_settings" ],
-        [ "#{Memberships.label}列表", admins_membership_levels_path, "admins/membership_levels" ]
+        [ "#{Memberships.label}列表", admins_membership_levels_path, "admins/membership_levels" ],
+        [ "#{Memberships.label}设置", admins_membership_settings_path, "admins/membership_settings" ]
       ] ]
     end
     system_pages = []
