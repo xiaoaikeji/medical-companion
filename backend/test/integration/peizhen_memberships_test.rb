@@ -132,6 +132,9 @@ class PeizhenMembershipsTest < ActionDispatch::IntegrationTest
     assert_select "button[aria-label=查看赠送等级说明]"
     post gift_admins_user_membership_path(@user), params: { gift: attrs }
     assert_response :see_other
+    get admins_user_membership_path(@user)
+    assert_select "td[data-label=经办人]", text: "##{operator.id}"
+    assert_select "td[data-label=操作原因]", text: "回访"
     log = Log.find_by!(action: "membership.gift")
     get admins_operation_log_path(log)
     assert_response :success
@@ -177,6 +180,34 @@ class PeizhenMembershipsTest < ActionDispatch::IntegrationTest
   def complete(number, kind, cents, buyer: @user, completed: true, **options)
     PeizhenMemberships.completed!(buyer: buyer, app: @source_app, number: number, kind: kind,
       paid_cents: cents, completed: completed, **options)
+  end
+
+  test "membership history separates level changes, references and permitted reasons" do
+    get admins_user_membership_path(@user)
+    assert_select "table.membership-events", count: 0
+    assert_includes response.body, "暂无变动记录"
+    publish
+    write { |a| a.complete!(number: "S123", kind: "service", cents: 5000) }
+    request_refund("S123", 5000)
+    gift = { level: "gold", reason: "老客户回访", key: "private-gift-key", revision: account.revision }
+    post gift_admins_user_membership_path(@user), params: { gift: gift }
+    assert_response :see_other
+    get admins_user_membership_path(@user)
+    assert_select ".membership-events tbody tr", count: 3
+    assert_select "td[data-label=等级变化]", text: /普通会员 → 银卡/
+    assert_select "td[data-label=等级变化]", text: "仍为银卡"
+    assert_select "td[data-label=等级变化]", text: /银卡 → 金卡/
+    assert_select "td[data-label=关联单号]", text: "S123"
+    assert_select "td[data-label=关联单号]", text: "R"
+    assert_select "td[data-label=经办人]", text: "##{@admin.id}"
+    assert_select "td[data-label=操作原因]", text: "老客户回访"
+    assert_not_includes response.body, "private-gift-key"
+    sign_in @reader
+    get admins_user_membership_path(@user)
+    assert_response :ok
+    assert_select ".membership-events tbody tr", count: 3
+    assert_select "td[data-label=经办人]", count: 0
+    assert_not_includes response.body, "老客户回访"
   end
 
   test "price, version, identity and purchase confirmation are server bound" do

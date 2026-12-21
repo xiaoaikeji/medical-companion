@@ -50,33 +50,12 @@
 <% if @rights.include?(:review) && @pending.any? %>
   <%= render "review" %>
 <% end %>
-<section class="card mb-3">
+<section class="card mb-3 membership-history">
   <div class="card-header"><h2 class="card-title">资格与变动记录</h2></div>
   <% if @history.empty? %>
     <%= render "admins/shared/list_empty", icon: :history, title: "暂无变动记录" %>
   <% else %>
-    <div class="list-group list-group-flush">
-      <% @history.each do |event| %>
-        <div class="list-group-item text-break">
-          <div class="d-flex align-items-center flex-wrap gap-2">
-            <span class="text-secondary">#<%= event.id %></span>
-            <strong><%= member_action(event.action) %></strong>
-            <% if event.qualification %>
-              <span><%= event.details["from"] %> → <%= event.details["to"] %> · <%= member_source(event.qualification["source"]) %></span>
-            <% end %>
-            <span class="ms-auto text-secondary text-nowrap"><%= admin_list_time(event.created_at) %></span>
-          </div>
-          <div class="text-secondary mt-1">
-            规则版本 <%= event.version %>
-            <% if (decision = member_decision(event.details.dig("input", "choice"))) %> · <%= decision %><% end %>
-            <% if event.number && event.action != "gift" %> · <%= event.number %><% end %>
-            <% if event.actor_id && (@rights.include?(:all_logs) || event.actor_id == current_admin.id) %>
-              · 经办人 #<%= event.actor_id %> · <%= event.details.dig("input", "reason") %>
-            <% end %>
-          </div>
-        </div>
-      <% end %>
-    </div>
+    <%= render "history" %>
     <%= render "admins/shared/pagination", pagy: @pagy, url: ->(page) { admins_user_membership_path(@user, page: page, back: @back) } %>
   <% end %>
 </section>

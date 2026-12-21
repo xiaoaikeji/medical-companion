@@ -1,0 +1,65 @@
+<% handled = @history.select { |event| event.actor_id && (@rights.include?(:all_logs) || event.actor_id == current_admin.id) }.to_set %>
+<table class="table table-fixed table-vcenter card-table table-hover admin-list-table membership-events mb-0" aria-label="资格与变动记录">
+  <thead><tr>
+    <th scope="col" class="list-column-id px-2">ID</th>
+    <th scope="col" class="px-2">事项</th>
+    <th scope="col" class="px-2">等级变化</th>
+    <th scope="col" class="px-2">关联单号</th>
+    <% if handled.any? %>
+      <th scope="col" class="membership-actor px-2">经办人</th>
+      <th scope="col" class="px-2">操作原因</th>
+    <% end %>
+    <th scope="col" class="membership-version px-2">
+      <span class="d-inline-flex align-items-center gap-1">规则版本
+        <%= render "admins/shared/field_help", label: "查看规则版本说明", text: "这条记录产生时使用的会员规则。后来修改规则，不会改写这条记录。" %>
+      </span>
+    </th>
+    <th scope="col" class="list-column-time px-2">记录时间</th>
+  </tr></thead>
+  <tbody>
+    <% @history.each do |event| %>
+      <% details = event.details %>
+      <tr id="<%= dom_id(event) %>">
+        <%= admin_list_id(event.id) %>
+        <td class="px-2 text-wrap">
+          <span class="fw-medium"><%= member_action(event.action) %></span>
+          <% if (decision = member_decision(details.dig("input", "choice"))) %>
+            <div class="text-secondary"><%= decision %></div>
+          <% end %>
+        </td>
+        <td class="px-2 text-wrap text-break" data-label="等级变化">
+          <div>
+            <% if details["from"] == details["to"] %>
+              <span class="text-secondary">仍为<%= details["to"] %></span>
+            <% else %>
+              <%= details["from"] %> → <strong><%= details["to"] %></strong>
+            <% end %>
+            <% if event.qualification %>
+              <div class="text-secondary"><%= member_source(event.qualification["source"]) %></div>
+            <% end %>
+          </div>
+        </td>
+        <td class="px-2 text-wrap text-break" data-label="关联单号">
+          <% if event.action != "gift" && event.number.present? %>
+            <%= render "admins/shared/list_text", text: event.number, multiline: true %>
+          <% else %>
+            —
+          <% end %>
+        </td>
+        <% if handled.any? %>
+          <% if handled.include?(event) %>
+            <td class="px-2 text-wrap text-break" data-label="经办人">#<%= event.actor_id %></td>
+            <td class="px-2 text-wrap text-break" data-label="操作原因">
+              <%= render "admins/shared/list_text", text: details.dig("input", "reason").presence || "—", multiline: true %>
+            </td>
+          <% else %>
+            <td class="px-2 membership-empty">—</td>
+            <td class="px-2 membership-empty">—</td>
+          <% end %>
+        <% end %>
+        <td class="px-2 text-wrap text-break" data-label="规则版本">第 <%= event.version %> 版</td>
+        <td class="px-2 text-nowrap"><%= admin_list_time(event.created_at) %></td>
+      </tr>
+    <% end %>
+  </tbody>
+</table>
