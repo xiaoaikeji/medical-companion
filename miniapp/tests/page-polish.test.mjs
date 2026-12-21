@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { familyHint, localAccount } from '../utils/family.js'
-import { draftError, draftIssues, offers, pickPatient, quote } from '../utils/booking.js'
+import { bookingDays, bookingPeriods } from '../utils/booking-time.js'
+import { checkSlot, draftError, draftIssues, offers, pickPatient, quote, windowFor } from '../utils/booking.js'
 import { initBenefits, addPoints, holdPoints, resolvePoints, claim } from '../utils/benefits.js'
 import { cardLabel, pointEntry, pointsUnavailable } from '../utils/benefit-display.js'
 import { ownOrders } from '../utils/orders.js'
@@ -132,4 +133,45 @@ test('订单状态数保留账号范围和全部状态，其他状态不挤进�
     const rows = Array.from({ length: n }, () => ({ owner: 'demo', status: '服务中' }))
     assert.equal(ownOrders([...orders, ...rows], 'demo', '服务中').length, n)
   }
+})
+
+test('选时仅展示开放日期，按北京时间标出今天、明天与星期，保留提前预约限制', () => {
+  const d = { ...draft('surgery'), days: 7, start: 0 }
+  const days = bookingDays(d)
+  assert.equal(days.length, 8)
+  assert.deepEqual(days.slice(0, 3).map((x) => [x.label, x.date, x.disabled]), [
+    ['今天', '12/17', true], ['明天', '12/18', true], ['周六', '12/19', false],
+  ])
+  assert.equal(days.at(-1).start + day, windowFor(d).end)
+  assert.deepEqual(bookingDays({ ...d, days: 0 }), [])
+  assert.deepEqual(bookingDays({ ...d, days: 1 }), [])
+})
+
+test('日间与跨午夜按开始时间分组，可约状态逐项沿用原校验', () => {
+  const a = account()
+  for (const id of ['halfday', 'emergency']) {
+    const d = { ...draft(id), days: 7, start: 0 }
+    const { earliest } = windowFor(d)
+    const groups = bookingPeriods(a, d, bookingDays(d)[0], earliest)
+    const night = id === 'emergency'
+    assert.deepEqual(groups.map((group) => group.label), night ? ['凌晨', '晚间'] : ['上午', '下午'])
+    const slots = groups.flatMap((group) => group.slots)
+    assert.equal(slots.length, night ? 5 : 10)
+    assert.equal(slots.filter((slot) => slot.start === earliest).length, 1)
+    assert.equal(slots.find((slot) => !slot.disabled).label, night ? '22:00' : '11:00')
+    for (const slot of slots) {
+      const result = checkSlot(a, { ...d, start: slot.start })
+      assert.equal(slot.disabled, !!(result.error || result.empty))
+    }
+    assert.equal(d.start, 0)
+  }
+})
+
+test('非整点最早时间保留且按序排列，无可接人员时全部禁选', () => {
+  const d = { ...draft('halfday'), days: 7, start: 0, offset: 1 }
+  const a = account(), date = bookingDays(d)[0], { earliest } = windowFor(d)
+  const groups = bookingPeriods(a, d, date, earliest)
+  assert.deepEqual(groups[0].slots.map((slot) => slot.label), ['08:00', '09:00', '10:00', '11:00', '11:01'])
+  const none = bookingPeriods({ ...a, team: [] }, d, date, earliest)
+  assert.ok(none.flatMap((group) => group.slots).every((slot) => slot.disabled))
 })

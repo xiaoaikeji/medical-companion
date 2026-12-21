@@ -48,7 +48,7 @@ async function leave() {
       <view class="bc-row bc-bad close-account" hover-class="bc-press" @tap="go('ucenter/closure')">
         注销账号<text>查看注销条件 ›</text>
       </view>
-      <view class="bc-note">注销会同时停用用户和服务人员身份，需先检查订单与权益并确认。</view>
+      <view class="bc-note">注销后，用户和服务人员身份将同时失效。</view>
     </view>
   </view>
 </template>

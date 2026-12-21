@@ -13,7 +13,8 @@ import { familyHint } from '@/utils/family.js'
 import { cardLabel, pointsUnavailable } from '@/utils/benefit-display.js'
 import { settle } from '@/utils/settlement.js'
 import { checkSlot, windowFor, pickPatient, draftIssues, needsEmergency, offers, quote, submit } from '@/utils/booking.js'
-import { localTime, formatTime, day, minute, now, workers, money, simulation } from '@/mock/booking.js'
+import { bookingDays, bookingPeriods } from '@/utils/booking-time.js'
+import { localTime, formatTime, day, workers, money, simulation } from '@/mock/booking.js'
 const valid = privatePage()
 const d = reactive({
   key: 'D' + Date.now(),
@@ -172,42 +173,23 @@ function saveCare() {
   dismiss.value = true
 }
 function selectTime(start) {
+  if (dismiss.value) return
   const s = checkSlot(user.value, { ...d, start })
   if (s.error) return toast(s.error)
   if (s.empty) return toast('该时段已满，请改选或联系平台')
   d.start = start
   d.undecided = false
-  panel.value = message.value = ''
+  message.value = ''
+  dismiss.value = true
 }
 function chooseDay(x) {
   if (!x.disabled) dayIndex.value = x.i
 }
-const dates = computed(() =>
-  Array.from({ length: (d.days || 0) + 2 }, (_, i) => {
-    const start = now - 540 * minute + i * day
-    return {
-      i,
-      label: i ? formatTime(start).slice(0, 5) : '今天',
-      start,
-      disabled: start >= limit.value.end || start + day <= limit.value.earliest,
-    }
-  })
+const dates = computed(() => bookingDays(d, limit.value))
+const periods = computed(() =>
+  bookingPeriods(user.value, d, dates.value[dayIndex.value], limit.value.earliest)
 )
-const times = computed(() => {
-  const date = dates.value[dayIndex.value]
-  const earliest = limit.value.earliest
-  const list = d.item.nightWindow
-    ? [0, 60, 120, 1320, 1380]
-    : [480, 540, 600, 660, 780, 840, 900, 960, 1020, 1080]
-  if (earliest >= date.start && earliest < date.start + day) list.push((earliest - date.start) / minute)
-  return Array.from(new Set(list))
-    .sort((a, b) => a - b)
-    .map((m) => {
-      const start = date.start + m * minute
-      const s = checkSlot(user.value, { ...d, start })
-      return { start, label: localTime(start).slice(-5), disabled: !!s.error || s.empty }
-    })
-})
+const dayFull = computed(() => periods.value.every((group) => group.slots.every((slot) => slot.disabled)))
 function calendar() {
   dayIndex.value = Math.max(
     0,
@@ -449,43 +431,51 @@ function again() {
                 : '提交订单'
         }}</view>
       </view>
-      <custom-panel v-if="panel" :title="panel" :time-picker="panel === '服务时间'" :dismiss="dismiss" @close="closePanel">
+      <custom-panel v-if="panel" :title="panel === '服务时间' ? '选择服务时间' : panel" :dismiss="dismiss" @close="closePanel">
         <template v-if="panel === '服务时间'">
-          <view class="bc-note">{{ limit.range }}{{ limit.start }}</view>
-          <scroll-view
-            scroll-x
-            :scroll-into-view="'date-' + Math.max(0, dayIndex - 2)"
-            enhanced
-            :show-scrollbar="false"
-            ><view class="days">
-              <view
-                v-for="x in dates"
-                :key="x.i"
-                class="bc-chip day"
-                :id="'date-' + x.i"
-                :class="{ 'bc-on': dayIndex === x.i, 'bc-muted': x.disabled }"
-                @tap="chooseDay(x)"
-                >{{ x.label }}</view
-              >
-            </view></scroll-view
-          >
-          <view class="bc-options"
-            ><view
-              v-for="x in times"
-              :key="x.start"
-              class="bc-chip time"
-              :class="{ 'bc-muted': x.disabled, 'bc-on': x.start === d.start }"
-              @tap="selectTime(x.start)"
-              >{{ x.label }}</view
-            ></view
-          >
-          <view class="bc-note">{{ serviceDuration(d.item) }} · 浅色时段不符合条件或已满</view>
-          <view
-            v-if="agency"
-            class="bc-line undecided"
-            @tap="d.start = 0; d.undecided = true; panel = ''"
-            >稍后与客服补时间</view
-          >
+          <view v-if="limit.reason" class="bc-alert">{{ limit.reason }}</view>
+          <view v-else class="calendar">
+            <view class="calendar-heading">
+              <view class="bc-title">服务日期</view>
+              <view>
+                <text v-if="dates.length > 5" :class="{ 'narrow-only': dates.length === 6 }">左右滑动 · </text>
+                可约至 {{ dates[dates.length - 1].date }}
+              </view>
+            </view>
+            <scroll-view class="date-rail" scroll-x enhanced :show-scrollbar="false"
+              :scroll-into-view="'date-' + Math.max(0, dayIndex - 2)">
+              <view class="days">
+                <view v-for="x in dates" :key="x.i" :id="'date-' + x.i"
+                  class="day" :class="{ 'bc-on': dayIndex === x.i, 'bc-muted': x.disabled }"
+                  aria-role="button" :aria-disabled="x.disabled" :aria-pressed="dayIndex === x.i"
+                  :hover-class="x.disabled ? 'none' : 'slot-pressed'" :hover-start-time="0"
+                  :hover-stay-time="70" @tap="chooseDay(x)">
+                  <text class="weekday">{{ x.label }}</text>
+                  <text>{{ x.date }}</text>
+                </view>
+              </view>
+            </scroll-view>
+            <view class="calendar-heading">
+              <view class="bc-title">开始时间</view>
+              <view class="duration"><image :src="careIcons.clock" mode="aspectFit" />{{ serviceDuration(d.item) }}</view>
+            </view>
+            <view class="period" v-for="group in periods" :key="group.label">
+              <text class="period-label">{{ group.label }}</text>
+              <view class="slots">
+                <view v-for="x in group.slots" :key="x.start" class="time"
+                  :class="{ 'bc-muted': x.disabled, 'bc-on': x.start === d.start }"
+                  aria-role="button" :aria-disabled="x.disabled" :aria-pressed="x.start === d.start"
+                  :hover-class="x.disabled ? 'none' : 'slot-pressed'" :hover-start-time="0"
+                  :hover-stay-time="70" @tap="selectTime(x.start)">
+                  {{ x.label }}
+                </view>
+              </view>
+            </view>
+            <view v-if="dayFull" class="bc-alert">当天暂无可约时段，请换个日期或联系平台。</view>
+            <view class="earliest">最早可约 {{ formatTime(limit.earliest).replace('-', '/') }} · 具体以排班为准</view>
+          </view>
+          <view v-if="agency" class="bc-line undecided" hover-class="bc-press"
+            @tap="d.start = 0; d.undecided = true; dismiss = true">稍后与客服补时间</view>
         </template>
         <template v-if="panel === '交接方式'"
           ><view
@@ -679,18 +669,125 @@ function again() {
 .checkout .bc-row input {
   font-size: 13px;
 }
-.days {
+.calendar {
+  font-variant-numeric: tabular-nums;
+  padding: 3px 2px 0;
+}
+.calendar-heading,
+.duration {
   display: flex;
-  width: max-content;
-  gap: 6px;
-  margin: 9px 0;
+  align-items: center;
+  font-size: 12px;
+  color: #536f61;
+}
+.calendar-heading {
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+.calendar-heading .bc-title {
+  margin: 0;
+  font-size: 15px;
+}
+.duration image {
+  width: 15px;
+  height: 15px;
+  margin-right: 4px;
+}
+.date-rail {
+  height: 64px;
+  margin-bottom: 20px;
+}
+.days,
+.period,
+.slots {
+  display: flex;
+  gap: 7px;
+}
+.day,
+.time {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  box-sizing: border-box;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #205f49;
 }
 .day {
   flex: none;
+  width: calc((100% - 35px) / 6);
+  height: 62px;
+  flex-direction: column;
+  gap: 4px;
+  color: #28503f;
+  background: #f1f6f3;
+  white-space: nowrap;
+}
+.narrow-only { display: none; }
+@media (max-width: 359px) {
+  .narrow-only { display: inline; }
+  .day { width: calc((100% - 28px) / 5); }
+}
+.weekday {
+  font-size: 12px;
+  font-weight: 400;
+}
+.period {
+  margin-bottom: 9px;
+}
+.period-label {
+  font-size: 13px;
+  line-height: 44px;
+  color: #50695e;
+  flex: none;
+  padding-right: 3px;
+}
+.slots {
+  flex: 1;
+  min-width: 0;
+  flex-wrap: wrap;
 }
 .time {
-  width: 22%;
+  position: relative;
+  width: calc(25% - 5.25px);
+  min-height: 44px;
+  border: 1px solid #b8d8c8;
+  background: #f4faf6;
 }
+.calendar .bc-on {
+  color: white;
+  border-color: transparent;
+  background: linear-gradient(145deg, #257b5e, #175641);
+}
+.time.bc-on:not(.bc-muted)::after {
+  content: '';
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  width: 7px;
+  height: 4px;
+  border: solid #ffda94;
+  border-width: 0 0 2px 2px;
+  transform: rotate(-45deg);
+}
+.calendar .bc-muted {
+  color: #87948e;
+  background: #f5f6f6;
+  border-color: transparent;
+  opacity: 1;
+  font-weight: 400;
+}
+.time.bc-muted { text-decoration: line-through; }
+.slot-pressed { transform: scale(.96); }
+.earliest {
+  color: #597365;
+  text-align: center;
+  font-size: 12px;
+  line-height: 18px;
+  margin-top: 16px;
+}
+.undecided { margin-top: 14px; }
 .submit {
   padding: 12px 26px;
 }
