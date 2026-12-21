@@ -36,6 +36,7 @@ function preference(e) {
 }
 </script>
 <template>
+  <page-meta :page-style="cert ? 'overflow:hidden' : ''" />
   <view class="care-page bc work" v-if="p">
     <view class="care-header"><custom-page-header inverse back title="技能与接单偏好" /></view>
     <view class="bc-card">

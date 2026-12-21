@@ -34,7 +34,7 @@ const items = computed(
     >
     <view class="shsec2"
       ><view class="bold">陪伴服务</view><view class="bc-note">按需选择，温暖到家</view>
-      <view v-for="s in items" :key="s.id" class="ptcard" @tap="openService(s.id)">
+      <view v-for="s in items" :key="s.id" class="ptcard" hover-class="bc-press" @tap="openService(s.id)">
         <image v-if="s.photo" class="photo" :src="s.photo" mode="aspectFill" />
         <view v-else class="photo bc-empty-photo">暂无图片</view><view
           class="bc-grow"
@@ -54,7 +54,7 @@ const items = computed(
     <view class="bc-bar" v-if="items.length"
       ><view style="width: 88px; flex: none"
         ><custom-consultation><view class="bc-line">咨询客服</view></custom-consultation></view
-      ><view class="bc-primary bc-grow" @tap="openService(items[0].id)"
+      ><view class="bc-primary bc-grow" hover-class="bc-press" @tap="openService(items[0].id)"
         >¥{{ items[0].price }} {{ items[0].reason ? '查看说明' : '立即下单' }}</view
       ></view
     >
@@ -62,16 +62,18 @@ const items = computed(
 </template>
 <style scoped>
 .bc-bar{padding:8px 12px calc(12px + env(safe-area-inset-bottom));gap:9px}
-.bc-bar .bc-line{border-color:#17a398;color:#128e83;font-size:11px;min-height:34px;padding:7px 10px;border-radius:18px}
-.bc-bar .bc-primary{min-height:38px;background:linear-gradient(135deg,#1fb6a8,#128e83);font-size:13px;font-weight:700}
+.bc-bar .bc-line{border-color:#17a398;color:#08675e;font-size:12px;min-height:38px;padding:7px 10px;border-radius:18px}
+.bc-bar .bc-primary{min-height:38px;background:linear-gradient(135deg,#107b70,#08675e);font-size:13px;font-weight:700}
 
 .bold {
   font-weight: 650;
 }
 .warm {
   background: linear-gradient(120deg, #f5a629, #f18918);
-  color: white;
-  padding: 7px 17px;
+  color: #482704;
+  font-weight: 600;
+  flex: none;
+  padding: 7px 14px;
   font-size: 12px;
   border-radius: 18px;
 }
@@ -105,7 +107,7 @@ const items = computed(
   font-weight: 700;
 }
 .shpromo .copy {
-  font-size: 10px;
+  font-size: 11px;
   color: #5c7266;
   line-height: 1.5;
   margin-top: 5px;
@@ -133,7 +135,7 @@ const items = computed(
   background: #f5e6d3;
 }
 .ptdesc {
-  font-size: 10px;
+  font-size: 11px;
   color: #5c7266;
   line-height: 1.5;
   margin: 5px 0;
@@ -143,15 +145,15 @@ const items = computed(
   font-weight: 700;
 }
 .ptdur {
-  font-size: 10px;
+  font-size: 11px;
   color: #5c7266;
   background: #f2efeb;
   border-radius: 4px;
   padding: 3px 7px;
 }
 .pthot {
-  font-size: 10px;
-  color: #d9761e;
+  font-size: 11px;
+  color: #97460e;
   background: #fff0dc;
   border-radius: 4px;
   padding: 3px 7px;
@@ -217,8 +219,8 @@ const items = computed(
 }
 .shtag {
   display: inline-block;
-  font-size: 10px;
-  color: #b46820;
+  font-size: 11px;
+  color: #924e15;
   background: #fff0dc;
   border-radius: 4px;
   padding: 3px 7px;

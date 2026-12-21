@@ -15,6 +15,7 @@ import {
   toast,
   back,
 } from '@/store/local.js'
+import { cardLabel } from '@/utils/benefit-display.js'
 import { demoMode } from '@/store/session.js'
 import { money, localTime } from '@/mock/booking.js'
 import { services } from '@/mock/services.js'
@@ -116,6 +117,7 @@ onShareAppMessage(() => ({
 }))
 </script>
 <template>
+  <page-meta :page-style="panel ? 'overflow:hidden' : ''" />
   <view v-if="valid" class="care-page bc equity">
     <view class="care-header"><custom-page-header inverse back :title="title[view]" /></view>
     <template v-if="view === 'list'">
@@ -237,7 +239,7 @@ onShareAppMessage(() => ({
       <view v-if="!cards.length" class="bc-card"
         >暂无{{ view === 'gift' ? '可赠的未激活整卡' : '持卡记录' }}</view
       >
-      <view v-for="c in cards" :key="c.id" class="bc-card pass" @tap="open({ card: c.id })"
+      <view v-for="c in cards" :key="c.id" class="bc-card pass" hover-class="bc-press" @tap="open({ card: c.id })"
         ><view class="bc-between"
           ><view class="bc-title">{{ c.name }}</view
           ><text class="bc-tag">{{ passState(c, at) }}</text></view
@@ -247,7 +249,7 @@ onShareAppMessage(() => ({
           }}<text>可用 {{ left(g) }} · 已占 {{ g.held }} · 已用 {{ g.used }}</text></view
         >
         <view class="bc-note"
-          >{{ c.id }}　{{
+          >{{ cardLabel(c) }} · {{
             c.expires
               ? '有效至 ' + localTime(c.expires)
               : c.activateBy
@@ -279,7 +281,7 @@ onShareAppMessage(() => ({
           ><text class="gold">{{ passState(card, at) }}</text></view
         >
         <view class="bc-sub"
-          >卡号 {{ card.id }} · {{ card.buyer && card.buyer !== owner ? '好友赠送' : '本人购买' }}</view
+          >{{ cardLabel(card) }} · {{ card.buyer && card.buyer !== owner ? '好友赠送' : '本人购买' }}</view
         >
         <view class="bc-sub">{{
           card.expires

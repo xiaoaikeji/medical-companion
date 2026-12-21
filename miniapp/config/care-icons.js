@@ -17,6 +17,11 @@ export const careIcons = {
   arrow: '/static/care/arrow.png',
   ticket: '/static/care/ticket.png',
   pass: '/static/care/pass.png',
-  about: '/static/care/about.png',
-  settings: '/static/care/sun.png',
+  about: '/static/care/info.svg',
+  settings: '/static/care/settings.svg',
+  favorite: '/static/care/favorite.svg',
+  orderPay: '/static/care/order-pay.svg',
+  orderDate: '/static/care/order-date.svg',
+  orderClock: '/static/care/order-clock.svg',
+  orderDone: '/static/care/order-done.svg',
 }

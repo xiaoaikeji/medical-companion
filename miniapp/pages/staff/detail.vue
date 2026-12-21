@@ -48,6 +48,7 @@ function accept() {
 }
 </script>
 <template>
+  <page-meta :page-style="panel || fields.length ? 'overflow:hidden' : ''" />
   <view class="care-page bc work">
     <view class="care-header"
       ><custom-page-header inverse back :title="invitation ? '邀请详情' : '服务单详情'"

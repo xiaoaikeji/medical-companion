@@ -54,6 +54,7 @@ async function chooseHome() {
 }
 </script>
 <template>
+  <page-meta :page-style="panel ? 'overflow:hidden' : ''" />
   <view class="care-page bc" v-if="valid">
     <view class="care-header"
       ><custom-page-header inverse back :title="home ? '本次上门地址' : '选择医院和院区'"

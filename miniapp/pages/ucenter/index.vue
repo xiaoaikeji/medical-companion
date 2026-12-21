@@ -14,6 +14,7 @@ import CareMine from './components/care_mine.vue'
 import { preview, startPreview } from '@/store/catalog.js'
 import { configurationStatus } from '@/store/app-configuration.js'
 import { applyPresentation } from '@/store/appearance.js'
+const rolePanel = ref(false)
 watch([configurationStatus, preview], startPreview, { immediate: true })
 // #endif
 
@@ -157,7 +158,8 @@ function confirmLogout() {
 
 <template>
   <!-- #ifdef PEIZHEN_PREVIEW -->
-  <care-mine v-if="preview" :links="serviceLinks" :phone-label="phoneLabel" @phone="authorizePhone" @failed="phoneError"
+  <page-meta :page-style="preview && rolePanel ? 'overflow:hidden' : ''" />
+  <care-mine v-if="preview" @panel="rolePanel = $event" :links="serviceLinks" :phone-label="phoneLabel" @phone="authorizePhone" @failed="phoneError"
     @login="requestTabLogin(myPage)" @logout="confirmLogout" />
   <template v-else>
   <!-- #endif -->

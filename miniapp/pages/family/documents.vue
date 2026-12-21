@@ -42,6 +42,7 @@ function update() {
 }
 </script>
 <template>
+  <page-meta :page-style="edit ? 'overflow:hidden' : ''" />
   <view class="care-page bc" v-if="person">
     <view class="care-header"><custom-page-header inverse back title="证件管理" /></view>
     <view class="bc-hero"
@@ -70,7 +71,7 @@ function update() {
     </view>
     <view class="bc-note bc-spaced">保存不等于授权。更正或清空后，相关未完成订单的该项授权将失效。</view>
     <view class="bc-alert bc-spaced" v-if="message">{{ message }}</view>
-    <custom-panel v-if="edit" :title="person.name + ' · ' + labels[edit]" @close="clear">
+    <custom-panel sensitive v-if="edit" :title="person.name + ' · ' + labels[edit]" @close="clear">
       <input
         class="bc-input number"
         v-model="value"

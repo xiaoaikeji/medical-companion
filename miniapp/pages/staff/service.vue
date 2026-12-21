@@ -40,6 +40,7 @@ function confirm() {
 }
 </script>
 <template>
+  <page-meta :page-style="panel || fields.length ? 'overflow:hidden' : ''" />
   <view class="care-page bc work">
     <view class="care-header"><custom-page-header inverse back title="服务进度" /></view>
     <template v-if="r && r.stage === 'active' && r.started">

@@ -61,6 +61,7 @@ function cancel() {
 }
 </script>
 <template>
+  <page-meta :page-style="panel ? 'overflow:hidden' : ''" />
   <view v-if="valid" class="care-page bc equity">
     <view class="care-header"
       ><custom-page-header inverse back :title="sale ? '购买记录' : fee ? '确认升级' : '确认购卡'"

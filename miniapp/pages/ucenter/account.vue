@@ -42,8 +42,18 @@ async function leave() {
     </view>
     <view class="bc-card"
       ><view v-if="lab.role === '用户'" class="bc-row" @tap="go('family/index')">家庭档案<text>›</text></view
-      ><view class="bc-row logout" @tap="leave">退出登录</view
-      ><view class="bc-row bc-bad close-account" @tap="go('ucenter/closure')">注销账号</view></view
-    >
+      ><view class="bc-row logout" hover-class="bc-press" @tap="leave">退出登录</view>
+    </view>
+    <view class="bc-card risk">
+      <view class="bc-row bc-bad close-account" hover-class="bc-press" @tap="go('ucenter/closure')">
+        注销账号<text>查看注销条件 ›</text>
+      </view>
+      <view class="bc-note">注销会同时停用用户和服务人员身份，需先检查订单与权益并确认。</view>
+    </view>
   </view>
 </template>
+<style scoped>
+.risk { margin-top: 24px; padding: 6px 14px 12px; }
+.risk .bc-row { border-bottom: none; }
+.risk .bc-note { margin: 0; }
+</style>

@@ -2,7 +2,7 @@
 import { ref, computed } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import {ratings} from '@/utils/reviews.js'
-import { go, records, saved, toggleSave, people, personItems } from '@/store/local.js'
+import { active, team, go, records, saved, toggleSave, people, personItems } from '@/store/local.js'
 import { openOrders } from '@/store/orders.js'
 import { catalog, region, regions, sheet, openService } from '@/store/catalog.js'
 import { bookingWindow, serviceDuration } from '@/utils/catalog.js'
@@ -12,6 +12,16 @@ onLoad((q) => {
   id.value = q.id
 })
 const person = computed(() => people.value.find((p) => p.id === id.value))
+const choosing = ref(false)
+const resting = computed(() => {
+  const worker = team.find((p) => p.id === id.value)
+  return catalog.value?.people.some((p) => p.id === id.value) && worker?.rest &&
+    worker.user !== active.value && !worker.disabled && !worker.accountDisabled && !worker.deleted
+})
+function book(item) {
+  choosing.value = false
+  openService(item.id, id.value)
+}
 const reviews=computed(()=>ratings(records(),id.value))
 const projects = computed(() =>
   personItems(id.value).map((item) => ({
@@ -21,7 +31,7 @@ const projects = computed(() =>
 )
 </script>
 <template>
-  <page-meta :page-style="sheet ? 'overflow:hidden' : ''" />
+  <page-meta :page-style="sheet || (person && choosing) ? 'overflow:hidden' : ''" />
   <view class="care-page bc">
     <view class="care-header"><custom-page-header inverse back title="人员主页" /></view>
     <view v-if="person">
@@ -51,7 +61,7 @@ const projects = computed(() =>
       </view>
       <view class="bc-card"
         ><view class="bc-title">可预约项目</view>
-        <view class="project bc-row" v-for="item in projects" :key="item.id" @tap="openService(item.id, id)">
+        <view class="project bc-row" hover-class="bc-press" v-for="item in projects" :key="item.id" @tap="book(item)">
           <image v-if="item.photo" class="bc-icon" :src="item.photo" mode="aspectFill" />
           <view v-else class="bc-icon bc-empty-photo">暂无图片</view><view
             class="bc-grow"
@@ -69,21 +79,30 @@ const projects = computed(() =>
           <view v-if="r.text" class="bc-note">{{r.text}}</view>
           <custom-case-images :images="r.images" readonly/>
         </view><view v-if="!reviews.length" class="bc-note">暂无评价</view></view>
-      <view class="bc-bar"
-        ><view style="width: 105px; flex: none"
-          ><custom-consultation><view class="bc-line">咨询客服</view></custom-consultation></view
-        ><view class="bc-primary bc-grow" @tap="go('people/index')">查看其他人员</view></view
-      >
+      <view class="bc-bar">
+        <view class="support">
+          <custom-consultation><view class="bc-line consult">咨询客服</view></custom-consultation>
+        </view>
+        <view class="bc-link others" hover-class="bc-press" @tap="go('people/index')">换人</view>
+        <view class="bc-primary bc-grow reserve" hover-class="bc-press"
+          @tap="projects.length === 1 ? book(projects[0]) : choosing = true">预约服务</view>
+      </view>
+      <custom-panel v-if="choosing" title="选择预约项目" @close="choosing = false">
+        <view class="bc-row book" hover-class="bc-press" v-for="item in projects" :key="item.id" @tap="book(item)">
+          <view class="bc-grow">{{ item.name }}<view class="bc-note">{{ person.name }} · {{ serviceDuration(item) }}</view></view>
+          <text class="bc-link">¥{{ item.price }} ›</text>
+        </view>
+      </custom-panel>
     </view>
     <custom-page-status v-else-if="!regions.length" kind="empty" theme-class="care-state" title="暂无可预约地区" primary="我的订单" @primary="openOrders('全部')" />
     <custom-page-status
       v-else
       kind="empty"
       theme-class="care-state"
-      title="当前地区不可约"
-      :description="regions.length > 1 ? '请更换地区或重新选择服务人员' : '请重新选择服务人员'"
+      :title="resting ? '人员休息中，暂不接新单' : '当前地区不可约'"
+      :description="resting ? '可选择其他服务人员，或稍后再来查看' : regions.length > 1 ? '请更换地区或重新选择服务人员' : '请重新选择服务人员'"
       primary="重新选人"
-      :secondary="regions.length > 1 ? '切换地区' : ''"
+      :secondary="!resting && regions.length > 1 ? '切换地区' : ''"
       @primary="go('people/index', {}, true)"
       @secondary="sheet = regions.length > 1"
     />
@@ -91,6 +110,11 @@ const projects = computed(() =>
   </view>
 </template>
 <style scoped>
+.support { flex: none; width: 92px; }
+.others { flex: none; padding: 12px 8px; font-size: 14px; }
+.consult { padding: 9px 12px; }
+.reserve { padding-inline: 10px; white-space: nowrap; }
+
 .face {
   width: 76px;
   height: 76px;

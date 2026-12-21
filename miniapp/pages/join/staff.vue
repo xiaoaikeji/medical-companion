@@ -119,10 +119,7 @@ onShow(() => {
       <view v-if="todos.length" class="bc-card">
         <view class="bc-title">待处理 · {{ todos.length }}</view>
         <view v-for="r in todos.slice(0, 3)" :key="r.no" class="bc-row todo" @tap="openOrder(r)">
-          <view class="bc-grow"
-            ><view class="field-title">{{ r.name }}</view
-            ><view class="bc-note">{{ r.time }} · {{ r.area }}</view></view
-          >
+          <view class="field-title bc-grow">{{ r.name }}</view>
           <view class="status"
             >{{
               r.until
@@ -135,6 +132,7 @@ onShow(() => {
             }}
             ›</view
           >
+          <view class="bc-note when">{{ r.time }} · {{ r.area }}</view>
         </view>
       </view>
       <view class="bc-card">
@@ -277,6 +275,18 @@ onShow(() => {
   </view>
 </template>
 <style scoped>
+.todo {
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+.todo .when {
+  width: 100%;
+  margin: 0;
+}
+.todo .status {
+  max-width: 55%;
+}
+
 .summary,
 .shortcuts,
 .segments {

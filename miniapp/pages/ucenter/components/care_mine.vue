@@ -1,5 +1,5 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { appName } from '@/store/app-configuration.js'
 import { cards as originals } from '@/mock/orders.js'
 import { careIcons } from '@/config/care-icons.js'
@@ -14,7 +14,7 @@ import { lookupNotice } from '@/utils/arrangements.js'
 import { pauseApp } from '@/utils/app-access.js'
 import { applyPresentation } from '@/store/appearance.js'
 
-defineEmits(['login','logout','phone','failed'])
+const emit = defineEmits(['login','logout','phone','failed','panel'])
 defineProps({ phoneLabel: String, links: Array })
 const scenarios = ['普通用户','长昵称','审核中','休息中','接单中','人员停用','外观 B','外观 C','应用暂停','模拟账号二','返回账号一','重置样例','切换入驻开关','核验失败','提交失败','登录失败','过期续登','注销检查','账号停用','列表失败','打开上次模拟提醒','补齐至10份档案', ...team.map(w=>'测试账号 · '+w.name),...(demoMode?['保存本轮虚构样例到本机','继续上轮虚构样例','清结测试账号']:[])]
 const cards=computed(()=>user.value?.passes?.map(p=>({
@@ -23,7 +23,14 @@ const cards=computed(()=>user.value?.passes?.map(p=>({
 onShow(refreshBenefits)
 const level=computed(()=>market.levels[user.value?.level?.rank||0])
 const state = ref('普通用户')
-const rolePanel=ref(false)
+const rolePanel = ref(false)
+watch(rolePanel, (open) => emit('panel', open))
+watch(() => lab.epoch, () => { rolePanel.value = false }, { flush: 'sync' })
+function enterStaff() {
+  if (!rolePanel.value || !allowed.value) return
+  rolePanel.value = false
+  changeRole(true)
+}
 const identity=computed(()=>{
   const a=user.value?.application
   if(allowed.value) return {title:'切换身份',badge:a.rest?'休息中':'接单中',income:true}
@@ -74,26 +81,29 @@ function change({ detail }) {
           <view class="uname">{{ owner ? nickname : '点击登录' }}</view>
           <view class="usub">{{ owner ? '完善资料，享受专属服务' : '登录后查看订单与权益' }}</view>
         </view>
-        <view v-if="owner" class="ubadge" @tap.stop="go('benefits/index')">{{level.name}}</view>
+        <view v-if="owner" class="ubadge" hover-class="touch" @tap.stop="go('benefits/index')">{{level.name}}</view>
       </view>
       <view v-if="owner" class="ustats">
-        <view class="ustat" @tap="go('benefits/index',{tab:'coupons'})"><text class="b">{{user.coupons.filter(c=>!c.held&&c.expires>businessTime()).length}}</text><text class="span">优惠券</text></view><view class="udiv" />
-        <view class="ustat" @tap="go('benefits/cards',{tab:'mine'})"><text class="b">{{ cards.length }}</text><text class="span">我的卡券</text></view><view class="udiv" />
-        <view class="ustat" @tap="go('benefits/index',{tab:'points'})"><text class="b">{{user.points}}</text><text class="span">积分</text></view>
+        <view class="ustat" hover-class="touch" @tap="go('benefits/index',{tab:'coupons'})"><text class="b">{{user.coupons.filter(c=>!c.held&&c.expires>businessTime()).length}}</text><text class="span">优惠券</text></view><view class="udiv" />
+        <view class="ustat" hover-class="touch" @tap="go('benefits/cards',{tab:'mine'})"><text class="b">{{ cards.length }}</text><text class="span">我的卡券</text></view><view class="udiv" />
+        <view class="ustat" hover-class="touch" @tap="go('benefits/index',{tab:'points'})"><text class="b">{{user.points}}</text><text class="span">积分</text></view>
       </view>
     </view>
     <template v-if="owner">
       <view class="sec">
-        <view class="sh" aria-role="button" @tap="openOrders('全部')"><view class="st">我的订单</view><view class="smore">全部订单 {{user.orders.length}} ›</view></view>
+        <view class="sh" hover-class="touch" aria-role="button" @tap="openOrders('全部')"><view class="st">我的订单</view><view class="smore">全部订单 {{user.orders.length}} ›</view></view>
         <view class="oentries">
           <view v-for="entry in shortcuts" :key="entry.name" class="oentry" hover-class="touch" aria-role="button" @tap="openOrders(entry.name)">
-            <view v-if="entry.count" class="badge">{{ entry.count > 99 ? '99+' : entry.count }}</view>
-            <image class="art" :src="careIcons[entry.icon]" /><text class="span">{{ entry.name }}</text>
+            <view class="order-icon">
+              <image class="art" :src="careIcons[entry.icon]" />
+              <text v-if="entry.count" class="badge" :class="entry.icon">{{ entry.count > 99 ? '99+' : entry.count }}</text>
+            </view>
+            <text class="span">{{ entry.name }}</text>
           </view>
         </view>
       </view>
       <view class="sec">
-        <view class="sh" aria-role="button" @tap="go('benefits/cards',{tab:'mine'})"><view class="st">我的卡券</view><view class="smore">查看全部 ›</view></view>
+        <view class="sh" hover-class="touch" aria-role="button" @tap="go('benefits/cards',{tab:'mine'})"><view class="st">我的卡券</view><view class="smore">查看全部 ›</view></view>
         <view v-for="card in cards" :key="card.id" class="citem" hover-class="touch" aria-role="button" @tap="go('benefits/cards',{card:card.id})">
           <image class="art" :src="careIcons[card.icon]" />
           <view class="ci"><text class="cin">{{ card.name }}</text><text class="cid">{{ card.balance }}</text></view>
@@ -102,31 +112,31 @@ function change({ detail }) {
       </view>
       <view class="sec menu">
         <view class="mi family" hover-class="touch" @tap="go('family/index')"><image class="art" :src="careIcons.person" /><text class="mn">常用就诊人</text><text class="mdesc">管理家人就诊信息</text><image class="marrow" :src="careIcons.arrow" /></view>
-        <view class="mi saved end" hover-class="touch" @tap="go('ucenter/saved')"><text class="art bc-star" aria-hidden="true" /><text class="mn">我的收藏</text><image class="marrow" :src="careIcons.arrow" /></view>
+        <view class="mi saved end" hover-class="touch" @tap="go('ucenter/saved')"><image class="art" :src="careIcons.favorite" /><text class="mn">我的收藏</text><image class="marrow" :src="careIcons.arrow" /></view>
       </view>
     </template>
     <view class="sec menu">
-      <view v-if="owner && (lab.open || user.application)" class="mi join" @tap="allowed ? rolePanel=true : go('join/index')">
+      <view v-if="owner && (lab.open || user.application)" class="mi join" hover-class="touch" @tap="allowed ? rolePanel=true : go('join/index')">
         <image class="art" :src="careIcons.shield" /><text class="mn">{{ identity.title }}</text><text class="mbadge">{{ identity.badge }}</text><image class="marrow" :src="careIcons.arrow" />
       </view>
-      <view v-if="owner && identity.income" class="mi income" @tap="go('staff/income')"><image class="art" :src="careIcons.pass" /><text class="mn">我的收入</text></view>
+      <view v-if="owner && identity.income" class="mi income" hover-class="touch" @tap="go('staff/income')"><image class="art" :src="careIcons.pass" /><text class="mn">我的收入</text><image class="marrow" :src="careIcons.arrow" /></view>
       <custom-consultation><view class="mi" hover-class="touch"><image class="art" :src="careIcons.support" /><text class="mn">联系客服</text><image class="marrow" :src="careIcons.arrow" /></view></custom-consultation>
-      <navigator class="mi" url="/pages/ucenter/organization"><image class="art" :src="careIcons.about" /><text class="mn">关于{{ appName }}</text><image class="marrow" :src="careIcons.arrow" /></navigator>
-      <navigator class="mi" :class="{ end: !links.length }" url="/pages/ucenter/feedback"><image class="art" :src="careIcons.document" /><text class="mn">意见反馈</text></navigator>
-      <custom-page-link v-for="(link,i) in links" :key="link.id" :link="link"><view class="mi" :class="{ end: i === links.length - 1 }" hover-class="touch"><text class="mn">{{ link.name }}</text></view></custom-page-link>
+      <navigator class="mi" hover-class="touch" url="/pages/ucenter/organization"><image class="art" :src="careIcons.about" /><text class="mn">关于{{ appName }}</text><image class="marrow" :src="careIcons.arrow" /></navigator>
+      <navigator class="mi" hover-class="touch" :class="{ end: !links.length }" url="/pages/ucenter/feedback"><image class="art" :src="careIcons.document" /><text class="mn">意见反馈</text><image class="marrow" :src="careIcons.arrow" /></navigator>
+      <custom-page-link v-for="(link,i) in links" :key="link.id" :link="link"><view class="mi" :class="{ end: i === links.length - 1 }" hover-class="touch"><text class="mn">{{ link.name }}</text><image class="marrow" :src="careIcons.arrow" /></view></custom-page-link>
     </view>
     <view v-if="owner" class="sec menu">
       <custom-phone-authorization label="验证账号手机" :disabled="binding" @authorized="verifyPhone"
         @denied="toast('未授权，原资料已保留')" @failed="toast('未能获取手机号，请重试')">
-        <view class="mi phone"><image class="art" :src="careIcons.mobile" /><text class="mn">{{binding ? '正在验证…' : mobile ? '更换手机号' : '绑定手机号'}}</text></view>
+        <view class="mi phone" hover-class="touch"><image class="art" :src="careIcons.mobile" /><text class="mn">{{binding ? '正在验证…' : mobile ? '更换手机号' : '绑定手机号'}}</text></view>
       </custom-phone-authorization>
-      <view class="mi end" hover-class="touch" @tap="go('ucenter/account')"><image class="art" :src="careIcons.settings" /><text class="mn">账号设置</text></view>
+      <view class="mi end" hover-class="touch" @tap="go('ucenter/account')"><image class="art" :src="careIcons.settings" /><text class="mn">账号设置</text><image class="marrow" :src="careIcons.arrow" /></view>
     </view>
     <view v-if="owner" class="logout" @tap="$emit('logout')">退出登录</view>
     <picker :range="scenarios" @change="change"><view class="tools">开发预览 · 切换身份样例与外观</view></picker>
     <custom-panel v-if="rolePanel && allowed" title="切换身份" @close="rolePanel=false">
       <view class="bc-row" @tap="rolePanel=false">用户<text class="bc-link">当前身份</text></view>
-      <view class="bc-row tostaff" @tap="changeRole(true)">服务人员<text class="bc-link">{{identity.badge}} · 进入工作台 ›</text></view>
+      <view class="bc-row tostaff" hover-class="bc-press" @tap="enterStaff">服务人员<text class="bc-link">{{identity.badge}} · 进入工作台 ›</text></view>
     </custom-panel>
     <custom-appearance-tab-bar current="/pages/ucenter/index" />
   </view>
@@ -134,7 +144,7 @@ function change({ detail }) {
 
 <style scoped>
 .sec { margin:12px; background:white; border-radius:15px; padding:12px 14px; box-shadow:0 4px 16px rgba(26,90,71,.05); }
-.sh { display:flex; justify-content:space-between; align-items:center; min-height:30px; }
+.sh { display:flex; justify-content:space-between; align-items:center; min-height:36px; }
 .st { font-size:16px; font-weight:650; }
 .ss { font-size:10px; color:#93A69A; margin-top:2px }
 .smore { font-size:12px; color:#90672e; }
@@ -144,17 +154,36 @@ function change({ detail }) {
 .umeta { flex:1; margin-left:12px }
 .uname { font-size:17px; font-weight:600 }
 .usub { font-size:12px; color:#d4ebdf; margin-top:4px; }
-.ubadge { font-size:11px; background:rgba(255,229,180,.09); padding:4px 10px; border-radius:15px; color:#ffe3af; border:1px solid rgba(255,229,180,.42); }
+.ubadge { font-size:12px; background:rgba(255,229,180,.09); padding:4px 10px; border-radius:15px; color:#ffe3af; border:1px solid rgba(255,229,180,.42); }
 .ustats { display:flex; margin-top:16px; padding:12px 0 14px }
 .ustat { flex:1; text-align:center }
 .ustat .b { font-size:19px; display:block; font-weight:650; margin-bottom:3px; }
 .ustat .span { font-size:12px; color:#e4f1e9; }
 .udiv { width:1px; height:24px; background:rgba(255,255,255,.15); margin-top:4px }
-.oentries { display:flex; margin-top:12px }
-.oentry { flex:1; display:flex; flex-direction:column; align-items:center; color:#405b4b; font-size:12px; position:relative; padding:3px 0; }
-.oentry .art { width:27px; height:27px }
-.oentry .span { margin-top:5px }
-.badge { position:absolute; top:0; right:12%; min-width:16px; height:16px; line-height:16px; text-align:center; font-size:10px; font-weight:600; color:#fff; background:#d96132; border-radius:8px; padding:0 4px; }
+.oentries { display:flex; margin:10px -5px 0; }
+.oentry { flex:1; min-width:0; display:flex; flex-direction:column; align-items:center; color:#405b4b; font-size:12px; padding:9px 0 3px; }
+.order-icon { position:relative; width:24px; height:24px; }
+.order-icon .art { display:block; width:100%; height:100%; }
+.oentry .span { margin-top:6px; }
+.badge {
+  position:absolute;
+  left:100%;
+  top:-7px;
+  min-width:16px;
+  padding:0 4px;
+  box-sizing:border-box;
+  line-height:16px;
+  text-align:center;
+  font-size:11px;
+  font-weight:600;
+  font-variant-numeric:tabular-nums;
+  white-space:nowrap;
+  color:white;
+  background:#197558;
+  border-radius:10px;
+}
+.badge.orderPay { background:#c4531d; }
+.badge.orderDone { color:#53645e; background:#e8eeeb; }
 .citem { display:flex; align-items:center; padding:10px 0; border-bottom:1px solid #E2EBE5 }
 .citem:last-child { border:none }
 .citem .art:first-child { width:26px; height:26px }
@@ -166,8 +195,7 @@ function change({ detail }) {
 .mi { display:flex; align-items:center; min-height:49px; border-bottom:1px solid #edf2ef; }
 .mi.end { border:none }
 .mi .art { width:21px; height:21px; margin-right:9px }
-.mi .bc-star { color:#2e8b6e; font-size:20px; text-align:center; }
-.mn { font-size:14px; color:#233d30; }
+.mn { min-width:0; font-size:14px; color:#233d30; overflow-wrap:anywhere; }
 .mbadge { font-size:10px; color:#896028; background:#fff2da; padding:3px 6px; border-radius:5px; margin-left:7px; }
 .mdesc { flex:1; text-align:right; font-size:11px; color:#6b8074; margin-left:8px; }
 
@@ -177,7 +205,7 @@ function change({ detail }) {
 .uname { white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
 .ubadge { flex:none; }
 
-.mi .marrow { width:12px; height:12px; opacity:.55; margin:0 0 0 auto; padding-left:6px; }
+.mi .marrow { width:12px; height:12px; opacity:.55; margin:0 0 0 auto; flex:none; }
 .ustats { line-height:1.25; }
 .tools { text-align:center; font-size:11px; color:#5c7266; padding:15px; }
 .touch { opacity:.68; }

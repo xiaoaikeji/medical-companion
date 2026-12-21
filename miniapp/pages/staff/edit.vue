@@ -68,6 +68,7 @@ function add() {
 }
 </script>
 <template>
+  <page-meta :page-style="preview ? 'overflow:hidden' : ''" />
   <view v-if="p" class="care-page bc work">
     <view class="care-header"><custom-page-header inverse back title="编辑时段" /></view>
     <view class="bc-hero"

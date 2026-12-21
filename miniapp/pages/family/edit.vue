@@ -64,6 +64,7 @@ function remove() {
 }
 </script>
 <template>
+  <page-meta :page-style="panel ? 'overflow:hidden' : ''" />
   <view class="care-page bc" v-if="valid">
     <view class="care-header"
       ><custom-page-header inverse back :title="form.id ? '编辑档案' : '新建档案'"

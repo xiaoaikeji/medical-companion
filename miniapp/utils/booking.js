@@ -30,19 +30,31 @@ export function pickPatient(d, id) {
     ability: '',
   })
 }
-export function draftError(a, d) {
-  if (!a.family.some((p) => p.id === d.patientId)) return '请选择服务对象'
-  if (!d.contact?.trim() || !/^1\d{10}$/.test(d.phone)) return '请填写本单联系人和有效的联系电话'
-  if (d.item.category === 'agency') {
-    if (!d.task?.trim() || !d.delivery) return '请确认办理事项和交接方式'
-  } else if (!d.location?.trim()) return '请确认本次服务地点'
-  if (d.item.category === 'nursing' || d.item.id === 'surgery') {
-    if (!d.reuse && (!d.emergency?.trim() || !/^1\d{10}$/.test(d.emergencyPhone)))
-      return '请确认本次紧急联系人'
+export const needsEmergency = (item) => item.category === 'nursing' || item.id === 'surgery'
+
+// 表单提示和提交共用同一组条件，按原有校验顺序返回。
+export function draftIssues(a, d) {
+  const issues = {}
+  const agency = d.item.category === 'agency'
+  if (!a.family.some((p) => p.id === d.patientId)) issues.patient = '请选择服务对象'
+  if (!d.contact?.trim()) issues.contact = '请填写本单联系人'
+  if (!/^1\d{10}$/.test(d.phone)) issues.phone = '请填写有效的 11 位联系电话'
+  if (agency) {
+    if (!d.task?.trim()) issues.task = '请填写办理事项'
+    if (!d.delivery) issues.delivery = '请选择交接方式'
+  } else if (!d.location?.trim()) issues.location = '请确认本次服务地点'
+  if (needsEmergency(d.item) && !d.reuse) {
+    if (!d.emergency?.trim()) issues.emergency = '请填写紧急联系人或沿用本单联系人'
+    if (!/^1\d{10}$/.test(d.emergencyPhone)) issues.emergencyPhone = '请填写有效的 11 位紧急电话'
   }
-  if (!d.start && !(d.item.category === 'agency' && d.undecided)) return '请选择服务时间'
-  return ''
+  if (!d.start && !(agency && d.undecided)) issues.time = '请选择服务时间'
+  return issues
 }
+
+export function draftError(a, d) {
+  return Object.values(draftIssues(a, d))[0] || ''
+}
+
 export function available(a, d, person, extra = 0, existing = false) {
   const { scenario } = d
   if (

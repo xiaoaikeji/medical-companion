@@ -11,7 +11,7 @@ const rows = computed(() => owner.value ? user.value.orders : [])
 const latest = latestRequest()
 export const visibleOrders = computed(() => ownOrders(rows.value, owner.value, filter.value))
 export const shortcuts = computed(() => filters.slice(1,5).map((name,i) => ({
-  name, icon: ['document','calendar','clock','check'][i], count: ownOrders(rows.value, owner.value, name).length,
+  name, icon: ['orderPay','orderDate','orderClock','orderDone'][i], count: ownOrders(rows.value, owner.value, name).length,
 })))
 
 watch(owner, () => {

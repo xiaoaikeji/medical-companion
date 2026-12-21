@@ -12,11 +12,11 @@ defineProps({ panel: Boolean })
   <view v-else class="overlay" :class="{ visible: sheet }" :aria-hidden="!sheet">
     <view class="mask" @touchmove.stop.prevent @tap="sheet = false" />
     <view class="cp-panel">
-      <view class="grip" /><view class="cp-h"><text class="b">选择服务地区</text><view class="cp-x" aria-role="button" aria-label="关闭" @tap="sheet = false">✕</view></view>
+      <view class="grip" /><view class="cp-h"><text class="b">选择服务地区</text><view class="cp-x" hover-class="pressed" aria-role="button" aria-label="关闭" @tap="sheet = false">✕</view></view>
       <view class="cp-t">{{ region ? '当前服务地区 · ' + region : '请选择实际需要服务的地区' }}</view>
       <scroll-view scroll-y class="region-scroll">
         <view class="cp-grid">
-          <view v-for="city in regions" :key="city" class="cp-i" :class="{ act: city === region }" @tap="selectRegion(city)">{{ city }}</view>
+          <view v-for="city in regions" :key="city" class="cp-i" hover-class="pressed" :class="{ act: city === region }" @tap="selectRegion(city)">{{ city }}</view>
         </view>
       </scroll-view>
     </view>
@@ -48,5 +48,6 @@ defineProps({ panel: Boolean })
 .cp-panel .cp-x { right:-10px; width:44px; text-align:center; line-height:44px; }
 .cp-grid .cp-i { overflow-wrap:anywhere; display:flex; align-items:center; justify-content:center; }
 @media (prefers-reduced-motion: reduce) { .overlay,.mask,.cp-panel { transition:none; } }
+.pressed { opacity:.68; }
 .grip { width:32px; height:4px; border-radius:4px; background:#dce7df; margin:-6px auto 16px; }
 </style>

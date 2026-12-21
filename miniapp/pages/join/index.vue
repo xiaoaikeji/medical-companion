@@ -53,6 +53,7 @@ function review(e) {
 }
 </script>
 <template>
+  <page-meta :page-style="panel ? 'overflow:hidden' : ''" />
   <view class="care-page bc" v-if="valid">
     <view class="care-header"
       ><custom-page-header
@@ -90,8 +91,8 @@ function review(e) {
         >
       </view>
       <view class="bc-bar"
-        ><view class="progress-link" @tap="toast('尚未提交申请')" ><image :src="careIcons.document" mode="aspectFit"/>查看入驻进度</view
-        ><view class="bc-primary bc-grow orange join" @tap="edit">立即加入</view></view
+        ><view class="progress-link" hover-class="bc-press" @tap="toast('尚未提交申请')" ><image :src="careIcons.document" mode="aspectFit"/>查看入驻进度</view
+        ><view class="bc-primary bc-grow orange join" hover-class="bc-press" @tap="edit">立即加入</view></view
       >
     </template>
     <template v-else-if="step === '申请'">
@@ -189,7 +190,7 @@ function review(e) {
 <style scoped>
 .title{display:flex;align-items:center;justify-content:center;gap:10px}
 .title::before,.title::after{content:'';width:33px;height:1px;background:#c9a063}
-.progress-link{display:flex;flex-direction:column;align-items:center;min-width:64px;font-size:10px;color:#5c7266;gap:4px}
+.progress-link{display:flex;flex-direction:column;align-items:center;min-width:72px;font-size:12px;color:#5c7266;gap:4px}
 .progress-link image{width:20px;height:20px}
 
 .hero,
@@ -233,7 +234,9 @@ function review(e) {
 .num {
   border-radius: 50%;
   background: #f39a25;
-  color: white;
+  color: #482704;
+  font-weight: 600;
+  flex: none;
   width: 18px;
   height: 18px;
   line-height: 18px;
@@ -245,6 +248,7 @@ function review(e) {
   font-size: 13px;
 }
 .orange {
+  color: #482704;
   background: linear-gradient(120deg, #f7aa22, #f08a18);
 }
 </style>

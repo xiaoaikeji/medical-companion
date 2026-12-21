@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import { privatePage, user, go, selection, back, toast } from '@/store/local.js'
+import { familyHint } from '@/utils/family.js'
 const valid = privatePage()
 const pick = ref('')
 onLoad((q) => {
@@ -24,12 +25,12 @@ function choose(id) {
       {{ user.family.length }}/10</view
     >
     <view class="bc-card person" v-for="p in user.family" :key="p.id">
-      <view class="bc-between choose" @tap="choose(p.id)">
+      <view class="bc-between choose" hover-class="bc-press" @tap="choose(p.id)">
         <view class="bc-icon bc-default-avatar" aria-hidden="true" />
         <view class="bc-grow"
           ><view class="bc-head">{{ p.name }}</view
           ><view class="bc-note"
-            >{{ p.relation || '未填关系' }} · 档案 {{ p.id }} {{ p.birthday || '' }}</view
+            >{{ familyHint(p, user.family) }}</view
           ></view
         >
         <text class="bc-link">{{ pick ? '选择' : '编辑' }} ›</text>

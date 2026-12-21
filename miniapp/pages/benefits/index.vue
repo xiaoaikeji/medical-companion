@@ -12,12 +12,13 @@ import {
 } from '@/store/local.js'
 import { claimReason, claim, progress, feeQuote, mine, ordered } from '@/utils/benefits.js'
 import { money, localTime, day } from '@/mock/booking.js'
+import { pointEntry } from '@/utils/benefit-display.js'
 import { demoMode } from '@/store/session.js'
 const valid = privatePage(),
   tab = ref('member'),
   title = { member: '会员中心', points: '我的积分', coupons: '我的优惠券' }
 onLoad((q) => {
-  if (title[q.tab]) tab.value = q.tab
+  if (Object.keys(title).includes(q.tab)) tab.value = q.tab
 })
 onShow(refreshBenefits)
 const level = computed(() => m.levels[a.value.level.rank]),
@@ -28,6 +29,7 @@ const amount = computed(() => m.basis === 'amount')
 const delta = computed(() => (next.value ? Math.max(0, next.value[m.basis] - p.value[m.basis]) : 0))
 const purchases = computed(() => mine(a.value).filter((x) => x.kind === 'fee'))
 const batches = computed(() => ordered(a.value).filter((b) => b.free || b.locked))
+const entries = computed(() => a.value.pointLog.map(pointEntry))
 const locked = computed(() => batches.value.reduce((n, b) => n + b.locked, 0))
 const until = (t) => (t ? localTime(t).slice(0, 10) : '长期有效')
 const now = ref(businessTime())
@@ -64,7 +66,7 @@ function scenario(e) {
           ><view :style="{ width: (next ? Math.min(100, (p[m.basis] * 100) / next[m.basis]) : 100) + '%' }"
         /></view>
         <view v-if="next"
-          >距{{ next.name }}还差{{ amount ? ' ¥' + money(delta) : delta + ' 次有效服务' }}</view
+          >距{{ next.name }}还差 {{ amount ? '¥' + money(delta) : delta + ' 次有效服务' }}</view
         ><view v-else>已达最高开放等级</view>
         <view class="bc-sub"
           >有效服务 {{ p.count }} 次　累计消费 ¥{{ money(p.amount) }} · 按{{
@@ -106,19 +108,20 @@ function scenario(e) {
         ><view class="lab">开发预览 · 升级依据与计价 ›</view></picker
       >
     </template>
-    <template v-if="tab === 'points'">
+    <template v-else-if="tab === 'points'">
       <view class="bc-hero"
         ><view>{{ a.points < 0 ? '待补积分' : '可用积分' }}</view
-        ><view class="figure">{{ a.points }}</view
-        ><view class="bc-sub">已锁定 {{ locked }} 分 · 新增积分优先补足欠分</view></view
-      >
+        ><view class="figure">{{ Math.abs(a.points) }}</view>
+        <view class="bc-sub">已冻结 {{ locked }} 分 · 冻结时减少可用积分，抵扣时不再减。</view>
+        <view v-if="a.points < 0" class="bc-sub">新增积分优先补足欠分。</view>
+      </view>
       <view class="bc-card"
         ><view class="bc-title">积分批次</view>
         <view class="bc-row" v-for="b in batches" :key="b.id"
           ><view
-            >{{ b.id }} · {{ until(b.expires) }}{{ b.expires ? ' 到期' : ''
-            }}<view class="bc-note">可用 {{ b.free }}　锁定 {{ b.locked }}</view></view
-          ><text v-if="b.expires && b.expires - now < day * 30" class="bc-bad">即将到期</text></view
+            >{{ b.no }} · {{ until(b.expires) }}{{ b.expires ? ' 到期' : '' }}
+            <view class="bc-note">批次 {{ b.id }} · 可用 {{ b.free }} · 冻结 {{ b.locked }}</view></view
+          ><text v-if="b.expires > now && b.expires - now < day * 30" class="bc-bad">即将到期</text></view
         >
         <view v-if="!batches.length" class="bc-note"
           >暂无可用批次。服务正式完成或购卡到账后可获积分。</view
@@ -127,19 +130,19 @@ function scenario(e) {
       <view class="bc-card"
         ><view class="bc-title">变动明细</view
         ><view v-if="!a.pointLog.length" class="bc-note">暂无积分流水</view>
-        <view v-for="l in a.pointLog" :key="l.id" class="bc-row"
-          ><view class="bc-grow"
-            >{{ l.type }} · {{ l.no
-            }}<view class="bc-note"
-              >{{ localTime(l.at) }}　余额 {{ l.balance }}{{ l.offset ? ' · 补欠 ' + l.offset : '' }}</view
-            ></view
-          ><text class="strong">{{
-            l.spent ? '已用 ' + l.spent : (l.amount > 0 ? '+' : '') + l.amount
-          }}</text></view
-        ></view
-      >
+        <view v-for="l in entries" :key="l.id" class="bc-row movement">
+          <view class="bc-grow">
+            <view class="bc-between">
+              <text class="bc-grow">{{ l.type }} · {{ l.no }}</text>
+              <text class="strong">{{ l.quantity }}</text>
+            </view>
+            <view class="bc-note">{{ localTime(l.at) }}{{ l.source ? ' · 批次 ' + l.source : '' }}</view>
+            <view class="bc-note">{{ l.balance }} 分{{ l.offset ? ' · 补欠 ' + l.offset + ' 分' : '' }}</view>
+          </view>
+        </view>
+      </view>
     </template>
-    <template v-else>
+    <template v-else-if="tab === 'coupons'">
       <view class="bc-hero"
         ><view class="bc-head">可用 {{ count }} 张</view
         ><view class="bc-sub">单笔最多使用一张，优惠券与会员减免二选一</view></view
@@ -187,5 +190,9 @@ function scenario(e) {
 .progress view {
   height: 100%;
   background: #e4c487;
+}
+.movement .bc-note {
+  margin: 3px 0 0;
+  font-variant-numeric: tabular-nums;
 }
 </style>
