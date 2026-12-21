@@ -5,11 +5,11 @@
 <%= render layout: "admins/shared/list_page_header", locals: { title: title, icon: :wallet } do %>
   <%= link_to admins_user_path(@user, @back), class: "btn text-nowrap" do %><%= render "layouts/admins/icon", name: :arrow_left %>返回用户<% end %>
   <% if @can_adjust %>
-    <%= link_to new_admins_user_point_path(@user, back: @back), class: "btn btn-primary text-nowrap" do %><%= render "layouts/admins/icon", name: :edit %>调整<%= Points.label %><% end %>
+    <%= link_to new_admins_user_point_path(@user, @context), class: "btn btn-primary text-nowrap" do %><%= render "layouts/admins/icon", name: :edit %>调整<%= Points.label %><% end %>
   <% end %>
 <% end %>
 <%= render "summary" %>
-<section class="<%= class_names('card', 'flex-fill' => @operations.empty?) %>">
+<section class="<%= class_names('card points-list', 'flex-fill' => @operations.empty?) %>">
   <div class="card-header flex-shrink-0">
     <%= form_with url: admins_user_points_path(@user), method: :get, class: "row g-2 align-items-center w-100", html: { role: "search", aria: { label: "筛选明细" } } do |form| %>
       <% @back.each do |field, value| %><%= hidden_field_tag "back[#{field}]", value %><% end %>
@@ -33,48 +33,50 @@
   <% if @operations.empty? %>
     <%= render "admins/shared/list_empty", icon: :wallet, title: (@filters.any? ? "没有符合条件的明细" : "暂无#{Points.label}明细"), description: (@filters.any? ? "请更换筛选条件或重置。" : "发生变动后，记录会显示在这里。") %>
   <% else %>
-    <table class="table table-fixed table-vcenter card-table table-hover admin-list-table mb-0">
+    <table class="table table-fixed table-vcenter card-table table-hover admin-list-table points-table mb-0">
       <thead><tr>
         <th scope="col" class="list-column-id px-2" aria-label="操作编号">ID</th>
-        <th scope="col" class="px-2">变动与批次</th>
-        <th scope="col" class="d-none d-lg-table-cell">来源与原因</th>
-        <th scope="col" class="list-column-time d-none d-xl-table-cell px-2">操作时间</th>
+        <th scope="col" class="point-kind px-2">变动类型</th>
+        <th scope="col" class="point-number px-2">变动数量</th>
+        <th scope="col" class="point-number px-2">变动后余额</th>
+        <th scope="col" class="px-2">来源及原因</th>
+        <th scope="col" class="px-2">批次与关联信息</th>
+        <th scope="col" class="list-column-time px-2">操作时间</th>
+        <% if @can_adjust %><th scope="col" class="list-column-action px-2">操作</th><% end %>
       </tr></thead>
       <tbody>
         <% @operations.each do |op| %>
-          <tr>
-            <th scope="row" class="text-secondary text-break text-wrap px-2">#<%= op.id %></th>
-            <td class="text-wrap text-break px-2">
-              <div class="fw-medium"><%= Points.title(op.kind) %>
-                <% if op.kind.in?(%w[hold release]) %>
-                  <%= op.amount %> · <%= op.kind == "release" ? "已释放" : (@book.holds.key?(op.id) ? "占用中" : "已结清") %>
-                <% else %>
-                  <%= format("%+d", op.entries.sum(&:points)) %>
-                  <% if op.entries.any? %> · 余额 <%= op.entries.last.balance %><% end %>
-                <% end %>
-              </div>
-              <% if op.reference_id %><div class="small">关联操作 #<%= op.reference_id %></div><% end %>
-              <% op.entries.each do |entry| %>
-                <div class="small text-secondary">
-                  <% if entry.points.positive? %>
-                    <% batch = @book.batches.fetch(entry.id) %>
-                    批次 #<%= entry.id %> · <%= entry.points %> · 剩余 <%= batch.remaining %> · 占用 <%= batch.held %>
-                    <div><%= entry.expires_at ? "#{admin_list_time(entry.expires_at)} 到期" : "永久有效" %></div>
-                    <% if entry.source_id %>退回自抵扣 #<%= entry.source_id %><% end %>
-                  <% else %>
-                    明细 #<%= entry.id %> · 来源批次 #<%= entry.source_id %> · <%= entry.points %>
-                  <% end %>
-                </div>
-              <% end %>
-              <% unless op.kind == "spend" %>
-                <% op.allocation.each do |id, n| %><div class="small text-secondary">分配批次 #<%= id %> · <%= n %></div><% end %>
-              <% end %>
-              <% if op.discarded.any? %><div class="text-warning">已失效 <%= op.discarded.values.sum %></div><% end %>
-              <div class="d-lg-none small"><%= render "source", op: op %></div>
-              <div class="d-xl-none text-secondary small"><%= admin_list_time(op.created_at) %></div>
+          <% correction = Points::Correction.new(@book, op.id) %>
+          <tr <%= tag.attributes(class: "point-large") if op.amount >= 1_000_000 || op.entries.last&.balance.to_i.abs >= 1_000_000 %>>
+            <%= admin_list_id(op.id) %>
+            <td class="point-kind px-2">
+              <span class="fw-medium"><%= Points.title(op.kind) %></span>
+              <% if op.kind == "hold" %><div class="text-secondary"><%= @book.holds.key?(op.id) ? "占用中" : "已结清" %></div><% end %>
+              <% if op.kind == "release" %><div class="text-secondary">已释放</div><% end %>
+              <% if correction.corrected_by %><div class="text-secondary">已纠正</div><% end %>
             </td>
-            <td class="d-none d-lg-table-cell text-wrap text-break"><%= render "source", op: op %></td>
-            <td class="d-none d-xl-table-cell px-2"><%= admin_list_time(op.created_at) %></td>
+            <td class="point-delta px-2">
+              <% if op.kind.in?(%w[hold release]) %>
+                <%= op.amount %>
+              <% else %>
+                <%= point_change(op.entries.sum(&:points)) || "0" %>
+              <% end %>
+            </td>
+            <td class="point-balance px-2"><span class="point-label text-secondary">余额 </span><%= op.entries.last&.balance || "未变" %></td>
+            <td class="point-source px-2 text-wrap"><div class="point-source-content"><%= render "source", op: op %></div></td>
+            <td class="point-batches px-2 text-wrap text-break"><%= render "batches", op: op, corrected_by: correction.corrected_by %></td>
+            <td class="point-time text-nowrap px-2"><%= admin_list_time(op.created_at) %></td>
+            <% if @can_adjust %>
+              <td class="point-action px-2">
+                <% if correction.original_adjustment? && !correction.corrected_by %>
+                  <% if (reason = correction.unavailable_reason) %>
+                    <span class="text-secondary text-wrap"><%= reason %></span>
+                  <% else %>
+                    <%= link_to "纠正", correct_admins_user_point_path(@user, op, @context), class: "btn btn-sm btn-outline-primary text-nowrap" %>
+                  <% end %>
+                <% end %>
+              </td>
+            <% end %>
           </tr>
         <% end %>
       </tbody>

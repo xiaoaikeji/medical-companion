@@ -6,7 +6,7 @@ module Points
       def free = remaining - held
     end
 
-    attr_reader :balance, :batches, :holds, :operations, :returned, :recovered, :extensions, :now
+    attr_reader :balance, :batches, :holds, :operations, :corrections, :returned, :recovered, :extensions, :now
 
     def self.read(user)
       raise Denied unless Points.enabled?
@@ -19,6 +19,7 @@ module Points
       @now = Time.current.floor(6)
       @balance = 0
       @batches, @holds, @operations, @extensions = {}, {}, {}, {}
+      @corrections = {}
       @returned, @recovered = Hash.new(0), Hash.new(0)
       PointOperation.where(user_id: user.id).order(:id).preload(:entries).each { |op| replay(op) }
       check(balance == user.points && batches.values.sum(&:remaining) == [ balance, 0 ].max)
@@ -108,6 +109,7 @@ module Points
         b = batch(id)
         check(b.held >= 0 && b.free >= 0 && recovered[id] <= b.entry.points)
       end
+      corrections[op.reference_id] = op if op.reference_id && Correction::REVERSE.key?(op.kind)
       operations[op.id] = op
     end
 

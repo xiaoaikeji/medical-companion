@@ -30,7 +30,7 @@
       <tbody>
         <% @notifications.each do |row| %>
           <tr>
-            <td class="text-secondary px-2"><%= render "admins/shared/list_text", text: "##{row.id}" %></td>
+            <%= admin_list_id(row.id) %>
             <td class="px-2"><%= render "admins/shared/list_text", text: notification_event_label(row.event) %></td>
             <td class="d-none d-md-table-cell"><%= render "admins/shared/list_text", text: row.payload.dig("target", "label") || row.payload.dig("target", "channel_key") %></td>
             <td class="px-2"><%= notification_status_badge(row.delivery_outcome, row.status_label) %></td>

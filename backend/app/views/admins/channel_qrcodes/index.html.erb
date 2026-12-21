@@ -25,7 +25,7 @@
         <thead><tr><th scope="col" class="list-column-id px-2">ID</th><th scope="col" class="px-2">名称</th><th scope="col" class="col-2 d-none d-sm-table-cell">扫码关注人数</th><th scope="col" class="col-3 d-none d-md-table-cell">创建时间</th><th scope="col" class="list-column-action px-2">操作</th></tr></thead>
         <tbody><% @codes.each do |code| %>
           <% count = @counts.fetch(code.scene, 0) %>
-          <tr><td class="text-secondary px-2">#<%= code.id %></td>
+          <tr><%= admin_list_id(code.id) %>
             <td class="px-2"><%= render "admins/shared/list_text", text: code.name %><small class="d-sm-none d-block text-secondary">扫码关注 <%= count %> 人</small></td>
             <td class="d-none d-sm-table-cell"><%= number_with_delimiter(count) %></td>
             <td class="d-none d-md-table-cell"><%= admin_list_time(code.created_at) %></td>

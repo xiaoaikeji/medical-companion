@@ -1,63 +1,58 @@
-<% title = "#{@confirm_token ? '确认调整' : '调整'}#{Points.label}" %>
+<% original = @book.operations[@adjustment.correction_id] if @adjustment&.correction_id %>
+<% action = original ? "纠正" : "调整" %>
+<% title = @conflict ? "请重新核对#{Points.label}" : "#{@confirm_token ? '确认' : ''}#{action}#{Points.label}" %>
 <% content_for :title, title %>
-<% back = admins_user_points_path(@user, back: @back) %>
+<% back = admins_user_points_path(@user, @context) %>
 <%= render layout: "admins/shared/list_page_header", locals: { title: title, icon: :wallet } do %>
   <%= link_to back, class: "btn text-nowrap" do %><%= render "layouts/admins/icon", name: :arrow_left %>返回明细<% end %>
 <% end %>
 <%= render "summary" %>
 <% if @conflict %>
   <div class="alert alert-danger" role="alert"><%= @conflict %></div>
-  <div><%= link_to "刷新并重新调整", new_admins_user_point_path(@user, back: @back), class: "btn btn-primary" %></div>
-<% elsif @confirm_token %>
-  <%= form_with url: back, class: "card", data: { admin_form: true } do %>
-    <%= hidden_field_tag :confirm_token, @confirm_token %>
-    <div class="card-body">
-      <%= render "admins/shared/field_rows", columns: 3, fields: {
-        "调整前" => @book.net, Points.title(@adjustment.direction) => @adjustment.amount, "调整后" => @book.net + @adjustment.delta,
-        "调整原因" => @adjustment.remark, "纠正原操作" => @adjustment.correction_id.presence }.compact, full: ["调整原因"] %>
-    </div>
-    <div class="card-footer bg-transparent btn-list justify-content-center">
-      <%= link_to "取消", back, class: "btn" %>
-      <%= render "admins/shared/submit_button", label: "确认调整", icon: :save %>
-    </div>
-  <% end %>
 <% else %>
-  <%= form_with model: @adjustment, scope: :adjustment, url: preview_admins_user_points_path(@user, back: @back),
-        class: "card", data: { admin_form: true } do |form| %>
-    <%= hidden_field_tag :form_token, @form_token %>
+  <% target = @confirm_token ? back : preview_admins_user_points_path(@user, @context) %>
+  <%= form_with model: @adjustment, scope: :adjustment, url: target, method: :post, class: "card", data: { admin_form: true } do |form| %>
+    <% if @confirm_token %>
+      <%= hidden_field_tag :confirm_token, @confirm_token %>
+    <% else %>
+      <%= hidden_field_tag :form_token, @form_token %>
+    <% end %>
     <div class="card-body">
-      <fieldset class="mb-3">
-        <legend class="form-label required">调整方向</legend>
-        <% { "manual_add" => "增加", "manual_sub" => "扣减" }.each do |value, label| %>
-          <label class="form-check form-check-inline mb-0">
-            <%= form.radio_button :direction, value, class: "form-check-input", required: true %><span class="form-check-label"><%= label %></span>
-          </label>
-        <% end %>
-        <%= admin_field_errors(@adjustment, :direction) %>
-      </fieldset>
-      <div class="mb-3">
-        <%= form.label :amount, "数量", class: "form-label required" %>
-        <%= form.text_field :amount, size: nil, inputmode: "numeric", required: true, maxlength: 10, placeholder: "请填写正整数", class: admin_field_class(@adjustment, :amount),
-              aria: { invalid: @adjustment.errors[:amount].any?, describedby: ("amount-error" if @adjustment.errors[:amount].any?) } %>
-        <%= admin_field_errors(@adjustment, :amount) %>
-      </div>
-      <div class="mb-3">
-        <%= form.label :remark, "调整原因", class: "form-label required" %>
-        <%= form.text_area :remark, required: true, maxlength: 300, rows: 3, placeholder: "请勿填写个人敏感信息", class: admin_field_class(@adjustment, :remark),
-              aria: { invalid: @adjustment.errors[:remark].any?, describedby: ("remark-error" if @adjustment.errors[:remark].any?) } %>
-        <%= admin_field_errors(@adjustment, :remark) %>
-      </div>
-      <div class="d-flex align-items-center gap-1 mb-2">
-        <%= form.label :correction_id, "原操作编号", class: "form-label mb-0" %>
-        <%= render "admins/shared/field_help", label: "查看原操作编号说明", trigger: "hover focus click", text: "仅纠错时填写原人工操作编号，按原数量反向调整。扣减优先使用原批次。" %>
-      </div>
-      <%= form.text_field :correction_id, size: nil, inputmode: "numeric", maxlength: 19, placeholder: "选填", class: admin_field_class(@adjustment, :correction_id),
-              aria: { invalid: @adjustment.errors[:correction_id].any?, describedby: ("correction_id-error" if @adjustment.errors[:correction_id].any?) } %>
-      <%= admin_field_errors(@adjustment, :correction_id) %>
+      <% if original %>
+        <%= render "correction", original: original %>
+      <% elsif @confirm_token %>
+        <%= render "admins/shared/field_rows", columns: 3, fields: {
+          "调整前" => @book.net, Points.title(@adjustment.direction) => point_change(@adjustment.delta), "调整后" => @book.net + @adjustment.delta,
+          "调整原因" => @adjustment.remark }, full: ["调整原因"] %>
+      <% else %>
+        <fieldset class="mb-3">
+          <legend class="form-label required">调整方向</legend>
+          <% { "manual_add" => "增加", "manual_sub" => "扣减" }.each do |value, label| %>
+            <label class="form-check form-check-inline mb-0">
+              <%= form.radio_button :direction, value, class: "form-check-input", required: true %><span class="form-check-label"><%= label %></span>
+            </label>
+          <% end %>
+          <%= admin_field_errors(@adjustment, :direction) %>
+        </fieldset>
+        <div>
+          <%= form.label :amount, "调整数量", class: "form-label required" %>
+          <%= form.text_field :amount, size: nil, inputmode: "numeric", required: true, maxlength: 10, placeholder: "请填写正整数", class: admin_field_class(@adjustment, :amount),
+                aria: { invalid: @adjustment.errors[:amount].any?, describedby: ("amount-error" if @adjustment.errors[:amount].any?) } %>
+          <%= admin_field_errors(@adjustment, :amount) %>
+        </div>
+      <% end %>
+      <% unless @confirm_token %>
+        <div class="mt-3">
+          <%= form.label :remark, "#{action}原因", class: "form-label required" %>
+          <%= form.text_area :remark, required: true, maxlength: 300, rows: 3, placeholder: "请勿填写个人敏感信息", class: admin_field_class(@adjustment, :remark),
+                aria: { invalid: @adjustment.errors[:remark].any?, describedby: ("remark-error" if @adjustment.errors[:remark].any?) } %>
+          <%= admin_field_errors(@adjustment, :remark) %>
+        </div>
+      <% end %>
     </div>
     <div class="card-footer bg-transparent btn-list justify-content-center">
-      <%= link_to "取消", back, class: "btn" %>
-      <%= render "admins/shared/submit_button", label: "预览调整", icon: :eye %>
+      <%= link_to back, class: "btn" do %><%= render "layouts/admins/icon", name: :close %>取消<% end %>
+      <%= render "admins/shared/submit_button", label: "#{@confirm_token ? '确认' : '预览'}#{action}", icon: @confirm_token ? :save : :eye %>
     </div>
   <% end %>
 <% end %>

@@ -137,12 +137,9 @@ module Points
     def correction_source(direction, id, amount)
       return unless id
 
-      original = @book.operations[id]
-      opposite = direction == "manual_sub" ? "manual_add" : "manual_sub"
-      raise Error, "请核对原人工操作、方向和数量" unless original&.kind == opposite && original.amount == amount
-      raise Conflict, "该笔已纠正" if PointOperation.where(kind: direction, reference_id: id).exists?
-
-      original.entries.first.id if direction == "manual_sub"
+      correction = Correction.new(@book, id)
+      correction.verify!(direction: direction, amount: amount)
+      correction.original.entries.sole.id if direction == "manual_sub"
     end
 
     def locked(actor = nil)

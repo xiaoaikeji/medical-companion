@@ -12,7 +12,7 @@
 <%= render "admins/shared/list_filters", id: "entry-filters", label: "状态筛选",
       rows: [{ label: @area_list ? "地区入口" : "院区状态", key: :status, options: @statuses, selected: @filters[:status] }],
       filter_url: ->(change) { public_send(endpoint, @filters.merge(change).compact) } %>
-<section class="<%= class_names("card", "flex-fill" => empty) %>" aria-label="<%= title %>列表">
+<section class="<%= class_names("card directory-list", "flex-fill" => empty) %>" aria-label="<%= title %>列表">
   <div class="card-header flex-shrink-0">
     <%= form_with url: public_send(endpoint), method: :get, class: "list-search", html: { role: "search" } do |form| %>
       <%= form.hidden_field :status, value: @filters[:status] if @filters[:status] %>
@@ -33,14 +33,15 @@
           title: @filters.any? ? "没有符合条件的记录" : (@area_list ? "暂无地区" : "暂无院区"),
           description: @filters.any? ? "换个关键词或重置筛选。" : (@area_list ? "导入区划资料后，可在这里开放服务地区。" : "新增院区后，可在这里管理各院区的地址和状态。") %>
   <% else %>
-    <table class="table table-fixed table-vcenter card-table table-hover admin-list-table directory-table mb-0">
+    <table class="table table-fixed table-vcenter card-table table-hover admin-list-table directory-table <%= "campus-table" unless @area_list %> mb-0">
       <thead><tr>
         <th scope="col" class="list-column-id px-2">ID</th>
         <th scope="col" class="px-2"><%= @area_list ? "地区" : "医院及院区" %></th>
-        <th scope="col" class="d-none d-md-table-cell px-2"><%= @area_list ? "实际覆盖" : "地址" %></th>
-        <th scope="col" class="list-column-status d-none d-lg-table-cell px-2">排序</th>
-        <th scope="col" class="directory-status d-none d-sm-table-cell px-2"><%= @area_list ? "入口" : "院区状态" %></th>
-        <th scope="col" class="list-column-time d-none d-xl-table-cell px-2">修改时间</th>
+        <% unless @area_list %><th scope="col" class="px-2">所在地区</th><% end %>
+        <th scope="col" class="px-2"><%= @area_list ? "实际覆盖" : "详细地址" %></th>
+        <th scope="col" class="directory-sort px-2">排序</th>
+        <th scope="col" class="directory-status px-2"><%= @area_list ? "入口" : "院区状态" %></th>
+        <th scope="col" class="list-column-time px-2">修改时间</th>
         <th scope="col" class="list-column-action px-2">操作</th>
       </tr></thead>
       <tbody>
@@ -53,31 +54,36 @@
             [@area_list ? "未开放" : "已停用", "secondary"]
           end %>
         <% badge = tag.span(status, class: "badge bg-#{tone}-lt") %>
-        <% detail = @area_list ? area_coverage(item) : (item.unavailable_reason(@directory_open) || "用户可选") %>
         <tr>
-          <td class="text-secondary px-2"><%= render "admins/shared/list_text", text: "##{item.id}" %></td>
-          <td class="px-2">
-            <% if @area_list %>
-              <div class="directory-area-name d-flex align-items-center flex-nowrap gap-1">
+          <%= admin_list_id(item.id) %>
+          <% if @area_list %>
+            <td class="directory-name px-2">
+              <div class="directory-area-name d-flex align-items-center gap-1">
                 <%= render "admins/shared/list_text", text: item.full_path %>
                 <% if item.id == @default_id && item.enabled? %><span class="badge bg-blue-lt flex-shrink-0">默认</span><% end %>
                 <% if item.is_hot? %><span class="badge bg-orange-lt flex-shrink-0">热门</span><% end %>
               </div>
-            <% else %>
-              <%= render "admins/shared/list_text", text: item.name, multiline: true %>
-              <small class="text-secondary"><%= render "admins/shared/list_text", text: item.area.full_path %></small>
-              <div class="d-md-none text-secondary"><%= render "admins/shared/list_text", text: item.address, multiline: true %></div>
+            </td>
+            <td class="directory-detail px-2"><%= render "admins/shared/list_text", text: area_coverage(item), multiline: true %></td>
+          <% else %>
+            <td class="directory-name px-2"><%= render "admins/shared/list_text", text: item.name, multiline: true %></td>
+            <td class="directory-location px-2">
+              <div class="directory-location-content">
+                <%= render "admins/shared/list_text", text: item.area.full_path, multiline: true %>
+                <span class="text-secondary text-break"><%= area_coverage(item.area) %></span>
+              </div>
+            </td>
+            <td class="directory-detail px-2"><%= render "admins/shared/list_text", text: item.address, multiline: true %></td>
+          <% end %>
+          <td class="<%= class_names("directory-sort px-2 text-nowrap", "directory-sort-wide" => item.sort > 99_999) %>"><span class="directory-label">排序 </span><%= item.sort %></td>
+          <td class="directory-status px-2">
+            <%= badge %>
+            <% unless @area_list %>
+              <span class="text-secondary text-nowrap"><%= item.enabled? ? item.unavailable_reason(@directory_open) || "用户可选" : "不可选" %></span>
             <% end %>
-            <div class="d-sm-none mt-1"><%= badge %></div>
-            <div class="<%= @area_list ? "d-md-none" : "d-sm-none" %> small text-secondary text-wrap"><%= detail %></div>
           </td>
-          <td class="d-none d-md-table-cell px-2"><%= render "admins/shared/list_text", text: @area_list ? detail : item.address, multiline: true %></td>
-          <td class="d-none d-lg-table-cell px-2"><%= item.sort %></td>
-          <td class="d-none d-sm-table-cell px-2"><%= badge %>
-            <% if !@area_list && item.enabled? %><div class="small text-secondary mt-1"><%= detail %></div><% end %>
-          </td>
-          <td class="d-none d-xl-table-cell px-2"><%= admin_list_time(item.updated_at) %></td>
-          <td class="px-2">
+          <td class="directory-time px-2 text-nowrap"><%= admin_list_time(item.updated_at) %></td>
+          <td class="directory-action px-2">
             <% if manage_directory? %>
               <% archive = !@area_list && item.archived? %>
               <%= link_to (@area_list ? edit_admins_area_path(item, @context) : edit_admins_hospital_path(item, @context)), class: "btn btn-sm text-nowrap #{archive ? 'btn-info' : 'btn-outline-primary'}" do %><%= render "layouts/admins/icon", name: archive ? :eye : :edit %><%= archive ? "查看" : "编辑" %><% end %>

@@ -193,6 +193,24 @@ class ServiceDirectoryTest < ActionDispatch::IntegrationTest
     assert_empty Directory::Change.history("default_area_id", Directory.booking)
   end
 
+  test "directory tables show complete IDs and timestamps and do not parse campus names" do
+    setting("hospital_enabled", "1")
+    beijing = Area.create!(id: 12345678, src: "test", src_id: 55, name: "北京", fullname: "北京市",
+      updated_at: Time.zone.parse("2022-05-09 09:43"))
+    name = "示例医院（大学附属医院）第一院区"
+    Hospital.create!(id: 1234, area: beijing, name: name, address: "东路 2 号", enabled: true)
+    get admins_areas_path(q: "北京")
+    assert_select "tbody td:first-child.text-nowrap", text: "#12345678"
+    assert_select ".directory-time.text-nowrap", text: "2022-05-09 09:43"
+    get admins_hospitals_path(q: "第一院区")
+    assert_select "tbody td:first-child.text-nowrap", text: "#1234"
+    assert_select ".directory-name [data-list-text]", text: name
+    assert_select ".directory-location", text: /北京市.*未覆盖/m
+    assert_select ".directory-detail [data-list-text]", text: "东路 2 号"
+    assert_select "tbody .directory-status", text: /已启用.*地区未开放/m
+    assert_select ".directory-table .text-end", count: 0
+  end
+
   private
 
   def node(id, label, parent = nil)

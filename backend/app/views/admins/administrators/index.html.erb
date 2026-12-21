@@ -44,7 +44,7 @@
       <tbody>
         <% @administrators.each do |administrator| %>
           <tr>
-            <td class="text-secondary px-2"><%= render "admins/shared/list_text", text: "##{administrator.id}" %></td>
+            <%= admin_list_id(administrator.id) %>
             <td class="px-2"><%= render "admins/shared/list_text", text: administrator.username %></td>
             <td class="d-none d-sm-table-cell"><%= render "admins/shared/list_text", text: administrator.name.presence || "—" %></td>
             <td class="d-none d-md-table-cell"><%= render "admins/shared/list_text", text: administrator.role_name %></td>

@@ -42,7 +42,7 @@
         <% @logs.each do |log| %>
           <% source = Admins::RecordHistoryHelper::SYSTEM_SOURCES.fetch(log.source) %>
           <tr>
-            <td class="text-secondary px-2"><%= render "admins/shared/list_text", text: "##{log.id}" %></td>
+            <%= admin_list_id(log.id) %>
             <td class="d-none d-sm-table-cell px-2"><%= render "admins/shared/list_text", text: source %></td>
             <td class="px-2">
               <%= render "admins/shared/list_text", text: system_record_summary(log), multiline: true %>

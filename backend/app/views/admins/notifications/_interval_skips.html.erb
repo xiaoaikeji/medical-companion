@@ -14,7 +14,7 @@
       <tbody><% @interval_skips.each do |entry| %>
         <% account = @accounts[entry.target_id]; event = notification_event_label(entry.details.is_a?(Hash) ? entry.details["event"] : nil) %>
         <tr>
-          <td class="text-secondary px-2"><%= render "admins/shared/list_text", text: "##{entry.id}" %></td>
+          <%= admin_list_id(entry.id) %>
           <td>
             <%= render "admins/shared/list_text", text: (account&.display_name || "公众号 ##{entry.target_id}"), url: (admins_app_path(account) if account) %>
             <div class="d-md-none small text-secondary"><%= event %></div>

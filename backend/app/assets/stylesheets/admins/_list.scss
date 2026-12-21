@@ -50,15 +50,21 @@
   height: 3.875rem;
 }
 
-.admin-list-table .list-column-id { width: 3.25rem; }
+// Include the # and both cell paddings. Narrow grid rows share the header width.
+.admin-list-table {
+  --list-id-width: 4.5rem;
+  &:has(.list-id-wide) { --list-id-width: 7rem; }
+  &:has(.list-id-long) { --list-id-width: 9rem; }
+  &:has(.list-id-bigint) { --list-id-width: 13.5rem; }
+  .list-column-id { width: var(--list-id-width); }
+}
 .admin-list-table.table-selectable .list-column-id { width: 4.75rem; }
 .admin-list-table .list-column-phone { width: 7.5rem; }
 .admin-list-table .list-column-number { width: 10.5rem; }
 .admin-list-table .list-column-status { width: 4.75rem; }
-.admin-list-table .list-column-time { width: 8.75rem; }
+.admin-list-table .list-column-time { width: 10.5rem; }
 .admin-list-table .list-column-action { width: 5.625rem; }
 
-.administrators-table .list-column-time { width: 9.5rem; }
 .official-account-links-table .list-column-action { width: 7.5rem; }
 .channel-qrcode-table .list-column-action { width: 7rem; }
 
@@ -68,12 +74,12 @@
   .user-apps .admin-list-text-lines { text-wrap: balance; }
   .user-region { width: 10%; }
   .user-logins { width: 4.75rem; }
-  .user-login { width: 9.5rem; }
+  .user-login { width: 10.5rem; }
   .user-follow-status { width: 5.5rem; }
   .user-channel { width: 13%; }
   .user-mini-program { width: 5.75rem; }
-  .user-followed-at { width: max(8.75rem, 12%); }
-  .user-unfollowed-at { width: max(8.75rem, 12%); }
+  .user-followed-at { width: max(10.5rem, 12%); }
+  .user-unfollowed-at { width: max(10.5rem, 12%); }
 }
 
 @media (min-width: 576px) {
@@ -105,18 +111,33 @@
 }
 @container (max-width: 32rem) {
   .user-phone, .user-follow-status { display: none; }
-  .user-list-card .list-column-id { width: 2.75rem; }
   .user-list-card .list-column-status { width: 3.75rem; }
-  .user-list-card .list-column-action { width: 4.75rem; }
+  .user-list-card .list-column-action { width: 5.5rem; }
 }
 
 @media (min-width: 768px) {
   .wechat-notification-table .list-column-status,
   .notification-delivery-table .list-column-status { width: 8rem; }
-  .reply-contents-table .list-column-id { width: 10rem; }
+}
+
+@media (max-width: 1199.98px) {
+  .reply-contents-table {
+    & > :is(thead, tbody) > tr {
+      display: grid;
+      height: auto;
+      grid-template-columns: minmax(0, 1fr) 6rem 6rem 5.625rem;
+      align-items: center;
+      @media (max-width: 575.98px) { grid-template-columns: minmax(0, 1fr) 5.625rem; }
+    }
+    .col-sm-2 { width: auto; }
+    th.list-column-id, td:first-child { grid-column: 1 / -1; width: auto; overflow-wrap: anywhere; }
+    td { min-width: 0; border: 0; padding-block: .375rem; }
+    tbody tr:not(:last-child) { border-bottom: var(--tblr-border-width) solid var(--tblr-border-color); }
+  }
 }
 
 @media (min-width: 1200px) {
+  .reply-contents-table .list-column-id { width: 22rem; }
   .channel-qrcode-table .list-column-action { width: 12rem; }
 }
 
@@ -138,7 +159,7 @@
   .app-platform, .app-actions { display: none; }
   .app-list-card table tr {
     display: grid;
-    grid-template-columns: 3.25rem minmax(0, 1fr) 4.75rem 4.75rem;
+    grid-template-columns: var(--list-id-width) minmax(0, 1fr) 4.75rem 4.75rem;
     align-items: center;
     height: auto;
   }
@@ -161,7 +182,7 @@
     .page-link-type-compact { display: block; }
     table tr {
       display: grid;
-      grid-template-columns: 3.25rem minmax(0, 1fr) 3.5rem 4.75rem;
+      grid-template-columns: var(--list-id-width) minmax(0, 1fr) 3.5rem 4.75rem;
       align-items: center;
       height: auto;
     }
@@ -248,8 +269,118 @@
 
 .directory-select { width: min(100%, 18rem); min-width: 0; }
 .directory-area-name [data-list-text] { min-inline-size: 0; }
-.directory-table .directory-status { width: 7rem; }
 
 @media (max-width: 575.98px) {
   .directory-select { width: 100%; }
+}
+
+.directory-list, .points-list, .financial-list { container-type: inline-size; }
+.directory-label, .point-label { display: none; }
+
+.directory-table {
+  th.directory-sort, th.directory-status { width: 4.5rem; }
+  &:has(.directory-sort-wide) th.directory-sort { width: 7.5rem; }
+  &.campus-table th.directory-status { width: 9rem; }
+  .directory-status { white-space: normal; }
+  .directory-status > span { display: inline-block; }
+}
+
+.points-table {
+  .point-kind { width: 5.5rem; }
+  .point-number { width: 5.75rem; }
+  &:has(.point-large) .point-number { width: 7.5rem; }
+  .list-column-action { width: 4.5rem; }
+  .point-action:has(span) { overflow-wrap: anywhere; }
+  .point-delta, .point-balance { white-space: nowrap; font-variant-numeric: tabular-nums; }
+  summary { cursor: pointer; }
+}
+
+.directory-location-content, .point-source-content {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0 .75rem;
+  > * { min-width: 0; }
+}
+
+// Keep each field in a single cell when switching to a stacked record.
+@mixin compact-records {
+  &, tbody { display: block; }
+  thead { display: none; }
+  > tbody > tr {
+    display: grid;
+    align-items: center;
+    height: auto;
+    row-gap: .375rem;
+    padding-block: .75rem;
+    &:not(:last-child) { border-bottom: var(--tblr-border-width) solid var(--tblr-border-color); }
+  }
+  > tbody > tr > td { min-width: 0; border: 0; padding-block: 0; width: auto; }
+}
+
+@container (max-width: 23rem) {
+  .user-list-card .admin-list-table {
+    @include compact-records;
+    tr { grid-template-columns: minmax(0, 1fr) 4rem 5.5rem; }
+    td:nth-child(2) { grid-area: 2 / 1 / 3 / -1; }
+  }
+}
+
+@container (max-width: 28rem) {
+  .financial-list .admin-list-table {
+    @include compact-records;
+    tr { grid-template-columns: var(--list-id-width) minmax(0, 1fr) 5.625rem; }
+    td:nth-child(2) { grid-area: 2 / 1 / 3 / -1; }
+    .financial-amount::before { content: attr(data-label) " "; color: var(--tblr-secondary); }
+  }
+}
+
+@container (max-width: 49rem) {
+  .directory-table {
+    @include compact-records;
+    tr { grid-template-columns: var(--list-id-width) minmax(0, 1fr) 5.5rem; }
+    .directory-name, .directory-location, .directory-detail { grid-column: 1 / -1; }
+    .directory-name { font-weight: 500; }
+    .directory-status { grid-area: 1 / 2; }
+    .directory-action { grid-area: 1 / 3; }
+    .directory-sort { grid-column: 1; }
+    &:has(.directory-sort-wide) tr { grid-template-columns: max(var(--list-id-width), 10rem) minmax(0, 1fr) 5.5rem; }
+    .directory-time { grid-column: 2 / -1; color: var(--tblr-secondary); }
+    .directory-label { display: inline; color: var(--tblr-secondary); }
+  }
+}
+
+@container (max-width: 58rem) {
+  .points-table {
+    @include compact-records;
+    tr { grid-template-columns: var(--list-id-width) minmax(0, 1fr) 5.25rem 4.25rem; }
+    .point-kind { grid-area: 1 / 2; }
+    .point-delta { grid-area: 1 / 3; }
+    &:has(.point-large) tr { grid-template-columns: var(--list-id-width) minmax(0, 1fr) 7.5rem 4.25rem; }
+    .point-action { grid-area: 1 / 4; }
+    .point-action:has(span) { grid-area: auto / 1 / auto / -1; }
+    .point-source, .point-batches { grid-column: 1 / -1; }
+    .point-label { display: inline; }
+    .point-balance { grid-area: 2 / 1 / 3 / 3; }
+    .point-time { grid-area: 2 / 3 / 3 / 5; color: var(--tblr-secondary); }
+  }
+}
+
+@container (max-width: 27rem) {
+  .points-table:has(.point-large, .list-id-wide, .list-id-long, .list-id-bigint) {
+    tr { grid-template-columns: minmax(0, 1fr) 5.25rem 4.25rem; }
+    td:first-child { grid-column: 1 / 3; }
+    .point-action:not(:has(span)) { grid-area: 1 / 3; }
+    .point-kind { grid-area: 2 / 1; }
+    .point-delta { grid-area: 2 / 2 / 3 / -1; }
+    .point-balance { grid-area: 3 / 1; }
+    .point-time { grid-area: 3 / 2 / 4 / -1; }
+  }
+
+  .directory-table:has(.directory-sort-wide, .list-id-long, .list-id-bigint) {
+    tr { grid-template-columns: minmax(0, 1fr) 5.5rem; }
+    .directory-action { grid-area: 1 / 2; }
+    .directory-status { grid-area: 2 / 1 / 3 / -1; }
+    .directory-sort, .directory-time { grid-column: 1 / -1; }
+  }
 }

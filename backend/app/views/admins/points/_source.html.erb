@@ -1,3 +1,8 @@
-<div><%= op.remark %></div>
-<div class="text-secondary"><%= [App::PROVIDERS[op.platform], op.appid, (op.source unless op.source.in?(%w[admin expiry]) || op.appid), op.actor_id ? "经办人 ##{op.actor_id}" : nil].compact.join(" · ") %></div>
-<% unless op.source.in?(%w[admin expiry]) %><div class="text-secondary">业务编号 <%= op.number %></div><% end %>
+<% actor = point_actor(op) %>
+<%= render "admins/shared/list_text", text: op.remark, multiline: true %>
+<div class="text-secondary text-break">
+  <%= [App::PROVIDERS[op.platform], op.appid, (op.source unless op.source.in?(%w[admin expiry]) || op.appid), ("经办人 #{actor}" if actor)].compact.join(" · ") %>
+  <% unless op.source.in?(%w[admin expiry]) %>
+    <span class="d-inline-block mw-100">业务编号 <%= op.number %></span>
+  <% end %>
+</div>

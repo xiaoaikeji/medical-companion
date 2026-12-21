@@ -35,7 +35,7 @@
           <% event = Notifications::EventCatalog.group_labels.fetch(row.event) %>
           <% edit_url = edit_admins_group_notice_path(row, event: @kind, **list_page_params) %>
           <tr>
-            <td class="text-secondary px-2"><%= render "admins/shared/list_text", text: "##{row.id}" %></td>
+            <%= admin_list_id(row.id) %>
             <td class="px-2">
               <%= render "admins/shared/list_text", text: row.name, url: edit_url %>
               <div class="d-md-none small text-secondary"><%= render "admins/shared/list_text", text: event %></div>

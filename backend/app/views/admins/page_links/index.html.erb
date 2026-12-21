@@ -58,7 +58,7 @@ end %>
       <tbody>
         <% @links.each do |link| %>
           <tr>
-            <td class="text-secondary px-2"><%= render "admins/shared/list_text", text: "##{link.id}" %></td>
+            <%= admin_list_id(link.id) %>
             <td class="px-2">
               <div class="d-flex align-items-center gap-2">
                 <% if link.image.attached? %>

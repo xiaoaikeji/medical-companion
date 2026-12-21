@@ -25,7 +25,7 @@
       <tbody>
         <% @events.each do |event| %>
           <tr>
-            <td class="text-secondary px-2"><%= render "admins/shared/list_text", text: "##{event.id}" %></td>
+            <%= admin_list_id(event.id) %>
             <td class="d-none d-sm-table-cell"><%= render "admins/shared/list_text", text: event.app.display_name, url: admins_app_path(event.app) %></td>
             <td class="px-2">
               <%= render "admins/shared/list_text", text: WechatNotificationEvent::LABELS.fetch(event.kind, event.kind) %>

@@ -25,7 +25,7 @@
         <% @replies.each do |id, reply| %>
           <% count = configuration.impacts(id).size %>
           <tr>
-            <td class="text-secondary px-2"><%= render "admins/shared/list_text", text: "##{id}" %></td>
+            <td class="text-secondary px-2">#<%= id %></td>
             <td class="px-2">
               <%= render "admins/shared/list_text", text: reply.fetch("name") %>
               <small class="d-sm-none d-block text-secondary"><%= reply.fetch("messages").size %> 条消息 · <%= count %> 个入口</small>

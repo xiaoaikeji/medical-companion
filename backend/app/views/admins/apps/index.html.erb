@@ -44,7 +44,7 @@
         <% @apps.each do |app| %>
           <% detail_url = admins_app_path(app, application_context_params) %>
           <tr>
-            <td class="text-secondary px-2"><%= render "admins/shared/list_text", text: "##{app.id}" %></td>
+            <%= admin_list_id(app.id) %>
             <td class="app-platform px-2"><%= app.platform_label %></td>
             <td class="px-2"><%= render "admins/shared/list_text", text: app.display_name, url: detail_url %></td>
             <td class="app-appid px-2"><%= render "admins/shared/list_text", text: app.appid, url: detail_url %></td>

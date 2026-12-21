@@ -90,6 +90,7 @@ namespace :admins do
   resource :point_settings, only: %i[show update]
   resources :users, only: %i[index show] do
     resources :points, only: %i[index new create] do
+      get :correct, on: :member
       post :preview, on: :collection
     end
   end

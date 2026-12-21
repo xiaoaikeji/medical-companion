@@ -12,7 +12,7 @@ class PointConcurrencyTest < ActiveSupport::TestCase
   teardown do
     Log.where(category: "points", target_type: "User", target_id: @user.id).delete_all
     PointEntry.where(user: @user).order(id: :desc).each { |e| PointEntry.where(id: e.id).delete_all }
-    PointOperation.where(user: @user).delete_all
+    PointOperation.where(user: @user).order(id: :desc).each { |op| PointOperation.where(id: op.id).delete_all }
     @user.destroy!
     Setting.where(key: @actors.map { |actor| "admin_user_access:#{actor.id}" }).delete_all
     Admin.where(id: @actors).delete_all
@@ -30,15 +30,26 @@ class PointConcurrencyTest < ActiveSupport::TestCase
     puts "two connections, +100 twice / -80 twice: balance, entries, audits = #{state.inspect}"
   end
 
+  test "concurrent corrections append one linked reversal and one audit" do
+    original_id = post(@actors.first, "original", 100, Points::Book.read(@user).revision(Points::Settings.current))
+    results = race do |i, revision|
+      post(@actors[i], "correction-#{i}", -100, revision, correction_id: original_id)
+    end
+    assert_equal 1, results.count(:conflict)
+    assert_equal results.excluding(:conflict).sole, PointOperation.where(reference_id: original_id).sole.id
+    assert_equal [ 0, 2, 2 ], state
+    assert_equal 0, Points::Book.read(@user).available
+  end
+
   private
 
   def state
     [ @user.reload.points, @user.point_entries.count, Log.where(category: "points", target_id: @user.id).count ]
   end
 
-  def post(actor, key, amount, revision)
+  def post(actor, key, amount, revision, correction_id: nil)
     Points::Ledger.new(@user).adjust!(actor: actor, key: key, amount: amount.abs, revision: revision,
-      remark: "测试竞争", direction: amount.positive? ? "manual_add" : "manual_sub").id
+      remark: "测试竞争", correction_id: correction_id, direction: amount.positive? ? "manual_add" : "manual_sub").id
   rescue Points::Conflict
     :conflict
   end

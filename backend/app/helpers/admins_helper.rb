@@ -132,6 +132,17 @@ module AdminsHelper
 
   def log_action_name(action) = log_action_options.fetch(action, action)
 
+  # Size the column for the longest visible ID, independent of truncated text cells.
+  def admin_list_id(id)
+    width = case id.to_s.size
+    when 1..5 then nil
+    when 6..9 then "list-id-wide"
+    when 10..12 then "list-id-long"
+    else "list-id-bigint"
+    end
+    tag.td "##{id}", class: class_names("text-secondary px-2 text-nowrap", width)
+  end
+
   def admin_list_time(time, fallback: "—")
     time ? l(time, format: "%Y-%m-%d %H:%M") : fallback
   end

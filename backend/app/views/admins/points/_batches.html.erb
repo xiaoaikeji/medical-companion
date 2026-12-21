@@ -1,0 +1,26 @@
+<% if op.reference_id %>
+  <span class="me-2"><%= op.source == "admin" ? "纠正原操作" : "关联操作" %> #<%= op.reference_id %></span>
+<% end %>
+<% if corrected_by %><span class="me-2">关联操作 #<%= corrected_by.id %></span><% end %>
+<% if op.discarded.any? %><span class="text-warning">已失效 <%= op.discarded.values.sum %></span><% end %>
+<% if op.entries.any? || op.allocation.any? %>
+  <details>
+    <summary class="text-primary"><%= point_batch_summary(op) %></summary>
+    <div class="text-secondary">
+      <% op.entries.each do |entry| %>
+        <% if entry.points.positive? %>
+          <% batch = @book.batches.fetch(entry.id) %>
+          <div>批次 #<%= entry.id %> · 入账 <%= entry.points %> · 剩余 <%= batch.remaining %> · 占用 <%= batch.held %></div>
+          <div><%= entry.expires_at ? "#{admin_list_time(entry.expires_at)} 到期" : "永久有效" %>
+            <% if entry.source_id %> · 退回自抵扣 #<%= entry.source_id %><% end %>
+          </div>
+        <% else %>
+          <div>明细 #<%= entry.id %> · 来源批次 #<%= entry.source_id %> · <%= entry.points %></div>
+        <% end %>
+      <% end %>
+      <% unless op.kind == "spend" %>
+        <% op.allocation.each do |id, n| %><div>分配批次 #<%= id %> · <%= n %></div><% end %>
+      <% end %>
+    </div>
+  </details>
+<% end %>

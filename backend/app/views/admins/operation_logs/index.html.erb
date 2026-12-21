@@ -67,7 +67,7 @@
           <% actor_label = actor&.display_name || log_subject_label(log.actor_type, log.actor_id) %>
           <% target_label = operation_log_target(log) %>
           <tr>
-            <td class="text-secondary px-2"><%= render "admins/shared/list_text", text: "##{log.id}" %></td>
+            <%= admin_list_id(log.id) %>
             <td class="px-2 py-2">
               <%= render "admins/shared/list_text", text: operation_log_title(log) %>
               <div class="d-sm-none text-secondary small"><%= render "admins/shared/list_text", text: "操作人：#{actor_label}" %></div>

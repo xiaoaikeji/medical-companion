@@ -174,17 +174,23 @@ class PeizhenPointEventsTest < ActiveSupport::TestCase
         direction: amount.positive? ? "manual_add" : "manual_sub", remark: "纠正误发",
         revision: book.revision(Points::Settings.current))
     end
-    grant(50, "short", days: 1)
+    system_grant = grant(50, "short", days: 1)
     added = adjust.call("add", 100)
     hold(30, "pending")
     assert_raises(Points::Error) { adjust.call("fail", -121) }
     assert_raises(Points::Denied) { @ledger.adjust!(actor: operator, key: "bad", amount: 100, direction: "revoke", remark: "越权", revision: "") }
+    assert_raises(Points::Conflict) { adjust.call("wrong-direction", 100, added.id) }
+    assert_raises(Points::Conflict) { adjust.call("wrong-amount", -99, added.id) }
+    assert_raises(Points::Conflict) { adjust.call("system", -50, system_grant.id) }
+    assert_totals(150, 120, 30)
     correction = adjust.call("correct", -100, added.id)
     assert_equal added.id, correction.reference_id
     assert_equal added.entries.sole.id, correction.entries.sole.source_id
     assert_equal 100, added.reload.entries.sole.points
     assert_totals(50, 20, 30)
     assert_raises(Points::Conflict) { adjust.call("repeat", -100, added.id) }
+    assert_raises(Points::Conflict) { adjust.call("reverse-correction", 100, correction.id) }
+    assert_totals(50, 20, 30)
   end
 
   private

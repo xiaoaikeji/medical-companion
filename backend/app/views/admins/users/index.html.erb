@@ -79,7 +79,7 @@
           <% detail = admins_user_path(user, @list_context) %>
           <% fan = @fans_by_user[user.id] %>
           <tr>
-            <td class="text-secondary px-2"><%= render "admins/shared/list_text", text: "##{user.id}" %></td>
+            <%= admin_list_id(user.id) %>
             <td class="px-2"><%= render "admins/shared/user_identity", user: user, url: detail %></td>
             <td class="user-follow-status px-2"><%= fan ? official_account_follow_badge(fan) : "—" %></td>
             <td class="user-channel px-2"><%= render "admins/shared/list_text", text: fan&.channel(@channels).presence || "—" %></td>
@@ -111,7 +111,7 @@
         <% @users.each do |user| %>
           <% detail = admins_user_path(user, @list_context) %>
           <tr>
-            <td class="text-secondary px-2"><%= render "admins/shared/list_text", text: "##{user.id}" %></td>
+            <%= admin_list_id(user.id) %>
             <td class="px-2"><%= render "admins/shared/user_identity", user: user, url: detail %></td>
             <% if user_access.mobile? %>
               <td class="user-phone px-2"><%= render "admins/shared/list_text", text: user_access.mobile_for(user) || "—" %></td>

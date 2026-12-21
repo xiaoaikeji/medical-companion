@@ -1,14 +1,13 @@
 module Admins
   class PointsController < BaseController
     before_action :load_account
-    rescue_from Points::Denied, with: -> { head :forbidden }
+    rescue_from Points::Denied, with: :access_denied
     rescue_from Points::Mismatch, with: ->(error) { render plain: error.message, status: :conflict }
     rescue_from Points::Conflict, with: :conflict
 
     def index
       @book = Points::Book.read(@user)
       @can_adjust = Points.allowed?(current_admin, user_access, :adjust, @user)
-      @filters = params.permit(:origin, :kind, :number).to_h.compact_blank
       # Page only through the verified snapshot, even if a later operation has just committed.
       rows = PointOperation.where(user_id: @user.id, id: ..(@book.operations.keys.last || 0))
       @origins = rows.where.not(appid: nil).distinct.order(:appid).pluck(:appid).index_by(&:itself)
@@ -20,22 +19,33 @@ module Admins
         matches = matches.or(rows.where(id: value)) if value.match?(/\A[1-9]\d{0,17}\z/)
         rows = matches
       end
-      @pagy, @operations = pagy(rows.order(id: :desc).preload(:entries))
+      @pagy, ids = pagy(rows.order(id: :desc).select(:id))
+      @operations = @book.operations.values_at(*ids.map(&:id))
     end
 
     def new
+      raise Points::Conflict, "请从积分明细选择原操作" if params.key?(:correction_id)
+
       @book = Points::Book.read(@user)
       @adjustment = Points::Adjustment.new(direction: "manual_add")
       @form_token = sign({ key: SecureRandom.uuid, revision: revision }, :edit)
+    end
+
+    def correct
+      @book = Points::Book.read(@user)
+      id = params[:id].to_i if params[:id].match?(/\A[1-9]\d{0,18}\z/)
+      attributes = Points::Correction.new(@book, id).attributes
+      @adjustment = Points::Adjustment.new(attributes)
+      @form_token = sign(attributes.merge(key: SecureRandom.uuid, revision: revision), :edit)
+      render :new
     end
 
     def preview
       @form_token = params[:form_token]
       data = verify(@form_token, :edit)
       @book = Points::Book.read(@user)
+      @adjustment = Points::Adjustment.new(preview_attributes(data))
       raise Points::Conflict unless data[:revision] == revision
-
-      @adjustment = Points::Adjustment.new(params.expect(adjustment: %i[amount direction remark correction_id]))
       return render :new, status: :unprocessable_content unless @adjustment.check(@book)
 
       @confirm_token = sign(data.merge(@adjustment.attributes), :confirm)
@@ -44,8 +54,11 @@ module Admins
 
     def create
       data = verify(params[:confirm_token], :confirm)
+      raise Points::Conflict if params.key?(:adjustment) || params.key?(:correction_id)
+
       op = Points::Ledger.new(@user).adjust!(actor: current_admin, **data)
-      redirect_to admins_user_points_path(@user, back: @back), notice: "调整已入账，操作 ##{op.id}", status: :see_other
+      action = data[:correction_id] ? "纠正" : "调整"
+      redirect_to admins_user_points_path(@user, @context), notice: "#{action}已入账，操作 ##{op.id}", status: :see_other
     rescue ActiveRecord::RecordNotSaved, ActiveRecord::StatementInvalid, ActiveRecord::RecordInvalid
       @book = Points::Book.read(@user)
       return conflict(Points::Conflict.new) unless data && data[:revision] == revision
@@ -57,17 +70,41 @@ module Admins
     rescue Points::Denied, Points::Mismatch
       raise
     rescue Points::Error => error
-      conflict(error)
+      conflict(error, data&.dig(:correction_id))
     end
 
     private
 
+    def preview_attributes(data)
+      input = params.require(:adjustment)
+      raise Points::Conflict unless input.is_a?(ActionController::Parameters)
+      if params.key?(:correction_id) || input.key?(:correction_id)
+        raise Points::Conflict, "请从积分明细选择原操作"
+      end
+      return input.permit(:direction, :amount, :remark) unless data[:correction_id]
+
+      if input.key?(:direction) || input.key?(:amount)
+        raise Points::Conflict, "纠正方向和数量由原操作确定，不能修改"
+      end
+      data.slice(:direction, :amount, :correction_id).merge(remark: input.permit(:remark)[:remark])
+    end
+
+    def access_denied
+      render file: Rails.public_path.join("403.html"), layout: false, status: :forbidden
+    end
+
     def load_account
       return head :not_found unless Points.enabled?
 
-      @user = user_access.users.find(params[:user_id])
+      @user = user_access.users.find_by(id: params[:user_id])
+      unless @user
+        return head :not_found unless request.negotiate_mime([ Mime[:html] ])
+
+        return render template: "admins/shared/_list_empty", status: :not_found, formats: [ :html ],
+          locals: { icon: :wallet, role: "alert", title: "无法访问积分账户", description: "用户不存在或不在当前授权范围内，请重新核对。" }
+      end
       action = action_name == "index" ? :read : :adjust
-      return head :forbidden unless Points.allowed?(current_admin, user_access, action, @user)
+      return access_denied unless Points.allowed?(current_admin, user_access, action, @user)
       return head :not_acceptable unless request.negotiate_mime([ Mime[:html] ])
 
       @back = params.permit(back: %i[page status follow_status app_id q]).to_h.fetch("back", {})
@@ -76,6 +113,8 @@ module Admins
       if @back["app_id"] && !user_access.apps.exists?(id: @back["app_id"])
         @back.delete("app_id")
       end
+      @filters = params.permit(:origin, :kind, :number).to_h.compact_blank
+      @context = @filters.merge(list_page_params).merge(back: @back)
     end
 
     def revision = @book.revision(Points::Settings.current)
@@ -90,10 +129,11 @@ module Admins
       data.symbolize_keys
     end
 
-    def conflict(error)
+    def conflict(error, correction_id = @adjustment&.correction_id)
       @book = Points::Book.read(@user)
-      @conflict = error.message.presence unless error.message == error.class.name
-      @conflict ||= "信息已变化或确认已过期，请刷新后重新核对"
+      @conflict = Points::Correction.new(@book, correction_id).unavailable_reason if correction_id
+      @conflict ||= error.message.presence unless error.message == error.class.name
+      @conflict ||= "信息已变化或确认已过期，请返回明细重新核对"
       render :new, status: :conflict
     end
   end

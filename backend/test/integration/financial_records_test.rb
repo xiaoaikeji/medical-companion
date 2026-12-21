@@ -48,7 +48,8 @@ class FinancialRecordsTest < ActionDispatch::IntegrationTest
   private
 
   def assert_record_amounts
-    assert_equal [ "12.34 元", "9.8 元" ], css_select("tbody td.text-end").map(&:text)
+    assert_select "table .text-end", count: 0
+    assert_equal [ "12.34 元", "9.8 元" ], css_select("tbody td.financial-amount").map(&:text)
     assert_select ".modal-body dd", text: "12.34 元"
     assert_select ".modal-body dd", text: "9.8 元"
   end

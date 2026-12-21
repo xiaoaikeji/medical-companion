@@ -19,7 +19,7 @@
           <% reason = details["reason"].presence_in(["模板无可发内容", "通知生成或登记失败"]) || "登记已跳过" %>
           <% record = log_subject_label(entry.target_type, entry.target_id) %>
           <tr>
-            <td class="text-secondary px-2"><%= render "admins/shared/list_text", text: "##{entry.id}" %></td>
+            <%= admin_list_id(entry.id) %>
             <td class="px-2">
               <%= render "admins/shared/list_text", text: notification_event_label(details["event"]) %>
               <% if record %><div class="d-md-none small"><%= record %></div><% end %>
