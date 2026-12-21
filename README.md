@@ -1,5 +1,7 @@
 # 小艾陪诊系统
 
+[![MIT License](https://img.shields.io/badge/License-MIT-2563EB)](LICENSE)
+
 ## 项目愿景
 
 小艾陪诊陪护系统是一站式就医陪护服务平台，专注为老人、异地患者及行动不便人群提供预约陪诊、全程陪护、取药缴费、报告解读、心理安抚和就医导航，让专业陪护更贴心、就医全程更省心。
@@ -17,3 +19,9 @@
 ## 开始使用
 
 按[本地运行](docs/setup/本地运行.md)准备环境、创建首位管理员并启动服务。后台默认地址为 [http://127.0.0.1:3000/admins](http://127.0.0.1:3000/admins)。
+
+## 开源协议
+
+本项目采用 [MIT License](LICENSE)。
+
+随附的第三方组件遵循各自的许可证，详见 [Tabler](backend/vendor/licenses/tabler/LICENSE)、[Leaflet](backend/vendor/assets/leaflet/LICENSE) 和 [gcoord](backend/vendor/assets/gcoord/LICENSE)。
