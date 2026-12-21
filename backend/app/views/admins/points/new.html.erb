@@ -9,6 +9,7 @@
 <%= render "summary" %>
 <% if @conflict %>
   <div class="alert alert-danger" role="alert"><%= @conflict %></div>
+  <% if @retry_path %><div><%= link_to "刷新并重新核对", @retry_path, class: "btn btn-primary" %></div><% end %>
 <% else %>
   <% target = @confirm_token ? back : preview_admins_user_points_path(@user, @context) %>
   <%= form_with model: @adjustment, scope: :adjustment, url: target, method: :post, class: "card", data: { admin_form: true } do |form| %>

@@ -15,6 +15,8 @@ module Points
 
     def enabled? = !policy.nil?
     def label = policy.label
+    def unit = policy.respond_to?(:unit) ? policy.unit : label
+    def source_name(source) = policy.respond_to?(:source_name) ? policy.source_name(source) : source
     def title(kind) = policy.titles.fetch(kind) { KINDS.fetch(kind) }
 
     def access(admin, scope = Admins::UserAccess.new(admin))

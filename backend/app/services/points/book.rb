@@ -14,9 +14,9 @@ module Points
       User.transaction { new(User.lock("FOR SHARE").find(user.id)) }
     end
 
-    def initialize(user)
+    def initialize(user, now: Time.current.floor(6))
       @user = user
-      @now = Time.current.floor(6)
+      @now = now
       @balance = 0
       @batches, @holds, @operations, @extensions = {}, {}, {}, {}
       @corrections = {}
@@ -34,6 +34,16 @@ module Points
     def available = [ balance - held - due.sum(&:free), 0 ].max
     def net = balance - due.sum(&:free)
 
+    # Expired free units are already unavailable, including before the cleanup job.
+    def recoverable(grant)
+      original = operations[grant.id]
+      raise Denied unless original&.kind == "grant" && original.attributes == grant.attributes
+
+      entry = original.entries.sole
+      batch = batches.fetch(entry.id)
+      entry.points - recovered[entry.id] - (batch.expired?(now) ? batch.free : 0)
+    end
+
     def revision(settings)
       Digest::SHA256.hexdigest([ @user.id, @user.updated_at, @user.status, operations.keys.last,
         balance, available, settings.revision, settings.valid_days ].to_json)
@@ -48,7 +58,7 @@ module Points
         break if amount.zero?
         # An expired lot can still back an unresolved order. Resolve it before offsetting other lots.
         if recovery && batch.held.positive? && batch.free < amount
-          raise Pending, "请先核实冻结积分的订单是否已付款，确认抵扣或关闭订单后再追回"
+          raise Pending, "请先核实冻结#{Points.label}的订单是否已付款，确认抵扣或关闭订单后再追回"
         end
         next if batch.expired?(now) || !batch.free.positive?
 
@@ -57,7 +67,7 @@ module Points
         amount -= take
       end
       if amount.positive?
-        raise Pending, "仍有积分被冻结，请核实订单支付结果后再追回" if recovery && held.positive?
+        raise Pending, "仍有#{Points.label}被冻结，请核实订单支付结果后再追回" if recovery && held.positive?
         raise Error, "可用数量不足" unless recovery && Points.policy.allow_debt?
       end
       result

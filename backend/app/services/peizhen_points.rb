@@ -1,6 +1,8 @@
 # Personal rewards follow the already verified account, never a phone number or a service recipient.
 module PeizhenPoints
   def self.label = "积分"
+  def self.unit = "分"
+  def self.source_name(source) = source == "service" ? "陪诊服务" : source
   def self.titles = { "grant" => "消费赠分", "revoke" => "退款追回", "return" => "退款退分" }
   def self.default_days = 365
   def self.allow_debt? = true
@@ -50,9 +52,31 @@ module PeizhenPoints
   end
 
   def self.suggested_recovery(grant:, net_cents:, rate:, waived: 0)
-    raise Points::Error unless grant.kind == "grant" && waived.is_a?(Integer) && waived >= 0
+    raise Points::Error unless grant.is_a?(PointOperation) && grant.persisted? && grant.kind == "grant"
 
-    recovered = Points::Book.read(grant.user).recovered[grant.entries.sole.id]
-    [ grant.amount - reward(net_cents, rate) - recovered - waived, 0 ].max
+    recovery(Points::Book.read(grant.user), grant, net_cents, rate, waived)
   end
+
+  # Only for confirmed refund events with an unmodified system recommendation.
+  def self.recover!(grant:, number:, amount:, net_cents:, rate:, waived: 0)
+    facts = { grant: grant, net_cents: net_cents, rate: rate, waived: waived }
+    if amount == 0
+      raise Points::Conflict, "请重新核实退款积分" unless suggested_recovery(**facts).zero?
+      return
+    end
+
+    Points::Ledger.new(grant.user).revoke!(grant: grant, key: "refund:#{number}:#{grant.id}",
+      number: number, amount: amount, remark: "退款追回") do |book, original|
+      unless amount == recovery(book, original, net_cents, rate, waived)
+        raise Points::Conflict, "退款建议已变化，请重新核实"
+      end
+    end
+  end
+
+  def self.recovery(book, grant, net_cents, rate, waived)
+    raise Points::Error unless waived.is_a?(Integer) && waived >= 0
+
+    [ book.recoverable(grant) - reward(net_cents, rate) - waived, 0 ].max
+  end
+  private_class_method :recovery
 end

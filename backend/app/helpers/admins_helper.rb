@@ -43,7 +43,7 @@ module AdminsHelper
     if directory_readable?
       history = "admins/directory_history"
       kind = request.path_parameters[:kind]
-      groups << [ "地区与医院", :map_pin, [
+      groups << [ "区域管理", :map_pin, [
         [ "地区管理", admins_areas_path, [ "admins/areas", (history if kind == "area") ].compact ],
         [ "医院管理", admins_hospitals_path, [ "admins/hospitals", (history if kind == "hospital") ].compact ]
       ] ]
@@ -52,7 +52,7 @@ module AdminsHelper
     if Points.access(current_admin, user_access).include?(:configure)
       business << [ "#{Points.label}设置", admins_point_settings_path, "admins/point_settings" ]
     end
-    groups << [ "业务设置", :settings, business ] if business.any?
+    groups << [ "业务管理", :settings, business ] if business.any?
     system_pages = []
     if user_access.global_admin?
       groups << [ "应用管理", :device_mobile, [

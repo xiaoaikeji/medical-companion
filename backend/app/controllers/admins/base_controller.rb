@@ -62,6 +62,19 @@ module Admins
       end
     end
 
+    def user_list_context(input)
+      return {} unless input.is_a?(ActionController::Parameters)
+
+      values = input.permit(:page, :status, :follow_status, :app_id, :q).to_h.select { |_, value| value.is_a?(String) && value.present? }
+      values.delete("page") unless values["page"]&.match?(/\A[1-9]\d{0,8}\z/)
+      values.delete("status") unless Admins::UsersController::STATUSES.key?(values["status"])
+      app = user_access.apps.find_by(id: values["app_id"]) if values["app_id"]&.match?(/\A[1-9]\d{0,18}\z/)
+      values.delete("app_id") unless app
+      values.delete("follow_status") unless app&.wechat_official_account? && Admins::UsersController::FOLLOW_STATUSES.key?(values["follow_status"])
+      values.delete("q") if !user_access.mobile? && values["q"].to_s.match?(/(?:\d[ \t()-]*){11}/)
+      values
+    end
+
     def list_page_params
       page = params[:page]
       page.is_a?(String) && page.match?(/\A[1-9]\d{0,8}\z/) ? { page: page } : {}

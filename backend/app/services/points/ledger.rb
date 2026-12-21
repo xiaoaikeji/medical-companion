@@ -27,11 +27,11 @@ module Points
 
     def settle!(key:, hold:, outcome:, paid_at: nil)
       raise Error, "冻结记录无效" unless hold.is_a?(PointOperation) && hold.kind == "hold"
-      raise Pending, "支付结果待核实，积分继续冻结" unless outcome.in?(%i[paid closed])
+      raise Pending, "支付结果待核实，#{Points.label}继续冻结" unless outcome.in?(%i[paid closed])
       kind = outcome == :paid ? "spend" : "release"
       related(kind, key, hold, hold.number, hold.amount, outcome == :paid ? "确认抵扣" : "确认未付关单",
         paid_at: paid_at) do |original|
-        raise Conflict, "该笔冻结积分已处理" unless @book.holds.key?(original.id)
+        raise Conflict, "该笔冻结#{Points.label}已处理" unless @book.holds.key?(original.id)
         if outcome == :paid
           unless paid_at.is_a?(Time) && paid_at.between?(original.created_at, [ original.deadline, @book.now ].min)
             raise Pending, "请核对实际付款时间"
@@ -91,7 +91,8 @@ module Points
         raise Error, "须关联原赠分" unless original.kind == "grant"
 
         entry = original.entries.sole
-        raise Error, "超过可追回数量" if amount > entry.points - @book.recovered[entry.id]
+        raise Conflict, "超过可追回数量，请重新核实" if amount > @book.recoverable(original)
+        yield @book, original if block_given?
 
         record(allocation: @book.allocate(amount, first: entry.id, recovery: true))
         append(-amount, entry.id)
@@ -153,6 +154,7 @@ module Points
           if actor && !Points.allowed?(@actor, Admins::UserAccess.new(@actor), :adjust, @user)
             raise Denied
           end
+          @now = Time.current.floor(6)
           @balance = @user.points
           reload_book
           result = yield
@@ -194,7 +196,7 @@ module Points
     end
 
     def reload_book
-      @book = Book.new(@user.reload)
+      @book = Book.new(@user.reload, now: @now)
     end
 
     def credit(days)
@@ -231,7 +233,7 @@ module Points
     def append(delta, source_id = nil, expiry = nil)
       before = @balance
       @balance += delta
-      raise Error, "超出积分记账范围" unless @balance.between?(-MAX, MAX)
+      raise Error, "超出#{Points.label}记账范围" unless @balance.between?(-MAX, MAX)
 
       PointEntry.create!(point_operation: @operation, user: @user, order_id: @operation.order_id, source_id: source_id,
         kind: @operation.kind, points: delta, balance: @balance, remark: @operation.remark, expires_at: expiry,

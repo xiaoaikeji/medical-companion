@@ -21,8 +21,8 @@ module Points
       return "原操作无效，请返回明细核对" unless original
       return "只能纠正原人工调整记录" unless original_adjustment?
       return "该笔已纠正，关联操作 ##{corrected_by.id}" if corrected_by
-      return "可用积分不足，无法等额扣减" if direction == "manual_sub" && original.amount > @book.available
-      "纠正后超出积分记账范围" if direction == "manual_add" && @book.net + original.amount > MAX
+      return "可用#{Points.label}不足，无法等额扣减" if direction == "manual_sub" && original.amount > @book.available
+      "纠正后超出#{Points.label}记账范围" if direction == "manual_add" && @book.net + original.amount > MAX
     end
 
     def attributes

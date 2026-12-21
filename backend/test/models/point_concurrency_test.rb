@@ -41,6 +41,22 @@ class PointConcurrencyTest < ActiveSupport::TestCase
     assert_equal 0, Points::Book.read(@user).available
   end
 
+  test "expiry and a confirmed refund serialize on the same account" do
+    travel_to Time.current.change(usec: 0)
+    ledger = Points::Ledger.new(@user)
+    grant = ledger.grant!(key: "gift", number: "gift", source: "service", amount: 100, days: 1, remark: "完单")
+    hold = ledger.hold!(key: "hold", number: "hold", source: "service", amount: 40, deadline: 1.hour.from_now)
+    ledger.settle!(key: "pay", hold: hold, outcome: :paid, paid_at: Time.current)
+    travel 1.day
+    facts = { grant: grant, net_cents: 0, rate: 1 }
+    quote = PeizhenPoints.suggested_recovery(**facts)
+    race do |i, _|
+      i.zero? ? ledger.expire! : PeizhenPoints.recover!(**facts, amount: quote, number: "refund")
+    end
+    assert_equal [ 100, -40, -60, -40 ], @user.point_entries.order(:id).pluck(:points)
+    assert_equal(-40, @user.reload.points)
+  end
+
   private
 
   def state

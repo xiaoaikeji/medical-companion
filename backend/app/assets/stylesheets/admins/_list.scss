@@ -82,9 +82,6 @@
   .user-unfollowed-at { width: max(10.5rem, 12%); }
 }
 
-@media (min-width: 576px) {
-  .user-list-card .list-keyword { width: 14rem; }
-}
 // Keep the timestamp stable. Share remaining space between app and source
 // until there is room for two application names on one line.
 @container (width > 68rem) {
@@ -267,7 +264,7 @@
   .list-feedback .feedback-item a { min-height: 2.25rem; }
 }
 
-.directory-select { width: min(100%, 18rem); min-width: 0; }
+.directory-select { width: min(100%, 256px); min-width: 0; }
 .directory-area-name [data-list-text] { min-inline-size: 0; }
 
 @media (max-width: 575.98px) {

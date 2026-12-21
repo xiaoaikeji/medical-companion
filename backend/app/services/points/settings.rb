@@ -15,7 +15,7 @@ module Points
       end
       values = Setting.lock(lock ? "FOR SHARE" : false).find_by(key: "points")&.settings || {}
       days = values.fetch("valid_days", Points.policy.default_days)
-      raise Mismatch, "请核查积分有效期设置" unless days.is_a?(Integer) && days.between?(0, 99_999)
+      raise Mismatch, "请核查#{Points.label}有效期设置" unless days.is_a?(Integer) && days.between?(0, 99_999)
 
       new(valid_days: days, revision: values.fetch("version", 0).to_s)
     end

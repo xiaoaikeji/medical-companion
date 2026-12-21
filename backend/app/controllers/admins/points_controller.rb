@@ -7,6 +7,7 @@ module Admins
 
     def index
       @book = Points::Book.read(@user)
+      @recent = @book.operations[flash[:point_operation_id]]
       @can_adjust = Points.allowed?(current_admin, user_access, :adjust, @user)
       # Page only through the verified snapshot, even if a later operation has just committed.
       rows = PointOperation.where(user_id: @user.id, id: ..(@book.operations.keys.last || 0))
@@ -26,7 +27,7 @@ module Admins
     end
 
     def new
-      raise Points::Conflict, "请从积分明细选择原操作" if params.key?(:correction_id)
+      raise Points::Conflict, "请从#{Points.label}明细选择原操作" if params.key?(:correction_id)
 
       @book = Points::Book.read(@user)
       @adjustment = Points::Adjustment.new(direction: "manual_add")
@@ -59,6 +60,7 @@ module Admins
       raise Points::Conflict if params.key?(:adjustment) || params.key?(:correction_id)
 
       op = Points::Ledger.new(@user).adjust!(actor: current_admin, **data)
+      flash[:point_operation_id] = op.id
       action = data[:correction_id] ? "纠正" : "调整"
       redirect_to admins_user_points_path(@user, @context), notice: "#{action}已入账，操作 ##{op.id}", status: :see_other
     rescue ActiveRecord::RecordNotSaved, ActiveRecord::StatementInvalid, ActiveRecord::RecordInvalid
@@ -80,6 +82,7 @@ module Admins
     def point_origins
       ids = @book.operations.each_value.filter_map(&:appid).uniq.sort
       names = user_access.apps.where(provider: @user.platform, appid: ids).pluck(:appid, :nickname).to_h
+      ids &= names.keys
       fallback = "#{App::PROVIDERS.fetch(@user.platform)}小程序"
       labels = ids.to_h do |id|
         name = names[id].to_s.strip
@@ -96,9 +99,9 @@ module Admins
 
     def preview_attributes(data)
       input = params.require(:adjustment)
-      raise Points::Conflict unless input.is_a?(ActionController::Parameters)
+      raise ActionController::BadRequest unless input.is_a?(ActionController::Parameters)
       if params.key?(:correction_id) || input.key?(:correction_id)
-        raise Points::Conflict, "请从积分明细选择原操作"
+        raise Points::Conflict, "请从#{Points.label}明细选择原操作"
       end
       return input.permit(:direction, :amount, :remark) unless data[:correction_id]
 
@@ -120,19 +123,20 @@ module Admins
         return head :not_found unless request.negotiate_mime([ Mime[:html] ])
 
         return render template: "admins/shared/_list_empty", status: :not_found, formats: [ :html ],
-          locals: { icon: :wallet, role: "alert", title: "无法访问积分账户", description: "用户不存在或不在当前授权范围内，请重新核对。" }
+          locals: { icon: :wallet, role: "alert", title: "无法访问#{Points.label}账户", description: "用户不存在或不在当前授权范围内，请重新核对。" }
       end
       action = action_name == "index" ? :read : :adjust
       return access_denied unless Points.allowed?(current_admin, user_access, action, @user)
       return head :not_acceptable unless request.negotiate_mime([ Mime[:html] ])
 
-      @back = params.permit(back: %i[page status follow_status app_id q]).to_h.fetch("back", {})
-      @back = {} unless @back.is_a?(Hash)
-      @back.delete("q") if !user_access.mobile? && @back["q"].to_s.match?(/(?:[0-9][ ()-]*){11}/)
-      if @back["app_id"] && !user_access.apps.exists?(id: @back["app_id"])
-        @back.delete("app_id")
-      end
+      @back = user_list_context(params[:back])
       @filters = params.permit(:origin, :kind, :number).to_h.compact_blank
+      @filters.delete(:kind) unless Points::KINDS.key?(@filters[:kind])
+      @filters.delete(:number) unless @filters[:number].is_a?(String) && @filters[:number].size <= 100
+      if (origin = @filters[:origin])
+        visible = user_access.apps.where(provider: @user.platform).select(:appid)
+        @filters.delete(:origin) unless origin.is_a?(String) && PointOperation.where(user: @user, appid: visible).exists?(appid: origin)
+      end
       @context = @filters.merge(list_page_params).merge(back: @back)
     end
 
@@ -150,6 +154,11 @@ module Admins
 
     def conflict(error, correction_id = @adjustment&.correction_id)
       @book = Points::Book.read(@user)
+      @retry_path = if correction_id
+        correct_admins_user_point_path(@user, correction_id, @context) if Points::Correction.new(@book, correction_id).unavailable_reason.nil?
+      elsif !params.key?(:correction_id) && action_name != "correct"
+        new_admins_user_point_path(@user, @context)
+      end
       @conflict = Points::Correction.new(@book, correction_id).unavailable_reason if correction_id
       @conflict ||= error.message.presence unless error.message == error.class.name
       @conflict ||= "信息已变化或确认已过期，请返回明细重新核对"

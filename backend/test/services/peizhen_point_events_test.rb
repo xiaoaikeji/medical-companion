@@ -193,6 +193,82 @@ class PeizhenPointEventsTest < ActiveSupport::TestCase
     assert_totals(50, 20, 30)
   end
 
+  test "A1 A2 A3 A4 expiry cutoff and cleanup cannot change recovery or debit another expired batch" do
+    original = grant(100, "gift", days: 1)
+    spend(40, "pay")
+    grant(90, "independent", days: 0)
+    grant(17, "other", days: 1)
+    facts = { grant: original, net_cents: 0, rate: 1 }
+    travel 1.day - 1.minute
+    old = PeizhenPoints.suggested_recovery(**facts)
+    assert_equal 100, old
+    travel 1.minute
+    quote = nil
+    assert_no_difference [ "PointEntry.count", "PointOperation.count" ] do
+      quote = PeizhenPoints.suggested_recovery(**facts)
+      assert_equal 40, quote
+      assert_raises(Points::Conflict) { PeizhenPoints.recover!(**facts, amount: old, number: "refund") }
+    end
+    2.times { PeizhenPoints.recover!(**facts, amount: quote, number: "refund") }
+    assert_equal [ 100, -40, 90, 17, -60, -17, -40 ], entries.pluck(:points)
+    assert_totals(50, 50)
+    assert_equal 0, PeizhenPoints.suggested_recovery(**facts)
+  end
+
+  test "A1 A2 expired recovery rolls back with cleanup and retries only once" do
+    original = grant(100, "gift", days: 1)
+    spend(40, "pay")
+    travel 1.day
+    facts = { grant: original, net_cents: 0, rate: 1 }
+    quote = PeizhenPoints.suggested_recovery(**facts)
+    assert_equal 40, quote
+    failure = ->(row) { raise ActiveRecord::RecordNotSaved if row.kind == "revoke" }
+    PointEntry.set_callback(:create, :before, failure)
+    begin
+      assert_raises(ActiveRecord::RecordNotSaved) { PeizhenPoints.recover!(**facts, amount: quote, number: "R") }
+    ensure
+      PointEntry.skip_callback(:create, :before, failure)
+    end
+    assert_equal [ 100, -40 ], entries.pluck(:points)
+    @ledger.expire!
+    assert_equal quote, PeizhenPoints.suggested_recovery(**facts)
+    2.times { PeizhenPoints.recover!(**facts, amount: quote, number: "R") }
+    assert_totals(-40, 0)
+  end
+
+  test "A5 A6 A7 fully expired awards and unresolved holds do not create zero entries" do
+    original = grant(100, "gift", days: 1)
+    lock = hold(60, "lock")
+    travel 1.day
+    facts = { grant: original, net_cents: 0, rate: 1 }
+    assert_equal 60, PeizhenPoints.suggested_recovery(**facts)
+    assert_raises(Points::Pending) { PeizhenPoints.recover!(**facts, amount: 60, number: "R") }
+    @ledger.settle!(key: "closed", hold: lock, outcome: :closed)
+    gift = grant(100, "unused", days: 1)
+    travel 1.day
+    [ original, gift ].each do |row|
+      assert_equal 0, PeizhenPoints.suggested_recovery(**facts, grant: row)
+      assert_nil PeizhenPoints.recover!(**facts, grant: row, amount: 0, number: "R")
+    end
+    2.times { PointExpiryWorker.new.perform }
+    assert_equal [ 100, -40, -60, 100, -100 ], entries.pluck(:points)
+    assert_totals(0, 0)
+  end
+
+  test "a stale partial refund below the absolute cap is still rejected" do
+    original = grant(100, "gift", days: 1)
+    spend(70, "pay")
+    facts = { grant: original, net_cents: 5000, rate: 1, waived: 10 }
+    old = PeizhenPoints.suggested_recovery(**facts)
+    assert_equal 40, old
+    travel 1.day
+    assert_raises(Points::Conflict) { PeizhenPoints.recover!(**facts, amount: old, number: "R") }
+    quote = PeizhenPoints.suggested_recovery(**facts)
+    assert_equal 10, quote
+    PeizhenPoints.recover!(**facts, amount: quote, number: "R")
+    assert_equal 50, PeizhenPoints.suggested_recovery(**facts, net_cents: 0)
+  end
+
   private
 
   def entries = PointEntry.where(user: @buyer).order(:id)

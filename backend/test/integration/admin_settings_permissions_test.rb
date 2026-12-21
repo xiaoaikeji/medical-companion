@@ -16,11 +16,11 @@ class AdminSettingsPermissionsTest < ActionDispatch::IntegrationTest
       edit_admins_system_settings_wecom_notifications_path, edit_admins_system_settings_organization_path, edit_admins_system_settings_contact_path, edit_admins_system_settings_storage_path ]
     assert_select "#sidebar-menu li.dropdown" do |groups|
       navigation = groups.to_h { |group| [ group.at_css(".dropdown-toggle").text.strip, group.css(".dropdown-item").map { |a| a["href"] } ] }
-      assert_equal %w[用户管理 财务管理 地区与医院 业务设置 应用管理 运营管理 系统管理], navigation.keys
+      assert_equal %w[用户管理 财务管理 区域管理 业务管理 应用管理 运营管理 系统管理], navigation.keys
       assert_equal [ admins_payment_records_path, admins_refund_records_path ], navigation.fetch("财务管理")
       assert_equal [ admins_users_path ], navigation.fetch("用户管理")
-      assert_equal [ admins_areas_path, admins_hospitals_path ], navigation.fetch("地区与医院")
-      assert_equal [ admins_booking_settings_path, admins_point_settings_path ], navigation.fetch("业务设置")
+      assert_equal [ admins_areas_path, admins_hospitals_path ], navigation.fetch("区域管理")
+      assert_equal [ admins_booking_settings_path, admins_point_settings_path ], navigation.fetch("业务管理")
       assert_equal [ admins_apps_path, edit_admins_user_sharing_path,
         admins_official_account_menus_path, admins_reply_contents_path ], navigation.fetch("应用管理")
       assert_equal [ admins_page_links_path, admins_mini_program_appearance_path, admins_channel_qrcodes_path, admins_posters_path,

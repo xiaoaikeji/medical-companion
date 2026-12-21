@@ -10,6 +10,11 @@
 <% end %>
 <%= render "summary" %>
 <section class="<%= class_names('card points-list', 'flex-fill' => @operations.empty?) %>">
+  <% if @recent %>
+    <div class="card-header">
+      <%= link_to "查看新流水 ##{@recent.id}", admins_user_points_path(@user, number: @recent.id, back: @back, anchor: dom_id(@recent)), class: "btn btn-outline-primary" %>
+    </div>
+  <% end %>
   <div class="card-header flex-shrink-0">
     <%= form_with url: admins_user_points_path(@user), method: :get, class: "row g-2 align-items-center w-100", html: { role: "search", aria: { label: "筛选明细" } } do |form| %>
       <% @back.each do |field, value| %><%= hidden_field_tag "back[#{field}]", value %><% end %>
@@ -21,11 +26,11 @@
           <%= form.select :origin, options_for_select([["全部应用", ""]] + @origins.map { |id, name| [name, id] }, @filters[:origin]), {}, class: "form-select", data: { enhanced_select: "single" }, aria: { label: "来源应用" } %>
         </div>
       <% end %>
-      <div class="col-12 col-xl d-flex gap-2">
+      <div class="col-12 col-xl d-flex flex-wrap flex-sm-nowrap gap-2">
         <%= form.search_field :number, value: @filters[:number], maxlength: 100, size: nil, class: "form-control", placeholder: "业务编号 / 操作编号", aria: { label: "业务编号或操作编号" } %>
         <%= form.button type: "submit", class: "btn text-nowrap" do %><%= render "layouts/admins/icon", name: :search %>搜索<% end %>
         <% if @filters.any? %>
-          <%= link_to admins_user_points_path(@user, back: @back), class: "btn text-nowrap" do %><%= render "layouts/admins/icon", name: :rotate %>重置<% end %>
+          <%= link_to admins_user_points_path(@user, back: @back), class: "btn text-nowrap" do %><%= render "layouts/admins/icon", name: :rotate %>重置筛选<% end %>
         <% end %>
       </div>
     <% end %>
@@ -40,14 +45,14 @@
         <th scope="col" class="point-number px-2">变动数量</th>
         <th scope="col" class="point-number px-2">变动后余额</th>
         <th scope="col" class="px-2">来源及原因</th>
-        <th scope="col" class="px-2">积分使用情况</th>
+        <th scope="col" class="px-2"><%= Points.label %>使用情况</th>
         <th scope="col" class="list-column-time px-2">操作时间</th>
         <% if @can_adjust %><th scope="col" class="list-column-action px-2">操作</th><% end %>
       </tr></thead>
       <tbody>
         <% @operations.each do |op| %>
           <% correction = Points::Correction.new(@book, op.id) %>
-          <tr <%= tag.attributes(class: "point-large") if op.amount >= 1_000_000 || op.entries.last&.balance.to_i.abs >= 1_000_000 %>>
+          <tr id="<%= dom_id(op) %>" <%= tag.attributes(class: "point-large") if op.amount >= 1_000_000 || op.entries.last&.balance.to_i.abs >= 1_000_000 %>>
             <%= admin_list_id(op.id) %>
             <td class="point-kind px-2">
               <span class="fw-medium"><%= point_kind(op) %></span>

@@ -29,7 +29,7 @@ module Admins::PointsHelper
     return "订单未支付，已关闭" if op.kind == "release" && op.remark == "确认未付关单"
     return op.remark unless op.kind == "hold" && op.remark == "待确认"
 
-    "下单冻结积分"
+    "下单冻结#{Points.label}"
   end
 
   def point_batch_summary(op)
@@ -39,23 +39,23 @@ module Admins::PointsHelper
     when "hold"
       point_freeze_summary(op)
     when "spend"
-      "订单支付使用 #{op.amount} 分（对应冻结 ##{op.reference_id}）"
+      "订单支付使用 #{op.amount} #{Points.unit}（对应冻结 ##{op.reference_id}）"
     when "release"
-      "订单关闭，已解冻 #{op.amount} 分"
+      "订单关闭，已解冻 #{op.amount} #{Points.unit}"
     when "return"
-      "已退回 #{op.entries.sum(&:points)} 分"
+      "已退回 #{op.entries.sum(&:points)} #{Points.unit}"
     when "revoke"
-      "追回了此前赠送的 #{op.amount} 分"
+      "追回了此前赠送的 #{op.amount} #{Points.unit}"
     when "manual_sub"
-      "从 #{op.entries.size} 笔积分中扣减了 #{op.amount} 分"
+      "从 #{op.entries.size} 笔#{Points.label}中扣减了 #{op.amount} #{Points.unit}"
     when "expire"
-      op.reference_id ? "解冻后，#{op.amount} 分已到期" : "#{op.amount} 分已到期"
+      op.reference_id ? "解冻后，#{op.amount} #{Points.unit}已到期" : "#{op.amount} #{Points.unit}已到期"
     end
   end
 
   def point_batch_usage(batch)
     available = batch.expired?(@book.now) ? 0 : batch.free
-    return "尚未使用，可用 #{available} 分" if available == batch.entry.points
+    return "尚未使用，可用 #{available} #{Points.unit}" if available == batch.entry.points
 
     debits = point_batch_debits[batch.entry.id]
     amounts = {
@@ -63,8 +63,8 @@ module Admins::PointsHelper
       "抵扣欠分" => batch.entry.points - batch.remaining - debits.values.sum,
       "已到期" => debits["expire"] + batch.free - available, "冻结" => batch.held
     }
-    parts = amounts.filter_map { |label, n| "#{label} #{n} 分" if n.positive? }
-    parts.push("可用 #{available} 分").join("，")
+    parts = amounts.filter_map { |label, n| "#{label} #{n} #{Points.unit}" if n.positive? }
+    parts.push("可用 #{available} #{Points.unit}").join("，")
   end
 
   def point_relation(op)
@@ -95,12 +95,12 @@ module Admins::PointsHelper
   def point_freeze_summary(op)
     settlement = @settlements[op.id]
     case settlement&.kind
-    when "spend" then "付款成功，已扣除 #{op.amount} 分（见 ##{settlement.id}）"
-    when "release" then "订单关闭，已解冻 #{op.amount} 分（见 ##{settlement.id}）"
+    when "spend" then "付款成功，已扣除 #{op.amount} #{Points.unit}（见 ##{settlement.id}）"
+    when "release" then "订单关闭，已解冻 #{op.amount} #{Points.unit}（见 ##{settlement.id}）"
     else
-      return "支付结果待核实，仍冻结 #{op.amount} 分" if op.deadline && op.deadline <= @book.now
+      return "支付结果待核实，仍冻结 #{op.amount} #{Points.unit}" if op.deadline && op.deadline <= @book.now
 
-      "等待付款，已冻结 #{op.amount} 分"
+      "等待付款，已冻结 #{op.amount} #{Points.unit}"
     end
   end
 
