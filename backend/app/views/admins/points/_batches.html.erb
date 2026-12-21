@@ -1,26 +1,37 @@
-<% if op.reference_id %>
-  <span class="me-2"><%= op.source == "admin" ? "纠正原操作" : "关联操作" %> #<%= op.reference_id %></span>
-<% end %>
-<% if corrected_by %><span class="me-2">关联操作 #<%= corrected_by.id %></span><% end %>
-<% if op.discarded.any? %><span class="text-warning">已失效 <%= op.discarded.values.sum %></span><% end %>
-<% if op.entries.any? || op.allocation.any? %>
-  <details>
-    <summary class="text-primary"><%= point_batch_summary(op) %></summary>
-    <div class="text-secondary">
-      <% op.entries.each do |entry| %>
-        <% if entry.points.positive? %>
-          <% batch = @book.batches.fetch(entry.id) %>
-          <div>批次 #<%= entry.id %> · 入账 <%= entry.points %> · 剩余 <%= batch.remaining %> · 占用 <%= batch.held %></div>
-          <div><%= entry.expires_at ? "#{admin_list_time(entry.expires_at)} 到期" : "永久有效" %>
-            <% if entry.source_id %> · 退回自抵扣 #<%= entry.source_id %><% end %>
-          </div>
-        <% else %>
-          <div>明细 #<%= entry.id %> · 来源批次 #<%= entry.source_id %> · <%= entry.points %></div>
-        <% end %>
+<details>
+  <summary class="text-primary">
+    <%= point_batch_summary(op) %>
+    <% if op.source == "admin" && op.reference_id %> · 纠正原操作 #<%= op.reference_id %><% end %>
+    <% if corrected_by %> · 已由操作 #<%= corrected_by.id %> 纠正<% end %>
+    <% if op.discarded.any? %><span class="text-warning"> · <%= op.discarded.values.sum %> 分已失效</span><% end %>
+  </summary>
+  <div class="text-secondary mt-1">
+    <% if (relation = point_relation(op)) %><div><%= relation %></div><% end %>
+    <% if op.entries.many? %><div>共 <%= op.entries.size %> 条明细</div><% end %>
+    <% op.entries.each do |entry| %>
+      <% if entry.points.positive? %>
+        <% batch = @book.batches.fetch(entry.id) %>
+        <div>入账批次 #<%= entry.id %> · 到账 <%= entry.points %> 分 · 剩余 <%= batch.remaining %> 分（含占用 <%= batch.held %> 分）</div>
+        <div><%= entry.expires_at ? "#{admin_list_time(entry.expires_at)} 到期" : "永久有效" %>
+          <% if entry.source_id %> · 退回自抵扣明细 #<%= entry.source_id %><% end %>
+        </div>
+      <% elsif op.kind == "revoke" %>
+        <div>原赠分批次 #<%= entry.source_id %> · 追回明细 #<%= entry.id %> · <%= entry.points %> 分</div>
+      <% else %>
+        <div>来自<%= point_source_batch(entry.source_id) %> · <%= Points.title(op.kind) %>明细 #<%= entry.id %> · <%= entry.points %> 分</div>
       <% end %>
-      <% unless op.kind == "spend" %>
-        <% op.allocation.each do |id, n| %><div>分配批次 #<%= id %> · <%= n %></div><% end %>
+    <% end %>
+    <% if (action_label = point_allocation_action(op)) %>
+      <% if op.allocation.any? %><div>涉及 <%= op.allocation.size %> 笔入账</div><% end %>
+      <% op.allocation.each do |id, n| %>
+        <div><%= point_source_batch(id) %> · <%= action_label %> <%= n %> 分</div>
       <% end %>
-    </div>
-  </details>
-<% end %>
+    <% end %>
+    <% if op.kind == "revoke" && op.amount > op.allocation.values.sum %>
+      <div>积分不足，新增欠分 <%= op.amount - op.allocation.values.sum %> 分</div>
+    <% end %>
+    <% op.discarded.each do |id, n| %>
+      <div>原抵扣明细 #<%= id %> 中有 <%= n %> 分已失效，未退回</div>
+    <% end %>
+  </div>
+</details>

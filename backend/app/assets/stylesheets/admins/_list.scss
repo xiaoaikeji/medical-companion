@@ -291,6 +291,11 @@
   &:has(.point-large) .point-number { width: 7.5rem; }
   .list-column-action { width: 4.5rem; }
   .point-action:has(span) { overflow-wrap: anywhere; }
+  .point-origin {
+    cursor: help;
+    text-decoration: underline dotted var(--tblr-border-color-darker, currentColor);
+    text-underline-offset: .2em;
+  }
   .point-delta, .point-balance { white-space: nowrap; font-variant-numeric: tabular-nums; }
   summary { cursor: pointer; }
 }

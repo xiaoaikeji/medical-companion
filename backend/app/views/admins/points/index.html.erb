@@ -18,7 +18,7 @@
       </div>
       <% if @origins.any? %>
         <div class="col-12 col-sm-6 col-xl-3">
-          <%= form.select :origin, options_for_select([["全部应用", ""]] + @origins.to_a, @filters[:origin]), {}, class: "form-select", data: { enhanced_select: "single" }, aria: { label: "来源应用" } %>
+          <%= form.select :origin, options_for_select([["全部应用", ""]] + @origins.map { |id, name| [name, id] }, @filters[:origin]), {}, class: "form-select", data: { enhanced_select: "single" }, aria: { label: "来源应用" } %>
         </div>
       <% end %>
       <div class="col-12 col-xl d-flex gap-2">
@@ -40,7 +40,7 @@
         <th scope="col" class="point-number px-2">变动数量</th>
         <th scope="col" class="point-number px-2">变动后余额</th>
         <th scope="col" class="px-2">来源及原因</th>
-        <th scope="col" class="px-2">批次与关联信息</th>
+        <th scope="col" class="px-2">积分使用情况</th>
         <th scope="col" class="list-column-time px-2">操作时间</th>
         <% if @can_adjust %><th scope="col" class="list-column-action px-2">操作</th><% end %>
       </tr></thead>
@@ -50,9 +50,7 @@
           <tr <%= tag.attributes(class: "point-large") if op.amount >= 1_000_000 || op.entries.last&.balance.to_i.abs >= 1_000_000 %>>
             <%= admin_list_id(op.id) %>
             <td class="point-kind px-2">
-              <span class="fw-medium"><%= Points.title(op.kind) %></span>
-              <% if op.kind == "hold" %><div class="text-secondary"><%= @book.holds.key?(op.id) ? "占用中" : "已结清" %></div><% end %>
-              <% if op.kind == "release" %><div class="text-secondary">已释放</div><% end %>
+              <span class="fw-medium"><%= point_kind(op) %></span>
               <% if correction.corrected_by %><div class="text-secondary">已纠正</div><% end %>
             </td>
             <td class="point-delta px-2">

@@ -63,7 +63,7 @@ class PointCorrectionsTest < ActionDispatch::IntegrationTest
     assert_equal @original.entries.sole.id, reversal.entries.sole.source_id
     assert_equal 100, @original.reload.amount
     get admins_user_points_path(@user, number: @original.id)
-    assert_select "tbody tr", text: /已纠正.*关联操作 ##{reversal.id}/m
+    assert_select "tbody tr", text: /已纠正.*已由操作 ##{reversal.id} 纠正/m
     assert_select "tbody a", text: "纠正", count: 0
     [ @original, reversal ].each do |operation|
       get correct_admins_user_point_path(@user, operation)
@@ -155,7 +155,7 @@ class PointCorrectionsTest < ActionDispatch::IntegrationTest
     assert_select "tbody a", text: "纠正", count: 0
     assert_select "tbody .point-delta", text: "30"
     assert_select "tbody .point-balance", text: /未变/
-    assert_select "details", text: /分配批次/
+    assert_select "details summary", text: /预留了 30 分，暂时不可用/
     get correct_admins_user_point_path(@user, @original)
     assert_response :conflict
     assert_includes response.body, "可用积分不足"

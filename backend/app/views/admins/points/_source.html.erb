@@ -1,7 +1,14 @@
 <% actor = point_actor(op) %>
-<%= render "admins/shared/list_text", text: op.remark, multiline: true %>
+<% if op.appid %>
+  <span class="point-origin text-break" tabindex="0" data-bs-toggle="tooltip" data-bs-placement="top"
+    data-bs-trigger="hover focus" title="<%= App::PROVIDERS[op.platform] %>小程序 · AppID：<%= op.appid %>"><%= @origins.fetch(op.appid) %></span>
+<% end %>
+<%= render "admins/shared/list_text", text: point_reason(op), multiline: true %>
 <div class="text-secondary text-break">
-  <%= [App::PROVIDERS[op.platform], op.appid, (op.source unless op.source.in?(%w[admin expiry]) || op.appid), ("经办人 #{actor}" if actor)].compact.join(" · ") %>
+  <% unless op.appid %>
+    <% source = op.source == "service" ? "陪诊服务" : op.source %>
+    <%= [App::PROVIDERS[op.platform], (source unless op.source.in?(%w[admin expiry])), ("经办人 #{actor}" if actor)].compact.join(" · ") %>
+  <% end %>
   <% unless op.source.in?(%w[admin expiry]) %>
     <span class="d-inline-block mw-100">业务编号 <%= op.number %></span>
   <% end %>

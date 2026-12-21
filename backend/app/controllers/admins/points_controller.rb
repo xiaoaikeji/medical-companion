@@ -10,7 +10,9 @@ module Admins
       @can_adjust = Points.allowed?(current_admin, user_access, :adjust, @user)
       # Page only through the verified snapshot, even if a later operation has just committed.
       rows = PointOperation.where(user_id: @user.id, id: ..(@book.operations.keys.last || 0))
-      @origins = rows.where.not(appid: nil).distinct.order(:appid).pluck(:appid).index_by(&:itself)
+      @origins = point_origins
+      # A hold and its outcome can be on different pages or hidden by the type filter.
+      @settlements = @book.operations.each_value.select { |op| op.kind.in?(%w[spend release]) }.index_by(&:reference_id)
       rows = rows.where(appid: @filters[:origin]) if @filters[:origin]
       rows = rows.where(kind: @filters[:kind]) if @filters[:kind]
       if @filters[:number]
@@ -74,6 +76,23 @@ module Admins
     end
 
     private
+
+    def point_origins
+      ids = @book.operations.each_value.filter_map(&:appid).uniq.sort
+      names = user_access.apps.where(provider: @user.platform, appid: ids).pluck(:appid, :nickname).to_h
+      fallback = "#{App::PROVIDERS.fetch(@user.platform)}小程序"
+      labels = ids.to_h do |id|
+        name = names[id].to_s.strip
+        [ id, name.blank? || name == id ? fallback : name ]
+      end
+      # Keep duplicate names distinguishable without making staff read an AppID.
+      counts = labels.values.tally
+      seen = Hash.new(0)
+      labels.transform_values do |name|
+        seen[name] += 1
+        counts[name] > 1 ? "#{name}（#{seen[name]}）" : name
+      end
+    end
 
     def preview_attributes(data)
       input = params.require(:adjustment)

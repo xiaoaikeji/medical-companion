@@ -18,7 +18,9 @@ class PeizhenPointsTest < ActionDispatch::IntegrationTest
 
   test "trusted login across two apps, source filters, same mobile isolation and support restrictions" do
     install_wechat_stubs
-    apps = %w[alpha beta].map { |appid| App.create!(provider: "wechat", appid: appid, status: "active", appsecret: SecureRandom.hex) }
+    apps = { "alpha" => "小艾陪诊", "beta" => "安心就医助手" }.map do |appid, nickname|
+      App.create!(provider: "wechat", appid: appid, nickname: nickname, status: "active", appsecret: SecureRandom.hex)
+    end
     confirm_platform!(*apps)
     Setting.create!(key: "wechat", settings: { unionid_app_groups: [ apps.map(&:appid) ] })
     first = UserApp.create!(app: apps.first, user: @user, openid: "open-a", unionid: "shared")
@@ -39,11 +41,16 @@ class PeizhenPointsTest < ActionDispatch::IntegrationTest
       assert_select "dd", text: "300", count: 2
       assert_select "tbody tr", count: 2
       assert_select "a", text: "调整积分", count: 0
-      assert_select "tbody", text: /alpha/
-      assert_select "tbody", text: /beta/
+      apps.each do |origin|
+        assert_select "select[name=origin] option[value=?]", origin.appid, text: origin.nickname
+        assert_select ".point-origin[tabindex='0'][data-bs-trigger='hover focus'][title*=?]", origin.appid, text: origin.nickname, count: 1
+      end
+      assert_select "tbody, select[name=origin]", text: /alpha|beta/, count: 0
       get admins_user_points_path(@user, origin: app.appid)
       assert_select "dd", text: "300", count: 2
-      assert_select "tbody tr", text: /#{app.appid}/, count: 1
+      assert_select "tbody tr", count: 1
+      assert_select "tbody tr", text: /#{app.nickname}/
+      assert_select "select[name=origin] option[selected]", text: app.nickname
       refute_includes response.body, @user.mobile
     end
     get admins_user_points_path(@other)
@@ -71,6 +78,67 @@ class PeizhenPointsTest < ActionDispatch::IntegrationTest
     puts "verified WeChat A+B: 100+200; duplicate adjustment -> #{state.inspect}; separate account=#{@other.reload.points}"
   ensure
     remove_wechat_stubs
+  end
+
+  test "source labels respect application scope and distinguish matching or missing names" do
+    first, second = %w[wx-one wx-two].map do |appid|
+      app = App.create!(provider: "wechat", appid: appid, nickname: "同名陪诊")
+      UserApp.create!(app: app, user: @user, openid: "person")
+      PeizhenPoints.completed!(buyer: @user, app: app, number: "order-#{app.id}", net_cents: 1000)
+      app
+    end
+    App.create!(provider: "douyin", appid: first.appid, nickname: "其他平台")
+    get admins_user_points_path(@user)
+    assert_select "select[name=origin] option[value=?]", first.appid, text: "同名陪诊（1）"
+    assert_select "select[name=origin] option[value=?]", second.appid, text: "同名陪诊（2）"
+    assert_select ".point-origin", text: "同名陪诊（2）"
+    refute_includes response.body, "其他平台"
+
+    first.update!(nickname: nil)
+    second.update!(nickname: "其他团队的名称")
+    grant = Setting.find_by!(key: "admin_user_access:#{@operator.id}")
+    grant.update!(settings: grant.settings.merge("app_ids" => [ first.id ]))
+    get admins_user_points_path(@user)
+    assert_select "tbody tr", count: 2
+    assert_select ".point-origin", text: /微信小程序/, count: 2
+    assert_select "tbody, select[name=origin]", text: /wx-one|wx-two/, count: 0
+    refute_includes response.body, "其他团队的名称"
+  end
+
+  test "filtered holds show their final outcome without losing the original allocations" do
+    ledger = Points::Ledger.new(@user)
+    grants = [ 70, 90 ].map do |amount|
+      ledger.grant!(key: "grant-#{amount}", source: "service", number: "g#{amount}", amount: amount, remark: "完单赠分")
+    end
+    paid, closed, pending = [ 120, 15, 5 ].map do |amount|
+      ledger.hold!(key: "hold-#{amount}", source: "service", number: "h#{amount}", amount: amount, deadline: 1.hour.from_now)
+    end
+    spend = ledger.settle!(key: "spend", hold: paid, outcome: :paid, paid_at: Time.current)
+    release = ledger.settle!(key: "release", hold: closed, outcome: :closed)
+
+    get admins_user_points_path(@user, kind: "hold")
+    assert_response :ok
+    assert_select "tbody tr", count: 3
+    assert_select "tbody", text: /待确认|已结清/, count: 0
+    assert_select ".point-source", text: /等待支付结果/, count: 1
+    assert_select ".point-kind", text: /占用中/, count: 1
+    assert_select ".point-kind", text: /已转抵扣/, count: 1
+    assert_select ".point-kind", text: /已解除占用/, count: 1
+    assert_select "summary", text: /预留的 120 分已抵扣/
+    assert_select "summary", text: /预留的 15 分已释放/
+    assert_select "details", text: /对应的抵扣记录 ##{spend.id}/
+    assert_select "details", text: /涉及 2 笔入账/
+    assert_select "details", text: /对应的释放记录 ##{release.id}/
+    grants.zip([ 70, 50 ]).each do |op, amount|
+      assert_select "details div", text: /入账批次 ##{op.entries.sole.id} · 当时预留 #{amount} 分/
+    end
+    assert_equal "待确认", paid.reload.remark
+    assert_equal [ pending.id ], Points::Book.read(@user).holds.keys
+    assert_equal 40, @user.reload.points
+
+    get admins_user_points_path(@user, kind: "spend")
+    assert_select "details", text: /对应的占用记录 ##{paid.id}/
+    spend.entries.each { |entry| assert_select "details", text: /抵扣明细 ##{entry.id}/ }
   end
 
   test "signed preview binds target, operator, account and expiry" do
