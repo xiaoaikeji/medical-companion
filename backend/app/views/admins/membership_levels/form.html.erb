@@ -1,0 +1,90 @@
+<% title = @original ? "编辑会员等级" : "新增会员等级" %>
+<% content_for :title, title %>
+<%= render layout: "admins/shared/list_page_header", locals: { title: title, icon: :user } do %>
+  <%= link_to admins_membership_levels_path(@context), class: "btn text-nowrap" do %><%= render "layouts/admins/icon", name: :arrow_left %>返回列表<% end %>
+<% end %>
+<% url = @original ? admins_membership_level_path(@original["list_id"], @context) : admins_membership_levels_path(@context) %>
+<%= form_with scope: :level, url: url, method: (@original ? :patch : :post), class: "card", data: { admin_form: true } do |fields| %>
+  <%= fields.hidden_field :version, value: @rules.version %>
+  <div class="card-body">
+    <% item = @item %>
+    <% invalid = @invalid_field&.last %>
+    <div class="row g-3">
+      <% { name: "等级名称", rank: "等级顺序", count: "次数门槛", amount: "消费门槛（元）", plan: "购买方案编号", price: "售价（元）",
+            minimum: "优惠门槛（元）", discount: "减免（元）", services: "适用项目编号", description: "权益说明" }.each do |key, label| %>
+        <% required = key.in?(%i[name rank]) %>
+        <div class="<%= key == :description ? 'col-12' : 'col-12 col-md-6' %>">
+          <div class="form-label d-flex flex-wrap align-items-center gap-1">
+            <%= fields.label key, label, class: ("required" if required) %>
+            <% if key == :name && @original %>
+              <span class="badge bg-<%= @original['enabled'] ? 'success' : 'secondary' %>-lt"><%= @original["enabled"] ? "启用" : "停用" %></span>
+            <% elsif key == :rank %>
+              <%= render "admins/shared/field_help", label: "查看等级顺序说明", text: "数字越大，等级越高。不同等级不能使用同一个数字。" %>
+            <% elsif key.in?(%i[count amount]) %>
+              <% current = key.to_s == @rules.basis %>
+              <%= render "admins/shared/field_help", label: "查看#{label}说明", text: current ? "开启自动升级后，达到这个门槛就能升级。等级越高，门槛也要越高。" : "可以先留空。切换升级依据前，需要补齐启用等级的相应门槛。" %>
+              <% if current %><span class="badge bg-blue-lt">当前依据</span><% end %>
+            <% elsif key == :plan %>
+              <%= render "admins/shared/field_help", label: "查看购买方案说明", text: "允许付费升级时，请同时填写购买方案编号和售价。不允许购买时两项都留空。" %>
+            <% elsif key == :discount && Memberships.policy.respond_to?(:default_discount) %>
+              <% default = Memberships.policy.default_discount %>
+              <%= render "admins/shared/field_help", label: "查看默认优惠说明",
+                    text: "新增时两项留空，默认满 #{financial_amount(default['minimum'])} 减 #{financial_amount(default['discount'])}。保存后清空两项可关闭优惠。" %>
+            <% elsif key == :services %>
+              <%= render "admins/shared/field_help", label: "查看适用项目说明", text: "留空表示全部项目。多个编号用空格分开。" %>
+            <% end %>
+          </div>
+          <% value = item[key.to_s] %>
+          <% value = member_yuan(value) if key.in?(%i[amount price minimum discount]) && value.is_a?(Integer) %>
+          <% hints = { plan: "例如 L1", services: "例如 P1 P2" } %>
+          <%= fields.text_field key, value: value.is_a?(Array) ? value.join(" ") : value, size: nil, required: required,
+                class: class_names("form-control", "is-invalid": invalid == key.to_s),
+                aria: { invalid: invalid == key.to_s, describedby: ("level-error" if invalid == key.to_s) },
+                inputmode: (key.in?(%i[rank count]) ? "numeric" : ("decimal" if key.in?(%i[amount price minimum discount]))), placeholder: hints[key] %>
+          <% if invalid == key.to_s %><div id="level-error" class="invalid-feedback"><%= @field_error %></div><% end %>
+        </div>
+        <% if key == :services %>
+          <div class="col-12 col-md-6 d-flex align-items-center align-self-md-end pb-md-2 gap-3 flex-wrap">
+            <div class="d-flex align-items-center gap-1">
+              <label class="form-check form-switch mb-0">
+                <%= fields.check_box :auto, checked: [true, "1"].include?(item["auto"]), class: "form-check-input", role: "switch" %>
+                <span class="form-check-label">允许自动升级</span>
+              </label>
+              <%= render "admins/shared/field_help", label: "查看允许自动升级说明",
+                    text: "等级启用后，打开此开关，用户达到#{@rules.basis == 'count' ? '次数' : '消费'}门槛就能免费升级。关闭后不再自动升到这一级，已有会员保留等级。" %>
+            </div>
+            <% unless @original %>
+              <div class="d-flex align-items-center gap-1">
+                <label class="form-check form-switch mb-0">
+                  <%= fields.check_box :enabled, checked: [true, "1"].include?(item["enabled"]), class: "form-check-input", role: "switch" %>
+                  <span class="form-check-label">立即启用</span>
+                </label>
+                <%= render "admins/shared/field_help", label: "查看立即启用说明", text: "关闭后先保存为停用状态，准备好后可在会员列表启用。" %>
+              </div>
+            <% end %>
+          </div>
+        <% end %>
+      <% end %>
+      <div class="col-12">
+        <div class="form-label d-flex align-items-center gap-1">
+          <%= fields.label :exceptions, "项目例外" %>
+          <%= render "admins/shared/field_help", label: "查看项目例外说明",
+                text: "每行写一个项目编号，后面写“关闭”，或依次写优惠门槛和减免金额（元），用空格分开。未填写的项目按等级规则计算。" %>
+        </div>
+        <%= fields.text_area :exceptions, value: member_exceptions(item), rows: 2, class: class_names("form-control", "is-invalid": invalid == "exceptions"),
+              aria: { invalid: invalid == "exceptions", describedby: ("level-error" if invalid == "exceptions") }, placeholder: "P1 关闭\nP2 200 10" %>
+        <% if invalid == "exceptions" %><div id="level-error" class="invalid-feedback"><%= @field_error %></div><% end %>
+      </div>
+      <div class="col-12">
+        <%= fields.label :reason, "操作原因", class: "form-label required" %>
+        <%= fields.text_field :reason, value: @reason, size: nil, maxlength: 300, required: true, class: "form-control", placeholder: "请填写本次操作的原因" %>
+      </div>
+    </div>
+  </div>
+  <div class="card-footer bg-transparent">
+    <div class="btn-list justify-content-center column-gap-4">
+      <%= link_to admins_membership_levels_path(@context), class: "btn" do %><%= render "layouts/admins/icon", name: :close %>取消<% end %>
+      <%= render "admins/shared/submit_button", label: "保存", icon: :save %>
+    </div>
+  </div>
+<% end %>

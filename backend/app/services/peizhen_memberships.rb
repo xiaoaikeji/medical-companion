@@ -6,6 +6,11 @@ module PeizhenMemberships
   def self.default_basis = "count"
   def self.default_discount = { "minimum" => 20_000, "discount" => 1000 }
 
+  def self.progress_hints
+    { "有效次数" => "付费服务完成后计 1 次，全额退款后不再计入。用卡预约要核销并完单才算，退次后扣回。",
+      "累计消费" => "包含本人已完成的付费服务和购卡实付，减去已退金额。用卡时不重复计钱，会费、加时费不计入。" }
+  end
+
   def self.lock_grant(admin)
     Setting.lock.find_by(key: "admin_user_access:#{admin.id}")
   end

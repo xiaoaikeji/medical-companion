@@ -52,10 +52,13 @@ module AdminsHelper
     if Points.access(current_admin, user_access).include?(:configure)
       business << [ "#{Points.label}设置", admins_point_settings_path, "admins/point_settings" ]
     end
-    if Memberships.allowed?(current_admin, user_access, :configure)
-      business << [ "#{Memberships.label}设置", admins_membership_settings_path, "admins/membership_settings" ]
-    end
     groups << [ "业务管理", :settings, business ] if business.any?
+    if Memberships.allowed?(current_admin, user_access, :configure)
+      groups << [ "会员管理", :user, [
+        [ "#{Memberships.label}设置", admins_membership_settings_path, "admins/membership_settings" ],
+        [ "#{Memberships.label}列表", admins_membership_levels_path, "admins/membership_levels" ]
+      ] ]
+    end
     system_pages = []
     if user_access.global_admin?
       groups << [ "应用管理", :device_mobile, [

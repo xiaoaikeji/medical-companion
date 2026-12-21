@@ -15,6 +15,8 @@ module Memberships
       unless raw.is_a?(Array) && raw.all? { |level| level.is_a?(Hash) && level["rank"].is_a?(Integer) }
         raise Error, "请为每个等级填写顺序"
       end
+      # Existing definitions predate list IDs. Assign them in their stored order once.
+      raw.each_with_index { |item, index| item["list_id"] ||= index + 1 }
       @levels = raw.sort_by { |level| level["rank"] }
       @version = @data.fetch("version")
     end
@@ -64,7 +66,7 @@ module Memberships
       end
       thresholds = automatic.pluck(basis)
       unless thresholds.all? { |n| positive?(n) } && thresholds.each_cons(2).all? { |a, b| a < b }
-        raise Error, "自动升级门槛须大于零，等级越高，门槛也要越高"
+        raise Error, "请检查所有启用的自动升级等级，#{basis == 'count' ? '次数' : '消费'}门槛须大于零，等级越高，门槛也要越高"
       end
     end
 
@@ -82,7 +84,7 @@ module Memberships
       data.deep_transform_keys { |key| { "code" => "identifier", "name" => "title" }.fetch(key, key) }
     end
 
-    def self.publish!(actor:, version:, basis:, mode:, levels:, reason:)
+    def self.publish!(actor:, version:, basis:, mode:, levels:, reason:, change: nil)
       ApplicationRecord.transaction(requires_new: true) do
         admin = Memberships.authorize!(actor, :configure)
         Setting.insert_all([ { key: "membership" } ], unique_by: :key) unless Setting.exists?(key: "membership")
@@ -90,12 +92,22 @@ module Memberships
         prior = new(row.settings)
         raise Conflict, "配置已更新，请刷新核对" unless version == prior.version
 
+        ids = prior.levels.to_h { |item| [ item["code"], item["list_id"] ] }
+        last_id = ids.values.max || 0
+        raise Error, "请核对等级信息" unless levels.is_a?(Array)
+
+        levels = levels.map do |item|
+          raise Error, "请核对等级信息" unless item.is_a?(Hash)
+
+          item.merge("list_id" => ids.fetch(item["code"]) { last_id += 1 })
+        end
         rules = new("version" => version + 1, "basis" => basis, "mode" => mode, "levels" => levels)
         rules.validate!(prior)
         reason = Memberships.reason!(reason)
         row.update!(settings: rules.data)
         Log.record!(actor: admin, category: "membership", action: "membership.configure", target: row,
-          details: { version: rules.version, reason: reason, before: prior.history, after: rules.history, effective_at: Time.current.iso8601(6) })
+          details: { version: rules.version, reason: reason, before: prior.history, after: rules.history,
+            level_change: change, effective_at: Time.current.iso8601(6) }.compact)
         User.where(id: MembershipRecord.select(:user_id)).find_each do |user|
           Account.write(user) { |account| account.promote!("publish:#{rules.version}:#{user.id}") }
         end

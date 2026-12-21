@@ -1,7 +1,10 @@
-<dl class="<%= class_names("admin-detail-fields mb-0", "admin-detail-fields-three" => local_assigns[:columns] == 3) %>">
+<dl class="<%= class_names("admin-detail-fields mb-0", "admin-detail-fields-three" => local_assigns[:columns] == 3, "admin-detail-fields-with-help" => local_assigns[:hints].present?) %>">
   <% fields.each do |label, value| %>
     <div class="<%= class_names("admin-detail-field", "admin-detail-field-wide" => Array(local_assigns[:full]).include?(label)) %>">
-      <dt class="text-secondary"><%= label %></dt>
+      <% help = local_assigns[:hints]&.[](label) %>
+      <dt class="<%= class_names("text-secondary", "d-flex gap-1 align-items-center" => help.present?) %>"><%= label %><% if help %>
+        <%= render "admins/shared/field_help", label: "查看#{label}说明", text: help %>
+      <% end %></dt>
       <dd class="text-break mb-0"><%= value.presence || "—" %></dd>
     </div>
   <% end %>

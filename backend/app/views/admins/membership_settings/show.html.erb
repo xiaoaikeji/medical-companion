@@ -1,24 +1,15 @@
 <% title = "#{Memberships.label}设置" %>
 <% content_for :title, title %>
+<%= render "admins/shared/enhanced_select_assets" %>
 <%= render "admins/shared/list_page_header", title: title, icon: :settings %>
 <%= form_with scope: :membership, url: admins_membership_settings_path, method: :patch, class: "card settings-sheet", data: { admin_form: true } do |form| %>
   <%= form.hidden_field :version, value: @rules.version %>
   <%= render layout: "admins/shared/configuration_card", locals: { title: "升级规则 · 版本 #{@rules.version}", settings: true } do %>
     <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :basis, label: "自动升级依据", help: "保存后按所选依据重新计算所有人的升级进度。符合条件的会员会升级，其他会员保留原等级。" } do %>
-      <%= form.select :basis, [["累计有效次数", "count"], ["累计消费金额", "amount"]], { selected: @basis || @rules.basis }, class: "form-select" %>
+      <%= form.select :basis, [["累计有效次数", "count"], ["累计消费金额", "amount"]], { selected: @basis || @rules.basis }, class: "form-select", data: { enhanced_select: "single" } %>
     <% end %>
-    <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :mode, label: "付费升级方式", help: "补差时，当前等级实付扣除退款，再加上次升级抵扣的金额，可抵本次会费。赠送和达标升级不抵扣。" } do %>
-      <%= form.select :mode, [["补差价", "difference"], ["全额购买", "full"]], { selected: @mode || @rules.mode }, class: "form-select" %>
-    <% end %>
-    <div class="d-flex flex-wrap align-items-center gap-1 mt-4 mb-3">
-      <h3 class="mb-0">等级与权益</h3>
-      <%= render "admins/shared/field_help", label: "查看等级与权益说明",
-            text: "注册即为#{@rules.basic['name']}。顺序数字越大，等级越高。停用等级不影响已获得的资格。" %>
-    </div>
-    <% items = @items.dup %>
-    <% items << {} unless items.any? { |row| row["code"].blank? } %>
-    <% items.each_with_index do |item, i| %>
-      <%= render "level", item: item, index: i %>
+    <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :mode, label: "付费升级方式", help: "选择补差价时，之前购买当前等级实际支付的金额和上次抵扣额可抵新会费，已退款部分不计。赠送或自动升级的等级不能抵扣。" } do %>
+      <%= form.select :mode, [["补差价", "difference"], ["全额购买", "full"]], { selected: @mode || @rules.mode }, class: "form-select", data: { enhanced_select: "single" } %>
     <% end %>
     <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :reason, label: "修改原因", required: true } do %>
       <%= form.text_field :reason, value: @reason, size: nil, maxlength: 300, required: true, class: "form-control", placeholder: "请填写修改原因" %>

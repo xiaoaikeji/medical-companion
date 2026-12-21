@@ -259,36 +259,90 @@ class PeizhenMembershipsTest < ActionDispatch::IntegrationTest
   end
 
   test "settings form validates active thresholds, stores version, shows history and rejects stale posts" do
-    fields = { basis: "count", mode: "difference", version: "0", reason: "设置权益",
-      levels: { "0" => { rank: "1", name: "星级", enabled: "1", auto: "1", count: "1", minimum: "20",
-        discount: "1.25", services: "A B", exceptions: "B 关闭\nC 15 2" } } }
-    patch admins_membership_settings_path, params: { membership: fields }
-    assert_response :see_other
+    get admins_membership_settings_path
+    assert_select "select[data-enhanced-select=single]", count: 2
+    assert_select "input[name*=levels]", count: 0
+    get admins_membership_levels_path
+    assert_response :ok
+    assert_select "a[href=?]", new_admins_membership_level_path
+    get new_admins_membership_level_path
+    assert_response :ok
+    fields = { version: "0", reason: "设置权益", rank: "1", name: "星级", enabled: "1", auto: "1",
+      count: "1", minimum: "20", discount: "1.25", services: "A B", exceptions: "B 关闭\nC 15 2" }
+    post admins_membership_levels_path, params: { level: fields }
+    assert_redirected_to admins_membership_levels_path
     follow_redirect!
-    assert_select "input[value='星级']"
+    assert_select "tbody td", text: "#1"
     rules = Memberships::Rules.current
     assert_equal 1, rules.version
-    code = rules.levels.first["code"]
+    code = rules.levels.sole["code"]
     assert_equal [ 125, 0, 200, 0 ], %w[A B C D].map { |s| rules.benefit(code, s, 3000) }
-    patch admins_membership_settings_path, params: { membership: fields }
+    post admins_membership_levels_path, params: { level: fields }
     assert_response :see_other
     assert_equal 1, Memberships::Rules.current.version
-    fields[:version] = "1"
-    fields[:basis] = "amount"
-    fields[:levels]["0"][:code] = code
-    patch admins_membership_settings_path, params: { membership: fields }
+    settings = { basis: "amount", mode: "full", version: "1", reason: "切换消费" }
+    patch admins_membership_settings_path, params: { membership: settings }
     assert_response :unprocessable_content
     assert_equal 1, Memberships::Rules.current.version
-    fields[:basis] = "count"
-    fields[:levels]["0"][:discount] = "21"
-    patch admins_membership_settings_path, params: { membership: fields }
+    get edit_admins_membership_level_path(1, q: "星级", status: "enabled")
+    assert_response :ok
+    assert_select "input[value='星级']"
+    assert_select "input[role=switch][name='level[auto]']"
+    assert_select "button[data-bs-toggle=tooltip][aria-label=查看允许自动升级说明]"
+    assert_operator response.body.index('id="level_services"'), :<, response.body.index('id="level_auto"')
+    assert_operator response.body.index('id="level_auto"'), :<, response.body.index('id="level_description"')
+    fields = fields.except(:enabled).merge(version: "1", discount: "21", amount: "120")
+    patch admins_membership_level_path(1), params: { level: fields }
     assert_response :unprocessable_content
-    assert_select "input.is-invalid[aria-describedby=level-error-0]"
-    assert_select "#level-error-0", text: "减免金额不能超过优惠门槛"
+    assert_select "input.is-invalid[aria-describedby=level-error]"
+    assert_select "#level-error", text: "减免金额不能超过优惠门槛"
     assert_equal 1, Memberships::Rules.current.version
     get admins_operation_log_path(Log.where(action: "membership.configure").sole)
     assert_response :ok
     assert_includes response.body, "星级"
+    assert_select "a[href=?]", admins_membership_levels_path
+    patch admins_membership_level_path(1, q: "星", status: "enabled"), params: { level: fields.merge(discount: "2") }
+    assert_redirected_to admins_membership_levels_path(q: "星", status: "enabled")
+    assert_equal code, Memberships::Rules.current.levels.sole["code"]
+    patch admins_membership_settings_path, params: { membership: settings.merge(version: "2") }
+    assert_redirected_to admins_membership_settings_path
+    assert_equal "amount", Memberships::Rules.current.basis
+    assert_equal 200, Memberships::Rules.current.levels.sole["discount"]
+    patch admins_membership_settings_path, params: { membership: settings.merge(version: "3", levels: { fake: { name: "无效" } }) }
+    assert_redirected_to admins_membership_levels_path
+    assert_equal 3, Memberships::Rules.current.version
+  end
+
+  test "separate status confirmation preserves existing qualifications and respects current version and rights" do
+    publish
+    write { |a| a.complete!(number: "VISIT", kind: "service", cents: 1500) }
+    assert_equal "silver", account.current["level"]
+    status = status_admins_membership_level_path(1)
+    input = { enabled: "0", reason: "暂时停用", version: "1" }
+    patch status, params: { level: input.merge(reason: "") }
+    assert_equal 1, Memberships::Rules.current.version
+    patch status, params: { level: input }
+    assert_redirected_to admins_membership_levels_path
+    assert_not account.rules.level("silver")["enabled"]
+    assert_equal "silver", account.current["level"]
+    get admins_membership_levels_path(status: "disabled", q: "银")
+    assert_select "tbody tr", count: 1
+    assert_select "a", text: "重置筛选"
+    patch status, params: { level: input.merge(enabled: "1") }
+    assert_not account.rules.level("silver")["enabled"]
+    patch status, params: { level: input.merge(enabled: "1", version: "2", reason: "恢复") }
+    assert account.rules.level("silver")["enabled"]
+    assert_equal 3, account.rules.version
+    get edit_admins_membership_level_path(999)
+    assert_response :not_found
+    sign_in @reader
+    get admins_membership_levels_path
+    assert_response :forbidden
+    get new_admins_membership_level_path
+    assert_response :forbidden
+    patch status, params: { level: input.merge(version: "3") }
+    assert_response :forbidden
+    assert_equal 3, account.rules.version
   end
 
   test "readers cannot bypass disabled policy or use the writer after a transaction" do

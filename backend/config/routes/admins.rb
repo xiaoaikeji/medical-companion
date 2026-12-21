@@ -87,6 +87,9 @@ namespace :admins do
   get "payment_records", to: "financial_records#index", defaults: { kind: "payments" }
   get "refund_records", to: "financial_records#index", defaults: { kind: "refunds" }
   resources :operation_logs, only: %i[index show]
+  resources :membership_levels, except: %i[show destroy], constraints: { id: /[1-9]\d*/ } do
+    patch :status, on: :member
+  end
   resource :membership_settings, only: %i[show update]
   resource :point_settings, only: %i[show update]
   resources :users, only: %i[index show] do

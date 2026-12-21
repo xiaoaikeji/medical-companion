@@ -3,6 +3,9 @@ module Admins::RecordHistoryHelper
     "webhook" => "渠道回调", "api" => "接口", "system" => "系统", "console" => "控制台" }.freeze
 
   def operation_log_title(log)
+    if log.action == "membership.configure" && (change = log.details["level_change"]).is_a?(Hash)
+      return "#{change['operation']}会员等级 · #{change['title']}"
+    end
     if log.directory_change? && log.target_type == "Hospital" && OperationLogDetails.campus(log)
       before = log.details["before"]
       return before.empty? ? "新增院区" : "修改院区" if before.is_a?(Hash)
@@ -41,6 +44,8 @@ module Admins::RecordHistoryHelper
   def record_target_path(log)
     id = log.target_id
     if log.category == "membership" && Memberships.log_scope(current_admin, user_access).exists?(log.id)
+      return admins_membership_levels_path if log.target_type == "Setting" && log.details["level_change"]
+
       return log.target_type == "Setting" ? admins_membership_settings_path : admins_user_membership_path(id)
     end
     case log.target_type

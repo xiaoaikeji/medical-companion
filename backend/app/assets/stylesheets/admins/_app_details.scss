@@ -18,6 +18,9 @@
   align-items: baseline;
 }
 .admin-detail-field dt { font-weight: 500; }
+.admin-detail-fields-with-help .admin-detail-field {
+  grid-template-columns: 7.75rem minmax(0, 1fr);
+}
 .admin-detail-field-wide { grid-column: 1 / -1; }
 .admin-detail-text { white-space: pre-wrap; overflow-wrap: anywhere; }
 @media (max-width: 991.98px) {

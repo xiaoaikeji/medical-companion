@@ -64,6 +64,9 @@
 .admin-list-table .list-column-status { width: 4.75rem; }
 .admin-list-table .list-column-time { width: 10.5rem; }
 .admin-list-table .list-column-action { width: 5.625rem; }
+@media (min-width: 768px) {
+  .membership-levels-table .list-column-action { width: 11rem; }
+}
 
 .official-account-links-table .list-column-action { width: 7.5rem; }
 .channel-qrcode-table .list-column-action { width: 7rem; }

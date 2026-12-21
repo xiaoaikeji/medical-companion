@@ -1,0 +1,78 @@
+<% title = "#{Memberships.label}列表" %>
+<% content_for :title, title %>
+<% content_for :fill_content, "true" if @items.empty? %>
+<%= render layout: "admins/shared/list_page_header", locals: { title: title, icon: :user } do %>
+  <%= link_to new_admins_membership_level_path(@context), class: "btn btn-primary text-nowrap" do %><%= render "layouts/admins/icon", name: :plus %>新增等级<% end %>
+<% end %>
+<section class="card mb-3 flex-shrink-0" aria-label="等级筛选条件">
+  <div class="list-group list-group-flush">
+    <%= render "admins/shared/list_filter_row", label: "等级状态", key: :status, options: Admins::MembershipLevelsController::STATUSES,
+          selected: @status, filter_url: ->(changes) { admins_membership_levels_path(@filters.merge(changes).compact) } %>
+  </div>
+</section>
+<section class="<%= class_names("card", "flex-fill" => @items.empty?) %>" aria-label="会员等级">
+  <div class="card-header flex-shrink-0">
+    <%= form_with url: admins_membership_levels_path, method: :get, class: "list-search", html: { role: "search", aria: { label: "搜索等级" } } do |form| %>
+      <% if @status %><%= hidden_field_tag :status, @status %><% end %>
+      <div class="list-keyword">
+        <%= form.search_field :q, value: @query, placeholder: "等级名称", maxlength: 100, size: nil, class: "form-control text-truncate", aria: { label: "等级名称" } %>
+      </div>
+      <%= form.button type: "submit", class: "btn flex-shrink-0 text-nowrap" do %><%= render "layouts/admins/icon", name: :search %>搜索<% end %>
+      <% if @filters.any? %>
+        <%= link_to admins_membership_levels_path, class: "btn flex-shrink-0 text-nowrap" do %><%= render "layouts/admins/icon", name: :rotate %>重置筛选<% end %>
+      <% end %>
+    <% end %>
+  </div>
+  <% if @items.empty? %>
+    <%= render "admins/shared/list_empty", icon: :user, title: (@filters.any? ? "没有符合条件的等级" : "还没有自定义等级"),
+          description: (@filters.any? ? "请更换关键词或重置筛选。" : "注册后默认为#{@rules.basic['name']}，点击新增等级即可设置升级条件。") %>
+  <% else %>
+    <table class="table table-fixed table-vcenter card-table table-hover admin-list-table membership-levels-table mb-0">
+      <thead><tr>
+        <th scope="col" class="list-column-id px-2">ID</th>
+        <th scope="col" class="px-2">等级名称</th>
+        <th scope="col" class="d-none d-md-table-cell px-2">等级顺序</th>
+        <th scope="col" class="d-none d-lg-table-cell px-2">自动升级条件</th>
+        <th scope="col" class="d-none d-lg-table-cell px-2">购买价格</th>
+        <th scope="col" class="d-none d-xl-table-cell px-2">默认优惠</th>
+        <th scope="col" class="list-column-status px-2">状态</th>
+        <th scope="col" class="list-column-action px-2">操作</th>
+      </tr></thead>
+      <tbody>
+        <% @items.each do |item| %>
+          <% id = item["list_id"] %>
+          <% edit_url = edit_admins_membership_level_path(id, @context) %>
+          <% active = item["enabled"] %>
+          <% threshold = item["auto"] ? member_level_threshold(item, @rules.basis) : "不自动升级" %>
+          <% price = item["plan"] ? financial_amount(item["price"]) : "不可购买" %>
+          <% benefit = item["discount"] ? "满 #{financial_amount(item['minimum'])} 减 #{financial_amount(item['discount'])}" : "无默认优惠" %>
+          <tr>
+            <%= admin_list_id(id) %>
+            <td class="px-2">
+              <%= render "admins/shared/list_text", text: item["name"], url: edit_url %>
+              <div class="d-md-none small text-secondary text-break">顺序 <%= item["rank"] %></div>
+              <div class="d-lg-none small text-secondary text-break"><%= threshold %></div>
+              <div class="d-lg-none small text-secondary text-break"><%= item["plan"] ? "售价 #{price}" : price %></div>
+              <div class="d-xl-none small text-secondary text-break"><%= benefit %></div>
+            </td>
+            <td class="d-none d-md-table-cell px-2 text-break"><%= item["rank"] %></td>
+            <td class="d-none d-lg-table-cell px-2 text-break"><%= threshold %></td>
+            <td class="d-none d-lg-table-cell px-2 text-break"><%= price %></td>
+            <td class="d-none d-xl-table-cell px-2 text-break"><%= benefit %></td>
+            <td class="px-2"><span class="badge bg-<%= active ? "success" : "secondary" %>-lt"><%= active ? "启用" : "停用" %></span></td>
+            <td class="px-2">
+              <div class="d-flex flex-wrap gap-1">
+                <%= link_to edit_url, class: "btn btn-sm btn-outline-primary text-nowrap" do %><%= render "layouts/admins/icon", name: :edit %>编辑<% end %>
+                <button type="button" class="btn btn-sm btn-outline-<%= active ? "warning" : "success" %> text-nowrap" data-bs-toggle="modal" data-bs-target="#level-status-<%= id %>">
+                  <%= render "layouts/admins/icon", name: active ? :alert : :check %><%= active ? "停用" : "启用" %>
+                </button>
+              </div>
+            </td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+    <%= render "admins/shared/pagination", pagy: @pagy, url: ->(page) { admins_membership_levels_path(@filters.merge(page: page)) } %>
+  <% end %>
+</section>
+<%= render partial: "status", collection: @items, as: :item %>

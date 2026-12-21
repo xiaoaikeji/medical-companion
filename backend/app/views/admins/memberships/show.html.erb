@@ -1,5 +1,7 @@
 <% title = "#{Memberships.label}详情" %>
 <% content_for :title, title %>
+<%= render "admins/shared/enhanced_select_assets" %>
+<% content_for :head do %><%= javascript_include_tag "admins/membership_review", defer: true %><% end %>
 <%= render layout: "admins/shared/list_page_header", locals: { title: title, icon: :users } do %>
   <%= link_to admins_user_path(@user, @back), class: "btn text-nowrap" do %><%= render "layouts/admins/icon", name: :arrow_left %>返回用户<% end %>
 <% end %>
@@ -11,11 +13,11 @@
   <% item = @status[:level] %>
   <% following = @status[:next_level] %>
   <div class="card-body">
-    <%= render "admins/shared/field_rows", columns: 3, fields: {
+    <%= render "admins/shared/field_rows", columns: 3, hints: member_progress_hints, fields: {
       "当前等级" => item["name"], "取得方式" => member_source(@status[:source]), "升级依据" => @status[:basis] == "count" ? "累计有效次数" : "累计消费金额",
       "有效次数" => (member_progress(@status[:progress]["count"], "count") if member_metric?("count")),
       "累计消费" => (financial_amount(@status[:progress]["amount"]) if member_metric?("amount")),
-      "升级进度" => following ? "再#{@status[:basis] == 'count' ? '完成' : '消费'} #{member_progress(@status[:remaining], @status[:basis])} 升至#{following['name']}" : "暂无可自动升级的等级",
+      "升级进度" => following ? "再#{@status[:basis] == 'count' ? '完成' : '消费'} #{member_progress(@status[:remaining], @status[:basis])}即可升至#{following['name']}" : "暂无可自动升级的等级",
       "权益说明" => item["description"].presence, "等级优惠" => item["discount"] ? "满 #{financial_amount(item['minimum'])} 减 #{financial_amount(item['discount'])}" : "无等级优惠",
       "当前等级购买单" => @account.current["purchase"],
       "适用项目" => (item["services"].presence&.join("、") || "全部项目" if item["discount"]),
@@ -34,7 +36,7 @@
         <%= f.hidden_field :key, value: @gift_key %><%= f.hidden_field :revision, value: @account.revision %>
         <div class="col-12 col-md-4">
           <%= f.label :level, "目标等级", class: "form-label required" %>
-          <%= f.select :level, options.map { |l| [l["name"], l["code"]] }, { include_blank: "请选择", selected: @gift_level }, required: true, class: "form-select" %>
+          <%= f.select :level, options.map { |l| [l["name"], l["code"]] }, { include_blank: "请选择", selected: @gift_level }, required: true, class: "form-select", data: { enhanced_select: "single" } %>
         </div>
         <div class="col-12 col-md">
           <%= f.label :reason, "赠送原因", class: "form-label required" %>
