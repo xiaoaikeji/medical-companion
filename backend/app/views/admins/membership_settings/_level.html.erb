@@ -1,0 +1,50 @@
+<details class="border rounded mb-3 p-3" <%= "open" if response.status == 422 || item["code"].blank? %>>
+  <summary class="fw-medium text-primary text-break"><%= item["code"].present? ? "#{item['rank']} · #{item['name']} · #{[true, '1'].include?(item['enabled']) ? '开放' : '停用'}" : "新增等级" %></summary>
+  <%= fields_for "membership[levels][#{index}]" do |fields| %>
+    <%= fields.hidden_field :code, value: item["code"] %>
+    <% invalid = @invalid_field.last if @invalid_field && @invalid_field.first.equal?(item) %>
+    <div class="row g-3 mt-1">
+      <% { name: "等级名称", rank: "顺序", count: "次数门槛", amount: "消费门槛（元）", plan: "在售方案编号", price: "售价（元）",
+            minimum: "优惠门槛（元）", discount: "减免（元）", services: "适用项目编号", description: "权益说明" }.each do |key, label| %>
+        <div class="<%= key == :description ? 'col-12' : 'col-12 col-md-6 col-xl-4' %>">
+          <div class="form-label d-flex align-items-center gap-1">
+            <%= fields.label key, label %>
+            <% if key == :discount && Memberships.policy.respond_to?(:default_discount) %>
+              <% default = Memberships.policy.default_discount %>
+              <%= render "admins/shared/field_help", label: "查看默认优惠说明",
+                    text: "新增时两项留空，默认满 #{financial_amount(default['minimum'])} 减 #{financial_amount(default['discount'])}。保存后清空两项可关闭优惠。" %>
+            <% elsif key == :services %>
+              <%= render "admins/shared/field_help", label: "查看适用项目说明", text: "留空表示全部项目。多个编号用空格分开。" %>
+            <% end %>
+          </div>
+          <% value = item[key.to_s] %>
+          <% value = member_yuan(value) if key.in?(%i[amount price minimum discount]) && value.is_a?(Integer) %>
+          <% hints = { plan: "不开放购买时留空", services: "例如 P1 P2" } %>
+          <%= fields.text_field key, value: value.is_a?(Array) ? value.join(" ") : value, size: nil,
+                class: class_names("form-control", "is-invalid": invalid == key.to_s),
+                aria: { invalid: invalid == key.to_s, describedby: ("level-error-#{index}" if invalid == key.to_s) },
+                inputmode: (key.in?(%i[rank count]) ? "numeric" : ("decimal" if key.in?(%i[amount price minimum discount]))), placeholder: hints[key] %>
+          <% if invalid == key.to_s %><div id="level-error-<%= index %>" class="invalid-feedback"><%= @field_error %></div><% end %>
+        </div>
+      <% end %>
+      <div class="col-12">
+        <div class="form-label d-flex align-items-center gap-1">
+          <%= fields.label :exceptions, "项目例外" %>
+          <%= render "admins/shared/field_help", label: "查看项目例外说明",
+                text: "每行写一个项目编号，后面写“关闭”，或依次写优惠门槛和减免金额（元），用空格分开。未填写的项目按等级规则计算。" %>
+        </div>
+        <%= fields.text_area :exceptions, value: member_exceptions(item), rows: 2, class: class_names("form-control", "is-invalid": invalid == "exceptions"),
+              aria: { invalid: invalid == "exceptions", describedby: ("level-error-#{index}" if invalid == "exceptions") }, placeholder: "P1 关闭\nP2 200 10" %>
+        <% if invalid == "exceptions" %><div id="level-error-<%= index %>" class="invalid-feedback"><%= @field_error %></div><% end %>
+      </div>
+      <div class="col-12">
+        <% { enabled: "开放等级", auto: "允许自动升级" }.each do |key, label| %>
+          <label class="form-check form-check-inline mb-0">
+            <%= fields.check_box key, checked: [true, "1"].include?(item[key.to_s]), class: "form-check-input" %>
+            <span class="form-check-label"><%= label %></span>
+          </label>
+        <% end %>
+      </div>
+    </div>
+  <% end %>
+</details>

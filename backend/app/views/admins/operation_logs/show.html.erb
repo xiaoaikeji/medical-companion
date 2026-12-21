@@ -27,6 +27,9 @@
       <%= target_action %>
     </div>
     <%= render "admins/shared/field_rows", fields: @details.rows, columns: 3 if @details.rows.any? %>
+    <% if @log.action == "membership.configure" && @log.category == "membership" %>
+      <%= render "admins/membership_settings/history", log: @log %>
+    <% end %>
     <% if @details.omitted %>
       <p class="text-secondary mb-0 <%= "mt-2" if @details.rows.any? %>"><%= @details.rows.any? ? "其余详情已隐藏" : "历史详情已隐藏" %></p>
     <% end %>

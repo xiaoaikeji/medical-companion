@@ -1,5 +1,8 @@
 <% content_for :title, "用户详情" %>
 <%= render layout: "admins/shared/list_page_header", locals: { title: "用户详情", icon: :users } do %>
+  <% if Memberships.allowed?(current_admin, user_access, :read, @user) %>
+    <%= link_to admins_user_membership_path(@user, back: @list_context), class: "btn btn-info text-nowrap" do %><%= render "layouts/admins/icon", name: :users %><%= Memberships.label %>详情<% end %>
+  <% end %>
   <% if Points.allowed?(current_admin, user_access, :read, @user) %>
     <%= link_to admins_user_points_path(@user, back: @list_context), class: "btn btn-info text-nowrap" do %><%= render "layouts/admins/icon", name: :eye %><%= Points.label %>明细<% end %>
   <% end %>

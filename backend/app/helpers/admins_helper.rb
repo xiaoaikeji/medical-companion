@@ -52,6 +52,9 @@ module AdminsHelper
     if Points.access(current_admin, user_access).include?(:configure)
       business << [ "#{Points.label}设置", admins_point_settings_path, "admins/point_settings" ]
     end
+    if Memberships.allowed?(current_admin, user_access, :configure)
+      business << [ "#{Memberships.label}设置", admins_membership_settings_path, "admins/membership_settings" ]
+    end
     groups << [ "业务管理", :settings, business ] if business.any?
     system_pages = []
     if user_access.global_admin?
@@ -125,9 +128,10 @@ module AdminsHelper
   end
 
   def log_action_options
-    return LOG_ACTIONS unless Points.enabled? && Points.access(current_admin, user_access).intersect?(%i[own_logs all_logs])
+    actions = LOG_ACTIONS.merge(Memberships.log_actions(current_admin, user_access))
+    return actions unless Points.enabled? && Points.access(current_admin, user_access).intersect?(%i[own_logs all_logs])
 
-    LOG_ACTIONS.merge("points.adjust" => "调整#{Points.label}", "points.configure" => "修改#{Points.label}设置")
+    actions.merge("points.adjust" => "调整#{Points.label}", "points.configure" => "修改#{Points.label}设置")
   end
 
   def log_action_name(action) = log_action_options.fetch(action, action)

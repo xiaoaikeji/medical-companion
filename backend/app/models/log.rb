@@ -78,14 +78,15 @@ class Log < ApplicationRecord
       actor_type == "Admin" && target_id.present? && DIRECTORY_TARGETS.fetch(action, false) == target_type
   end
 
-  def self.operations_visible_to(admin, access: Admins::UserAccess.new(admin))
+  def self.operations_visible_to(admin, access: Admins::UserAccess.new(admin), include_memberships: true)
     operations = where(source: "admin", [ :category, :action ] => OPERATION_EVENTS.keys)
-    points = Points.log_scope(admin, access)
-    return operations.or(points) if access.global_admin?
+    business = Points.log_scope(admin, access)
+    business = business.or(Memberships.log_scope(admin, access)) if include_memberships
+    return operations.or(business) if access.global_admin?
 
     personal = operations.where(actor_type: admin.class.name, actor_id: admin.id)
       .where.not(category: "settings", action: DIRECTORY_TARGETS.keys)
-    personal = personal.or(points)
+    personal = personal.or(business)
     return personal unless Directory::Change.manage?(access, admin)
 
     personal.or(operations.where(id: directory_changes.select(:id)))

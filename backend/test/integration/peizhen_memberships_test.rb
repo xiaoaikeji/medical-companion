@@ -1,0 +1,372 @@
+require "test_helper"
+
+class PeizhenMembershipsTest < ActionDispatch::IntegrationTest
+  include Devise::Test::IntegrationHelpers
+
+  setup do
+    @admin = create_authorized_admin!(username: "manager", role: "super_admin")
+    @reader = create_authorized_admin!(username: "reader", role: "customer_service")
+    @user = User.create!(platform: "wechat", nickname: "小林")
+    @source_app = App.create!(appid: "member-shop", provider: "wechat", status: "active", appsecret: SecureRandom.hex)
+    @identity = UserApp.create!(app: @source_app, user: @user, openid: "owner")
+    sign_in @admin
+  end
+
+  test "ordinary at registration, count belongs to booking account while card payment belongs to buyer" do
+    assert_equal PeizhenMemberships, Memberships.policy
+    assert_equal "普通会员", account.level["name"]
+    assert_empty MembershipEvent.all
+    publish
+    booking = User.create!(platform: "wechat")
+    UserApp.create!(app: @source_app, user: booking, openid: "booking")
+    { "service" => { completed: false }, "card" => { issued: false }, "redemption" => { redeemed: false },
+      "overtime" => {}, "membership" => {}, "gift" => {} }.each do |kind, attributes|
+      assert_nil complete("ignore", kind, 1000, **attributes)
+    end
+    assert_nil complete("free", "service", 0)
+    assert_empty MembershipRecord.all
+    2.times { complete("card", "card", 200_000, issued: true) }
+    assert_equal({ "amount" => 200_000, "count" => 0 }, account.progress)
+    assert_equal "basic", account.current["source"]
+    2.times { complete("visit", "redemption", 0, redeemed: true, buyer: booking) }
+    visits = Memberships::Account.read(booking)
+    assert_equal({ "amount" => 0, "count" => 1 }, visits.progress)
+    assert_equal "silver", visits.current["level"]
+    assert_raises(ActiveRecord::RecordNotFound) { request_refund("visit", 0) }
+    PeizhenMemberships.request_refund!(buyer: booking, number: "V", original: "visit", cents: 0)
+    assert_raises(Memberships::Denied) { PeizhenMemberships.resolve_refund!(buyer: booking, number: "V", outcome: "success", cents: 0) }
+    sign_in @reader
+    get admins_user_membership_path(booking)
+    assert_response :success
+    assert_select "button[aria-label=查看赠送等级说明]", count: 0
+    assert_select "button[aria-label=查看本单复核说明]"
+    token = css_select("input[name='review[token]']").sole["value"]
+    post review_admins_user_membership_path(booking), params: { review: { number: "V", token: token, choice: "recommended" } }
+    assert_response :see_other
+    assert_equal 1, visits.progress["count"]
+    audit = Log.find_by!(action: "membership.review")
+    get admins_root_path
+    assert_select "a[href=?]", admins_operation_log_path(audit), count: 0
+    get admins_operation_log_path(audit)
+    assert_response :success
+    get admins_user_membership_path(booking)
+    assert_response :success
+    2.times { PeizhenMemberships.resolve_refund!(buyer: booking, number: "V", outcome: "success", cents: 0) }
+    assert_equal 0, visits.progress["count"]
+    assert_equal "basic", visits.current["source"]
+    assert_equal 200_000, account.progress["amount"]
+  end
+
+  test "only the chosen thresholds matter, no automatic downgrade, projected card refunds and actual results" do
+    levels = publish.levels
+    submit = ->(basis, items) do
+      Memberships::Rules.publish!(actor: @admin, version: Memberships::Rules.current.version, levels: items,
+        basis: basis, mode: "difference", reason: "切换依据")
+    end
+    reversed = levels.map { |l| l.merge("amount" => 1000 - l["rank"]) }
+    submit.call("count", reversed)
+    assert_raises(Memberships::Error) { submit.call("amount", reversed) }
+    assert_equal "count", account.rules.basis
+    complete("C", "card", 200_000, issued: true)
+    submit.call("amount", levels)
+    assert_equal "diamond", account.current["level"]
+    request_refund("C", 100_000)
+    request_refund("C", 100_000, "progress", "R2")
+    assert_equal "basic", account.records.find_by!(number: "R2").data.dig("proposal", "target")
+    assert_equal 200_000, account.progress["amount"]
+    resolve(99_999)
+    resolve(100_000, "R2")
+    assert_equal 1, account.progress["amount"]
+    assert_equal "diamond", account.current["level"]
+    assert account.records.find_by!(number: "R2").data["follow_up"]
+    get admins_user_membership_path(@user)
+    assert_select "input[name='review[token]']", count: 1
+    assert_select "dd", text: "调整为普通会员"
+  end
+
+  test "verified member discounts only, former qualification, partial and full refunds" do
+    levels = publish.levels.map { |item| item.merge("auto" => false, "minimum" => 20_000, "discount" => 2000,
+      "overrides" => { "P2" => "off", "P3" => { "minimum" => 10_000, "discount" => 3000 } }) }
+    Memberships::Rules.publish!(actor: @admin, version: 1, levels: levels, basis: "count", mode: "difference", reason: "项目优惠")
+    snapshot = ->(service) { PeizhenMemberships.benefit(buyer: @user, service: service, kind: "service", subtotal: 30_000) }
+    original = snapshot.call("P1")
+    buy("gold", 9900)
+    assert_equal 0, original["discount"]
+    assert_nil PeizhenMemberships.benefit(buyer: @user, service: "P1", kind: "overtime", subtotal: 30_000)
+    complete("old", "service", 30_000, snapshot: original)
+    %w[P1 P2 P3].each { |id| complete(id, "service", 20_000, snapshot: snapshot.call(id)) }
+    complete("full", "service", 20_000, snapshot: snapshot.call("P1").merge("discount" => 1000))
+    request_refund("full", 20_000)
+    resolve(20_000)
+    assert_equal 5000, account.evidence["discount"]
+    assert_equal %w[P1 P3], account.evidence["confirmed"].sort
+    request_refund("P1", 10_000, "progress", "R2")
+    assert_equal [ "P1" ], account.evidence["pending"]
+    resolve(9500, "R2")
+    assert_equal [ [ "P1", 2000, 9500 ] ], account.evidence["partial"]
+    assert_equal 3000, account.evidence["discount"]
+    assert_equal "gold", account.current["purchase"]
+  end
+
+  test "revocation, scoped operator, old links and member log visibility" do
+    publish
+    operator = create_authorized_admin!(username: "owner", role: "operator")
+    sign_in operator
+    get admins_membership_settings_path
+    assert_response :ok
+    assert_select "#sidebar-menu a[aria-current=page][href=?]", admins_membership_settings_path
+    grant = Setting.find_by!(key: "admin_user_access:#{operator.id}")
+    grant.update!(settings: grant.settings.merge("user_ids" => [ @user.id ]))
+    get admins_membership_settings_path
+    assert_response :forbidden
+    get admins_user_membership_path(User.create!(platform: "wechat"))
+    assert_response :not_found
+    attrs = { level: "gold", reason: "回访", key: "G", revision: account.revision }
+    sign_in @reader
+    post gift_admins_user_membership_path(@user), params: { gift: attrs }
+    assert_response :forbidden
+    patch admins_membership_settings_path, params: { membership: { version: 1 } }
+    assert_response :forbidden
+    sign_in operator
+    get admins_user_membership_path(@user)
+    assert_select "button[aria-label=查看赠送等级说明]"
+    post gift_admins_user_membership_path(@user), params: { gift: attrs }
+    assert_response :see_other
+    log = Log.find_by!(action: "membership.gift")
+    get admins_operation_log_path(log)
+    assert_response :success
+    grant.destroy!
+    post gift_admins_user_membership_path(@user), params: { gift: attrs.merge(key: "K", level: "diamond", revision: account.revision) }
+    assert_response :not_found
+    assert_raises(Memberships::Denied) { Memberships::Account.write(@user, actor: operator, action: :gift) { flunk } }
+    get admins_operation_log_path(log)
+    assert_response :not_found
+    assert_equal "gold", account.current["level"]
+    assert_equal 1, Log.where(action: "membership.gift").count
+  end
+
+  test "new acquisition defeats older decision; old paid basis does not finance another upgrade" do
+    publish
+    buy("silver", 3900)
+    2.times { |i| complete("S#{i}", "service", 300) }
+    assert_equal "auto", account.current["source"]
+    assert_equal 19_900, account.quote("diamond")["due"]
+    request_refund("S0", 300)
+    Memberships::Account.write(@user, actor: @reader, action: :review) do |a|
+      a.review!(number: "R", expected: a.suggestion(a.records.find_by!(number: "R")), choice: "recommended", reason: nil)
+    end
+    complete("S2", "service", 300)
+    resolve(300)
+    assert_equal "diamond", account.current["level"]
+    assert_nil account.current["purchase"]
+    assert account.records.find_by!(number: "R").data["follow_up"]
+    assert_equal 2, account.progress["count"]
+    old = Memberships.policy
+    begin
+      Memberships.policy = nil
+      get admins_user_membership_path(@user)
+      assert_response :not_found
+      assert @user.business_history?
+      assert_raises(Memberships::Denied) { complete("S3", "service", 300) }
+    ensure
+      Memberships.policy = old
+    end
+    assert_equal "diamond", account.current["level"]
+  end
+
+  def complete(number, kind, cents, buyer: @user, completed: true, **options)
+    PeizhenMemberships.completed!(buyer: buyer, app: @source_app, number: number, kind: kind,
+      paid_cents: cents, completed: completed, **options)
+  end
+
+  test "price, version, identity and purchase confirmation are server bound" do
+    publish
+    headers = headers_for(@identity)
+    path = api_mini_program_membership_path(@source_app.appid)
+    get quote_api_mini_program_membership_path(@source_app.appid, target: "silver"), headers: headers
+    assert_response :success
+    token = response.parsed_body["confirmation"]
+    stranger = UserApp.create!(app: @source_app, user: User.create!(platform: "wechat"), openid: "stranger")
+    post path, params: { confirmation: token }, headers: headers_for(stranger)
+    assert_response :conflict
+    post path, params: { confirmation: token, cents: 0 }, headers: headers
+    assert_response :bad_request
+    2.times do
+      post path, params: { confirmation: token }, headers: headers
+      assert_response :success
+      assert_equal 3900, response.parsed_body["due"]
+    end
+    number = MembershipRecord.sole.number
+    write { |a| a.prepare!(number: number) }
+    publish
+    2.times { write { |a| a.settle!(number: number, outcome: "paid", cents: 3900) } }
+    assert_equal "reconcile", MembershipRecord.sole.state
+    assert_equal "basic", account.current["source"]
+  end
+
+  test "successive credit, retain then cancel, full price dependencies and free confirmation" do
+    publish
+    buy("silver", 3900)
+    buy("gold", 6000)
+    assert_equal 10_000, account.quote("diamond")["due"]
+    assert_raises(Memberships::Conflict) { request_refund("silver", 3900, "end") }
+    request_refund("gold", 5900, "retain")
+    review
+    resolve(5900)
+    assert_equal 4000, account.quote("diamond")["credit"]
+    assert_raises(Memberships::Conflict) { request_refund("silver", 3900, "end", "R2") }
+    request_refund("gold", 100, "end", "R2")
+    review("R2")
+    resolve(100, "R2")
+    assert_equal "silver", account.current["purchase"]
+    publish(mode: "full")
+    buy("gold", 9900, "full")
+    assert_raises(Memberships::Conflict) { request_refund("silver", 3900, "end", "R3") }
+    publish(price: 9000)
+    buy("diamond", 0)
+    assert_equal "diamond", account.current["level"]
+    request_refund("diamond", 0, "end", "R4")
+    review("R4")
+    resolve(0, "R4")
+    assert_equal "full", account.current["purchase"]
+    assert_equal 0, account.progress["amount"]
+  end
+
+  test "gift survives failed refund, old qualification and audit failure" do
+    publish
+    buy("silver", 3900)
+    request_refund("silver", 200, "end")
+    review
+    write { |a| a.resolve_refund!(number: "R", outcome: "failed", cents: 0) }
+    assert_equal "silver", account.current["purchase"]
+    request_refund("silver", 200, "end", "R2")
+    review("R2")
+    attrs = { level: "gold", key: "G1", reason: "体验", revision: account.revision }
+    fail_log = ->(row) { raise ActiveRecord::RecordNotSaved if row.category == "membership" }
+    Log.set_callback(:create, :before, fail_log)
+    begin
+      post gift_admins_user_membership_path(@user), params: { gift: attrs }
+      assert_response :unprocessable_content
+      assert_equal "silver", account.current["purchase"]
+    ensure
+      Log.skip_callback(:create, :before, fail_log)
+    end
+    2.times { post gift_admins_user_membership_path(@user), params: { gift: attrs } }
+    resolve(200, "R2")
+    assert_equal "gift", account.current["source"]
+    assert_equal 0, account.quote("diamond")["credit"]
+    assert_equal 1, Log.where(action: "membership.gift").count
+  end
+
+  test "settings form validates active thresholds, stores version, shows history and rejects stale posts" do
+    fields = { basis: "count", mode: "difference", version: "0", reason: "设置权益",
+      levels: { "0" => { rank: "1", name: "星级", enabled: "1", auto: "1", count: "1", minimum: "20",
+        discount: "1.25", services: "A B", exceptions: "B 关闭\nC 15 2" } } }
+    patch admins_membership_settings_path, params: { membership: fields }
+    assert_response :see_other
+    follow_redirect!
+    assert_select "input[value='星级']"
+    rules = Memberships::Rules.current
+    assert_equal 1, rules.version
+    code = rules.levels.first["code"]
+    assert_equal [ 125, 0, 200, 0 ], %w[A B C D].map { |s| rules.benefit(code, s, 3000) }
+    patch admins_membership_settings_path, params: { membership: fields }
+    assert_response :see_other
+    assert_equal 1, Memberships::Rules.current.version
+    fields[:version] = "1"
+    fields[:basis] = "amount"
+    fields[:levels]["0"][:code] = code
+    patch admins_membership_settings_path, params: { membership: fields }
+    assert_response :unprocessable_content
+    assert_equal 1, Memberships::Rules.current.version
+    fields[:basis] = "count"
+    fields[:levels]["0"][:discount] = "21"
+    patch admins_membership_settings_path, params: { membership: fields }
+    assert_response :unprocessable_content
+    assert_select "input.is-invalid[aria-describedby=level-error-0]"
+    assert_select "#level-error-0", text: "减免金额不能超过优惠门槛"
+    assert_equal 1, Memberships::Rules.current.version
+    get admins_operation_log_path(Log.where(action: "membership.configure").sole)
+    assert_response :ok
+    assert_includes response.body, "星级"
+  end
+
+  test "readers cannot bypass disabled policy or use the writer after a transaction" do
+    old = write { |book| book }
+    [ old, account ].each do |reader|
+      assert_raises(Memberships::Denied) { reader.complete!(number: "B", kind: "service", cents: 10) }
+    end
+    assert_empty MembershipRecord.all
+  end
+
+  test "no downgrade suggestion for a partial refund after a threshold increase" do
+    rules = publish
+    write { |a| a.complete!(number: "A", kind: "service", cents: 30000) }
+    levels = rules.levels.map { |item| item.merge("count" => item["count"] * 2) }
+    Memberships::Rules.publish!(actor: @admin, version: 1, levels: levels, basis: "count", mode: "full", reason: "提高门槛")
+    request_refund("A", 29900)
+    assert_not account.suggestion(account.records.find_by!(number: "R"))["review"]
+    resolve(29900)
+    assert_equal 1, account.progress["count"]
+    assert_equal "silver", account.current["level"]
+    request_refund("A", 100, "progress", "R2")
+    resolve(100, "R2")
+    assert account.records.find_by!(number: "R2").data["follow_up"]
+    assert_equal "silver", account.current["level"]
+  end
+
+  test "fee refund may be reduced but cannot exceed the approved amount" do
+    publish
+    buy("silver", 3900)
+    request_refund("silver", 3900, "end")
+    get admins_user_membership_path(@user)
+    token = css_select("input[name='review[token]']").sole["value"]
+    post review_admins_user_membership_path(@user), params: { review: { number: "R", token: token, choice: "approve",
+      reason: "本人确认部分退会费", amount: "35.25" } }
+    assert_response :see_other
+    assert_raises(Memberships::Conflict) { resolve(3900) }
+    resolve(3525)
+    assert_equal "basic", account.current["level"]
+    assert_equal 375, account.records.find_by!(number: "silver").net
+  end
+
+  private
+
+  def account = Memberships::Account.read(@user)
+  def write(&block) = Memberships::Account.write(@user, &block)
+  def headers_for(binding) = { "Authorization" => "Bearer #{MiniProgramSession.issue!(binding)[:token]}" }
+
+  def publish(mode: "difference", price: 19_900)
+    levels = %w[silver gold diamond].each_with_index.map do |code, i|
+      { "code" => code, "name" => %w[银卡 金卡 钻石][i], "enabled" => true, "rank" => i + 1,
+        "auto" => true, "count" => i + 1, "amount" => (i + 1) * 5000,
+        "plan" => "plan-#{code}", "price" => [ 3900, 9900, price ][i] }
+    end
+    Memberships::Rules.publish!(actor: @admin, version: Memberships::Rules.current.version,
+      basis: Memberships.policy.default_basis, mode: mode, levels: levels, reason: "调整")
+  end
+
+  def buy(code, expected, number = code)
+    offer = account.quote(code)
+    assert_equal expected, offer["due"]
+    write { |a| a.confirm!(number: number, app: @source_app, offer: offer) }
+    return if expected.zero?
+
+    assert_equal expected, write { |a| a.prepare!(number: number) }
+    2.times { write { |a| a.settle!(number: number, cents: expected, outcome: "paid") } }
+  end
+
+  def request_refund(original, cents, intent = "progress", number = "R")
+    write { |a| a.request_refund!(number: number, original: original, cents: cents, intent: intent) }
+  end
+
+  def resolve(cents, number = "R")
+    write { |a| a.resolve_refund!(number: number, outcome: "success", cents: cents) }
+  end
+
+  def review(number = "R")
+    Memberships::Account.write(@user, actor: @admin, action: :review) do |a|
+      a.review!(number: number, expected: a.suggestion(a.records.find_by!(number: number)), choice: "approve", reason: "同意")
+    end
+  end
+end

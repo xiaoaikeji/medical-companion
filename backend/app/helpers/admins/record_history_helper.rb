@@ -40,6 +40,9 @@ module Admins::RecordHistoryHelper
 
   def record_target_path(log)
     id = log.target_id
+    if log.category == "membership" && Memberships.log_scope(current_admin, user_access).exists?(log.id)
+      return log.target_type == "Setting" ? admins_membership_settings_path : admins_user_membership_path(id)
+    end
     case log.target_type
     when "User"
       if log.action == "points.adjust" && Points.access(current_admin, user_access).include?(:read) && user_access.users.exists?(id)

@@ -1,7 +1,7 @@
 module Admins
   class DashboardController < BaseController
     def index
-      @logs = Log.operations_visible_to(current_admin, access: user_access).order(id: :desc).limit(6)
+      @logs = Log.operations_visible_to(current_admin, access: user_access, include_memberships: user_access.statistics?).order(id: :desc).limit(6)
       return unless user_access.statistics?
 
       users = user_access.users

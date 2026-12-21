@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_19_010000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_21_060000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -208,6 +208,40 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_010000) do
     t.index ["request_id"], name: "index_logs_on_request_id"
     t.index ["source"], name: "index_logs_on_source"
     t.index ["target_type", "target_id", "created_at", "id"], name: "index_logs_on_target_history"
+  end
+
+  create_table "membership_events", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.bigint "actor_id"
+    t.string "event_key", null: false
+    t.string "action", null: false
+    t.string "number"
+    t.integer "version", null: false
+    t.jsonb "details", default: {}, null: false
+    t.jsonb "qualification"
+    t.datetime "created_at", null: false
+    t.index ["actor_id"], name: "index_membership_events_on_actor_id"
+    t.index ["event_key"], name: "index_membership_events_on_event_key", unique: true
+    t.index ["user_id", "id"], name: "membership_current", where: "(qualification IS NOT NULL)"
+    t.index ["user_id"], name: "index_membership_events_on_user_id"
+  end
+
+  create_table "membership_records", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.bigint "parent_id"
+    t.string "number", limit: 100, null: false
+    t.string "kind", null: false
+    t.string "state", null: false
+    t.bigint "cents", default: 0, null: false
+    t.jsonb "data", default: {}, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["number"], name: "index_membership_records_on_number", unique: true
+    t.index ["parent_id"], name: "index_membership_records_on_parent_id"
+    t.index ["user_id", "kind", "state"], name: "index_membership_records_on_user_id_and_kind_and_state"
+    t.index ["user_id"], name: "index_membership_records_on_user_id"
+    t.check_constraint "(kind::text = 'refund'::text) = (parent_id IS NOT NULL)", name: "membership_parent"
+    t.check_constraint "cents >= 0 AND jsonb_typeof(data) = 'object'::text", name: "membership_amount"
   end
 
   create_table "notifications", force: :cascade do |t|
@@ -480,6 +514,10 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_19_010000) do
   add_foreign_key "areas", "areas", column: "parent_id", on_delete: :restrict
   add_foreign_key "hospitals", "areas", on_delete: :restrict
   add_foreign_key "links", "apps", on_delete: :restrict
+  add_foreign_key "membership_events", "admins", column: "actor_id"
+  add_foreign_key "membership_events", "users"
+  add_foreign_key "membership_records", "membership_records", column: "parent_id"
+  add_foreign_key "membership_records", "users"
   add_foreign_key "official_account_callbacks", "apps"
   add_foreign_key "official_account_fan_events", "apps"
   add_foreign_key "official_account_fan_syncs", "admins", column: "operator_id"

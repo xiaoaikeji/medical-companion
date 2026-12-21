@@ -87,6 +87,18 @@ class OperationLogDetails
   end
 
   def self.for(log)
+    if log.category == "membership" && log.details.is_a?(Hash)
+      rows = { "version" => "规则版本", "reason" => "原因", "number" => "关联编号",
+        "previous" => "原等级", "current" => "现等级" }.filter_map do |key, title|
+        value = log.details[key]
+        [ title, value ] if value.is_a?(Integer) || value.is_a?(String)
+      end
+      rows << [ "生效时间", log.created_at.strftime("%Y-%m-%d %H:%M:%S") ] if log.action == "membership.configure"
+      decision = { "approve" => "审核通过", "reject" => "已驳回", "manual" => "指定等级", "recommended" => "采纳建议",
+        "keep" => "保留当前等级" }[log.details["decision"]]
+      rows << [ "审核决定", decision ] if decision
+      return Projection.new(rows.to_h, false)
+    end
     if log.category == "points" && log.details.is_a?(Hash)
       labels = log.action == "points.adjust" ?
         { "operation_id" => "操作编号", "delta" => "变动数量", "balance" => "调整后余额", "correction_id" => "纠正原操作" } :

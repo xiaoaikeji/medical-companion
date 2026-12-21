@@ -1,6 +1,9 @@
 class User < ApplicationRecord
   include BusinessReferences
   has_many :point_entries
+  protect_business_reference("已有会员记录") do |user|
+    MembershipEvent.exists?(user_id: user.id) || MembershipRecord.exists?(user_id: user.id)
+  end
   protect_business_reference("已有积分历史") { |user| PointOperation.exists?(user_id: user.id) }
 
   before_destroy :protect_business_history, prepend: true

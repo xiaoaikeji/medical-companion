@@ -87,8 +87,13 @@ namespace :admins do
   get "payment_records", to: "financial_records#index", defaults: { kind: "payments" }
   get "refund_records", to: "financial_records#index", defaults: { kind: "refunds" }
   resources :operation_logs, only: %i[index show]
+  resource :membership_settings, only: %i[show update]
   resource :point_settings, only: %i[show update]
   resources :users, only: %i[index show] do
+    resource :membership, only: :show do
+      post :gift
+      post :review
+    end
     resources :points, only: %i[index new create] do
       get :correct, on: :member
       post :preview, on: :collection
