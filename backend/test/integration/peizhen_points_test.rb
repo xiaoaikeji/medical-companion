@@ -157,14 +157,14 @@ class PeizhenPointsTest < ActionDispatch::IntegrationTest
 
     get admins_user_points_path(@user, kind: "grant")
     assert_select "tbody tr", count: 2
-    assert_select "summary", text: /已用 120 分，冻结 100 分，可用 48 分/
+    assert_select "summary", text: /本笔到账 268 分，其中 48 分可用，已用 120 分，冻结 100 分/
     assert_select "details", text: /入账批次 ##{grant.entries.sole.id} · 到账 268 分 · 剩余 148 分（含冻结 100 分）/
-    assert_select "summary", text: /尚未使用，可用 158 分/
+    assert_select "summary", text: /本笔 158 分全部可用/
     assert_select "dd", text: "246"
     assert_select "dd", text: "346"
     get admins_user_points_path(@user, kind: "return")
     assert_select "summary", text: /已退回 40 分/
-    assert_select "details", text: /尚未使用，可用 40 分/
+    assert_select "details", text: /本笔 40 分全部可用/
     assert_select "details", text: /退回自抵扣明细 ##{spend.entries.sole.id}/
   end
 
@@ -175,10 +175,10 @@ class PeizhenPointsTest < ActionDispatch::IntegrationTest
     travel 2.days
     get admins_user_points_path(@user)
     assert_select "summary", text: /支付结果待核实，仍冻结 60 分/
-    assert_select "summary", text: /已到期 40 分，冻结 60 分，可用 0 分/
+    assert_select "summary", text: /本笔到账 100 分，当前可用 0 分，已到期 40 分，冻结 60 分/
     ledger.settle!(key: "close", hold: hold, outcome: :closed)
     get admins_user_points_path(@user)
-    assert_select "summary", text: /已到期 100 分，可用 0 分/
+    assert_select "summary", text: /本笔到账 100 分，当前可用 0 分，已到期 100 分/
     assert_select "summary", text: /解冻后，60 分已到期/
     refute_match(/占用|预留|尚未使用|等待付款/, response.body)
   end
@@ -192,9 +192,9 @@ class PeizhenPointsTest < ActionDispatch::IntegrationTest
     ledger.revoke!(key: "refund", grant: grant, number: "d", amount: 100, remark: "退款追回")
     ledger.grant!(key: "new", source: "service", number: "e", amount: 90, remark: "完单赠分")
     get admins_user_points_path(@user, kind: "grant")
-    assert_select "summary", text: /已用 100 分，可用 0 分/
-    assert_select "summary", text: /已追回 20 分，可用 0 分/
-    assert_select "summary", text: /抵扣欠分 80 分，可用 10 分/
+    assert_select "summary", text: /本笔到账 100 分，当前可用 0 分，已用 100 分/
+    assert_select "summary", text: /本笔到账 20 分，当前可用 0 分，已追回 20 分/
+    assert_select "summary", text: /本笔到账 90 分，其中 10 分可用，抵扣欠分 80 分/
   end
 
   test "signed preview binds target, operator, account and expiry" do

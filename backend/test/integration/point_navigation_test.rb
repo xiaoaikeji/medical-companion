@@ -21,6 +21,7 @@ class PointNavigationTest < ActionDispatch::IntegrationTest
     list = admins_user_points_path(@user, filters)
     get list
     assert_select "tbody tr", count: 1
+    assert_select "summary", text: /本笔 5 #{Points.unit}全部可用/
     assert_select ".point-origin[title*='demo']", text: "晴天"
     assert_select "a[href=?]", admins_user_points_path(@user, back: @back), text: "重置筛选"
     assert_select "a[href=?]", admins_user_path(@user, @back)

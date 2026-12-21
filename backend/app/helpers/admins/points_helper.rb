@@ -55,7 +55,7 @@ module Admins::PointsHelper
 
   def point_batch_usage(batch)
     available = batch.expired?(@book.now) ? 0 : batch.free
-    return "尚未使用，可用 #{available} #{Points.unit}" if available == batch.entry.points
+    return "本笔 #{available} #{Points.unit}全部可用" if available == batch.entry.points
 
     debits = point_batch_debits[batch.entry.id]
     amounts = {
@@ -64,7 +64,8 @@ module Admins::PointsHelper
       "已到期" => debits["expire"] + batch.free - available, "冻结" => batch.held
     }
     parts = amounts.filter_map { |label, n| "#{label} #{n} #{Points.unit}" if n.positive? }
-    parts.push("可用 #{available} #{Points.unit}").join("，")
+    usage = available.positive? ? "其中 #{available} #{Points.unit}可用" : "当前可用 0 #{Points.unit}"
+    [ "本笔到账 #{batch.entry.points} #{Points.unit}", usage, *parts ].join("，")
   end
 
   def point_relation(op)

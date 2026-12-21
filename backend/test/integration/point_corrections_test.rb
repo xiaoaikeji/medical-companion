@@ -64,7 +64,7 @@ class PointCorrectionsTest < ActionDispatch::IntegrationTest
     assert_equal @original.entries.sole.id, reversal.entries.sole.source_id
     assert_equal 100, @original.reload.amount
     get admins_user_points_path(@user, number: @original.id)
-    assert_select "summary", text: /人工扣减 100 分，可用 0 分/
+    assert_select "summary", text: /本笔到账 100 分，当前可用 0 分，人工扣减 100 分/
     assert_select "tbody tr", text: /已纠正.*已由操作 ##{reversal.id} 纠正/m
     assert_select "tbody a", text: "纠正", count: 0
     [ @original, reversal ].each do |operation|
