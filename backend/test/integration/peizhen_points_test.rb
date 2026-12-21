@@ -119,26 +119,82 @@ class PeizhenPointsTest < ActionDispatch::IntegrationTest
     get admins_user_points_path(@user, kind: "hold")
     assert_response :ok
     assert_select "tbody tr", count: 3
-    assert_select "tbody", text: /待确认|已结清/, count: 0
-    assert_select ".point-source", text: /等待支付结果/, count: 1
-    assert_select ".point-kind", text: /占用中/, count: 1
-    assert_select ".point-kind", text: /已转抵扣/, count: 1
-    assert_select ".point-kind", text: /已解除占用/, count: 1
-    assert_select "summary", text: /预留的 120 分已抵扣/
-    assert_select "summary", text: /预留的 15 分已释放/
+    refute_match(/占用|预留|待确认|已结清/, response.body)
+    assert_select "dt", text: "冻结积分"
+    assert_select "option[value=hold]", text: "冻结"
+    assert_select "option[value=release]", text: "解冻"
+    assert_select ".point-source", text: /下单冻结积分/, count: 3
+    assert_select ".point-kind", text: /冻结中/, count: 1
+    assert_select ".point-kind", text: /已抵扣/, count: 1
+    assert_select ".point-kind", text: /已解冻/, count: 1
+    assert_select "summary", text: /等待付款，已冻结 5 分/
+    assert_select "summary", text: /付款成功，已扣除 120 分（见 ##{spend.id}）/
+    assert_select "summary", text: /订单关闭，已解冻 15 分（见 ##{release.id}）/
     assert_select "details", text: /对应的抵扣记录 ##{spend.id}/
     assert_select "details", text: /涉及 2 笔入账/
-    assert_select "details", text: /对应的释放记录 ##{release.id}/
+    assert_select "details", text: /对应的解冻记录 ##{release.id}/
     grants.zip([ 70, 50 ]).each do |op, amount|
-      assert_select "details div", text: /入账批次 ##{op.entries.sole.id} · 当时预留 #{amount} 分/
+      assert_select "details div", text: /入账批次 ##{op.entries.sole.id} · 当时冻结 #{amount} 分/
     end
     assert_equal "待确认", paid.reload.remark
     assert_equal [ pending.id ], Points::Book.read(@user).holds.keys
     assert_equal 40, @user.reload.points
 
     get admins_user_points_path(@user, kind: "spend")
-    assert_select "details", text: /对应的占用记录 ##{paid.id}/
+    assert_select "summary", text: /订单支付使用 120 分/
+    assert_select "details", text: /对应的冻结记录 ##{paid.id}/
     spend.entries.each { |entry| assert_select "details", text: /抵扣明细 ##{entry.id}/ }
+  end
+
+  test "filtered credits show current usage and keep the original amount and remaining points" do
+    ledger = Points::Ledger.new(@user)
+    grant = ledger.grant!(key: "first", source: "service", number: "a", amount: 268, remark: "完单赠分")
+    ledger.grant!(key: "next", source: "service", number: "b", amount: 158, remark: "完单赠分")
+    hold = ledger.hold!(key: "order", source: "service", number: "c", amount: 120, deadline: 1.hour.from_now)
+    spend = ledger.settle!(key: "pay", hold: hold, outcome: :paid, paid_at: Time.current)
+    ledger.return!(key: "refund", spend: spend, number: "d", amount: 40, responsibility: :user, remark: "退款")
+    ledger.hold!(key: "pending", source: "service", number: "e", amount: 100, deadline: 1.hour.from_now)
+
+    get admins_user_points_path(@user, kind: "grant")
+    assert_select "tbody tr", count: 2
+    assert_select "summary", text: /已用 120 分，冻结 100 分，可用 48 分/
+    assert_select "details", text: /入账批次 ##{grant.entries.sole.id} · 到账 268 分 · 剩余 148 分（含冻结 100 分）/
+    assert_select "summary", text: /尚未使用，可用 158 分/
+    assert_select "dd", text: "246"
+    assert_select "dd", text: "346"
+    get admins_user_points_path(@user, kind: "return")
+    assert_select "summary", text: /已退回 40 分/
+    assert_select "details", text: /尚未使用，可用 40 分/
+    assert_select "details", text: /退回自抵扣明细 ##{spend.entries.sole.id}/
+  end
+
+  test "unresolved freezes survive expiry and unfreezing never makes expired points usable" do
+    ledger = Points::Ledger.new(@user)
+    ledger.grant!(key: "award", source: "service", number: "a", amount: 100, days: 1, remark: "完单赠分")
+    hold = ledger.hold!(key: "order", source: "service", number: "b", amount: 60, deadline: 1.hour.from_now)
+    travel 2.days
+    get admins_user_points_path(@user)
+    assert_select "summary", text: /支付结果待核实，仍冻结 60 分/
+    assert_select "summary", text: /已到期 40 分，冻结 60 分，可用 0 分/
+    ledger.settle!(key: "close", hold: hold, outcome: :closed)
+    get admins_user_points_path(@user)
+    assert_select "summary", text: /已到期 100 分，可用 0 分/
+    assert_select "summary", text: /解冻后，60 分已到期/
+    refute_match(/占用|预留|尚未使用|等待付款/, response.body)
+  end
+
+  test "recovery follows actual deductions and repaying points is not a purchase" do
+    ledger = Points::Ledger.new(@user)
+    grant = ledger.grant!(key: "award", source: "service", number: "a", amount: 100, remark: "完单赠分")
+    hold = ledger.hold!(key: "order", source: "service", number: "b", amount: 100, deadline: 1.hour.from_now)
+    ledger.settle!(key: "pay", hold: hold, outcome: :paid, paid_at: Time.current)
+    ledger.grant!(key: "other", source: "service", number: "c", amount: 20, remark: "完单赠分")
+    ledger.revoke!(key: "refund", grant: grant, number: "d", amount: 100, remark: "退款追回")
+    ledger.grant!(key: "new", source: "service", number: "e", amount: 90, remark: "完单赠分")
+    get admins_user_points_path(@user, kind: "grant")
+    assert_select "summary", text: /已用 100 分，可用 0 分/
+    assert_select "summary", text: /已追回 20 分，可用 0 分/
+    assert_select "summary", text: /抵扣欠分 80 分，可用 10 分/
   end
 
   test "signed preview binds target, operator, account and expiry" do

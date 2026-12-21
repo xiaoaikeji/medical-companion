@@ -11,7 +11,8 @@
     <% op.entries.each do |entry| %>
       <% if entry.points.positive? %>
         <% batch = @book.batches.fetch(entry.id) %>
-        <div>入账批次 #<%= entry.id %> · 到账 <%= entry.points %> 分 · 剩余 <%= batch.remaining %> 分（含占用 <%= batch.held %> 分）</div>
+        <div>入账批次 #<%= entry.id %> · 到账 <%= entry.points %> 分 · 剩余 <%= batch.remaining %> 分（含冻结 <%= batch.held %> 分）</div>
+        <% if op.kind == "return" %><div><%= point_batch_usage(batch) %></div><% end %>
         <div><%= entry.expires_at ? "#{admin_list_time(entry.expires_at)} 到期" : "永久有效" %>
           <% if entry.source_id %> · 退回自抵扣明细 #<%= entry.source_id %><% end %>
         </div>

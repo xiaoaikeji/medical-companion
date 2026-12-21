@@ -19,9 +19,9 @@ module Admins::PointsHelper
     return Points.title(op.kind) unless op.kind == "hold"
 
     case @settlements[op.id]&.kind
-    when "spend" then "已转抵扣"
-    when "release" then "已解除占用"
-    else "占用中"
+    when "spend" then "已抵扣"
+    when "release" then "已解冻"
+    else "冻结中"
     end
   end
 
@@ -29,24 +29,19 @@ module Admins::PointsHelper
     return "订单未支付，已关闭" if op.kind == "release" && op.remark == "确认未付关单"
     return op.remark unless op.kind == "hold" && op.remark == "待确认"
 
-    @settlements.key?(op.id) ? "下单预留积分" : "等待支付结果"
+    "下单冻结积分"
   end
 
   def point_batch_summary(op)
     case op.kind
     when "grant", "manual_add"
-      batch = @book.batches.fetch(op.entries.first.id)
-      remaining = "这笔还剩 #{batch.remaining} 分"
-      batch.held.positive? ? "#{remaining}，其中 #{batch.held} 分已占用" : remaining
+      point_batch_usage(@book.batches.fetch(op.entries.first.id))
     when "hold"
-      settlement = @settlements[op.id]
-      return "预留了 #{op.amount} 分，暂时不可用" unless settlement
-
-      "预留的 #{op.amount} 分已#{Points.title(settlement.kind)}"
+      point_freeze_summary(op)
     when "spend"
-      "抵扣了下单时预留的 #{op.amount} 分"
+      "订单支付使用 #{op.amount} 分（对应冻结 ##{op.reference_id}）"
     when "release"
-      "已解除 #{op.amount} 分的占用"
+      "订单关闭，已解冻 #{op.amount} 分"
     when "return"
       "已退回 #{op.entries.sum(&:points)} 分"
     when "revoke"
@@ -54,8 +49,22 @@ module Admins::PointsHelper
     when "manual_sub"
       "从 #{op.entries.size} 笔积分中扣减了 #{op.amount} 分"
     when "expire"
-      op.reference_id ? "解除占用后，#{op.amount} 分已到期" : "#{op.amount} 分已到期"
+      op.reference_id ? "解冻后，#{op.amount} 分已到期" : "#{op.amount} 分已到期"
     end
+  end
+
+  def point_batch_usage(batch)
+    available = batch.expired?(@book.now) ? 0 : batch.free
+    return "尚未使用，可用 #{available} 分" if available == batch.entry.points
+
+    debits = point_batch_debits[batch.entry.id]
+    amounts = {
+      "已用" => debits["spend"], "人工扣减" => debits["manual_sub"], "已追回" => debits["revoke"],
+      "抵扣欠分" => batch.entry.points - batch.remaining - debits.values.sum,
+      "已到期" => debits["expire"] + batch.free - available, "冻结" => batch.held
+    }
+    parts = amounts.filter_map { |label, n| "#{label} #{n} 分" if n.positive? }
+    parts.push("可用 #{available} 分").join("，")
   end
 
   def point_relation(op)
@@ -75,9 +84,40 @@ module Admins::PointsHelper
 
   def point_allocation_action(op)
     case op.kind
-    when "hold" then "当时预留"
-    when "release" then "解除占用"
+    when "hold" then "当时冻结"
+    when "release" then "解冻"
     when "revoke" then "实际扣除"
+    end
+  end
+
+  private
+
+  def point_freeze_summary(op)
+    settlement = @settlements[op.id]
+    case settlement&.kind
+    when "spend" then "付款成功，已扣除 #{op.amount} 分（见 ##{settlement.id}）"
+    when "release" then "订单关闭，已解冻 #{op.amount} 分（见 ##{settlement.id}）"
+    else
+      return "支付结果待核实，仍冻结 #{op.amount} 分" if op.deadline && op.deadline <= @book.now
+
+      "等待付款，已冻结 #{op.amount} 分"
+    end
+  end
+
+  # Use the full snapshot even when the corresponding debit is on another page.
+  # A refund recovery references the original grant but may debit other credits.
+  def point_batch_debits
+    @point_batch_debits ||= begin
+      totals = Hash.new { |hash, id| hash[id] = Hash.new(0) }
+      @book.operations.each_value do |op|
+        case op.kind
+        when "spend", "revoke"
+          op.allocation.each { |id, n| totals[id.to_i][op.kind] += n }
+        when "manual_sub", "expire"
+          op.entries.each { |entry| totals[entry.source_id][op.kind] -= entry.points }
+        end
+      end
+      totals
     end
   end
 end

@@ -48,7 +48,7 @@ module Points
         break if amount.zero?
         # An expired lot can still back an unresolved order. Resolve it before offsetting other lots.
         if recovery && batch.held.positive? && batch.free < amount
-          raise Pending, "请先核实占用单的支付结果，确认抵扣或关单后再追回"
+          raise Pending, "请先核实冻结积分的订单是否已付款，确认抵扣或关闭订单后再追回"
         end
         next if batch.expired?(now) || !batch.free.positive?
 
@@ -57,7 +57,7 @@ module Points
         amount -= take
       end
       if amount.positive?
-        raise Pending, "仍有未结占用，请核实后再追回" if recovery && held.positive?
+        raise Pending, "仍有积分被冻结，请核实订单支付结果后再追回" if recovery && held.positive?
         raise Error, "可用数量不足" unless recovery && Points.policy.allow_debt?
       end
       result

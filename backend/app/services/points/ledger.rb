@@ -19,19 +19,19 @@ module Points
       write("hold", key, source: source, number: number, amount: amount, deadline: deadline,
         appid: app&.appid, order_id: order_id, remark: "待确认") do
         raise Denied if app && (!app.persisted? || !UserApp.for_app(app).exists?(user_id: @user_id))
-        raise Error, "占用期限无效" unless deadline.is_a?(Time) && deadline.after?(@book.now)
+        raise Error, "冻结期限无效" unless deadline.is_a?(Time) && deadline.after?(@book.now)
 
         record(allocation: @book.allocate(amount))
       end
     end
 
     def settle!(key:, hold:, outcome:, paid_at: nil)
-      raise Error, "占用记录无效" unless hold.is_a?(PointOperation) && hold.kind == "hold"
-      raise Pending, "支付未明，保留占用" unless outcome.in?(%i[paid closed])
+      raise Error, "冻结记录无效" unless hold.is_a?(PointOperation) && hold.kind == "hold"
+      raise Pending, "支付结果待核实，积分继续冻结" unless outcome.in?(%i[paid closed])
       kind = outcome == :paid ? "spend" : "release"
       related(kind, key, hold, hold.number, hold.amount, outcome == :paid ? "确认抵扣" : "确认未付关单",
         paid_at: paid_at) do |original|
-        raise Conflict, "占用已处理" unless @book.holds.key?(original.id)
+        raise Conflict, "该笔冻结积分已处理" unless @book.holds.key?(original.id)
         if outcome == :paid
           unless paid_at.is_a?(Time) && paid_at.between?(original.created_at, [ original.deadline, @book.now ].min)
             raise Pending, "请核对实际付款时间"

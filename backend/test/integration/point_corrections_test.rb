@@ -27,6 +27,7 @@ class PointCorrectionsTest < ActionDispatch::IntegrationTest
     assert_response :ok
     assert_select "h1", text: "纠正积分"
     assert_select "dd", text: "人工增加 100"
+    assert_select "dt", text: "冻结积分"
     assert_select "dd", text: "人工扣减 -100"
     assert_select "dd", text: /first_operator/
     assert_select "textarea[required]#adjustment_remark"
@@ -63,6 +64,7 @@ class PointCorrectionsTest < ActionDispatch::IntegrationTest
     assert_equal @original.entries.sole.id, reversal.entries.sole.source_id
     assert_equal 100, @original.reload.amount
     get admins_user_points_path(@user, number: @original.id)
+    assert_select "summary", text: /人工扣减 100 分，可用 0 分/
     assert_select "tbody tr", text: /已纠正.*已由操作 ##{reversal.id} 纠正/m
     assert_select "tbody a", text: "纠正", count: 0
     [ @original, reversal ].each do |operation|
@@ -155,7 +157,7 @@ class PointCorrectionsTest < ActionDispatch::IntegrationTest
     assert_select "tbody a", text: "纠正", count: 0
     assert_select "tbody .point-delta", text: "30"
     assert_select "tbody .point-balance", text: /未变/
-    assert_select "details summary", text: /预留了 30 分，暂时不可用/
+    assert_select "details summary", text: /等待付款，已冻结 30 分/
     get correct_admins_user_point_path(@user, @original)
     assert_response :conflict
     assert_includes response.body, "可用积分不足"

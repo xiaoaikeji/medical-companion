@@ -8,7 +8,7 @@ module Points
   MAX = 2_147_483_647
   KINDS = { "grant" => "发放", "manual_add" => "人工增加", "manual_sub" => "人工扣减",
     "return" => "返还", "revoke" => "追回", "expire" => "到期", "spend" => "抵扣",
-    "hold" => "占用", "release" => "释放" }.freeze
+    "hold" => "冻结", "release" => "解冻" }.freeze
 
   class << self
     attr_accessor :policy
