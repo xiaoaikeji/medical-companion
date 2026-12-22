@@ -47,7 +47,7 @@ class AdminFormLayoutTest < ActionDispatch::IntegrationTest
         toggle = kind == "plan" ? "#offer_gift" : "#offer_points"
         assert_select ".card-header #{toggle}", count: 0
         if kind == "plan"
-          assert_select "button[aria-label=查看兑换分组说明][title*='增加一组'][title*='共 3 次'][title*='保存']"
+          assert_select "button[aria-label=查看兑换分组说明][title*='共用 3 次'][title*='另算 2 次'][title*='保存'] + button[name=add_group]"
         end
         assert_select ".card-header:has(h2:contains('使用规则')) + .card-body #{toggle}[role=switch]", count: 1
         assert_select "form.card .col-12.col-md-6 #offer_name"

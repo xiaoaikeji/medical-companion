@@ -38,10 +38,12 @@
   </div>
 <% end %>
 <% add = capture do %>
-  <button type="submit" class="btn btn-sm" name="add_group" value="1" formnovalidate><%= render "layouts/admins/icon", name: :plus %>增加一组</button>
+  <div class="d-flex gap-1">
+    <%= render "admins/shared/field_help", label: "查看兑换分组说明", text: "常规陪诊和专科陪诊共用 3 次，放一组。代取报告另算 2 次，就点「增加一组」。保存后生效，已购卡不变。", placement: "left" %>
+    <button type="submit" class="btn btn-sm px-2" name="add_group" value="1" formnovalidate><%= render "layouts/admins/icon", name: :plus %>增加一组</button>
+  </div>
 <% end %>
-<%= render layout: "admins/shared/form_section", locals: { title: "兑换分组", actions: add,
-      help: "共用次数的服务放在一组。比如常规陪诊和专科陪诊任选，共 3 次。若代取报告另有 2 次，点「增加一组」单独设置，取报告就不会扣陪诊次数。点「保存」后生效，已购卡不变。" } do %>
+<%= render layout: "admins/shared/form_section", locals: { title: "兑换分组", actions: add } do %>
   <% if Marketing.plans == PeizhenMarketing %>
     <% { unequal: "各组单次价值不同", redeem: "购卡允许抵扣积分", reward_enabled: "购卡按实付赠分" }.each do |key, label| %>
       <% next if key != :unequal && !Points.enabled? %>
