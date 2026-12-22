@@ -9,21 +9,19 @@
   <%= fields.hidden_field :version, value: @rules.version %>
   <% item = @item %>
   <% invalid = @invalid_field&.last %>
-  <% state = capture do %>
-    <% if @original %>
-      <span class="badge bg-<%= @original['enabled'] ? 'success' : 'secondary' %>-lt"><%= @original["enabled"] ? "启用" : "停用" %></span>
-    <% else %>
-      <div class="d-flex align-items-center gap-1">
-        <label class="form-check form-switch mb-0">
-          <%= fields.check_box :enabled, checked: [true, "1"].include?(item["enabled"]), class: "form-check-input", role: "switch" %>
-          <span class="form-check-label">立即启用</span>
-        </label>
-        <%= render "admins/shared/field_help", label: "查看立即启用说明", text: "关闭后先保存为停用状态，准备好后可在#{Memberships.label}等级启用。" %>
-      </div>
-    <% end %>
-  <% end %>
-  <%= render layout: "admins/shared/form_section", locals: { title: "等级信息", first: true, actions: state } do %>
+  <%= render layout: "admins/shared/form_section", locals: { title: "等级信息", first: true } do %>
     <%= render "fields", form: fields, labels: { name: "等级名称", rank: "等级顺序" } %>
+    <div class="col-12 col-md-6">
+      <div class="d-flex align-items-center gap-1 form-label">
+        等级状态
+        <%= render "admins/shared/field_help", label: "查看等级状态说明", text: "保存后可在#{Memberships.label}等级列表中启用或停用。" %>
+      </div>
+      <% if @original %>
+        <span class="badge bg-<%= @original['enabled'] ? 'success' : 'warning' %>-lt"><%= @original["enabled"] ? "启用" : "停用" %></span>
+      <% else %>
+        <%= admin_status_switch fields, checked: [true, "1"].include?(item["enabled"]) %>
+      <% end %>
+    </div>
   <% end %>
   <% upgrade = capture do %>
     <div class="d-flex align-items-center gap-1">

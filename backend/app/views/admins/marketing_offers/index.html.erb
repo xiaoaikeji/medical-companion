@@ -17,31 +17,46 @@
   <% if @items.empty? %>
     <%= render "admins/shared/list_empty", title: "暂无符合条件的#{title}", icon: :wallet %>
   <% else %>
-    <table class="table table-sm table-fixed table-vcenter card-table table-hover admin-list-table marketing-table mb-0">
+    <table class="table table-sm table-auto table-vcenter card-table table-hover admin-list-table marketing-table mb-0">
       <thead><tr>
-        <th class="list-column-id px-2">ID</th><th class="px-2<%= " col-xl-2" if @coupon %>">名称</th><% unless @coupon %><th class="px-2">套餐分类</th><% end %><th class="px-2"><%= @coupon ? "优惠及范围" : "售价及次数" %></th>
-        <th class="px-2<%= " col-xl-1" if @coupon %>">已占 / 总量</th><th class="list-column-status px-2">状态</th><th class="col-xl-2 px-2">更新时间</th><th class="px-2 <%= @coupon ? 'col-xl-3' : 'col-xl-3 col-xxl-2' %>">操作</th>
+        <th class="list-column-id px-2">ID</th><th class="px-2 col-xl-2">名称</th><% unless @coupon %><th class="px-2">套餐分类</th><% end %><th class="px-2"><%= @coupon ? "优惠及范围" : "售价及次数" %></th>
+        <th class="px-2 col-xl-1">已占 / 总量</th><th class="list-column-status px-2">状态</th><th class="list-column-time px-2">更新时间</th><th scope="col" class="w-1 px-2">操作</th>
       </tr></thead>
       <tbody>
         <% @items.each do |row| %>
           <tr>
             <%= admin_list_id(row.id) %>
-            <td class="px-2"><%= render "admins/shared/list_text", text: row.name %></td>
+            <td class="px-2"><%= render "admins/shared/list_text", fit: true, text: row.name %></td>
             <% unless @coupon %>
-              <td class="px-2" data-label="套餐分类"><%= render "admins/shared/list_text", text: @categories.rassoc(row.category_id)&.first || "—" %></td>
+              <td class="px-2" data-label="套餐分类"><%= render "admins/shared/list_text", fit: true, text: @categories.rassoc(row.category_id)&.first || "—" %></td>
             <% end %>
-            <td class="px-2 marketing-summary"><%= render "admins/shared/list_text", text: offer_terms(row) %></td>
-            <td class="px-2" data-label="已占 / 总量"><%= render "admins/shared/list_text", text: "#{@used.fetch(row.id, 0)} / #{row.stock || "不限"}" %></td>
-            <td class="px-2 marketing-status"><span class="badge bg-<%= row.enabled? ? 'success' : 'secondary' %>-lt"><%= row.enabled? ? '启用' : '停用' %></span></td>
+            <td class="px-2 marketing-summary"><%= render "admins/shared/list_text", fit: true, text: offer_terms(row) %></td>
+            <td class="px-2" data-label="已占 / 总量"><%= render "admins/shared/list_text", fit: true, text: "#{@used.fetch(row.id, 0)} / #{row.stock || "不限"}" %></td>
+            <td class="px-2 marketing-status"><span class="badge bg-<%= row.enabled? ? 'success' : 'warning' %>-lt"><%= row.enabled? ? '启用' : '停用' %></span></td>
             <td class="px-2 text-nowrap" data-label="更新"><%= admin_list_time(row.updated_at) %></td>
             <td class="px-2 marketing-actions">
-              <div class="d-flex flex-wrap gap-1">
-                <% if @rights.include?(:manage) %><%= admin_action_link "编辑", edit_admins_offer_path(@kind, row, @context), icon: :edit, classes: "btn-sm px-1 px-xxl-2 btn-outline-primary" %><% end %>
-                <% if @rights.include?(:records) %>
-                  <%= admin_action_link marketing_title(@kind, records: true), admins_benefits_path(@kind, offer_id: row.id, origin: @context.merge(from: "offers")), icon: :eye, classes: "btn-sm px-1 px-xxl-2 btn-info" %>
-                  <% if @coupon && @rights.include?(:issue) && row.enabled? && row.terms.fetch("channels", ["admin"]).include?("admin") %>
-                    <button type="button" class="btn btn-sm px-1 px-xxl-2 btn-outline-primary text-nowrap" data-bs-toggle="modal" data-bs-target="#issue-<%= row.id %>"><%= render "layouts/admins/icon", name: :plus %>发券</button>
+              <% can_issue = @issuable.include?(row.id) %>
+              <div class="<%= class_names("d-flex gap-1", "flex-column flex-sm-row" => can_issue && @rights.include?(:manage)) %>">
+                <div class="d-flex gap-1">
+                  <% if @rights.include?(:manage) %><%= admin_action_link "编辑", edit_admins_offer_path(@kind, row, @context), icon: :edit, classes: "btn-sm px-1 px-xxl-2 btn-outline-primary" %><% end %>
+                  <% if @rights.include?(:records) %>
+                    <%= admin_action_link marketing_title(@kind, records: true), admins_benefits_path(@kind, offer_id: row.id, origin: @context.merge(from: "offers")), icon: :eye, classes: "btn-sm px-1 px-xxl-2 btn-info" %>
                   <% end %>
+                </div>
+                <% if can_issue || @rights.include?(:manage) %>
+                  <div class="d-flex gap-1">
+                    <% if can_issue %>
+                      <button type="button" class="btn btn-sm px-1 px-xxl-2 btn-outline-primary text-nowrap" data-bs-toggle="modal" data-bs-target="#issue-<%= row.id %>"><%= render "layouts/admins/icon", name: :plus %>发券</button>
+                    <% end %>
+                    <% if @rights.include?(:manage) %>
+                      <%= form_with scope: :offer, url: status_admins_offer_path(@kind, row, @context), method: :patch,
+                            id: dom_id(row, :status), data: { admin_form: true } do |f| %>
+                        <%= f.hidden_field :version, value: row.lock_version, id: nil %>
+                        <%= f.hidden_field :enabled, value: row.enabled? ? "0" : "1", id: nil %>
+                        <%= admin_status_button(row.enabled? ? :disable : :enable, modal: (dom_id(row, :disable) if row.enabled?)) %>
+                      <% end %>
+                    <% end %>
+                  </div>
                 <% end %>
               </div>
             </td>
@@ -53,8 +68,15 @@
     <%= render "admins/shared/pagination", pagy: @pagy, url: ->(page) { admins_offers_path(@kind, @filters.merge(page: page)) } %>
   <% end %>
 </section>
-<% if @coupon && (@rights & %i[records issue]).size == 2 %>
+<% if @rights.include?(:manage) %>
   <% @items.select(&:enabled?).each do |row| %>
+    <%= render "admins/shared/confirmation_modal", modal_id: dom_id(row, :disable), form_id: dom_id(row, :status),
+          title: @coupon ? "停用发券活动" : "停用套餐方案", context: row.name, description: offer_disable_hint,
+          confirm_label: "确认停用", color: "warning", confirm_icon: :alert %>
+  <% end %>
+<% end %>
+<% if @issuable.any? %>
+  <% @items.select { |row| @issuable.include?(row.id) }.each do |row| %>
     <div class="modal fade" tabindex="-1" id="issue-<%= row.id %>" aria-label="发券">
       <div class="modal-dialog modal-dialog-centered">
         <%= form_with url: issue_admins_offer_path(@kind, row, @context), class: "modal-content", scope: :issue, data: { admin_form: true } do |f| %>

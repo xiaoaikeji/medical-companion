@@ -1,12 +1,6 @@
 <% archived = row.state == "archived" %>
 <% unless archived %>
-  <%= button_to status_admins_category_path(row, @context), method: :patch,
-        params: { category: { state: row.active? ? "disabled" : "active", lock_version: row.lock_version } },
-        class: "btn btn-sm px-1 px-xxl-2 btn-outline-#{row.active? ? 'warning' : 'success'} text-nowrap" do %>
-    <%= render "layouts/admins/icon", name: row.active? ? :alert : :check %><%= row.active? ? "停用" : "启用" %>
-  <% end %>
+  <%= admin_status_button(row.active? ? :disable : :enable, url: status_admins_category_path(row, @context),
+        params: { category: { state: row.active? ? "disabled" : "active", lock_version: row.lock_version } }) %>
 <% end %>
-<button type="button" class="btn btn-sm px-1 px-xxl-2 btn-outline-<%= archived ? 'success' : 'secondary' %> text-nowrap"
-        data-bs-toggle="modal" data-bs-target="#category-archive-<%= row.id %>">
-  <%= render "layouts/admins/icon", name: archived ? :rotate : :archive %><%= archived ? "恢复" : "归档" %>
-</button>
+<%= admin_status_button(archived ? :restore : :archive, modal: "category-archive-#{row.id}") %>

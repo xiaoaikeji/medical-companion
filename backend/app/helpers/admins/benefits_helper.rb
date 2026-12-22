@@ -108,6 +108,10 @@ module Admins::BenefitsHelper
     row.pass_card.remaining.map { |name, n| "#{row.pass_card.groups[name]['title'] || name} #{n} 次" }.join("、")
   end
 
+  def offer_disable_hint
+    @coupon ? "停用后不能再领券，已发出的券仍按原规则使用。" : "停用后不能再购卡，已购套餐仍按原规则使用。"
+  end
+
   def offer_terms(offer)
     rules = offer.terms
     if offer.kind == "coupon"

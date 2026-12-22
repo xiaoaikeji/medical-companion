@@ -24,16 +24,16 @@
     <%= render "admins/shared/list_empty", icon: :user, title: (@filters.any? ? "没有符合条件的等级" : "还没有自定义等级"),
           description: (@filters.any? ? "请更换关键词或重置筛选。" : "注册后默认为#{@rules.basic['name']}，点击新增等级即可设置升级条件。") %>
   <% else %>
-    <table class="table table-sm table-fixed table-vcenter card-table table-hover admin-list-table marketing-table membership-levels-table mb-0">
+    <table class="table table-sm table-auto table-vcenter card-table table-hover admin-list-table marketing-table membership-levels-table mb-0">
       <thead><tr>
         <th scope="col" class="list-column-id px-2">ID</th>
-        <th scope="col" class="px-2">等级名称</th>
+        <th scope="col" class="col-xl-2 px-2">等级名称</th>
         <th scope="col" class="col-xl-1 px-2">等级顺序</th>
         <th scope="col" class="px-2">自动升级条件</th>
         <th scope="col" class="px-2">购买价格</th>
         <th scope="col" class="px-2">默认优惠</th>
         <th scope="col" class="col-xl-1 px-2">状态</th>
-        <% if @manage %><th scope="col" class="list-column-action px-2">操作</th><% end %>
+        <% if @manage %><th scope="col" class="w-1 px-2">操作</th><% end %>
       </tr></thead>
       <tbody>
         <% @items.each do |item| %>
@@ -46,19 +46,17 @@
           <tr>
             <%= admin_list_id(id) %>
             <td class="px-2">
-              <%= render "admins/shared/list_text", text: item["name"], url: (edit_url if @manage) %>
+              <%= render "admins/shared/list_text", fit: true, text: item["name"], url: (edit_url if @manage) %>
             </td>
             <td class="px-2" data-label="等级顺序"><%= item["rank"] %></td>
-            <td class="px-2 marketing-summary" data-label="升级条件"><%= render "admins/shared/list_text", text: threshold %></td>
-            <td class="px-2" data-label="购买价格"><%= render "admins/shared/list_text", text: price %></td>
-            <td class="px-2" data-label="默认优惠"><%= render "admins/shared/list_text", text: benefit %></td>
-            <td class="px-2 marketing-status"><span class="badge bg-<%= active ? "success" : "secondary" %>-lt"><%= active ? "启用" : "停用" %></span></td>
+            <td class="px-2 marketing-summary" data-label="升级条件"><%= render "admins/shared/list_text", fit: true, text: threshold %></td>
+            <td class="px-2" data-label="购买价格"><%= render "admins/shared/list_text", fit: true, text: price %></td>
+            <td class="px-2" data-label="默认优惠"><%= render "admins/shared/list_text", fit: true, text: benefit %></td>
+            <td class="px-2 marketing-status"><span class="badge bg-<%= active ? "success" : "warning" %>-lt"><%= active ? "启用" : "停用" %></span></td>
             <% if @manage %><td class="px-2 marketing-actions">
-              <div class="d-flex flex-wrap gap-1">
+              <div class="d-flex flex-wrap flex-xl-nowrap gap-1">
                 <%= link_to edit_url, class: "btn btn-sm btn-outline-primary text-nowrap" do %><%= render "layouts/admins/icon", name: :edit %>编辑<% end %>
-                <button type="button" class="btn btn-sm btn-outline-<%= active ? "warning" : "success" %> text-nowrap" data-bs-toggle="modal" data-bs-target="#level-status-<%= id %>">
-                  <%= render "layouts/admins/icon", name: active ? :alert : :check %><%= active ? "停用" : "启用" %>
-                </button>
+                <%= admin_status_button(active ? :disable : :enable, modal: "level-status-#{id}") %>
               </div>
             </td><% end %>
             <%= render "admins/shared/record_toggle" %>

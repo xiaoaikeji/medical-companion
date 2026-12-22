@@ -6,6 +6,14 @@ module Admins
       @pagy, @areas = directory_page(scope.order(enabled: :desc).by_position.preload(parent: :parent))
     end
 
+    def status
+      enabled = params.expect(:enabled)
+      change.area(params[:id], { enabled: enabled })
+      saved(enabled.in?(%w[1 true]) ? "地区入口已开放" : "地区入口已关闭")
+    rescue ActiveRecord::RecordInvalid => error
+      redirect_to list_path, alert: error.record.errors.full_messages.to_sentence, status: :see_other
+    end
+
     def show
       @record = Area.find(params[:id])
       @back = list_path

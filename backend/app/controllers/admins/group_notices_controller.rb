@@ -56,9 +56,14 @@ module Admins
 
     private
 
+    def notice_list_path
+      event = params[:event].presence_in(Notifications::EventCatalog.group_labels.keys)
+      admins_group_notices_path(event: event, **list_page_params)
+    end
+
     def change_enabled(value)
       @template.change_enabled!(value) { audit(action_name) }
-      redirect_to admins_group_notices_path, status: :see_other
+      redirect_to notice_list_path, status: :see_other
     rescue ActiveRecord::ActiveRecordError, Notifications::Error
       reason = value ? "模板启用失败" : "模板停用失败"
       begin
@@ -67,7 +72,7 @@ module Admins
         Rails.logger.warn("通知模板失败审计未能写入")
       end
       respond_to do |format|
-        format.html { redirect_to admins_group_notices_path, alert: reason, status: :see_other }
+        format.html { redirect_to notice_list_path, alert: reason, status: :see_other }
         format.json { render json: { error: reason }, status: :unprocessable_content }
       end
     end

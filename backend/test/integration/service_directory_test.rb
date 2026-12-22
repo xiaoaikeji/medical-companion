@@ -211,6 +211,58 @@ class ServiceDirectoryTest < ActionDispatch::IntegrationTest
     assert_select ".directory-table .text-end", count: 0
   end
 
+  test "list switches preserve the directory fields, version, context and default warning" do
+    open(@city)
+    setting("default_area_id", @city.id.to_s)
+    context = { q: @city.name, status: "enabled" }
+    get admins_areas_path(context)
+    assert_select "#disable_area_#{@city.id}", text: /清空默认地区/
+    assert_select "#status_area_#{@city.id} button", text: "关闭"
+    revision = css_select("#status_area_#{@city.id} input[name=revision]").sole["value"]
+    assert_equal version("area", @city), revision
+    patch status_admins_area_path(@city, context), params: { enabled: "0", revision: revision, sort: 17 }
+    assert_redirected_to admins_areas_path(context)
+    assert_not @city.reload.enabled?
+    assert_not_equal 17, @city.sort
+    assert_nil Directory.booking.settings["default_area_id"]
+    patch status_admins_area_path(@city), params: { enabled: "1", revision: revision }
+    assert_not @city.reload.enabled?
+    get admins_areas_path
+    assert_select "#status_area_#{@city.id} button", text: "开放"
+    patch status_admins_area_path(@city), params: { enabled: "1", revision: version("area", @city) }
+    assert @city.reload.enabled?
+    assert_nil Directory.booking.settings["default_area_id"]
+  end
+
+  test "campus status respects archive, authorization and existing data" do
+    get admins_hospitals_path
+    assert_select "#status_hospital_#{@campus.id} button", text: "停用"
+    assert_select "#archive_hospital_#{@campus.id} textarea[name=directory_reason][required]"
+    url = status_admins_hospital_path(@campus)
+    prior = @campus.attributes.except("enabled", "updated_at")
+    patch url, params: { enabled: "0", revision: version("hospital", @campus), name: "不应修改" }
+    refute @campus.reload.enabled?
+    assert_equal prior, @campus.attributes.except("enabled", "updated_at")
+    get admins_hospitals_path
+    assert_select "#status_hospital_#{@campus.id} button", text: "启用"
+    patch url, params: { enabled: "1", revision: version("hospital", @campus) }
+    assert @campus.reload.enabled?
+    transition("archive", "测试归档")
+    assert @campus.reload.archived?
+    get admins_hospitals_path
+    assert_select "#status_hospital_#{@campus.id}", count: 0
+    assert_select "td button", text: "恢复"
+    patch url, params: { enabled: "1", revision: version("hospital", @campus) }
+    refute @campus.reload.enabled?
+    sign_in @clerk
+    get admins_hospitals_path
+    assert_select "td form", count: 0
+    [ url, status_admins_area_path(@city) ].each do |path|
+      patch path, params: { enabled: "1" }
+      assert_response :forbidden
+    end
+  end
+
   private
 
   def node(id, label, parent = nil)

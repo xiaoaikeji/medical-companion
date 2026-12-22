@@ -88,7 +88,7 @@ class DirectoryFormCorrectionsTest < ActionDispatch::IntegrationTest
     patch admins_area_path(@city), params: { revision: token, area: { enabled: "false", sort: "-1", note: "未保存草稿" } }
     assert_response :unprocessable_content
     assert_select "[data-directory-effective]", text: /当前生效：已开放.*独立开放.*当前默认/m
-    assert_select "#area_enabled option[value=false][selected]"
+    assert_select "#area_enabled[role=switch]:not([checked])"
     assert_select "input#area_sort[value='-1']"
     assert_select "#sort-error"
     assert_select "#area_note", text: "未保存草稿"

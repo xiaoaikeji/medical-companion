@@ -29,6 +29,79 @@ module Marketing
     end
 
     def save!(offer, input, actor:, confirmation: nil, preview: false)
+      change_offer!(offer, input, actor: actor, confirmation: confirmation, preview: preview) do |admin|
+        assign_offer(offer, input, admin)
+      end
+    end
+
+    def status!(offer, input, actor:)
+      change_offer!(offer, input, actor: actor) do |admin|
+        raise Error, "请选择启用或停用" unless input["enabled"].in?(%w[0 1])
+        raise Error, "状态已变化，请刷新" if offer.enabled? == (input["enabled"] == "1")
+
+        if offer.enabled?
+          offer.enabled = false
+        else
+          # Recheck the saved rules under lock. A quick action must never rewrite terms.
+          fields = edit_fields(offer).merge("enabled" => "1")
+          assign_offer(offer, fields, admin)
+          raise Error, "适用项目或规则已变化，请编辑后再启用" if (offer.changed - [ "enabled" ]).any?
+        end
+      end
+    end
+
+    def edit_fields(offer)
+      terms = offer.terms
+      fields = offer.attributes.merge(terms).merge("version" => offer.lock_version, "enabled" => offer.enabled ? "1" : "0",
+        "points" => terms["points"] ? "1" : "0", "gift" => terms["gift"] ? "1" : "0")
+      %w[discount minimum price].each { |key| fields[key] = (terms[key].to_d / 100).to_s("F") if terms[key] }
+      %w[unequal reward_enabled redeem].each { |key| fields[key] = terms[key] ? "1" : "0" }
+      if offer.kind == "coupon"
+        fields["channels"] ||= %w[admin claim]
+        fields["claim_start"] = Time.iso8601(terms["claim_from"]).in_time_zone.to_date.iso8601 if terms["claim_from"]
+        fields["claim_finish"] = Time.iso8601(terms["claim_until"]).in_time_zone.to_date.yesterday.iso8601 if terms["claim_until"]
+        fields["period"] = terms["start"] ? "fixed" : "days"
+        fields["start"] = Time.iso8601(terms["start"]).in_time_zone.to_date.iso8601 if terms["start"]
+        fields["finish"] = Time.iso8601(terms["end"]).in_time_zone.to_date.yesterday.iso8601 if terms["end"]
+      else
+        fields["groups"] = terms["groups"].each_with_index.to_h { |(title, group), i| [ i.to_s, group.merge("key" => title, "title" => group["title"] || title,
+          "reference" => ((group["reference_cents"].to_d / 100).to_s("F") if group["reference_cents"])) ] }
+      end
+      fields
+    end
+
+    def assign_offer(offer, input, admin)
+      kind = offer.kind
+      offer.name = input["name"].to_s.strip
+      offer.enabled = input["enabled"] == "1"
+      limited = Marketing.policy(kind) != PeizhenMarketing
+      offer.stock = if !limited && kind == "plan" && input["stock"].to_s == "0"
+        0
+      elsif limited || input["stock"].present?
+        integer(input["stock"])
+      end
+      offer.per_user = (integer(input["per_user"]) if limited || input["per_user"].present?)
+      if offer.persisted? && offer.stock && offer.allocations.count > offer.stock
+        raise Error, "总量不能少于已领取或已占库存"
+      end
+      if kind == "coupon"
+        rules = coupon(input, admin)
+        rules["points"] = offer.terms&.fetch("points", false) == true unless Points.enabled?
+        offer.terms = Marketing.coupons == PeizhenMarketing ? PeizhenCoupons.terms(input, rules) : rules
+      else
+        raise Denied if offer.category_id && !Catalog.access(admin, "plan").include?(:select)
+        offer.category_id = category!("plan", input["category_id"], admin) if input["category_id"].present?
+        offer.category_id = nil if input["category_id"].blank?
+        offer.terms = if Marketing.plans == PeizhenMarketing
+          PeizhenPlans.terms(input, admin, offer)
+        else
+          plan(input, admin)
+        end
+      end
+    end
+    private_class_method :assign_offer
+
+    def change_offer!(offer, input, actor:, confirmation: nil, preview: false)
       kind = offer.kind
       MarketingOffer.transaction(requires_new: true) do
         admin = Marketing.authorize!(kind, actor, :manage)
@@ -37,38 +110,15 @@ module Marketing
         raise Error, "版本已变化，请刷新" unless offer.lock_version.to_s == input["version"].to_s
 
         before = offer.persisted? ? offer.attributes : {}
-        offer.name = input["name"].to_s.strip
-        offer.enabled = input["enabled"] == "1"
-        limited = Marketing.policy(kind) != PeizhenMarketing
-        offer.stock = if !limited && kind == "plan" && input["stock"].to_s == "0"
-          0
-        elsif limited || input["stock"].present?
-          integer(input["stock"])
-        end
-        offer.per_user = (integer(input["per_user"]) if limited || input["per_user"].present?)
-        if offer.persisted? && offer.stock && offer.allocations.count > offer.stock
-          raise Error, "总量不能少于已领取或已占库存"
-        end
-        if kind == "coupon"
-          rules = coupon(input, admin)
-          rules["points"] = offer.terms&.fetch("points", false) == true unless Points.enabled?
-          offer.terms = Marketing.coupons == PeizhenMarketing ? PeizhenCoupons.terms(input, rules) : rules
-        else
-          raise Denied if offer.category_id && !Catalog.access(admin, "plan").include?(:select)
-          offer.category_id = category!("plan", input["category_id"], admin) if input["category_id"].present?
-          offer.category_id = nil if input["category_id"].blank?
-          offer.terms = if Marketing.plans == PeizhenMarketing
-            PeizhenPlans.terms(input, admin, offer)
-          else
-            plan(input, admin)
-          end
-        end
+        yield admin
         offer.save!
         subsidy = PeizhenForecast.check!(offer, admin, confirmation, preview: preview, reason: input["reason"]) if preview || offer.enabled?
         audit(kind, "manage", offer, admin, before, offer.attributes, subsidy: subsidy)
         offer
       end
     end
+
+    private_class_method :change_offer!
 
     def audit(kind, action, record, admin, before, after, subsidy: nil)
       Log.record!(actor: admin, target: record, category: kind, action: "#{kind}.#{action}",

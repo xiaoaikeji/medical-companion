@@ -612,6 +612,56 @@ class PeizhenCheckoutTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "offer list switches preserve rules and issued rights and reject stale writes" do
+    coupon = issue("festival-sale")
+    snapshot = coupon.snapshot
+    [ coupon.marketing_offer, @plan ].each do |offer|
+      context = { q: offer.name, status: "active" }
+      get admins_offers_path(offer.kind, context)
+      assert_select "#status_marketing_offer_#{offer.id} button", text: "停用"
+      url = status_admins_offer_path(offer.kind, offer, context)
+      version = offer.lock_version
+      prior = offer.attributes.except("enabled", "updated_at", "lock_version")
+      patch url, params: { offer: { version: version, enabled: "0", stock: "1", name: "不可修改" } }
+      assert_redirected_to admins_offers_path(offer.kind, context)
+      assert_not offer.reload.enabled?
+      assert_equal prior, offer.attributes.except("enabled", "updated_at", "lock_version")
+      get admins_offers_path(offer.kind)
+      assert_select "#status_marketing_offer_#{offer.id} button", text: "启用"
+      assert_no_difference("Log.count") do
+        patch url, params: { offer: { version: version, enabled: "1" } }
+        patch url, params: { offer: { version: offer.lock_version, enabled: "bad" } }
+      end
+      assert_not offer.reload.enabled?
+      patch url, params: { offer: { version: offer.lock_version, enabled: "1" } }
+      assert offer.reload.enabled?, flash[:alert]
+      assert_equal prior, offer.attributes.except("enabled", "updated_at", "lock_version")
+      assert_equal true, Log.where(target_id: offer.id, target_type: "MarketingOffer", action: "#{offer.kind}.manage").last.details.dig("after", "enabled")
+    end
+    assert_equal snapshot, coupon.reload.snapshot
+  end
+
+  test "enabling from list still requires subsidy review or a fresh edit for changed services" do
+    @plan.update!(enabled: false)
+    url = status_admins_offer_path("plan", @plan)
+    input = { offer: { version: @plan.lock_version, enabled: "1" } }
+    Setting.create!(key: "commission", settings: { "rate_bps" => 8000 })
+    Setting.create!(key: "operations", settings: { "forecast" => { "reserve_cents" => 500_000, "cost_cents" => 500 } })
+    patch url, params: input
+    assert_response :unprocessable_content
+    assert_select "input[name=subsidy_confirmation]"
+    assert_select "#offer_enabled[checked]"
+    assert_not @plan.reload.enabled?
+    @regular.update!(name: "常规门诊陪诊")
+    patch url, params: input
+    assert_redirected_to admins_offers_path("plan")
+    assert_match(/请编辑/, flash[:alert])
+    assert_not @plan.reload.enabled?
+    sign_in create_authorized_admin!(username: "help_desk", role: "customer_service")
+    patch url, params: input
+    assert_response :forbidden
+  end
+
   private
 
   def service_input(row = @regular)

@@ -12,6 +12,15 @@ module Admins
         rows = rows.where(category_id: [ @filters[:category_id], *tree.descendants(@filters[:category_id]).map(&:id) ])
       end
       @pagy, @items = pagy(rows.order(id: :desc))
+      if @pagy.page > 1 && @pagy.page > @pagy.last
+        flash.keep
+        return redirect_to admins_offers_path(@kind, @filters.merge(page: (@pagy.last if @pagy.last > 1)))
+      end
+      @issuable = if @coupon && (@rights & %i[records issue]).size == 2
+        @items.select { |row| row.enabled? && row.terms.fetch("channels", [ "admin" ]).include?("admin") }.map(&:id).to_set
+      else
+        Set.new
+      end
       ids = @items.map(&:id)
       counts = @coupon ? Coupon.where(replacement_for_id: nil) : PassPurchase.where.not(state: %w[closed refunded])
       @used = counts.where(marketing_offer_id: ids).group(:marketing_offer_id).count
@@ -27,21 +36,7 @@ module Admins
     end
 
     def edit
-      terms = @offer.terms
-      @form = @offer.attributes.merge(terms).merge("version" => @offer.lock_version, "enabled" => @offer.enabled ? "1" : "0",
-        "points" => terms["points"] ? "1" : "0", "gift" => terms["gift"] ? "1" : "0")
-      %w[discount minimum price].each { |key| @form[key] = (terms[key].to_d / 100).to_s("F") if terms[key] }
-      if @coupon
-        @form["channels"] ||= %w[admin claim]
-        @form["claim_start"] = Time.iso8601(terms["claim_from"]).in_time_zone.to_date if terms["claim_from"]
-        @form["claim_finish"] = Time.iso8601(terms["claim_until"]).in_time_zone.to_date.yesterday if terms["claim_until"]
-        @form["period"] = terms["start"] ? "fixed" : "days"
-        @form["start"] = Time.iso8601(terms["start"]).in_time_zone.to_date if terms["start"]
-        @form["finish"] = Time.iso8601(terms["end"]).in_time_zone.to_date.yesterday if terms["end"]
-      else
-        @form["groups"] = terms["groups"].each_with_index.to_h { |(title, group), i| [ i.to_s, group.merge("key" => title, "title" => group["title"] || title,
-          "reference" => ((group["reference_cents"].to_d / 100).to_s("F") if group["reference_cents"])) ] }
-      end
+      @form = Marketing::Configuration.edit_fields(@offer)
       render_form
     end
 
@@ -51,6 +46,18 @@ module Admins
 
     def update
       persist
+    end
+
+    def status
+      input = params.expect(offer: %i[enabled version]).to_h
+      Marketing::Configuration.status!(@offer, input, actor: current_admin)
+      redirect_to admins_offers_path(@kind, @context), notice: @offer.enabled? ? "已启用" : "已停用", status: :see_other
+    rescue PeizhenForecast::Review => error
+      @forecast = error
+      @form = Marketing::Configuration.edit_fields(@offer.reload).merge("enabled" => "1")
+      render_form(status: :unprocessable_content)
+    rescue Marketing::Error, Catalog::Error, ActiveRecord::ActiveRecordError => e
+      redirect_to admins_offers_path(@kind, @context), alert: marketing_error(e), status: :see_other
     end
 
     def issue

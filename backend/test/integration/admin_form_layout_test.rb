@@ -28,7 +28,8 @@ class AdminFormLayoutTest < ActionDispatch::IntegrationTest
       [ new_admins_offer_path(kind), edit_admins_offer_path(kind, row) ].each do |path|
         get path
         assert_response :ok
-        assert_select "form.card > .card-header #offer_enabled[role=switch]"
+        assert_select "form.card > .card-header #offer_enabled", count: 0
+        assert_select "form.card > .card-body #offer_enabled[role=switch]"
         assert_select "form.card > .card-header h2", text: "使用规则"
         assert_select "form.card .col-12.col-md-6 #offer_name"
         assert_select "form.card .col-12.col-md-6 .input-group #offer_stock"

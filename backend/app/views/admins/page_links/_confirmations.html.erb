@@ -11,7 +11,7 @@
 <% if link.active? %>
   <% disable_id = dom_id(link, :disable) %>
   <% disable_impact = link.app_id ? "停用后，此项从当前小程序隐藏。此位置仍使用专属配置。" : "停用后，跟随此位置通用配置的小程序将隐藏此项。" %>
-  <%= form_with url: status_admins_page_link_path(link), method: :patch, id: disable_id, class: "d-none" do %>
+  <%= form_with url: status_admins_page_link_path(link, list_page_params), method: :patch, id: disable_id, class: "d-none" do %>
     <%= hidden_field_tag :status, "disabled", id: nil %>
   <% end %>
   <%= render "admins/shared/confirmation_modal", modal_id: "#{disable_id}-confirmation", form_id: disable_id,

@@ -16,6 +16,14 @@ module Admins
       render :edit
     end
 
+    def status
+      enabled = params.expect(:enabled)
+      change.hospital(params[:id], { enabled: enabled }, action: "status")
+      saved(enabled.in?(%w[1 true]) ? "院区已启用" : "院区已停用")
+    rescue ActiveRecord::RecordInvalid => error
+      redirect_to list_path, alert: error.record.errors.full_messages.to_sentence, status: :see_other
+    end
+
     def show
       @record = Hospital.find(params[:id])
       @back = list_path

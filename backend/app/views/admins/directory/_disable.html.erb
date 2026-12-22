@@ -1,0 +1,8 @@
+<%# locals: (record:, modal_id:, form_id:, confirm_label:) %>
+<% warning = if @area_list
+     record.id == @default_id ? "该地区是当前默认，关闭后将同步清空默认地区。" : "用户不能再单独选择该地区，已开放的下级入口不受影响。"
+   else "所有小程序都将停止展示该院区。"
+   end %>
+<%= render "admins/shared/confirmation_modal", modal_id: modal_id, title: @area_list ? "确认关闭入口" : "确认停用院区",
+      context: @area_list ? record.full_path : record.name, description: warning, confirm_label: confirm_label,
+      color: "warning", confirm_icon: :alert, form_id: form_id %>

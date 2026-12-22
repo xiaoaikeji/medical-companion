@@ -23,8 +23,8 @@
         <%= admin_field_errors(administrator, :role) %>
       </div>
       <div class="col-md-6">
-        <%= form.label :enabled, "账号状态", class: "form-label required" %>
-        <%= form.select :enabled, [["启用", true], ["停用", false]], {}, class: admin_field_class(administrator, :enabled, "form-select"), data: { enhanced_select: "single" }, aria: { required: true, describedby: ("enabled-error" if administrator.errors[:enabled].any?) } %>
+        <%= form.label :enabled, "账号状态", class: "form-label" %>
+        <%= admin_status_switch form, values: %w[true false], aria: { describedby: ("enabled-error" if administrator.errors[:enabled].any?) } %>
         <%= admin_field_errors(administrator, :enabled) %>
       </div>
       <% password_hint = if administrator.persisted?

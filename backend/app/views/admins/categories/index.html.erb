@@ -15,7 +15,7 @@
   <% if @items.empty? %>
     <%= render "admins/shared/list_empty", icon: :settings, title: "暂无符合条件的分类" %>
   <% else %>
-    <table class="table table-sm table-fixed table-vcenter card-table table-hover admin-list-table marketing-table mb-0">
+    <table class="table table-sm table-auto table-vcenter card-table table-hover admin-list-table marketing-table mb-0">
       <thead><tr>
         <th class="list-column-id px-2">ID</th>
         <th class="px-2 <%= @manage ? 'col-xl-2' : 'col-xl-3' %>">分类路径</th>
@@ -24,15 +24,15 @@
         <th class="px-2 col-xl-1">排序</th>
         <th class="px-2 list-column-status">状态</th>
         <th class="px-2 list-column-time">更新时间</th>
-        <% if @manage %><th class="px-2 col-xl-3">操作</th><% end %>
+        <% if @manage %><th scope="col" class="w-1 px-2">操作</th><% end %>
       </tr></thead>
       <tbody>
         <% @items.each do |row| %>
           <tr>
             <%= admin_list_id(row.id) %>
-            <td class="px-2"><%= render "admins/shared/list_text", text: @tree.path(row.id) %></td>
-            <td class="px-2" data-label="简介"><%= render "admins/shared/list_text", text: row.description.presence || "—" %></td>
-            <td class="px-2" data-label="位置"><%= render "admins/shared/list_text", text: row.position.presence || "—" %></td>
+            <td class="px-2"><%= render "admins/shared/list_text", fit: true, text: @tree.path(row.id) %></td>
+            <td class="px-2" data-label="简介"><%= render "admins/shared/list_text", fit: true, text: row.description.presence || "—" %></td>
+            <td class="px-2" data-label="位置"><%= render "admins/shared/list_text", fit: true, text: row.position.presence || "—" %></td>
             <td class="px-2 marketing-summary" data-label="排序"><%= row.sort_order %></td>
             <td class="px-2 marketing-status">
               <% tone = { "active" => "success", "disabled" => "warning", "archived" => "secondary" }.fetch(row.state) %>
@@ -41,7 +41,7 @@
             <td class="px-2 text-nowrap" data-label="更新"><%= admin_list_time(row.updated_at) %></td>
             <% if @manage %>
               <td class="px-2 marketing-actions">
-                <div class="d-flex flex-wrap gap-1">
+                <div class="d-flex flex-wrap flex-xl-nowrap gap-1">
                   <%= admin_action_link "编辑", edit_admins_category_path(row, @context), icon: :edit, classes: "btn-sm px-1 px-xxl-2 btn-outline-primary" %>
                   <%= render "status", row: row %>
                 </div>

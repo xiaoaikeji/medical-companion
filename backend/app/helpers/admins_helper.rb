@@ -11,6 +11,29 @@ module AdminsHelper
     end
   end
 
+  STATUS_ACTIONS = {
+    enable: [ "启用", :check, "success" ], disable: [ "停用", :alert, "warning" ],
+    open: [ "开放", :check, "success" ], close: [ "关闭", :alert, "warning" ],
+    archive: [ "归档", :archive, "secondary" ], restore: [ "恢复", :rotate, "success" ]
+  }.freeze
+
+  def admin_status_button(action, modal: nil, url: nil, params: {})
+    label, icon, color = STATUS_ACTIONS.fetch(action)
+    classes = "btn btn-sm px-1 px-xxl-2 btn-outline-#{color} text-nowrap"
+    content = safe_join([ render("layouts/admins/icon", name: icon), label ])
+    return button_to(content, url, method: :patch, params: params, class: classes) if url
+
+    data = { bs_toggle: "modal", bs_target: "##{modal}" } if modal
+    button_tag content, type: modal ? "button" : "submit", name: nil, class: classes, data: data
+  end
+
+  def admin_status_switch(form, field: :enabled, label: "启用", values: %w[1 0], **options)
+    tag.label(class: "form-check form-switch py-2 mb-0") do
+      safe_join([ form.check_box(field, options.merge(class: "form-check-input", role: "switch"), *values),
+        tag.span(label, class: "form-check-label") ])
+    end
+  end
+
   def admin_list_search(url, label: nil, date_search: false, &block)
     form_with url: url, method: :get, class: "list-search contains-inline d-flex flex-wrap align-items-end w-100 gap-2 gap-xl-1 gap-xxl-2",
       html: { role: "search", aria: { label: label } }, data: (date_search ? { date_search: true } : {}), &block

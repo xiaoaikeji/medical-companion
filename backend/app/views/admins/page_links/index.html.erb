@@ -47,14 +47,14 @@ end %>
   <% if @links.empty? %>
     <%= render "admins/shared/list_empty", icon: :package, title: (@managed ? "暂无#{item_label}" : "通用配置暂无启用项") %>
   <% else %>
-    <table class="table table-fixed table-vcenter card-table table-hover admin-list-table mb-0">
+    <table class="table table-auto table-vcenter card-table table-hover admin-list-table mb-0">
       <thead><tr>
         <th scope="col" class="list-column-id px-2">ID</th>
         <th scope="col" class="px-2">名称</th>
         <th scope="col" class="page-link-type px-2">点击行为</th>
         <th scope="col" class="page-link-order px-2">排序</th>
         <th scope="col" class="list-column-status px-2">状态</th>
-        <% if @managed %><th scope="col" class="page-link-actions px-2">操作</th><% end %>
+        <% if @managed %><th scope="col" class="page-link-actions w-1 px-2">操作</th><% end %>
       </tr></thead>
       <tbody>
         <% @links.each do |link| %>
@@ -66,21 +66,21 @@ end %>
                   <%= render "admins/shared/image_thumbnail", image: { asset: image_admins_page_link_path(link), title: link.name }, modal_id: dom_id(link, :image), size: "avatar-sm" %>
                 <% end %>
                 <div class="flex-fill overflow-hidden">
-                  <%= render "admins/shared/list_text", text: link.name %>
+                  <%= render "admins/shared/list_text", fit: true, text: link.name %>
                   <div class="page-link-type-compact small text-secondary"><%= Link::TYPES.fetch(link.link_type) %></div>
                 </div>
               </div>
             </td>
             <td class="page-link-type px-2"><%= Link::TYPES.fetch(link.link_type) %></td>
             <td class="px-2"><%= render "admins/shared/list_text", text: link.sort_order.to_s %></td>
-            <td class="px-2"><span class="badge <%= link.active? ? 'bg-success-lt' : 'bg-secondary-lt' %>"><%= Link::STATUSES.fetch(link.status) %></span></td>
+            <td class="px-2"><span class="badge <%= link.active? ? 'bg-success-lt' : 'bg-warning-lt' %>"><%= Link::STATUSES.fetch(link.status) %></span></td>
             <% if @managed %>
-              <td class="page-link-action-cell grid-cols-fill px-2"><div class="d-flex flex-wrap gap-1">
+              <td class="page-link-action-cell grid-cols-fill px-2"><div class="d-flex flex-wrap flex-md-nowrap gap-1">
                 <%= link_to edit_admins_page_link_path(link, list_page_params), class: "btn btn-sm btn-outline-primary text-nowrap" do %><%= render "layouts/admins/icon", name: :edit %>编辑<% end %>
                 <% if link.active? %>
-                  <button type="button" class="btn btn-sm btn-outline-warning text-nowrap" data-bs-toggle="modal" data-bs-target="#<%= dom_id(link, :disable) %>-confirmation"><%= render "layouts/admins/icon", name: :alert %>停用</button>
+                  <%= admin_status_button :disable, modal: "#{dom_id(link, :disable)}-confirmation" %>
                 <% else %>
-                  <%= button_to status_admins_page_link_path(link), method: :patch, params: { status: "active" }, class: "btn btn-sm btn-outline-success text-nowrap" do %><%= render "layouts/admins/icon", name: :check %>启用<% end %>
+                  <%= admin_status_button :enable, url: status_admins_page_link_path(link, list_page_params), params: { status: "active" } %>
                 <% end %>
                 <button type="button" class="btn btn-sm btn-outline-danger text-nowrap" data-bs-toggle="modal" data-bs-target="#<%= dom_id(link, :delete) %>-confirmation"><%= render "layouts/admins/icon", name: :trash %>删除</button>
               </div></td>

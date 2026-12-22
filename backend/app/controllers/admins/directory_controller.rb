@@ -39,7 +39,10 @@ module Admins
 
     def directory_page(scope)
       pagination, records = pagy(scope, page: @context.fetch(:page, 1).to_i)
-      return [ pagination, records ] if pagination.page <= pagination.last
+      if pagination.page <= pagination.last
+        @revisions = Directory::Change.revisions(@area_list ? "area" : "hospital", records, @booking) if manage_directory?
+        return [ pagination, records ]
+      end
 
       flash.keep
       redirect_to list_path(@context.merge(page: (pagination.last if pagination.last > 1)))

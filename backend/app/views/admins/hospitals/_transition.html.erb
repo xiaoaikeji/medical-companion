@@ -1,0 +1,15 @@
+<%# locals: (hospital:, revision:, editing: false) %>
+<% archived = hospital.archived? %>
+<% modal_id = editing ? "archive-campus" : dom_id(hospital, :archive) %>
+<% form_id = editing ? "transition-form" : dom_id(hospital, :transition) %>
+<% action = archived ? "恢复" : "归档"; path = archived ? restore_admins_hospital_path(hospital, @context) : archive_admins_hospital_path(hospital, @context) %>
+<% body = capture do %>
+  <%= form_with url: path, id: form_id, method: :patch, data: { admin_form: true } do |form| %>
+    <%= hidden_field_tag :revision, revision, id: nil %>
+    <%= form.label :directory_reason, "#{action}原因", for: "#{form_id}-reason", class: "form-label required" %>
+    <%= form.text_area :directory_reason, id: "#{form_id}-reason", required: true, maxlength: 300, rows: 2, class: "form-control" %>
+  <% end %>
+<% end %>
+<%= render "admins/shared/confirmation_modal", modal_id: modal_id, title: "确认#{action}院区", context: hospital.name_in_database,
+    description: archived ? "恢复后仍为停用，核对资料后再手动启用。" : (editing ? "归档将停用院区。未保存的修改不会一并提交。" : "归档后用户将不能再选择该院区。"),
+    confirm_label: "确认#{action}", color: archived ? "success" : "danger", confirm_icon: archived ? :rotate : :archive, form_id: form_id, form_body: body %>

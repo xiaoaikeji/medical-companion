@@ -48,7 +48,8 @@
 
       <% if @link.new_record? %>
         <div class="col-12">
-          <label class="form-check form-switch mb-0"><%= f.check_box :status, { class: "form-check-input", role: "switch" }, "active", "disabled" %><span class="form-check-label">启用</span></label>
+          <div class="form-label">状态</div>
+          <%= admin_status_switch f, field: :status, values: %w[active disabled] %>
           <%= admin_field_errors(@link, :status) %>
         </div>
       <% end %>

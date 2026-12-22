@@ -18,16 +18,16 @@
     <%= render "admins/shared/list_empty", icon: :bell, title: "暂无通知模板",
       description: (@kind ? "当前事件没有通知模板。" : "新增模板后，可为业务事件配置通知。") %>
   <% else %>
-    <table class="table table-fixed table-vcenter card-table table-hover admin-list-table mb-0">
+    <table class="table table-auto table-vcenter card-table table-hover admin-list-table marketing-table mb-0">
       <thead>
         <tr>
           <th scope="col" class="list-column-id px-2">ID</th>
-          <th scope="col" class="px-2">模板名称</th>
-          <th scope="col" class="d-none d-xl-table-cell px-2">类型</th>
-          <th scope="col" class="d-none d-md-table-cell px-2">触发事件</th>
+          <th scope="col" class="col-xl-3 px-2">模板名称</th>
+          <th scope="col" class="px-2">类型</th>
+          <th scope="col" class="col-xl-2 px-2">触发事件</th>
           <th scope="col" class="list-column-status px-2">状态</th>
-          <th scope="col" class="d-none d-xl-table-cell list-column-time px-2">更新时间</th>
-          <th scope="col" class="col-5 col-lg-3 px-2">操作</th>
+          <th scope="col" class="list-column-time px-2">更新时间</th>
+          <th scope="col" class="w-1 px-2">操作</th>
         </tr>
       </thead>
       <tbody>
@@ -37,23 +37,20 @@
           <tr>
             <%= admin_list_id(row.id) %>
             <td class="px-2">
-              <%= render "admins/shared/list_text", text: row.name, url: edit_url %>
-              <div class="d-md-none small text-secondary"><%= render "admins/shared/list_text", text: event %></div>
+              <%= render "admins/shared/list_text", fit: true, text: row.name, url: edit_url %>
             </td>
-            <td class="d-none d-xl-table-cell px-2">企业微信</td>
-            <td class="d-none d-md-table-cell px-2"><%= render "admins/shared/list_text", text: event %></td>
-            <td class="px-2"><span class="badge bg-<%= row.enabled? ? "success" : "secondary" %>-lt"><%= row.enabled? ? "使用中" : "未启用" %></span></td>
-            <td class="d-none d-xl-table-cell text-nowrap px-2"><%= admin_list_time(row.updated_at) %></td>
-            <td class="px-2">
-              <div class="d-flex flex-wrap gap-1">
-                <%= link_to edit_url, class: "btn btn-sm btn-outline-primary text-nowrap" do %><%= render "layouts/admins/icon", name: :edit %>编辑<% end %>
-                <%= link_to new_admins_group_notice_path(copy_id: row.id), class: "btn btn-sm text-nowrap" do %><%= render "layouts/admins/icon", name: :copy %>复制<% end %>
-                <button type="button" class="btn btn-sm btn-outline-<%= row.enabled? ? "warning" : "success" %> text-nowrap"
-                  data-bs-toggle="modal" data-bs-target="#<%= dom_id(row, :status) %>-confirm">
-                  <%= render "layouts/admins/icon", name: (row.enabled? ? :alert : :check) %><%= row.enabled? ? "停用" : "启用" %>
-                </button>
+            <td class="px-2" data-label="类型">企业微信</td>
+            <td class="marketing-summary px-2"><%= render "admins/shared/list_text", fit: true, text: event %></td>
+            <td class="marketing-status px-2"><span class="badge bg-<%= row.enabled? ? "success" : "warning" %>-lt"><%= row.enabled? ? "启用" : "停用" %></span></td>
+            <td class="text-nowrap px-2" data-label="更新时间"><%= admin_list_time(row.updated_at) %></td>
+            <td class="marketing-actions px-2">
+              <div class="d-flex flex-wrap flex-xl-nowrap gap-1">
+                <%= link_to edit_url, class: "btn btn-sm px-1 px-xxl-2 btn-outline-primary text-nowrap" do %><%= render "layouts/admins/icon", name: :edit %>编辑<% end %>
+                <%= link_to new_admins_group_notice_path(copy_id: row.id), class: "btn btn-sm px-1 px-xxl-2 text-nowrap" do %><%= render "layouts/admins/icon", name: :copy %>复制<% end %>
+                <%= admin_status_button(row.enabled? ? :disable : :enable, modal: "#{dom_id(row, :status)}-confirm") %>
               </div>
             </td>
+            <%= render "admins/shared/record_toggle" %>
           </tr>
         <% end %>
       </tbody>
@@ -65,7 +62,8 @@
 <% @templates.each do |row| %>
   <% action = row.enabled? ? "停用" : "启用" %>
   <% form_id = dom_id(row, :status) %>
-  <% url = row.enabled? ? disable_admins_group_notice_path(row) : enable_admins_group_notice_path(row) %>
+  <% context = list_page_params.merge(event: @kind) %>
+  <% url = row.enabled? ? disable_admins_group_notice_path(row, context) : enable_admins_group_notice_path(row, context) %>
   <% description = if row.enabled?
     "停用后，此事件暂停使用该模板发送通知。"
   else

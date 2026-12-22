@@ -5,6 +5,7 @@ namespace :admins do
   scope "marketing/:kind", constraints: { kind: /coupon|plan/ } do
     resources :offers, controller: "marketing_offers", except: %i[show destroy] do
       post :issue, on: :member
+      patch :status, on: :member
     end
     resources :benefits, only: %i[index show] do
       patch :adjust, on: :member
@@ -20,9 +21,12 @@ namespace :admins do
     get :image, on: :member
   end
   resources :area_options, only: :index
-  resources :areas, only: %i[index show edit update]
+  resources :areas, only: %i[index show edit update] do
+    patch :status, on: :member
+  end
   resources :hospitals, only: %i[index show new create edit update] do
     member do
+      patch :status
       patch :archive
       patch :restore
     end

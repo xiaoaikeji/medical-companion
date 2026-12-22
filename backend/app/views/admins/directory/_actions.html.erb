@@ -1,0 +1,17 @@
+<%# locals: (item:, revision:) %>
+<% archived = !@area_list && item.archived? %>
+<% edit_path = @area_list ? edit_admins_area_path(item, @context) : edit_admins_hospital_path(item, @context) %>
+<div class="d-flex gap-1 flex-nowrap">
+  <%= admin_action_link(archived ? "查看" : "编辑", edit_path, icon: archived ? :eye : :edit,
+        classes: "btn-sm px-1 px-xxl-2 #{archived ? 'btn-info' : 'btn-outline-primary'}") %>
+  <% unless archived %>
+    <% status_path = @area_list ? status_admins_area_path(item, @context) : status_admins_hospital_path(item, @context) %>
+    <%= form_with url: status_path, method: :patch, id: dom_id(item, :status), data: { admin_form: true } do |f| %>
+      <%= f.hidden_field :revision, value: revision, id: nil %>
+      <%= f.hidden_field :enabled, value: item.enabled? ? "0" : "1", id: nil %>
+      <% action = @area_list ? (item.enabled? ? :close : :open) : (item.enabled? ? :disable : :enable) %>
+      <%= admin_status_button action, modal: (dom_id(item, :disable) if item.enabled?) %>
+    <% end %>
+  <% end %>
+  <%= admin_status_button(archived ? :restore : :archive, modal: dom_id(item, :archive)) unless @area_list %>
+</div>

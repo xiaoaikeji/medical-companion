@@ -15,19 +15,19 @@
   <% if @items.empty? %>
     <%= render "admins/shared/list_empty", icon: :settings, title: @tree.options.empty? ? "请先在分类管理新增服务分类" : "暂无符合条件的服务" %>
   <% else %>
-    <table class="table table-sm table-fixed table-vcenter card-table table-hover admin-list-table marketing-table mb-0">
-      <thead><tr><th class="list-column-id px-2">ID</th><th class="px-2">服务名称</th><th class="px-2">服务分类</th><th class="px-2 col-xl-1">地点</th><th class="px-2 col-xl-1">时长</th><th class="px-2 col-xl-1">售价（元）</th><th class="px-2"><span class="d-inline-flex align-items-center gap-1">状态<%= render "admins/shared/field_help", label: "查看服务状态说明", text: "正常销售可直接购买或用套餐预约。已停售仍可用已购套餐，暂停服务则不能新预约。" %></span></th><th class="col-xl-2 px-2">操作</th></tr></thead>
+    <table class="table table-sm table-auto table-vcenter card-table table-hover admin-list-table marketing-table mb-0">
+      <thead><tr><th class="list-column-id px-2">ID</th><th class="px-2">服务名称</th><th class="px-2">服务分类</th><th class="px-2 col-xl-1">地点</th><th class="px-2 col-xl-1">时长</th><th class="px-2 col-xl-1">售价（元）</th><th class="px-2"><span class="d-inline-flex align-items-center gap-1">状态<%= render "admins/shared/field_help", label: "查看服务状态说明", text: "正常销售可直接购买或用套餐预约。已停售仍可用已购套餐，暂停服务则不能新预约。" %></span></th><th scope="col" class="w-1 px-2">操作</th></tr></thead>
       <tbody>
         <% @items.each do |row| %>
           <tr>
             <%= admin_list_id(row.id) %>
-            <td class="px-2"><%= render "admins/shared/list_text", text: row.name, url: admins_service_path(row, @context) %></td>
-            <td class="px-2" data-label="分类"><%= render "admins/shared/list_text", text: @tree.path(row.category_id) %></td>
+            <td class="px-2"><%= render "admins/shared/list_text", fit: true, text: row.name, url: admins_service_path(row, @context) %></td>
+            <td class="px-2" data-label="分类"><%= render "admins/shared/list_text", fit: true, text: @tree.path(row.category_id) %></td>
             <td class="px-2" data-label="地点"><%= Service::LOCATIONS[row.location_type] %></td>
             <td class="px-2 text-nowrap" data-label="时长"><%= row.duration ? "#{row.duration} 分钟" : "待补充" %></td>
             <td class="px-2 marketing-summary" data-label="售价"><%= row.yuan %></td>
             <td class="px-2 marketing-status"><span class="badge bg-<%= row.enabled? ? (row.state == "selling" ? "success" : "warning") : "secondary" %>-lt"><%= Service::STATES[row.state] %></span></td>
-            <td class="px-2 marketing-actions"><div class="d-flex flex-wrap gap-1">
+            <td class="px-2 marketing-actions"><div class="d-flex flex-wrap flex-xl-nowrap gap-1">
               <%= admin_action_link "详情", admins_service_path(row, @context), icon: :eye, classes: "btn-sm btn-info" %>
               <% if @manage %><%= admin_action_link "编辑", edit_admins_service_path(row, @context), icon: :edit, classes: "btn-sm btn-outline-primary" %><% end %>
             </div></td>

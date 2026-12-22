@@ -3,9 +3,7 @@
 <% content_for :title, title %>
 <%= render layout: "admins/shared/list_page_header", locals: { title: title, icon: :map_pin } do %>
   <% if @hospital.persisted? %>
-    <button type="button" class="btn btn-sm <%= archived ? "btn-outline-primary" : "btn-outline-danger" %>" data-bs-toggle="modal" data-bs-target="#archive-campus">
-      <%= render "layouts/admins/icon", name: archived ? :rotate : :trash %><%= archived ? "恢复" : "归档" %>
-    </button>
+    <%= admin_status_button(archived ? :restore : :archive, modal: "archive-campus") %>
   <% end %>
 <% end %>
 <% if archived %>
@@ -51,16 +49,4 @@
   <% end %>
   <%= render "admins/shared/map_picker", longitude_id: "hospital_longitude", latitude_id: "hospital_latitude", position_action_id: "hospital_position_action" %>
 <% end %>
-<% if @hospital.persisted? %>
-  <% action = archived ? "恢复" : "归档"; path = archived ? restore_admins_hospital_path(@hospital, @context) : archive_admins_hospital_path(@hospital, @context) %>
-  <% body = capture do %>
-    <%= form_with url: path, id: "transition-form", method: :patch, data: { admin_form: true } do |form| %>
-      <%= hidden_field_tag :revision, @revision, id: "transition-revision" %>
-      <%= form.label :directory_reason, "#{action}原因", class: "form-label required" %>
-      <%= form.text_area :directory_reason, required: true, maxlength: 300, rows: 2, class: "form-control" %>
-    <% end %>
-  <% end %>
-  <%= render "admins/shared/confirmation_modal", modal_id: "archive-campus", title: "确认#{action}院区", context: @hospital.name_in_database,
-      description: archived ? "恢复后仍为停用，核对资料后再手动启用。" : "归档将停用院区。未保存的修改不会一并提交。",
-      confirm_label: "确认#{action}", color: archived ? "primary" : "danger", confirm_icon: archived ? :rotate : :trash, form_id: "transition-form", form_body: body %>
-<% end %>
+<%= render "transition", hospital: @hospital, revision: @revision, editing: true if @hospital.persisted? %>

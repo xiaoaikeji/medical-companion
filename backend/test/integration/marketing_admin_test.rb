@@ -55,7 +55,8 @@ class MarketingAdminTest < ActionDispatch::IntegrationTest
     row = offer("coupon")
     get admins_offers_path("coupon")
     assert_select ".page-header .btn-primary svg.icon"
-    assert_select ".marketing-actions .btn svg.icon", count: 3
+    assert_select ".marketing-actions .btn svg.icon", count: 4
+    assert_select "#status_marketing_offer_#{row.id} .btn-outline-warning svg.icon"
     assert_select ".marketing-actions [data-bs-target=?] svg.icon", "#issue-#{row.id}"
     %w[collapsed expanded].each do |state|
       assert_select "[data-record-toggle] [data-collapse-label=?] svg.icon", state

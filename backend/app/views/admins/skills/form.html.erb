@@ -12,10 +12,7 @@
     <%= render "admins/services/field", f: f, field: :sort, label: "排序", value: row.sort, required: true, help: "数值小的排在前面。" %>
     <div class="col-12 col-md-6">
       <div class="form-label">状态</div>
-      <label class="form-check form-switch py-2 mb-0">
-        <%= f.check_box :enabled, class: "form-check-input", role: "switch", checked: @input ? @input[:enabled] == "1" : row.enabled? %>
-        <span class="form-check-label">启用</span>
-      </label>
+      <%= admin_status_switch f, checked: @input ? @input[:enabled] == "1" : row.enabled? %>
     </div>
     <%= render "admins/services/field", f: f, field: :note, label: "内部备注", value: row.note, full: true %>
   <% end %>

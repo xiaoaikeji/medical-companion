@@ -94,7 +94,7 @@ class AdminManagementTest < ActionDispatch::IntegrationTest
     patch admins_administrator_path(clerk), params: { administrator: old.merge(name: "新姓名") }
     assert_response :conflict
     assert_select ".alert-danger", text: /账号资料已变化/
-    assert_select "#administrator_enabled option[value=false][selected]"
+    assert_select "#administrator_enabled[role=switch]:not([checked])"
     assert_nil clerk.reload.name
     revision = css_select("#administrator_revision").sole["value"]
     patch admins_administrator_path(clerk), params: { administrator: { revision: revision, name: "新姓名", enabled: "false" } }

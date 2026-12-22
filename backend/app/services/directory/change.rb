@@ -17,14 +17,25 @@ module Directory
     end
 
     def self.history(kind, record)
-      Log.where(source: "admin", category: "settings", status: "success", action: "directory.#{kind}",
-        actor_type: "Admin", target_type: record.class.name, target_id: record.id)
+      changes(kind, record.class, record.id)
     end
 
-    def self.revision(kind, record, booking)
+    def self.changes(kind, model, ids)
+      Log.where(source: "admin", category: "settings", status: "success", action: "directory.#{kind}",
+        actor_type: "Admin", target_type: model.name, target_id: ids)
+    end
+
+    def self.revisions(kind, rows, booking)
+      return {} if rows.empty?
+
+      latest = changes(kind, rows.first.class, rows.map(&:id)).group(:target_id).maximum(:id)
+      rows.to_h { |row| [ row.id, revision(kind, row, booking, latest: latest) ] }
+    end
+
+    def self.revision(kind, record, booking, latest: nil)
       snapshot = values(kind, record)
       default = booking&.settings&.fetch("default_area_id", nil) == record.id if kind == "area"
-      last = history(kind, record).maximum(:id) if record.persisted?
+      last = latest ? latest[record.id] : history(kind, record).maximum(:id) if record.persisted?
       Digest::SHA256.hexdigest([ kind, (record.id unless record.is_a?(Setting)), snapshot, default, last ].to_json)
     end
 
@@ -83,9 +94,14 @@ module Directory
         record = id ? Hospital.lock.find(id) : Hospital.new
         verify!("hospital", record) if id
         previous = id ? self.class.values("hospital", record) : {}
-        if action == "save"
+        if action.in?(%w[save status])
           raise Conflict, "已归档的院区请先恢复" if record.archived?
-          assign_campus(record, attributes)
+          if action == "status"
+            validate_flags!(attributes, :enabled)
+            record.enabled = attributes.fetch(:enabled)
+          else
+            assign_campus(record, attributes)
+          end
           reason = nil
         else
           reason = reason.to_s.strip

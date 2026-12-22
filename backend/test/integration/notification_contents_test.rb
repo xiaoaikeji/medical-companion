@@ -14,6 +14,21 @@ class NotificationContentsTest < ActionDispatch::IntegrationTest
 
   def input(texts) = texts.each_with_index.map { |text, i| { id: "text_#{i}", type: "text", content: { text: text } } }
 
+  test "switching a notice from the list keeps its event and page" do
+    sign_in create_authorized_admin!(username: "notice_status")
+    event = Notifications::EventCatalog.group_labels.keys.first
+    row = GroupNoticeTemplate.create!(name: "运营提醒", event: event, messages: input([ "请核对预约信息" ]))
+    get admins_group_notices_path(event: event)
+    assert_select "form[action=?]", enable_admins_group_notice_path(row, event: event)
+    context = { event: event, page: 2 }
+    patch enable_admins_group_notice_path(row, context)
+    assert_redirected_to admins_group_notices_path(context)
+    assert row.reload.enabled?
+    patch disable_admins_group_notice_path(row, context)
+    assert_redirected_to admins_group_notices_path(context)
+    assert_not row.reload.enabled?
+  end
+
   test "each group event can preview and save the text supplied by its new template form" do
     sign_in create_authorized_admin!(username: "notice_editor")
 

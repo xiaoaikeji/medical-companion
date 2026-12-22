@@ -16,26 +16,26 @@
   <% if @items.empty? %>
     <%= render "admins/shared/list_empty", icon: :settings, title: "暂无符合条件的技能或资质" %>
   <% else %>
-    <table class="table table-sm table-fixed table-vcenter card-table table-hover admin-list-table marketing-table mb-0">
+    <table class="table table-sm table-auto table-vcenter card-table table-hover admin-list-table marketing-table mb-0">
       <thead><tr>
         <th class="list-column-id px-2">ID</th>
         <th class="px-2 col-xl-3">名称</th>
         <th class="px-2">类型</th>
-        <th class="px-2 <%= @manage ? "col-xl-2" : "col-xl-3" %>">认定要求</th>
+        <th class="px-2 col-xl-3">认定要求</th>
         <th class="px-2">关联服务</th>
         <th class="px-2 list-column-status">状态</th>
-        <th class="px-2 <%= @manage ? "col-xl-3" : "list-column-action" %>">操作</th>
+        <th scope="col" class="w-1 px-2">操作</th>
       </tr></thead>
       <tbody>
         <% @items.each do |row| %>
           <tr>
             <%= admin_list_id(row.id) %>
-            <td class="px-2"><%= render "admins/shared/list_text", text: row.name, url: admins_skill_path(row, @context) %></td>
+            <td class="px-2"><%= render "admins/shared/list_text", fit: true, text: row.name, url: admins_skill_path(row, @context) %></td>
             <td class="px-2 marketing-summary" data-label="类型"><%= Skill::KINDS[row.kind] %></td>
-            <td class="px-2" data-label="认定要求"><%= render "admins/shared/list_text", text: row.requirements %></td>
+            <td class="px-2" data-label="认定要求"><%= render "admins/shared/list_text", fit: true, text: row.requirements %></td>
             <td class="px-2" data-label="关联服务"><%= @counts.fetch(row.id, 0) %></td>
             <td class="px-2 marketing-status"><span class="badge bg-<%= row.enabled? ? "success" : "warning" %>-lt"><%= row.enabled? ? "启用" : "停用" %></span></td>
-            <td class="px-2 marketing-actions"><div class="d-flex flex-wrap gap-1">
+            <td class="px-2 marketing-actions"><div class="d-flex flex-wrap flex-xl-nowrap gap-1">
               <%= admin_action_link "详情", admins_skill_path(row, @context), icon: :eye, classes: "btn-sm px-1 px-xxl-2 btn-info" %>
               <% if @manage %>
                 <%= admin_action_link "编辑", edit_admins_skill_path(row, @context), icon: :edit, classes: "btn-sm px-1 px-xxl-2 btn-outline-primary" %>
@@ -44,11 +44,7 @@
                   <%= f.hidden_field :revision, value: row.revision, id: nil %>
                   <%= f.hidden_field :enabled, value: row.enabled? ? "0" : "1", id: nil %>
                   <%= f.hidden_field :linked_count, value: @counts[row.id], id: nil if confirm %>
-                  <%= button_tag type: confirm ? "button" : "submit", name: nil,
-                        class: "btn btn-sm px-1 px-xxl-2 btn-outline-#{row.enabled? ? 'warning' : 'success'} text-nowrap",
-                        data: (confirm ? { bs_toggle: "modal", bs_target: "##{dom_id(row, :disable)}" } : {}) do %>
-                    <%= render "layouts/admins/icon", name: row.enabled? ? :alert : :check %><%= row.enabled? ? "停用" : "启用" %>
-                  <% end %>
+                  <%= admin_status_button(row.enabled? ? :disable : :enable, modal: (dom_id(row, :disable) if confirm)) %>
                 <% end %>
               <% end %>
             </div></td>

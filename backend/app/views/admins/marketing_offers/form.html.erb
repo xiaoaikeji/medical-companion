@@ -7,17 +7,7 @@
 <% url = @offer.persisted? ? admins_offer_path(@kind, @offer, @context) : admins_offers_path(@kind, @context) %>
 <%= form_with scope: :offer, url: url, method: @offer.persisted? ? :patch : :post, class: "card", data: { admin_form: true } do |f| %>
   <%= f.hidden_field :version, value: @form["version"] %>
-  <% state = capture do %>
-    <div class="d-flex align-items-center gap-1">
-      <label class="form-check form-switch mb-0">
-        <%= f.check_box :enabled, checked: @form["enabled"] == "1", class: "form-check-input", role: "switch" %>
-        <span class="form-check-label"><%= @coupon ? "启用活动" : "启用方案" %></span>
-      </label>
-      <%= render "admins/shared/field_help", label: "查看启用说明",
-            text: @coupon ? "停用后不能再领券，已发出的券仍按原规则使用。" : "停用后不能再购卡，已购套餐仍按原规则使用。" %>
-    </div>
-  <% end %>
-  <%= render layout: "admins/shared/form_section", locals: { title: @coupon ? "活动信息" : "方案信息", first: true, actions: state } do %>
+  <%= render layout: "admins/shared/form_section", locals: { title: @coupon ? "活动信息" : "方案信息", first: true } do %>
     <div class="col-12 col-md-6">
       <%= f.label :name, @coupon ? "活动名称" : "方案名称", class: "form-label required" %>
       <%= f.text_field :name, value: @form["name"], required: true, size: nil, maxlength: 80, class: "form-control" %>
@@ -45,6 +35,13 @@
         </div>
       </div>
     <% end %>
+    <div class="col-12 col-md-6">
+      <div class="d-flex align-items-center gap-1 form-label">
+        <%= @coupon ? "活动状态" : "方案状态" %>
+        <%= render "admins/shared/field_help", label: "查看启用说明", text: offer_disable_hint %>
+      </div>
+      <%= admin_status_switch f, checked: @form["enabled"] == "1" %>
+    </div>
   <% end %>
   <%= render (@coupon ? "coupon" : "plan"), f: f %>
   <%= render "admins/shared/forecast", form: f %>
