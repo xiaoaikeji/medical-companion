@@ -2,7 +2,7 @@
   "原操作时间" => admin_list_time(original.created_at),
   "原调整" => "#{Points.title(original.kind)} #{original.amount}",
   "原经办人" => point_actor(original),
-  "原调整原因" => original.remark
+  "原调整原因" => point_reason(original)
 }.compact, full: ["原调整原因"] %>
 <hr class="my-3">
 <%= render "admins/shared/field_rows", columns: 3, fields: {

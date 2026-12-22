@@ -1,4 +1,17 @@
 module Admins::PointsHelper
+  def point_hints
+    @point_hints ||= {
+      "账面#{Points.label}" => "已入账的余额，包含冻结和已到期待清理的部分。",
+      "可用#{Points.label}" => "现在能用的数量，已扣除冻结和到期待清理的部分。",
+      "冻结#{Points.label}" => "暂时冻结，未从账面扣减。付款后抵扣，确认关单后解冻。",
+      "即将到期" => "从现在起 #{Points::AccountPage.days} 天内到期的可用数量，不含已冻结、已到期和永久有效的部分。"
+    }
+  end
+
+  def point_delta(op)
+    op.kind.in?(%w[hold release]) ? op.amount : point_change(op.entries.sum(&:points)) || "0"
+  end
+
   def point_actor(operation)
     return unless operation.actor_id
 
@@ -8,6 +21,11 @@ module Admins::PointsHelper
     end
     actor = @point_actors[operation.actor_id]
     "#{actor.display_name} ##{actor.id}" if actor
+  end
+
+  def point_audit_visible?(op)
+    rights = Points.access(current_admin, user_access)
+    rights.include?(:all_logs) || (rights.include?(:own_logs) && op.actor_id == current_admin.id)
   end
 
   def point_change(delta)
@@ -26,6 +44,8 @@ module Admins::PointsHelper
   end
 
   def point_reason(op)
+    return "受限应用记录" if op.appid && (@names ? !@names.key?([ op.platform, op.appid ]) : !@origins&.key?(op.appid))
+    return "后台调整" if op.source == "admin" && !point_audit_visible?(op)
     return "订单未支付，已关闭" if op.kind == "release" && op.remark == "确认未付关单"
     return op.remark unless op.kind == "hold" && op.remark == "待确认"
 

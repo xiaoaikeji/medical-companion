@@ -4,7 +4,7 @@ module Admins::RecordHistoryHelper
 
   def operation_log_title(log)
     if log.action == "membership.configure" && (change = log.details["level_change"]).is_a?(Hash)
-      return "#{change['operation']}会员等级 · #{change['title']}"
+      return "#{change['operation']}#{Memberships.label}等级 · #{change['title']}"
     end
     if log.directory_change? && log.target_type == "Hospital" && OperationLogDetails.campus(log)
       before = log.details["before"]

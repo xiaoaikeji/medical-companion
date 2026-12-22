@@ -1,0 +1,7 @@
+<%# locals: (user:, url: nil, label: nil, compact: false, number_label: "用户编号", missing: "授权范围外") %>
+<td class="<%= compact ? "px-1 px-xxl-2" : "px-2" %>" <%= tag.attributes(data: { label: label }) if label %>>
+  <div class="flex-fill">
+    <%= render "admins/shared/list_text", text: user ? user.display_name : missing, url: (url if user), fit: compact %>
+  </div>
+</td>
+<td class="list-user-no text-nowrap <%= compact ? "px-1 px-xxl-2" : "px-2" %>" data-label="<%= number_label %>"><%= user&.user_no || "—" %></td>

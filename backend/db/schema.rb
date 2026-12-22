@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_21_060000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_21_083000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -131,6 +131,42 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_21_060000) do
     t.check_constraint "parent_id IS NULL OR id <> parent_id", name: "areas_not_own_parent"
   end
 
+  create_table "categories", force: :cascade do |t|
+    t.bigint "parent_id"
+    t.string "kind", null: false
+    t.string "name", null: false
+    t.string "position"
+    t.text "description"
+    t.integer "sort_order", default: 0, null: false
+    t.integer "lock_version", default: 0, null: false
+    t.string "state", default: "active", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["kind", "parent_id", "sort_order"], name: "index_categories_on_kind_and_parent_id_and_sort_order"
+    t.index ["parent_id"], name: "index_categories_on_parent_id"
+    t.check_constraint "(parent_id IS NULL OR parent_id <> id) AND (state::text = ANY (ARRAY['active'::character varying, 'disabled'::character varying, 'archived'::character varying]::text[]))", name: "category_state_parent"
+  end
+
+  create_table "coupons", force: :cascade do |t|
+    t.bigint "marketing_offer_id", null: false
+    t.bigint "user_id", null: false
+    t.bigint "app_id"
+    t.jsonb "snapshot", null: false
+    t.string "state", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.string "source", null: false
+    t.string "order_number"
+    t.datetime "starts_at", null: false
+    t.datetime "expires_at", null: false
+    t.bigint "replacement_for_id"
+    t.index ["app_id"], name: "index_coupons_on_app_id"
+    t.index ["marketing_offer_id"], name: "index_coupons_on_marketing_offer_id"
+    t.index ["replacement_for_id"], name: "index_coupons_on_replacement_for_id", unique: true
+    t.index ["user_id"], name: "index_coupons_on_user_id"
+    t.check_constraint "expires_at > starts_at AND (state::text = ANY (ARRAY['available'::character varying, 'held'::character varying, 'used'::character varying, 'expired'::character varying, 'replaced'::character varying]::text[]))", name: "coupon_period"
+  end
+
   create_table "group_notice_templates", force: :cascade do |t|
     t.datetime "created_at", null: false
     t.boolean "enabled", default: false, null: false
@@ -208,6 +244,46 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_21_060000) do
     t.index ["request_id"], name: "index_logs_on_request_id"
     t.index ["source"], name: "index_logs_on_source"
     t.index ["target_type", "target_id", "created_at", "id"], name: "index_logs_on_target_history"
+  end
+
+  create_table "marketing_events", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.bigint "app_id"
+    t.bigint "coupon_id"
+    t.bigint "pass_purchase_id"
+    t.bigint "pass_card_id"
+    t.bigint "pass_entry_id"
+    t.bigint "actor_id"
+    t.string "kind", null: false
+    t.string "action", null: false
+    t.string "number", null: false
+    t.jsonb "facts", default: {}, null: false
+    t.jsonb "result", default: {}, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["actor_id"], name: "index_marketing_events_on_actor_id"
+    t.index ["app_id"], name: "index_marketing_events_on_app_id"
+    t.index ["coupon_id"], name: "index_marketing_events_on_coupon_id"
+    t.index ["kind", "action", "number"], name: "index_marketing_events_on_kind_and_action_and_number", unique: true
+    t.index ["pass_card_id"], name: "index_marketing_events_on_pass_card_id"
+    t.index ["pass_entry_id"], name: "index_marketing_events_on_pass_entry_id"
+    t.index ["pass_purchase_id"], name: "index_marketing_events_on_pass_purchase_id"
+    t.index ["user_id"], name: "index_marketing_events_on_user_id"
+  end
+
+  create_table "marketing_offers", force: :cascade do |t|
+    t.string "kind", null: false
+    t.string "name", null: false
+    t.boolean "enabled", default: false, null: false
+    t.integer "stock"
+    t.integer "per_user"
+    t.integer "lock_version", default: 0, null: false
+    t.bigint "category_id"
+    t.jsonb "terms", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["category_id"], name: "index_marketing_offers_on_category_id"
+    t.check_constraint "kind::text = 'coupon'::text AND stock IS NOT NULL AND stock > 0 AND per_user IS NOT NULL AND per_user > 0 OR kind::text = 'plan'::text AND (stock IS NULL OR stock >= 0) AND (per_user IS NULL OR per_user > 0)", name: "valid_offer"
   end
 
   create_table "membership_events", force: :cascade do |t|
@@ -356,6 +432,55 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_21_060000) do
     t.index ["operator_id"], name: "index_open_platform_accounts_on_operator_id"
   end
 
+  create_table "pass_cards", force: :cascade do |t|
+    t.bigint "pass_purchase_id", null: false
+    t.bigint "holder_id", null: false
+    t.datetime "activated_at"
+    t.datetime "activate_by"
+    t.datetime "expires_at"
+    t.string "gift_key"
+    t.datetime "gift_until"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["holder_id"], name: "index_pass_cards_on_holder_id"
+    t.index ["pass_purchase_id"], name: "index_pass_cards_on_pass_purchase_id", unique: true
+  end
+
+  create_table "pass_entries", force: :cascade do |t|
+    t.bigint "pass_card_id", null: false
+    t.bigint "user_id", null: false
+    t.string "kind", null: false
+    t.string "state", null: false
+    t.string "number", null: false
+    t.string "bucket", null: false
+    t.string "item"
+    t.integer "units", null: false
+    t.bigint "cents", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["kind", "number"], name: "index_pass_entries_on_kind_and_number", unique: true
+    t.index ["pass_card_id"], name: "index_pass_entries_on_pass_card_id"
+    t.index ["user_id"], name: "index_pass_entries_on_user_id"
+    t.check_constraint "units > 0 AND cents >= 0 AND (kind::text = ANY (ARRAY['use'::character varying, 'refund'::character varying]::text[]))", name: "positive_pass_entry"
+  end
+
+  create_table "pass_purchases", force: :cascade do |t|
+    t.bigint "marketing_offer_id", null: false
+    t.bigint "user_id", null: false
+    t.bigint "app_id"
+    t.jsonb "snapshot", null: false
+    t.string "state", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.string "number", null: false
+    t.bigint "paid"
+    t.datetime "paid_at"
+    t.index ["app_id"], name: "index_pass_purchases_on_app_id"
+    t.index ["marketing_offer_id"], name: "index_pass_purchases_on_marketing_offer_id"
+    t.index ["number"], name: "index_pass_purchases_on_number", unique: true
+    t.index ["user_id"], name: "index_pass_purchases_on_user_id"
+  end
+
   create_table "point_operations", force: :cascade do |t|
     t.bigint "user_id", null: false
     t.bigint "actor_id"
@@ -379,12 +504,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_21_060000) do
     t.index ["actor_id"], name: "index_point_operations_on_actor_id"
     t.index ["kind", "source", "number"], name: "index_point_operations_on_kind_and_source_and_number", unique: true
     t.index ["operation_key"], name: "index_point_operations_on_operation_key", unique: true
-    t.index ["reference_id"], name: "one_point_correction", unique: true, where: "((kind)::text = ANY ((ARRAY['manual_add'::character varying, 'manual_sub'::character varying])::text[]))"
-    t.index ["reference_id"], name: "one_point_hold_outcome", unique: true, where: "((kind)::text = ANY ((ARRAY['release'::character varying, 'spend'::character varying])::text[]))"
+    t.index ["reference_id"], name: "one_point_correction", unique: true, where: "((kind)::text = ANY (ARRAY[('manual_add'::character varying)::text, ('manual_sub'::character varying)::text]))"
+    t.index ["reference_id"], name: "one_point_hold_outcome", unique: true, where: "((kind)::text = ANY (ARRAY[('release'::character varying)::text, ('spend'::character varying)::text]))"
     t.index ["user_id", "id"], name: "index_point_operations_on_user_id_and_id", unique: true
     t.index ["user_id"], name: "index_point_operations_on_user_id"
     t.check_constraint "amount > 0 AND btrim(remark) <> ''::text", name: "positive_point_request"
-    t.check_constraint "kind::text = ANY (ARRAY['grant'::character varying, 'manual_add'::character varying, 'manual_sub'::character varying, 'hold'::character varying, 'release'::character varying, 'spend'::character varying, 'return'::character varying, 'revoke'::character varying, 'expire'::character varying]::text[])", name: "known_point_event"
+    t.check_constraint "kind::text = ANY (ARRAY['grant'::character varying::text, 'manual_add'::character varying::text, 'manual_sub'::character varying::text, 'hold'::character varying::text, 'release'::character varying::text, 'spend'::character varying::text, 'return'::character varying::text, 'revoke'::character varying::text, 'expire'::character varying::text])", name: "known_point_event"
   end
 
   create_table "points", force: :cascade do |t|
@@ -406,8 +531,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_21_060000) do
     t.index ["source_id"], name: "index_points_on_source_id"
     t.index ["user_id", "id"], name: "index_points_on_user_id_and_id", unique: true
     t.index ["user_id"], name: "index_points_on_user_id"
-    t.check_constraint "(kind::text = ANY (ARRAY['manual_add'::character varying, 'grant'::character varying]::text[])) AND points > 0 AND source_id IS NULL OR kind::text = 'return'::text AND points > 0 AND source_id IS NOT NULL OR (kind::text = ANY (ARRAY['expire'::character varying, 'manual_sub'::character varying, 'revoke'::character varying, 'spend'::character varying]::text[])) AND points < 0 AND source_id IS NOT NULL AND expires_at IS NULL", name: "point_direction_and_source"
-    t.check_constraint "balance >= 0 OR (kind::text = ANY (ARRAY['revoke'::character varying, 'grant'::character varying, 'manual_add'::character varying, 'return'::character varying]::text[]))", name: "point_debt_limit"
+    t.check_constraint "(kind::text = ANY (ARRAY['manual_add'::character varying::text, 'grant'::character varying::text])) AND points > 0 AND source_id IS NULL OR kind::text = 'return'::text AND points > 0 AND source_id IS NOT NULL OR (kind::text = ANY (ARRAY['expire'::character varying::text, 'manual_sub'::character varying::text, 'revoke'::character varying::text, 'spend'::character varying::text])) AND points < 0 AND source_id IS NOT NULL AND expires_at IS NULL", name: "point_direction_and_source"
+    t.check_constraint "balance >= 0 OR (kind::text = ANY (ARRAY['revoke'::character varying::text, 'grant'::character varying::text, 'manual_add'::character varying::text, 'return'::character varying::text]))", name: "point_debt_limit"
   end
 
   create_table "posters", force: :cascade do |t|
@@ -512,8 +637,21 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_21_060000) do
   add_foreign_key "app_authorizations", "apps"
   add_foreign_key "apps", "open_platform_accounts"
   add_foreign_key "areas", "areas", column: "parent_id", on_delete: :restrict
+  add_foreign_key "categories", "categories", column: "parent_id"
+  add_foreign_key "coupons", "apps"
+  add_foreign_key "coupons", "coupons", column: "replacement_for_id"
+  add_foreign_key "coupons", "marketing_offers"
+  add_foreign_key "coupons", "users"
   add_foreign_key "hospitals", "areas", on_delete: :restrict
   add_foreign_key "links", "apps", on_delete: :restrict
+  add_foreign_key "marketing_events", "admins", column: "actor_id"
+  add_foreign_key "marketing_events", "apps"
+  add_foreign_key "marketing_events", "coupons"
+  add_foreign_key "marketing_events", "pass_cards"
+  add_foreign_key "marketing_events", "pass_entries"
+  add_foreign_key "marketing_events", "pass_purchases"
+  add_foreign_key "marketing_events", "users"
+  add_foreign_key "marketing_offers", "categories"
   add_foreign_key "membership_events", "admins", column: "actor_id"
   add_foreign_key "membership_events", "users"
   add_foreign_key "membership_records", "membership_records", column: "parent_id"
@@ -527,6 +665,13 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_21_060000) do
   add_foreign_key "official_account_qrcodes", "apps"
   add_foreign_key "open_platform_accounts", "admins", column: "operator_id"
   add_foreign_key "open_platform_accounts", "apps", column: "created_via_app_id"
+  add_foreign_key "pass_cards", "pass_purchases"
+  add_foreign_key "pass_cards", "users", column: "holder_id"
+  add_foreign_key "pass_entries", "pass_cards"
+  add_foreign_key "pass_entries", "users"
+  add_foreign_key "pass_purchases", "apps"
+  add_foreign_key "pass_purchases", "marketing_offers"
+  add_foreign_key "pass_purchases", "users"
   add_foreign_key "point_operations", "admins", column: "actor_id", on_delete: :restrict
   add_foreign_key "point_operations", "point_operations", column: ["user_id", "reference_id"], primary_key: ["user_id", "id"], on_delete: :restrict
   add_foreign_key "point_operations", "users", on_delete: :restrict

@@ -57,6 +57,9 @@ module Admins
       raise ActionController::BadRequest if params[:gift] && !params[:gift].is_a?(ActionController::Parameters)
 
       @back = user_list_context(params[:back])
+      if @rights.include?(:roster) && params[:back].is_a?(ActionController::Parameters) && params[:back][:from] == "roster"
+        @back = @back.slice("q", "page").merge(params[:back].permit(:from, :level).to_h)
+      end
       @context = list_page_params.merge(back: @back)
     end
 

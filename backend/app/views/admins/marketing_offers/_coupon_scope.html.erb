@@ -1,0 +1,40 @@
+<%# locals: (f:) %>
+<% content_for :head do %><%= javascript_include_tag "admins/coupon_scope", defer: true %><% end %>
+<div class="col-12 col-md-6">
+  <div class="d-flex align-items-center gap-1 mb-2">
+    <%= f.label :scope, "适用范围", class: "form-label required mb-0" %>
+    <%= render "admins/shared/field_help", label: "查看适用范围说明", text: "按分类发券时会包含下级分类。发券后再调整分类，不影响已发出的券。只有选择指定套餐，才能在购卡时使用。" %>
+  </div>
+  <% scopes = [["全部项目（不含套餐）", "all"]] %>
+  <% scopes << ["指定#{@catalog.label}", "items"] if @catalog %>
+  <% scopes << ["指定分类（含下级）", "category"] if @catalog&.tree %>
+  <% scopes << ["指定套餐", "plans"] if @plans.any? %>
+  <%= f.select :scope, scopes, { include_blank: "请选择", selected: @form["scope"] }, class: "form-select", data: { enhanced_select: "single" }, required: true %>
+</div>
+<% if @catalog&.tree %>
+  <div class="col-12" data-scope="category" <%= "hidden" unless @form["scope"] == "category" %>>
+    <%= f.label :category_id, "适用分类", class: "form-label required" %>
+    <%= f.select :category_id, @catalog.tree.options, { include_blank: "请选择分类", selected: @form["category_id"] },
+          class: "form-select", required: true, data: { enhanced_select: @catalog.tree.rows.size >= 50 ? "search" : "single" } %>
+  </div>
+<% end %>
+<% if @catalog %>
+  <div class="col-12" data-scope="items" <%= "hidden" unless @form["scope"] == "items" %>>
+    <%= render "admins/shared/catalog", options: @catalog, field: "offer[items][]", selected: @form["items"] %>
+  </div>
+<% end %>
+<% if @plans.any? %>
+  <fieldset class="col-12" data-scope="plans" <%= "hidden" unless @form["scope"] == "plans" %>>
+    <legend class="form-label required">适用套餐</legend>
+    <div class="row g-2">
+      <% @plans.each do |plan| %>
+        <div class="col-12 col-md-6">
+          <label class="form-check mb-0">
+            <%= check_box_tag "offer[plans][]", plan.id, Array(@form["plans"]).map(&:to_s).include?(plan.id.to_s), id: nil, class: "form-check-input" %>
+            <span class="form-check-label text-break"><%= plan.name %> · #<%= plan.id %></span>
+          </label>
+        </div>
+      <% end %>
+    </div>
+  </fieldset>
+<% end %>

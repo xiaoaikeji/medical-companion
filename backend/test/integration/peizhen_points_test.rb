@@ -43,7 +43,7 @@ class PeizhenPointsTest < ActionDispatch::IntegrationTest
       assert_select "a", text: "调整积分", count: 0
       apps.each do |origin|
         assert_select "select[name=origin] option[value=?]", origin.appid, text: origin.nickname
-        assert_select ".point-origin[tabindex='0'][data-bs-trigger='hover focus'][title*=?]", origin.appid, text: origin.nickname, count: 1
+        assert_select ".point-origin[tabindex='0'][data-bs-trigger='hover focus click'][title*=?]", origin.appid, text: origin.nickname, count: 1
       end
       assert_select "tbody, select[name=origin]", text: /alpha|beta/, count: 0
       get admins_user_points_path(@user, origin: app.appid)

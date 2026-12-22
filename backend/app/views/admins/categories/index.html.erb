@@ -1,0 +1,38 @@
+<% content_for :title, "分类管理" %>
+<%= render "admins/shared/enhanced_select_assets" %>
+<%= render layout: "admins/shared/list_page_header", locals: { title: "分类管理", icon: :settings } do %>
+  <% if @manage %><%= admin_action_link "新增分类", new_admins_category_path(@context), icon: :plus, classes: "btn-primary" %><% end %>
+<% end %>
+<section class="card">
+  <div class="card-header">
+    <%= admin_list_search admins_categories_path do |f| %>
+      <div class="list-keyword"><%= f.search_field :q, value: @filters[:q], class: "form-control", placeholder: "分类名称 / 路径", aria: { label: "分类名称或路径" }, maxlength: 80, size: nil %></div>
+      <div class="col-12 col-sm-3 col-xl-2"><%= f.select :kind, @kinds.invert, { selected: @kind }, class: "form-select", data: { enhanced_select: "single" }, aria: { label: "用途" } %></div>
+      <div class="col-12 col-sm-3 col-xl-2"><%= f.select :state, Category::STATES.invert, { selected: @filters[:state], include_blank: "全部状态" }, class: "form-select", data: { enhanced_select: "single" }, aria: { label: "状态" } %></div>
+      <%= render "admins/shared/list_search_actions", reset_url: (admins_categories_path if @filters.size > 1 || @kind != @kinds.keys.first) %>
+    <% end %>
+  </div>
+  <% if @items.empty? %>
+    <%= render "admins/shared/list_empty", icon: :settings, title: "暂无符合条件的分类" %>
+  <% else %>
+    <table class="table table-sm table-fixed table-vcenter card-table table-hover admin-list-table marketing-table mb-0">
+      <thead><tr><th class="list-column-id px-2">ID</th><th class="px-2 w-25">分类路径</th><th class="px-2">简介</th><th class="px-2">展示位置</th><th class="px-2 col-xl-1">排序</th><th class="px-2 col-xl-1">状态</th><th class="col-xl-2 px-2">更新时间</th><% if @manage %><th class="list-column-action px-2">操作</th><% end %></tr></thead>
+      <tbody>
+        <% @items.each do |row| %>
+          <tr>
+            <%= admin_list_id(row.id) %>
+            <td class="px-2"><%= render "admins/shared/list_text", text: @tree.path(row.id) %></td>
+            <td class="px-2" data-label="简介"><%= render "admins/shared/list_text", text: row.description.presence || "—" %></td>
+            <td class="px-2" data-label="位置"><%= render "admins/shared/list_text", text: row.position.presence || "—" %></td>
+            <td class="px-2 marketing-summary" data-label="排序"><%= row.sort_order %></td>
+            <td class="px-2 marketing-status"><span class="badge bg-<%= row.active? ? 'success' : 'secondary' %>-lt"><%= Category::STATES[row.state] %></span></td>
+            <td class="px-2 text-nowrap" data-label="更新"><%= admin_list_time(row.updated_at) %></td>
+            <% if @manage %><td class="px-2 marketing-actions"><%= admin_action_link "编辑", edit_admins_category_path(row, @context), icon: :edit, classes: "btn-sm btn-outline-primary" %></td><% end %>
+            <%= render "admins/shared/record_toggle" %>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+    <%= render "admins/shared/pagination", pagy: @pagy, url: ->(page) { admins_categories_path(@filters.merge(page: page)) } %>
+  <% end %>
+</section>

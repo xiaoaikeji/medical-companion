@@ -12,11 +12,10 @@
   </div></section>
   <% unless Wechat::AccessToken.configured?(@app) %><div class="alert alert-warning">启用公众号并配置 AppSecret 后可新增渠道二维码。<%= link_to "编辑应用", edit_admins_app_path(@app) %></div><% end %>
   <section class="<%= class_names("card", "flex-fill" => empty) %>" aria-label="渠道码列表">
-    <div class="card-header"><%= form_with url: admins_channel_qrcodes_path, method: :get, class: "list-search", html: { role: "search" } do %>
+    <div class="card-header"><%= admin_list_search admins_channel_qrcodes_path do %>
       <%= hidden_field_tag :app_id, @app.id %>
-      <div class="list-keyword"><%= search_field_tag :q, @query, class: "form-control", placeholder: "渠道码名称", aria: { label: "渠道码名称" } %></div>
-      <button type="submit" class="btn"><%= render "layouts/admins/icon", name: :search %>搜索</button>
-      <% if @query.present? || @app != @accounts.first %><%= link_to admins_channel_qrcodes_path, class: "btn" do %><%= render "layouts/admins/icon", name: :rotate %>重置筛选<% end %><% end %>
+      <div class="list-keyword"><%= search_field_tag :q, @query, size: nil, class: "form-control", placeholder: "渠道码名称", aria: { label: "渠道码名称" } %></div>
+      <%= render "admins/shared/list_search_actions", reset_url: (admins_channel_qrcodes_path if @query.present? || @app != @accounts.first) %>
     <% end %></div>
     <% if empty %>
       <%= render "admins/shared/list_empty", icon: :qrcode, title: (@query.present? ? "未找到匹配的渠道二维码" : "还没有渠道二维码"), description: ("试试其他关键词，或重置筛选。" if @query.present?) %>

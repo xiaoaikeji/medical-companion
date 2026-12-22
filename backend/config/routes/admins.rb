@@ -2,6 +2,18 @@ devise_for :admins, path: "admins", only: :sessions, controllers: { sessions: "a
 
 namespace :admins do
   root "dashboard#index"
+  scope "marketing/:kind", constraints: { kind: /coupon|plan/ } do
+    resources :offers, controller: "marketing_offers", except: %i[show destroy] do
+      post :issue, on: :member
+    end
+    resources :benefits, only: %i[index show] do
+      patch :adjust, on: :member
+    end
+    resource :marketing_settings, only: %i[show update]
+  end
+  resources :categories, except: %i[show destroy] do
+    get :image, on: :member
+  end
   resources :area_options, only: :index
   resources :areas, only: %i[index show edit update]
   resources :hospitals, only: %i[index show new create edit update] do
@@ -90,7 +102,10 @@ namespace :admins do
   resources :membership_levels, except: %i[show destroy], constraints: { id: /[1-9]\d*/ } do
     patch :status, on: :member
   end
+  get "membership_roster", to: "membership_rosters#index"
   resource :membership_settings, only: %i[show update]
+  resources :point_accounts, only: :index
+  resources :point_flows, only: :index
   resource :point_settings, only: %i[show update]
   resources :users, only: %i[index show] do
     resource :membership, only: :show do

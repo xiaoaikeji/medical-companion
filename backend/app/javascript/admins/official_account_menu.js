@@ -149,7 +149,11 @@ document.addEventListener("DOMContentLoaded", () => {
     input.tomselect.setValue(value || "", true);
   }
   function drawBar() {
-    el("bar").replaceChildren(...buttons.map((n, i) => button(n.name, i === top, () => select(i, null))));
+    el("bar").replaceChildren(...buttons.map((n, i) => {
+      const item = button(n.name, i === top, () => select(i, null));
+      item.classList.add("col", "min-w-0");
+      return item;
+    }));
     const children = buttons[top]?.sub_button || [];
     el("children").replaceChildren(...children.map((n, i) => button(n.name, i === sub, () => select(top, i))));
     el("preview-result").textContent = preview ? describe(current()) : "";

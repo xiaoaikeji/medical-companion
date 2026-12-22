@@ -1,0 +1,46 @@
+<% show_actor = @events.any? { |event| benefit_actor_visible?(event) } %>
+<section class="card mb-3" id="events">
+  <div class="card-header"><h2 class="card-title">权益变动记录</h2></div>
+  <% if @events.empty? %>
+    <%= render "admins/shared/list_empty", icon: :history, title: "暂无权益变动记录" %>
+  <% else %>
+    <table class="table table-sm table-fixed table-vcenter card-table table-hover admin-list-table marketing-table mb-0" aria-label="权益变动记录">
+      <thead><tr>
+        <th class="list-column-id px-2">ID</th>
+        <th class="px-2">变动类型</th>
+        <% if @coupon %>
+          <th class="px-2">关联订单号</th>
+          <th class="px-2">退款单号</th>
+        <% else %>
+          <th class="px-2">关联用户</th>
+          <th scope="col" class="list-user-no px-2">用户编号</th>
+          <th class="px-2">业务编号</th>
+        <% end %>
+        <% if show_actor %><th class="px-2">经办人</th><th class="px-2">操作原因</th><% end %>
+        <th class="col-xl-2 px-2">操作时间</th>
+      </tr></thead>
+      <tbody>
+        <% @events.each do |event| %>
+          <% number = benefit_event_order(event) %>
+          <tr>
+            <%= admin_list_id(event.id) %>
+            <td class="px-2"><%= benefit_event_action(event) %></td>
+            <% unless @coupon %><%= render "admins/shared/list_person", user: @people[event.user_id], label: "关联用户" %><% end %>
+            <td class="px-2" data-label="<%= @coupon ? '关联订单号' : '业务编号' %>"><%= render "admins/shared/list_text", text: number || "—" %></td>
+            <% if @coupon %>
+              <td class="px-2" data-label="退款单号"><%= render "admins/shared/list_text", text: (event.facts["refund"] if number) || "—" %></td>
+            <% end %>
+            <% if show_actor %>
+              <% actor = benefit_actor_visible?(event) && @actors[event.actor_id] %>
+              <td class="px-2" data-label="经办人"><%= render "admins/shared/list_text", text: actor ? "#{actor.display_name} · ##{actor.id}" : "—" %></td>
+              <td class="px-2" data-label="操作原因"><%= render "admins/shared/list_text", text: (event.facts["reason"].presence if actor) || "—" %></td>
+            <% end %>
+            <td class="px-2 text-nowrap marketing-summary" data-label="操作时间"><%= admin_list_time(event.created_at) %></td>
+            <%= render "admins/shared/record_toggle" %>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+    <%= render "admins/shared/pagination", pagy: @event_pagy, url: ->(page) { admins_benefit_path(@kind, @record, @detail_context.merge(event_page: page, anchor: "events")) } %>
+  <% end %>
+</section>

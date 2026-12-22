@@ -281,7 +281,7 @@ class OfficialAccountNotificationsTest < ActionDispatch::IntegrationTest
       assert_equal "original-source", a_identity.official_account_fan.reload.qr_scene
     end
     get edit_admins_app_reply_content_path(@a, a_id)
-    assert_select "[data-insert-variable=name]"
+    assert_select "[data-insert-variable=name] svg.icon"
     assert_select "[data-insert-variable=qrcode_name]"
     assert_select "[data-insert-variable=balance]", count: 0
   end

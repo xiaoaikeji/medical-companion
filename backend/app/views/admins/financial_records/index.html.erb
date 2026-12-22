@@ -16,20 +16,15 @@
   </section>
 <% end %>
 
-<section class="<%= class_names("card financial-list", "flex-fill" => empty) %>" aria-label="<%= title %>">
+<section class="<%= class_names("card financial-list contains-inline", "flex-fill" => empty) %>" aria-label="<%= title %>">
   <div class="card-header flex-shrink-0">
-    <%= form_with url: list_path.call, method: :get, class: "list-search", data: { date_search: true }, html: { role: "search", aria: { label: "搜索#{title}" } } do |form| %>
+    <%= admin_list_search list_path.call, label: "搜索#{title}", date_search: true do |form| %>
       <%= form.hidden_field :status, value: @filters[:status] if @filters[:status] %>
       <div class="list-keyword">
-        <%= form.search_field :q, value: @filters[:q], class: "form-control", placeholder: search_placeholder, aria: { label: "单号" } %>
+        <%= form.search_field :q, value: @filters[:q], size: nil, class: "form-control", placeholder: search_placeholder, aria: { label: "单号" } %>
       </div>
       <%= render "admins/shared/list_date_range", id: "record-range", name: :date_range, label: date_label, value: @filters[:date_range], error: @date_errors[:date_range] %>
-      <div class="list-search-actions">
-        <%= form.button type: "submit", class: "btn text-nowrap" do %><%= render "layouts/admins/icon", name: :search %>搜索<% end %>
-        <% if @filters.any? %>
-          <%= link_to list_path.call, class: "btn text-nowrap" do %><%= render "layouts/admins/icon", name: :rotate %>重置筛选<% end %>
-        <% end %>
-      </div>
+      <%= render "admins/shared/list_search_actions", reset_url: (list_path.call if @filters.any?) %>
       <%= render "admins/shared/list_date_feedback" %>
     <% end %>
   </div>

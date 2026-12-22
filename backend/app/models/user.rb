@@ -1,5 +1,9 @@
 class User < ApplicationRecord
   include BusinessReferences
+  protect_business_reference("已有营销权益或历史记录") do |user|
+    MarketingEvent.exists?(user_id: user.id) || Coupon.exists?(user_id: user.id) ||
+      PassPurchase.exists?(user_id: user.id) || PassCard.exists?(holder_id: user.id) || PassEntry.exists?(user_id: user.id)
+  end
   has_many :point_entries
   protect_business_reference("已有会员记录") do |user|
     MembershipEvent.exists?(user_id: user.id) || MembershipRecord.exists?(user_id: user.id)

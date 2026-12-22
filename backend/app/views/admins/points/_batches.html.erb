@@ -1,11 +1,18 @@
-<details>
-  <summary class="text-primary">
+<details <%= "open" if @filters[:operation] %>>
+  <% summary = capture do %>
     <%= point_batch_summary(op) %>
     <% if op.source == "admin" && op.reference_id %> · 纠正原操作 #<%= op.reference_id %><% end %>
     <% if corrected_by %> · 已由操作 #<%= corrected_by.id %> 纠正<% end %>
     <% if op.discarded.any? %><span class="text-warning"> · <%= op.discarded.values.sum %> <%= Points.unit %>已失效</span><% end %>
-  </summary>
+  <% end %>
+  <summary class="text-primary" data-list-text data-bs-toggle="tooltip" title="<%= strip_tags(summary).squish %>"><%= summary %></summary>
   <div class="text-secondary mt-1">
+    <% actor = point_actor(op) %>
+    <% if actor %><div>经办人 <%= actor %></div><% end %>
+    <% if op.appid && @origins.key?(op.appid) %><div>来源 <%= Points.source_name(op.source) %></div><% end %>
+    <% unless op.source.in?(%w[admin expiry]) || (op.appid && !@origins.key?(op.appid)) %>
+      <div class="d-inline-block mw-100">业务编号 <%= op.number %></div>
+    <% end %>
     <% if (relation = point_relation(op)) %><div><%= relation %></div><% end %>
     <% if op.entries.many? %><div>共 <%= op.entries.size %> 条明细</div><% end %>
     <% op.entries.each do |entry| %>

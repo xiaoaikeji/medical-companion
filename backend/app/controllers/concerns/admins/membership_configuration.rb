@@ -11,7 +11,13 @@ module Admins
 
     def load_configuration
       return head :not_found unless Memberships.enabled?
-      return head :forbidden unless Memberships.allowed?(current_admin, user_access, :configure)
+      if controller_name == "membership_levels"
+        return head :forbidden unless Memberships.allowed?(current_admin, user_access, :levels)
+        @manage = Memberships.allowed?(current_admin, user_access, :manage_levels)
+        return head :forbidden unless @manage || action_name == "index"
+      else
+        return head :forbidden unless Memberships.allowed?(current_admin, user_access, :configure)
+      end
 
       @rules = Memberships::Rules.current
     end

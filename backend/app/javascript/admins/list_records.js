@@ -1,7 +1,7 @@
 function listTextFits(text) {
   // CJK glyphs can extend slightly beyond a compact line box without
   // overflowing the two-line clamp.
-  const leading = text.classList.contains("admin-list-text-lines") ? 2 : 0;
+  const leading = text.classList.contains("text-truncate-2") ? 2 : 0;
   return text.scrollWidth <= text.clientWidth && text.scrollHeight <= text.clientHeight + leading;
 }
 
@@ -31,6 +31,7 @@ document.querySelectorAll("img[data-user-avatar]").forEach((image) => {
 document.querySelectorAll("form[data-date-search] .list-feedback").forEach((panel) => {
   const form = panel.closest("form");
   const heading = panel.querySelector(".feedback-title span");
+  const icon = panel.querySelector(".feedback-title svg");
   const title = heading.textContent;
   const fields = Array.from(panel.querySelectorAll(".feedback-item"), (item) => {
     const link = item.querySelector("a");
@@ -45,14 +46,15 @@ document.querySelectorAll("form[data-date-search] .list-feedback").forEach((pane
   function refresh() {
     for (const { field, error, item, original } of fields) {
       const changed = field.value !== original;
-      item.hidden = changed;
+      item.classList.toggle("d-none", changed);
       field.classList.toggle("is-invalid", !changed);
       field.setAttribute("aria-invalid", String(!changed));
       if (changed) field.removeAttribute("aria-describedby");
       else field.setAttribute("aria-describedby", error.id);
     }
-    const pending = fields.every(({ item }) => item.hidden);
-    panel.classList.toggle("is-pending", pending);
+    const pending = fields.every(({ item }) => item.classList.contains("d-none"));
+    panel.classList.toggle("bg-surface-secondary", pending);
+    icon?.classList.toggle("d-none", pending);
     const text = pending ? "日期已修改，请重新搜索" : title;
     if (heading.textContent !== text) heading.textContent = text;
   }
@@ -111,5 +113,14 @@ document.querySelectorAll("form[data-date-search]").forEach((form) => {
         dates.includes(document.activeElement) && document.activeElement !== event.target)) {
       event.preventDefault();
     }
+  });
+});
+
+document.querySelectorAll("[data-record-toggle]").forEach((button) => {
+  button.hidden = false;
+  button.setAttribute("aria-expanded", "false");
+  button.addEventListener("click", () => {
+    const expanded = button.getAttribute("aria-expanded") === "true";
+    button.setAttribute("aria-expanded", String(!expanded));
   });
 });

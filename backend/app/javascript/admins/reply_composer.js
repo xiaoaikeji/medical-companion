@@ -239,7 +239,7 @@ document.addEventListener("DOMContentLoaded", () => {
         coverHeader.append(label, root.querySelector("[data-reply-cover-help]").content.cloneNode(true));
         const coverControls = node("div", "d-flex flex-wrap align-items-center gap-3");
         coverControls.dataset.replyCoverControls = "true";
-        const thumbBox = node("div", "reply-cover-thumb rounded border bg-body-tertiary overflow-hidden");
+        const thumbBox = node("div", "reply-cover-thumb flex-shrink-0 rounded border bg-body-tertiary overflow-hidden");
         const thumbImg = document.createElement("img");
         thumbImg.className = "d-block w-100 h-100 object-contain";
         thumbImg.alt = "当前卡片封面";

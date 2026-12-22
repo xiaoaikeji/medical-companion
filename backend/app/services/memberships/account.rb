@@ -55,8 +55,12 @@ module Memberships
     def revision = "#{rules.version}-#{latest&.id || 0}"
 
     def progress(pending: false, exclude: nil)
+      Account.totals(records.where(state: "completed").includes(:refunds), pending: pending, exclude: exclude)
+    end
+
+    def self.totals(completed, pending: false, exclude: nil)
       totals = { "count" => 0, "amount" => 0 }
-      records.where(state: "completed").includes(:refunds).each do |row|
+      completed.each do |row|
         offsets = row.refunds.reject { |r| r.id == exclude }.select { |r| r.state == "success" || (pending && r.state.in?(%w[pending approved])) }
         amount = row.cents - offsets.sum(&:cents)
         count, cents = Memberships.policy.contribution(row.kind, amount, offsets.any?)

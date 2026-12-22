@@ -33,7 +33,7 @@
       <% if image %>
         <%= form.hidden_field :remove_image, value: removing ? "1" : "0", data: { image_remove_value: true } %>
       <% end %>
-      <button type="button" class="<%= class_names("btn btn-icon btn-sm avatar-upload-action rounded-circle p-0 position-absolute top-0 start-100 translate-middle", "btn-danger" => !removing, "d-none" => !image) %>" data-image-remove>
+      <button type="button" class="<%= class_names("btn btn-icon btn-sm avatar-upload-action min-w-0 min-h-0 rounded-circle p-0 position-absolute top-0 start-100 translate-middle", "btn-danger" => !removing, "d-none" => !image) %>" data-image-remove>
         <span class="<%= class_names("d-flex align-items-center justify-content-center", "d-none" => removing) %>" data-image-trash><%= render "layouts/admins/icon", name: :close, icon_class: "m-0" %></span>
         <span class="<%= class_names("d-flex align-items-center justify-content-center", "d-none" => !removing) %>" data-image-undo><%= render "layouts/admins/icon", name: :rotate, icon_class: "m-0" %></span>
         <span class="visually-hidden"><span data-image-action-label><%= removing ? "撤销移除" : "移除" %></span><%= label %></span>

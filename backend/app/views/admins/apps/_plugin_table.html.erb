@@ -1,10 +1,10 @@
 <% if plugins.empty? %>
   <%= render "admins/shared/list_empty", icon: :puzzle, title: "暂无插件" %>
 <% else %>
-  <table class="table table-fixed table-vcenter card-table table-hover plugin-table mb-0">
+  <table class="table table-fixed table-vcenter card-table table-hover plugin-table d-block d-lg-table mb-0">
     <thead><tr><th scope="col">插件</th><th scope="col">AppID</th><th scope="col">状态</th><th scope="col">版本</th><% if manage %><th scope="col" class="col-lg-4">操作</th><% end %></tr></thead>
     <tbody><% plugins.each_with_index do |plugin, index| %>
-      <tr><td data-label="插件"><div class="d-flex align-items-center gap-2">
+      <tr class="d-grid grid-cols-2 d-lg-table-row"><td data-label="插件"><div class="d-flex align-items-center gap-2">
         <% if plugin["headimgurl"].to_s.start_with?("https://") %><%= image_tag plugin["headimgurl"], alt: "", class: "avatar avatar-sm", loading: "lazy", referrerpolicy: "no-referrer" %><% end %>
         <%= render "admins/shared/list_text", text: plugin["nickname"].presence || "—" %>
       </div></td>
@@ -12,7 +12,7 @@
       <% status = plugin["status"].to_s.to_i %>
       <td data-label="状态"><span class="badge bg-<%= {1=>"warning",2=>"success",3=>"danger"}.fetch(status, "secondary") %>-lt"><%= Wechat::MiniProgramPluginClient::STATUS_LABELS.fetch(status, "未知") %></span></td>
       <td data-label="版本"><%= plugin["version"].presence || ("#{plugin["confirmed_version"]}（核实值）" if plugin["confirmed_version"]) || "—" %></td>
-      <% if manage %><td class="plugin-actions"><div class="d-flex flex-wrap gap-2 align-items-center">
+      <% if manage %><td class="grid-cols-fill"><div class="d-flex flex-wrap gap-2 align-items-center">
         <% if (op = plugin["pending_update"]) %>
           <% if op.confirmed? %>
             <p class="mb-1 text-warning">已确认版本 <%= op.version %>，微信名单显示 <%= plugin["version"] %>。请重新读取；若微信公众平台确认版本已变化，可登记实际版本。</p>

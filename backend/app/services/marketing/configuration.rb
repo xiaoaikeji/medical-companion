@@ -1,0 +1,138 @@
+module Marketing
+  module Configuration
+    module_function
+
+    def current(kind)
+      Setting.find_by(key: "marketing_#{kind}")&.settings || { "version" => 0 }
+    end
+
+    def defaults!(kind, actor:, version:, days:, reason:)
+      Setting.transaction do
+        admin = Marketing.authorize!(kind, actor, :configure)
+        key = "marketing_#{kind}"
+        Setting.insert_all([ { key: key } ], unique_by: :key)
+        row = Setting.lock.find_by!(key: key)
+        prior = row.settings
+        raise Error, "设置已变化，请刷新" unless prior.fetch("version", 0).to_s == version.to_s
+        value = duration(days) if days.present?
+
+        row.update!(settings: prior.merge("days" => value, "version" => version.to_i + 1))
+        audit(kind, "configure", row, admin, reason, prior, row.settings)
+      end
+    end
+
+    def save!(offer, input, actor:)
+      kind = offer.kind
+      MarketingOffer.transaction do
+        admin = Marketing.authorize!(kind, actor, :manage)
+        Category.synchronize!(shared: true)
+        offer.lock! if offer.persisted?
+        raise Error, "版本已变化，请刷新" unless offer.lock_version.to_s == input["version"].to_s
+
+        before = offer.persisted? ? offer.attributes : {}
+        offer.name = input["name"].to_s.strip
+        offer.enabled = input["enabled"] == "1"
+        offer.stock = integer(input["stock"])
+        offer.per_user = integer(input["per_user"])
+        if offer.persisted? && offer.allocations.count > offer.stock
+          raise Error, "总量不能少于已领取或已占库存"
+        end
+        if kind == "coupon"
+          rules = coupon(input, admin)
+          rules["points"] = offer.terms&.fetch("points", false) == true unless Points.enabled?
+          offer.terms = rules
+        else
+          raise Denied if offer.category_id && !Catalog.access(admin, "plan").include?(:select)
+          offer.category_id = category!("plan", input["category_id"], admin) if input["category_id"].present?
+          offer.category_id = nil if input["category_id"].blank?
+          offer.terms = plan(input, admin)
+        end
+        offer.save!
+        audit(kind, "manage", offer, admin, input["reason"], before, offer.attributes)
+        offer
+      end
+    end
+
+    def audit(kind, action, record, admin, reason, before, after)
+      Log.record!(actor: admin, target: record, category: kind, action: "#{kind}.#{action}",
+        details: { reason: Marketing.reason!(reason), version: after["version"] || after["lock_version"],
+          before: before.except("created_at", "updated_at"), after: after.except("created_at", "updated_at") })
+    end
+
+    def integer(value)
+      raise Error, "数量和天数请输入正整数" unless value.to_s.match?(/\A[1-9]\d{0,9}\z/)
+      Marketing.positive!(value.to_i)
+    end
+
+    def cents(value)
+      raise Error, "金额请填写元，最多两位小数" unless value.to_s.match?(/\A\d{1,8}(\.\d{1,2})?\z/)
+      amount = (value.to_d * 100).to_i
+      raise Error, "金额超出范围" if amount > 2_147_483_647
+      amount
+    end
+
+    def duration(value)
+      days = integer(value)
+      raise Error, "有效天数不能超过 99999" if days > 99_999
+      days
+    end
+
+    def category!(kind, id, admin)
+      raise Denied unless Catalog.access(admin, kind).include?(:select)
+      raise Error, "分类不可用" unless kind && Catalog.tree(kind, admin: admin).options.map(&:last).include?(integer(id))
+      id.to_i
+    end
+
+    def coupon(input, admin)
+      terms = { "discount" => cents(input["discount"]), "minimum" => cents(input["minimum"].presence || 0),
+        "scope" => input["scope"], "points" => input["points"] == "1" }
+      raise Error, "面额必须大于零" unless terms["discount"].positive?
+      case terms["scope"]
+      when "items"
+        terms["items"] = Catalog.options(admin: admin).verify!(input["items"])
+      when "category"
+        terms["category_id"] = category!(Catalog.source&.kind, input["category_id"], admin)
+        terms["kind"] = Catalog.source.kind
+      when "plans"
+        ids = Array(input["plans"]).compact_blank.map { |id| integer(id) }.uniq
+        raise Error, "请选择可售套餐" unless ids.any? && Marketing.access("plan", admin).include?(:offers) &&
+          MarketingOffer.where(id: ids, kind: "plan", enabled: true).count == ids.length
+        terms["plans"] = ids
+      when "all" then nil
+      else raise Error, "请选择适用范围"
+      end
+      if input["period"] == "fixed"
+        first = Date.iso8601(input["start"]).in_time_zone
+        last = Date.iso8601(input["finish"]).in_time_zone.tomorrow
+        raise Error, "请核对起止日期" unless last > first
+
+        terms.merge("start" => first.iso8601, "end" => last.iso8601)
+      elsif input["period"] == "days"
+        terms.merge("days" => duration(input["days"]))
+      else
+        raise Error, "请选择有效期类型"
+      end
+    rescue Date::Error, TypeError
+      raise Error, "请选择有效的起止日期"
+    end
+
+    def plan(input, admin)
+      options = Catalog.options(admin: admin)
+      groups = {}
+      input.fetch("groups", {}).each_value do |group|
+        next if group["remove"] == "1"
+        name = group["title"].to_s.strip
+        raise Error, "请填写不重复的组名" if name.blank? || groups.key?(name)
+        groups[name] = { "units" => integer(group["units"]), "items" => options.verify!(group["items"]) }
+      end
+      raise Error, "至少保留一组可兑换项目" if groups.empty?
+      activation = input["activation"]
+      raise Error, "请选择生效方式" unless activation.in?(%w[purchase first])
+      price = cents(input["price"])
+      raise Error, "请填写正数售价" unless price.positive?
+
+      { "groups" => groups, "price" => price, "days" => duration(input["days"]), "activation" => activation,
+        "activate_days" => (duration(input["activate_days"]) if activation == "first"), "gift" => input["gift"] == "1" }.compact
+    end
+  end
+end

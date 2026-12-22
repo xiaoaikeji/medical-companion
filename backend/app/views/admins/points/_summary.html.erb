@@ -4,8 +4,8 @@
     <span class="text-secondary text-nowrap">编号 <%= @user.user_no %></span>
   </div>
   <div class="card-body">
-    <%= render "admins/shared/field_rows", columns: 3, fields: { "账面余额" => @book.balance, "可用#{Points.label}" => @book.available, "冻结#{Points.label}" => @book.held } %>
-    <% if @book.due.any? %><div class="text-warning mt-2">账面余额中有 <%= @book.due.sum(&:free) %> <%= Points.unit %>已到期，不能再用。</div><% end %>
+    <%= render "admins/shared/field_rows", columns: 3, hints: point_hints, fields: { "账面#{Points.label}" => @book.balance, "可用#{Points.label}" => @book.available, "冻结#{Points.label}" => @book.held } %>
+    <% if @book.due.any? %><div class="text-warning mt-2">账面余额中有 <%= @book.due.sum(&:free) %> <%= Points.unit %>已到期，不能再用。清理后按 <%= @book.net %> 起算调整，冻结部分仍在账面。</div><% end %>
     <% if @book.balance.negative? %><div class="text-danger mt-2">后续到账先补足欠额。</div><% end %>
   </div>
 </section>

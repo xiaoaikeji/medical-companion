@@ -1,0 +1,61 @@
+<%# locals: (options:, selected:, field:, overrides: nil) %>
+<% unless content_for?(:catalog_script) %>
+  <% content_for :catalog_script, "true" %>
+  <% content_for :head do %><%= javascript_include_tag "admins/catalog", defer: true %><% end %>
+<% end %>
+<fieldset class="border rounded p-3" data-catalog>
+  <legend class="form-label d-flex gap-1 align-items-center"><%= options.label %>选择
+    <%= render "admins/shared/field_help", label: "查看范围说明", text: "按分类查找包括下级，只保存勾选的具体项目。更换筛选不取消选择，新增项目不会自动加入。" %>
+    <span class="text-secondary ms-auto" data-count></span>
+  </legend>
+  <div class="row g-2 mb-2">
+    <% if options.tree %><div class="col-12 col-md-6">
+      <select data-category-filter data-enhanced-select="<%= options.tree.rows.size >= 50 ? 'search' : 'single' %>" class="form-select" aria-label="按分类查找">
+        <option value="">全部分类</option><%= options_for_select(options.tree.options) %>
+      </select>
+    </div><% end %>
+    <div class="col"><input type="search" data-item-query class="form-control" aria-label="查找项目" placeholder="名称或编号"></div>
+  </div>
+  <% missing = (Array(selected) + (overrides || {}).keys).uniq - options.items.keys %>
+  <% if missing.any? %><p class="text-danger">旧编号未匹配或不可用，请先核对映射和授权。<%= missing.join("、") %></p><% end %>
+  <div class="overflow-auto" style="max-height: 22rem">
+    <% if overrides %>
+      <div class="row g-2 d-none d-md-flex text-secondary py-2">
+        <div class="col-md-3"><%= options.label %>名称及编号</div>
+        <div class="col-md-2">所属分类</div>
+        <div class="col-md-3">优惠规则</div>
+        <div class="col-md-2">门槛（元）</div>
+        <div class="col-md-2">减免（元）</div>
+      </div>
+    <% end %>
+    <% options.items.each do |id, item| %>
+      <% path = options.tree&.path(item.category_id) %>
+      <div class="border-top py-2" data-item="<%= "#{item.name} #{id}" %>" data-categories="<%= options.tree&.ancestors(item.category_id)&.map(&:id)&.join(' ') %>">
+        <div class="row g-2 align-items-center">
+          <div class="col-12 <%= overrides ? 'col-md-3' : 'col-md-6' %>">
+            <label class="form-check d-flex align-items-center gap-2 mb-0">
+              <%= check_box_tag field, id, Array(selected).include?(id), id: nil, class: "form-check-input flex-shrink-0 mt-0" %>
+              <%= render "admins/shared/list_text", text: "#{item.name} · #{id}" %>
+            </label>
+          </div>
+          <% if options.tree || overrides %>
+            <div class="col-12 <%= overrides ? 'col-md-2' : 'col-md-6' %> text-secondary"><%= render "admins/shared/list_text", text: path.presence || "—" %></div>
+          <% end %>
+          <% if overrides %>
+            <% rule = overrides[id] %>
+            <div class="col-12 col-md-3">
+              <%= select_tag "exceptions[#{id}][mode]", options_for_select([["继承范围规则", "inherit"], ["关闭优惠", "off"], ["自定义优惠", "custom"]], rule == "off" ? "off" : rule ? "custom" : "inherit"), class: "form-select", aria: { label: "#{id} 例外" }, data: { exception: true, enhanced_select: "single" } %>
+            </div>
+            <% { "minimum" => "门槛", "discount" => "减免" }.each do |key, caption| %>
+              <div class="col-6 col-md-2" data-price <%= "hidden" unless rule.is_a?(Hash) %>>
+                <span class="d-md-none form-label"><%= caption %>（元）</span>
+                <%= text_field_tag "exceptions[#{id}][#{key}]", (member_yuan(rule[key]) if rule.is_a?(Hash)), size: nil, class: "form-control", inputmode: "decimal", aria: { label: "#{id} #{caption}（元）" } %>
+              </div>
+            <% end %>
+          <% end %>
+        </div>
+      </div>
+    <% end %>
+    <p data-empty class="text-secondary mb-0">暂无符合条件的项目</p>
+  </div>
+</fieldset>

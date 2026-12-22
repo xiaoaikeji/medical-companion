@@ -52,6 +52,7 @@
           <button type="button" class="btn btn-primary" data-poster-preview disabled><%= render "layouts/admins/icon", name: :eye %><span data-poster-preview-label>预览海报</span></button>
           <button type="button" class="btn btn-outline-secondary" data-poster-download disabled><%= render "layouts/admins/icon", name: :export %>下载 PNG</button>
         </div>
+        <p class="text-danger mt-2 mb-0" data-poster-position-error role="alert" hidden></p>
         <p class="text-secondary mt-2 mb-0" data-poster-status role="status" aria-live="polite">选择扫码目标后预览。</p>
       </div>
       <div class="col-lg-7">
@@ -60,8 +61,8 @@
       </div>
     </div>
   </div>
-  <div class="card-footer btn-list justify-content-center column-gap-4 row-gap-3">
-    <%= link_to admins_posters_path(list_page_params), class: "btn" do %><%= render "layouts/admins/icon", name: :arrow_left %>返回列表<% end %>
+  <div class="<%= admin_form_actions_class("card-footer") %>">
+    <%= admin_action_link "取消", admins_posters_path(list_page_params), icon: :close %>
     <%= render "admins/shared/submit_button", label: "保存", icon: :save %>
   </div>
 <% end %>

@@ -36,7 +36,7 @@
           <button type="button" class="btn" data-reply-add="text"><%= render "layouts/admins/icon", name: :plus %>新增文字</button>
         </div>
       </div><div class="card-footer">
-        <div class="btn-list justify-content-center column-gap-4 row-gap-3">
+        <div class="<%= admin_form_actions_class %>">
           <%= render "admins/shared/submit_button", label: "保存", icon: :save, type: "button", data: { reply_save: true } %>
         </div>
       </div>

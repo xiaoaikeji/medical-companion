@@ -1,8 +1,8 @@
 <%# 搜索按钮后统一显示，顺序与 list_date_range 的渲染顺序一致。 %>
 <% if content_for?(:list_date_errors) %>
-  <div class="list-feedback" role="group" tabindex="-1" aria-labelledby="date-feedback-title">
-    <h2 class="feedback-title" id="date-feedback-title">
-      <%= render "layouts/admins/icon", name: :alert %><span aria-live="polite">请检查日期</span>
+  <div class="list-feedback w-100 min-w-0 d-flex flex-column flex-sm-row flex-wrap align-items-start align-items-sm-center column-gap-4 row-gap-sm-1 mt-1 py-2 px-3 rounded" role="group" tabindex="-1" aria-labelledby="date-feedback-title">
+    <h2 class="feedback-title d-flex align-items-center gap-2 mb-0 fw-semibold fs-base lh-base" id="date-feedback-title">
+      <%= render "layouts/admins/icon", name: :alert, icon_class: "text-danger" %><span aria-live="polite">请检查日期</span>
     </h2>
     <%= content_for :list_date_errors %>
   </div>

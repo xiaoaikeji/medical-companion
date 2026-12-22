@@ -12,8 +12,10 @@
             <% if local_assigns[:show_examples] %><div class="small text-secondary">示例：<%= field["example"] %></div><% end %>
             <% if field["hint"] %><div class="small text-secondary"><%= field["hint"] %></div><% end %>
           </div>
-          <%= tag.button "{#{key}}", type: "button", class: "btn btn-sm btn-ghost text-primary font-monospace text-wrap text-break",
-            disabled: local_assigns[:readonly], data: { insert_variable: key, bs_dismiss: ("offcanvas" if drawer_id) } %>
+          <%= tag.button type: "button", class: "btn btn-sm btn-ghost text-primary font-monospace text-wrap text-break",
+            disabled: local_assigns[:readonly], data: { insert_variable: key, bs_dismiss: ("offcanvas" if drawer_id) } do %>
+            <%= render "layouts/admins/icon", name: :code %><%= "{#{key}}" %>
+          <% end %>
         </li>
       <% end %>
     </ul>

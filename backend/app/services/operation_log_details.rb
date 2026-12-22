@@ -87,6 +87,31 @@ class OperationLogDetails
   end
 
   def self.for(log)
+    if Marketing::KINDS.key?(log.category) && log.details.is_a?(Hash)
+      rows = { "reason" => "原因", "version" => "版本", "number" => "关联编号", "record_id" => "权益编号",
+        "event_id" => "事件编号" }.filter_map do |key, label|
+        value = log.details[key]
+        [ label, value ] if value.is_a?(Integer) || value.is_a?(String)
+      end.to_h
+      { "name" => "名称", "enabled" => "启用", "stock" => "总量", "per_user" => "每人上限", "category_id" => "分类",
+        "terms" => "权益条件", "days" => "默认天数" }.each do |key, label|
+        next unless %w[before after].all? { |side| log.details[side].is_a?(Hash) }
+        values = %w[before after].map { |side| log.details.dig(side, key) }
+        rows[label] = values.map { |v| marketing_value(key, v) }.join(" → ") if values.first != values.last
+      end
+      return Projection.new(rows, false)
+    end
+    if log.category == "catalog" && log.action == "category.save"
+      rows = { "原因" => log.details["reason"], "版本" => log.details["version"] }
+      { "name" => "名称", "state" => "状态", "parent_id" => "上级编号", "position" => "展示位置",
+        "sort_order" => "排序", "description" => "简介" }.each do |key, label|
+        values = %w[before after].map { |side| log.details.dig(side, key) }
+        next if values.first == values.last
+
+        rows[label] = values.map { |v| (key == "state" ? Category::STATES[v] : v).presence || "—" }.join(" → ")
+      end
+      return Projection.new(rows, false)
+    end
     if log.category == "membership" && log.details.is_a?(Hash)
       rows = { "version" => "规则版本", "reason" => "原因", "number" => "关联编号",
         "previous" => "原等级", "current" => "现等级" }.filter_map do |key, title|
@@ -122,6 +147,31 @@ class OperationLogDetails
     end
     rows = allowed.to_h { |key, value| [ LABELS.fetch(key), display_value(value) ] }
     Projection.new(rows, allowed != details)
+  end
+
+  def self.marketing_value(key, value)
+    return "—" if value.nil?
+    return value ? "启用" : "停用" if [ true, false ].include?(value)
+    return value.to_s if value.is_a?(Integer) || value.is_a?(String)
+    return "—" unless key == "terms" && value.is_a?(Hash)
+
+    fields = { "scope" => "范围", "category_id" => "分类", "items" => "项目", "plans" => "套餐", "discount" => "减额（分）",
+      "minimum" => "门槛（分）", "points" => "叠加积分", "days" => "有效天数", "start" => "开始", "end" => "截止（不含）",
+      "price" => "售价（分）", "activation" => "生效", "activate_days" => "激活期限（天）", "gift" => "转赠" }
+    labels = { "all" => "全部项目", "plans" => "指定套餐", "items" => "指定项目", "category" => "分类含下级",
+      "purchase" => "购买", "first" => "首次核销", true => "允许", false => "禁止" }
+    parts = fields.filter_map do |field, name|
+      v = value[field]
+      v = v.join("、") if v.is_a?(Array) && v.all? { |id| id.is_a?(String) || id.is_a?(Integer) }
+      "#{name} #{labels.fetch(v, v)}" if v.is_a?(Integer) || v.is_a?(String) || labels.key?(v)
+    end
+    if value["groups"].is_a?(Hash)
+      value["groups"].each do |name, group|
+        next unless group.is_a?(Hash) && group["units"].is_a?(Integer) && group["items"].is_a?(Array) && group["items"].all?(String)
+        parts << "#{name} #{group['units']} 次（#{group['items'].join('、')}）"
+      end
+    end
+    parts.join(" · ")
   end
 
   def self.safe_value(key, value, rule)

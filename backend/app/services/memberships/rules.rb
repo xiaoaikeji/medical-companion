@@ -86,11 +86,36 @@ module Memberships
 
     def self.publish!(actor:, version:, basis:, mode:, levels:, reason:, change: nil)
       ApplicationRecord.transaction(requires_new: true) do
-        admin = Memberships.authorize!(actor, :configure)
+        admin = Memberships.authorize!(actor, change ? :manage_levels : :configure)
+        Memberships.authorize!(actor, :levels) if change
         Setting.insert_all([ { key: "membership" } ], unique_by: :key) unless Setting.exists?(key: "membership")
         row = Setting.lock.find_by!(key: "membership")
         prior = new(row.settings)
         raise Conflict, "配置已更新，请刷新核对" unless version == prior.version
+
+        if change && Catalog.source
+          Category.synchronize!(shared: true)
+          begin
+            options = Catalog.options(admin: admin)
+            id = change.fetch("identifier")
+            [ prior.levels, levels ].each do |list|
+              item = list.find { |l| l["code"] == id }
+              next unless item
+
+              ids = Array(item["services"]) + item.fetch("overrides", {}).keys
+              options.verify!(ids) if ids.any?
+            end
+          rescue Catalog::Denied
+            raise Denied
+          rescue Catalog::Error => error
+            raise Error, error.message
+          end
+        end
+        if change
+          raise Denied unless prior.basis == basis && prior.mode == mode
+        elsif levels != prior.levels
+          Memberships.authorize!(actor, :manage_levels)
+        end
 
         ids = prior.levels.to_h { |item| [ item["code"], item["list_id"] ] }
         last_id = ids.values.max || 0

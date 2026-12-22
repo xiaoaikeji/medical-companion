@@ -22,7 +22,12 @@ module Points
     def access(admin, scope = Admins::UserAccess.new(admin))
       return [] unless enabled? && admin&.enabled?
 
-      Array(policy.permissions(admin, scope))
+      rights = Array(policy.permissions(admin, scope)).dup
+      unless policy.respond_to?(:separate_permissions?) && policy.separate_permissions?
+        rights |= %i[accounts flows] if rights.include?(:read)
+        rights |= [ :correct ] if rights.include?(:adjust)
+      end
+      rights
     end
 
     def allowed?(admin, scope, action, user)

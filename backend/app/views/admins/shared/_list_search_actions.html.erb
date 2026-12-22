@@ -1,0 +1,5 @@
+<%# locals: (reset_url:) %>
+<div class="list-search-actions d-flex flex-wrap gap-2 gap-xl-1 gap-xxl-2">
+  <button type="submit" class="btn text-nowrap px-xl-1 px-xxl-3"><%= render "layouts/admins/icon", name: :search %>搜索</button>
+  <%= render "admins/shared/filter_reset_button", url: reset_url if reset_url %>
+</div>

@@ -6,6 +6,9 @@ module Admins
     FIELDS = %i[version reason name rank enabled auto count amount plan price minimum discount services description exceptions].freeze
 
     before_action :list_context
+    before_action :load_catalog, only: %i[new edit create update]
+    rescue_from Catalog::Denied, with: -> { head :forbidden }
+    rescue_from Catalog::Error, with: ->(error) { render plain: error.message, status: :unprocessable_content }
     before_action :find_level, only: %i[edit update status]
     rescue_from Memberships::Conflict, with: :stale
 
@@ -51,6 +54,13 @@ module Admins
 
     private
 
+    def load_catalog
+      @catalog = Catalog.options(admin: current_admin) if Catalog.source
+      if !@catalog && params[:level].is_a?(ActionController::Parameters) && params[:level].key?(:coverage)
+        raise Catalog::Error, "目录已关闭，请刷新核对，旧范围未修改"
+      end
+    end
+
     def list_context
       @query = params[:q].to_s.strip.first(100) if params[:q].is_a?(String)
       @status = params[:status].presence_in(STATUSES.keys)
@@ -72,6 +82,15 @@ module Admins
 
       @reason = input[:reason]
       @item = input.except(:version, :reason).to_h
+      if @catalog
+        @item["coverage"] = params[:level][:coverage]
+        @item["services"] = params.permit(chosen: [])[:chosen] || []
+        @item["overrides"] = {}
+        @item["exceptions"] = ""
+        parse_selection(@item)
+      elsif @original && (!input.key?(:services) || !input.key?(:exceptions))
+        raise Memberships::Error, "缺少旧范围，请刷新核对"
+      end
       row = parse_level(@item)
       persist(row, input, @original ? "编辑" : "新增")
     rescue Memberships::Denied, Memberships::Conflict
@@ -114,6 +133,32 @@ module Admins
       (value.to_d * 100).to_i
     end
 
+    def parse_selection(row)
+      @invalid_field = nil
+      choices = params[:exceptions]
+      unless choices.is_a?(ActionController::Parameters) && choices.keys.sort == @catalog.items.keys.sort
+        raise Memberships::Error, "目录已变化或选项不完整，请刷新核对"
+      end
+      choices.each_pair do |id, input|
+        raise Memberships::Error, "项目例外无效" unless input.is_a?(ActionController::Parameters)
+        case input[:mode]
+        when "inherit" then next
+        when "off" then row["overrides"][id] = "off"
+        when "custom"
+          row["overrides"][id] = { "minimum" => cents(input[:minimum]), "discount" => cents(input[:discount]) }
+          raise Memberships::Error, "请填写项目优惠门槛和减免" if row["overrides"][id].values.any?(&:nil?)
+        else raise Memberships::Error, "请选择项目例外"
+        end
+      end
+      case row["coverage"]
+      when "all"
+        raise Memberships::Error, "全部适用时请取消勾选具体项目" if row["services"].any?
+      when "selected"
+        raise Memberships::Error, "请勾选适用项目" if row["services"].empty?
+      else raise Memberships::Error, "请选择适用范围"
+      end
+    end
+
     def parse_level(row)
       code = @original&.fetch("code")
       @invalid_field = [ row, "name" ]
@@ -146,6 +191,12 @@ module Admins
         item.merge!(Memberships.policy.default_discount)
       end
       @invalid_field = [ row, "services" ]
+      if @catalog
+        item["services"] = row["services"].uniq
+        item["overrides"] = row["overrides"]
+        @invalid_field = nil
+        return item.compact
+      end
       item["services"].each { |id| Memberships.number!(id) }
       item["overrides"] = {}
       @invalid_field = [ row, "exceptions" ]

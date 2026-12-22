@@ -15,7 +15,7 @@
   <% content_for :head do %><%= javascript_include_tag "admins/settings", defer: true %><% end %>
 <% end %>
 <div class="card-footer bg-transparent">
-  <div class="<%= class_names("btn-list justify-content-center column-gap-4 row-gap-3", local_assigns[:footer_actions_class]) %>">
+  <div class="<%= admin_form_actions_class(local_assigns[:footer_actions_class]) %>">
     <%= footer_actions if local_assigns[:footer_actions] %>
     <% if local_assigns[:clear_target] %>
       <%= render "admins/shared/clear_configuration_button", target: clear_target, disabled: local_assigns[:clear_disabled] %>

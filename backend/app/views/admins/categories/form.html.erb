@@ -1,0 +1,52 @@
+<% title = "#{@category.persisted? ? '编辑' : '新增'}#{@kinds.fetch(@kind)}分类" %>
+<% content_for :title, title %>
+<%= render "admins/shared/enhanced_select_assets" %>
+<%= render layout: "admins/shared/list_page_header", locals: { title: title, icon: :settings } do %>
+  <%= admin_action_link "返回列表", admins_categories_path(@context), icon: :arrow_left %>
+<% end %>
+<% url = @category.persisted? ? admins_category_path(@category, @context) : admins_categories_path(@context) %>
+<%= form_with model: @category, url: url, class: "card", data: { admin_form: true } do |f| %>
+  <%= f.hidden_field :lock_version %>
+  <div class="card-body"><div class="row g-3">
+    <div class="col-12 col-md-6">
+      <%= f.label :name, "分类名称", class: "form-label required" %>
+      <%= f.text_field :name, size: nil, required: true, maxlength: 80, class: "form-control" %><%= admin_field_errors(@category, :name) %>
+    </div>
+    <div class="col-12 col-md-6">
+      <%= f.label :parent_id, "上级分类", class: "form-label" %>
+      <%= f.select :parent_id, @parents, { include_blank: "作为一级分类" }, class: "form-select", data: { enhanced_select: @parents.size >= 50 ? "search" : "single" } %><%= admin_field_errors(@category, :parent_id) %>
+    </div>
+    <div class="col-12 col-md">
+      <%= f.label :sort_order, "排序", class: "form-label required" %>
+      <%= f.number_field :sort_order, required: true, class: "form-control" %><%= admin_field_errors(@category, :sort_order) %>
+    </div>
+    <div class="col-12 col-md">
+      <div class="form-label d-flex align-items-center gap-1"><%= f.label :state, "状态" %><%= render "admins/shared/field_help", label: "查看状态说明", text: "停用或归档后不能再选。改回启用即可恢复。移动、停用、归档前先处理下级和业务引用。" %></div>
+      <%= f.select :state, Category::STATES.invert, {}, class: "form-select", data: { enhanced_select: "single" } %>
+    </div>
+    <% if Catalog.positions(@kind).any? %>
+      <div class="col-12 col-md">
+        <%= f.label :position, "展示位置", class: "form-label" %>
+        <%= f.select :position, Catalog.positions(@kind), { include_blank: "未指定" }, class: "form-select", data: { enhanced_select: "single" } %>
+      </div>
+    <% end %>
+    <div class="col-12">
+      <div class="row g-3 align-items-start">
+        <div class="col-auto">
+          <% image = { asset: image_admins_category_path(@category), title: @category.name } if @category.persisted? && @category.image.attached? %>
+          <%= render "admins/shared/avatar_upload", form: f, image: image, label: "图标", limit: 10, shape: :square, stacked: true, padded: true %>
+        </div>
+        <div class="col">
+          <%= f.label :description, "简介", class: "form-label mb-3" %><%= f.text_area :description, rows: 3, maxlength: 500, class: "form-control" %>
+        </div>
+      </div>
+    </div>
+    <div class="col-12">
+      <%= f.label :reason, "操作原因", class: "form-label required" %><%= f.text_field :reason, size: nil, value: @reason, maxlength: 300, required: true, class: "form-control" %>
+    </div>
+  </div></div>
+  <div class="<%= admin_form_actions_class("card-footer bg-transparent") %>">
+    <%= admin_action_link "取消", admins_categories_path(@context), icon: :close %>
+    <%= render "admins/shared/submit_button", label: "保存", icon: :save %>
+  </div>
+<% end %>

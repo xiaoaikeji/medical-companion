@@ -114,7 +114,8 @@ class PeizhenMembershipsTest < ActionDispatch::IntegrationTest
     sign_in operator
     get admins_membership_settings_path
     assert_response :ok
-    assert_select "#sidebar-menu a[aria-current=page][href=?]", admins_membership_settings_path
+    assert_select "#sidebar-menu a[aria-current=page]", text: "营销设置"
+    assert_select "nav[aria-label=营销设置] a[aria-current=page][href=?]", admins_membership_settings_path
     grant = Setting.find_by!(key: "admin_user_access:#{operator.id}")
     grant.update!(settings: grant.settings.merge("user_ids" => [ @user.id ]))
     get admins_membership_settings_path

@@ -65,7 +65,8 @@ module Admins
     def user_list_context(input)
       return {} unless input.is_a?(ActionController::Parameters)
 
-      values = input.permit(:page, :status, :follow_status, :app_id, :q).to_h.select { |_, value| value.is_a?(String) && value.present? }
+      values = input.permit(:page, :history_page, :status, :follow_status, :app_id, :q).to_h.select { |_, value| value.is_a?(String) && value.present? }
+      values.delete("history_page") unless values["history_page"]&.match?(/\A[1-9]\d{0,8}\z/)
       values.delete("page") unless values["page"]&.match?(/\A[1-9]\d{0,8}\z/)
       values.delete("status") unless Admins::UsersController::STATUSES.key?(values["status"])
       app = user_access.apps.find_by(id: values["app_id"]) if values["app_id"]&.match?(/\A[1-9]\d{0,18}\z/)

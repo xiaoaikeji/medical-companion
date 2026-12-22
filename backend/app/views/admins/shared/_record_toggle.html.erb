@@ -1,0 +1,7 @@
+<%# locals: (controls: nil) %>
+<td class="<%= class_names("px-2 marketing-toggle", "d-xl-none" => controls.nil?) %>">
+  <button type="button" hidden class="btn btn-sm btn-link text-nowrap px-1" data-record-toggle <%= tag.attributes(aria: { controls: controls }) %>>
+    <span data-collapse-label="collapsed"><%= render "layouts/admins/icon", name: :chevron_down, icon_class: "me-1" %>展开</span>
+    <span data-collapse-label="expanded"><%= render "layouts/admins/icon", name: :chevron_up, icon_class: "me-1" %>收起</span>
+  </button>
+</td>

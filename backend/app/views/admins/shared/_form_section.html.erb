@@ -1,0 +1,13 @@
+<%# locals: (title:, first: false, actions: nil, help: nil) %>
+<div class="<%= class_names("card-header flex-wrap justify-content-between gap-2", "border-top" => !first) %>">
+  <div class="d-flex align-items-center gap-1">
+    <h2 class="card-title mb-0"><%= title %></h2>
+    <% if help %><%= render "admins/shared/field_help", label: "查看#{title}说明", text: help %><% end %>
+  </div>
+  <%= actions %>
+</div>
+<div class="card-body">
+  <div class="row g-3">
+    <%= yield %>
+  </div>
+</div>

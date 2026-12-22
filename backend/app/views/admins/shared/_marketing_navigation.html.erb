@@ -1,0 +1,2 @@
+<%= render "admins/shared/list_page_header", title: title, icon: :settings %>
+<%= render "admins/shared/settings_tabs", label: "营销设置", tabs: marketing_tabs.map { |name, path, controller| [name, path, controller_path == controller] } %>

@@ -41,17 +41,14 @@
   <% end %>
 <% end %>
 
-<section class="<%= class_names("card user-list-card", "flex-fill" => empty) %>" aria-label="用户记录" data-user-list>
+<section class="<%= class_names("card user-list-card contains-inline", "flex-fill" => empty) %>" aria-label="用户记录" data-user-list>
   <div class="card-header flex-shrink-0">
-    <%= form_with url: admins_users_path, method: :get, class: "list-search", html: { role: "search", aria: { label: "搜索用户" } } do |form| %>
+    <%= admin_list_search admins_users_path, label: "搜索用户" do |form| %>
       <% @filters.except(:q).each do |key, value| %><%= hidden_field_tag key, value %><% end %>
       <div class="list-keyword">
-        <%= form.search_field :q, value: @filters[:q], class: "form-control text-truncate", placeholder: (user_access.mobile? ? "昵称 / 手机号 / 用户编号" : "昵称 / 用户编号"), aria: { label: (user_access.mobile? ? "昵称、手机号或用户编号" : "昵称或用户编号") } %>
+        <%= form.search_field :q, value: @filters[:q], size: nil, class: "form-control text-truncate", placeholder: (user_access.mobile? ? "昵称 / 手机号 / 用户编号" : "昵称 / 用户编号"), aria: { label: (user_access.mobile? ? "昵称、手机号或用户编号" : "昵称或用户编号") } %>
       </div>
-      <%= form.button type: "submit", class: "btn text-nowrap" do %><%= render "layouts/admins/icon", name: :search %>搜索<% end %>
-      <% if @filters.any? %>
-        <%= link_to admins_users_path, class: "btn text-nowrap" do %><%= render "layouts/admins/icon", name: :rotate %>重置筛选<% end %>
-      <% end %>
+      <%= render "admins/shared/list_search_actions", reset_url: (admins_users_path if @filters.any?) %>
       <% if user_access.sync_fans? && @official_account_selected && @fan_sync&.state == "success" %>
         <span class="text-secondary align-self-center">上次同步 <%= admin_list_time(@fan_sync.updated_at) %> · 已关注 <%= number_with_delimiter(@fan_sync.fan_count) %> 人</span>
       <% end %>
@@ -69,7 +66,7 @@
         <th scope="col" class="user-follow-status px-2">关注状态</th>
         <th scope="col" class="user-channel px-2">关注渠道</th>
         <th scope="col" class="user-mini-program px-2">登录小程序</th>
-        <th scope="col" class="list-column-status px-2">账号状态</th>
+        <th scope="col" class="list-column-status w-auto px-2">账号状态</th>
         <th scope="col" class="user-followed-at px-2">关注时间</th>
         <th scope="col" class="user-unfollowed-at px-2">取关时间</th>
         <th scope="col" class="list-column-action px-2">操作</th>
@@ -102,8 +99,8 @@
         <th scope="col" class="user-apps px-2">使用应用</th>
         <th scope="col" class="user-source px-2">首次来源</th>
         <% if user_access.profile? %><th scope="col" class="user-region px-2">首次地区</th><% end %>
-        <th scope="col" class="user-logins px-2">登录次数</th>
-        <th scope="col" class="list-column-status px-2">状态</th>
+        <th scope="col" class="user-logins w-auto px-2">登录次数</th>
+        <th scope="col" class="list-column-status w-auto px-2">状态</th>
         <th scope="col" class="user-login px-2">最近登录</th>
         <th scope="col" class="list-column-action px-2">操作</th>
       </tr></thead>
@@ -116,7 +113,7 @@
             <% if user_access.mobile? %>
               <td class="user-phone px-2"><%= render "admins/shared/list_text", text: user_access.mobile_for(user) || "—" %></td>
             <% end %>
-            <td class="user-apps px-2">
+            <td class="user-apps px-2 text-balance">
               <% identities = @identities_by_user.fetch(user.id, []) %>
               <%= render "admins/shared/list_text", text: identities.map { |identity| identity.app_name.presence || identity.appid }.join("、").presence || "—", multiline: identities.many? %>
             </td>

@@ -4,12 +4,13 @@
 <% content_for :title, title %>
 <% back = admins_user_points_path(@user, @context) %>
 <%= render layout: "admins/shared/list_page_header", locals: { title: title, icon: :wallet } do %>
+  <%= render "back" %>
   <%= link_to back, class: "btn text-nowrap" do %><%= render "layouts/admins/icon", name: :arrow_left %>返回明细<% end %>
 <% end %>
 <%= render "summary" %>
 <% if @conflict %>
   <div class="alert alert-danger" role="alert"><%= @conflict %></div>
-  <% if @retry_path %><div><%= link_to "刷新并重新核对", @retry_path, class: "btn btn-primary" %></div><% end %>
+  <% if @retry_path %><div><%= admin_action_link "刷新并重新核对", @retry_path, icon: :rotate, classes: "btn-primary" %></div><% end %>
 <% else %>
   <% target = @confirm_token ? back : preview_admins_user_points_path(@user, @context) %>
   <%= form_with model: @adjustment, scope: :adjustment, url: target, method: :post, class: "card", data: { admin_form: true } do |form| %>
@@ -26,7 +27,8 @@
           "调整前" => @book.net, Points.title(@adjustment.direction) => point_change(@adjustment.delta), "调整后" => @book.net + @adjustment.delta,
           "调整原因" => @adjustment.remark }, full: ["调整原因"] %>
       <% else %>
-        <fieldset class="mb-3">
+        <div class="row g-3 align-items-center">
+        <fieldset class="col-12 col-md-4">
           <legend class="form-label required">调整方向</legend>
           <% { "manual_add" => "增加", "manual_sub" => "扣减" }.each do |value, label| %>
             <label class="form-check form-check-inline mb-0">
@@ -35,11 +37,12 @@
           <% end %>
           <%= admin_field_errors(@adjustment, :direction) %>
         </fieldset>
-        <div>
+        <div class="col-12 col-md">
           <%= form.label :amount, "调整数量", class: "form-label required" %>
           <%= form.text_field :amount, size: nil, inputmode: "numeric", required: true, maxlength: 10, placeholder: "请填写正整数", class: admin_field_class(@adjustment, :amount),
                 aria: { invalid: @adjustment.errors[:amount].any?, describedby: ("amount-error" if @adjustment.errors[:amount].any?) } %>
           <%= admin_field_errors(@adjustment, :amount) %>
+        </div>
         </div>
       <% end %>
       <% unless @confirm_token %>
@@ -51,7 +54,7 @@
         </div>
       <% end %>
     </div>
-    <div class="card-footer bg-transparent btn-list justify-content-center">
+    <div class="<%= admin_form_actions_class("card-footer bg-transparent") %>">
       <%= link_to back, class: "btn" do %><%= render "layouts/admins/icon", name: :close %>取消<% end %>
       <%= render "admins/shared/submit_button", label: "#{@confirm_token ? '确认' : '预览'}#{action}", icon: @confirm_token ? :save : :eye %>
     </div>

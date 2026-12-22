@@ -8,7 +8,7 @@ module Admins
     def update
       input = params.expect(membership: %i[version basis mode reason])
       if params[:membership].key?(:levels)
-        redirect_to admins_membership_levels_path, alert: "等级已移到会员列表，请在列表中编辑。", status: :see_other
+        redirect_to admins_membership_levels_path, alert: "等级已移到#{Memberships.label}等级，请在列表中编辑。", status: :see_other
         return
       end
       @reason, @basis, @mode = input.values_at(:reason, :basis, :mode)

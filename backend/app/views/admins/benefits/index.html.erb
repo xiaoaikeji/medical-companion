@@ -1,0 +1,100 @@
+<% title = @owner ? "#{@owner.display_name}持有的#{Marketing.label(@kind)}" : marketing_title(@kind, records: true) %>
+<% content_for :title, title %>
+<% content_for :fill_content, "true" if @items.empty? %>
+<%= render "admins/shared/enhanced_select_assets" %>
+<%= render layout: "admins/shared/list_page_header", locals: { title: title, icon: :wallet } do %>
+  <% if @owner %><%= admin_action_link "返回用户", admins_user_path(@owner, @back), icon: :arrow_left %><% end %>
+  <% if @origin %><%= admin_action_link "返回#{marketing_title(@kind)}", admins_offers_path(@kind, @origin.except("from")), icon: :arrow_left %><% end %>
+<% end %>
+<section class="<%= class_names("card", "flex-fill" => @items.empty?) %>">
+  <div class="card-header">
+    <%= admin_list_search admins_benefits_path(@kind) do |f| %>
+      <% if @owner %>
+        <%= hidden_field_tag "owner", @owner.id %>
+        <% @back.each do |key, val| %><%= hidden_field_tag "back[#{key}]", val %><% end %>
+      <% end %>
+      <% if @origin %><% @origin.each do |key, val| %><%= hidden_field_tag "origin[#{key}]", val %><% end %><% end %>
+      <% if @filters[:offer_id] %><%= hidden_field_tag "offer_id", @filters[:offer_id] %><span class="align-self-center"><%= @coupon ? "活动" : "方案" %> #<%= @filters[:offer_id] %></span><% end %>
+      <div class="list-keyword"><%= f.search_field :q, value: @filters[:q], size: nil, class: "form-control", placeholder: "用户 / 关联单号", aria: { label: "用户或关联单号" } %></div>
+      <div class="col-12 col-sm-3 col-xl-2"><%= f.select :state, @states.map { |s| [Admins::BenefitsHelper::STATES[s], s] }, { selected: @filters[:state], include_blank: @coupon ? "全部状态" : "全部购卡单" }, class: "form-select", data: { enhanced_select: "single" }, aria: { label: "状态" } %></div>
+      <div class="col-12 col-sm-4 col-xl-2"><%= f.select :app_id, @apps.values.map { |a| ["#{a.nickname.presence || '应用'} · ##{a.id}", a.id] }, { selected: @filters[:app_id], include_blank: "全部应用" }, class: "form-select", data: { enhanced_select: @apps.size >= 50 ? "search" : "single" }, aria: { label: "来源应用" } %></div>
+      <%= render "admins/shared/list_search_actions", reset_url: (admins_benefits_path(@kind, @filters.slice(:owner, :back, :origin)) if @filters.except(:owner, :back, :origin).any?) %>
+    <% end %>
+  </div>
+  <% if @items.empty? %>
+    <%= render "admins/shared/list_empty", title: "暂无符合条件的记录", icon: :wallet %>
+  <% else %>
+    <% purchase_list = !@coupon && !@owner %>
+    <table class="table table-sm <%= purchase_list ? "table-auto" : "table-fixed" %> table-vcenter card-table table-hover admin-list-table marketing-table mb-0">
+      <thead><tr>
+        <th class="list-column-id px-2">ID</th>
+        <th class="px-1 px-xxl-2<%= @owner ? ' col-xxl-3' : ' col-xxl-2' if @coupon %>"><%= @coupon ? "优惠券" : "套餐方案" %></th>
+        <% unless @owner && @coupon %>
+          <th class="px-1 px-xxl-2"><%= @coupon ? "归属用户" : "原购买人" %></th>
+          <th scope="col" class="list-user-no px-1 px-xxl-2 text-nowrap<%= " col-xl-1" unless purchase_list %>"><%= @coupon ? "用户编号" : "购买人编号" %></th>
+        <% end %>
+        <% if @coupon %>
+          <th class="px-1 px-xxl-2">领取方式</th>
+        <% elsif !@owner %>
+          <th class="px-1 px-xxl-2 text-nowrap">当前持有人</th>
+          <th scope="col" class="list-user-no px-1 px-xxl-2 text-nowrap">持有人编号</th>
+        <% end %>
+        <th class="px-1 px-xxl-2">来源应用</th>
+        <% if @coupon %>
+          <th class="px-1 px-xxl-2">优惠条件</th>
+        <% else %>
+          <th class="px-1 px-xxl-2">实付金额</th>
+          <th class="px-1 px-xxl-2">可用次数</th>
+        <% end %>
+        <th class="px-1 px-xxl-2">状态</th>
+        <th class="px-1 px-xxl-2 <%= purchase_list ? "text-nowrap" : "list-column-time" %>"><%= @coupon ? "领取时间" : "购卡确认时间" %></th>
+        <th class="px-1 px-xxl-2 <%= purchase_list ? "text-nowrap" : "list-column-time" %>">
+          <% if @coupon %>有效期至<% else %>
+            <%= render "admins/shared/list_heading", label: "截止时间", text: "待激活的卡显示最晚激活时间。激活后显示使用截止时间。" %>
+          <% end %>
+        </th>
+        <th class="list-column-action px-1 px-xxl-2">操作</th>
+      </tr></thead>
+      <tbody>
+        <% @items.each do |row| %>
+          <tr>
+            <%= admin_list_id(row.id) %>
+            <td class="px-1 px-xxl-2">
+              <%= render "admins/shared/list_text", text: row.snapshot["name"], fit: purchase_list %>
+              <% if !@coupon && benefit_order_visible?(row) %>
+                <div class="text-secondary"><%= render "admins/shared/list_text", text: row.number, fit: purchase_list %></div>
+              <% end %>
+            </td>
+            <% unless @owner && @coupon %>
+              <%= render "admins/shared/list_person", compact: true, user: @people[row.user_id], label: @coupon ? "归属用户" : "原购买人",
+                    number_label: @coupon ? "用户编号" : "购买人编号" %>
+            <% end %>
+            <% if @coupon %>
+              <td class="px-1 px-xxl-2" data-label="领取方式"><%= Admins::BenefitsHelper::SOURCES[row.source] %></td>
+            <% elsif !@owner %>
+              <%= render "admins/shared/list_person", compact: true, user: (@people[row.pass_card.holder_id] if row.pass_card), label: "当前持有人",
+                    number_label: "持有人编号", missing: row.pass_card ? "授权范围外" : "未发卡" %>
+            <% end %>
+            <td class="px-1 px-xxl-2" data-label="来源应用"><div class="flex-fill"><div class="w-0 min-w-100"><%= benefit_origin(@apps[row.app_id]) %></div></div></td>
+            <% if @coupon %>
+              <td class="px-1 px-xxl-2 marketing-summary" data-label="优惠"><%= render "admins/shared/list_text", text: benefit_quantity(row) %></td>
+            <% else %>
+              <td class="px-1 px-xxl-2" data-label="实付金额"><div class="flex-fill"><%= render "admins/shared/list_text", text: row.paid ? financial_amount(row.paid) : "—", fit: purchase_list %></div></td>
+              <td class="px-1 px-xxl-2 marketing-summary" data-label="可用次数">
+                <% if row.pass_card %>
+                  <span class="point-origin cursor-help text-decoration-underline underline-offset-2" tabindex="0" data-bs-toggle="tooltip" data-bs-trigger="hover focus click" title="<%= benefit_quantity(row) %>"><%= row.pass_card.remaining.values.sum %> 次</span>
+                <% else %>—<% end %>
+              </td>
+            <% end %>
+            <td class="px-1 px-xxl-2 marketing-status"><%= benefit_badge(row) %></td>
+            <td class="px-1 px-xxl-2" data-label="<%= @coupon ? '领取时间' : '购卡确认时间' %>"><%= admin_list_time(row.created_at) %></td>
+            <td class="px-1 px-xxl-2" data-label="<%= benefit_deadline_label(row) %>"><%= benefit_expiry(row) %></td>
+            <td class="px-1 px-xxl-2 marketing-actions"><%= admin_action_link "详情", admins_benefit_path(@kind, row, @context), icon: :eye, classes: "btn-sm btn-info" %></td>
+            <%= render "admins/shared/record_toggle" %>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+    <%= render "admins/shared/pagination", pagy: @pagy, url: ->(page) { admins_benefits_path(@kind, @filters.merge(page: page)) } %>
+  <% end %>
+</section>

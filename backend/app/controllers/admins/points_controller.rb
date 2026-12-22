@@ -9,16 +9,19 @@ module Admins
       @book = Points::Book.read(@user)
       @recent = @book.operations[flash[:point_operation_id]]
       @can_adjust = Points.allowed?(current_admin, user_access, :adjust, @user)
+      @can_correct = Points.allowed?(current_admin, user_access, :correct, @user)
       # Page only through the verified snapshot, even if a later operation has just committed.
       rows = PointOperation.where(user_id: @user.id, id: ..(@book.operations.keys.last || 0))
       @origins = point_origins
       # A hold and its outcome can be on different pages or hidden by the type filter.
       @settlements = @book.operations.each_value.select { |op| op.kind.in?(%w[spend release]) }.index_by(&:reference_id)
+      rows = rows.where(id: @filters[:operation]) if @filters[:operation]
       rows = rows.where(appid: @filters[:origin]) if @filters[:origin]
       rows = rows.where(kind: @filters[:kind]) if @filters[:kind]
       if @filters[:number]
         value = @filters[:number].strip.first(100)
-        matches = rows.where(number: value)
+        visible_rows = rows.where(appid: nil).or(rows.where(appid: @origins.keys))
+        matches = visible_rows.where(number: value)
         matches = matches.or(rows.where(id: value)) if value.match?(/\A[1-9]\d{0,17}\z/)
         rows = matches
       end
@@ -46,6 +49,7 @@ module Admins
     def preview
       @form_token = params[:form_token]
       data = verify(@form_token, :edit)
+      return access_denied unless Points.allowed?(current_admin, user_access, data[:correction_id] ? :correct : :adjust, @user)
       @book = Points::Book.read(@user)
       @adjustment = Points::Adjustment.new(preview_attributes(data))
       raise Points::Conflict unless data[:revision] == revision
@@ -125,12 +129,22 @@ module Admins
         return render template: "admins/shared/_list_empty", status: :not_found, formats: [ :html ],
           locals: { icon: :wallet, role: "alert", title: "无法访问#{Points.label}账户", description: "用户不存在或不在当前授权范围内，请重新核对。" }
       end
-      action = action_name == "index" ? :read : :adjust
+      action = { "new" => :adjust, "correct" => :correct }.fetch(action_name, :read)
+      if action_name.in?(%w[create preview]) && !Points.access(current_admin, user_access).intersect?(%i[adjust correct])
+        return access_denied
+      end
       return access_denied unless Points.allowed?(current_admin, user_access, action, @user)
       return head :not_acceptable unless request.negotiate_mime([ Mime[:html] ])
 
       @back = user_list_context(params[:back])
-      @filters = params.permit(:origin, :kind, :number).to_h.compact_blank
+      if params[:back].is_a?(ActionController::Parameters) && (from = params.dig(:back, :from).presence_in(%w[accounts flows])) && Points.access(current_admin, user_access).include?(from.to_sym)
+        @back = @back.slice("q", "page", "app_id").merge("from" => from)
+        if from == "flows"
+          @back.merge!(params[:back].permit(:kind, :date_range).to_h.compact_blank)
+        end
+      end
+      @filters = params.permit(:origin, :kind, :number, :operation).to_h.compact_blank
+      @filters.delete(:operation) unless @filters[:operation].to_s.match?(/\A[1-9]\d{0,18}\z/)
       @filters.delete(:kind) unless Points::KINDS.key?(@filters[:kind])
       @filters.delete(:number) unless @filters[:number].is_a?(String) && @filters[:number].size <= 100
       if (origin = @filters[:origin])

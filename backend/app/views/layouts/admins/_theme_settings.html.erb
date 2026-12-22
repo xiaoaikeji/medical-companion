@@ -6,6 +6,9 @@
     <h2 class="offcanvas-title" id="theme-settings-title"><%= current_admin ? "个人外观" : "外观预览" %></h2>
     <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="关闭"></button>
   </div>
+  <template data-inherit-theme>
+    <button type="button" class="btn btn-link btn-sm ms-2" hidden><%= render "layouts/admins/icon", name: :rotate %>跟随默认</button>
+  </template>
   <fieldset class="offcanvas-body p-0">
     <% { "外观" => %w[scheme theme_primary theme_font theme_base theme_radius],
          "布局" => %w[navbar_position navbar_theme layout navbar navbar_style offcanvas_style sidebar] }.each do |heading, fields| %>

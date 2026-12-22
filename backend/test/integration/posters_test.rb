@@ -54,6 +54,8 @@ class PostersTest < ActionDispatch::IntegrationTest
     patch admins_poster_path(poster), params: { poster: target.merge(name: "社区公益宣传", qr_x: 550, qr_y: 950, qr_size: 200) }
     assert_redirected_to edit_admins_poster_path(poster)
     get edit_admins_poster_path(poster)
+    assert_select "[data-poster-position-error][hidden][role=alert]"
+    assert_select "[data-poster-status][role=status]"
     assert_select "#poster_qr_x[value='550']"
     assert_select "#poster_page_query[value='event_id=store']"
     get background_admins_poster_path(poster)

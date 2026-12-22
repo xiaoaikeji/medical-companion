@@ -1,0 +1,40 @@
+<% title = "#{Points.label}流水" %>
+<% content_for :title, title %>
+<% content_for :fill_content, "true" if @operations&.empty? %>
+<%= render "admins/shared/enhanced_select_assets" %>
+<%= render "admins/shared/list_page_header", title: title, icon: :wallet %>
+<section class="<%= class_names('card', 'flex-fill' => @operations&.empty?) %>">
+  <%= render "admins/points/search", flows: true, path: admins_point_flows_path %>
+  <% if @operations&.empty? %>
+    <%= render "admins/shared/list_empty", icon: :wallet, title: "暂无符合条件的流水" %>
+  <% elsif @operations %>
+    <table class="table table-sm table-fixed table-vcenter card-table table-hover admin-list-table marketing-table mb-0">
+      <thead><tr>
+        <th class="list-column-id px-2">ID</th>
+        <th class="px-2">用户</th>
+        <th scope="col" class="list-user-no px-2">用户编号</th>
+        <% %w[变动类型 变动数量 变动后余额].each do |label| %><th class="px-2"><%= label %></th><% end %>
+        <th class="px-2">来源应用</th><th class="px-2">变动原因</th>
+        <th class="col-xl-2 px-2">操作时间</th><th class="list-column-action px-2">操作</th>
+      </tr></thead>
+      <tbody>
+        <% @operations.each do |op| %>
+          <% path = admins_user_points_path(op.user, operation: op.id, back: @back, anchor: dom_id(op)) %>
+          <tr>
+            <%= admin_list_id(op.id) %>
+            <%= render "admins/shared/list_person", user: op.user, url: path %>
+            <td class="px-2 marketing-status" data-label="类型"><%= render "admins/shared/list_text", text: point_kind(op) %></td>
+            <td class="px-2 marketing-summary" data-label="数量"><%= point_delta(op) %></td>
+            <td class="px-2" data-label="当时余额"><%= op.entries.last&.balance || "未变" %></td>
+            <td class="px-2 text-break" data-label="来源"><%= render "admins/points/origin", op: op, name: @names[[op.platform, op.appid]] %></td>
+            <td class="px-2 text-break" data-label="原因"><%= render "admins/shared/list_text", text: point_reason(op) %></td>
+            <td class="px-2 text-nowrap" data-label="操作时间"><%= admin_list_time(op.created_at) %></td>
+            <td class="px-2 marketing-actions"><%= admin_action_link "详情", path, icon: :eye, classes: "btn-sm btn-info" %></td>
+            <%= render "admins/shared/record_toggle" %>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+    <%= render "admins/shared/pagination", pagy: @pagy, url: ->(page) { admins_point_flows_path(@filters.merge(page: page)) } %>
+  <% end %>
+</section>

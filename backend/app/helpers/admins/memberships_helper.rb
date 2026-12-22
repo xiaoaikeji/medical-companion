@@ -7,7 +7,7 @@ module Admins::MembershipsHelper
 
   def member_progress_hints
     defaults = { "升级依据" => "自动升级只看这里选中的一项，不会同时要求次数和金额。",
-      "有效次数" => "符合升级条件的已完成服务次数。退回的次数不再计算。",
+      "有效次数" => "符合升级条件的有效完成次数。退回的次数不再计算。",
       "累计消费" => "计入升级的实际付款总额，已扣除成功退款的金额。",
       "项目例外" => "这些项目按单独设置的规则优惠，其他项目按等级规则执行。" }
     return defaults unless Memberships.policy.respond_to?(:progress_hints)
@@ -19,7 +19,7 @@ module Admins::MembershipsHelper
     basis = proposal["basis"]
     before = member_progress(@status[:progress][basis], basis)
     after = member_progress(proposal["progress"][basis], basis)
-    unit = basis == "count" ? "服务次数" : "消费金额"
+    unit = basis == "count" ? "有效次数" : "消费金额"
     { "预计剩余进度" => "现在有 #{before} 计入升级。如果这笔和其他待处理的退款、退次都成功，预计还剩 #{after}。审核时不会扣减。",
       "退款后进度" => "按实际退款或退次结果重新计算后，还能计入升级的#{unit}。",
       "当前等级门槛" => "按现在的规则，自动升到这个等级至少需要的#{unit}。低于门槛也不会自动降级。",
@@ -56,12 +56,14 @@ module Admins::MembershipsHelper
       "settle" => "购买结果", "request" => "售后申请", "refund" => "售后结果", "publish" => "规则生效" }.fetch(action)
   end
 
-  def member_transaction(row)
-    kind = { "purchase" => "升级", "service" => "服务", "card" => "购卡", "redemption" => "核销", "refund" => "售后" }.fetch(row.kind)
-    state = { "completed" => "已完成", "created" => "待付款", "paying" => "支付中", "closed" => "已关闭",
+  def member_transaction_kind(row)
+    { "purchase" => "升级", "service" => Memberships.business_name, "card" => "购卡", "redemption" => "核销", "refund" => "售后" }.fetch(row.kind)
+  end
+
+  def member_transaction_state(row)
+    { "completed" => "已完成", "created" => "待付款", "paying" => "支付中", "closed" => "已关闭",
       "reconcile" => "待核对付款", "active" => "有效", "ended" => "已退会", "success" => "已完成", "failed" => "处理失败",
       "pending" => "待审核", "approved" => "审核通过，等待处理", "rejected" => "已驳回" }.fetch(row.state)
-    "#{kind} · #{state}"
   end
 
   def member_exceptions(item)

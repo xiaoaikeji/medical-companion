@@ -20,7 +20,7 @@ window.StarterPosterLayout = {
   placeMarker(canvas, marker, box, hasCode) {
     marker.hidden = false;
     Object.assign(marker.style, { left: `${box.x / canvas.width * 100}%`, top: `${box.y / canvas.height * 100}%`, width: `${box.size / canvas.width * 100}%`, height: `${box.size / canvas.height * 100}%` });
-    marker.classList.toggle("has-code", hasCode);
+    marker.classList.toggle("bg-transparent", hasCode);
     marker.querySelector("[data-poster-placeholder]").hidden = hasCode;
   },
   bindMarker(canvas, marker, fields, canPreview, render) {

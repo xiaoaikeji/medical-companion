@@ -18,11 +18,11 @@
         </div>
       </div>
     </div>
-    <nav class="nav-overflow admin-header__nav" aria-label="快捷导航" data-bs-toggle="nav-overflow" data-bs-more-text="更多">
+    <nav class="nav-overflow" aria-label="快捷导航" data-bs-toggle="nav-overflow" data-bs-more-text="更多">
       <ul class="navbar-nav flex-row flex-nowrap">
         <% shortcut_navigation.each do |label, path, icon, active| %>
-          <li class="nav-item flex-shrink-0<%= " active" if active %>">
-            <a class="<%= class_names("nav-link", "text-primary" => active) %>" href="<%= path %>" aria-current="<%= active ? "page" : "false" %>">
+          <li class="nav-item flex-shrink-0">
+            <a class="<%= class_names("nav-link", "active text-primary" => active) %>" href="<%= path %>" aria-current="<%= active ? "page" : "false" %>">
               <span class="nav-link-icon"><%= render "layouts/admins/icon", name: icon %></span>
               <span class="nav-link-title"><%= label %></span>
             </a>

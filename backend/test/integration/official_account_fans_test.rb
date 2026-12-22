@@ -75,7 +75,8 @@ class OfficialAccountFansTest < ActionDispatch::IntegrationTest
     get admins_users_path(app_id: @a.id, q: "张", follow_status: "subscribed")
     assert_select "table tbody tr", count: 1
     assert_select "a", text: "张女士"
-    assert_select "form[role=search] button[type=submit] + a.btn + span", text: /上次同步.*已关注/
+    assert_select "form[role=search] .list-search-actions > button[type=submit] + a.btn[href=?]", admins_users_path, text: "重置筛选"
+    assert_select "form[role=search] .list-search-actions + span", text: /上次同步.*已关注/
 
     get admins_official_account_fans_path(app_id: @a.id, q: "张", status: "subscribed")
     assert_redirected_to admins_users_path(app_id: @a.id, q: "张", follow_status: "subscribed")

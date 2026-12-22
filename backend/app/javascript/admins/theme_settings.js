@@ -64,12 +64,10 @@
     }
 
     if (form.dataset.url) {
+      const inherit = form.querySelector('[data-inherit-theme]').content.firstElementChild
       for (const group of form.querySelectorAll('[data-theme-setting]')) {
         const keys = fieldsFor(group.dataset.themeSetting)
-        const button = document.createElement('button')
-        button.type = 'button'
-        button.className = 'btn btn-link btn-sm ms-2'
-        button.textContent = '跟随默认'
+        const button = inherit.cloneNode(true)
         button.addEventListener('click', () => save(Object.fromEntries(keys.map(key => [key, null]))))
         group.querySelector('.form-label').append(button)
         inheritButtons.set(button, keys)

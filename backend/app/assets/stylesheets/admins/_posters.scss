@@ -1,7 +1,10 @@
-.poster-stage { display: flex; justify-content: center; }
-.poster-surface { position: relative; width: min(100%, 32rem); align-self: start; }
-.poster-surface canvas { display: block; width: 100%; height: auto; }
-.poster-code-box { position: absolute; border: 2px dashed var(--tblr-primary); touch-action: none; cursor: move; display: grid; place-items: center; color: var(--tblr-primary); background: color-mix(in srgb, var(--tblr-bg-surface) 70%, transparent); font-size: .75rem; }
-.poster-code-box.has-code { background: transparent; }
-.poster-surface [hidden] { display: none; }
-.poster-code-handle { position: absolute; bottom: -4px; right: -4px; width: 12px; height: 12px; background: var(--tblr-primary); cursor: nwse-resize; }
+.poster-surface { width: min(100%, 32rem); }
+// Display utilities with !important would override the preview's hidden state.
+.poster-surface canvas { display: block; }
+.poster-code-box {
+  display: grid;
+  border: 2px dashed var(--tblr-primary);
+  touch-action: none;
+  background: color-mix(in srgb, var(--tblr-bg-surface) 70%, transparent);
+}
+.poster-code-handle { bottom: -4px; right: -4px; width: 12px; height: 12px; cursor: nwse-resize; }

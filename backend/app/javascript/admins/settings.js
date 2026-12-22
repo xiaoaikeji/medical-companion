@@ -1,6 +1,21 @@
 const settingsForm = document.querySelector("form.settings-sheet");
 
 if (settingsForm) {
+  if (settingsForm.hasAttribute("data-unsaved")) {
+    const values = () => new URLSearchParams(new FormData(settingsForm)).toString();
+    const original = values();
+    let submitting = false;
+    settingsForm.addEventListener("submit", event => {
+      queueMicrotask(() => { submitting = !event.defaultPrevented; });
+    });
+    window.addEventListener("pageshow", () => { submitting = false; });
+    window.addEventListener("beforeunload", event => {
+      if (submitting || (settingsForm.dataset.unsaved !== "true" && values() === original)) return;
+      event.preventDefault();
+      event.returnValue = "";
+    });
+  }
+
   const clear = settingsForm.querySelector('.card-footer [data-bs-toggle="modal"]');
   if (clear) {
     const dialog = document.querySelector(clear.dataset.bsTarget);

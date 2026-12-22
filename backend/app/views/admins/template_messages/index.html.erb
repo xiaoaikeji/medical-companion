@@ -32,7 +32,7 @@
             <%= render "admins/shared/field_rows", fields: { "已绑定模板" => binding["title"].presence || binding["template_id"] } %>
           <% end %>
         </div>
-        <div class="card-footer btn-list justify-content-center column-gap-4 row-gap-3">
+        <div class="<%= admin_form_actions_class("card-footer") %>">
           <button type="button" class="<%= class_names('btn btn-outline-danger', 'd-none' => !binding) %>" data-template-unbind data-bs-toggle="modal" data-bs-target="#<%= form_id %>-confirm"><%= render "layouts/admins/icon", name: :trash %>解除绑定</button>
           <% if @templates.present? %><%= render "admins/shared/submit_button", label: "确认并保存绑定", icon: :save, type: "button", data: { template_save: true } %><% end %>
         </div>

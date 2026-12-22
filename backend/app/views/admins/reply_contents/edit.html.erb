@@ -32,7 +32,7 @@
         <% end %>
         <%= render "admins/shared/notification_message_items" %>
         <div class="btn-list justify-content-end"><button type="button" class="btn" data-reply-add="text"><%= render "layouts/admins/icon", name: :plus %>新增文字</button><button type="button" class="btn" data-reply-add="miniprogrampage"><%= render "layouts/admins/icon", name: :plus %>新增小程序卡片</button></div>
-      </div><div class="card-footer btn-list justify-content-center column-gap-4 row-gap-3"><%= render "admins/shared/submit_button", label: "保存", icon: :save, type: "button", data: { reply_save: true } %></div>
+      </div><div class="<%= admin_form_actions_class("card-footer") %>"><%= render "admins/shared/submit_button", label: "保存", icon: :save, type: "button", data: { reply_save: true } %></div>
     </section></div>
     <div class="col-12 col-lg-4"><section class="card"><div class="card-header"><h2 class="card-title">回复预览</h2></div><div class="card-body bg-body-tertiary" data-reply-preview aria-live="polite"></div></section></div>
   </div>

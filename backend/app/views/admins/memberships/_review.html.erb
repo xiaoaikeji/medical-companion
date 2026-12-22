@@ -25,7 +25,7 @@
         "本单剩余实付" => (financial_amount(order.net) if purchase),
         "升级时已抵扣" => (financial_amount(order.data["credit"]) if purchase),
         "按进度可达" => (@account.rules.level(proposal["eligible"])["name"] if !purchase && proposal["eligible"] != proposal["target"]),
-        "已享会员优惠" => financial_amount(evidence["discount"]), "服务单" => evidence["confirmed"].join("、"),
+        "已享会员优惠" => financial_amount(evidence["discount"]), "#{Memberships.business_name}单" => evidence["confirmed"].join("、"),
         "待核实" => evidence["pending"].join("、"), "缺少成交凭据" => evidence["missing"].join("、"),
         "部分退款" => evidence["partial"].map { |n, d, r| "#{n} 原减免 #{financial_amount(d)}，实退 #{financial_amount(r)}" }.join("、") }.compact_blank %>
       <% choices = purchase ? [["同意申请", "approve"]] : [["采纳建议", "recommended"], ["保留当前等级", "keep"], ["指定等级", "manual"]] %>
@@ -63,7 +63,7 @@
           <%= f.text_field :reason, size: nil, maxlength: 300, required: purchase, placeholder: "请填写复核原因",
                 id: "review-reason-#{row.id}", class: "form-control" %>
         </div>
-        <div class="col-12 d-flex justify-content-center"><%= render "admins/shared/submit_button", label: "确认复核", icon: :save %></div>
+        <div class="<%= admin_form_actions_class("col-12") %>"><%= render "admins/shared/submit_button", label: "确认复核", icon: :save %></div>
       </div>
     <% end %>
   <% end %>

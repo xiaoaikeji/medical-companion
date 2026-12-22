@@ -12,20 +12,17 @@
 <%= render "admins/shared/list_filters", id: "entry-filters", label: "状态筛选",
       rows: [{ label: @area_list ? "地区入口" : "院区状态", key: :status, options: @statuses, selected: @filters[:status] }],
       filter_url: ->(change) { public_send(endpoint, @filters.merge(change).compact) } %>
-<section class="<%= class_names("card directory-list", "flex-fill" => empty) %>" aria-label="<%= title %>列表">
+<section class="<%= class_names("card directory-list contains-inline", "flex-fill" => empty) %>" aria-label="<%= title %>列表">
   <div class="card-header flex-shrink-0">
-    <%= form_with url: public_send(endpoint), method: :get, class: "list-search", html: { role: "search" } do |form| %>
+    <%= admin_list_search public_send(endpoint), label: "搜索#{title}" do |form| %>
       <%= form.hidden_field :status, value: @filters[:status] if @filters[:status] %>
       <% keyword = @area_list ? "地区名、拼音或区划码" : "医院或院区名称" %>
-      <div class="list-keyword"><%= form.search_field :q, value: @filters[:q], class: "form-control", placeholder: keyword, aria: { label: keyword } %></div>
-      <div class="directory-select">
+      <div class="list-keyword"><%= form.search_field :q, size: nil, value: @filters[:q], class: "form-control", placeholder: keyword, aria: { label: keyword } %></div>
+      <div class="list-area min-w-0">
         <% hint = @area_list ? "上级地区" : "所在地区（含下级）" %>
         <%= render "admins/shared/area_select", id: "location_id", name: "location_id", label: hint, placeholder: hint, area: @location %>
       </div>
-      <div class="list-search-actions">
-        <%= form.button type: "submit", class: "btn" do %><%= render "layouts/admins/icon", name: :search %>搜索<% end %>
-        <% if @filters.any? %><%= link_to public_send(endpoint), class: "btn" do %><%= render "layouts/admins/icon", name: :rotate %>重置筛选<% end %><% end %>
-      </div>
+      <%= render "admins/shared/list_search_actions", reset_url: (public_send(endpoint) if @filters.any?) %>
     <% end %>
   </div>
   <% if empty %>
@@ -40,7 +37,7 @@
         <% unless @area_list %><th scope="col" class="px-2">所在地区</th><% end %>
         <th scope="col" class="px-2"><%= @area_list ? "实际覆盖" : "详细地址" %></th>
         <th scope="col" class="directory-sort px-2">排序</th>
-        <th scope="col" class="directory-status px-2"><%= @area_list ? "入口" : "院区状态" %></th>
+        <th scope="col" class="directory-status text-wrap px-2"><%= @area_list ? "入口" : "院区状态" %></th>
         <th scope="col" class="list-column-time px-2">修改时间</th>
         <th scope="col" class="list-column-action px-2">操作</th>
       </tr></thead>
@@ -64,22 +61,22 @@
                 <% if item.is_hot? %><span class="badge bg-orange-lt flex-shrink-0">热门</span><% end %>
               </div>
             </td>
-            <td class="directory-detail px-2"><%= render "admins/shared/list_text", text: area_coverage(item), multiline: true %></td>
+            <td class="directory-detail px-2"><%= render "admins/shared/list_text", text: area_coverage(item) %></td>
           <% else %>
-            <td class="directory-name px-2"><%= render "admins/shared/list_text", text: item.name, multiline: true %></td>
+            <td class="directory-name px-2"><%= render "admins/shared/list_text", text: item.name %></td>
             <td class="directory-location px-2">
-              <div class="directory-location-content">
-                <%= render "admins/shared/list_text", text: item.area.full_path, multiline: true %>
+              <div class="directory-location-content d-flex flex-wrap align-items-baseline">
+                <%= render "admins/shared/list_text", text: item.area.full_path %>
                 <span class="text-secondary text-break"><%= area_coverage(item.area) %></span>
               </div>
             </td>
-            <td class="directory-detail px-2"><%= render "admins/shared/list_text", text: item.address, multiline: true %></td>
+            <td class="directory-detail px-2"><%= render "admins/shared/list_text", text: item.address %></td>
           <% end %>
           <td class="<%= class_names("directory-sort px-2 text-nowrap", "directory-sort-wide" => item.sort > 99_999) %>"><span class="directory-label">排序 </span><%= item.sort %></td>
-          <td class="directory-status px-2">
+          <td class="directory-status text-wrap px-2">
             <%= badge %>
             <% unless @area_list %>
-              <span class="text-secondary text-nowrap"><%= item.enabled? ? item.unavailable_reason(@directory_open) || "用户可选" : "不可选" %></span>
+              <span class="text-secondary d-inline-block text-nowrap"><%= item.enabled? ? item.unavailable_reason(@directory_open) || "用户可选" : "不可选" %></span>
             <% end %>
           </td>
           <td class="directory-time px-2 text-nowrap"><%= admin_list_time(item.updated_at) %></td>

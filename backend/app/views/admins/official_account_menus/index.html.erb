@@ -2,7 +2,7 @@
 <% content_for :fill_content, "true" unless @app %>
 <%= render layout: "admins/shared/list_page_header", locals: { title: "自定义菜单", icon: :templates } do %>
   <% if @app && @app != @accounts.first %>
-    <%= link_to admins_official_account_menus_path, class: "btn text-nowrap" do %><%= render "layouts/admins/icon", name: :rotate %>重置筛选<% end %>
+    <%= render "admins/shared/filter_reset_button", url: admins_official_account_menus_path %>
   <% end %>
   <% if Wechat::AccessToken.configured?(@app) %><button type="button" class="btn" data-bs-toggle="modal" data-bs-target="#menu-pull"><%= render "layouts/admins/icon", name: :rotate %>从微信读取</button><% end %>
 <% end %>

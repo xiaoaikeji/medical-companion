@@ -14,17 +14,14 @@
   </div>
 </section>
 
-<section class="<%= class_names("card app-list-card", "flex-fill" => empty) %>" aria-label="应用列表">
+<section class="<%= class_names("card app-list-card contains-inline", "flex-fill" => empty) %>" aria-label="应用列表">
   <div class="card-header flex-shrink-0">
-    <%= form_with url: admins_apps_path, method: :get, class: "list-search", html: { role: "search", aria: { label: "搜索应用" } } do |f| %>
+    <%= admin_list_search admins_apps_path, label: "搜索应用" do |f| %>
       <% @filters.except("q").each do |key, value| %><%= hidden_field_tag key, value %><% end %>
       <div class="list-keyword">
-        <%= f.search_field :q, value: @filters["q"], placeholder: "名称 / AppID", aria: { label: "应用名称或 AppID" }, class: "form-control text-truncate" %>
+        <%= f.search_field :q, value: @filters["q"], size: nil, placeholder: "名称 / AppID", aria: { label: "应用名称或 AppID" }, class: "form-control text-truncate" %>
       </div>
-      <%= f.button type: "submit", class: "btn text-nowrap" do %><%= render "layouts/admins/icon", name: :search %>搜索<% end %>
-      <% if @filters.slice("q", "status").any? || @filters["provider"] != "wechat" || @filters["app_type"] != App::TYPES.keys.first %>
-        <%= link_to admins_apps_path, class: "btn text-nowrap" do %><%= render "layouts/admins/icon", name: :rotate %>重置筛选<% end %>
-      <% end %>
+      <%= render "admins/shared/list_search_actions", reset_url: (admins_apps_path if @filters.slice("q", "status").any? || @filters["provider"] != "wechat" || @filters["app_type"] != App::TYPES.keys.first) %>
     <% end %>
   </div>
   <% if empty %>
@@ -33,11 +30,11 @@
     <table class="table table-fixed table-vcenter card-table table-hover admin-list-table mb-0">
       <thead><tr>
         <th scope="col" class="list-column-id px-2">ID</th>
-        <th scope="col" class="app-platform px-2">应用平台</th>
+        <th scope="col" class="app-platform w-auto px-2">应用平台</th>
         <th scope="col" class="px-2">应用名称</th>
-        <th scope="col" class="app-appid list-column-number px-2">AppID</th>
-        <th scope="col" class="list-column-status px-2">运行状态</th>
-        <th scope="col" class="app-created list-column-time px-2">创建时间</th>
+        <th scope="col" class="app-appid list-column-number w-auto px-2">AppID</th>
+        <th scope="col" class="list-column-status w-auto px-2">运行状态</th>
+        <th scope="col" class="app-created list-column-time w-auto px-2">创建时间</th>
         <th scope="col" class="app-actions px-2">操作</th>
       </tr></thead>
       <tbody>
@@ -50,7 +47,7 @@
             <td class="app-appid px-2"><%= render "admins/shared/list_text", text: app.appid, url: detail_url %></td>
             <td class="px-2"><%= app_status_badge(app.status) %></td>
             <td class="app-created px-2"><%= admin_list_time(app.created_at) %></td>
-            <td class="app-action-cell px-2"><div class="d-flex flex-wrap gap-1">
+            <td class="app-action-cell grid-cols-fill px-2"><div class="d-flex flex-wrap gap-1">
               <%= link_to detail_url, class: "btn btn-sm btn-info text-nowrap" do %><%= render "layouts/admins/icon", name: :eye %>查看<% end %>
               <%= render "qrcode_button", app: app, label: "二维码" if app_direct_qrcode_available?(app) %>
               <%= link_to edit_admins_app_path(app, application_context_params), class: "btn btn-sm btn-outline-primary text-nowrap" do %><%= render "layouts/admins/icon", name: :edit %>编辑<% end %>

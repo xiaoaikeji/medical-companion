@@ -1,0 +1,36 @@
+<%# locals: (form:, labels:, full: false) %>
+<% labels.each do |key, label| %>
+  <% required = key.in?(%i[name rank]) %>
+  <% invalid = @invalid_field&.last == key.to_s %>
+  <% unit = key == :count ? "次" : ("元" if key.in?(%i[amount price minimum discount])) %>
+  <div class="<%= class_names("col-12", "col-md-6" => !full) %>">
+    <div class="d-flex flex-wrap align-items-center gap-1 mb-2">
+      <%= form.label key, label, class: class_names("form-label mb-0", required: required) %>
+      <% if key == :rank %>
+        <%= render "admins/shared/field_help", label: "查看等级顺序说明", text: "数字越大，等级越高。不同等级不能使用同一个数字。" %>
+      <% elsif key.in?(%i[count amount]) %>
+        <% current = key.to_s == @rules.basis %>
+        <%= render "admins/shared/field_help", label: "查看#{label}说明", text: current ? "开启自动升级后，达到这个门槛就能升级。等级越高，门槛也要越高。" : "可以先留空。切换升级依据前，需要补齐启用等级的相应门槛。" %>
+        <% if current %><span class="badge bg-blue-lt">当前依据</span><% end %>
+      <% elsif key == :plan %>
+        <%= render "admins/shared/field_help", label: "查看购买方案说明", text: "允许付费升级时，请同时填写购买方案编号和售价。不允许购买时两项都留空。" %>
+      <% elsif key == :discount && Memberships.policy.respond_to?(:default_discount) %>
+        <% default = Memberships.policy.default_discount %>
+        <%= render "admins/shared/field_help", label: "查看默认优惠说明",
+              text: "新增时两项留空，默认满 #{financial_amount(default['minimum'])} 减 #{financial_amount(default['discount'])}。保存后清空两项可关闭优惠。" %>
+      <% elsif key == :services %>
+        <%= render "admins/shared/field_help", label: "查看适用项目说明", text: "留空表示全部项目。多个编号用空格分开。" %>
+      <% end %>
+    </div>
+    <% value = @item[key.to_s] %>
+    <% value = member_yuan(value) if unit == "元" && value.is_a?(Integer) %>
+    <% hints = { plan: "例如 L1", services: "例如 P1 P2" } %>
+    <% if unit %><div class="input-group"><% end %>
+      <%= form.text_field key, value: value.is_a?(Array) ? value.join(" ") : value, size: nil, required: required,
+            class: class_names("form-control", "is-invalid": invalid),
+            aria: { invalid: invalid, describedby: (invalid ? "level-error" : ("level_#{key}_unit" if unit)) },
+            inputmode: (key.in?(%i[rank count]) ? "numeric" : ("decimal" if unit)), placeholder: hints[key] %>
+      <% if unit %><span class="input-group-text" id="level_<%= key %>_unit"><%= unit %></span></div><% end %>
+    <% if invalid %><div id="level-error" class="invalid-feedback d-block"><%= @field_error %></div><% end %>
+  </div>
+<% end %>

@@ -1,0 +1,98 @@
+module Admins::BenefitsHelper
+  STATES = { "used" => "已使用", "held" => "占用中", "expired" => "已过期", "available" => "可用",
+    "future" => "未生效", "replaced" => "已补券", "paid" => "已购", "closed" => "已关闭", "reserved" => "待结清",
+    "active" => "使用中", "inactive" => "待激活", "gifting" => "转赠中", "refunded" => "已退款", "exhausted" => "已用完",
+    "confirmed" => "已确认", "returned" => "已退次", "failed" => "已失败" }.freeze
+  SOURCES = { "admin" => "后台发放", "claim" => "主动领取", "newcomer" => "新人事件", "replacement" => "售后补券" }.freeze
+  EVENTS = { "replace" => "补券", "return" => "返券", "reserve" => "预留库存", "gift" => "发起转赠",
+    "withdraw" => "撤回转赠", "receive" => "接收转赠", "extend" => "延期", "return_use" => "退次",
+    "request_refund" => "申请退款" }.freeze
+
+  def benefit_app(app)
+    name = app.nickname.presence || "应用 ##{app.id}"
+    @app_counts[name].to_i > 1 ? "#{name} · ##{app.id}" : name
+  end
+
+  def benefit_order_visible?(record)
+    @people.key?(record.user_id) && (!record.app_id || @apps.key?(record.app_id))
+  end
+
+  def benefit_person(id)
+    user = @people[id]
+    user ? "#{user.display_name} · #{user.user_no}" : "授权范围外"
+  end
+
+  def benefit_origin(app)
+    return "—" unless app
+    name = benefit_app(app)
+    tag.span name, tabindex: 0, class: "point-origin cursor-help text-decoration-underline underline-offset-2 d-block text-truncate", title: "#{name} · AppID：#{app.appid}",
+      data: { bs_toggle: "tooltip", bs_trigger: "hover focus click" }
+  end
+
+  def benefit_badge(row)
+    state = @coupon ? row.status : row.pass_card&.status || row.state
+    tone = case state
+    when "available", "active", "confirmed", "paid" then "success"
+    when "held", "reserved", "gifting" then "warning"
+    when "failed" then "danger"
+    else "secondary"
+    end
+    tag.span STATES.fetch(state), class: "badge bg-#{tone}-lt"
+  end
+
+  def benefit_event_action(event)
+    outcome = event.facts["outcome"]
+    case event.action
+    when "issue" then SOURCES[event.facts["source"]] || "发券"
+    when "hold" then @coupon ? "占用" : "占次"
+    when "settle"
+      return outcome == "paid" ? "核销" : "释放" if @coupon
+      outcome == "paid" ? "结清发卡" : "购卡关闭"
+    when "use" then outcome == "confirmed" ? "核销" : "释放占次"
+    when "refund" then outcome == "success" ? "退款成功" : "退款失败"
+    else EVENTS.fetch(event.action, "其他变动")
+    end
+  end
+
+  def benefit_event_order(event)
+    return unless benefit_order_visible?(@record) && @people[event.user_id]
+    return if event.action.in?(%w[issue extend])
+
+    event.number
+  end
+
+  def benefit_actor_visible?(event)
+    return false unless event.actor_id && @people.key?(event.user_id) && benefit_order_visible?(@record)
+
+    @rights.include?(:all_logs) || (@rights.include?(:own_logs) && event.actor_id == current_admin.id)
+  end
+
+  def benefit_deadline_label(row)
+    !@coupon && row.pass_card && !row.pass_card.expires_at ? "激活截止" : "有效期至"
+  end
+
+  def benefit_expiry(row)
+    return admin_list_time(row.expires_at) if @coupon
+    card = row.pass_card
+    return "—" unless card
+
+    admin_list_time(card.expires_at || card.activate_by)
+  end
+
+  def benefit_quantity(row)
+    return row.snapshot["minimum"].positive? ? "满 #{financial_amount(row.snapshot['minimum'])} 减 #{financial_amount(row.snapshot['discount'])}" : "减 #{financial_amount(row.snapshot['discount'])}" if @coupon
+    return "未发卡" unless row.pass_card
+
+    row.pass_card.remaining.map { |name, n| "#{name} #{n} 次" }.join("、")
+  end
+
+  def offer_terms(offer)
+    rules = offer.terms
+    if offer.kind == "coupon"
+      scope = { "all" => "全部项目", "items" => "指定项目", "category" => "指定分类", "plans" => "指定套餐" }.fetch(rules["scope"])
+      [ ("满 #{financial_amount(rules['minimum'])}" if rules["minimum"].positive?), "减 #{financial_amount(rules['discount'])}", scope ].compact.join(" ")
+    else
+      "#{financial_amount(rules['price'])} · #{rules['groups'].values.sum { |g| g['units'] }} 次"
+    end
+  end
+end

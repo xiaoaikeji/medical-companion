@@ -1,0 +1,43 @@
+<% title = "#{Points.label}账户" %>
+<% content_for :title, title %>
+<% content_for :fill_content, "true" if @users.empty? %>
+<%= render "admins/shared/list_page_header", title: title, icon: :wallet %>
+<section class="<%= class_names('card', 'flex-fill' => @users.empty?) %>">
+  <%= render "admins/points/search", flows: false, path: admins_point_accounts_path %>
+  <% if @users.empty? %>
+    <%= render "admins/shared/list_empty", icon: :users, title: "暂无符合条件的账户" %>
+  <% else %>
+    <table class="table table-sm table-fixed table-vcenter card-table table-hover admin-list-table marketing-table mb-0">
+      <thead><tr>
+        <th class="list-column-id px-2">ID</th><th class="px-2">用户</th>
+        <th scope="col" class="list-user-no px-2">用户编号</th>
+        <% point_hints.each do |label, help| %>
+          <th class="px-2"><%= render "admins/shared/list_heading", label: label, text: help %></th>
+        <% end %>
+        <th class="col-xl-2 px-2">最近变动时间</th><th class="px-2 col-xl-2">操作</th>
+      </tr></thead>
+      <tbody>
+        <% @users.each do |user| %>
+          <% row = @balances[user.id] %>
+          <% next unless row %>
+          <% path = admins_user_points_path(user, back: @back) %>
+          <tr>
+            <%= admin_list_id(user.id) %>
+            <%= render "admins/shared/list_person", user: user, url: path %>
+            <% %w[balance available held soon].each_with_index do |key, index| %>
+              <% label, help = point_hints.to_a[index] %>
+              <td class="px-2<%= ' marketing-summary' if key == 'available' %>"><span class="d-xl-none d-inline-flex gap-1 me-1"><%= label %><%= render "admins/shared/field_help", label: "查看#{label}说明", text: help, trigger: "hover focus click" %></span><%= row[key] %></td>
+            <% end %>
+            <td class="px-2 text-nowrap" data-label="最近变动"><%= admin_list_time(row["changed"]&.in_time_zone) %></td>
+            <td class="px-2 marketing-actions"><div class="d-flex flex-wrap gap-1">
+              <%= admin_action_link "明细", path, icon: :eye, classes: "btn-sm btn-info px-2" %>
+              <% if @can_adjust %><%= admin_action_link "调整", new_admins_user_point_path(user, back: @back), icon: :edit, classes: "btn-sm btn-outline-primary px-2" %><% end %>
+            </div></td>
+            <%= render "admins/shared/record_toggle" %>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+    <%= render "admins/shared/pagination", pagy: @pagy, url: ->(page) { admins_point_accounts_path(@filters.merge(page: page)) } %>
+  <% end %>
+</section>

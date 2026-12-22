@@ -75,7 +75,7 @@
       </div></div>
     <% end %>
   <% end %>
-  <div class="card-footer bg-transparent"><div class="btn-list justify-content-center column-gap-4 row-gap-3">
+  <div class="card-footer bg-transparent"><div class="<%= admin_form_actions_class %>">
     <%= link_to (@app.persisted? ? admins_app_path(@app, application_context_params) : admins_apps_path(application_list_context)), class: "btn" do %><%= render "layouts/admins/icon", name: :close %>取消<% end %>
     <% if @app.persisted? %><%= render "admins/shared/clear_configuration_button", target: "#clear-app-configuration", disabled: !can_clear %><% end %>
     <% if can_clear_callback %><button type="button" class="btn btn-outline-warning" data-bs-toggle="modal" data-bs-target="#clear-callback"><%= render "layouts/admins/icon", name: :trash %>清除回调凭据</button><% end %>

@@ -1,0 +1,45 @@
+<% title = "#{Memberships.label}名单" %>
+<% content_for :title, title %>
+<% content_for :fill_content, "true" if @items.empty? %>
+<%= render "admins/shared/enhanced_select_assets" %>
+<%= render "admins/shared/list_page_header", title: title, icon: :users %>
+<section class="<%= class_names("card", "flex-fill" => @items.empty?) %>">
+  <div class="card-header flex-shrink-0">
+    <%= admin_list_search admins_membership_roster_path do |f| %>
+      <div class="list-keyword"><%= f.search_field :q, value: @filters[:q], maxlength: 100, size: nil, class: "form-control", placeholder: user_access.mobile? ? "昵称 / 编号 / 手机号" : "昵称 / 编号", aria: { label: "用户" } %></div>
+      <div class="col-12 col-sm-4 col-xl-2"><%= f.select :level, options_for_select([["当前会员", ""]] + @levels.values.map { |l| [l["rank"].zero? ? "已回到#{l['name']}" : l["name"], l["code"]] }, @filters[:level]), {}, class: "form-select", data: { enhanced_select: @levels.size >= 50 ? "search" : "single" }, aria: { label: "当前等级" } %></div>
+      <%= render "admins/shared/list_search_actions", reset_url: (admins_membership_roster_path if @filters.any?) %>
+    <% end %>
+  </div>
+  <% if @items.empty? %>
+    <%= render "admins/shared/list_empty", icon: :users, title: "暂无符合条件的会员" %>
+  <% else %>
+    <table class="table table-sm table-fixed table-vcenter card-table table-hover admin-list-table marketing-table mb-0">
+      <thead><tr>
+        <th class="list-column-id px-2">ID</th><th class="px-2">用户</th>
+        <th scope="col" class="list-user-no px-2">用户编号</th>
+        <th class="px-2"><%= render "admins/shared/list_heading", label: "当前等级", text: "默认只看当前持有非基础等级的用户。已回到基础等级的用户可单独筛选，历次变化见详情。" %></th>
+        <th class="px-2">取得方式</th><th class="px-2">升级进度</th><th class="px-2">下一级门槛</th><th class="col-xl-2 px-2">取得时间</th><th class="list-column-action px-2">操作</th>
+      </tr></thead>
+      <tbody>
+        <% @items.each do |event| %>
+          <% item = @levels.fetch(event.qualification["level"]) %>
+          <% following = @rules.automatic.find { |l| l["rank"] > item["rank"] } %>
+          <% value = Memberships::Account.totals(@records.fetch(event.user_id, []))[@rules.basis] %>
+          <tr>
+            <%= admin_list_id(event.user_id) %>
+            <%= render "admins/shared/list_person", user: event.user %>
+            <td class="px-2 marketing-summary" data-label="等级"><%= render "admins/shared/list_text", text: item["name"] %></td>
+            <td class="px-2" data-label="取得方式"><%= member_source(event.qualification["source"]) %></td>
+            <td class="px-2" data-label="升级进度"><%= render "admins/shared/list_text", text: member_progress(value, @rules.basis) %></td>
+            <td class="px-2" data-label="下一级门槛"><%= render "admins/shared/list_text", text: following ? "#{following['name']} · #{member_progress(following[@rules.basis], @rules.basis)}" : "暂无更高自动等级" %></td>
+            <td class="px-2 text-nowrap" data-label="取得时间"><%= admin_list_time(event.created_at) %></td>
+            <td class="px-2 marketing-actions"><%= admin_action_link "详情", admins_user_membership_path(event.user, back: @context), icon: :eye, classes: "btn-sm btn-info" %></td>
+            <%= render "admins/shared/record_toggle" %>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+    <%= render "admins/shared/pagination", pagy: @pagy, url: ->(page) { admins_membership_roster_path(@filters.merge(page: page)) } %>
+  <% end %>
+</section>

@@ -82,6 +82,8 @@ class Log < ApplicationRecord
     operations = where(source: "admin", [ :category, :action ] => OPERATION_EVENTS.keys)
     business = Points.log_scope(admin, access)
     business = business.or(Memberships.log_scope(admin, access)) if include_memberships
+    business = business.or(Catalog.log_scope(admin, access))
+    Marketing::KINDS.each_key { |kind| business = business.or(Marketing.log_scope(kind, admin, access)) }
     return operations.or(business) if access.global_admin?
 
     personal = operations.where(actor_type: admin.class.name, actor_id: admin.id)

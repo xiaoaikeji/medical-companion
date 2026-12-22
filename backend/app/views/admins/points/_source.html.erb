@@ -1,17 +1,2 @@
-<% actor = point_actor(op) %>
-<% if op.appid && @origins.key?(op.appid) %>
-  <span class="point-origin text-break" tabindex="0" data-bs-toggle="tooltip" data-bs-placement="top"
-    data-bs-trigger="hover focus" title="<%= App::PROVIDERS[op.platform] %>小程序 · AppID：<%= op.appid %>"><%= @origins.fetch(op.appid) %></span>
-<% elsif op.appid %>
-  <span class="point-origin"><%= App::PROVIDERS[op.platform] %>小程序</span>
-<% end %>
-<%= render "admins/shared/list_text", text: point_reason(op), multiline: true %>
-<div class="text-secondary text-break">
-  <% unless op.appid %>
-    <% source = Points.source_name(op.source) %>
-    <%= [App::PROVIDERS[op.platform], (source unless op.source.in?(%w[admin expiry])), ("经办人 #{actor}" if actor)].compact.join(" · ") %>
-  <% end %>
-  <% unless op.source.in?(%w[admin expiry]) %>
-    <span class="d-inline-block mw-100">业务编号 <%= op.number %></span>
-  <% end %>
-</div>
+<%= render "admins/points/origin", op: op, name: @origins[op.appid] %>
+<%= render "admins/shared/list_text", text: point_reason(op) %>

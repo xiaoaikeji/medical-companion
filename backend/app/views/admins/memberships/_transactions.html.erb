@@ -1,0 +1,38 @@
+<table class="table table-sm table-fixed table-vcenter card-table table-hover admin-list-table marketing-table membership-transactions mb-0" aria-label="关联交易">
+  <thead><tr>
+    <th class="list-column-id px-2">ID</th>
+    <th class="px-2">交易类型</th>
+    <th class="px-2">交易单号</th>
+    <th class="px-2">金额</th>
+    <th class="px-2">状态</th>
+    <th class="col-xl-2 px-2">记录时间</th>
+    <th class="list-column-action px-2">操作</th>
+  </tr></thead>
+  <tbody>
+    <% @transactions.each do |row| %>
+      <tr>
+        <%= admin_list_id(row.id) %>
+        <td class="px-2"><%= render "admins/shared/list_text", text: member_transaction_kind(row) %></td>
+        <td class="px-2" data-label="交易单号"><%= render "admins/shared/list_text", text: row.number %></td>
+        <td class="px-2 marketing-summary" data-label="金额"><%= render "admins/shared/list_text", text: financial_amount(row.cents) %></td>
+        <td class="px-2 marketing-status" data-label="状态"><%= render "admins/shared/list_text", text: member_transaction_state(row) %></td>
+        <td class="px-2 text-nowrap" data-label="记录时间"><%= admin_list_time(row.created_at) %></td>
+        <%= render "admins/shared/record_toggle", controls: dom_id(row) %>
+      </tr>
+      <tr id="<%= dom_id(row) %>" class="transaction-details">
+        <td colspan="7" class="grid-cols-fill text-wrap text-break bg-light py-3">
+          <%= render "admins/shared/field_rows", columns: 3, fields: {
+            "原交易" => row.parent&.number || row.data.dig("previous","purchase"),
+            "目标等级" => row.data["title"], "升级时已抵扣" => (financial_amount(row.data["credit"]) if row.data["credit"]),
+            "累计已退" => (financial_amount(row.cents - row.net) unless row.parent_id),
+            "退款处理中" => (financial_amount(row.net - row.available) unless row.parent_id),
+            "剩余实付" => (financial_amount(row.net) if row.kind == "purchase" && row.state.in?(%w[active ended reconcile])),
+            "关联购买" => (@purchases[row.number]&.map(&:number)&.join("、") if row.kind == "purchase"),
+            "处理方式" => member_intent(row),
+            "审核决定" => member_decision(row.data.dig("decision", "choice")),
+            "来源应用" => @origins[row.data["appid"]] }.compact %>
+        </td>
+      </tr>
+    <% end %>
+  </tbody>
+</table>

@@ -1,0 +1,5 @@
+<% if @back["from"] %>
+  <% flows = @back["from"] == "flows" %>
+  <% url = flows ? admins_point_flows_path(@back.except("from")) : admins_point_accounts_path(@back.except("from")) %>
+  <%= link_to url, class: "btn text-nowrap" do %><%= render "layouts/admins/icon", name: :arrow_left %>返回<%= flows ? "流水" : "列表" %><% end %>
+<% end %>

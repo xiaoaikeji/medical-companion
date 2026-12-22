@@ -1,47 +1,10 @@
-.appearance-tiles {
-  display: flex;
-  flex-wrap: wrap;
-  gap: .375rem;
+.appearance-tiles .form-imagecheck { width: 3.75rem; }
 
-  .form-imagecheck { width: 3.75rem; }
-}
-
-#theme-settings .appearance-tiles {
-  gap: .5rem;
-
-  .form-imagecheck { width: calc((100% - 1rem) / 3); }
-  svg { height: auto; }
-}
+#theme-settings .appearance-tiles .form-imagecheck { width: calc((100% - 1rem) / 3); }
 
 .appearance-editor {
-  container-type: inline-size;
-
-  .appearance-columns {
-    display: grid;
-    gap: 1.25rem;
-  }
-
-  .appearance-grid {
-    display: grid;
-    gap: .875rem;
-  }
-
-  .appearance-choices {
-    display: grid;
-    grid-template-columns: 4rem minmax(0, 1fr);
-    align-items: start;
-    gap: .5rem;
-
-    > .form-label { padding-top: .25rem; }
-  }
-
-  .form-imagecheck-image { height: 1.5rem; }
-  .form-imagecheck-caption {
-    display: block;
-    padding: .125rem 0 0;
-    text-align: center;
-    font-size: .75rem;
-  }
+  .appearance-choices { grid-template-columns: 4rem minmax(0, 1fr); }
+  .form-imagecheck-caption { padding: .125rem 0 0; }
 
   .form-imagecheck-figure::before {
     width: .75rem;
@@ -49,7 +12,6 @@
     top: .125rem;
     inset-inline-start: .125rem;
   }
-
 }
 
 @container (min-width: 44rem) {
@@ -57,22 +19,13 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
 
     > section + section {
-      padding-inline-start: 1.25rem;
+      padding-inline-start: 1.5rem;
       border-inline-start: 1px solid var(--tblr-border-color);
     }
   }
 }
 
-.mini-program-presentation {
-  container-type: inline-size;
-}
-
 .mini-program-editor {
-  display: grid;
-  gap: 1.5rem;
-
-  .mini-program-appearance-previews { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-
   @container (min-width: 52rem) {
     grid-template-columns: min(46%, 42rem) 1fr;
 

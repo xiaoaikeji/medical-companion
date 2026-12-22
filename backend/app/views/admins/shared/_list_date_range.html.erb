@@ -6,8 +6,8 @@
 </div>
 <% if error_id %>
   <% content_for :list_date_errors do %>
-    <div class="feedback-item">
-      <%= link_to label, "##{id}", aria: { describedby: error_id } %>
+    <div class="feedback-item d-flex align-items-center gap-2">
+      <%= link_to label, "##{id}", class: "d-inline-flex align-items-center flex-shrink-0 fw-medium text-decoration-underline underline-offset-2", aria: { describedby: error_id } %>
       <span class="d-block" id="<%= error_id %>"><%= error %></span>
     </div>
   <% end %>

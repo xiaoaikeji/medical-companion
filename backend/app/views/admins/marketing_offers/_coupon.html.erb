@@ -1,0 +1,49 @@
+<%# locals: (f:) %>
+<% points = capture do %>
+  <% if Points.enabled? %>
+    <label class="form-check form-switch mb-0">
+      <%= f.check_box :points, checked: @form["points"] == "1", class: "form-check-input", role: "switch" %>
+      <span class="form-check-label">允许同时抵扣<%= Points.label %></span>
+    </label>
+  <% end %>
+<% end %>
+<%= render layout: "admins/shared/form_section", locals: { title: "使用规则", actions: points } do %>
+  <% { discount: "优惠面额", minimum: "使用门槛" }.each do |key, caption| %>
+    <div class="col-12 col-md-6">
+      <div class="d-flex align-items-center gap-1 mb-2">
+        <%= f.label key, caption, class: class_names("form-label mb-0", required: key == :discount) %>
+        <% if key == :minimum %>
+          <%= render "admins/shared/field_help", label: "查看门槛说明", text: "留空或填 0 表示没有最低消费要求。只有适用范围内的项目才计入门槛。" %>
+        <% end %>
+      </div>
+      <div class="input-group">
+        <%= f.text_field key, value: @form[key.to_s], inputmode: "decimal", size: nil, required: key == :discount,
+              placeholder: ("不限" if key == :minimum), class: "form-control", aria: { describedby: "offer_#{key}_unit" } %>
+        <span class="input-group-text" id="offer_<%= key %>_unit">元</span>
+      </div>
+    </div>
+  <% end %>
+  <div class="col-12 col-md-6">
+    <%= f.label :period, "有效期类型", class: "form-label required" %>
+    <%= f.select :period, [["领取后生效", "days"], ["固定日期", "fixed"]], { selected: @form["period"] },
+          class: "form-select", required: true, data: { enhanced_select: "single" } %>
+  </div>
+  <div class="col-12 col-md-6" data-period="days" <%= "hidden" if @form["period"] == "fixed" %>>
+    <%= f.label :days, "领后有效天数", class: "form-label required" %>
+    <div class="input-group">
+      <%= f.number_field :days, value: @form["days"], min: 1, required: true, class: "form-control", aria: { describedby: "offer_days_unit" } %>
+      <span class="input-group-text" id="offer_days_unit">天</span>
+    </div>
+  </div>
+  <fieldset class="col-12 col-md-6" data-period="fixed" <%= "hidden" unless @form["period"] == "fixed" %>>
+    <legend class="form-label required">有效日期（含结束当天）</legend>
+    <div class="d-flex flex-column flex-xl-row align-items-xl-center gap-2">
+      <% { start: "开始日期", finish: "结束日期" }.each do |key, caption| %>
+        <% if key == :finish %><span class="d-none d-xl-inline text-secondary">至</span><% end %>
+        <%= f.label key, caption, class: "visually-hidden" %>
+        <%= render "admins/shared/date_field", name: "offer[#{key}]", id: "offer_#{key}", value: @form[key.to_s],
+              label: caption, placeholder: caption, required: true %>
+      <% end %>
+    </div>
+  </fieldset>
+<% end %>

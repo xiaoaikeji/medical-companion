@@ -1,6 +1,21 @@
 module AdminsHelper
   LOG_ACTIONS = Log::OPERATION_EVENTS.to_h { |(_category, action), label| [ action, label ] }.freeze
 
+  def admin_form_actions_class(*classes)
+    class_names("btn-list justify-content-center column-gap-4 row-gap-3", *classes)
+  end
+
+  def admin_action_link(label, url, icon:, classes: nil)
+    link_to url, class: class_names("btn text-nowrap", classes) do
+      safe_join([ render("layouts/admins/icon", name: icon), label ])
+    end
+  end
+
+  def admin_list_search(url, label: nil, date_search: false, &block)
+    form_with url: url, method: :get, class: "list-search contains-inline d-flex flex-wrap align-items-end w-100 gap-2 gap-xl-1 gap-xxl-2",
+      html: { role: "search", aria: { label: label } }, data: (date_search ? { date_search: true } : {}), &block
+  end
+
   def shortcut_navigation
     items = [
       [ "首页", admins_root_path, :home, controller_path == "admins/dashboard" ],
@@ -30,8 +45,35 @@ module AdminsHelper
     }
   end
 
+  def marketing_tabs
+    @marketing_tabs ||= begin
+      tabs = []
+      tabs << [ Points.label, admins_point_settings_path, "admins/point_settings" ] if Points.access(current_admin, user_access).include?(:configure)
+      tabs << [ Memberships.label, admins_membership_settings_path, "admins/membership_settings" ] if Memberships.allowed?(current_admin, user_access, :configure)
+      Marketing::KINDS.each_key do |kind|
+        if Marketing.access(kind, current_admin, user_access).include?(:configure)
+          tabs << [ Marketing.label(kind), admins_marketing_settings_path(kind), ("admins/marketing_settings" if request.path_parameters[:kind] == kind) ]
+        end
+      end
+      tabs
+    end
+  end
+
+  def marketing_title(kind, records: false)
+    configured = Marketing.policy(kind)
+    return configured.titles.fetch(records ? :records : :offers) if configured.respond_to?(:titles)
+
+    kind == "coupon" ? (records ? "领券记录" : "发券活动") : (records ? "购卡记录" : "套餐方案")
+  end
+
+  def personal_benefit?
+    return @owner.present? if controller_path == "admins/benefits"
+
+    controller_path.in?(%w[admins/points admins/memberships]) && !@back&.[]("from")
+  end
+
   def management_navigation_groups
-    groups = [ [ "用户管理", :users, [ [ "用户列表", admins_users_path, "admins/users" ] ] ] ]
+    groups = [ [ "用户管理", :users, [ [ "用户列表", admins_users_path, [ "admins/users", (controller_path if personal_benefit?) ].compact ] ] ] ]
     if current_admin.view_financial_records?
       kind = request.path_parameters[:kind]
       groups << [ "财务管理", :wallet, [
@@ -47,18 +89,37 @@ module AdminsHelper
         [ "地区管理", admins_areas_path, [ "admins/areas", (history if kind == "area") ].compact ],
         [ "医院管理", admins_hospitals_path, [ "admins/hospitals", (history if kind == "hospital") ].compact ]
       ] ]
-      business << [ "预约设置", admins_booking_settings_path, [ "admins/booking_settings", (history if Directory::Change::SETTING_KEYS.include?(kind)) ].compact ]
     end
-    if Points.access(current_admin, user_access).include?(:configure)
-      business << [ "#{Points.label}设置", admins_point_settings_path, "admins/point_settings" ]
+    if Catalog.kinds.keys.any? { |kind| Catalog.access(current_admin, kind, user_access).include?(:read) }
+      business << [ "分类管理", admins_categories_path, "admins/categories" ]
     end
+    business << [ "预约设置", admins_booking_settings_path, [ "admins/booking_settings", (history if Directory::Change::SETTING_KEYS.include?(kind)) ].compact ] if directory_readable?
     groups << [ "业务管理", :settings, business ] if business.any?
-    if Memberships.allowed?(current_admin, user_access, :configure)
-      groups << [ "会员管理", :user, [
-        [ "#{Memberships.label}列表", admins_membership_levels_path, "admins/membership_levels" ],
-        [ "#{Memberships.label}设置", admins_membership_settings_path, "admins/membership_settings" ]
-      ] ]
+    items = []
+    rights = Points.access(current_admin, user_access)
+    if rights.include?(:read)
+      items << [ "#{Points.label}账户", admins_point_accounts_path, "admins/point_accounts" ] if rights.include?(:accounts)
+      items << [ "#{Points.label}流水", admins_point_flows_path, "admins/point_flows" ] if rights.include?(:flows)
+      if controller_path == "admins/points" && !personal_benefit?
+        origin = @back&.[]("from") == "flows" ? "admins/point_flows" : "admins/point_accounts"
+        item = items.find { |row| row.last == origin }
+        item[2] = [ origin, controller_path ] if item
+      end
     end
+    if Memberships.allowed?(current_admin, user_access, :levels)
+      items << [ "#{Memberships.label}等级", admins_membership_levels_path, "admins/membership_levels" ]
+    end
+    if (%i[read roster] - Memberships.access(current_admin, user_access)).empty?
+      items << [ "#{Memberships.label}名单", admins_membership_roster_path, [ "admins/membership_rosters", ("admins/memberships" unless personal_benefit?) ].compact ]
+    end
+    Marketing::KINDS.each_key do |kind|
+      rights = Marketing.access(kind, current_admin, user_access)
+      current = request.path_parameters[:kind] == kind && !personal_benefit?
+      items << [ marketing_title(kind), admins_offers_path(kind), ("admins/marketing_offers" if current) ] if rights.include?(:offers)
+      items << [ marketing_title(kind, records: true), admins_benefits_path(kind), ("admins/benefits" if current) ] if rights.include?(:records)
+    end
+    items << [ "营销设置", marketing_tabs.first.second, marketing_tabs.map(&:last) ] if marketing_tabs.any?
+    groups << [ "营销管理", :wallet, items ] if items.any?
     system_pages = []
     if user_access.global_admin?
       groups << [ "应用管理", :device_mobile, [
@@ -132,6 +193,11 @@ module AdminsHelper
 
   def log_action_options
     actions = LOG_ACTIONS.merge(Memberships.log_actions(current_admin, user_access))
+    actions["category.save"] = "维护分类" if Catalog.kinds.keys.any? { |kind| Catalog.access(current_admin, kind, user_access).intersect?(%i[own_logs all_logs]) }
+    Marketing::KINDS.each_key do |kind|
+      next unless Marketing.access(kind, current_admin, user_access).intersect?(%i[own_logs all_logs])
+      Marketing::ACTIONS.each { |key, action| actions["#{kind}.#{key}"] = "#{action}#{Marketing.label(kind)}" }
+    end
     return actions unless Points.enabled? && Points.access(current_admin, user_access).intersect?(%i[own_logs all_logs])
 
     actions.merge("points.adjust" => "调整#{Points.label}", "points.configure" => "修改#{Points.label}设置")
@@ -156,7 +222,7 @@ module AdminsHelper
 
   def log_subject_label(type, id)
     type = { "GroupNoticeTemplate" => "群通知模板", "Notification" => "通知记录", "Admin" => "管理员", "User" => "用户账号", "App" => "应用",
-      "Poster" => "海报", "Link" => "页面配置", "Setting" => "配置" }.fetch(type, nil)
+      "Poster" => "海报", "Link" => "页面配置", "Setting" => "配置", "Category" => "分类", "MarketingOffer" => "营销方案" }.fetch(type, nil)
     [ type.presence, ("##{id}" if id) ].compact.join(" ").presence || "—"
   end
 

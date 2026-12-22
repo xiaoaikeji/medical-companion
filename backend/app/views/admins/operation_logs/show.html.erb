@@ -11,29 +11,35 @@
     <%= record_target_link(@log) %>
   <% end %>
 <% end %>
-<section class="card"><div class="card-body">
-  <% fields = { "操作类型" => operation_log_title(@log), "操作人" => (@actor&.display_name || log_subject_label(@log.actor_type, @log.actor_id)),
-       "对象" => operation_log_target(@log), "结果" => render("status", status: @log.status),
-       "操作时间" => (@log.directory_change? ? l(@log.created_at, format: "%Y-%m-%d %H:%M:%S") : admin_list_time(@log.created_at)),
-       "来源" => "后台管理" } %>
-  <% if @request_metadata_visible %>
-    <% fields["IP"] = @log.ip_address %>
-    <% fields["请求编号"] = @log.request_id if @log.request_id.to_s.match?(/\A[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\z/i) %>
-  <% end %>
-  <%= render "admins/shared/field_rows", columns: 3, fields: fields %>
+<section class="card">
+  <div class="card-header flex-wrap justify-content-between gap-2">
+    <h2 class="card-title">操作信息</h2>
+    <%= target_action %>
+  </div>
+  <div class="card-body">
+    <% fields = { "操作类型" => operation_log_title(@log), "操作人" => (@actor&.display_name || log_subject_label(@log.actor_type, @log.actor_id)),
+         "对象" => operation_log_target(@log), "结果" => render("status", status: @log.status),
+         "操作时间" => (@log.directory_change? ? l(@log.created_at, format: "%Y-%m-%d %H:%M:%S") : admin_list_time(@log.created_at)),
+         "来源" => "后台管理" } %>
+    <% if @request_metadata_visible %>
+      <% fields["IP"] = @log.ip_address %>
+      <% fields["请求编号"] = @log.request_id if @log.request_id.to_s.match?(/\A[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\z/i) %>
+    <% end %>
+    <%= render "admins/shared/field_rows", spacious: true, fields: fields %>
+  </div>
   <% if @details.rows.any? || @details.omitted %>
-    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mt-4 mb-3">
-      <h2 class="h3 mb-0">操作详情</h2>
-      <%= target_action %>
+    <div class="card-header border-top"><h2 class="card-title">操作详情</h2></div>
+    <div class="card-body">
+      <% if @details.rows.any? %>
+        <% fields = @details.rows.transform_values { |value| value.is_a?(String) ? value.gsub("[FILTERED]", "已隐藏") : value } %>
+        <%= render "admins/shared/field_rows", fields: fields, spacious: true, full: %w[权益条件 简介 变更字段] %>
+      <% end %>
+      <% if @log.action == "membership.configure" && @log.category == "membership" %>
+        <%= render "admins/membership_settings/history", log: @log %>
+      <% end %>
+      <% if @details.omitted %>
+        <p class="text-secondary mb-0 <%= "mt-3" if @details.rows.any? %>"><%= @details.rows.any? ? "其余详情已隐藏" : "历史详情已隐藏" %></p>
+      <% end %>
     </div>
-    <%= render "admins/shared/field_rows", fields: @details.rows, columns: 3 if @details.rows.any? %>
-    <% if @log.action == "membership.configure" && @log.category == "membership" %>
-      <%= render "admins/membership_settings/history", log: @log %>
-    <% end %>
-    <% if @details.omitted %>
-      <p class="text-secondary mb-0 <%= "mt-2" if @details.rows.any? %>"><%= @details.rows.any? ? "其余详情已隐藏" : "历史详情已隐藏" %></p>
-    <% end %>
-  <% elsif target_action.present? %>
-    <div class="btn-list justify-content-end mt-3"><%= target_action %></div>
   <% end %>
-</div></section>
+</section>

@@ -1,0 +1,71 @@
+<%# locals: (f:) %>
+<% gift = capture do %>
+  <label class="form-check form-switch mb-0">
+    <%= f.check_box :gift, checked: @form["gift"] == "1", class: "form-check-input", role: "switch" %>
+    <span class="form-check-label">允许转赠</span>
+  </label>
+<% end %>
+<%= render layout: "admins/shared/form_section", locals: { title: "使用规则", actions: gift } do %>
+  <div class="col-12 col-md-6">
+    <%= f.label :activation, "生效方式", class: "form-label required" %>
+    <%= f.select :activation, [["购买生效", "purchase"], ["首次核销生效", "first"]], { selected: @form["activation"], include_blank: "请选择" },
+          class: "form-select", data: { enhanced_select: "single" }, required: true %>
+  </div>
+  <div class="col-12 col-md-6">
+    <%= f.label :days, "生效后有效天数", class: "form-label required" %>
+    <div class="input-group">
+      <%= f.number_field :days, value: @form["days"], min: 1, required: true, class: "form-control", aria: { describedby: "offer_days_unit" } %>
+      <span class="input-group-text" id="offer_days_unit">天</span>
+    </div>
+  </div>
+  <% if @categories.any? %>
+    <div class="col-12 col-md-6">
+      <%= f.label :category_id, "套餐分类", class: "form-label" %>
+      <%= f.select :category_id, @categories, { selected: @form["category_id"], include_blank: "不分组" },
+            class: "form-select", data: { enhanced_select: @categories.size >= 50 ? "search" : "single" } %>
+    </div>
+  <% end %>
+  <div class="col-12 col-md-6">
+    <div class="d-flex gap-1 align-items-center mb-2">
+      <%= f.label :activate_days, "首用激活期限", class: "form-label mb-0" %>
+      <%= render "admins/shared/field_help", label: "查看激活期限说明", text: "仅首次核销生效时填写。从购卡付款完成时起算，须在期限内首次核销。选卡和占次不会激活套餐。" %>
+    </div>
+    <div class="input-group">
+      <%= f.number_field :activate_days, value: @form["activate_days"], min: 1, class: "form-control", placeholder: "首次核销生效时填写", aria: { describedby: "offer_activation_unit" } %>
+      <span class="input-group-text" id="offer_activation_unit">天</span>
+    </div>
+  </div>
+<% end %>
+<% add = capture do %>
+  <button type="submit" class="btn btn-sm" name="add_group" value="1" formnovalidate><%= render "layouts/admins/icon", name: :plus %>增加一组</button>
+<% end %>
+<%= render layout: "admins/shared/form_section", locals: { title: "兑换分组", actions: add,
+      help: "一组是次卡，多组是组合套餐。组内共享次数，组间单独扣减。购买时锁定项目和次数。" } do %>
+  <% @form["groups"].each_with_index do |(i, group), index| %>
+    <fieldset class="<%= class_names("col-12", "border-top pt-3" => index.positive?) %>">
+      <legend class="visually-hidden">兑换组 <%= index + 1 %></legend>
+      <div class="row g-3 mb-3">
+        <div class="col-12 col-md-6">
+          <%= label_tag "group-#{i}", "组名", class: "form-label" %>
+          <%= text_field_tag "offer[groups][#{i}][title]", group["title"], size: nil, id: "group-#{i}", class: "form-control" %>
+        </div>
+        <div class="col-12 col-md-6">
+          <%= label_tag "units-#{i}", "本组次数", class: "form-label" %>
+          <div class="input-group">
+            <%= number_field_tag "offer[groups][#{i}][units]", group["units"], min: 1, id: "units-#{i}", class: "form-control" %>
+            <span class="input-group-text">次</span>
+          </div>
+        </div>
+      </div>
+      <% if @catalog %>
+        <%= render "admins/shared/catalog", options: @catalog, selected: group["items"], field: "offer[groups][#{i}][items][]" %>
+      <% else %>
+        <p class="text-warning">请先接入项目目录后再维护兑换范围。</p>
+      <% end %>
+      <label class="form-check mt-2 mb-0">
+        <%= check_box_tag "offer[groups][#{i}][remove]", "1", group["remove"] == "1", id: nil, class: "form-check-input" %>
+        <span class="form-check-label">移除此组</span>
+      </label>
+    </fieldset>
+  <% end %>
+<% end %>

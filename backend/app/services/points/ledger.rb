@@ -143,15 +143,15 @@ module Points
       correction.original.entries.sole.id if direction == "manual_sub"
     end
 
-    def locked(actor = nil)
+    def locked(actor = nil, action = :adjust)
       raise Denied unless Points.enabled?
 
       ApplicationRecord.uncached do
         ApplicationRecord.transaction(requires_new: true) do
           @operation = @settings = nil
-          @actor = actor && Points.authorize!(actor, :adjust, User.find(@user_id))
+          @actor = actor && Points.authorize!(actor, action, User.find(@user_id))
           @user = User.lock.find(@user_id)
-          if actor && !Points.allowed?(@actor, Admins::UserAccess.new(@actor), :adjust, @user)
+          if actor && !Points.allowed?(@actor, Admins::UserAccess.new(@actor), action, @user)
             raise Denied
           end
           @now = Time.current.floor(6)
@@ -179,7 +179,7 @@ module Points
       fingerprint = Digest::SHA256.hexdigest([ @user_id, kind, actor&.id, data.transform_values { |v|
         v.respond_to?(:iso8601) ? v.iso8601(6) : v
       } ].to_json)
-      locked(actor) do
+      locked(actor, data[:reference_id] ? :correct : :adjust) do
         if (prior = PointOperation.find_by(operation_key: key))
           raise Conflict, "操作编号与原请求不符" unless prior.fingerprint == fingerprint
           next prior

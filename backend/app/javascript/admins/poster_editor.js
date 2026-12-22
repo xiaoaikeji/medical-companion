@@ -5,6 +5,7 @@ document.addEventListener("DOMContentLoaded", async () => {
   const canvas = form.querySelector("[data-poster-canvas]");
   const marker = form.querySelector("[data-poster-box]");
   const status = form.querySelector("[data-poster-status]");
+  const positionError = form.querySelector("[data-poster-position-error]");
   const preview = form.querySelector("[data-poster-preview]");
   const previewLabel = preview.querySelector("[data-poster-preview-label]") || preview;
   const download = form.querySelector("[data-poster-download]");
@@ -48,15 +49,17 @@ document.addEventListener("DOMContentLoaded", async () => {
     canvas.hidden = !canPreview();
     download.disabled = true;
     marker.hidden = true;
+    positionError.hidden = true;
+    status.hidden = false;
     if (canvas.hidden) return;
     let box;
     try {
       box = layout.box(canvas, fields.map((input) => input.value));
     } catch (error) {
-      marker.hidden = true;
-      download.disabled = true;
       layout.draw(canvas, background, null, null);
-      message(error.message, true);
+      status.hidden = true;
+      positionError.textContent = error.message;
+      positionError.hidden = false;
       return;
     }
     layout.draw(canvas, background, code, box);
@@ -74,11 +77,12 @@ document.addEventListener("DOMContentLoaded", async () => {
   const stopDrag = layout.bindMarker(canvas, marker, fields, canPreview, render);
   preview.addEventListener("click", async () => {
     if (!canPreview()) return;
+    render();
+    if (!positionError.hidden) return;
     const current = ++generation;
     preview.disabled = true;
     message("正在获取扫码图片…");
     try {
-      layout.box(canvas, fields.map((input) => input.value));
       const target = Object.fromEntries(["target_kind", "app_id", "official_account_qrcode_id", "page_path", "page_query"].map((name) => [name, field(name).value]));
       const response = await fetch(form.dataset.codeUrl, { method: "POST", headers: { "Content-Type": "application/json", "Accept": "application/json", "X-CSRF-Token": document.querySelector('meta[name="csrf-token"]')?.content || "" }, body: JSON.stringify({ target }) });
       const data = await response.json();

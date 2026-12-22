@@ -14,18 +14,18 @@
   <% else %>
     <% configuration = Notifications::AccountConfiguration.new(@app) %>
     <table class="table table-fixed table-vcenter card-table table-hover admin-list-table reply-contents-table mb-0">
-      <thead><tr>
-        <th scope="col" class="list-column-id px-2">ID</th>
+      <thead><tr class="d-grid d-xl-table-row align-items-center">
+        <th scope="col" class="list-column-id grid-cols-fill px-2">ID</th>
         <th scope="col" class="px-2">名称</th>
-        <th scope="col" class="col-sm-2 d-none d-sm-table-cell">消息数</th>
-        <th scope="col" class="col-sm-2 d-none d-sm-table-cell">使用入口</th>
+        <th scope="col" class="col-xl-2 d-none d-sm-table-cell">消息数</th>
+        <th scope="col" class="col-xl-2 d-none d-sm-table-cell">使用入口</th>
         <th scope="col" class="list-column-action px-2">操作</th>
       </tr></thead>
       <tbody>
         <% @replies.each do |id, reply| %>
           <% count = configuration.impacts(id).size %>
-          <tr>
-            <td class="text-secondary px-2">#<%= id %></td>
+          <tr class="d-grid d-xl-table-row align-items-center">
+            <td class="text-secondary grid-cols-fill px-2">#<%= id %></td>
             <td class="px-2">
               <%= render "admins/shared/list_text", text: reply.fetch("name") %>
               <small class="d-sm-none d-block text-secondary"><%= reply.fetch("messages").size %> 条消息 · <%= count %> 个入口</small>

@@ -48,7 +48,7 @@
           <div data-panel="media_id" class="form-fieldset mt-3 mb-0">
             <label class="form-label" for="menu-kind">素材类型</label>
             <select class="form-select mb-3" id="menu-kind"><option value="image">图片</option><option value="voice">音频</option><option value="video">视频</option></select>
-            <img id="menu-image" class="official-menu-media-preview img-fluid rounded border bg-body-tertiary mb-3" alt="已选择图片" hidden>
+            <img id="menu-image" class="official-menu-media-preview object-fit-contain img-fluid rounded border bg-body-tertiary mb-3" alt="已选择图片" hidden>
             <div class="d-flex align-items-center gap-1 mb-2">
               <span class="form-label mb-0" id="menu-upload-heading">上传永久素材</span>
               <%= render "admins/shared/field_help", id: "menu-media-hint", text: "JPG、PNG、BMP、GIF，最多 10 MB", label: "查看永久素材上传要求" %>
@@ -76,7 +76,7 @@
           </div><% end %>
         </fieldset>
       </div>
-      <% if editable %><div class="card-footer btn-list justify-content-center column-gap-4 row-gap-3">
+      <% if editable %><div class="<%= admin_form_actions_class("card-footer") %>">
         <button id="menu-add" class="btn" type="button"><%= render "layouts/admins/icon", name: :plus %>新增一级菜单</button>
         <button id="menu-submit" class="btn btn-primary" type="button"><%= render "layouts/admins/icon", name: :export %>保存并发布</button>
       </div><% end %>
@@ -95,7 +95,7 @@
   <% end %>
   <div class="modal modal-blur fade" id="menu-article-picker" tabindex="-1" aria-labelledby="menu-article-title"><div class="modal-dialog modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
     <div class="modal-header"><h2 class="modal-title" id="menu-article-title">选择已发表内容</h2><button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="关闭"></button></div>
-    <div class="modal-body" id="menu-article-rows" aria-live="polite"></div><div class="modal-footer"><button type="button" class="btn" id="menu-article-prev">上一页</button><button type="button" class="btn" id="menu-article-next">下一页</button></div>
+    <div class="modal-body" id="menu-article-rows" aria-live="polite"></div><div class="modal-footer"><button type="button" class="btn" id="menu-article-prev"><%= render "layouts/admins/icon", name: :chevron_left %>上一页</button><button type="button" class="btn" id="menu-article-next"><%= render "layouts/admins/icon", name: :chevron_right %>下一页</button></div>
   </div></div></div>
   <template id="menu-retry-icon"><%= render "layouts/admins/icon", name: :rotate %></template>
 <% end %>

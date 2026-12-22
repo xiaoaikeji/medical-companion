@@ -11,13 +11,13 @@
     </div>
   </section>
   <%= form_with url: admins_app_page_presentation_path(@app), method: :patch, class: "card" do %>
-    <div class="card-body mini-program-presentation">
+    <div class="card-body contains-inline">
       <%= hidden_field_tag "presentation[lock_version]", @presentation_version || @app.lock_version %>
       <%= render "admins/shared/form_errors", record: @presentation %>
-      <div class="mini-program-editor">
+      <div class="mini-program-editor d-grid gap-4">
         <fieldset>
           <legend class="card-title mb-3">当前外观</legend>
-          <div class="mini-program-appearance-previews form-selectgroup d-grid gap-2 gap-sm-3">
+          <div class="form-selectgroup d-grid grid-cols-3 gap-2 gap-sm-3">
             <% MiniProgramPresentation::APPEARANCES.each do |value| %>
               <label class="form-selectgroup-item">
                 <%= radio_button_tag "presentation[appearance]", value, @presentation.appearance == value, class: "form-selectgroup-input" %>
@@ -68,7 +68,7 @@
       </div>
     </div>
     <div class="card-footer">
-      <div class="btn-list justify-content-center column-gap-4 row-gap-3">
+      <div class="<%= admin_form_actions_class %>">
         <%= render "admins/shared/submit_button", label: "保存", icon: :save %>
       </div>
     </div>

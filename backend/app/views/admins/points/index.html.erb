@@ -3,18 +3,20 @@
 <% content_for :fill_content, "true" if @operations.empty? %>
 <%= render "admins/shared/enhanced_select_assets" %>
 <%= render layout: "admins/shared/list_page_header", locals: { title: title, icon: :wallet } do %>
-  <%= link_to admins_user_path(@user, @back), class: "btn text-nowrap" do %><%= render "layouts/admins/icon", name: :arrow_left %>返回用户<% end %>
+  <%= render "back" %>
+  <%= link_to admins_user_path(@user, @back["from"] ? {} : @back), class: "btn text-nowrap" do %><%= render "layouts/admins/icon", name: :arrow_left %>返回用户<% end %>
   <% if @can_adjust %>
     <%= link_to new_admins_user_point_path(@user, @context), class: "btn btn-primary text-nowrap" do %><%= render "layouts/admins/icon", name: :edit %>调整<%= Points.label %><% end %>
   <% end %>
 <% end %>
 <%= render "summary" %>
-<section class="<%= class_names('card points-list', 'flex-fill' => @operations.empty?) %>">
+<section class="<%= class_names('card', 'flex-fill' => @operations.empty?) %>">
   <% if @recent %>
     <div class="card-header">
-      <%= link_to "查看新流水 ##{@recent.id}", admins_user_points_path(@user, number: @recent.id, back: @back, anchor: dom_id(@recent)), class: "btn btn-outline-primary" %>
+      <%= admin_action_link "查看新流水 ##{@recent.id}", admins_user_points_path(@user, number: @recent.id, back: @back, anchor: dom_id(@recent)), icon: :eye, classes: "btn-outline-primary" %>
     </div>
   <% end %>
+  <% if @filters[:operation] %><div class="card-header">定位操作 #<%= @filters[:operation] %></div><% end %>
   <div class="card-header flex-shrink-0">
     <%= form_with url: admins_user_points_path(@user), method: :get, class: "row g-2 align-items-center w-100", html: { role: "search", aria: { label: "筛选明细" } } do |form| %>
       <% @back.each do |field, value| %><%= hidden_field_tag "back[#{field}]", value %><% end %>
@@ -38,48 +40,45 @@
   <% if @operations.empty? %>
     <%= render "admins/shared/list_empty", icon: :wallet, title: (@filters.any? ? "没有符合条件的明细" : "暂无#{Points.label}明细"), description: (@filters.any? ? "请更换筛选条件或重置。" : "发生变动后，记录会显示在这里。") %>
   <% else %>
-    <table class="table table-fixed table-vcenter card-table table-hover admin-list-table points-table mb-0">
+    <table class="table table-sm table-fixed table-vcenter card-table table-hover admin-list-table marketing-table points-table mb-0">
       <thead><tr>
         <th scope="col" class="list-column-id px-2" aria-label="操作编号">ID</th>
-        <th scope="col" class="point-kind px-2">变动类型</th>
-        <th scope="col" class="point-number px-2">变动数量</th>
-        <th scope="col" class="point-number px-2">变动后余额</th>
+        <th scope="col" class="px-2">变动类型</th>
+        <th scope="col" class="px-2">变动数量</th>
+        <th scope="col" class="px-2"><%= render "admins/shared/list_heading", label: "当时余额", text: "本次操作后的账面余额。冻结和解冻不改变账面余额。" %></th>
         <th scope="col" class="px-2">来源及原因</th>
-        <th scope="col" class="px-2"><%= Points.label %>使用情况</th>
-        <th scope="col" class="list-column-time px-2">操作时间</th>
-        <% if @can_adjust %><th scope="col" class="list-column-action px-2">操作</th><% end %>
+        <th scope="col" class="px-2 w-25"><%= Points.label %>使用情况</th>
+        <th scope="col" class="col-xl-2 px-2">操作时间</th>
+        <% if @can_correct %><th scope="col" class="list-column-action px-2">操作</th><% end %>
       </tr></thead>
       <tbody>
         <% @operations.each do |op| %>
           <% correction = Points::Correction.new(@book, op.id) %>
-          <tr id="<%= dom_id(op) %>" <%= tag.attributes(class: "point-large") if op.amount >= 1_000_000 || op.entries.last&.balance.to_i.abs >= 1_000_000 %>>
+          <tr id="<%= dom_id(op) %>">
             <%= admin_list_id(op.id) %>
             <td class="point-kind px-2">
-              <span class="fw-medium"><%= point_kind(op) %></span>
+              <span class="fw-medium"><%= render "admins/shared/list_text", text: point_kind(op) %></span>
               <% if correction.corrected_by %><div class="text-secondary">已纠正</div><% end %>
             </td>
-            <td class="point-delta px-2">
-              <% if op.kind.in?(%w[hold release]) %>
-                <%= op.amount %>
-              <% else %>
-                <%= point_change(op.entries.sum(&:points)) || "0" %>
-              <% end %>
+            <td class="point-delta text-nowrap px-2 marketing-status">
+              <%= point_delta(op) %>
             </td>
-            <td class="point-balance px-2"><span class="point-label text-secondary">余额 </span><%= op.entries.last&.balance || "未变" %></td>
-            <td class="point-source px-2 text-wrap"><div class="point-source-content"><%= render "source", op: op %></div></td>
+            <td class="point-balance text-nowrap px-2 marketing-summary"><span class="d-xl-none text-secondary">余额 </span><%= op.entries.last&.balance || "未变" %></td>
+            <td class="point-source px-2 text-wrap"><div class="d-flex flex-wrap align-items-baseline column-gap-2"><%= render "source", op: op %></div></td>
             <td class="point-batches px-2 text-wrap text-break"><%= render "batches", op: op, corrected_by: correction.corrected_by %></td>
-            <td class="point-time text-nowrap px-2"><%= admin_list_time(op.created_at) %></td>
-            <% if @can_adjust %>
-              <td class="point-action px-2">
+            <td class="point-time text-nowrap px-2" data-label="操作时间"><%= admin_list_time(op.created_at) %></td>
+            <% if @can_correct %>
+              <td class="px-2 marketing-actions">
                 <% if correction.original_adjustment? && !correction.corrected_by %>
                   <% if (reason = correction.unavailable_reason) %>
-                    <span class="text-secondary text-wrap"><%= reason %></span>
+                    <span class="text-secondary text-break"><%= render "admins/shared/list_text", text: reason %></span>
                   <% else %>
-                    <%= link_to "纠正", correct_admins_user_point_path(@user, op, @context), class: "btn btn-sm btn-outline-primary text-nowrap" %>
+                    <%= admin_action_link "纠正", correct_admins_user_point_path(@user, op, @context), icon: :edit, classes: "btn-sm btn-outline-primary" %>
                   <% end %>
                 <% end %>
               </td>
             <% end %>
+            <%= render "admins/shared/record_toggle" unless @filters[:operation] %>
           </tr>
         <% end %>
       </tbody>

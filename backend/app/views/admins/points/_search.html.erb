@@ -1,0 +1,13 @@
+<div class="card-header flex-shrink-0">
+  <%= admin_list_search path, date_search: flows do |f| %>
+    <% label = flows ? "用户 / 业务编号" : user_access.mobile? ? "昵称 / 编号 / 手机号" : "昵称 / 编号" %>
+    <div class="list-keyword"><%= f.search_field :q, value: @filters[:q], maxlength: 100, size: nil, class: "form-control", placeholder: label, aria: { label: label } %></div>
+    <% if flows %>
+      <div class="col-12 col-sm-3 col-xl-2"><%= f.select :kind, options_for_select([["全部类型", ""]] + Points::KINDS.keys.map { |k| [Points.title(k), k] }, @filters[:kind]), {}, class: "form-select", data: { enhanced_select: "single" }, aria: { label: "变动类型" } %></div>
+      <div class="col-12 col-sm-4 col-xl-2"><%= f.select :app_id, options_for_select([["全部应用", ""]] + @apps.map { |a| [@names[[a.provider, a.appid]], a.id] }, @filters[:app_id]), {}, class: "form-select", data: { enhanced_select: @apps.size >= 50 ? "search" : "single" }, aria: { label: "来源应用" } %></div>
+      <%= render "admins/shared/list_date_range", id: "flow-range", name: :date_range, label: "操作日期", value: @filters[:date_range], error: @date_errors[:date_range] %>
+    <% end %>
+    <%= render "admins/shared/list_search_actions", reset_url: (path if @filters.any?) %>
+    <%= render "admins/shared/list_date_feedback" if flows %>
+  <% end %>
+</div>

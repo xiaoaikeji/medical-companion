@@ -15,15 +15,12 @@
 
 <section class="<%= class_names("card", "flex-fill" => empty) %>" aria-label="管理员列表">
   <div class="card-header flex-shrink-0">
-    <%= form_with url: admins_administrators_path, method: :get, class: "list-search", html: { role: "search", aria: { label: "搜索管理员" } } do |form| %>
+    <%= admin_list_search admins_administrators_path, label: "搜索管理员" do |form| %>
       <% if @status %><%= hidden_field_tag :status, @status %><% end %>
       <div class="list-keyword">
-        <%= form.search_field :q, value: @query, class: "form-control text-truncate", placeholder: "用户名 / 姓名", aria: { label: "用户名或姓名" } %>
+        <%= form.search_field :q, value: @query, size: nil, class: "form-control text-truncate", placeholder: "用户名 / 姓名", aria: { label: "用户名或姓名" } %>
       </div>
-      <%= form.button type: "submit", class: "btn flex-shrink-0 text-nowrap" do %><%= render "layouts/admins/icon", name: :search %>搜索<% end %>
-      <% if filters.any? %>
-        <%= link_to admins_administrators_path, class: "btn flex-shrink-0 text-nowrap" do %><%= render "layouts/admins/icon", name: :rotate %>重置筛选<% end %>
-      <% end %>
+      <%= render "admins/shared/list_search_actions", reset_url: (admins_administrators_path if filters.any?) %>
     <% end %>
   </div>
 
@@ -36,9 +33,9 @@
         <th scope="col" class="px-2">用户名</th>
         <th scope="col" class="d-none d-sm-table-cell">姓名</th>
         <th scope="col" class="d-none d-md-table-cell">角色</th>
-        <th scope="col" class="list-column-status px-2">状态</th>
-        <th scope="col" class="list-column-time px-2 d-none d-lg-table-cell">最近登录</th>
-        <th scope="col" class="list-column-time px-2 d-none d-xl-table-cell">创建时间</th>
+        <th scope="col" class="px-2">状态</th>
+        <th scope="col" class="col-xl-2 px-2 d-none d-lg-table-cell">最近登录</th>
+        <th scope="col" class="col-xl-2 px-2 d-none d-xl-table-cell">创建时间</th>
         <th scope="col" class="list-column-action px-2">操作</th>
       </tr></thead>
       <tbody>

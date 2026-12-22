@@ -1,5 +1,8 @@
 class App < ApplicationRecord
   include BusinessReferences
+  protect_business_reference("已有券卡业务记录") do |app|
+    MarketingEvent.exists?(app_id: app.id) || Coupon.exists?(app_id: app.id) || PassPurchase.exists?(app_id: app.id)
+  end
 
   PROVIDERS = { "wechat" => "微信", "douyin" => "抖音" }.freeze
   TYPES = { "mini_program" => "小程序", "official_account" => "公众号" }.freeze

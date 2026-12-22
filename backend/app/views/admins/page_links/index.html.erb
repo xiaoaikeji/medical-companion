@@ -27,7 +27,7 @@ end %>
   </div>
 </section>
 
-<section class="<%= class_names("card page-link-list-card", "flex-fill" => @links.empty?) %>" aria-label="页面配置列表">
+<section class="<%= class_names("card page-link-list-card contains-inline", "flex-fill" => @links.empty?) %>" aria-label="页面配置列表">
   <div class="card-header flex-shrink-0 d-flex flex-wrap gap-2">
     <div class="flex-grow-1 min-w-0">
       <h2 class="card-title d-flex flex-wrap align-items-center gap-2">
@@ -39,6 +39,7 @@ end %>
         <% end %>
       </h2>
     </div>
+    <%= render "admins/shared/filter_reset_button", url: admins_page_links_path if @app || @position != "home_banner" %>
     <% if !@managed %>
       <%= link_to admins_page_links_path(position: @position), class: "btn text-nowrap" do %><%= render "layouts/admins/icon", name: :settings %>维护通用配置<% end %>
     <% end %>
@@ -74,7 +75,7 @@ end %>
             <td class="px-2"><%= render "admins/shared/list_text", text: link.sort_order.to_s %></td>
             <td class="px-2"><span class="badge <%= link.active? ? 'bg-success-lt' : 'bg-secondary-lt' %>"><%= Link::STATUSES.fetch(link.status) %></span></td>
             <% if @managed %>
-              <td class="page-link-action-cell px-2"><div class="d-flex flex-wrap gap-1">
+              <td class="page-link-action-cell grid-cols-fill px-2"><div class="d-flex flex-wrap gap-1">
                 <%= link_to edit_admins_page_link_path(link, list_page_params), class: "btn btn-sm btn-outline-primary text-nowrap" do %><%= render "layouts/admins/icon", name: :edit %>编辑<% end %>
                 <% if link.active? %>
                   <button type="button" class="btn btn-sm btn-outline-warning text-nowrap" data-bs-toggle="modal" data-bs-target="#<%= dom_id(link, :disable) %>-confirmation"><%= render "layouts/admins/icon", name: :alert %>停用</button>

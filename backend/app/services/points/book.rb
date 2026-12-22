@@ -31,7 +31,8 @@ module Points
 
     def held = holds.values.sum(&:amount)
     def due = batches.values.select { |b| b.free.positive? && b.expired?(now) }
-    def available = [ balance - held - due.sum(&:free), 0 ].max
+    def self.available(balance, held, due) = [ balance - held - due, 0 ].max
+    def available = Book.available(balance, held, due.sum(&:free))
     def net = balance - due.sum(&:free)
 
     # Expired free units are already unavailable, including before the cleanup job.
