@@ -27,7 +27,7 @@ module Admins
       raise ActionController::BadRequest unless version.is_a?(String) && version.match?(/\A\d{1,12}\z/)
 
       Memberships::Rules.publish!(actor: current_admin, version: version.to_i,
-        basis: basis, mode: mode, levels: levels, reason: input[:reason], change: change)
+        basis: basis, mode: mode, levels: levels, reason: input[:reason], change: change, confirmation: params[:subsidy_confirmation])
     end
   end
 end

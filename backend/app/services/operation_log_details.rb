@@ -86,6 +86,13 @@ class OperationLogDetails
     name if name.is_a?(String) && name.present? && name.length <= 200
   end
 
+  def self.subsidy(log)
+    estimate = log.details["subsidy"]
+    return {} unless estimate.is_a?(Hash) && estimate["estimates"].is_a?(Array)
+
+    { "补贴确认" => "已确认，涉及 #{estimate["estimates"].size} 种成交情况" }
+  end
+
   def self.for(log)
     if Marketing::KINDS.key?(log.category) && log.details.is_a?(Hash)
       rows = { "reason" => "原因", "version" => "版本", "number" => "关联编号", "record_id" => "权益编号",
@@ -99,7 +106,16 @@ class OperationLogDetails
         values = %w[before after].map { |side| log.details.dig(side, key) }
         rows[label] = values.map { |v| marketing_value(key, v) }.join(" → ") if values.first != values.last
       end
-      return Projection.new(rows, false)
+      return Projection.new(rows.merge(subsidy(log)), false)
+    end
+    if log.category == "catalog" && log.action == "skill.save"
+      rows = { "原因" => log.details["reason"] }
+      { "name" => "名称", "kind" => "类型", "enabled" => "状态", "checks" => "认定要求", "sort" => "排序", "note" => "内部备注" }.each do |key, label|
+        values = %w[before after].map { |side| log.details.dig(side, key) }
+        next if values.first == values.last
+        rows[label] = values.map { |v| { true => "启用", false => "停用", nil => "—" }.fetch(v, v) }.join(" → ")
+      end
+      return Projection.new(rows.merge(subsidy(log)), false)
     end
     if log.category == "catalog" && log.action == "service.save"
       rows = { "原因" => log.details["reason"], "版本" => log.details["version"] }
@@ -109,7 +125,7 @@ class OperationLogDetails
         values = %w[before after].map { |side| log.details.dig(side, key) }
         rows[label] = values.map { |v| v.nil? ? "—" : v.to_s }.join(" → ") if values.first != values.last
       end
-      return Projection.new(rows, false)
+      return Projection.new(rows.merge(subsidy(log)), false)
     end
     if log.category == "catalog" && log.action == "category.save"
       rows = { "原因" => log.details["reason"], "版本" => log.details["version"] }
@@ -120,7 +136,7 @@ class OperationLogDetails
 
         rows[label] = values.map { |v| (key == "state" ? Category::STATES[v] : v).presence || "—" }.join(" → ")
       end
-      return Projection.new(rows, false)
+      return Projection.new(rows.merge(subsidy(log)), false)
     end
     if log.category == "membership" && log.details.is_a?(Hash)
       rows = { "version" => "规则版本", "reason" => "原因", "number" => "关联编号",
@@ -132,7 +148,7 @@ class OperationLogDetails
       decision = { "approve" => "审核通过", "reject" => "已驳回", "manual" => "指定等级", "recommended" => "采纳建议",
         "keep" => "保留当前等级" }[log.details["decision"]]
       rows << [ "审核决定", decision ] if decision
-      return Projection.new(rows.to_h, false)
+      return Projection.new(rows.to_h.merge(subsidy(log)), false)
     end
     if log.category == "points" && log.details.is_a?(Hash)
       labels = log.action == "points.adjust" ?
@@ -148,7 +164,7 @@ class OperationLogDetails
           rows << [ label, values.map { |v| key == "redeem" ? (v ? "开启" : "关闭") : v }.join(" → ") ] if values.first != values.last
         end
       end
-      return Projection.new(rows.to_h, false)
+      return Projection.new(rows.to_h.merge(subsidy(log)), false)
     end
     return directory_summary(log.details) if log.directory_change?
 

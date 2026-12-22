@@ -98,6 +98,12 @@ class PeizhenCheckoutTest < ActionDispatch::IntegrationTest
     assert_raises(Marketing::Error) { buy(coupon: issue("bad")) }
     card = buy(coupon: issue("card", scope: "plans"))
     assert_equal 34_000, card.pass_purchase.paid
+    forecast = PeizhenForecast.new("commission" => { "rate_bps" => 8000 }, "operations" => { "forecast" => { "cost_cents" => 800 } })
+    assert_equal 40_000, forecast.estimate(@regular).last[:obligation]
+    assert_equal 1, @regular.outstanding_cards
+    assert_equal 0, @pickup.outstanding_cards
+    get edit_admins_service_path(@regular)
+    assert_response :success
     assert_equal 3340, balance.last
     assert_equal({ "count" => 0, "amount" => 34_000 }, progress)
     args = { card: card, user: @user, bucket: @key, item: @regular.code }
@@ -181,6 +187,68 @@ class PeizhenCheckoutTest < ActionDispatch::IntegrationTest
       assert_equal coupon.snapshot, renewed.snapshot
       assert_equal @user, renewed.user
     end
+  end
+
+  test "independent groups and returned ownership never mix with a single purchase" do
+    @group.merge!("key" => @key, "reference" => "180")
+    @input["groups"]["1"] = { "title" => "代办", "items" => [ @pickup.code ], "units" => "1", "reference" => "80" }
+    Marketing::Configuration.save!(@plan, @input.merge("version" => @plan.lock_version.to_s), actor: @admin)
+    card = buy
+    pickup = (card.groups.keys - [ @key ]).sole
+    assert_equal [ 2 ], PeizhenCheckout.cards(user: @user, service: @regular, at: @slot[:at]).pluck(:left)
+    assert_empty PeizhenCheckout.cards(user: @other, service: @regular, at: @slot[:at])
+    assert_raises(Marketing::Error) do
+      Marketing::Passes.hold!(card: card, user: @user, number: "wrong", bucket: @key, item: @pickup.code, slot: @slot)
+    end
+    Marketing::Passes.hold!(card: card, user: @user, number: "one", bucket: @key, item: @regular.code, slot: @slot)
+    assert_equal({ @key => 1, pickup => 1 }, card.reload.remaining)
+    @regular.update!(rules: @regular.rules.merge("sale_closed" => true))
+    assert_raises(Marketing::Denied) do
+      PeizhenCheckout.preview(user: @user, app: @a, service: @regular.code, slot: @slot.merge(redemption: true), choice: "none")
+    end
+    assert_nil PeizhenCheckout.cards(user: @user, service: @special, at: @slot[:at]).sole[:error]
+  end
+
+  test "forecasts never publish and a positive but inadequate margin needs a new confirmation" do
+    Setting.create!(key: "commission", settings: { "rate_bps" => 8000 })
+    Setting.create!(key: "operations", settings: { "forecast" => {
+      "reserve_cents" => 2000, "cost_cents" => 800, "travel_cents" => 500, "travel_minutes" => 30, "hourly_cents" => 7000 } })
+    review = assert_raises(PeizhenForecast::Review) { PeizhenForecast.check!(@regular, @admin, nil) }
+    regular, discounted, full = review.rows
+    assert_equal [ 16_000, 3200, 6200, true ], regular.values_at(:fee, :remaining, :hourly, :low)
+    assert_equal [ 17_100, 300, 1700, 0 ], discounted.values_at(:paid, :remaining, :gap, :subsidy)
+    assert_equal [ 38_400, 4000 ], full.values_at(:fee, :subsidy)
+    input = { name: @regular.name, category_id: @category.id, price: "200", state: "selling", sort: 0, duration: "120",
+      location_type: "hospital", requires_presence: "1", no_skill_required: "1", reason: "调整价格", lock_version: @regular.lock_version.to_s }
+    patch admins_service_path(@regular), params: { service: input, forecast_preview: "1" }
+    assert_response :unprocessable_content
+    token = css_select("input[name=subsidy_confirmation]").sole["value"]
+    assert_no_difference("Log.where(action: 'service.save').count") do
+      patch admins_service_path(@regular), params: { service: input.merge(price: "199"), subsidy_confirmation: token }
+      assert_response :unprocessable_content
+      assert_equal 20_000, @regular.reload.price
+    end
+    patch admins_service_path(@regular), params: { service: input, subsidy_confirmation: token }
+    assert_response :see_other
+    assert_equal @admin.id, Log.where(action: "service.save").last.details.dig("subsidy", "admin_id")
+    @group["key"] = @key
+    draft = @input.merge("version" => @plan.lock_version.to_s, "price" => "300")
+    assert_raises(PeizhenForecast::Review) { Marketing::Configuration.save!(@plan, draft, actor: @admin, preview: true) }
+    assert_equal 36_000, @plan.reload.terms["price"]
+  end
+
+  test "new accounts get a configured welcome coupon only on the first login" do
+    coupon = issue("first.login")
+    offer = coupon.marketing_offer
+    offer.update!(terms: offer.terms.merge("channels" => [ "newcomer" ]))
+    provider = Object.new
+    def provider.identity(_app, _code) = Struct.new(:openid, :unionid).new("new-visit", nil)
+    def provider.check_credentials!(_app, _confirmed) = true
+    login = MiniProgramLogin.new(@a, provider: provider)
+    assert_difference("Coupon.count") { 2.times { login.call("local") } }
+    newcomer = UserApp.for_app(@a).find_by!(openid: "new-visit").user
+    assert_equal "newcomer", Coupon.where(user: newcomer).sole.source
+    assert_raises(Marketing::Denied) { Marketing::Coupons.issue!(offer: offer, user: @user, number: "claim", app: @a, source: "claim") }
   end
 
   private

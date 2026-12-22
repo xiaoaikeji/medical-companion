@@ -112,7 +112,7 @@ module Marketing
         others: [ beneficiary.id ], beneficiary: beneficiary.id, slot: slot) do
         locked = PassCard.lock.find(card.id)
         if Marketing.plans == PeizhenMarketing
-          raise Error, "请核对预约条件" unless slot.is_a?(Hash)
+          raise Error, "请核对预约条件" unless slot.is_a?(Hash) && (slot.keys & %i[redemption now service]).empty?
           Category.synchronize!(shared: true)
           service = Service.lock("FOR SHARE").find_by!(code: item)
           ServiceBooking.check!(service: service, redemption: true, **slot)

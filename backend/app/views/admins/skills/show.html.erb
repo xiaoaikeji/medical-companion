@@ -1,0 +1,41 @@
+<% row = @skill; content_for :title, "技能资质详情" %>
+<%= render layout: "admins/shared/list_page_header", locals: { title: "技能资质详情", icon: :settings } do %>
+  <% if (service_id = Directory.id(params[:service_id])) %>
+    <%= admin_action_link "返回服务详情", admins_service_path(service_id), icon: :arrow_left %>
+  <% else %>
+    <%= admin_action_link "返回列表", admins_skills_path(@context), icon: :arrow_left %>
+  <% end %>
+  <% if @manage %><%= admin_action_link "编辑", edit_admins_skill_path(row, @context), icon: :edit, classes: "btn-primary" %><% end %>
+<% end %>
+<section class="card">
+  <% status = capture do %><span class="badge bg-<%= row.enabled? ? "success" : "secondary" %>-lt"><%= row.enabled? ? "启用" : "停用" %></span><% end %>
+  <%= render layout: "admins/shared/form_section", locals: { title: row.name, first: true, actions: status } do %>
+    <% fields = { "类型" => Skill::KINDS[row.kind], "排序" => row.sort, "最近修改" => admin_list_time(row.updated_at) } %>
+    <% fields["内部备注"] = row.note if @manage && row.note.present? %>
+    <% fields.each do |name, value| %>
+      <div class="col-12 col-md-4 text-break"><div class="text-secondary mb-1"><%= name %></div><%= value %></div>
+    <% end %>
+  <% end %>
+  <%= render layout: "admins/shared/form_section", locals: { title: "认定要求" } do %>
+    <% Skill::CHECKS.each do |key, label| %>
+      <div class="col-12 col-md-4 d-flex align-items-center gap-2">
+        <span class="status-dot bg-<%= row.rules[key] ? "success" : "secondary" %>"></span><%= label %>
+        <span class="text-secondary"><%= row.rules[key] ? "是" : "否" %></span>
+      </div>
+    <% end %>
+  <% end %>
+  <div class="card-header border-top"><h2 class="card-title">关联服务</h2></div>
+  <% if @services.empty? %>
+    <%= render "admins/shared/list_empty", icon: :settings, title: "暂无关联服务" %>
+  <% else %>
+    <div class="list-group list-group-flush">
+      <% @services.each do |item| %>
+        <div class="list-group-item d-flex align-items-center justify-content-between gap-2">
+          <%= render "admins/shared/list_text", text: item.name, url: admins_service_path(item, @context.merge(skill_id: row.id, related: @pagy.page)) %>
+          <span class="text-secondary text-nowrap"><%= Service::STATES[item.state] %></span>
+        </div>
+      <% end %>
+    </div>
+    <%= render "admins/shared/pagination", pagy: @pagy, url: ->(page) { admins_skill_path(row, @context.merge(related: page)) } %>
+  <% end %>
+</section>

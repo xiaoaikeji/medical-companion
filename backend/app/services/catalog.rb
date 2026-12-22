@@ -21,6 +21,7 @@ module Catalog
       services = Log.none
       if access(admin, "service", scope).include?(:manage)
         services = Log.where(category: "catalog", source: "admin", actor_type: "Admin", target_type: "Service", action: "service.save")
+        services = services.or(Log.where(category: "catalog", source: "admin", actor_type: "Admin", target_type: "Skill", action: "skill.save"))
         services = services.where(actor_id: admin.id) unless scope.global_admin?
       end
       kinds.keys.reduce(services) do |result, kind|

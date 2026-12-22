@@ -99,6 +99,7 @@ module Marketing
           raise Error unless cents == 0
           next { result: { refunded: 0 } }
         end
+        raise Pending if Marketing.checkout == PeizhenMarketing && !responsibility.in?(%i[user platform])
         terms = events.find_by!(action: "confirm", number: number).result
         prior = events.where(action: "refund").where("facts ->> 'original' = ?", number).sum("(result ->> 'refunded')::bigint").to_i
         if terms["payable"].zero? && Marketing.checkout == PeizhenMarketing

@@ -107,8 +107,13 @@ module Admins
         groups[(groups.keys.map(&:to_i).max.to_i + 1).to_s] = {}
         return render_form
       end
-      Marketing::Configuration.save!(@offer, @form, actor: current_admin)
+      Marketing::Configuration.save!(@offer, @form, actor: current_admin,
+        confirmation: params[:subsidy_confirmation], preview: params[:forecast_preview] == "1")
       redirect_to admins_offers_path(@kind, @context), notice: "已保存", status: :see_other
+    rescue PeizhenForecast::Review => error
+      @forecast = error
+      @offer.reload if @offer.persisted?
+      render_form(status: error.token ? :unprocessable_content : :ok)
     rescue Marketing::Error, Catalog::Error, ActiveRecord::ActiveRecordError => e
       flash.now[:alert] = marketing_error(e)
       render_form(status: :unprocessable_content)

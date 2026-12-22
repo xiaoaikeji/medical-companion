@@ -1,0 +1,62 @@
+module Admins
+  class SkillsController < BaseController
+    before_action :load_scope
+    rescue_from Catalog::Denied, with: -> { render file: Rails.public_path.join("403.html"), layout: false, status: :forbidden }
+
+    def index
+      rows = Skill.order(:sort, :id)
+      rows = rows.where("name ILIKE ?", "%#{Skill.sanitize_sql_like(@filters[:q])}%") if @filters[:q]
+      rows = rows.where(kind: @filters[:kind]) if @filters[:kind]
+      rows = rows.where(enabled: @filters[:state] == "active") if @filters[:state]
+      @pagy, @items = pagy(rows)
+      @counts = ServiceSkill.where(skill_id: @items.map(&:id)).group(:skill_id).distinct.count(:service_id)
+    end
+
+    def show
+      @pagy, @services = pagy(Service.where(id: @skill.service_skills.select(:service_id)).order(:id), page: Directory.id(params[:related]) || 1)
+    end
+
+    def new
+      @skill = Skill.new(kind: @filters[:kind] || 1)
+      render :form
+    end
+
+    def edit
+      render :form
+    end
+
+    def create
+      @skill = Skill.new
+      update
+    end
+
+    def update
+      @input = params.expect(skill: [ :kind, :name, :sort, :enabled, :note, :reason, :revision, *Skill::CHECKS.keys.map(&:to_sym) ])
+      @skill.change!(current_admin, @input)
+      redirect_to admins_skill_path(@skill, @context), status: :see_other, notice: "已保存技能资质"
+    rescue Catalog::Denied
+      raise
+    rescue Catalog::Error, ActiveRecord::ActiveRecordError => e
+      flash.now[:alert] = case e
+      when Catalog::Error then e.message
+      when ActiveRecord::RecordInvalid then e.record.errors.full_messages.join("，")
+      else "保存失败，请核对名称并刷新重试"
+      end
+      @skill.reload if @skill.persisted?
+      render :form, status: :unprocessable_content
+    end
+
+    private
+
+    def load_scope
+      rights = Catalog.access(current_admin, "service", user_access)
+      @manage = rights.include?(:manage)
+      raise Catalog::Denied unless rights.include?(:read) && (@manage || action_name.in?(%w[index show]))
+
+      @filters = { q: user_list_query&.first(80), kind: Directory.id(params[:kind]).presence_in(Skill::KINDS.keys),
+        state: params[:state].presence_in(%w[active disabled]) }.compact
+      @context = @filters.merge(list_page_params)
+      @skill = Skill.find(params[:id]) if params[:id]
+    end
+  end
+end

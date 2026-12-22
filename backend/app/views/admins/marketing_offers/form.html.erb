@@ -48,8 +48,10 @@
     <%= f.label :reason, "操作原因", class: "form-label required" %>
     <%= f.text_field :reason, value: @form["reason"], required: true, maxlength: 300, size: nil, class: "form-control" %>
   </div>
+  <%= render "admins/shared/forecast" %>
   <div class="<%= admin_form_actions_class("card-footer bg-transparent") %>">
     <%= admin_action_link "取消", admins_offers_path(@kind, @context), icon: :close %>
+    <button type="submit" name="forecast_preview" value="1" class="btn"><%= render "layouts/admins/icon", name: :eye %>收益预览</button>
     <%= render "admins/shared/submit_button", label: "保存", icon: :save %>
   </div>
 <% end %>

@@ -11,6 +11,7 @@ namespace :admins do
     end
     resource :marketing_settings, only: %i[show update]
   end
+  resources :skills, except: :destroy
   resources :services, except: :destroy
   resources :categories, except: %i[show destroy] do
     get :image, on: :member

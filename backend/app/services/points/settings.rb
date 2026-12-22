@@ -43,7 +43,7 @@ module Points
       new(**values.slice(*DEFAULTS.keys).symbolize_keys, valid_days: days, revision: values.fetch("version", 0).to_s)
     end
 
-    def save!(actor)
+    def save!(actor, confirmation: nil)
       ApplicationRecord.transaction(requires_new: true) do
         actor = Points.authorize!(actor, :configure)
         raise Error unless valid?
@@ -65,8 +65,9 @@ module Points
         version = revision.to_i + 1
         stored = rules.except("cap", "reward").merge("grant_per_yuan" => rules["reward"], "cap_bps" => (rules["cap"].to_d * 100).to_i)
         record.update!(settings: record.settings.except("cap", "reward").merge(stored).merge("valid_days" => valid_days.to_i, "version" => version))
+        subsidy = PeizhenForecast.check!(record, actor, confirmation) if before.effective != rules
         Log.record!(category: "points", action: "points.configure", actor: actor, target: record,
-          details: { before: before.effective, after: rules, days_before: before.valid_days, days_after: valid_days.to_i, version: version,
+          details: { subsidy: subsidy, before: before.effective, after: rules, days_before: before.valid_days, days_after: valid_days.to_i, version: version,
                      reason: reason.strip, effective_at: Time.current.iso8601(6) })
       end
     end

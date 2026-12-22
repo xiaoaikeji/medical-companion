@@ -28,6 +28,7 @@ class MiniProgramLogin
         end
         Wechat::UserIdentity.lock_unionid!(unionid) if peers
         bindings = UserApp.for_app(@app)
+        new_account = false
         identity = bindings.lock.find_by(openid: openid)
         unless identity
           candidates = peers ? Wechat::UserIdentity.find_shared_users(@app, peers, unionid) : []

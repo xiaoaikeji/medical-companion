@@ -46,6 +46,12 @@ module Admins
       raise Memberships::Conflict if @original["enabled"] == (enabled == "1")
 
       persist(@original.merge("enabled" => enabled == "1"), input, enabled == "1" ? "启用" : "停用")
+    rescue PeizhenForecast::Review => error
+      @forecast = error
+      @pending_level = @original
+      @pending_reason = input[:reason]
+      index
+      render :index, status: :unprocessable_content
     rescue Memberships::Denied, Memberships::Conflict
       raise
     rescue Memberships::Error, ActiveRecord::ActiveRecordError => error
@@ -93,6 +99,9 @@ module Admins
       end
       row = parse_level(@item)
       persist(row, input, @original ? "编辑" : "新增")
+    rescue PeizhenForecast::Review => error
+      @forecast = error
+      render :form, status: :unprocessable_content
     rescue Memberships::Denied, Memberships::Conflict
       raise
     rescue Memberships::Error, ActiveRecord::ActiveRecordError => error

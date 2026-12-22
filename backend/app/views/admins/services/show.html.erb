@@ -2,7 +2,11 @@
 <% s = @service; r = s.rules %>
 <%= render "admins/shared/enhanced_select_assets" %>
 <%= render layout: "admins/shared/list_page_header", locals: { title: "服务详情", icon: :settings } do %>
-  <%= admin_action_link "返回列表", admins_services_path(@context), icon: :arrow_left %>
+  <% if (skill_id = Directory.id(params[:skill_id])) %>
+    <%= admin_action_link "返回技能资质", admins_skill_path(skill_id, params.permit(:kind, :q, :state, :page, :related)), icon: :arrow_left %>
+  <% else %>
+    <%= admin_action_link "返回列表", admins_services_path(@context), icon: :arrow_left %>
+  <% end %>
   <% if @manage %><%= admin_action_link "编辑服务", edit_admins_service_path(s, @context), icon: :edit, classes: "btn-primary" %><% end %>
 <% end %>
 <section class="card mb-3">
@@ -13,6 +17,25 @@
          "本人参与" => (r["requires_presence"] ? "需要" : "可代办"), "费用包含" => s.details["included"], "费用不含" => s.details["excluded"], "预约须知" => s.details["notice"] }.each do |label, value| %>
       <div class="col-12 col-md-6 col-xl-4 text-break"><div class="text-secondary mb-1"><%= label %></div><%= value.presence || "—" %></div>
     <% end %>
+  <% end %>
+  <%= render layout: "admins/shared/form_section", locals: { title: "技能与资质", help: "每组满足一项即可，所有组都要满足。专项授权单独核验。" } do %>
+    <% if r["no_skill_required"] %>
+      <div class="col-12">无需额外技能</div>
+    <% elsif s.requirements.empty? %>
+      <div class="col-12">待设置，暂不能预约</div>
+    <% else %>
+      <% by_id = Skill.where(id: s.requirements.flatten).index_by(&:id) %>
+      <% s.requirements.each_with_index do |group, index| %>
+        <div class="col-12 col-md-6 d-flex flex-wrap gap-2 align-items-center">
+          <span class="text-secondary">第 <%= index + 1 %> 组</span>
+          <% group.each do |id| %>
+            <% skill = by_id.fetch(id) %>
+            <%= link_to skill.name + (skill.enabled? ? "" : "（已停用）"), admins_skill_path(id, service_id: s.id), class: "badge text-wrap bg-#{skill.enabled? ? 'blue' : 'secondary'}-lt" %>
+          <% end %>
+        </div>
+      <% end %>
+    <% end %>
+    <% if r["manual_approval_required"] %><div class="col-12">接单需专项授权</div><% end %>
   <% end %>
   <% if @manage || @levels %>
     <%= render layout: "admins/shared/form_section", locals: { title: "适用权益" } do %>
@@ -54,9 +77,9 @@
         <%= render "field", f: f, field: :user_no, label: "用户编号", hint: "填写后比较该用户可用的优惠" %>
         <%= render "field", f: f, field: :app_id, label: "来源应用", options: [["请选择用户登录过的应用",""]] + @sources.map { |a| ["#{a.nickname} · ##{a.id}",a.id] } %>
       <% end %>
-      <% if @quote %><div class="col-12"><div class="alert alert-success mb-0">平台售价 <%= s.yuan(@quote["price"]) %> 元，加时另计 <%= s.yuan(@quote["extra_cents"]) %> 元。人员排班待核实。</div></div><% end %>
+      <% if @quote %><div class="col-12"><div class="alert alert-success mb-0"><%= @redemption_only ? "已停售，仅核对已购套餐" : "平台售价 #{s.yuan(@quote["price"])} 元" %>，加时另计 <%= s.yuan(@quote["extra_cents"]) %> 元。人员排班待核实。</div></div><% end %>
     <% end %>
-    <% if @paths %>
+    <% if @paths.present? %>
       <div class="card-header border-top"><h2 class="card-title">实付对比 · <%= @buyer %></h2>
         <% if @balance %><div class="card-actions text-secondary">可用积分 <%= @balance %> 分</div><% end %>
       </div>
@@ -77,6 +100,18 @@
           </tbody>
         </table>
       </div>
+    <% end %>
+    <% if @cards.present? || (@cards && @redemption_only) %>
+      <%= render layout: "admins/shared/form_section", locals: { title: "已购套餐", help: "每次使用一组中的一次，不再抵扣会员优惠、优惠券或积分。这里只试算，不占次数。" } do %>
+        <% if @cards.empty? %><div class="col-12">该用户未持有适用套餐</div><% end %>
+        <% @cards.each do |card| %>
+          <div class="col-12 d-flex gap-2 align-items-center flex-wrap">
+            <span class="fw-medium"><%= card[:name] %> #<%= card[:id] %></span>
+            <span><%= card[:group] %> · 剩余 <%= card[:left] %> 次</span>
+            <span class="<%= card[:error] ? 'text-secondary' : 'text-success' %>"><%= card[:error] || "可用 1 次，无需另付服务费" %></span>
+          </div>
+        <% end %>
+      <% end %>
     <% end %>
     <div class="<%= admin_form_actions_class("card-footer bg-transparent") %>">
       <%= render "admins/shared/submit_button", icon: :search, label: "试算" %>

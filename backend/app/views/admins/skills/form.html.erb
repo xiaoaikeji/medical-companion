@@ -1,0 +1,39 @@
+<% row = @skill; title = row.persisted? ? "编辑技能资质" : "新增技能资质" %>
+<% content_for :title, title %>
+<%= render "admins/shared/enhanced_select_assets" %>
+<%= render layout: "admins/shared/list_page_header", locals: { title: title, icon: :settings } do %>
+  <%= admin_action_link "返回列表", admins_skills_path(@context), icon: :arrow_left %>
+<% end %>
+<%= form_with model: row, url: (row.persisted? ? admins_skill_path(row, @context) : admins_skills_path(@context)), class: "card", data: { admin_form: true } do |f| %>
+  <%= f.hidden_field :revision, value: @input ? @input[:revision] : row.revision %>
+  <% toggle = capture do %>
+    <label class="form-check form-switch m-0">
+      <%= f.check_box :enabled, class: "form-check-input", role: "switch", checked: @input ? @input[:enabled] == "1" : row.enabled? %>
+      <span class="form-check-label">启用</span>
+    </label>
+  <% end %>
+  <%= render layout: "admins/shared/form_section", locals: { title: "基本信息", first: true, actions: toggle } do %>
+    <%= render "admins/services/field", f: f, field: :name, label: "名称", value: row.name, required: true %>
+    <%= render "admins/services/field", f: f, field: :kind, label: "类型", value: row.kind, options: (row.persisted? ? Skill::KINDS.slice(row.kind) : Skill::KINDS).invert, required: true, help: "创建后类型固定。服务编辑页会按类型分开显示。" %>
+    <%= render "admins/services/field", f: f, field: :sort, label: "排序", value: row.sort, required: true, help: "数值小的排在前面。" %>
+    <%= render "admins/services/field", f: f, field: :note, label: "内部备注", value: row.note %>
+  <% end %>
+  <%= render layout: "admins/shared/form_section", locals: { title: "认定要求" } do %>
+    <% Skill::CHECKS.each do |key, label| %>
+      <div class="col-12 col-md-4">
+        <label class="form-check m-0">
+          <%= f.check_box key, checked: @input ? @input[key] == "1" : row.rules[key] == true, class: "form-check-input" %>
+          <span class="form-check-label"><%= label %></span>
+        </label>
+      </div>
+    <% end %>
+    <% if row.persisted? && (count = row.service_skills.distinct.count(:service_id)).positive? %>
+      <div class="col-12"><div class="alert alert-info mb-0 d-block">有 <%= link_to "#{count} 个关联服务", admins_skill_path(row, @context) %>。停用后保留原条件，同组没有其他可选项的服务将无法预约。</div></div>
+    <% end %>
+    <%= render "admins/services/field", f: f, field: :reason, label: "操作原因", full: true, required: true %>
+  <% end %>
+  <div class="<%= admin_form_actions_class("card-footer bg-transparent") %>">
+    <%= admin_action_link "取消", admins_skills_path(@context), icon: :close %>
+    <%= render "admins/shared/submit_button", label: "保存", icon: :save %>
+  </div>
+<% end %>

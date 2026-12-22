@@ -8,7 +8,7 @@ class ServiceChange
     @record, @actor, @input = record, actor, input.to_h.with_indifferent_access
   end
 
-  def save!
+  def save!(confirmation: nil, preview: false)
     Service.transaction(requires_new: true) do
       admin = Admin.lock.find(@actor.id)
       PeizhenCatalog.lock_grant(admin)
@@ -21,14 +21,15 @@ class ServiceChange
       before = @record.persisted? ? @record.attributes.slice(*Service::FIELDS) : {}
       prior = ServiceSkill.groups(@record)
       before["requirements"] = prior if @record.persisted?
-      groups = @record.deleted_at ? prior : ServiceSkill.parse(@input[:requirements])
+      groups = @record.deleted_at ? prior : ServiceSkill.parse(@input[:requirements], prior: prior)
       @record.pending_requirements = groups
       apply!
       @record.updated_at = Time.current if groups != prior
       @record.save!
       ServiceSkill.replace!(@record, groups)
+      subsidy = PeizhenForecast.check!(@record, admin, confirmation, preview: preview) if preview || @record.state == "selling"
       Log.record!(actor: admin, category: "catalog", action: "service.save", target: @record,
-        details: { reason: reason, version: @record.lock_version, before: before,
+        details: { reason: reason, version: @record.lock_version, before: before, subsidy: subsidy,
           after: @record.attributes.slice(*Service::FIELDS).merge("requirements" => groups), effective_at: Time.current.iso8601(6) })
     end
   rescue Points::Error, Marketing::Error => error

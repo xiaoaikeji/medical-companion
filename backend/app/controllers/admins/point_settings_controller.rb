@@ -10,8 +10,11 @@ module Admins
 
     def update
       @form = Points::Settings.new(params.expect(point_settings: %i[valid_days revision reason redeem per_yuan cap reward]))
-      @form.save!(current_admin)
+      @form.save!(current_admin, confirmation: params[:subsidy_confirmation])
       redirect_to admins_point_settings_path, notice: "设置已保存", status: :see_other
+    rescue PeizhenForecast::Review => error
+      @forecast = error
+      render :show, status: :unprocessable_content
     rescue Points::Conflict => error
       @form.errors.add(:base, error.message)
       render :show, status: :conflict

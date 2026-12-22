@@ -32,13 +32,19 @@ module Admins
       @estimate = params.expect(estimate: %i[at hospital_id area_id address overtime_units user_no app_id])
       slot = @estimate.slice(:hospital_id, :area_id, :address).to_h.symbolize_keys.merge(
         at: Time.zone.iso8601(@estimate[:at].to_s), overtime_units: Integer(@estimate[:overtime_units].presence || 0))
-      @quote = ServiceBooking.check!(service: @service, **slot)
+      @redemption_only = @service.state == "closed"
+      @quote = ServiceBooking.check!(service: @service, redemption: @redemption_only, **slot)
       return if @estimate[:user_no].blank?
       raise Catalog::Denied unless @manage && Marketing.checkout
       user = user_access.users.find_by(user_no: @estimate[:user_no].strip)
       app = @sources.find_by(id: Directory.id(@estimate[:app_id]))
       raise Marketing::Denied unless user && app
-      @paths = PeizhenCheckout.choices(user: user, app: app, service: @service.code, slot: slot)
+      PeizhenCheckout.verify!(user, app)
+      if Marketing.plans && Marketing.access("plan", current_admin, user_access).include?(:records)
+        @cards = PeizhenCheckout.cards(user: user, service: @service, at: slot[:at])
+      end
+      @paths = [] if @redemption_only
+      @paths ||= PeizhenCheckout.choices(user: user, app: app, service: @service.code, slot: slot)
       @buyer = user.display_name
       @balance = Points::Book.read(user).available if Points.enabled?
     rescue Marketing::Denied
@@ -63,8 +69,12 @@ module Admins
 
     def update
       @input = params.expect(service: [ *ServiceChange::FIELDS, { required_documents: [], requirements: {} } ])
-      ServiceChange.new(@service, current_admin, @input).save!
+      ServiceChange.new(@service, current_admin, @input).save!(confirmation: params[:subsidy_confirmation], preview: params[:forecast_preview] == "1")
       redirect_to admins_service_path(@service, @context), notice: "服务项目已保存", status: :see_other
+    rescue PeizhenForecast::Review => error
+      @forecast = error
+      @service.reload if @service.persisted?
+      render :form, status: error.token ? :unprocessable_content : :ok
     rescue Catalog::Denied
       raise
     rescue Catalog::Error, ActiveRecord::ActiveRecordError => e

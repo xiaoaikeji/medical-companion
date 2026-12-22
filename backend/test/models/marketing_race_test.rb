@@ -12,10 +12,21 @@ class MarketingRaceTest < ActiveSupport::TestCase
     race { |u| reserve(@offers.last, "card#{u.id}", user: u) }
     assert_equal 1, @offers.first.coupons.count
     assert_equal 1, @offers.last.pass_purchases.count
+
+    purchase = @offers.last.pass_purchases.sole
+    Marketing.plans = Module.new
+    card = Marketing::Passes.settle!(purchase: purchase, outcome: "paid", cents: purchase.snapshot["price"], paid_at: Time.current)
+    race("本组可用次数不足") do |u|
+      Marketing::Passes.hold!(card: card, user: purchase.user, number: "last#{u.id}", bucket: "单项", item: "P3")
+    end
+    assert_equal 0, card.reload.remaining["单项"]
+    assert_equal 1, card.pass_entries.count
   ensure
     ids = [ @user.id, @other.id ]
     MarketingEvent.where(user_id: ids).delete_all
     Coupon.where(user_id: ids).delete_all
+    PassEntry.where(user_id: ids).delete_all
+    PassCard.where(holder_id: ids).delete_all
     PassPurchase.where(user_id: ids).delete_all
     Log.where(actor_type: "Admin", actor_id: @actor.id).delete_all
     MarketingOffer.where(id: @offers).delete_all
@@ -29,7 +40,7 @@ class MarketingRaceTest < ActiveSupport::TestCase
 
   private
 
-  def race
+  def race(rejected = "库存不足")
     ready = Queue.new
     go = Queue.new
     workers = [ @user, @other ].map do |user|
@@ -46,6 +57,6 @@ class MarketingRaceTest < ActiveSupport::TestCase
     end
     2.times { ready.pop }
     2.times { go << true }
-    assert_equal [ :ok, "库存不足" ].sort_by(&:to_s), workers.map(&:value).sort_by(&:to_s)
+    assert_equal [ :ok, rejected ].sort_by(&:to_s), workers.map(&:value).sort_by(&:to_s)
   end
 end

@@ -1,0 +1,166 @@
+# Publisher-side estimates only. No forecast writes income, points or cash.
+class PeizhenForecast
+  class Review < StandardError
+    attr_reader :rows, :token
+
+    def initialize(rows, token)
+      @rows, @token = rows, token
+      super("请核对收益预览和补贴金额")
+    end
+  end
+
+  def self.check!(subject, actor, confirmation, preview: false)
+    raise Review.new([], nil) if preview && Catalog.source != PeizhenCatalog
+    return unless Catalog.source == PeizhenCatalog
+
+    options = Setting.where(key: %w[operations commission]).pluck(:key, :settings).to_h
+    forecast = options.dig("operations", "forecast") || {}
+    return if !preview && !forecast.key?("reserve_cents")
+
+    rows = new(options).estimate(subject)
+    risks = rows.select { |row| row[:gap].to_i.positive? }
+    token = Digest::SHA256.hexdigest([ actor.id, rows ].to_json) if risks.any?
+    raise Review.new(rows, token) if preview || (token && token != confirmation)
+    { accepted_at: Time.current.iso8601(6), admin_id: actor.id, estimates: risks } if token
+  end
+
+  def initialize(options)
+    @forecast = options.dig("operations", "forecast") || {}
+    @policy = options["commission"] || {}
+    @points = Points::Settings.current.effective if Points.enabled?
+    @membership = Memberships::Rules.current if Memberships.enabled?
+    @coupons = Marketing.coupons ? MarketingOffer.where(kind: "coupon", enabled: true).order(:id).to_a : []
+    @plans = Marketing.plans ? MarketingOffer.where(kind: "plan", enabled: true).order(:id).to_a : []
+    @tree = Catalog.tree("service")
+  end
+
+  def estimate(subject)
+    services = Service.supplying.order(:id).to_a
+    @by_code = services.index_by(&:code)
+    plans = @plans
+    if subject.is_a?(Service)
+      services = [ subject ]
+      @by_code[subject.code] = subject
+      plans = plans.select { |offer| offer.terms["groups"].values.any? { |g| g["items"].include?(subject.code) } }
+    elsif subject.is_a?(MarketingOffer) && subject.kind == "plan"
+      services = []
+      plans = [ subject ]
+    elsif subject.is_a?(MarketingOffer)
+      services = services.select { |s| applies?(subject.terms, s) }
+      plans = plans.select { |plan| Array(subject.terms["plans"]).include?(plan.id) }
+    end
+    rows = services.flat_map { |s| single(s) } + plans.map { |plan| package(plan) }
+    rows.concat(outstanding(subject)) if subject.is_a?(Service) && subject.persisted?
+    rows
+  end
+
+  private
+
+  def applies?(terms, service)
+    case terms["scope"]
+    when "all" then true
+    when "items" then terms["items"].include?(service.code)
+    when "category" then @tree.ancestors(service.category_id).map(&:id).include?(terms["category_id"])
+    else false
+    end
+  end
+
+  def single(service)
+    price = service.price
+    points = @points&.merge(service.rules.fetch("points", {}))
+    reductions = [ 0 ]
+    @membership&.levels&.each do |level|
+      reductions << @membership.benefit(level["code"], service.code, price) if level["enabled"]
+    end
+    coupons = @coupons.select { |offer| applies?(offer.terms, service) }
+    floor = lowest(price, reductions.max, points, coupons)
+    fee = commission(service)
+    rows = [ result("#{service.name} · 原价", price, fee), result("#{service.name} · 优惠用满", floor, fee) ]
+    if fee && (travel = @forecast["travel_cents"])
+      rows.first[:income] = fee - travel
+      if service.duration && (minutes = @forecast["travel_minutes"])
+        hourly = Rational((fee - travel) * 60, service.duration + minutes).round
+        rows.first[:hourly] = hourly
+        rows.first[:low] = hourly < @forecast["hourly_cents"] if @forecast["hourly_cents"]
+      end
+    end
+    rows
+  end
+
+  # A sold card is an obligation, not a new sale. Never charge its coupon again.
+  def outstanding(service)
+    units = 0
+    fees = 0
+    cards = PassCard.where(pass_purchase: service.related_purchases).includes(:pass_entries, :pass_purchase)
+    cards.find_each do |card|
+      next if card.status.in?(%w[expired refunded exhausted])
+
+      left = card.remaining
+      card.groups.each do |key, group|
+        next unless group["items"].include?(service.code)
+        count = left.fetch(key) + card.pass_entries.select { |e| e.bucket == key && e.state == "held" }.sum(&:units)
+        next if count.zero?
+        costs = group["items"].map { |code| commission(@by_code[code]) }
+        units += count
+        fees = fees + costs.max * count if fees && costs.all?
+        fees = nil unless costs.all?
+      end
+    end
+    return [] if units.zero?
+
+    total = fees + @forecast["cost_cents"] * units if fees && @forecast["cost_cents"]
+    [ { label: "已售卡待履约 · #{units} 次", fee: fees, obligation: total } ]
+  end
+
+  def package(offer)
+    terms = offer.terms
+    coupons = @coupons.select { |coupon| Array(coupon.terms["plans"]).include?(offer.id) }
+    points = @points.merge("redeem" => true) if @points && terms["redeem"]
+    floor = lowest(terms["price"], 0, points, coupons)
+    groups = terms["groups"].values
+    costs = groups.map do |group|
+      fees = group["items"].map { |code| commission(@by_code[code]) }
+      fees.max * group["units"] if fees.all?
+    end
+    result("#{offer.name} · 全部用完", floor, (costs.sum if costs.all?), groups.sum { |g| g["units"] })
+  end
+
+  def lowest(price, reduction, points, offers)
+    paths = [ [ price - reduction, true ] ]
+    offers.each do |offer|
+      coupon = offer.terms
+      next if price < coupon["minimum"]
+      paths << [ [ price - coupon["discount"], 0 ].max, coupon["points"] ]
+    end
+    paths.map do |due, allowed|
+      if points && allowed
+        available = (due * points.fetch("per_yuan") + 99) / 100
+        due -= PeizhenMarketing.convert(points, due, available).last
+      end
+      due
+    end.min
+  end
+
+  def commission(service)
+    return unless service
+    terms = service.rules["commission"] || {}
+    return terms["fixed_cents"] if terms["mode"] == "fixed"
+    rate = terms.fetch("rate_bps", @policy["rate_bps"])
+    Rational(service.price * rate, 10_000).round if rate
+  end
+
+  def result(label, paid, fee, units = 1)
+    row = { label: label, paid: paid, fee: fee }
+    return row unless fee
+
+    row[:difference] = paid - fee
+    return row unless @forecast["cost_cents"]
+
+    row[:remaining] = row[:difference] - units * @forecast["cost_cents"]
+    row[:subsidy] = [ -row[:remaining], 0 ].max
+    if @forecast["reserve_cents"]
+      row[:gap] = [ units * @forecast["reserve_cents"] - row[:remaining], 0 ].max
+    end
+    row
+  end
+end

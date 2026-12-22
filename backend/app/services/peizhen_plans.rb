@@ -44,7 +44,10 @@ module PeizhenPlans
     options = Catalog.options
     rules["groups"].each_value do |group|
       options.verify!(group["items"])
-      current = Service.where(code: group["items"]).pluck(:code, :duration).to_h
+      current = Service.where(code: group["items"]).to_h do |service|
+        service.bookable!
+        [ service.code, service.duration ]
+      end
       raise Marketing::Error, "服务时长有变，请重新核对方案" unless current == group["durations"]
     end
     rules["reward"] = 0

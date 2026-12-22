@@ -24,9 +24,9 @@ module Marketing
       end
     end
 
-    def save!(offer, input, actor:)
+    def save!(offer, input, actor:, confirmation: nil, preview: false)
       kind = offer.kind
-      MarketingOffer.transaction do
+      MarketingOffer.transaction(requires_new: true) do
         admin = Marketing.authorize!(kind, actor, :manage)
         Category.synchronize!(shared: true)
         offer.lock! if offer.persisted?
@@ -60,15 +60,16 @@ module Marketing
           end
         end
         offer.save!
-        audit(kind, "manage", offer, admin, input["reason"], before, offer.attributes)
+        subsidy = PeizhenForecast.check!(offer, admin, confirmation, preview: preview) if preview || offer.enabled?
+        audit(kind, "manage", offer, admin, input["reason"], before, offer.attributes, subsidy: subsidy)
         offer
       end
     end
 
-    def audit(kind, action, record, admin, reason, before, after)
+    def audit(kind, action, record, admin, reason, before, after, subsidy: nil)
       Log.record!(actor: admin, target: record, category: kind, action: "#{kind}.#{action}",
         details: { reason: Marketing.reason!(reason), version: after["version"] || after["lock_version"],
-          before: before.except("created_at", "updated_at"), after: after.except("created_at", "updated_at") })
+          before: before.except("created_at", "updated_at"), after: after.except("created_at", "updated_at"), subsidy: subsidy }.compact)
     end
 
     def integer(value)

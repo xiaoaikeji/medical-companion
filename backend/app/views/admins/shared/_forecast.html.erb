@@ -1,0 +1,36 @@
+<% if @forecast %>
+  <div class="card-header border-top">
+    <h2 class="card-title">收益预览</h2>
+    <%= render "admins/shared/field_help", label: "查看收益预览说明", text: "按本次输入计算，每笔金额单位为元。优惠用满假设有足够积分，套餐取各组佣金最高的组合。未配置的佣金或成本不按零计算。目标缺口是离预期还差多少，需补贴是预计实际要补的钱。" %>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-vcenter card-table mb-0">
+      <thead><tr><th>成交方式</th><th>预计实收</th><th>应付佣金</th><th>扣佣后</th><th>扣成本后</th><th>目标缺口</th><th>需补贴</th><th>人员所得</th><th>预计时薪</th></tr></thead>
+      <tbody>
+        <% @forecast.rows.each do |row| %>
+          <tr>
+            <td><%= row[:label] %></td>
+            <% %i[paid fee difference remaining gap subsidy income hourly].each do |key| %>
+              <td class="<%= "text-danger" if (key == :hourly && row[:low]) || (key.in?(%i[gap subsidy]) && row[key].to_i.positive?) %>">
+                <%= row[key] ? format("%.2f", BigDecimal(row[key].to_s) / 100) : "—" %>
+                <% if key == :hourly && row[:low] %>低于预期<% end %>
+              </td>
+            <% end %>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+  </div>
+  <div class="card-body">
+    <% if (row = @forecast.rows.find { |item| item.key?(:obligation) }) %>
+      <p>已售卡剩余履约成本（含占用）<%= row[:obligation] ? "#{format('%.2f', BigDecimal(row[:obligation].to_s) / 100)} 元" : "尚未估算" %>。按每组可选项目的最高佣金测算。</p>
+    <% end %>
+    <% if @forecast.rows.empty? %>暂无可测算项目<% else %>金额单位为元，横线表示尚未估算或不适用。<% end %>
+    <% if @forecast.token %>
+      <label class="form-check mt-3 mb-0">
+        <%= check_box_tag "subsidy_confirmation", @forecast.token, false, class: "form-check-input", required: true %>
+        <span class="form-check-label">已核对目标缺口和所需补贴，确认按本次填写的原因发布</span>
+      </label>
+    <% end %>
+  </div>
+<% end %>

@@ -21,6 +21,7 @@ module PeizhenCheckout
     verify!(user, App.find(origin))
     row = Service.find_by!(code: item)
     raise Marketing::Error, "服务价格已变化，请重新试算" if cents != row.price
+    raise Marketing::Denied if slot.key?(:redemption) || slot.key?(:now) || slot.key?(:service)
     booking = ServiceBooking.check!(service: row, **slot)
     terms = { "service" => booking, "origin" => origin, "buyer" => user.id }
     if Points.enabled?
@@ -45,6 +46,17 @@ module PeizhenCheckout
       preview(**base, choice: choice, coupon: coupon, use_points: points).merge("title" => title,
         "expires" => coupon&.expires_at)
     end.sort_by { |row| [ row["payable"] || Float::INFINITY, row["points"].to_i ] }
+  end
+
+  def cards(user:, service:, at:)
+    PassCard.where(holder: user, pass_purchase: service.related_purchases).includes(:pass_entries, :pass_purchase).order(:id).flat_map do |card|
+      card.groups.filter_map do |bucket, group|
+        next unless group["items"].include?(service.code)
+        error = Marketing::Passes.preview(card: card, user: user, bucket: bucket, item: service.code, at: at)
+        { id: card.id, name: card.pass_purchase.snapshot.fetch("name"), group: group["title"],
+          left: card.remaining[bucket], error: error }
+      end
+    end
   end
 
   def confirm!(user:, app:, slot:, expected:, number:, deadline:)

@@ -86,8 +86,10 @@
     <%= render "field", f: f, field: :note, label: "内部备注", value: s.note %>
     <%= render "field", f: f, field: :reason, label: "操作原因", required: true, full: true %>
   <% end %>
+  <%= render "admins/shared/forecast" %>
   <div class="<%= admin_form_actions_class("card-footer bg-transparent") %>">
     <%= admin_action_link "取消", admins_services_path(@context), icon: :close %>
+    <button type="submit" name="forecast_preview" value="1" class="btn"><%= render "layouts/admins/icon", name: :eye %>收益预览</button>
     <%= render "admins/shared/submit_button", label: "保存", icon: :save %>
   </div>
 <% end %>

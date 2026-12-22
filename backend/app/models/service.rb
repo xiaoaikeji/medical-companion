@@ -63,9 +63,12 @@ class Service < ApplicationRecord
     end
   end
 
+  def related_purchases
+    PassPurchase.where("EXISTS (SELECT 1 FROM jsonb_each(snapshot->'groups') AS g WHERE g.value->'items' @> ?::jsonb)", [ code ].to_json)
+  end
+
   def outstanding_cards
-    purchases = PassPurchase.where("jsonb_path_exists(snapshot, '$.groups.*.items[*] ? (@ == $code)', jsonb_build_object('code', ?::text))", code)
-    PassCard.where(pass_purchase: purchases).includes(:pass_entries, :pass_purchase).find_each.count do |card|
+    PassCard.where(pass_purchase: related_purchases).includes(:pass_entries, :pass_purchase).find_each.count do |card|
       !card.status.in?(%w[refunded exhausted expired]) && card.groups.any? do |key, g|
         g["items"].include?(code) && (card.remaining[key].positive? || card.pass_entries.any? { |e| e.bucket == key && e.state == "held" })
       end
@@ -77,12 +80,13 @@ class Service < ApplicationRecord
   def check_rules
     errors.add(:base, "不能更换服务编号") if persisted? && will_save_change_to_code?
     errors.add(:base, "请选用启用中的服务分类") unless category&.kind == "service" && category.active?
+    errors.add(:base, "选择无需额外技能时，请先移除条件") if rules["no_skill_required"] && requirements.present?
     return unless enabled?
 
     errors.add(:base, "开始销售前请填写预计时长") unless duration
     errors.add(:base, "请明确本人是否参与") unless [ true, false ].include?(rules["requires_presence"])
     groups = requirements
-    unless (rules["no_skill_required"] == true) ^ groups.present?
+    unless rules["no_skill_required"] == true || groups.present?
       errors.add(:base, "请填写技能条件组，或明确选择无需额外技能")
     end
     errors.add(:base, "提前时间无效") unless rules.fetch("advance_booking", 0).is_a?(Integer) && rules.fetch("advance_booking", 0) >= 0
