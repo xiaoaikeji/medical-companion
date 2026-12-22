@@ -4,8 +4,12 @@
 <%= render layout: "admins/shared/list_page_header", locals: { title: title, icon: :user } do %>
   <%= link_to admins_membership_levels_path(@context), class: "btn text-nowrap" do %><%= render "layouts/admins/icon", name: :arrow_left %>返回列表<% end %>
 <% end %>
+<% content_for :head do %><%= javascript_include_tag "admins/membership_level", defer: true %><% end %>
 <% url = @original ? admins_membership_level_path(@original["list_id"], @context) : admins_membership_levels_path(@context) %>
-<%= form_with scope: :level, url: url, method: (@original ? :patch : :post), class: "card", data: { admin_form: true } do |fields| %>
+<% form_id = "membership-level-form" %>
+<%= form_with scope: :level, url: url, id: form_id, method: (@original ? :patch : :post), class: "card",
+      data: { admin_form: true, disable_confirmation: ("level-status-#{@original['list_id']}" if @original),
+              threshold: @rules.basis, disable_field: "level[enabled]", disable_value: (@original["enabled"] ? "0" : "1" if @original) } do |fields| %>
   <%= fields.hidden_field :version, value: @rules.version %>
   <% item = @item %>
   <% invalid = @invalid_field&.last %>
@@ -14,27 +18,31 @@
     <div class="col-12 col-md-6">
       <div class="d-flex align-items-center gap-1 form-label">
         等级状态
-        <%= render "admins/shared/field_help", label: "查看等级状态说明", text: "保存后可在#{Memberships.label}等级列表中启用或停用。" %>
+        <%= render "admins/shared/field_help", label: "查看等级状态说明", text: "停用后，用户不能再获得这个等级。已获得的用户保留原有权益。" %>
       </div>
-      <% if @original %>
-        <span class="badge bg-<%= @original['enabled'] ? 'success' : 'warning' %>-lt"><%= @original["enabled"] ? "启用" : "停用" %></span>
-      <% else %>
-        <%= admin_status_switch fields, checked: [true, "1"].include?(item["enabled"]) %>
-      <% end %>
+      <%= admin_status_switch fields, checked: [true, "1"].include?(item["enabled"]) %>
     </div>
   <% end %>
-  <% upgrade = capture do %>
-    <div class="d-flex align-items-center gap-1">
-      <label class="form-check form-switch mb-0">
-        <%= fields.check_box :auto, checked: [true, "1"].include?(item["auto"]), class: "form-check-input", role: "switch" %>
-        <span class="form-check-label">允许自动升级</span>
-      </label>
-      <%= render "admins/shared/field_help", label: "查看允许自动升级说明",
-            text: "等级启用后，打开此开关，用户达到#{@rules.basis == 'count' ? '次数' : '消费'}门槛就能免费升级。关闭后不再自动升到这一级，已有会员保留等级。" %>
+  <%= render layout: "admins/shared/form_section", locals: { title: "升级规则" } do %>
+    <div class="col-12 col-md-6">
+      <div class="d-flex align-items-center gap-1 mb-2">
+        <%= admin_status_switch fields, field: :auto, label: "允许自动升级", checked: [true, "1"].include?(item["auto"]) %>
+        <%= render "admins/shared/field_help", label: "查看允许自动升级说明",
+              text: "等级启用后，达到#{@rules.basis == 'count' ? '次数' : '消费'}门槛的用户可免费升级。关闭后，已有会员保留等级。" %>
+      </div>
+      <% thresholds = @rules.basis == "count" ? { count: "次数门槛", amount: "消费门槛" } : { amount: "消费门槛", count: "次数门槛" } %>
+      <div class="row g-3">
+        <%= render "fields", form: fields, labels: thresholds, full: true %>
+      </div>
     </div>
-  <% end %>
-  <%= render layout: "admins/shared/form_section", locals: { title: "升级规则", actions: (@catalog ? upgrade : nil) } do %>
-    <%= render "fields", form: fields, labels: { count: "次数门槛", amount: "消费门槛", plan: "购买方案编号", price: "购买价格" } %>
+    <div class="col-12 col-md-6">
+      <div class="d-flex align-items-center gap-1 mb-2">
+        <%= admin_status_switch fields, field: :paid, label: "允许付费升级", checked: [true, "1"].include?(item["paid"]) %>
+        <%= render "admins/shared/field_help", label: "查看允许付费升级说明",
+              text: "等级启用后，较低等级的用户可以付费升级。实际应付金额按营销设置中的#{@rules.mode == 'full' ? '全额购买' : '补差价'}规则计算。" %>
+      </div>
+      <%= render "fields", form: fields, labels: { price: "购买价格" }, full: true %>
+    </div>
   <% end %>
   <%= render layout: "admins/shared/form_section", locals: { title: "等级权益" } do %>
     <%= render "fields", form: fields, labels: { minimum: "优惠门槛", discount: "减免金额" } %>
@@ -48,8 +56,7 @@
         <%= fields.select :coverage, [["仅勾选的#{@catalog.label}", "selected"], ["全部#{@catalog.label}（含以后新增）", "all"]], { selected: item["coverage"] || (@original && item["services"].blank? ? "all" : "selected") }, class: "form-select", required: true, data: { enhanced_select: "single" } %>
       </div>
     <% else %>
-      <%= render "fields", form: fields, labels: { services: "适用项目编号" } %>
-      <div class="col-12 col-md-6 d-flex align-items-center align-self-md-end pb-md-2"><%= upgrade %></div>
+      <%= render "fields", form: fields, labels: { services: "适用项目编号" }, full: true %>
     <% end %>
     <%= render "fields", form: fields, labels: { description: "权益说明" }, full: !@catalog %>
     <% if @catalog %>
@@ -77,3 +84,4 @@
     </div>
   </div>
 <% end %>
+<%= render "status", item: @original, edit_form_id: form_id if @original %>

@@ -357,6 +357,76 @@ class PeizhenMembershipsTest < ActionDispatch::IntegrationTest
     assert_equal 3, Memberships::Rules.current.version
   end
 
+  test "level forms share switches, preserve the plan on edits and apply the new status with a version check" do
+    publish
+    [ new_admins_membership_level_path, edit_admins_membership_level_path(1) ].each do |path|
+      get path
+      assert_response :ok
+      assert_select ".card-header input[role=switch], input[name='level[plan]']", count: 0
+      assert_select ".card-body #level_enabled[role=switch][checked]"
+      assert_select ".card-header:has(h2:contains('升级规则')) + .card-body" do
+        assert_select "#level_auto[role=switch]"
+        assert_select "#level_paid[role=switch]"
+        assert_select "#level_price"
+      end
+    end
+    assert_select "#level_paid[checked]"
+    assert_select "#level_price[value='39']"
+    assert_select "form[data-disable-field='level[enabled]'][data-disable-value='0']"
+    assert_select ".modal h2", text: "停用会员等级"
+    buy("silver", 3900)
+    fields = { version: "1", rank: "1", name: "银卡", enabled: "0", auto: "1", count: "1", coverage: "all",
+      paid: "1", price: "49", plan: "untrusted" }
+    url = admins_membership_level_path(1, q: "银")
+    patch url, params: { level: fields, exceptions: {} }
+    assert_redirected_to admins_membership_levels_path(q: "银")
+    silver = account.rules.level("silver")
+    assert_not silver["enabled"]
+    assert_equal [ "plan-silver", 4900 ], silver.values_at("plan", "price")
+    assert_equal "silver", account.current["level"]
+    order = MembershipRecord.find_by!(kind: "purchase", number: "silver")
+    assert_equal [ "plan-silver", 3900 ], order.data.values_at("plan", "price")
+    patch url, params: { level: fields.merge(enabled: "1"), exceptions: {} }
+    assert_not account.rules.level("silver")["enabled"]
+    get edit_admins_membership_level_path(1)
+    assert_select "#level_enabled[checked]", count: 0
+    assert_select ".modal h2", text: "启用会员等级"
+    patch url, params: { level: fields.merge(version: "2", enabled: "1"), exceptions: {} }
+    assert account.rules.level("silver")["enabled"]
+    sign_in @reader
+    patch url, params: { level: fields.merge(version: "3"), exceptions: {} }
+    assert_response :forbidden
+    assert_equal 3, account.rules.version
+  end
+
+  test "paid upgrades use a server plan, require a valid price and ignore inactive prices" do
+    fields = { version: "0", rank: "1", name: "优享", enabled: "1", auto: "0", coverage: "all", paid: "1" }
+    [ "", "0", "1.001" ].each do |price|
+      post admins_membership_levels_path, params: { level: fields.merge(price: price), exceptions: {} }
+      assert_response :unprocessable_content
+      assert_select "#level_price.is-invalid"
+      assert_select "#level_paid[checked]"
+      assert_select "#level_auto[checked]", count: 0
+      assert_equal 0, account.rules.version
+    end
+    post admins_membership_levels_path, params: { level: fields.merge(price: "19.90"), exceptions: {} }
+    assert_redirected_to admins_membership_levels_path
+    first = account.rules.levels.sole
+    assert first["plan"].present?
+    assert_equal 1990, account.quote(first["code"])["due"]
+    url = admins_membership_level_path(1)
+    fields.merge!(version: "1", paid: "0", price: "19.90")
+    patch url, params: { level: fields, exceptions: {} }
+    assert_response :unprocessable_content
+    assert_equal 1, account.rules.version
+    patch url, params: { level: fields.merge(auto: "1", count: "1"), exceptions: {} }
+    assert_redirected_to admins_membership_levels_path
+    assert_equal [ nil, nil ], account.rules.levels.sole.values_at("plan", "price")
+    assert_raises(Memberships::Conflict) { account.quote(first["code"]) }
+    patch url, params: { level: fields.merge(version: "2", paid: "1", price: "25"), exceptions: {} }
+    assert_equal [ first["plan"], 2500 ], account.rules.levels.sole.values_at("plan", "price")
+  end
+
   test "separate status confirmation preserves existing qualifications and respects current version and rights" do
     publish
     write { |a| a.complete!(number: "VISIT", kind: "service", cents: 1500) }
@@ -411,6 +481,26 @@ class PeizhenMembershipsTest < ActionDispatch::IntegrationTest
     resolve(100, "R2")
     assert account.records.find_by!(number: "R2").data["follow_up"]
     assert_equal "silver", account.current["level"]
+  end
+
+  test "pending reviews keep independent request numbers and decisions" do
+    publish
+    3.times do |i|
+      write { |a| a.complete!(number: "VISIT-#{i}", kind: "service", cents: 1500) }
+      request_refund("VISIT-#{i}", 500, "progress", "REVIEW-#{i}")
+    end
+    get admins_user_membership_path(@user)
+    assert_select "h2", text: "待复核 · 3 笔"
+    numbers = css_select("input[name='review[number]']").map { |input| input["value"] }
+    assert_equal %w[REVIEW-0 REVIEW-1 REVIEW-2], numbers
+    assert_select "select[data-review-choice]", count: 3
+    tokens = css_select("input[name='review[token]']").map { |input| input["value"] }
+    post review_admins_user_membership_path(@user), params: { review: { number: numbers.second, token: tokens.second, choice: "recommended" } }
+    assert_redirected_to admins_user_membership_path(@user)
+    follow_redirect!
+    assert_select "h2", text: "待复核 · 2 笔"
+    assert_equal %w[REVIEW-0 REVIEW-2], css_select("input[name='review[number]']").map { |input| input["value"] }
+    assert_equal %w[pending approved pending], account.records.where(kind: "refund").order(:id).pluck(:state)
   end
 
   test "fee refund may be reduced but cannot exceed the approved amount" do

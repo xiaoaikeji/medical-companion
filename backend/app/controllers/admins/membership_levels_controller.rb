@@ -3,7 +3,7 @@ module Admins
     include MembershipConfiguration
 
     STATUSES = { "enabled" => "启用", "disabled" => "停用" }.freeze
-    FIELDS = %i[version reason name rank enabled auto count amount plan price minimum discount services description exceptions].freeze
+    FIELDS = %i[version reason name rank enabled auto count amount paid price minimum discount services description exceptions].freeze
 
     before_action :list_context
     before_action :load_catalog, only: %i[new edit create update]
@@ -27,7 +27,7 @@ module Admins
     end
 
     def edit
-      @item = @original
+      @item = @original.merge("paid" => @original["plan"].present?)
       render :form
     end
 
@@ -82,8 +82,10 @@ module Admins
       input = params.expect(level: FIELDS)
       raise ActionController::BadRequest unless input.values.all? { |value| value.is_a?(String) }
       raise ActionController::BadRequest unless input[:auto].in?(%w[0 1])
-      raise ActionController::BadRequest if @original && input.key?(:enabled)
-      raise ActionController::BadRequest unless @original || input[:enabled].in?(%w[0 1])
+      # Forms opened before the switch was added do not post the current status.
+      input[:enabled] ||= @original["enabled"] ? "1" : "0" if @original
+      input[:paid] ||= (@original&.dig("plan") || input[:price].present?) ? "1" : "0"
+      raise ActionController::BadRequest unless input[:enabled].in?(%w[0 1]) && input[:paid].in?(%w[0 1])
 
       @item = input.except(:version, :reason).to_h
       if @catalog
@@ -143,6 +145,7 @@ module Admins
     def parse_selection(row)
       @invalid_field = nil
       choices = params[:exceptions]
+      choices = ActionController::Parameters.new if choices.nil? && @catalog.items.empty?
       unless choices.is_a?(ActionController::Parameters) && choices.keys.sort == @catalog.items.keys.sort
         raise Memberships::Error, "目录已变化或选项不完整，请刷新核对"
       end
@@ -166,6 +169,20 @@ module Admins
       end
     end
 
+    def assign_purchase(item, row)
+      # The active plan is part of purchase quotes. Keep its identity when sales are turned off.
+      plan = @original&.dig("plan") || @original&.dig("inactive_plan")
+      if row["paid"] == "1"
+        @invalid_field = [ row, "price" ]
+        item["price"] = cents(row["price"])
+        raise Memberships::Error, "购买价格须大于 0 元" unless item["price"]&.positive?
+
+        item["plan"] = plan || SecureRandom.uuid
+      elsif plan
+        item["inactive_plan"] = plan
+      end
+    end
+
     def parse_level(row)
       code = @original&.fetch("code")
       @invalid_field = [ row, "name" ]
@@ -175,11 +192,20 @@ module Admins
       raise Memberships::Error, "请填写等级顺序" if row["rank"].blank?
 
       item = { "code" => code || SecureRandom.uuid, "name" => row["name"].to_s.strip,
-        "enabled" => @original ? @original["enabled"] : row["enabled"] == "1", "auto" => row["auto"] == "1", "plan" => row["plan"].presence,
+        "enabled" => row["enabled"] == "1", "auto" => row["auto"] == "1",
         "description" => row["description"].to_s.strip, "services" => row["services"].to_s.split(/[、,，\s]+/).uniq }
-      %w[rank count amount minimum discount price].each do |key|
+      assign_purchase(item, row)
+      %w[rank count amount minimum discount].each do |key|
+        if !item["auto"] && key.in?(%w[count amount])
+          item[key] = @original&.dig(key)
+          next
+        end
         @invalid_field = [ row, key ]
         item[key] = key.in?(%w[rank count]) ? integer(row[key]) : cents(row[key])
+      end
+      if item["enabled"] && item["auto"] && !item[@rules.basis]&.positive?
+        @invalid_field = [ row, @rules.basis ]
+        raise Memberships::Error, @rules.basis == "count" ? "次数门槛须大于 0 次" : "消费门槛须大于 0 元"
       end
       @invalid_field = nil
       if item["minimum"] || item["discount"]

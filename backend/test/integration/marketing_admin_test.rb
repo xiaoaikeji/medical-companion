@@ -158,6 +158,37 @@ class MarketingAdminTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "recipient picker only lists active authorized accounts for manual issue" do
+    row = offer("coupon")
+    url = recipients_admins_offer_path("coupon", row)
+    get admins_offers_path("coupon")
+    assert_select "#issue-#{row.id} select[data-user-options=?][required]", url
+    assert_select "#issue-#{row.id} button[data-admin-submit] svg path[d='M10 14l11 -11']"
+    assert_select "input[name='issue[user_no]']", count: 0
+    @other.update!(status: "disabled")
+    get url
+    assert_response :ok
+    assert_includes response.parsed_body.pluck("value"), @user.user_no
+    assert_not_includes response.parsed_body.pluck("value"), @other.user_no
+    [ @user.nickname, @user.user_no ].each do |query|
+      get url, params: { q: query }
+      assert_equal [ { "text" => "小琳 · #{@user.user_no}", "value" => @user.user_no } ], response.parsed_body
+    end
+    other = User.create!(platform: "wechat", nickname: @user.nickname)
+    get url, params: { q: @user.nickname }
+    assert_equal [ other.user_no, @user.user_no ], response.parsed_body.pluck("value")
+    get recipients_admins_offer_path("plan", offer("plan"))
+    assert_response :forbidden
+    row.update!(enabled: false)
+    get url
+    assert_response :forbidden
+    row.update!(enabled: true)
+    Admins::UserAccess.policy = ->(_) { { app_ids: :all, user_ids: [ @other.id ], fields: [] } }
+    get url
+    assert_response :forbidden
+    assert_empty Coupon.all
+  end
+
   test "issued records share detail and scope with users, replay no-ops, revocation rejects old post" do
     row = offer("coupon")
     args = { issue: { user_no: @user.user_no, version: row.lock_version, number: "issue1", reason: "补发活动" } }
@@ -193,6 +224,21 @@ class MarketingAdminTest < ActionDispatch::IntegrationTest
     post issue_admins_offer_path("coupon", row), params: args
     assert_response :forbidden
     assert_equal 1, Coupon.count
+  end
+
+  test "only an expired returned coupon offers the send action" do
+    coupon = issue(offer("coupon"))
+    get admins_benefit_path("coupon", coupon)
+    assert_select "form[action*=adjust]", count: 0
+    Marketing::Coupons.hold!(coupon: coupon, user: @user, number: "S-1", lines: [ { item: "P1", cents: 20_000 } ])
+    Marketing::Coupons.settle!(coupon: coupon, user: @user, number: "S-1", outcome: "paid")
+    travel 11.days do
+      Marketing::Coupons.return!(coupon: coupon, user: @user, number: "S-1", refund: "R-1")
+      get admins_benefit_path("coupon", coupon)
+      assert_select "button[data-admin-submit]", text: "确认补券" do
+        assert_select "svg path[d='M10 14l11 -11']"
+      end
+    end
   end
 
   test "coupon events distinguish release, use and return with the original order and refund" do

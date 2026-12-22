@@ -7,9 +7,9 @@
       <p><%= snapshot["basis"] == "count" ? "按次数" : "按金额" %> · <%= snapshot["mode"] == "full" ? "全额购买" : "补差价" %></p>
       <% snapshot["levels"].each do |item| %>
         <div class="border-top py-2 text-break">
-          <strong><%= item["rank"] %> · <%= item["title"] %></strong>　<%= item["enabled"] ? "开放" : "停用" %>
+          <strong><%= item["rank"] %> · <%= item["title"] %></strong>　<%= item["enabled"] ? "启用" : "停用" %>
           <div><%= item["auto"] ? "自动升级" : "不自动升级" %> · 次数 <%= item["count"] || "未填" %> · 消费 <%= financial_amount(item["amount"]) %></div>
-          <div><%= item["plan"] ? "方案 #{item['plan']} · 售价 #{financial_amount(item['price'])}" : "不开放购买" %></div>
+          <div><%= item["plan"] ? "允许付费升级 · 购买价格 #{financial_amount(item['price'])}" : "不允许付费升级" %></div>
           <% if item["discount"] %>满 <%= financial_amount(item["minimum"]) %> 减 <%= financial_amount(item["discount"]) %><% end %>
           <div><%= [item["description"].presence, (item["services"].presence&.join("、") || "全部项目" if item["discount"])].compact.join(" · ") %></div>
           <% item.fetch("overrides", {}).each do |id, rule| %>

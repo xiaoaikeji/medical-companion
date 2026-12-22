@@ -51,6 +51,6 @@
       <div class="col-12 col-md-4"><%= f.label :deadline, "新截止日期（含当天）", class: "form-label required" %><%= render "admins/shared/date_field", name: "adjustment[deadline]", id: "adjustment_deadline", label: "新截止日期", value: @adjustment&.dig(:deadline), required: true %></div>
       <div class="col-12 col-md"><%= f.label :reason, "#{action}原因", class: "form-label required" %><%= f.text_field :reason, value: @adjustment&.dig(:reason), required: true, size: nil, maxlength: 300, class: "form-control" %></div>
     </div></div>
-    <div class="<%= admin_form_actions_class("card-footer bg-transparent") %>"><%= render "admins/shared/submit_button", label: "确认#{action}", icon: :save %></div>
+    <div class="<%= admin_form_actions_class("card-footer bg-transparent") %>"><%= render "admins/shared/submit_button", label: "确认#{action}", icon: (@coupon ? :send : :calendar) %></div>
   <% end %>
 <% end %>

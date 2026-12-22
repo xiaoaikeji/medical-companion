@@ -56,7 +56,7 @@
     </div>
     <div class="<%= admin_form_actions_class("card-footer bg-transparent") %>">
       <%= link_to back, class: "btn" do %><%= render "layouts/admins/icon", name: :close %>取消<% end %>
-      <%= render "admins/shared/submit_button", label: "#{@confirm_token ? '确认' : '预览'}#{action}", icon: @confirm_token ? :save : :eye %>
+      <%= render "admins/shared/submit_button", label: "#{@confirm_token ? '确认' : '预览'}#{action}", icon: @confirm_token ? :check : :eye %>
     </div>
   <% end %>
 <% end %>

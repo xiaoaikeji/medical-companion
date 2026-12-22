@@ -12,7 +12,7 @@
       <div class="col-12 col-sm-6 col-lg-4"><%= f.label :plugin_appid, "插件 AppID", class: "form-label required" %>
         <%= f.text_field :plugin_appid, value: (draft["id"] if draft["action"] == "apply"), class: "form-control", required: true, maxlength: 64, size: nil, autocomplete: "off" %>
       </div>
-      <div class="col-auto"><%= render "admins/shared/submit_button", label: "申请使用", icon: :plus %></div>
+      <div class="col-auto"><%= render "admins/shared/submit_button", label: "申请使用", icon: :send %></div>
     <% end %>
   </div>
   <%= render "admins/apps/plugin_table", plugins: @plugins, manage: true, draft: draft %>

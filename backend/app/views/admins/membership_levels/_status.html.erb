@@ -1,9 +1,11 @@
 <% id = item["list_id"] %>
 <% action = item["enabled"] ? "停用" : "启用" %>
-<% form_id = "change-level-#{id}" %>
-<%= form_with scope: :level, url: status_admins_membership_level_path(id, @context), method: :patch, id: form_id, data: { admin_form: true } do |form| %>
-  <%= form.hidden_field :version, value: @rules.version, id: nil %>
-  <%= form.hidden_field :enabled, value: item["enabled"] ? "0" : "1", id: nil %>
+<% form_id = local_assigns[:edit_form_id] || "change-level-#{id}" %>
+<% unless local_assigns[:edit_form_id] %>
+  <%= form_with scope: :level, url: status_admins_membership_level_path(id, @context), method: :patch, id: form_id, data: { admin_form: true } do |form| %>
+    <%= form.hidden_field :version, value: @rules.version, id: nil %>
+    <%= form.hidden_field :enabled, value: item["enabled"] ? "0" : "1", id: nil %>
+  <% end %>
 <% end %>
 <% detail = item["enabled"] ? "停用后，用户不能再获得这个等级。已获得的用户仍可享受原有权益。" : "启用后，用户可按该等级的规则升级。已达到自动升级条件的用户会立即升级。" %>
 <%= render "admins/shared/confirmation_modal", modal_id: "level-status-#{id}", form_id: form_id, context: item["name"],

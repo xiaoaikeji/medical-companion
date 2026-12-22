@@ -48,7 +48,7 @@
                 <% if can_issue || @rights.include?(:manage) %>
                   <div class="d-flex gap-1">
                     <% if can_issue %>
-                      <button type="button" class="btn btn-sm px-1 px-xxl-2 btn-outline-primary text-nowrap" data-bs-toggle="modal" data-bs-target="#issue-<%= row.id %>"><%= render "layouts/admins/icon", name: :plus %>发券</button>
+                      <button type="button" class="btn btn-sm px-1 px-xxl-2 btn-outline-primary text-nowrap" data-bs-toggle="modal" data-bs-target="#issue-<%= row.id %>"><%= render "layouts/admins/icon", name: :send %>发券</button>
                     <% end %>
                     <% if @rights.include?(:manage) %>
                       <%= form_with scope: :offer, url: status_admins_offer_path(@kind, row, @context), method: :patch,
@@ -78,6 +78,7 @@
   <% end %>
 <% end %>
 <% if @issuable.any? %>
+  <%= render "admins/shared/enhanced_select_assets" %>
   <% @items.select { |row| @issuable.include?(row.id) }.each do |row| %>
     <div class="modal fade" tabindex="-1" id="issue-<%= row.id %>" aria-label="发券">
       <div class="modal-dialog modal-dialog-centered">
@@ -87,12 +88,13 @@
             <p><%= offer_terms(row) %> · <%= row.per_user ? "每人限领 #{row.per_user} 张" : "不限领取次数" %></p>
             <%= f.hidden_field :version, value: row.lock_version, id: nil %>
             <%= f.hidden_field :number, value: SecureRandom.uuid, id: nil %>
-            <%= f.label :user_no, "接收用户编号", for: "issue-user-#{row.id}", class: "form-label required" %>
-            <%= f.text_field :user_no, id: "issue-user-#{row.id}", required: true, size: nil, class: "form-control" %>
+            <%= f.label :user_no, "收券用户", for: "issue-user-#{row.id}", class: "form-label required" %>
+            <%= f.select :user_no, [], { include_blank: true }, id: "issue-user-#{row.id}", required: true, class: "form-select",
+                  placeholder: "选择用户或搜索昵称、编号", data: { enhanced_select: "search", inline_dropdown: true, user_options: recipients_admins_offer_path(@kind, row) } %>
             <%= f.label :reason, "发放原因", for: "issue-reason-#{row.id}", class: "form-label required mt-3" %>
             <%= f.text_field :reason, id: "issue-reason-#{row.id}", required: true, size: nil, maxlength: 300, class: "form-control" %>
           </div>
-          <div class="modal-footer justify-content-center"><%= render "admins/shared/submit_button", label: "确认发放", icon: :save %></div>
+          <div class="modal-footer justify-content-center"><%= render "admins/shared/submit_button", label: "确认发放", icon: :send %></div>
         <% end %>
       </div>
     </div>

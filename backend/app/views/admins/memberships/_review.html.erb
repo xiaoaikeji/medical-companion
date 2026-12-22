@@ -57,7 +57,7 @@
           <%= f.label :reason, "复核原因", for: "review-reason-#{row.id}", class: "form-label required" %>
           <%= f.text_field :reason, size: nil, maxlength: 300, disabled: true, id: "review-reason-#{row.id}", class: "form-control" %>
         </div>
-        <div class="<%= admin_form_actions_class("col-12") %>"><%= render "admins/shared/submit_button", label: "确认复核", icon: :save %></div>
+        <div class="<%= admin_form_actions_class("col-12") %>"><%= render "admins/shared/submit_button", label: "确认复核", icon: :check %></div>
       </div>
     <% end %>
   <% end %>

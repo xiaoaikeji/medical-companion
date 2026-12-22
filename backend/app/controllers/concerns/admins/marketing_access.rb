@@ -22,7 +22,7 @@ module Admins
       else
         case action_name
         when "index" then %i[offers]
-        when "issue" then %i[offers records issue]
+        when "issue", "recipients" then %i[offers records issue]
         else %i[offers manage]
         end
       end

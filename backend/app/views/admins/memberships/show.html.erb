@@ -45,7 +45,7 @@
           <%= f.label :reason, "赠送原因", class: "form-label required" %>
           <%= f.text_field :reason, value: @gift_reason, required: true, size: nil, maxlength: 300, class: "form-control", placeholder: "请填写赠送原因" %>
         </div>
-        <div class="<%= admin_form_actions_class("col-12") %>"><%= render "admins/shared/submit_button", label: "确认赠送", icon: :save %></div>
+        <div class="<%= admin_form_actions_class("col-12") %>"><%= render "admins/shared/submit_button", label: "确认赠送", icon: :gift %></div>
       </div></div>
     <% end %>
   <% end %>

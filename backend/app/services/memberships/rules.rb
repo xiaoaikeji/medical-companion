@@ -51,12 +51,12 @@ module Memberships
         raise Error, "请核对项目范围" unless item.fetch("services", []).is_a?(Array) && item.fetch("overrides", {}).is_a?(Hash)
         raise Error, "请核对等级名称和顺序" if item["code"] == "basic" || !positive?(item["rank"]) ||
           !item["name"].is_a?(String) || !item["name"].strip.size.between?(1, 40) || item["name"] == basic["name"]
-        raise Error, "开放等级至少有一种取得途径" if item["enabled"] && !item["auto"] && !item["plan"]
+        raise Error, "启用等级时，请至少打开自动升级或付费升级中的一项" if item["enabled"] && !item["auto"] && !item["plan"]
         if item["plan"]
           Memberships.number!(item["plan"])
-          raise Error, "请填写大于零的方案售价" unless positive?(item["price"])
+          raise Error, "购买价格须大于 0 元" unless positive?(item["price"])
         elsif item["price"]
-          raise Error, "请填写购买方案编号"
+          raise Error, "请开启付费升级后再设置购买价格"
         end
         validate_discount!(item)
         item.fetch("overrides", {}).each do |id, rule|

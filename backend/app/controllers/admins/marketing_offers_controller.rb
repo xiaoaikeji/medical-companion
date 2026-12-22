@@ -17,7 +17,7 @@ module Admins
         return redirect_to admins_offers_path(@kind, @filters.merge(page: (@pagy.last if @pagy.last > 1)))
       end
       @issuable = if @coupon && (@rights & %i[records issue]).size == 2
-        @items.select { |row| row.enabled? && row.terms.fetch("channels", [ "admin" ]).include?("admin") }.map(&:id).to_set
+        @items.select { |row| issuable?(row) }.map(&:id).to_set
       else
         Set.new
       end
@@ -60,6 +60,16 @@ module Admins
       redirect_to admins_offers_path(@kind, @context), alert: marketing_error(e), status: :see_other
     end
 
+    def recipients
+      raise Marketing::Denied unless @coupon && issuable?(@offer)
+
+      rows = user_access.users.where(status: "active")
+      if (query = @filters[:q])
+        rows = rows.matching_identity(query, verified_mobile: user_access.mobile?)
+      end
+      render json: rows.order(id: :desc).limit(40).map { |user| { value: user.user_no, text: "#{user.display_name} · #{user.user_no}" } }
+    end
+
     def issue
       raise Marketing::Denied unless @coupon
       input = params.expect(issue: %i[user_no number reason version])
@@ -72,6 +82,10 @@ module Admins
     end
 
     private
+
+    def issuable?(row)
+      row.enabled? && row.terms.fetch("channels", [ "admin" ]).include?("admin")
+    end
 
     def load_offers
       @offers = MarketingOffer.where(kind: @kind)

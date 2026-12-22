@@ -4,6 +4,7 @@ namespace :admins do
   root "dashboard#index"
   scope "marketing/:kind", constraints: { kind: /coupon|plan/ } do
     resources :offers, controller: "marketing_offers", except: %i[show destroy] do
+      get :recipients, on: :member
       post :issue, on: :member
       patch :status, on: :member
     end
