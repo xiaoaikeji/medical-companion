@@ -16,20 +16,24 @@
       <%= f.label :parent_id, "上级分类", class: "form-label" %>
       <%= f.select :parent_id, @parents, { include_blank: "作为一级分类" }, class: "form-select", data: { enhanced_select: @parents.size >= 50 ? "search" : "single" } %><%= admin_field_errors(@category, :parent_id) %>
     </div>
-    <div class="col-12 col-md">
+    <div class="col-12 col-md-6">
       <%= f.label :sort_order, "排序", class: "form-label required" %>
       <%= f.number_field :sort_order, required: true, class: "form-control" %><%= admin_field_errors(@category, :sort_order) %>
     </div>
-    <div class="col-12 col-md">
+    <div class="col-12 col-md-6">
       <div class="form-label d-flex align-items-center gap-1"><%= f.label :state, "状态" %><%= render "admins/shared/field_help", label: "查看状态说明", text: "停用或归档后不能再选。改回启用即可恢复。移动、停用、归档前先处理下级和业务引用。" %></div>
       <%= f.select :state, Category::STATES.invert, {}, class: "form-select", data: { enhanced_select: "single" } %>
     </div>
-    <% if Catalog.positions(@kind).any? %>
-      <div class="col-12 col-md">
+    <% positions = Catalog.positions(@kind) %>
+    <% if positions.any? %>
+      <div class="col-12 col-md-6">
         <%= f.label :position, "展示位置", class: "form-label" %>
-        <%= f.select :position, Catalog.positions(@kind), { include_blank: "未指定" }, class: "form-select", data: { enhanced_select: "single" } %>
+        <%= f.select :position, positions, { include_blank: "未指定" }, class: "form-select", data: { enhanced_select: "single" } %>
       </div>
     <% end %>
+    <div class="<%= class_names("col-12", "col-md-6" => positions.any?) %>">
+      <%= f.label :reason, "操作原因", class: "form-label required" %><%= f.text_field :reason, size: nil, value: @reason, maxlength: 300, required: true, class: "form-control" %>
+    </div>
     <div class="col-12">
       <div class="row g-3 align-items-start">
         <div class="col-auto">
@@ -40,9 +44,6 @@
           <%= f.label :description, "简介", class: "form-label mb-3" %><%= f.text_area :description, rows: 3, maxlength: 500, class: "form-control" %>
         </div>
       </div>
-    </div>
-    <div class="col-12">
-      <%= f.label :reason, "操作原因", class: "form-label required" %><%= f.text_field :reason, size: nil, value: @reason, maxlength: 300, required: true, class: "form-control" %>
     </div>
   </div></div>
   <div class="<%= admin_form_actions_class("card-footer bg-transparent") %>">
