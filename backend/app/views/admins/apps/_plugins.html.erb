@@ -1,23 +1,60 @@
+<% content_for :head do %><%= javascript_include_tag "admins/app_plugins", defer: true %><% end %>
 <% draft = flash[:plugin_form].presence || {}
    draft = {} unless draft["app_id"] == @app.id %>
 <section class="card">
-  <div class="card-header flex-wrap gap-2"><h2 class="card-title">插件管理</h2>
+  <div class="card-header flex-wrap gap-2">
+    <h2 class="card-title">插件管理</h2>
     <div class="card-actions btn-list">
+      <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#apply-plugin"><%= render "layouts/admins/icon", name: :send %>申请使用</button>
       <%= link_to admins_plugins_path(app_id: @app.id), class: "btn" do %><%= render "layouts/admins/icon", name: :puzzle %>插件列表<% end %>
       <%= link_to admins_app_path(@app, application_context_params.merge(tab: "plugins")), class: "btn" do %><%= render "layouts/admins/icon", name: :rotate %>重新读取<% end %>
     </div>
   </div>
-  <div class="card-body">
-    <%= form_with url: admins_app_plugins_path(@app, application_context_params), class: "row g-2 align-items-end", data: { admin_form: true } do |f| %>
-      <div class="col-12 col-sm-6 col-lg-4"><%= f.label :plugin_appid, "插件 AppID", class: "form-label required" %>
-        <%= f.text_field :plugin_appid, value: (draft["id"] if draft["action"] == "apply"), class: "form-control", required: true, maxlength: 64, size: nil, autocomplete: "off" %>
-      </div>
-      <div class="col-auto"><%= render "admins/shared/submit_button", label: "申请使用", icon: :send %></div>
-    <% end %>
-  </div>
-  <%= render "admins/apps/plugin_table", plugins: @plugins, manage: true, draft: draft %>
+  <%= render "admins/apps/plugin_table", plugins: @plugins, manage: true %>
 </section>
+
+<% applying = draft["action"] == "apply" %>
+<%= render layout: "admins/apps/plugin_form_modal", locals: {
+      modal_id: "apply-plugin", title: "申请使用插件", url: admins_app_plugins_path(@app, application_context_params),
+      fields: { "小程序" => @app.display_name, "小程序 AppID" => @app.appid },
+      submit_label: "确认申请", icon: :send, reopen: applying && draft["reopen"]
+    } do |f| %>
+  <%= f.label :plugin_appid, "插件 AppID", class: "form-label required" %>
+  <%= f.text_field :plugin_appid, value: (draft["id"] if applying), class: "form-control", required: true, maxlength: 64, size: nil, autocomplete: "off" %>
+<% end %>
+
 <% @plugins.each_with_index do |plugin, index| %>
+  <% appid = plugin.fetch("appid")
+     fields = { "小程序" => @app.display_name, "插件" => plugin["nickname"], "插件 AppID" => appid }
+     matching = draft["id"] == appid %>
+  <% if (op = plugin["pending_update"]) %>
+    <% verifying = matching && draft["action"] == "verify" %>
+    <%= render layout: "admins/apps/plugin_form_modal", locals: {
+          modal_id: "verify-plugin-#{index}", title: "核实插件版本", url: verify_admins_app_plugin_path(@app, appid, application_context_params),
+          fields: fields, submit_label: "登记核实结果", icon: :check, reopen: verifying && draft["reopen"]
+        } do |f| %>
+      <div class="alert alert-warning text-break" role="alert">
+        <% if op.confirmed? %>
+          已确认版本 <%= op.version %>，微信名单显示 <%= plugin["version"] %>。请重新读取名单，确认版本已变化后再登记。
+        <% else %>
+          更新至 <%= op.version %> 的结果待核实，请先在微信公众平台查看实际版本。
+        <% end %>
+      </div>
+      <%= f.hidden_field :operation_id, value: op.id, id: nil %>
+      <%= f.label :actual_version, "实际版本号", for: "actual-version-#{index}", class: "form-label required" %>
+      <%= f.text_field :actual_version, id: "actual-version-#{index}", value: (verifying ? draft["version"] : plugin["version"]), class: "form-control", maxlength: 32, size: nil, required: true, autocomplete: "off" %>
+      <label class="form-check mt-3 mb-0"><%= f.check_box :confirmed, id: nil, class: "form-check-input", required: true %><span class="form-check-label">已在微信公众平台核实本次结果</span></label>
+    <% end %>
+  <% elsif Wechat::AppPlugins.update_allowed?(plugin) %>
+    <% updating = matching && draft["action"] == "update" %>
+    <%= render layout: "admins/apps/plugin_form_modal", locals: {
+          modal_id: "update-plugin-#{index}", title: "更新插件版本", url: admins_app_plugin_path(@app, appid, application_context_params), method: :patch,
+          fields: fields.merge("当前版本" => plugin_version(plugin)), submit_label: "确认更新", icon: :check, reopen: updating && draft["reopen"]
+        } do |f| %>
+      <%= f.label :user_version, "目标版本号", for: "target-version-#{index}", class: "form-label required" %>
+      <%= f.text_field :user_version, id: "target-version-#{index}", value: (draft["version"] if updating), maxlength: 32, size: nil, required: true, autocomplete: "off", class: "form-control" %>
+    <% end %>
+  <% end %>
   <% form_id = "unbind-plugin-#{index}" %>
   <%= form_with url: admins_app_plugin_path(@app, plugin.fetch("appid"), application_context_params), method: :delete, id: form_id do %><% end %>
   <%= render "admins/shared/confirmation_modal", form_id: form_id, modal_id: "#{form_id}-confirm", title: "解除插件",

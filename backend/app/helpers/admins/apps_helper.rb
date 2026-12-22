@@ -3,6 +3,10 @@ module Admins::AppsHelper
     app.code_capable? && Wechat::AccessToken.configured?(app)
   end
 
+  def plugin_version(plugin)
+    plugin["version"].presence || ("#{plugin["confirmed_version"]}（核实值）" if plugin["confirmed_version"])
+  end
+
   def application_list_context
     if params[:list].is_a?(ActionController::Parameters)
       params[:list].permit(:provider, :app_type, :status, :q, :page).to_h.compact_blank

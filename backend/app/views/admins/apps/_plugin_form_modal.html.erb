@@ -1,0 +1,23 @@
+<%# locals: (modal_id:, title:, url:, fields:, submit_label:, icon:, reopen:, method: :post) %>
+<div class="modal modal-blur fade" id="<%= modal_id %>" tabindex="-1" aria-labelledby="<%= modal_id %>-title" aria-hidden="true"
+     data-plugin-dialog <%= "data-reopen" if reopen %>>
+  <div class="modal-dialog modal-dialog-centered">
+    <%= form_with url: url, method: method, class: "modal-content", data: { admin_form: true } do |form| %>
+      <div class="modal-header">
+        <h2 class="modal-title" id="<%= modal_id %>-title"><%= title %></h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
+      </div>
+      <div class="modal-body">
+        <%= render "admins/shared/flash", messages: { alert: flash[:alert] } if reopen && flash[:alert].present? %>
+        <div class="mb-3"><%= render "admins/shared/field_rows", fields: fields, full: fields.keys %></div>
+        <%= yield form %>
+      </div>
+      <div class="modal-footer">
+        <div class="<%= admin_form_actions_class("w-100") %>">
+          <button type="button" class="btn" data-bs-dismiss="modal"><%= render "layouts/admins/icon", name: :close %>取消</button>
+          <%= render "admins/shared/submit_button", label: submit_label, icon: icon %>
+        </div>
+      </div>
+    <% end %>
+  </div>
+</div>

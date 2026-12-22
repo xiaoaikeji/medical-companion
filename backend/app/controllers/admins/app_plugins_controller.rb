@@ -38,7 +38,8 @@ module Admins
     rescue Wechat::Error, Wechat::BaseClient::Rejected, HttpConnection::Unavailable => error
       Wechat.log!(@app, "plugin_#{action}", actor: current_admin, request: request, status: "failed",
         details: details.merge(reason: error.message))
-      flash[:plugin_form] = { app_id: @app.id, action: action, id: id.first(64), version: version&.first(32) }
+      flash[:plugin_form] = { app_id: @app.id, action: action, id: id.first(64), version: version&.first(32),
+        reopen: !error.is_a?(HttpConnection::Unavailable) }
       redirect_to plugin_path, alert: error.message, status: :see_other
     end
 

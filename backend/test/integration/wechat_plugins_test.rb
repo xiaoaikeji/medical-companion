@@ -48,18 +48,21 @@ class WechatPluginsTest < ActionDispatch::IntegrationTest
     assert_select "table form", count: 0
     assert_no_difference("Log.count") { get admins_app_path(@a, tab: "plugins") }
     assert_select ".empty-title", "暂无插件"
+    assert_select ".card-header button[data-bs-target='#apply-plugin']", text: "申请使用"
+    assert_select "#apply-plugin form[action=?] input[name=plugin_appid][required]", admins_app_plugins_path(@a)
     @reject_write = true
     post admins_app_plugins_path(@a), params: { plugin_appid: "wxTool" }
     assert_redirected_to admins_app_path(@a, tab: "plugins")
     follow_redirect!
     assert_select "[role=alert]", text: /89200/
-    assert_select "input[name=plugin_appid][value=wxTool]"
+    assert_select "#apply-plugin[data-reopen] input[name=plugin_appid][value=wxTool]"
     @reject_write = false
     @write_timeout = true
     post admins_app_plugins_path(@a), params: { plugin_appid: "wxTool" }
     assert_match(/核实当前插件状态/, flash[:alert])
     follow_redirect!
     assert_select "table", text: /申请中/
+    assert_select "[data-reopen]", count: 0
     post admins_app_plugins_path(@a), params: { plugin_appid: "wxTool" }
     assert_equal 2, @writes.size
     assert_equal [ @a.appid ], @writes.map(&:first).uniq
@@ -75,7 +78,7 @@ class WechatPluginsTest < ActionDispatch::IntegrationTest
     @reject_write = true
     patch admins_app_plugin_path(@a, "wxTool"), params: { user_version: "1.2" }
     follow_redirect!
-    assert_select "input[name=user_version][value='1.2']"
+    assert_select "#update-plugin-0[data-reopen] input[name=user_version][value='1.2']"
     @reject_write = false
     patch admins_app_plugin_path(@a, "wxTool"), params: { user_version: "1.2" }
     assert_redirected_to admins_app_path(@a, tab: "plugins")
@@ -88,6 +91,36 @@ class WechatPluginsTest < ActionDispatch::IntegrationTest
     assert_empty @rows.fetch(@a.appid)
     assert_equal %w[wechat.plugin_apply wechat.plugin_update wechat.plugin_unbind],
       Log.where(actor_type: "Admin", actor_id: @admin.id, target_type: "App", target_id: @a.id, status: "success").order(:id).pluck(:action)
+  end
+
+  test "插件表单在弹窗内，失败只回填对应应用和插件，名单顺序改变也不串行" do
+    @rows[@a.appid] = %w[wxOne wxTwo].map { |id| { "appid" => id, "status" => 2, "version" => "1.0" } }
+    context = { list: { q: "wx", page: "2" } }
+    url = admins_app_plugin_path(@a, "wxOne", context)
+    @reject_write = true
+    patch url, params: { user_version: "1.1" }
+    assert_redirected_to admins_app_path(@a, context.merge(tab: "plugins"))
+    @rows[@a.appid].reverse!
+    follow_redirect!
+    assert_select ".plugin-table form, .plugin-table input", count: 0
+    assert_select "table [data-bs-target^='#update-plugin-']", count: 2
+    assert_select "[data-reopen]", count: 1
+    assert_select "#update-plugin-1[data-reopen] form[action=?]", url do
+      assert_select "input[name=_method][value=patch]"
+      assert_select "input[name=user_version][value='1.1'][required]"
+      assert_select "button[type=button][data-bs-dismiss=modal]", text: "取消"
+      assert_select "button[data-admin-submit]", text: "确认更新"
+    end
+    assert_select "#update-plugin-0 input[name=user_version][value='1.1']", count: 0
+    assert_select "[data-plugin-dialog] input[type=text]", count: 3
+    assert_select "[data-plugin-dialog] input[type=text][size]", count: 0
+    assert_equal 1, @writes.size
+    patch url, params: { user_version: "1.2" }
+    @rows[@b.appid] = @rows[@a.appid].dup
+    get admins_app_path(@b, tab: "plugins")
+    assert_select "[data-reopen], input[name=user_version][value='1.2']", count: 0
+    get admins_plugins_path(app_id: @a.id)
+    assert_select "[data-plugin-dialog], .plugin-table button", count: 0
   end
 
   test "申请中、已拒绝、已超时和未知状态不显示更新且阻止直接提交" do
@@ -111,7 +144,11 @@ class WechatPluginsTest < ActionDispatch::IntegrationTest
     op = WechatPluginUpdate.find_by!(app: @a, plugin_appid: "wxTool")
     get admins_app_path(@a, tab: "plugins")
     assert_select "input[name=user_version]", count: 0
-    assert_select "input[name=operation_id][value=?]", op.id
+    assert_select "table input, table form, [data-reopen]", count: 0
+    assert_select "table button[data-bs-target='#verify-plugin-0']", text: "核实版本"
+    assert_select "#verify-plugin-0 input[name=operation_id][value=?]", op.id
+    assert_select "#verify-plugin-0 input[type=checkbox][name=confirmed][required]"
+    assert_select "#verify-plugin-0 input[name=actual_version][maxlength='32']:not([size])"
     verify.call(@b, op, "1.2")
     assert_not op.reload.confirmed?
     saved = @rows.fetch(@a.appid).pop
