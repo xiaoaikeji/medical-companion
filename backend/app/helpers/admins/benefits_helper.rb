@@ -62,6 +62,19 @@ module Admins::BenefitsHelper
     end
   end
 
+  def benefit_extension(event)
+    return unless event.action == "extend" && benefit_actor_visible?(event)
+
+    field = event.result.dig("before", "activate_by") ? "activate_by" : "expires_at"
+    times = %w[before after].map { |side| event.result.dig(side, field) }
+    return unless times.all?
+
+    label = field == "activate_by" ? "激活截止" : "使用到期"
+    "#{label}时间 · #{times.map { |value| admin_list_time(Time.iso8601(value).in_time_zone) }.join(' → ')}"
+  rescue ArgumentError
+    nil
+  end
+
   def benefit_event_order(event)
     return unless benefit_order_visible?(@record) && @people[event.user_id]
     return if event.action.in?(%w[issue extend])

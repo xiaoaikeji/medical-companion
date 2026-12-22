@@ -98,7 +98,7 @@ module Marketing
         if Marketing.coupons == PeizhenMarketing && responsibility == :platform && row.state == "expired"
           Marketing.run("coupon", "replace", user: user, number: number, id: row.id, refund: refund, active: false) do
             now = Time.current
-            replacement(row, user, now + 7.days, now)
+            replacement(row, user, now + PeizhenCoupons.reissue_days.days, now)
           end
         end
         { coupon: row }

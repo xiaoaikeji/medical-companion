@@ -33,8 +33,11 @@ module Marketing
         if Marketing.plans == PeizhenMarketing
           PeizhenCheckout.verify!(user, app)
           raise Error, "购卡试算已变更，请重新确认" unless expected == snapshot
+          if deadline || snapshot["points"].to_i.positive?
+            raise Error, "请核对支付期限" unless deadline.is_a?(Time) && deadline > Time.current
+            snapshot["payment_deadline"] = deadline.iso8601(6)
+          end
           if snapshot["points"].to_i.positive?
-            raise Error, "请核对支付期限" unless deadline && deadline > Time.current
             hold = Points::Ledger.new(user).hold!(key: "card.#{number}", number: number, source: "pass", app: app,
               amount: snapshot["points"], deadline: deadline)
             snapshot["hold_id"] = hold.id
@@ -54,6 +57,10 @@ module Marketing
         order = PassPurchase.lock.find(purchase.id)
         raise Denied unless order.user_id == purchase.user_id && order.state == "reserved" && order.number == purchase.number
         rules = order.snapshot
+        if Marketing.plans == PeizhenMarketing && outcome == "paid"
+          deadline = rules["payment_deadline"] || MarketingEvent.find_by(kind: "plan", action: "reserve", pass_purchase: order)&.facts&.dig("deadline")
+          PeizhenMarketing.check_payment_time!(deadline, paid_at)
+        end
         if rules["hold_id"]
           operation = Points::Ledger.new(order.user).settle!(key: "card.settle.#{order.id}",
             hold: PointOperation.find(rules["hold_id"]), outcome: outcome.to_sym, paid_at: paid_at)
@@ -115,7 +122,7 @@ module Marketing
           raise Error, "请核对预约条件" unless slot.is_a?(Hash) && (slot.keys & %i[redemption now service]).empty?
           Category.synchronize!(shared: true)
           service = Service.lock("FOR SHARE").find_by!(code: item)
-          ServiceBooking.check!(service: service, redemption: true, **slot)
+          booking = ServiceBooking.check!(service: service, redemption: true, **slot)
         end
         error = preview(card: locked, user: user, bucket: bucket, item: item, at: slot&.fetch(:at) || Time.current)
         raise Error, error if error
@@ -123,16 +130,18 @@ module Marketing
           raise Denied unless Marketing.plans.respond_to?(:allows_user?) && Marketing.plans.allows_user?(locked, beneficiary)
         end
         entry = locked.pass_entries.create!(user: beneficiary, number: number, kind: "use", state: "held", bucket: bucket, units: 1, item: item)
-        { pass_card: locked, pass_entry: entry }
+        result = booking ? { "extra_minutes" => slot.fetch(:overtime_units, 0) * booking["overtime"].to_h["unit_minutes"].to_i } : {}
+        { pass_card: locked, pass_entry: entry, result: result }
       end.pass_entry
     end
 
-    def use!(entry:, outcome:, at: nil, actor: nil, reason: nil)
+    def use!(entry:, outcome:, at: nil, actor: nil, reason: nil, staff: nil)
       raise Pending unless outcome.in?(%w[confirmed closed])
       change_entry(entry, "use", outcome, actor: actor, permission: :redeem, at: at, reason: reason) do |card, row|
         result = {}
         if outcome == "confirmed"
           raise Error, "核销时间无效" unless at&.between?(row.created_at, Time.current) && (!(card.expires_at || card.activate_by) || at < (card.expires_at || card.activate_by))
+          PeizhenPlans.check_start!(row, at, staff) if Marketing.plans == PeizhenMarketing
           unless card.activated_at
             activate(card, at)
             card.save!
@@ -175,6 +184,10 @@ module Marketing
         order = PassPurchase.lock.find(card.pass_purchase_id)
         locked = PassCard.lock.find(card.id)
         raise Denied unless order.user_id == user.id && order.state == "paid" && locked.holder_id == card.holder_id && !locked.gifting?
+        if Marketing.plans == PeizhenMarketing
+          raise Denied, "转赠已领取，请先由客服核对购买人与持有人" if locked.holder_id != order.user_id && !actor
+          PeizhenPlans.check_order_access!(order, actor) if actor
+        end
         raise Error, "退款份额超出本组" unless Marketing.positive!(units) <= locked.remaining.fetch(bucket, 0)
         refunds = locked.pass_entries.where(kind: "refund", state: %w[held confirmed])
         available = order.paid - refunds.sum(:cents)
@@ -253,8 +266,11 @@ module Marketing
         raise Error, "请先处理退款" if row.pass_entries.exists?(kind: "refund", state: "held")
         raise Error, "没有激活期限，无需延期" unless row.expires_at || row.activate_by
         raise Error, "新期限须晚于原期限和当前时间" unless until_time > [ Time.current, row.expires_at || row.activate_by ].max
-        row.update!(row.activated_at ? { expires_at: until_time } : { activate_by: until_time })
-        { pass_card: row }
+        PeizhenPlans.check_order_access!(row.pass_purchase, actor) if Marketing.plans == PeizhenMarketing
+        field = row.activated_at ? "expires_at" : "activate_by"
+        before = row[field]
+        row.update!(field => until_time)
+        { pass_card: row, result: { before: { field => before.iso8601(6) }, after: { field => row[field].iso8601(6) } } }
       end
     end
 

@@ -47,7 +47,7 @@ module Marketing
     def confirm!(user:, number:, expected:, deadline:, coupon: nil, app: nil, **request)
       Marketing.run("checkout", "confirm", user: user, app: app, number: number, request: request, expected: expected, deadline: deadline,
         coupon_id: coupon&.id) do
-        raise Error, "请重新试算" unless deadline > Time.current
+        raise Error, "请重新试算" unless deadline.is_a?(Time) && deadline > Time.current
         if Marketing.checkout == PeizhenMarketing
           raise Denied unless app && request[:origin] == app.id
           PeizhenCheckout.lock!(user, app, request[:item])
@@ -62,6 +62,7 @@ module Marketing
             amount: result["points"], deadline: deadline)
           result["hold_id"] = hold.id
         end
+        result["payment_deadline"] = deadline.iso8601(6) if Marketing.checkout == PeizhenMarketing
         { result: result }
       end
     end
@@ -73,7 +74,10 @@ module Marketing
         result = confirmation.result
         raise Error, "实付金额不匹配" unless cents.is_a?(Integer) && cents == (outcome == "paid" ? result["payable"] : 0)
         if outcome == "paid"
-          raise Error, "请核实结清时间" unless paid_at&.between?(confirmation.created_at, Time.current)
+          raise Error, "请核实结清时间" unless paid_at.is_a?(Time) && paid_at.between?(confirmation.created_at, Time.current)
+          if Marketing.checkout == PeizhenMarketing
+            PeizhenMarketing.check_payment_time!(result["payment_deadline"] || confirmation.facts["deadline"], paid_at)
+          end
         elsif paid_at
           raise Error, "关单与付款信息冲突"
         end

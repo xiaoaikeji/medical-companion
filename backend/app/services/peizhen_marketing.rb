@@ -6,13 +6,25 @@ module PeizhenMarketing
   def permissions(admin, scope)
     return [] unless admin.role.in?(%w[super_admin operator customer_service])
 
-    rights = [ :records, :replace, :extend, scope.global_admin? ? :all_logs : :own_logs ]
+    rights = [ :records, :replace, :extend, :refund, scope.global_admin? ? :all_logs : :own_logs ]
     rights << :offers if scope.global? && admin.role != "customer_service"
     rights.concat(%i[configure manage issue]) if Directory::Change.manage?(scope, admin)
     rights
   end
 
   def newcomer?(user, offer, number) = number == "welcome.#{offer.id}.#{user.id}"
+
+  def commission(service, policy)
+    policy.slice("rate_bps", "overtime_bps", "settle_days").merge(service.rules.fetch("commission", {}))
+  end
+
+  def check_payment_time!(deadline, paid_at)
+    return unless deadline && paid_at
+    raise Marketing::Error, "请核对实际付款时间" unless paid_at.is_a?(Time)
+    return if paid_at.floor(6) <= Time.iso8601(deadline)
+
+    raise Marketing::Pending, "实际付款晚于支付截止时间，请核对原交易，保留原占用"
+  end
 
   def offset(item, due, available)
     convert(Service.find_by!(code: item).points_rule, due, available)

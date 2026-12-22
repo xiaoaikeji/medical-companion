@@ -14,6 +14,14 @@
       </div>
     <% end %>
     <% if Marketing.policy(@kind) == PeizhenMarketing %>
+      <% if @coupon %>
+        <%= render layout: "admins/shared/settings_row", locals: { form: f, field: :reissue_days, label: "补发券有效期", required: true, help: "因平台原因退款时，如果原券已过期，系统从补发当天起按这里的天数计算有效期。已补发的券不受影响。" } do %>
+          <div class="input-group">
+            <%= f.number_field :reissue_days, value: @settings.fetch("reissue_days") { PeizhenCoupons.reissue_days }, min: 1, max: 99999, required: true, class: "form-control" %>
+            <span class="input-group-text">天</span>
+          </div>
+        <% end %>
+      <% end %>
       <% if @coupon && Points.enabled? %>
         <%= render layout: "admins/shared/settings_row", locals: { form: f, field: :points, label: "默认允许积分同用", help: "只预填新活动。关闭后使用该券时不可再抵积分。" } do %>
           <label class="form-check form-switch mb-0"><%= f.check_box :points, checked: [true, "1"].include?(@settings.fetch("points", true)), class: "form-check-input", role: "switch" %></label>

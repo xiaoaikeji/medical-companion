@@ -24,7 +24,16 @@
           <% number = benefit_event_order(event) %>
           <tr>
             <%= admin_list_id(event.id) %>
-            <td class="px-2"><%= benefit_event_action(event) %></td>
+            <td class="px-2" data-label="变动类型">
+              <% if (extension = benefit_extension(event)) %>
+                <span class="d-inline-flex align-items-center gap-1">
+                  <%= event.result.dig("before", "activate_by") ? "激活延期" : "使用延期" %>
+                  <%= render "admins/shared/field_help", label: "查看延期前后的时间", text: extension %>
+                </span>
+              <% else %>
+                <%= benefit_event_action(event) %>
+              <% end %>
+            </td>
             <% unless @coupon %><%= render "admins/shared/list_person", user: @people[event.user_id], label: "关联用户" %><% end %>
             <td class="px-2" data-label="<%= @coupon ? '关联订单号' : '业务编号' %>"><%= render "admins/shared/list_text", text: number || "—" %></td>
             <% if @coupon %>

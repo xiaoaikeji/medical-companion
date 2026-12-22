@@ -33,11 +33,14 @@
         </div>
       </div>
     <% end %>
+    <% limits_required = @coupon && Marketing.coupons != PeizhenMarketing %>
     <% { stock: @coupon ? "发放总量" : "库存总量", per_user: @coupon ? "每人限领" : "每人限购" }.each do |key, caption| %>
       <div class="col-12 col-md-6">
-        <%= f.label key, caption, class: class_names("form-label", required: @coupon) %>
+        <% plan_stock = !@coupon && key == :stock %>
+        <% placeholder = plan_stock ? "留空不限，0 表示售罄" : "留空不限" %>
+        <%= f.label key, caption, class: class_names("form-label", required: limits_required) %>
         <div class="input-group">
-          <%= f.number_field key, value: @form[key.to_s], required: @coupon, placeholder: (@coupon ? nil : (key == :stock ? "留空不限，0 表示售罄" : "留空不限")), min: (!@coupon && key == :stock ? 0 : 1), class: "form-control", aria: { describedby: "offer_#{key}_unit" } %>
+          <%= f.number_field key, value: @form[key.to_s], required: limits_required, placeholder: (placeholder unless limits_required), min: (plan_stock ? 0 : 1), class: "form-control", aria: { describedby: "offer_#{key}_unit" } %>
           <span class="input-group-text" id="offer_<%= key %>_unit">张</span>
         </div>
       </div>

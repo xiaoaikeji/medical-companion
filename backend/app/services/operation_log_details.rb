@@ -101,7 +101,8 @@ class OperationLogDetails
         [ label, value ] if value.is_a?(Integer) || value.is_a?(String)
       end.to_h
       { "name" => "名称", "enabled" => "启用", "stock" => "总量", "per_user" => "每人上限", "category_id" => "分类",
-        "terms" => "权益条件", "days" => "默认天数" }.each do |key, label|
+        "terms" => "权益条件", "days" => "默认天数", "reissue_days" => "补发券有效期（天）",
+        "activate_by" => "激活截止时间", "expires_at" => "到期时间" }.each do |key, label|
         next unless %w[before after].all? { |side| log.details[side].is_a?(Hash) }
         values = %w[before after].map { |side| log.details.dig(side, key) }
         rows[label] = values.map { |v| marketing_value(key, v) }.join(" → ") if values.first != values.last
@@ -182,6 +183,10 @@ class OperationLogDetails
   end
 
   def self.marketing_value(key, value)
+    return "不限" if %w[stock per_user].include?(key) && value.nil?
+    if %w[expires_at activate_by].include?(key) && value.is_a?(String)
+      return Time.iso8601(value).in_time_zone.strftime("%Y-%m-%d %H:%M")
+    end
     return "—" if value.nil?
     return value ? "启用" : "停用" if [ true, false ].include?(value)
     return value.to_s if value.is_a?(Integer) || value.is_a?(String)
@@ -204,6 +209,8 @@ class OperationLogDetails
       end
     end
     parts.join(" · ")
+  rescue ArgumentError
+    "—"
   end
 
   def self.safe_value(key, value, rule)

@@ -4,7 +4,7 @@ class MarketingOffer < ApplicationRecord
   has_many :pass_purchases
   validates :name, presence: true, length: { maximum: 80 }
   validates :kind, inclusion: { in: %w[coupon plan] }
-  validates :stock, :per_user, numericality: { only_integer: true, in: 1..2_147_483_647 }, if: -> { kind == "coupon" }
+  validates :stock, :per_user, numericality: { only_integer: true, in: 1..2_147_483_647 }, allow_nil: true, if: -> { kind == "coupon" }
   validates :stock, numericality: { only_integer: true, in: 0..2_147_483_647 }, allow_nil: true, if: -> { kind == "plan" }
   validates :per_user, numericality: { only_integer: true, in: 1..2_147_483_647 }, allow_nil: true, if: -> { kind == "plan" }
   attr_readonly :kind

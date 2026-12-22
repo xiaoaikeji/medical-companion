@@ -74,6 +74,26 @@ module PeizhenPlans
     "服务已暂停"
   end
 
+  def check_order_access!(order, actor)
+    scope = Admins::UserAccess.new(Admin.find(actor.id))
+    raise Marketing::Denied unless scope.users.exists?(order.user_id) && (!order.app_id || scope.apps.exists?(order.app_id))
+  end
+
+  # Verify current eligibility at start without reapplying the advance booking window.
+  def check_start!(row, at, staff)
+    Category.synchronize!(shared: true)
+    service = Service.lock("FOR SHARE").find_by!(code: row.item)
+    hold = MarketingEvent.find_by!(action: "hold", kind: "plan", pass_entry: row)
+    slot = hold.facts.fetch("slot")
+    selected = slot.fetch("selected_skill_ids", [])
+    Skill.where(id: service.requirements.flatten | selected).order(:id).lock("FOR SHARE").load
+    service.bookable!(redemption: true)
+    return if !staff && service.rules["no_skill_required"] && selected.empty? &&
+      !service.rules["manual_approval_required"] && !slot["staff"]
+
+    ServiceBooking.check_staff!(service, staff, selected, at, hold.result.fetch("extra_minutes", 0))
+  end
+
   def complete!(entry:, app:)
     Marketing.run("plan", "complete", user: entry.user, app: app, number: entry.number, id: entry.id) do
       row = PassEntry.lock.find(entry.id)

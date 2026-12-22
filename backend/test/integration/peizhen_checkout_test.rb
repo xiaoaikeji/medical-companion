@@ -251,7 +251,229 @@ class PeizhenCheckoutTest < ActionDispatch::IntegrationTest
     assert_raises(Marketing::Denied) { Marketing::Coupons.issue!(offer: offer, user: @user, number: "claim", app: @a, source: "claim") }
   end
 
+  test "an issued coupon remains in the subsidy check after the activity stops and the service moves" do
+    offer = issue("initial").marketing_offer
+    offer.update!(terms: offer.terms.merge("discount" => 18_000))
+    coupon = Marketing::Coupons.issue!(offer: offer, user: @user, number: "high", app: @a, source: "claim")
+    offer.update!(enabled: false)
+    Setting.create!(key: "commission", settings: { "rate_bps" => 5000 })
+    Setting.create!(key: "operations", settings: { "forecast" => { "reserve_cents" => 1000, "cost_cents" => 500 } })
+    input = service_input.merge(price: "201", category_id: @pickup.category_id)
+    patch admins_service_path(@regular), params: { service: input }
+    assert_response :unprocessable_content
+    assert_equal 20_000, @regular.reload.price
+    token = css_select("input[name=subsidy_confirmation]").sole["value"]
+    patch admins_service_path(@regular), params: { service: input, subsidy_confirmation: token }
+    assert_response :see_other
+    assert_equal 2100, preview(coupon: coupon)["payable"]
+    row = Log.where(action: "service.save").last.details.dig("subsidy", "estimates").first
+    assert_equal [ 2100, 10_050, -8450, 8450, 9450 ], row.values_at("paid", "fee", "remaining", "subsidy", "gap")
+    expiry = coupon.reload.expires_at
+    travel_to(expiry - 1.second, with_usec: true) { assert_equal 2100, PeizhenForecast.new({}).estimate(@regular.reload)[1][:paid] }
+    travel_to(expiry, with_usec: true) { assert_equal 17_190, PeizhenForecast.new({}).estimate(@regular)[1][:paid] }
+  end
+
+  test "forecast excludes closed and exhausted terms but includes the actual issued plan coupon" do
+    offer = issue("only").marketing_offer
+    offer.update!(stock: 1, terms: offer.terms.merge("discount" => 18_000))
+    assert_equal 17_100, PeizhenForecast.new({}).estimate(@regular)[1][:paid]
+    offer.update!(stock: nil, terms: offer.terms.merge("claim_until" => 1.day.ago.iso8601))
+    assert_equal 17_100, PeizhenForecast.new({}).estimate(@regular)[1][:paid]
+    plan_coupon = issue("plan", scope: "plans")
+    plan_coupon.marketing_offer.update!(enabled: false)
+    assert_equal 34_000, PeizhenForecast.new({}).estimate(@plan).sole[:paid]
+  end
+
+  test "duration changes require resolving plans and existing cards but unrelated services remain editable" do
+    patch admins_service_path(@regular), params: { service: service_input.merge(duration: "150") }
+    assert_response :unprocessable_content
+    assert_equal 120, @regular.reload.duration
+    card = buy
+    @plan.update!(enabled: false)
+    patch admins_service_path(@regular), params: { service: service_input.merge(duration: "150") }
+    assert_response :unprocessable_content
+    assert_nil Marketing::Passes.preview(card: card, user: @user, bucket: @key, item: @regular.code)
+    patch admins_service_path(@pickup), params: { service: service_input(@pickup).merge(duration: "150") }
+    assert_response :see_other
+    assert_equal 150, @pickup.reload.duration
+  end
+
+  test "unlimited coupon fields stay optional independently and the remaining limit is enforced" do
+    get new_admins_offer_path("coupon")
+    assert_select "#offer_stock[required], #offer_per_user[required], label.required[for=offer_stock]", count: 0
+    input = { name: "常规券", version: "0", reason: "服务回访", stock: "", per_user: "1", discount: "10",
+      minimum: "", scope: "all", period: "days", days: 7, enabled: "1", channels: [ "claim" ] }
+    post admins_offers_path("coupon"), params: { offer: input }
+    assert_response :see_other
+    offer = MarketingOffer.where(kind: "coupon").sole
+    assert_nil offer.stock
+    grant = ->(user, n) { Marketing::Coupons.issue!(offer: offer, user: user, number: n, source: "claim", app: @b) }
+    grant.call(@user, "first")
+    assert_raises(Marketing::Error) { grant.call(@user, "dup") }
+    grant.call(@other, "second")
+    patch admins_offer_path("coupon", offer), params: { offer: input.merge(stock: "3", per_user: "", version: offer.reload.lock_version) }
+    assert_response :see_other
+    assert_nil offer.reload.per_user
+    grant.call(@user, "third")
+    assert_raises(Marketing::Error) { grant.call(@other, "full") }
+    assert_equal 3, offer.allocations.count
+    post admins_offers_path("coupon"), params: { offer: input.merge(stock: "0") }
+    assert_response :unprocessable_content
+  end
+
+  test "reissue setting has its own value, version and log and is used once on a platform refund" do
+    path = admins_marketing_settings_path("coupon")
+    Setting.create!(key: "marketing", settings: { "expired_point_days" => 12 })
+    get path
+    assert_select "#defaults_reissue_days[value='7']"
+    args = { version: "0", days: "30", reissue_days: "14", reason: "调整售后期限" }
+    patch path, params: { defaults: args.merge(reissue_days: "0") }
+    assert_response :unprocessable_content
+    patch path, params: { defaults: args }
+    assert_response :see_other
+    patch path, params: { defaults: args.merge(reissue_days: "99") }
+    assert_response :unprocessable_content
+    assert_equal [ 12, 14 ], Setting.find_by!(key: "marketing").settings.values_at("expired_point_days", "reissue_days")
+    assert_equal "7 → 14", OperationLogDetails.for(Log.where(action: "coupon.configure").sole).rows["补发券有效期（天）"]
+    get path
+    assert_select "#defaults_reissue_days[value='14']"
+    coupon = issue("reissue")
+    confirm("original", preview(coupon: coupon))
+    settle("original", "paid", 18_000)
+    travel_to(coupon.expires_at + 1.day) do
+      2.times do
+        Marketing::Checkout.refund!(user: @user, number: "original", refund: "cancel", outcome: "success",
+          cents: 18_000, responsibility: :platform)
+      end
+      assert_equal 14.days.from_now, Coupon.where(replacement_for: coupon).sole.expires_at
+    end
+  end
+
+  test "extension is scoped to the purchase and logs both deadlines without changing remaining uses" do
+    card = buy
+    entry = Marketing::Passes.hold!(card: card, user: @user, bucket: @key, item: @regular.code, number: "visit", slot: @slot)
+    Marketing::Passes.use!(entry: entry, outcome: "confirmed", at: Time.current)
+    before = card.reload.expires_at
+    args = { card: card, user: @user, actor: @admin, number: "later", reason: "延期", until_time: before + 10.days }
+    2.times { Marketing::Passes.extend!(**args) }
+    log = Log.where(action: "plan.extend").sole
+    assert_equal before, Time.iso8601(log.details.dig("before", "expires_at"))
+    assert_equal card.reload.expires_at, Time.iso8601(log.details.dig("after", "expires_at"))
+    assert_equal 1, card.remaining[@key]
+    get admins_benefit_path("plan", card.pass_purchase)
+    assert_select "#events button[aria-label=查看延期前后的时间]" do |buttons|
+      assert_match(/使用到期时间.*→/, buttons.first["title"])
+    end
+    grant = Setting.find_by!(key: "admin_user_access:#{@admin.id}")
+    grant.update!(settings: grant.settings.merge("app_ids" => [ @a.id ]))
+    assert_raises(Marketing::Denied) { Marketing::Passes.extend!(**args.merge(number: "again", until_time: before + 15.days)) }
+    assert_equal before + 10.days, card.reload.expires_at
+  end
+
+  test "a transferred card cannot be frozen for refund without authorized review" do
+    card = buy
+    token = Marketing::Passes.gift!(card: card, user: @user, number: "transfer", deadline: 1.hour.from_now)
+    Marketing::Passes.receive!(token: token, user: @other)
+    args = { user: @user, card: card.reload, number: "review", bucket: @key, units: 2, cents: 36_000 }
+    assert_raises(Marketing::Denied) { Marketing::Passes.request_refund!(**args) }
+    assert_equal 2, card.reload.remaining[@key]
+    assert_empty card.pass_entries
+    entry = Marketing::Passes.request_refund!(**args, actor: @admin, reason: "双方已确认退款方案")
+    assert_equal 0, card.reload.remaining[@key]
+    Marketing::Passes.resolve_refund!(entry: entry, outcome: "failed", cents: 0)
+    assert_equal 2, card.reload.remaining[@key]
+    assert_equal @other, card.holder
+  end
+
+  test "start requires current staff matching the selected skill through the entire appointment" do
+    first = Skill.create!(kind: 2, name: "资质甲", rules: { "expiry_required" => true })
+    alt = Skill.create!(kind: 2, name: "资质乙")
+    ServiceSkill.replace!(@regular, [ [ first.id, alt.id ] ])
+    @regular.update!(rules: @regular.rules.merge("no_skill_required" => false))
+    card = buy
+    staff = { skill_ids: [ first.id ], available: true, expires: { first.id => @slot[:at] + 2.hours } }
+    entry = Marketing::Passes.hold!(card: card, user: @user, bucket: @key, item: @regular.code, number: "occupied",
+      slot: @slot.merge(staff: staff, selected_skill_ids: [ first.id ]))
+    travel_to(@slot[:at]) do
+      start = ->(current) { Marketing::Passes.use!(entry: entry, outcome: "confirmed", at: Time.current, staff: current) }
+      assert_raises(Catalog::Error) { start.call(nil) }
+      assert_raises(Catalog::Error) { start.call(staff.merge(skill_ids: [ alt.id ])) }
+      assert_raises(Catalog::Error) { start.call(staff.merge(expires: { first.id => Time.current + 119.minutes })) }
+      first.update!(enabled: false)
+      assert_raises(Catalog::Error) { start.call(staff) }
+      assert_equal "held", entry.reload.state
+      assert_nil card.reload.activated_at
+      first.update!(enabled: true)
+      2.times { start.call(staff) }
+      assert_equal "confirmed", entry.reload.state
+      assert_equal 1, card.reload.remaining[@key]
+    end
+  end
+
+  test "payment time governs settlement with and without points and the commission snapshot stays fixed" do
+    freeze_time do
+      policy = Setting.create!(key: "commission", settings: { "rate_bps" => 6000 })
+      coupon = issue("late")
+      event = confirm("late", preview(coupon: coupon))
+      point_coupon = issue("stack", points: true)
+      confirm("with_points", preview(coupon: point_coupon))
+      policy.update!(settings: { "rate_bps" => 8000 })
+      assert_equal 6000, event.reload.result.dig("service", "commission", "rate_bps")
+      started = Time.current
+      travel_to(started + 2.hours)
+      assert_raises(Marketing::Pending) { settle("late", "paid", 18_000, started + 61.minutes) }
+      assert_raises(Marketing::Pending) { settle("with_points", "paid", 16_200, started + 61.minutes) }
+      assert_equal [ "held", "held" ], [ coupon.reload.state, point_coupon.reload.state ]
+      assert_equal [ 3000, 1800, 1200 ], balance
+      settle("late", "paid", 18_000, started + 60.minutes)
+      settle("with_points", "paid", 16_200, started + 59.minutes)
+      assert_equal [ "used", "used" ], [ coupon.reload.state, point_coupon.reload.state ]
+      assert_equal [ 1200, 0, 1200 ], balance
+    end
+  end
+
+  test "a reserved purchase protects the old duration and an overdue payment keeps stock for reconciliation" do
+    freeze_time do
+      request = { user: @user, offer: @plan }
+      order = Marketing::Passes.reserve!(**request, app: @a, version: @plan.lock_version, number: "delayed",
+        deadline: 15.minutes.from_now, expected: Marketing::Passes.price(**request))
+      @plan.update!(enabled: false)
+      input = service_input.merge(duration: "150")
+      patch admins_service_path(@regular), params: { service: input }
+      assert_response :unprocessable_content
+      travel 30.minutes
+      assert_raises(Marketing::Pending) do
+        Marketing::Passes.settle!(purchase: order, outcome: "paid", cents: 36_000, paid_at: 10.minutes.ago)
+      end
+      assert_equal "reserved", order.reload.state
+      assert_nil order.pass_card
+      assert_equal 1, @plan.allocations.count
+      assert_equal [ 3000, 0, 3000 ], balance
+    end
+  end
+
+  test "a paused coupon module preserves the hold until recovery and releases only once" do
+    coupon = issue("held")
+    confirm("held", preview(coupon: coupon))
+    prior = Marketing.coupons
+    begin
+      Marketing.coupons = nil
+      assert_raises(Marketing::Denied) { settle("held", "closed", 0) }
+      assert_equal "held", coupon.reload.state
+    ensure
+      Marketing.coupons = prior
+    end
+    2.times { settle("held", "closed", 0) }
+    assert_equal "available", coupon.reload.state
+    assert_equal 1, MarketingEvent.where(kind: "checkout", number: "held", action: "settle").count
+  end
+
   private
+
+  def service_input(row = @regular)
+    { name: row.name, category_id: row.category_id, price: row.yuan, state: "selling", sort: 0, duration: "120",
+      location_type: "hospital", requires_presence: "1", no_skill_required: "1", reason: "调整服务", lock_version: row.lock_version.to_s }
+  end
 
   def service(name, price, category = @category)
     Service.create!(name: name, price: price, category: category, enabled: true, duration: 120,

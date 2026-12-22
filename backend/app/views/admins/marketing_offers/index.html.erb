@@ -60,7 +60,7 @@
         <%= form_with url: issue_admins_offer_path(@kind, row, @context), class: "modal-content", scope: :issue, data: { admin_form: true } do |f| %>
           <div class="modal-header"><h2 class="modal-title">发放 · <%= row.name %></h2><button type="button" data-bs-dismiss="modal" class="btn-close" aria-label="关闭"></button></div>
           <div class="modal-body">
-            <p><%= offer_terms(row) %> · 每人限领 <%= row.per_user %> 张</p>
+            <p><%= offer_terms(row) %> · <%= row.per_user ? "每人限领 #{row.per_user} 张" : "不限领取次数" %></p>
             <%= f.hidden_field :version, value: row.lock_version, id: nil %>
             <%= f.hidden_field :number, value: SecureRandom.uuid, id: nil %>
             <label class="form-label">接收用户编号<%= f.text_field :user_no, id: nil, required: true, class: "form-control mt-1" %></label>

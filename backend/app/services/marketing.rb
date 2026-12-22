@@ -99,8 +99,9 @@ module Marketing
         result = yield
         event = MarketingEvent.create!(attrs.merge(expected).merge(result))
         if actor
-          Log.record!(actor: actor, target: user, category: kind, action: "#{kind}.#{permission}",
-            details: { reason: input[:reason], number: number, event_id: event.id, record_id: event.coupon_id || event.pass_card_id, operation: action })
+          details = { reason: input[:reason], number: number, event_id: event.id, record_id: event.coupon_id || event.pass_card_id, operation: action }
+          details.merge!(event.result.slice("before", "after")) if action == "extend"
+          Log.record!(actor: actor, target: user, category: kind, action: "#{kind}.#{permission}", details: details)
         end
         event
       end

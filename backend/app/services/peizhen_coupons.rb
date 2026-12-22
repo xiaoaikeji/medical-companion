@@ -3,6 +3,19 @@ module PeizhenCoupons
 
   module_function
 
+  def reissue_days
+    Setting.find_by(key: "marketing")&.settings&.fetch("reissue_days", 7) || 7
+  end
+
+  # Share the coupon tab's authorization, version check and transaction.
+  def save_reissue_days(before, after, days)
+    Setting.insert_all([ { key: "marketing" } ], unique_by: :key)
+    row = Setting.lock.find_by!(key: "marketing")
+    previous = row.settings.fetch("reissue_days", 7)
+    row.update!(settings: row.settings.merge("reissue_days" => days))
+    [ before.merge("reissue_days" => previous), after.merge("reissue_days" => days) ]
+  end
+
   def terms(input, terms)
     choices = input.fetch("channels", %w[admin claim])
     raise Marketing::Error, "请至少选择一种发放方式" unless choices.is_a?(Array) && choices.any? && (choices - CHANNELS.keys).empty?

@@ -6,7 +6,7 @@ module Marketing
       Setting.find_by(key: "marketing_#{kind}")&.settings || { "version" => 0 }
     end
 
-    def defaults!(kind, actor:, version:, days:, reason:, gift_hours: nil, points: nil)
+    def defaults!(kind, actor:, version:, days:, reason:, gift_hours: nil, points: nil, reissue_days: nil)
       Setting.transaction do
         admin = Marketing.authorize!(kind, actor, :configure)
         key = "marketing_#{kind}"
@@ -20,7 +20,11 @@ module Marketing
         updated["gift_hours"] = duration(gift_hours) if kind == "plan" && gift_hours
         updated["points"] = points == "1" if kind == "coupon" && points && Points.enabled?
         row.update!(settings: updated)
-        audit(kind, "configure", row, admin, reason, prior, row.settings)
+        after = row.settings
+        if kind == "coupon" && Marketing.coupons == PeizhenMarketing && !reissue_days.nil?
+          prior, after = PeizhenCoupons.save_reissue_days(prior, after, duration(reissue_days))
+        end
+        audit(kind, "configure", row, admin, reason, prior, after)
       end
     end
 
@@ -35,8 +39,8 @@ module Marketing
         before = offer.persisted? ? offer.attributes : {}
         offer.name = input["name"].to_s.strip
         offer.enabled = input["enabled"] == "1"
-        limited = kind == "coupon" || Marketing.plans != PeizhenMarketing
-        offer.stock = if !limited && input["stock"].to_s == "0"
+        limited = Marketing.policy(kind) != PeizhenMarketing
+        offer.stock = if !limited && kind == "plan" && input["stock"].to_s == "0"
           0
         elsif limited || input["stock"].present?
           integer(input["stock"])

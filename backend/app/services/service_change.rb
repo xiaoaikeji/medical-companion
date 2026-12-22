@@ -47,6 +47,9 @@ class ServiceChange
       return
     end
     if @record.persisted?
+      if @record.duration != integer(:duration) && duration_in_use?
+        raise Catalog::Error, "在售套餐、已购权益或未完成预约仍使用原时长。请先处理相关业务，或为新时长单独建立服务项目"
+      end
       if state != "selling" && @record.offers.any? { |offer| offer.kind == "plan" }
         raise Catalog::Error, "请先到套餐方案停售包含该服务的在售方案，已售卡仍按原约定履约"
       end
@@ -66,6 +69,11 @@ class ServiceChange
     @record.details = @record.details.merge(@input.slice(*TEXT).to_h)
       .merge("homepage" => { "position" => @input[:position].presence }.compact)
     @record.rules = @record.rules.except("skill_groups").merge(rules)
+  end
+
+  def duration_in_use?
+    @record.offers.any? { |offer| offer.kind == "plan" } ||
+      @record.related_purchases.exists?(state: "reserved") || @record.outstanding_cards.positive? || in_flight?
   end
 
   def in_flight?

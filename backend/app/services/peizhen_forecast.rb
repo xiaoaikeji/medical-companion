@@ -29,7 +29,7 @@ class PeizhenForecast
     @policy = options["commission"] || {}
     @points = Points::Settings.current.effective if Points.enabled?
     @membership = Memberships::Rules.current if Memberships.enabled?
-    @coupons = Marketing.coupons ? MarketingOffer.where(kind: "coupon", enabled: true).order(:id).to_a : []
+    @coupons = Marketing.coupons ? coupon_terms : []
     @plans = Marketing.plans ? MarketingOffer.where(kind: "plan", enabled: true).order(:id).to_a : []
     @tree = Catalog.tree("service")
   end
@@ -56,10 +56,29 @@ class PeizhenForecast
 
   private
 
+  # Current campaigns govern new claims. Issued coupons keep their original item codes.
+  def coupon_terms
+    now = Time.current
+    offers = MarketingOffer.where(kind: "coupon", enabled: true)
+    counts = Coupon.where(marketing_offer_id: offers.where.not(stock: nil).select(:id), replacement_for_id: nil)
+      .group(:marketing_offer_id).count
+    current = offers.filter_map do |offer|
+      next if offer.stock && counts.fetch(offer.id, 0) >= offer.stock
+
+      terms = offer.terms
+      next if %w[claim_until end].any? { |key| terms[key] && Time.iso8601(terms[key]) <= now }
+
+      terms
+    end
+    issued = Coupon.with_status("available", now).distinct.pluck(:snapshot)
+    (current + issued).uniq
+  end
+
   def applies?(terms, service)
+    return terms["items"].include?(service.code) if terms["items"]
+
     case terms["scope"]
     when "all" then true
-    when "items" then terms["items"].include?(service.code)
     when "category" then @tree.ancestors(service.category_id).map(&:id).include?(terms["category_id"])
     else false
     end
@@ -72,7 +91,7 @@ class PeizhenForecast
     @membership&.levels&.each do |level|
       reductions << @membership.benefit(level["code"], service.code, price) if level["enabled"]
     end
-    coupons = @coupons.select { |offer| applies?(offer.terms, service) }
+    coupons = @coupons.select { |terms| applies?(terms, service) }
     floor = lowest(price, reductions.max, points, coupons)
     fee = commission(service)
     rows = [ result("#{service.name} · 原价", price, fee), result("#{service.name} · 优惠用满", floor, fee) ]
@@ -114,7 +133,7 @@ class PeizhenForecast
 
   def package(offer)
     terms = offer.terms
-    coupons = @coupons.select { |coupon| Array(coupon.terms["plans"]).include?(offer.id) }
+    coupons = @coupons.select { |coupon| Array(coupon["plans"]).include?(offer.id) }
     points = @points.merge("redeem" => true) if @points && terms["redeem"]
     floor = lowest(terms["price"], 0, points, coupons)
     groups = terms["groups"].values
@@ -127,8 +146,7 @@ class PeizhenForecast
 
   def lowest(price, reduction, points, offers)
     paths = [ [ price - reduction, true ] ]
-    offers.each do |offer|
-      coupon = offer.terms
+    offers.each do |coupon|
       next if price < coupon["minimum"]
       paths << [ [ price - coupon["discount"], 0 ].max, coupon["points"] ]
     end
@@ -143,9 +161,9 @@ class PeizhenForecast
 
   def commission(service)
     return unless service
-    terms = service.rules["commission"] || {}
+    terms = PeizhenMarketing.commission(service, @policy)
     return terms["fixed_cents"] if terms["mode"] == "fixed"
-    rate = terms.fetch("rate_bps", @policy["rate_bps"])
+    rate = terms["rate_bps"]
     Rational(service.price * rate, 10_000).round if rate
   end
 

@@ -41,7 +41,7 @@
 <%= render "entries", visible: visible if @card %>
 <%= render "events" %>
 <% replace = @coupon && visible && @rights.include?(:replace) && @record.status == "expired" && !@record.replacement_for_id && @returned %>
-<% extendable = @card && @rights.include?(:extend) && @people[@card.holder_id] && !@card.gifting? && @record.state == "paid" %>
+<% extendable = @card && visible && @rights.include?(:extend) && @people[@card.holder_id] && !@card.gifting? && @record.state == "paid" %>
 <% if replace || (extendable && (@card.expires_at || @card.activate_by)) %>
   <% action = @coupon ? "补券" : "延期" %>
   <%= form_with scope: :adjustment, url: adjust_admins_benefit_path(@kind, @record, @context), method: :patch, class: "card", data: { admin_form: true } do |f| %>

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_22_094000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_22_123000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -283,7 +283,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_094000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.index ["category_id"], name: "index_marketing_offers_on_category_id"
-    t.check_constraint "kind::text = 'coupon'::text AND stock IS NOT NULL AND stock > 0 AND per_user IS NOT NULL AND per_user > 0 OR kind::text = 'plan'::text AND (stock IS NULL OR stock >= 0) AND (per_user IS NULL OR per_user > 0)", name: "valid_offer"
+    t.check_constraint "kind::text = 'coupon'::text AND (stock IS NULL OR stock > 0) AND (per_user IS NULL OR per_user > 0) OR kind::text = 'plan'::text AND (stock IS NULL OR stock >= 0) AND (per_user IS NULL OR per_user > 0)", name: "valid_offer"
   end
 
   create_table "membership_events", force: :cascade do |t|

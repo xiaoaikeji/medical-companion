@@ -31,22 +31,28 @@ class ServiceBooking
     unless overtime_units.is_a?(Integer) && (overtime_units.zero? || (overtime_units.positive? && overtime))
       raise Catalog::Error, "请选择有效加时单位"
     end
-    if staff
-      finish = at + (service.duration + overtime_units * overtime.to_h["unit_minutes"].to_i).minutes
-      valid = Skill.where(id: Array(staff[:skill_ids]), enabled: true).select do |skill|
-        expiry = staff.fetch(:expires, {})[skill.id]
-        expiry ? expiry >= finish : !skill.rules["expiry_required"]
-      end.map(&:id)
-      qualified = groups.all? { |group| group.intersect?(valid) } && (selected_skill_ids - valid).empty?
-      approved = !service.rules["manual_approval_required"] || Array(staff[:approved]).include?(service.code)
-      raise Catalog::Error, "请重新核对人员资质和完整排班" unless qualified && approved && staff[:available] == true &&
-        !Array(staff[:blocked]).include?(service.code) && !Array(staff[:excluded]).include?(service.code)
-    end
+    extra_minutes = overtime_units * overtime.to_h["unit_minutes"].to_i
+    check_staff!(service, staff, selected_skill_ids, at, extra_minutes) if staff
     { "name" => service.name, "code" => service.code, "version" => service.lock_version,
       "base_price" => service.price, "price" => service.price, "price_source" => "platform", "duration" => service.duration,
       "notice" => service.details["notice"], "details" => service.details, "conditions" => service.rules,
       "area_id" => area.id, "hospital_id" => hospital&.id, "at" => at.iso8601(6), "max_days" => days,
       "overtime" => overtime, "extra_cents" => overtime_units * overtime.to_h["unit_cents"].to_i,
       "skill_requirements" => groups, "selected_skill_ids" => selected_skill_ids }
+  end
+
+  def self.check_staff!(service, staff, selected_skill_ids, at, extra_minutes)
+    raise Catalog::Error, "请重新核对本次服务人员" unless staff.is_a?(Hash)
+
+    groups = service.requirements
+    finish = at + (service.duration + extra_minutes).minutes
+    valid = Skill.where(id: Array(staff[:skill_ids]), enabled: true).select do |skill|
+      expiry = staff.fetch(:expires, {})[skill.id]
+      expiry ? expiry >= finish : !skill.rules["expiry_required"]
+    end.map(&:id)
+    qualified = groups.all? { |group| group.intersect?(valid) } && (selected_skill_ids - valid).empty?
+    approved = !service.rules["manual_approval_required"] || Array(staff[:approved]).include?(service.code)
+    raise Catalog::Error, "请重新核对人员资质和完整排班" unless qualified && approved && staff[:available] == true &&
+      !Array(staff[:blocked]).include?(service.code) && !Array(staff[:excluded]).include?(service.code)
   end
 end

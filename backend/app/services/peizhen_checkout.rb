@@ -23,6 +23,8 @@ module PeizhenCheckout
     raise Marketing::Error, "服务价格已变化，请重新试算" if cents != row.price
     raise Marketing::Denied if slot.key?(:redemption) || slot.key?(:now) || slot.key?(:service)
     booking = ServiceBooking.check!(service: row, **slot)
+    policy = Setting.find_by(key: "commission")&.settings || {}
+    booking["commission"] = PeizhenMarketing.commission(row, policy)
     terms = { "service" => booking, "origin" => origin, "buyer" => user.id }
     if Points.enabled?
       terms["point_rules"] = row.points_rule
@@ -68,7 +70,7 @@ module PeizhenCheckout
 
   def lock!(user, app, item)
     Category.synchronize!(shared: true)
-    Setting.where(key: %w[points booking]).order(:key).lock("FOR SHARE").load
+    Setting.where(key: %w[points booking commission]).order(:key).lock("FOR SHARE").load
     UserApp.for_app(app).lock.find_by!(user: user, status: "active")
     verify!(user, app)
     Service.lock("FOR SHARE").find_by!(code: item)
