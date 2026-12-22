@@ -17,9 +17,9 @@
     <table class="table table-sm table-fixed table-vcenter card-table table-hover admin-list-table marketing-table mb-0">
       <thead><tr>
         <th class="list-column-id px-2">ID</th><th class="px-2">用户</th>
-        <th scope="col" class="list-user-no px-2">用户编号</th>
+        <th scope="col" class="list-user-no col-xxl-1 px-2">用户编号</th>
         <th class="px-2"><%= render "admins/shared/list_heading", label: "当前等级", text: "默认只看当前持有非基础等级的用户。已回到基础等级的用户可单独筛选，历次变化见详情。" %></th>
-        <th class="px-2">取得方式</th><th class="px-2">升级进度</th><th class="px-2">下一级门槛</th><th class="col-xl-2 px-2">取得时间</th><th class="list-column-action px-2">操作</th>
+        <th class="px-2 col-xxl-1">取得方式</th><th class="px-2">升级进度</th><th class="px-2 col-xxl-2">下一级门槛</th><th class="col-xl-2 px-2">取得时间</th><th class="list-column-action px-2">操作</th>
       </tr></thead>
       <tbody>
         <% @items.each do |event| %>

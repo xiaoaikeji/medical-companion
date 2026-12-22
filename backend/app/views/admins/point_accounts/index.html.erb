@@ -9,12 +9,12 @@
   <% else %>
     <table class="table table-sm table-auto table-vcenter card-table table-hover admin-list-table marketing-table mb-0">
       <thead><tr>
-        <th class="list-column-id px-2">ID</th><th class="col-xl-2 px-1 px-xxl-2">用户</th>
-        <th scope="col" class="list-user-no px-2">用户编号</th>
+        <th class="list-column-id px-2">ID</th><th class="col-xl-1 col-xxl-2 px-1 px-xxl-2">用户</th>
+        <th scope="col" class="list-user-no col-xl-1 px-2">用户编号</th>
         <% point_hints.each do |label, help| %>
           <th class="px-2"><%= render "admins/shared/list_heading", label: label, text: help %></th>
         <% end %>
-        <th class="col-xl-2 px-2">最近变动时间</th><th scope="col" class="w-1 px-2">操作</th>
+        <th class="w-1 px-2">最近变动时间</th><th scope="col" class="w-1 px-2">操作</th>
       </tr></thead>
       <tbody>
         <% @users.each do |user| %>

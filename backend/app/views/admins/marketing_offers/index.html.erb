@@ -19,8 +19,8 @@
   <% else %>
     <table class="table table-sm table-auto table-vcenter card-table table-hover admin-list-table marketing-table mb-0">
       <thead><tr>
-        <th class="list-column-id px-2">ID</th><th class="px-2 col-xl-2">名称</th><% unless @coupon %><th class="px-2">套餐分类</th><% end %><th class="px-2"><%= @coupon ? "优惠及范围" : "售价及次数" %></th>
-        <th class="px-2 col-xl-1">已占 / 总量</th><th class="list-column-status px-2">状态</th><th class="list-column-time px-2">更新时间</th><th scope="col" class="w-1 px-2">操作</th>
+        <th class="list-column-id px-2">ID</th><th class="px-2 col-xl-2 col-xxl-3">名称</th><% unless @coupon %><th class="px-2">套餐分类</th><% end %><th class="px-2"><%= @coupon ? "优惠及范围" : "售价及次数" %></th>
+        <th class="px-2 w-1">已占 / 总量</th><th class="list-column-status px-2">状态</th><th class="list-column-time w-1 px-2">更新时间</th><th scope="col" class="w-1 px-2">操作</th>
       </tr></thead>
       <tbody>
         <% @items.each do |row| %>
@@ -28,10 +28,10 @@
             <%= admin_list_id(row.id) %>
             <td class="px-2"><%= render "admins/shared/list_text", fit: true, text: row.name %></td>
             <% unless @coupon %>
-              <td class="px-2" data-label="套餐分类"><%= render "admins/shared/list_text", fit: true, text: @categories.rassoc(row.category_id)&.first || "—" %></td>
+              <td class="px-2" data-label="套餐分类"><div class="flex-fill min-w-0"><%= render "admins/shared/list_text", fit: true, text: @categories.rassoc(row.category_id)&.first || "—" %></div></td>
             <% end %>
             <td class="px-2 marketing-summary"><%= render "admins/shared/list_text", fit: true, text: offer_terms(row) %></td>
-            <td class="px-2" data-label="已占 / 总量"><%= render "admins/shared/list_text", fit: true, text: "#{@used.fetch(row.id, 0)} / #{row.stock || "不限"}" %></td>
+            <td class="px-2" data-label="已占 / 总量"><div class="flex-fill min-w-0"><%= render "admins/shared/list_text", fit: true, text: "#{@used.fetch(row.id, 0)} / #{row.stock || "不限"}" %></div></td>
             <td class="px-2 marketing-status"><span class="badge bg-<%= row.enabled? ? 'success' : 'warning' %>-lt"><%= row.enabled? ? '启用' : '停用' %></span></td>
             <td class="px-2 text-nowrap" data-label="更新"><%= admin_list_time(row.updated_at) %></td>
             <td class="px-2 marketing-actions">

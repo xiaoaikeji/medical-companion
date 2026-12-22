@@ -33,8 +33,8 @@
     <table class="table table-auto table-vcenter card-table table-hover admin-list-table directory-table <%= "campus-table" unless @area_list %> mb-0">
       <thead><tr>
         <th scope="col" class="list-column-id px-2">ID</th>
-        <th scope="col" class="px-2 <%= @area_list ? 'col-xl-4' : 'col-xl-2' %>"><%= @area_list ? "地区" : "医院及院区" %></th>
-        <% unless @area_list %><th scope="col" class="px-2 col-xl-2">所在地区</th><% end %>
+        <th scope="col" class="px-2<%= " col-xl-4 col-xxl-5" if @area_list %>"><%= @area_list ? "地区" : "医院及院区" %></th>
+        <% unless @area_list %><th scope="col" class="px-2">所在地区</th><% end %>
         <th scope="col" class="px-2"><%= @area_list ? "实际覆盖" : "详细地址" %></th>
         <th scope="col" class="directory-sort w-1 px-2">排序</th>
         <th scope="col" class="directory-status text-wrap px-2"><%= @area_list ? "入口" : "院区状态" %></th>

@@ -18,12 +18,12 @@
     <table class="table table-sm table-auto table-vcenter card-table table-hover admin-list-table marketing-table mb-0">
       <thead><tr>
         <th class="list-column-id px-2">ID</th>
-        <th class="px-2 <%= @manage ? 'col-xl-2' : 'col-xl-3' %>">分类路径</th>
+        <th class="px-2 <%= @manage ? 'col-xl-2 col-xxl-3' : 'col-xl-3' %>">分类路径</th>
         <th class="px-2">简介</th>
         <th class="px-2 col-xl-1">展示位置</th>
-        <th class="px-2 col-xl-1">排序</th>
+        <th class="px-2 w-1">排序</th>
         <th class="px-2 list-column-status">状态</th>
-        <th class="px-2 list-column-time">更新时间</th>
+        <th class="px-2 list-column-time w-1">更新时间</th>
         <% if @manage %><th scope="col" class="w-1 px-2">操作</th><% end %>
       </tr></thead>
       <tbody>
@@ -31,8 +31,8 @@
           <tr>
             <%= admin_list_id(row.id) %>
             <td class="px-2"><%= render "admins/shared/list_text", fit: true, text: @tree.path(row.id) %></td>
-            <td class="px-2" data-label="简介"><%= render "admins/shared/list_text", fit: true, text: row.description.presence || "—" %></td>
-            <td class="px-2" data-label="位置"><%= render "admins/shared/list_text", fit: true, text: row.position.presence || "—" %></td>
+            <td class="px-2" data-label="简介"><div class="flex-fill min-w-0"><%= render "admins/shared/list_text", fit: true, text: row.description.presence || "—" %></div></td>
+            <td class="px-2" data-label="位置"><div class="flex-fill min-w-0"><%= render "admins/shared/list_text", fit: true, text: row.position.presence || "—" %></div></td>
             <td class="px-2 marketing-summary" data-label="排序"><%= row.sort_order %></td>
             <td class="px-2 marketing-status">
               <% tone = { "active" => "success", "disabled" => "warning", "archived" => "secondary" }.fetch(row.state) %>

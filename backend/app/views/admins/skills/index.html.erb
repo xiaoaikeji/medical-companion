@@ -20,9 +20,9 @@
       <thead><tr>
         <th class="list-column-id px-2">ID</th>
         <th class="px-2 col-xl-3">名称</th>
-        <th class="px-2">类型</th>
-        <th class="px-2 col-xl-3">认定要求</th>
-        <th class="px-2">关联服务</th>
+        <th class="px-2 col-xl-1">类型</th>
+        <th class="px-2">认定要求</th>
+        <th class="px-2 col-xl-1">关联服务</th>
         <th class="px-2 list-column-status">状态</th>
         <th scope="col" class="w-1 px-2">操作</th>
       </tr></thead>
@@ -32,7 +32,7 @@
             <%= admin_list_id(row.id) %>
             <td class="px-2"><%= render "admins/shared/list_text", fit: true, text: row.name, url: admins_skill_path(row, @context) %></td>
             <td class="px-2 marketing-summary" data-label="类型"><%= Skill::KINDS[row.kind] %></td>
-            <td class="px-2" data-label="认定要求"><%= render "admins/shared/list_text", fit: true, text: row.requirements %></td>
+            <td class="px-2" data-label="认定要求"><div class="flex-fill min-w-0"><%= render "admins/shared/list_text", fit: true, text: row.requirements %></div></td>
             <td class="px-2" data-label="关联服务"><%= @counts.fetch(row.id, 0) %></td>
             <td class="px-2 marketing-status"><span class="badge bg-<%= row.enabled? ? "success" : "warning" %>-lt"><%= row.enabled? ? "启用" : "停用" %></span></td>
             <td class="px-2 marketing-actions"><div class="d-flex flex-wrap flex-xl-nowrap gap-1">

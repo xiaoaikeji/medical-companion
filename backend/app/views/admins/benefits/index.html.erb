@@ -25,44 +25,44 @@
     <%= render "admins/shared/list_empty", title: "暂无符合条件的记录", icon: :wallet %>
   <% else %>
     <% purchase_list = !@coupon && !@owner %>
-    <table class="table table-sm <%= purchase_list ? "table-auto" : "table-fixed" %> table-vcenter card-table table-hover admin-list-table marketing-table mb-0">
+    <table class="table table-sm table-auto table-vcenter card-table table-hover admin-list-table marketing-table mb-0">
       <thead><tr>
         <th class="list-column-id px-2">ID</th>
-        <th class="px-1 px-xxl-2<%= @owner ? ' col-xxl-3' : ' col-xxl-2' if @coupon %>"><%= @coupon ? "优惠券" : "套餐方案" %></th>
+        <th class="ps-1 pe-xl-4 pe-xxl-6 text-nowrap<%= @owner && @coupon ? " col-xl-2 col-xxl-3" : " col-xxl-2" unless purchase_list %>"><%= @coupon ? "优惠券" : "套餐方案" %></th>
         <% unless @owner && @coupon %>
-          <th class="px-1 px-xxl-2"><%= @coupon ? "归属用户" : "原购买人" %></th>
-          <th scope="col" class="list-user-no px-1 px-xxl-2 text-nowrap<%= " col-xl-1" unless purchase_list %>"><%= @coupon ? "用户编号" : "购买人编号" %></th>
+          <th class="px-1 px-xxl-2 text-wrap"><%= @coupon ? "归属用户" : "原购买人" %></th>
+          <th scope="col" class="list-user-no px-1 px-xxl-2 text-nowrap <%= purchase_list ? "w-1" : "col-xl-1" %>"><%= @coupon ? "用户编号" : "购买人编号" %></th>
         <% end %>
         <% if @coupon %>
-          <th class="px-1 px-xxl-2">领取方式</th>
+          <th class="px-1">领取方式</th>
         <% elsif !@owner %>
           <th class="px-1 px-xxl-2 text-nowrap">当前持有人</th>
-          <th scope="col" class="list-user-no px-1 px-xxl-2 text-nowrap">持有人编号</th>
+          <th scope="col" class="list-user-no px-1 px-xxl-2 w-1 text-nowrap">持有人编号</th>
         <% end %>
-        <th class="px-1 px-xxl-2">来源应用</th>
+        <th class="px-1 text-wrap col-xxl-1">来源应用</th>
         <% if @coupon %>
-          <th class="px-1 px-xxl-2">优惠条件</th>
+          <th class="px-1">优惠条件</th>
         <% else %>
-          <th class="px-1 px-xxl-2">实付金额</th>
-          <th class="px-1 px-xxl-2">可用次数</th>
+          <th class="px-1 text-wrap">实付金额</th>
+          <th class="px-1 text-wrap">可用次数</th>
         <% end %>
-        <th class="px-1 px-xxl-2">状态</th>
-        <th class="px-1 px-xxl-2 <%= purchase_list ? "text-nowrap" : "list-column-time" %>"><%= @coupon ? "领取时间" : "购卡确认时间" %></th>
-        <th class="px-1 px-xxl-2 <%= purchase_list ? "text-nowrap" : "list-column-time" %>">
+        <th class="px-1<%= " w-1" if purchase_list %>">状态</th>
+        <th class="px-1 w-1 text-nowrap"><%= @coupon ? "领取时间" : "购卡确认时间" %></th>
+        <th class="px-1 w-1 text-nowrap">
           <% if @coupon %>有效期至<% else %>
             <%= render "admins/shared/list_heading", label: "截止时间", text: "待激活的卡显示最晚激活时间。激活后显示使用截止时间。" %>
           <% end %>
         </th>
-        <th class="list-column-action px-1 px-xxl-2">操作</th>
+        <th class="list-column-action w-1 px-1">操作</th>
       </tr></thead>
       <tbody>
         <% @items.each do |row| %>
           <tr>
             <%= admin_list_id(row.id) %>
-            <td class="px-1 px-xxl-2">
-              <%= render "admins/shared/list_text", text: row.snapshot["name"], fit: purchase_list %>
+            <td class="px-1">
+              <%= render "admins/shared/list_text", text: row.snapshot["name"], fit: true %>
               <% if !@coupon && benefit_order_visible?(row) %>
-                <div class="text-secondary"><%= render "admins/shared/list_text", text: row.number, fit: purchase_list %></div>
+                <div class="text-secondary"><%= render "admins/shared/list_text", text: row.number, fit: true %></div>
               <% end %>
             </td>
             <% unless @owner && @coupon %>
@@ -70,26 +70,26 @@
                     number_label: @coupon ? "用户编号" : "购买人编号" %>
             <% end %>
             <% if @coupon %>
-              <td class="px-1 px-xxl-2" data-label="领取方式"><%= Admins::BenefitsHelper::SOURCES[row.source] %></td>
+              <td class="px-1" data-label="领取方式"><%= Admins::BenefitsHelper::SOURCES[row.source] %></td>
             <% elsif !@owner %>
               <%= render "admins/shared/list_person", compact: true, user: (@people[row.pass_card.holder_id] if row.pass_card), label: "当前持有人",
                     number_label: "持有人编号", missing: row.pass_card ? "授权范围外" : "未发卡" %>
             <% end %>
-            <td class="px-1 px-xxl-2" data-label="来源应用"><div class="flex-fill"><div class="w-0 min-w-100"><%= benefit_origin(@apps[row.app_id]) %></div></div></td>
+            <td class="px-1" data-label="来源应用"><div class="flex-fill"><div class="w-0 min-w-100"><%= benefit_origin(@apps[row.app_id]) %></div></div></td>
             <% if @coupon %>
-              <td class="px-1 px-xxl-2 marketing-summary" data-label="优惠"><%= render "admins/shared/list_text", text: benefit_quantity(row) %></td>
+              <td class="px-1 marketing-summary" data-label="优惠"><%= render "admins/shared/list_text", text: benefit_quantity(row) %></td>
             <% else %>
-              <td class="px-1 px-xxl-2" data-label="实付金额"><div class="flex-fill"><%= render "admins/shared/list_text", text: row.paid ? financial_amount(row.paid) : "—", fit: purchase_list %></div></td>
-              <td class="px-1 px-xxl-2 marketing-summary" data-label="可用次数">
+              <td class="px-1" data-label="实付金额"><div class="flex-fill"><%= render "admins/shared/list_text", text: row.paid ? financial_amount(row.paid) : "—", fit: true %></div></td>
+              <td class="px-1 marketing-summary" data-label="可用次数">
                 <% if row.pass_card %>
                   <span class="point-origin cursor-help text-decoration-underline underline-offset-2" tabindex="0" data-bs-toggle="tooltip" data-bs-trigger="hover focus click" title="<%= benefit_quantity(row) %>"><%= row.pass_card.remaining.values.sum %> 次</span>
                 <% else %>—<% end %>
               </td>
             <% end %>
-            <td class="px-1 px-xxl-2 marketing-status"><%= benefit_badge(row) %></td>
-            <td class="px-1 px-xxl-2" data-label="<%= @coupon ? '领取时间' : '购卡确认时间' %>"><%= admin_list_time(row.created_at) %></td>
-            <td class="px-1 px-xxl-2" data-label="<%= benefit_deadline_label(row) %>"><%= benefit_expiry(row) %></td>
-            <td class="px-1 px-xxl-2 marketing-actions"><%= admin_action_link "详情", admins_benefit_path(@kind, row, @context), icon: :eye, classes: "btn-sm btn-info" %></td>
+            <td class="px-1 marketing-status"><%= benefit_badge(row) %></td>
+            <td class="px-1 text-nowrap" data-label="<%= @coupon ? '领取时间' : '购卡确认时间' %>"><%= admin_list_time(row.created_at) %></td>
+            <td class="px-1 text-nowrap" data-label="<%= benefit_deadline_label(row) %>"><%= benefit_expiry(row) %></td>
+            <td class="px-1 marketing-actions"><%= admin_action_link "详情", admins_benefit_path(@kind, row, @context), icon: :eye, classes: "btn-sm btn-info" %></td>
             <%= render "admins/shared/record_toggle" %>
           </tr>
         <% end %>
