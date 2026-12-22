@@ -7,19 +7,19 @@
       <div class="col-12 col-md-6">
         <div class="d-flex align-items-center gap-1 mb-2">
           <%= label_tag field_id, "所需#{label}", class: "form-label mb-0" %>
-          <%= render "admins/shared/field_help", label: "查看所需#{label}说明", text: "同一框内满足一项即可，不同框默认都要满足。需要同时满足多项#{label}时，请添加条件分开选择。" %>
+          <%= render "admins/shared/field_help", label: "查看所需#{label}说明", text: "可以多选，同一框里满足一项就行。技能和资质都选了，默认两边各满足一项。" %>
         </div>
         <%= select_tag "service[requirements][#{index}][#{kind}][]",
               options_for_select(choices.map { |s| [s.enabled? ? s.name : "#{s.name}（已停用）", s.id] }, selected),
-              id: field_id, multiple: true, class: "form-select", placeholder: "搜索并选择#{label}", data: { enhanced_select: "search" } %>
+              id: field_id, multiple: true, class: "form-select", placeholder: "搜索#{label}，可多选", data: { enhanced_select: "search" } %>
       </div>
     <% end %>
   </div>
   <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
     <label class="form-check mt-2 mb-0" data-skill-either hidden>
       <%= check_box_tag "service[requirements][#{index}][either]", "1", row["either"] == "1", class: "form-check-input", id: nil %>
-      <span class="form-check-label">本行技能和资质满足任意一项即可</span>
+      <span class="form-check-label">本组技能和资质任选一项即可</span>
     </label>
-    <button type="button" class="btn btn-sm btn-outline-danger ms-auto mt-2" data-remove-skill hidden><%= render "layouts/admins/icon", name: :trash %>移除此行</button>
+    <button type="button" class="btn btn-sm btn-outline-danger ms-auto mt-2" data-remove-skill hidden><%= render "layouts/admins/icon", name: :trash %>移除本组</button>
   </div>
 </div>

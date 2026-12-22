@@ -23,34 +23,51 @@ module Admins
     end
 
     def show
-      @offers = @service.offers if @manage
-      @levels = @service.level_rules if Memberships.allowed?(current_admin, user_access, :levels)
-      @hospitals = Hospital.selectable.includes(:area).by_position
-      @areas = Area.opened.by_position
-      @sources = user_access.apps.wechat_mini_programs.where(status: "active").order(:id) if @manage
+      load_benefits
+      if @service.location_type == "hospital"
+        @hospitals = Hospital.selectable.includes(:area).by_position
+      else
+        @areas = Area.opened.by_position
+      end
+      @sources = estimate_sources if @manage && Marketing.checkout
       return unless params[:estimate]
-      @estimate = params.expect(estimate: %i[at hospital_id area_id address overtime_units user_no app_id])
+
+      @estimate = params.expect(estimate: %i[at date time hospital_id area_id address overtime_units user_no app_id])
+      if @estimate[:user_no].present?
+        raise Catalog::Denied unless @sources
+        @buyer = estimate_accounts.find_by(user_no: @estimate[:user_no].strip)
+        @buyer_option = buyer_options([ @buyer ]).first if @buyer
+      end
       slot = @estimate.slice(:hospital_id, :area_id, :address).to_h.symbolize_keys.merge(
-        at: Time.zone.iso8601(@estimate[:at].to_s), overtime_units: Integer(@estimate[:overtime_units].presence || 0))
+        at: estimate_time, overtime_units: Integer(@estimate[:overtime_units].presence || 0))
       @redemption_only = @service.state == "closed"
       @quote = ServiceBooking.check!(service: @service, redemption: @redemption_only, **slot)
       return if @estimate[:user_no].blank?
-      raise Catalog::Denied unless @manage && Marketing.checkout
-      user = user_access.users.find_by(user_no: @estimate[:user_no].strip)
+
       app = @sources.find_by(id: Directory.id(@estimate[:app_id]))
-      raise Marketing::Denied unless user && app
-      PeizhenCheckout.verify!(user, app)
-      if Marketing.plans && Marketing.access("plan", current_admin, user_access).include?(:records)
-        @cards = PeizhenCheckout.cards(user: user, service: @service, at: slot[:at])
+      raise Marketing::Denied unless @buyer && app
+      PeizhenCheckout.verify!(@buyer, app)
+      if Marketing.access("plan", current_admin, user_access).include?(:records)
+        @cards = PeizhenCheckout.cards(user: @buyer, service: @service, at: slot[:at])
       end
-      @paths = [] if @redemption_only
-      @paths ||= PeizhenCheckout.choices(user: user, app: app, service: @service.code, slot: slot)
-      @buyer = user.display_name
-      @balance = Points::Book.read(user).available if Points.enabled?
+      @paths = PeizhenCheckout.choices(user: @buyer, app: app, service: @service.code, slot: slot) unless @redemption_only
+      @balance = Points::Book.read(@buyer).available if Points.enabled?
+    rescue Catalog::Denied
+      raise
     rescue Marketing::Denied
-      flash.now[:alert] = "请核对用户编号和登录过的来源应用"
+      @estimate_error = "请重新选择用户和该用户登录过的来源应用"
     rescue ArgumentError, Catalog::Error, Marketing::Error, Points::Error, Memberships::Error => error
-      flash.now[:alert] = error.is_a?(ArgumentError) ? "请核对预约时间和加时数量" : error.message
+      @estimate_error = error.is_a?(ArgumentError) ? "请核对预约日期、时间和加时数量" : error.message
+    end
+
+    def estimate_users
+      raise Catalog::Denied unless @manage && Marketing.checkout
+
+      rows = estimate_accounts
+      if (query = @filters[:q])
+        rows = rows.matching_identity(query, verified_mobile: user_access.mobile?)
+      end
+      render json: buyer_options(rows.order(id: :desc).limit(40).to_a)
     end
 
     def new
@@ -88,6 +105,54 @@ module Admins
     end
 
     private
+
+    def load_benefits
+      if Memberships.allowed?(current_admin, user_access, :levels)
+        @levels = @service.level_rules
+        @edit_levels = Memberships.allowed?(current_admin, user_access, :manage_levels)
+      end
+      return unless @manage
+
+      @offer_access = Marketing::KINDS.keys.index_with { |kind| Marketing.access(kind, current_admin, user_access) }
+      @offer_access.select! { |_, rights| rights.include?(:offers) }
+      @offers = @service.offers.group_by(&:kind) if @offer_access.any?
+    end
+
+    def estimate_time
+      if @estimate.key?(:date) || @estimate.key?(:time)
+        value = "#{@estimate[:date]}T#{@estimate[:time]}"
+        raise ArgumentError unless value.match?(/\A\d{4}-\d{2}-\d{2}T(?:[01]\d|2[0-3]):[0-5]\d\z/)
+        at = Time.zone.iso8601(value)
+        raise ArgumentError unless at.strftime("%Y-%m-%dT%H:%M") == value
+        return at
+      end
+
+      # Previously saved estimate links used a single datetime-local value.
+      at = Time.zone.iso8601(@estimate[:at].to_s)
+      @estimate[:date] = at.to_date.iso8601
+      @estimate[:time] = at.strftime("%H:%M")
+      at
+    end
+
+    def estimate_sources
+      user_access.apps.wechat_mini_programs.where(status: "active").order(:id)
+    end
+
+    def estimate_identities
+      user_access.identities.where(status: "active", apps: { id: estimate_sources.select(:id) })
+    end
+
+    def estimate_accounts
+      user_access.users.where(platform: "wechat", status: "active", id: estimate_identities.select(:user_id))
+    end
+
+    def buyer_options(users)
+      sources = estimate_identities.where(user_id: users.map(&:id)).pluck("user_apps.user_id", "apps.id").group_by(&:first)
+      users.filter_map do |user|
+        next unless (pairs = sources[user.id])
+        { value: user.user_no, text: "#{user.display_name} · #{user.user_no}", apps: pairs.map(&:last) }
+      end
+    end
 
     def load_scope
       rights = Catalog.access(current_admin, "service", user_access)

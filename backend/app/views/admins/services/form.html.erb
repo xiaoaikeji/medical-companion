@@ -6,13 +6,7 @@
 <% end %>
 <%= form_with model: s, url: (s.persisted? ? admins_service_path(s, @context) : admins_services_path(@context)), class: "card", data: { admin_form: true } do |f| %>
   <%= f.hidden_field :lock_version %>
-  <% recommendation = capture do %>
-    <label class="form-check form-switch m-0">
-      <%= f.check_box :recommend, class: "form-check-input", role: "switch", checked: @input ? @input[:recommend] == "1" : s.recommend? %>
-      <span class="form-check-label">推荐服务</span>
-    </label>
-  <% end %>
-  <%= render layout: "admins/shared/form_section", locals: { title: "服务信息", first: true, actions: recommendation } do %>
+  <%= render layout: "admins/shared/form_section", locals: { title: "服务信息", first: true } do %>
     <%= render "field", f: f, field: :name, label: "服务名称", value: s.name, required: true %>
     <%= render "field", f: f, field: :category_id, label: "服务分类", value: s.category_id, options: [["请选择服务分类", ""]] + @tree.options, required: true %>
     <%= render "field", f: f, field: :price, label: "售价（元）", value: s.yuan, required: true %>
@@ -20,7 +14,12 @@
     <%= render "field", f: f, field: :duration, label: "预计时长（分钟）", value: s.duration, help: "开始销售前必填。代办的预计时间仅用于排班。" %>
     <%= render "field", f: f, field: :location_type, label: "服务地点", value: s.location_type, options: Service::LOCATIONS.invert, required: true %>
     <%= render "field", f: f, field: :sort, label: "展示顺序", value: s.sort %>
-    <%= render "field", f: f, field: :position, label: "首页位置", value: d.dig("homepage", "position"), options: [["不在首页展示",""],["首页服务区","首页"]] %>
+    <div class="col-12 col-md-6 d-flex gap-3 align-items-end flex-wrap">
+      <div class="flex-fill min-w-0">
+        <%= render "field", f: f, field: :position, label: "首页位置", value: d.dig("homepage", "position"), options: [["不在首页展示",""],["首页服务区","首页"]], full: true %>
+      </div>
+      <%= admin_status_switch f, field: :recommend, label: "推荐服务", checked: @input ? @input[:recommend] == "1" : s.recommend? %>
+    </div>
     <% if s.new_record? && PeizhenCatalog.unresolved.any? %>
       <%= render "field", f: f, field: :legacy_code, label: "关联旧会员项目", options: [["全新服务，自动编号",""]] + PeizhenCatalog.unresolved, help: "仅在确认是同一服务后选择原编号。保存后无法更改。" %>
     <% end %>
@@ -39,7 +38,10 @@
         <% end %>
       </div>
       <template><%= render "skills", row: {}, index: "NEW_ROW", skills: skills %></template>
-      <button type="button" class="btn btn-sm mt-2" data-add-skill><%= render "layouts/admins/icon", name: :plus %>添加条件</button>
+      <div class="mt-2" data-extra-group hidden>
+        <button type="button" class="btn btn-sm" data-add-skill><%= render "layouts/admins/icon", name: :plus %>再加一组</button>
+        <%= render "admins/shared/field_help", label: "什么时候需要再加一组", text: "同一框里选多项，满足一项就行。如果两项技能都要会，就分两组选择。每一组都要满足。" %>
+      </div>
     </div>
     <fieldset class="col-12 col-md-6">
       <legend class="form-label">服务要求</legend>

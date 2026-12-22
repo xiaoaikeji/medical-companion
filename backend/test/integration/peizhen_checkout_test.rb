@@ -662,6 +662,81 @@ class PeizhenCheckoutTest < ActionDispatch::IntegrationTest
     assert_response :forbidden
   end
 
+  test "service form keeps recommendation in the body and supports extra groups" do
+    [ new_admins_service_path, edit_admins_service_path(@regular) ].each do |url|
+      get url
+      assert_response :success
+      assert_select ".card-header #service_recommend", count: 0
+      assert_select ".card-body #service_recommend[role=switch]"
+      assert_select "[data-skill-rows] select[multiple]", count: 2
+      assert_select "[data-extra-group][hidden] [data-add-skill]", text: /再加一组/
+    end
+  end
+
+  test "service quote uses the shared calendar, keeps context and compares valid user benefits" do
+    issue("visit-coupon")
+    url = admins_service_path(@regular)
+    input = { date: @slot[:at].to_date.iso8601, time: "13:30", hospital_id: @slot[:hospital_id] }
+    assert_no_difference [ "PointOperation.count", "PassEntry.count", "Coupon.count" ] do
+      get url, params: { estimate: input.merge(user_no: @user.user_no, app_id: @a.id), skill_id: 7, related: 2, page: 3 }
+    end
+    assert_response :success
+    assert_select "form[action=?]", "#{url}#estimate-result" do
+      assert_select "input[name=skill_id][value='7']"
+      assert_select "input[name=related][value='2']"
+      assert_select "#estimate_date[data-admin-date-input][value=?]", input[:date]
+      assert_select "#estimate_time[value='13:30']"
+      assert_select "#estimate_user_no[data-estimate-users] option[selected]", text: /一禾/
+      assert_select "#estimate_app_id option[selected][value=?]", @a.id.to_s
+    end
+    assert_select "#estimate-result .alert-success"
+    assert_select "h2", text: /实付对比.*一禾/
+    assert_select "td", text: /visit-coupon/
+    assert_select ".divide-y", text: /会员.*银卡.*优惠券.*visit-coupon.*套餐.*门诊陪诊双次卡/m
+
+    get url, params: { estimate: input.merge(date: "2026-02-30") }
+    assert_select "#estimate-result [role=alert]", text: /核对预约日期/
+    get url, params: { estimate: input.merge(user_no: @user.user_no, app_id: 0) }
+    assert_select "#estimate-result .alert-danger", text: /来源应用/
+    assert_select ".alert-success", count: 0
+    get url, params: { estimate: { at: @slot[:at].iso8601, hospital_id: @slot[:hospital_id] } }
+    assert_select "#estimate-result .alert-success"
+    assert_select "#estimate_date[value=?]", input[:date]
+  end
+
+  test "estimate lookup restricts identities, limits results and forbids read-only access" do
+    url = estimate_users_admins_service_path(@regular)
+    get url, params: { q: "一禾" }
+    assert_response :success
+    match = response.parsed_body.sole
+    assert_equal %w[apps text value], match.keys.sort
+    assert_equal @user.user_no, match["value"]
+    assert_equal [ @a.id, @b.id ].sort, match["apps"].sort
+    UserApp.for_app(@b).find_by!(user: @user).update!(status: "disabled")
+    get url, params: { q: @user.user_no }
+    assert_equal [ @a.id ], response.parsed_body.sole["apps"]
+    get admins_service_path(@regular), params: { estimate: @slot.merge(at: @slot[:at].iso8601, app_id: @b.id, user_no: @user.user_no) }
+    assert_select "#estimate-result .alert-danger"
+    @user.update!(status: "disabled")
+    get url
+    assert_equal [ @other.user_no ], response.parsed_body.pluck("value")
+    41.times do |i|
+      user = User.create!(platform: "wechat", nickname: "试算客户#{i}")
+      UserApp.create!(app: @a, user: user, openid: "uid-#{user.id}")
+    end
+    get url
+    assert_equal 40, response.parsed_body.size
+    get url, params: { q: @other.user_no }
+    assert_equal @other.user_no, response.parsed_body.sole["value"]
+    sign_in create_authorized_admin!(username: "trial_reader", role: "customer_service")
+    get url
+    assert_response :forbidden
+    get admins_service_path(@regular)
+    assert_select "[data-estimate-users]", count: 0
+    get admins_service_path(@regular), params: { estimate: @slot.merge(at: @slot[:at].iso8601, user_no: @other.user_no, app_id: @a.id) }
+    assert_response :forbidden
+  end
+
   private
 
   def service_input(row = @regular)

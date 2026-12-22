@@ -6,9 +6,14 @@ document.addEventListener("DOMContentLoaded", () => {
   let index = list.children.length;
   function refresh() {
     const rows = list.querySelectorAll("[data-skill-row]");
+    root.querySelector("[data-extra-group]").hidden = [...rows].some(row =>
+      ![...row.querySelectorAll("select")].some(select => select.value)
+    );
     for (const row of rows) {
       const selected = [...row.querySelectorAll("select")].every(select => select.value);
-      row.querySelector("[data-skill-either]").hidden = !selected;
+      const either = row.querySelector("[data-skill-either]");
+      either.hidden = !selected;
+      if (!selected) either.querySelector("input").checked = false;
       row.querySelector("[data-remove-skill]").hidden = rows.length === 1;
     }
   }

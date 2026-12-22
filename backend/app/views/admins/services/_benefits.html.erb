@@ -1,0 +1,52 @@
+<%# locals: (service:) %>
+<% if (Points.enabled? && @manage) || @levels || @offer_access.present? %>
+  <%= render layout: "admins/shared/form_section", locals: { title: "适用权益", help: "这里展示服务关联的规则。用户实际能用哪些优惠，可在下方选择用户试算。" } do %>
+    <div class="col-12 divide-y">
+      <% if Points.enabled? && @manage %>
+        <% rule = service.points_rule %>
+        <div class="row gx-2 gy-1 gy-md-0">
+          <div class="col-12 col-md-2 fw-medium">积分</div>
+          <div class="col-12 col-md-5"><%= rule["redeem"] ? "#{rule['per_yuan']} 分抵 1 元，最多抵扣 #{rule['cap']}%" : "不支持积分抵扣" %></div>
+          <div class="col-12 col-md-5"><%= rule["reward"].positive? ? "每实付 1 元赠 #{rule['reward']} 分" : "不赠送积分" %></div>
+        </div>
+      <% end %>
+      <% if @levels %>
+        <div class="row gx-2 gy-1 gy-md-0">
+          <div class="col-12 col-md-2 fw-medium">会员</div>
+          <div class="col-12 col-md-10">
+            <% if @levels.empty? %><span class="text-secondary">暂无适用等级</span><% end %>
+            <div class="d-flex flex-column gap-2">
+              <% @levels.each do |level| %>
+                <% extra = level.dig("overrides", service.code); rule = extra.is_a?(Hash) ? extra : level %>
+                <div class="row gx-2 gy-1 gy-md-0">
+                  <div class="col-12 col-md-6 text-break">
+                    <%= link_to_if @edit_levels, level["name"], edit_admins_membership_level_path(level["list_id"]) %>
+                    <% unless level["enabled"] %><span class="badge bg-secondary-lt">已停用</span><% end %>
+                  </div>
+                  <div class="col-12 col-md-6"><%= extra == "off" || !rule["minimum"] ? "无减免" : "满 #{financial_amount(rule['minimum'])} 减 #{financial_amount(rule['discount'])}" %></div>
+                </div>
+              <% end %>
+            </div>
+          </div>
+        </div>
+      <% end %>
+      <% @offer_access&.each do |kind, rights| %>
+        <% offers = @offers.fetch(kind, []) %>
+        <div class="row gx-2 gy-1 gy-md-0">
+          <div class="col-12 col-md-2 fw-medium"><%= Marketing.label(kind) %></div>
+          <div class="col-12 col-md-10">
+            <% if offers.empty? %><span class="text-secondary">暂无适用<%= Marketing.label(kind) %></span><% end %>
+            <div class="d-flex flex-column gap-2">
+              <% offers.each do |offer| %>
+                <div class="row gx-2 gy-1 gy-md-0">
+                  <div class="col-12 col-md-6 text-break"><%= link_to_if rights.include?(:manage), offer.name, edit_admins_offer_path(kind, offer) %></div>
+                  <div class="col-12 col-md-6"><%= offer_terms(offer) %></div>
+                </div>
+              <% end %>
+            </div>
+          </div>
+        </div>
+      <% end %>
+    </div>
+  <% end %>
+<% end %>

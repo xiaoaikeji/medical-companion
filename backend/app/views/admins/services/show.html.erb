@@ -37,29 +37,11 @@
     <% end %>
     <% if r["manual_approval_required"] %><div class="col-12">接单需专项授权</div><% end %>
   <% end %>
-  <% if @manage || @levels %>
-    <%= render layout: "admins/shared/form_section", locals: { title: "适用权益" } do %>
-      <% if Points.enabled? && @manage %>
-        <% rule = s.points_rule %>
-        <div class="col-12"><strong class="me-2">积分</strong><%= rule["redeem"] ? "#{rule['per_yuan']} 分抵 1 元，上限 #{rule['cap']}%" : "关闭抵扣" %>，实付每元赠 <%= rule["reward"] %> 分</div>
-      <% end %>
-      <% Array(@levels).each do |level| %>
-        <% extra = level.dig("overrides",s.code); rule = extra.is_a?(Hash) ? extra : level %>
-        <div class="col-12 col-md-6"><%= link_to level["name"], edit_admins_membership_level_path(level["list_id"]), class: "me-2" %>
-          <%= extra == "off" || !rule["minimum"] ? "无减免" : "满 #{s.yuan(rule['minimum'])} 减 #{s.yuan(rule['discount'])} 元" %>
-        </div>
-      <% end %>
-      <% Array(@offers).each do |offer| %>
-        <% if Marketing.access(offer.kind, current_admin, user_access).include?(:offers) %>
-          <div class="col-12 col-md-6"><%= Marketing.label(offer.kind) %>　<%= link_to offer.name, edit_admins_offer_path(offer.kind,offer) %></div>
-        <% end %>
-      <% end %>
-    <% end %>
-  <% end %>
+  <%= render "benefits", service: s %>
 </section>
 <section class="card">
-  <%= form_with url: admins_service_path(s), method: :get, scope: :estimate do |f| %>
-    <% @context.each do |key,value| %><%= hidden_field_tag key, value %><% end %>
+  <%= form_with url: admins_service_path(s, anchor: "estimate-result"), method: :get, scope: :estimate do |f| %>
+    <% @context.merge(params.permit(:skill_id, :kind, :related).to_h.symbolize_keys).each do |key,value| %><%= hidden_field_tag key, value %><% end %>
     <%= render layout: "admins/shared/form_section", locals: { title: "预约与价格试算", first: true, help: "仅核对项目、地点、时间和价格。未排班，不占用任何权益。加时需另行确认。" } do %>
       <% @input = @estimate %>
       <% if s.location_type == "hospital" %>
@@ -68,19 +50,55 @@
         <%= render "field", f: f, field: :area_id, label: "上门地区", required: true, options: [["请选择地区",""]] + @areas.map { |a| [a.full_path,a.id] } %>
         <%= render "field", f: f, field: :address, label: "上门地点", hint: "仅输入模拟地点，勿填个人地址", required: true %>
       <% end %>
-      <div class="col-12 col-md-6">
-        <%= f.label :at, "预约时间", class: "form-label required" %>
-        <%= f.datetime_local_field :at, value: @estimate&.dig(:at), class: "form-control", required: true %>
-      </div>
-      <% if r["overtime"] %><%= render "field", f: f, field: :overtime_units, label: "另计加时单位数", value: 0 %><% end %>
-      <% if @sources && Marketing.checkout %>
-        <%= render "field", f: f, field: :user_no, label: "用户编号", hint: "填写后比较该用户可用的优惠" %>
-        <%= render "field", f: f, field: :app_id, label: "来源应用", options: [["请选择用户登录过的应用",""]] + @sources.map { |a| ["#{a.nickname} · ##{a.id}",a.id] } %>
+      <% if r["overtime"] %>
+        <%= render "field", f: f, field: :overtime_units, label: "加时数量", value: 0, help: "每份加时 #{r.dig('overtime','unit_minutes')} 分钟，不加时填 0。" %>
       <% end %>
-      <% if @quote %><div class="col-12"><div class="alert alert-success mb-0"><%= @redemption_only ? "已停售，仅核对已购套餐" : "平台售价 #{s.yuan(@quote["price"])} 元" %>，加时另计 <%= s.yuan(@quote["extra_cents"]) %> 元。人员排班待核实。</div></div><% end %>
+      <% share_row = r["overtime"] ? s.location_type != "hospital" : s.location_type == "hospital" %>
+      <div class="<%= class_names("col-12", "col-md-6" => share_row) %>">
+        <div class="row g-3">
+          <div class="col-12 col-sm-6">
+            <%= f.label :date, "预约日期", class: "form-label required" %>
+            <%= render "admins/shared/date_field", id: "estimate_date", name: f.field_name(:date), label: "预约日期", value: @estimate&.dig(:date), required: true, clearable: false %>
+          </div>
+          <div class="col-12 col-sm-6">
+            <%= f.label :time, "预约时间", class: "form-label required" %>
+            <%= f.time_field :time, value: @estimate&.dig(:time), class: "form-control", required: true %>
+          </div>
+        </div>
+      </div>
+      <% if @sources %>
+        <% content_for :head do %><%= javascript_include_tag "admins/service_estimate", defer: true %><% end %>
+        <div class="col-12 col-md-6">
+          <div class="d-flex align-items-center gap-1 mb-2">
+            <%= f.label :user_no, "试算用户", class: "form-label mb-0" %>
+            <%= render "admins/shared/field_help", label: "查看试算用户说明", text: "留空只看服务价格。选择用户后，可比较该用户的优惠和实付金额。" %>
+            <button type="button" class="btn-link border-0 bg-transparent p-0 ms-auto" data-clear-buyer hidden><%= render "layouts/admins/icon", name: :close, icon_class: "icon-sm" %>清空</button>
+          </div>
+          <%= f.select :user_no, (@buyer_option ? [[@buyer_option[:text], @buyer_option[:value]]] : []),
+                { include_blank: true, selected: @buyer_option&.dig(:value) }, class: "form-select", placeholder: "选择用户或搜索昵称、编号",
+                data: { enhanced_select: "search", estimate_users: estimate_users_admins_service_path(s), apps: @buyer_option&.dig(:apps) || [] } %>
+        </div>
+        <div class="col-12 col-md-6">
+          <%= f.label :app_id, "来源应用", class: "form-label" %>
+          <%= f.select :app_id, @sources.map { |a| [a.nickname.presence || "应用 ##{a.id}", a.id] },
+                { include_blank: true, selected: @estimate&.dig(:app_id) }, class: "form-select", placeholder: "选择用户登录过的应用", data: { enhanced_select: "single" } %>
+        </div>
+      <% end %>
     <% end %>
-    <% if @paths.present? %>
-      <div class="card-header border-top"><h2 class="card-title">实付对比 · <%= @buyer %></h2>
+    <div class="<%= admin_form_actions_class("card-footer bg-transparent") %>">
+      <%= render "admins/shared/submit_button", icon: :search, label: "试算" %>
+    </div>
+  <% end %>
+  <% if @estimate %>
+    <div id="estimate-result" role="status" class="card-body border-top">
+      <% if @estimate_error %>
+        <div class="alert alert-danger mb-0" role="alert"><%= @estimate_error %></div>
+      <% else %>
+        <div class="alert alert-success mb-0"><%= @redemption_only ? "已停售，仅核对已购套餐" : "平台售价 #{s.yuan(@quote["price"])} 元" %>，加时另计 <%= s.yuan(@quote["extra_cents"]) %> 元。人员排班待核实。</div>
+      <% end %>
+    </div>
+    <% if !@estimate_error && @paths.present? %>
+      <div class="card-header border-top"><h2 class="card-title">实付对比 · <%= @buyer.display_name %></h2>
         <% if @balance %><div class="card-actions text-secondary">可用积分 <%= @balance %> 分</div><% end %>
       </div>
       <div class="table-responsive">
@@ -101,7 +119,7 @@
         </table>
       </div>
     <% end %>
-    <% if @cards.present? || (@cards && @redemption_only) %>
+    <% if !@estimate_error && (@cards.present? || (@cards && @redemption_only)) %>
       <%= render layout: "admins/shared/form_section", locals: { title: "已购套餐", help: "每次使用一组中的一次，不再抵扣会员优惠、优惠券或积分。这里只试算，不占次数。" } do %>
         <% if @cards.empty? %><div class="col-12">该用户未持有适用套餐</div><% end %>
         <% @cards.each do |card| %>
@@ -113,8 +131,5 @@
         <% end %>
       <% end %>
     <% end %>
-    <div class="<%= admin_form_actions_class("card-footer bg-transparent") %>">
-      <%= render "admins/shared/submit_button", icon: :search, label: "试算" %>
-    </div>
   <% end %>
 </section>
