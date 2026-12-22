@@ -78,6 +78,7 @@ AGENTS.md
 *.md
 !/README.md
 !/docs/setup/本地运行.md
+!/docs/服务项目与营销接入.md
 *.doc
 *.docx
 *.xls
