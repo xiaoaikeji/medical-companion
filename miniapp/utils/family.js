@@ -66,8 +66,12 @@ export function setDocument(account, id, key, value) {
   return ''
 }
 
-export function switchable(app) {
-  return !!(app?.bound && !app.accountDisabled && !app.deleted && app.status === '已通过' && !app.disabled)
+export function switchable(app, account) {
+  if (!app?.bound || app.accountDisabled || app.deleted || app.status !== '已通过' || app.disabled)
+    return false
+  if (account && (account.closed || account.disabled || account.accountDisabled)) return false
+  // 本地自主申请在首次切换时才加入排班表，已入表人员必须仍绑定本账号。
+  return !account || (!app.week && app.user === undefined) || app.user === account.id
 }
 export function localAccount(id, orders = []) {
   return {

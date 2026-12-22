@@ -1,6 +1,7 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { onShow, onHide, onUnload } from '@dcloudio/uni-app'
+import { careIcons } from '@/config/care-icons.js'
 import { money } from '@/mock/booking.js'
 import { currentOrder } from '@/store/booking.js'
 import { user,go } from '@/store/local.js'
@@ -32,12 +33,18 @@ async function pay() {
   <view v-if="o" class="bc care-page">
     <view class="care-header"><custom-page-header inverse back title="支付订单" /></view>
     <view class="sum"
-      ><view>支付金额</view><view class="num"><text>¥</text>{{ money(o.amount) }}</view></view
-    >
+      ><view>支付金额</view>
+      <view class="num"><text>¥</text>{{ money(o.amount) }}</view>
+      <view v-if="querying" class="bc-alert">款项核实中，仅可查询原交易，请勿重复支付。</view>
+      <view v-else-if="o.status === '待付款'" class="pay-time">
+        {{ left ? '剩余付款时间 ' + countdown : '时间已到，请核实关单状态' }}
+        <view v-if="left && o.hold" class="bc-note">该时段为你保留至付款截止时间</view>
+      </view>
+    </view>
     <view class="bc-card">
       <view class="bc-title">选择支付方式</view>
       <view class="bc-between way"
-        ><view class="wx">微</view><text class="bc-grow">微信支付</text><view class="radio"
+        ><image class="wx" :src="careIcons.payment" aria-hidden="true" /><text class="bc-grow">微信支付</text><view class="radio"
       /></view>
     </view>
     <view class="bc-card">
@@ -50,11 +57,6 @@ async function pay() {
       >
       <view class="bc-row" v-if="o.paymentNo"
         >支付编号<text>{{ o.paymentNo }}</text></view
-      >
-      <view v-if="querying" class="bc-alert">款项核实中，仅可查询原交易，请勿重复支付。</view>
-      <view class="bc-note" v-else-if="o.status === '待付款'"
-        >{{ left ? '剩余付款时间 ' + countdown : '时间已到，请核实关单状态'
-        }}{{ o.hold ? ' · 该时段为你保留至付款截止时间' : '' }}</view
       >
       <view v-if="o.review" class="bc-alert">{{ o.review }}</view>
     </view>
@@ -76,13 +78,13 @@ async function pay() {
 .sum {
   text-align: center;
   padding: 26px 0 10px;
-  color: #798d82;
+  color: #526c5f;
   font-size: 12px;
 }
 .num {
   font-size: 38px;
   font-weight: 700;
-  color: #d96b3b;
+  color: #b95020;
   margin-top: 6px;
 }
 .num text {
@@ -92,15 +94,8 @@ async function pay() {
   font-size: 13px;
   padding: 12px;
 }
-.wx {
-  background: #1aad19;
-  color: #fff;
-  width: 30px;
-  line-height: 30px;
-  text-align: center;
-  border-radius: 8px;
-  font-weight: 700;
-}
+.wx { width:30px; height:30px; }
+.pay-time { font-size:13px; font-weight:500; color:#87501b; font-variant-numeric:tabular-nums; margin-top:5px; }
 .radio {
   border: 2px solid #2e8b6e;
   background: #2e8b6e;

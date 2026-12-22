@@ -1,7 +1,8 @@
 <script setup>
 import { ref } from 'vue'
 import { useStaffOrder, timerLabel } from '@/store/staff.js'
-import { localTime, minute, money } from '@/mock/booking.js'
+import { staffMoney } from '@/utils/staff-display.js'
+import { localTime, minute } from '@/mock/booking.js'
 import { back, toast } from '@/store/local.js'
 import { selectPhoto } from '@/utils/native.js'
 const { row: r, act, time, fields, reveal, closeFields, message, tick } = useStaffOrder()
@@ -67,13 +68,13 @@ function confirm() {
         <view class="bc-note" v-else>本项目不支持付费加时。</view>
         <view v-for="x in r.segments" :key="x.no" class="bc-row"
           ><view
-            >加时 {{ x.minutes }} 分钟 · ¥{{ money(x.amount) }}<view class="bc-note">{{ x.no }}</view></view
+            >加时 {{ x.minutes }} 分钟 · {{ staffMoney(x.amount) }}<view class="bc-note">{{ x.no }}</view></view
           >{{ x.status }}</view
         >
         <view v-if="r.rate" class="bc-note">实际履行的加时按补款金额 × {{ r.extraPercent }}% 单独计佣</view>
         <template v-if="r.extra">
           <view class="bc-alert"
-            >{{ r.extra.by }}发起 · 加时 {{ r.extra.minutes }} 分钟 · ¥{{ money(r.extra.amount) }}
+            >{{ r.extra.by }}发起 · 加时 {{ r.extra.minutes }} 分钟 · {{ staffMoney(r.extra.amount) }}
             <view>{{ r.extra.status }}，到账复核前原结束时间不变。</view></view
           >
           <view class="bc-between" v-if="r.extra.status === '待双方确认'">
@@ -144,8 +145,8 @@ function confirm() {
           >
           <view class="bc-row"
             >独立补款<text class="bc-money"
-              >¥{{
-                r.extra ? money(r.extra.amount) : money((Number(units) || 0) * Math.round(r.rate * 100))
+              >{{
+                r.extra ? staffMoney(r.extra.amount) : staffMoney((Number(units) || 0) * Math.round(r.rate * 100))
               }}</text
             ></view
           >

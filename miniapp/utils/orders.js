@@ -23,9 +23,11 @@ export function orderCard(row) {
   return { ...row, coordinating, canPay, arrangement, amountLabel: (cents / 100).toFixed(2) }
 }
 
-export function identityMenu(status) {
-  if (status === '审核中') return { title: '申请进度', badge: status }
-  if (status === '人员停用') return { title: '服务人员资格', badge: '已停用' }
-  if (['休息中','接单中'].includes(status)) return { title: '切换身份', badge: status, income: true }
-  return { title: '陪诊师入驻', badge: '招募中' }
+export function identityMenu(app, open, allowed) {
+  if (allowed) return { income: true, badge: app.rest ? '休息中' : '接单中' }
+  if (!app) return open ? { title: '服务人员入驻', badge: '招募中' } : {}
+  if (app.deleted) return { income: !!app.week }
+  if (app.disabled) return { title: '服务人员资格', badge: '已停用', income: true }
+  if (app.status === '已驳回') return { title: '补交入驻资料', badge: '已驳回' }
+  return { title: '申请进度', badge: app.bound ? app.status : '待绑定' }
 }

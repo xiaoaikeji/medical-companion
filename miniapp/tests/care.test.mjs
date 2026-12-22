@@ -11,7 +11,10 @@ import { normalizePresentation, needsCustomTabBar, nativeTabs } from '../config/
 
 const file = path => readFileSync(new URL('../' + path, import.meta.url))
 test('tourist A registers four matching tabs with normal and selected icons', () => {
-  const pages = JSON.parse(file('pages.json').toString().replace(/^\s*\/\/.*$/gm, ''))
+  const pages = JSON.parse(file('pages.json').toString()
+    .replace(/\/\/ #ifndef PEIZHEN_PREVIEW[\s\S]*?\/\/ #endif/g, '')
+    .replace(/^\s*\/\/.*$/gm, ''))
+  assert.equal(pages.tabBar.selectedColor, '#176b51')
   const presentation = normalizePresentation({ tab_bar: nativeTabs }, true)
   assert.ok(needsCustomTabBar(presentation))
   assert.deepEqual(presentation.tab_bar.map(tab => tab.label), ['首页','服务','订单','我的'])
@@ -19,10 +22,13 @@ test('tourist A registers four matching tabs with normal and selected icons', ()
   for (const [i, item] of pages.tabBar.list.entries()) {
     assert.ok(pages.pages.some(page => page.path === item.pagePath))
     const icon = presentation.tab_bar[i].icon
-    for (const path of [item.iconPath, item.selectedIconPath, 'static/tabbar/care/' + icon + '.png', 'static/tabbar/care/' + icon + '-active.png']) {
-      assert.equal(file(path).subarray(1,4).toString(), 'PNG')
-    }
-    assert.notDeepEqual(file(item.iconPath), file(item.selectedIconPath))
+    assert.equal(item.iconPath, 'static/care/tabbar/' + icon + '.png')
+    assert.equal(item.selectedIconPath, 'static/care/tabbar/' + icon + '-active.png')
+  }
+  for (const icon of ['home', 'service', 'order', 'profile', 'work', 'inbox']) {
+    const files = ['', '-active'].map(suffix => file('mock/art/tabbar/' + icon + suffix + '.png'))
+    for (const image of files) assert.equal(image.subarray(1, 4).toString(), 'PNG')
+    assert.notDeepEqual(...files)
   }
   for (const appearance of ['B','C']) assert.deepEqual(normalizePresentation({ appearance }, true).tab_bar, nativeTabs)
   assert.deepEqual(normalizePresentation().tab_bar, nativeTabs)
@@ -33,7 +39,7 @@ test('appearance A shares icons across channels, profiles, cards and navigation'
   const account = readFileSync(new URL('../pages/ucenter/account.vue', import.meta.url), 'utf8')
   assert.doesNotMatch(account, /profileAvatars|允许验证/)
   assert.match(account, /custom-account-avatar/)
-  assert.equal(careIcons.person, '/static/tabbar/care/profile-active.png')
+  assert.equal(careIcons.person, '/static/care/tabbar/profile-active.png')
   assert.notEqual(careIcons.mobile, careIcons.person)
   for (const path of new Set(Object.values(careIcons))) {
     const source = path.replace(/^\/static\/care\//, 'mock/art/').replace(/^\//, '')
@@ -95,12 +101,14 @@ test('orders include only owner, never carried over after logout, refund indepen
   assert.equal(filters.slice(1).flatMap(filter => ownOrders(orders,'demo',filter)).length,all.length)
 })
 
-test('resting staff retain access, pending and suspended staff cannot switch', () => {
-  assert.ok(identityMenu('休息中').income)
-  for (const state of ['审核中','人员停用']) {
-    assert.notEqual(identityMenu(state).title,'切换身份')
-    assert.ok(!identityMenu(state).income)
-  }
+test('existing applications and earned income survive recruitment closing', () => {
+  assert.deepEqual(identityMenu(null, false, false), {})
+  assert.equal(identityMenu(null, true, false).title, '服务人员入驻')
+  assert.equal(identityMenu({ status: '审核中', bound: true }, false, false).badge, '审核中')
+  assert.equal(identityMenu({ status: '已驳回' }, false, false).title, '补交入驻资料')
+  assert.equal(identityMenu({ status: '已通过', bound: false }, false, false).badge, '待绑定')
+  assert.equal(identityMenu({ disabled: true }, false, false).income, true)
+  assert.deepEqual(identityMenu({ rest: true }, false, true), { income: true, badge: '休息中' })
 })
 
 test('payment precedes dispatch for both platform assignment and requested staff', () => {

@@ -22,14 +22,14 @@ const items = computed(
     <view class="shintro"
       ><view class="bold">长者陪伴在国外又称“共享儿女”</view
       ><view class="copy"
-        >为独居、空巢及入住养老院的长者提供居家陪伴谈心、兴趣陪练、认知友好陪伴与养老院探访。子女可异地下单，请选择长者所在地。长者无需手机或医疗资料。</view
+        >为独居、空巢及入住养老院的长者提供居家陪伴谈心、兴趣陪练、认知友好陪伴与养老院探访。子女异地下单时请选择长者所在地。<text class="no-break">长者无需手机或医疗资料。</text></view
       >
       <text class="shtag">上门服务</text><text class="shtag">实名认证</text><text class="shtag">子女可查</text>
     </view>
     <view class="shpromo"
       ><image class="photo" mode="aspectFill" src="/static/care/talk.png" /><view class="center"
         ><view class="bold">把陪伴，交给「共享儿女」</view
-        ><view class="copy">上门签到 · 状态反馈 · 让远方的牵挂有回应。</view></view
+        ><view class="copy">上门签到，及时反馈陪伴情况</view></view
       ></view
     >
     <view class="shsec2"
@@ -39,8 +39,8 @@ const items = computed(
         <view v-else class="photo bc-empty-photo">暂无图片</view><view
           class="bc-grow"
         >
-          <view class="bold"
-            >{{ s.name }} <text class="ptdur">{{ serviceDuration(s) }}</text
+          <view class="bold service-name"
+            ><text>{{ s.name }}</text><text class="ptdur">{{ serviceDuration(s) }}</text
             ><text v-if="s.tag" class="pthot">{{ s.tag }}</text></view
           >
           <view class="ptdesc">{{ s.desc }}</view
@@ -62,8 +62,8 @@ const items = computed(
 </template>
 <style scoped>
 .bc-bar{padding:8px 12px calc(12px + env(safe-area-inset-bottom));gap:9px}
-.bc-bar .bc-line{border-color:#17a398;color:#08675e;font-size:12px;min-height:38px;padding:7px 10px;border-radius:18px}
-.bc-bar .bc-primary{min-height:38px;background:linear-gradient(135deg,#107b70,#08675e);font-size:13px;font-weight:700}
+.bc-bar .bc-line{border-color:#91b6a8;color:#176b51;font-size:12px;min-height:44px;padding:7px 10px;border-radius:18px}
+.bc-bar .bc-primary{min-height:44px;background:linear-gradient(135deg,#19785a,#145e49);font-size:13px;font-weight:700}
 
 .bold {
   font-weight: 650;
@@ -107,8 +107,8 @@ const items = computed(
   font-weight: 700;
 }
 .shpromo .copy {
-  font-size: 11px;
-  color: #5c7266;
+  font-size: 12px;
+  color: #526a5c;
   line-height: 1.5;
   margin-top: 5px;
 }
@@ -135,8 +135,8 @@ const items = computed(
   background: #f5e6d3;
 }
 .ptdesc {
-  font-size: 11px;
-  color: #5c7266;
+  font-size: 12px;
+  color: #526a5c;
   line-height: 1.5;
   margin: 5px 0;
 }
@@ -144,9 +144,11 @@ const items = computed(
   font-size: 15px;
   font-weight: 700;
 }
+.service-name { display:flex; flex-wrap:wrap; align-items:center; gap:4px; }
+.ptdur, .pthot { white-space:nowrap; }
 .ptdur {
-  font-size: 11px;
-  color: #5c7266;
+  font-size: 12px;
+  color: #526a5c;
   background: #f2efeb;
   border-radius: 4px;
   padding: 3px 7px;
@@ -213,10 +215,12 @@ const items = computed(
 }
 .shintro .copy {
   font-size: 12px;
-  color: #5c7266;
+  text-wrap:pretty;
+  color: #526a5c;
   line-height: 1.7;
   margin-top: 7px;
 }
+.no-break { white-space:nowrap; }
 .shtag {
   display: inline-block;
   font-size: 11px;

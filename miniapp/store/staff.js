@@ -51,7 +51,10 @@ export function useStaff() {
   function check() {
     if (!valid.value && lab.epoch === epoch) changeRole(false)
   }
-  watch(valid, check)
+  watch(valid, (current) => {
+    if (!current) hide()
+    check()
+  })
   onShow(() => {
     hide()
     check()

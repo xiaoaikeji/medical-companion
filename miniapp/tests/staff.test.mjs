@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { localAccount, setDocument, switchable } from '../utils/family.js'
+import { localAccount, saveFamily, setDocument, switchable } from '../utils/family.js'
 import { services } from '../mock/services.js'
 import { now, minute, day } from '../mock/booking.js'
 import { available, submit, quote, finish, checkSlot } from '../utils/booking.js'
@@ -495,4 +495,58 @@ test('D13 · 实际开始后才进入加时段，未履行及部分履行逐段�
   assert.equal(o.segments[1].status, '未履行待核退')
   assert.ok(!o.segments[1].started)
   assert.ok(!o.completeAt)
+})
+
+test('A06 / B13 · 按本人绑定、审核与实时资格判断，休息不影响切端', () => {
+  const { p } = build()
+  const a = localAccount(p.user)
+  a.application = p
+  p.rest = true
+  assert.equal(switchable(p, a), true)
+  for (const patch of [
+    { bound: false }, { status: '审核中' }, { status: '已驳回' }, { deleted: true },
+    { user: null }, { user: 'other' }, { disabled: true }, { accountDisabled: true },
+  ]) assert.equal(switchable({ ...p, ...patch }, a), false)
+  for (const flag of ['accountDisabled', 'closed', 'disabled'])
+    assert.equal(switchable(p, { ...a, [flag]: true }), false)
+  assert.equal(p.rest, true)
+})
+
+test('双身份给家人预约后，即使恢复接单也不能指定、派发或承接本人订单', () => {
+  const team = createTeam()
+  const p = team.find(w => w.id === 'chen')
+  const a = localAccount(p.user)
+  a.team = team
+  p.rest = true
+  const patientId = saveFamily(a, { name: '测试家人', relation: '母亲' }).id
+  const item = services.find(s => s.id === 'halfday')
+  const draft = {
+    key: 'family', item, price: item.price * 100, region: '上海', district: '浦东新区',
+    days: 7, patientId, contact: '模拟家属', phone: '10000000000', start: now + day, location: '测试院区',
+  }
+  const { order } = submit(a, draft, quote(a, draft))
+  assert.equal(order.patientId, patientId)
+  assert.equal(order.owner, a.id)
+  assert.equal(p.rest, true)
+  p.rest = false
+  assert.equal(available(a, draft, p), false)
+  Object.assign(order, { payment: '已付款', status: '待确认' })
+  assert.ok(dispatch(a, order, p.id))
+  order.hold = p.id
+  order.invitation = { id: 1, staff: p.id, until: Date.now() + minute }
+  assert.equal(staffView(a, order, p), undefined)
+  assert.ok(accept(a, order, p.id, 1))
+  assert.equal(order.assigned, undefined)
+})
+
+test('D12 · 错码不开始，改正后只开始一次', () => {
+  const { sign, act, o } = assigned()
+  sign()
+  const code = o.code
+  assert.ok(act('验证', { code: '000000' }))
+  assert.equal(o.status, '待服务')
+  assert.equal(o.code, code)
+  assert.equal(act('验证', { code }), undefined)
+  assert.equal(o.status, '服务中')
+  assert.ok(act('验证', { code }))
 })

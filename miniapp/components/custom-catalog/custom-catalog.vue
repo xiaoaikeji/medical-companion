@@ -57,10 +57,13 @@ const cards = computed(() => {
 
 <style scoped>
 .sec { margin:10px 12px; background:#fff; border-radius:14px; padding:14px 12px; box-shadow:0 4px 16px rgba(26,90,71,.05) }
-.svctabs { display:flex; height:44px; background:linear-gradient(135deg,#168975,#109a86); border-radius:14px 14px 0 0; overflow:hidden; margin:0 -12px 4px; }
+.svctabs { display:flex; height:44px; background:linear-gradient(135deg,#19765a,#17674f); border-radius:14px 14px 0 0; overflow:hidden; margin:0 -12px 4px; }
 .svctab { flex:1; display:flex; align-items:center; justify-content:center; font-size:13px; color:#fff; position:relative; z-index:1 }
-.svctab.on { color:#087e6c; font-weight:600; z-index:3; }
+.svctab.on { color:#16614d; font-weight:600; z-index:3; }
 .svctab.on:before { content:""; position:absolute; inset:0; background:#fff; clip-path:polygon(14% 0,100% 0,86% 100%,0 100%); z-index:-1 }
+.svctab:first-child.on:before { clip-path:polygon(0 0,100% 0,86% 100%,0 100%); }
+.svctab:last-child.on:before { clip-path:polygon(14% 0,100% 0,100% 100%,0 100%); }
+.svctab:only-child.on:before { clip-path:none; }
 .svctab.on:after { content:""; position:absolute; bottom:6px; left:32%; width:36%; height:2px; background:#0E9B88; border-radius:2px; z-index:1 }
 .svclist { display:flex; flex-direction:column; }
 .svcitem { display:flex; padding:13px 0; align-items:center; border-bottom:1px solid #ecf2ef; }
@@ -71,10 +74,10 @@ const cards = computed(() => {
 .svcdur { display:flex; align-items:center; font-size:11px; color:#587164; margin-top:5px; }
 .svcdur .art { width:12px; height:12px; margin-right:3px }
 .svcbot { display:flex; justify-content:space-between; align-items:center; margin-top:6px; flex-wrap:wrap; }
-.svcpr { color:#E8622A; font-weight:600; white-space:nowrap }
+.svcpr { color:#b95020; font-weight:600; white-space:nowrap }
 .svcpr .b { font-size:19px }
 .svcpr .i { font-size:11px; margin-left:3px; font-weight:400; }
-.svcbook { font-size:12px; font-weight:600; color:white; background:linear-gradient(135deg,#14aa92,#0b8c78); padding:7px 18px; border-radius:18px; transition:transform .12s; }
+.svcbook { font-size:12px; font-weight:600; color:white; background:linear-gradient(135deg,#19785a,#145e49); padding:7px 18px; border-radius:18px; transition:transform .12s; }
 .hothead { display:flex; align-items:baseline; padding:14px 2px 10px; }
 .hothead .b { font-size:16px; font-weight:650; }
 .hothead .span { font-size:11px; color:#63796b; margin-left:8px; }

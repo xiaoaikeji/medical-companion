@@ -1,7 +1,7 @@
-import { computed, ref, reactive } from 'vue'
+import { computed, ref, reactive, watch } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import {mine} from '../utils/benefits.js'
-import { privatePage, user, go, synchronizeOrders } from './local.js'
+import { privatePage, user, lab, go, synchronizeOrders } from './local.js'
 import { updateStatus } from '../utils/settlement.js'
 import { confirmCompletion } from '../utils/fulfillment.js'
 import { orderCard } from '../utils/orders.js'
@@ -30,3 +30,7 @@ export function currentOrder(purchases=false) {
 }
 
 export const place = reactive({ key: '', result: null })
+watch(() => lab.epoch, () => {
+  place.key = ''
+  place.result = null
+}, { flush: 'sync' })

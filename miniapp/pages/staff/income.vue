@@ -27,7 +27,8 @@ import {
   receiveAs,
 } from '@/utils/income.js'
 import { cents } from '@/utils/refunds.js'
-import { localTime, money, day } from '@/mock/booking.js'
+import { staffMoney, fundChange } from '@/utils/staff-display.js'
+import { localTime, day } from '@/mock/booking.js'
 import { demoMode } from '@/store/session.js'
 const epoch = lab.epoch,
   staff = lab.role === '服务人员'
@@ -50,7 +51,10 @@ const tab = ref('summary'),
   focus = ref(false),
   expanded = ref(''),
   tx = ref(null)
-const entries = computed(() => (w.value ? (index.value ? w.value.log : w.value.commission) : []))
+const entries = computed(() => {
+  if (!w.value) return []
+  return index.value ? w.value.log.map(row => ({ ...row, change: fundChange(row) })) : w.value.commission
+})
 const forecast = computed(() =>
   a.value
     ? records().flatMap(({ order: o }) => {
@@ -58,6 +62,7 @@ const forecast = computed(() =>
           o.legacy ||
           !o.assigned ||
           o.owner === a.value.id ||
+          a.value.application?.user !== a.value.id ||
           a.value.application?.id !== o.assigned ||
           ['已完成', '已取消'].includes(o.status)
         )
@@ -167,16 +172,16 @@ function process(r, i) {
           <view class="bc-between"
             ><view>可用余额（元）</view><text class="gold">{{ staff ? '服务人员' : '本人账号' }}</text></view
           >
-          <view class="figure">{{ money(balance.free) }}</view>
+          <view class="figure">{{ staffMoney(balance.free, '') }}</view>
           <view class="ledger"
             ><view v-for="(v, i) in [balance.waiting, balance.paused, balance.frozen]" :key="i"
-              ><view>{{ money(v) }}</view
+              ><view>{{ staffMoney(v, '') }}</view
               ><text>{{ ['待结算', '暂停结算', '提现冻结'][i] }}</text></view
             ></view
           >
         </view>
         <view class="bc-alert bc-spaced" v-if="balance.owed"
-          >待追回 ¥{{ money(balance.owed) }}，后续可用金额将优先扣回。</view
+          >待追回 {{ staffMoney(balance.owed) }}，后续可用金额将优先扣回。</view
         >
         <view class="bc-card"
           ><view class="bc-title">我的账单</view>
@@ -193,7 +198,7 @@ function process(r, i) {
         <view v-if="forecast.length" class="bc-card"
           ><view class="bc-title">预估收入</view>
           <view v-for="f in forecast" :key="f.no" class="bc-row"
-            >{{ f.name }} · {{ f.no }}<text>¥{{ money(f.amount) }}</text></view
+            >{{ f.name }} · {{ f.no }}<text class="bc-nowrap">{{ staffMoney(f.amount) }}</text></view
           ><view class="bc-note">正式完单后按实际履约核定。</view></view
         >
         <view class="bc-note bc-spaced">佣金到期复核后转入余额，出发补偿核准后单列入账。</view>
@@ -217,28 +222,28 @@ function process(r, i) {
             class="case entry"
             @tap="expanded = expanded === (x.id || x.no) ? '' : x.id || x.no"
           >
-            <view class="bc-between"
-              ><text>{{ x.kind }}</text
-              ><text class="bc-money"
-                >{{ index && x.free > 0 ? '+' : '' }}{{ index && !x.free ? '冻结 −' : '' }}¥{{
-                  money(index ? x.free || -x.frozen : x.amount)
-                }}</text
-              ></view
-            >
+            <view class="bc-between entry-heading">
+              <text>{{ x.kind }}</text>
+              <view class="entry-amount">
+                <text v-if="index && x.frozen" class="balance-label">{{ x.free ? '可用' : '支出' }}</text>
+                <text class="bc-money">{{ index ? x.change.amount : staffMoney(x.amount) }}</text>
+              </view>
+            </view>
+            <view v-if="index" class="change-note">{{ x.change.note }}</view>
             <view class="bc-note">{{ x.no }} · {{ index ? localTime(x.at) : x.status }} ›</view>
             <view v-if="!index" class="bc-note"
               >{{ x.name }} · {{ x.basis }}<view>预计结算 {{ localTime(x.settleAt) }}</view></view
             >
-            <view v-if="expanded === (x.id || x.no)" class="bc-alert">
+            <view v-if="expanded === (x.id || x.no)" class="bc-note receipt">
               <template v-if="index"
                 >{{ x.id }} · {{ x.basis || x.kind
-                }}<view>变动后可用 ¥{{ money(x.available) }} · 冻结 ¥{{ money(x.locked) }}</view
+                }}<view>变动后可用 {{ staffMoney(x.available) }} · 冻结 {{ staffMoney(x.locked) }}</view
                 >{{ x.original ? '原流水 ' + x.original : '' }}</template
               >
               <template v-else
                 >完单 {{ localTime(x.at)
                 }}<view>{{ x.fund ? '到账流水 ' + x.fund : '履约与争议状态复核后结算' }}</view
-                >{{ x.target ? '核准追回 ¥' + money(x.target) : '' }}</template
+                >{{ x.target ? '核准追回 ' + staffMoney(x.target) : '' }}</template
               >
             </view>
           </view>
@@ -257,16 +262,16 @@ function process(r, i) {
               :cursor-spacing="130"
               v-model="amount"
               placeholder="输入金额"
-            /><view class="bc-link all" @tap="amount = money(balance.free)">全部</view></view
+            /><view class="bc-link all" @tap="amount = (balance.free / 100).toFixed(2)">全部</view></view
           >
           <view class="bc-note"
-            >可用 ¥{{ money(balance.free) }} · 最低 ¥{{ money(rules.min) }} · 每日 {{ rules.limit }} 次</view
+            >可用 {{ staffMoney(balance.free) }} · 最低 {{ staffMoney(rules.min) }} · 每日 {{ rules.limit }} 次</view
           >
           <view class="bc-row"
-            >手续费<text>¥{{ money(rules.fee) }}</text></view
+            >手续费<text>{{ staffMoney(rules.fee) }}</text></view
           >
           <view class="bc-row"
-            >预计实到<text class="bc-money">¥{{ money(q.net > 0 ? q.net : 0) }}</text></view
+            >预计实到<text class="bc-money">{{ staffMoney(q.net >= 0 ? q.net : null) }}</text></view
           ></view
         >
         <view class="bc-card">
@@ -304,18 +309,18 @@ function process(r, i) {
       </template>
       <template v-else>
         <view class="bc-hero"
-          ><view class="bc-head">冻结 ¥{{ money(balance.frozen) }}</view
-          ><view class="bc-sub">审核通过后仍冻结，核实转账成功才扣除。</view></view
+          ><view class="bc-head">冻结 {{ staffMoney(balance.frozen) }}</view
+          ><view class="bc-sub">审核通过后仍冻结，打款成功仅扣冻结款。</view></view
         >
         <view v-if="!w.requests.length" class="bc-card">暂无提现申请</view>
         <view v-for="r in w.requests" :key="r.no" class="bc-card">
           <view class="bc-between"
-            ><text class="bc-money">¥{{ money(r.amount) }}</text
+            ><text class="bc-money">{{ staffMoney(r.amount) }}</text
             ><text class="bc-link status">{{ r.status }}</text></view
           >
           <view class="bc-note"
             >{{ r.no }} · {{ localTime(r.at) }}<view>{{ r.to.mask }}</view
-            >手续费 ¥{{ money(r.fee) }} · {{ r.receipt ? '实到' : '预计实到' }} ¥{{ money(r.net) }}</view
+            >手续费 {{ staffMoney(r.fee) }} · {{ r.receipt ? '实到' : '预计实到' }} {{ staffMoney(r.net) }}</view
           >
           <view v-if="r.unknown" class="bc-alert">转账结果待核实，仍在冻结。请勿重新申请。</view>
           <view v-if="r.receipt || r.note" class="bc-note">{{ r.note || '本地凭据 ' + r.receipt }}</view>
@@ -338,11 +343,11 @@ function process(r, i) {
         >
         <template v-else-if="tx"
           ><view class="bc-row"
-            >申请金额<text>¥{{ money(tx.amount) }}</text></view
+            >申请金额<text>{{ staffMoney(tx.amount) }}</text></view
           ><view class="bc-row"
-            >手续费<text>¥{{ money(tx.fee) }}</text></view
+            >手续费<text>{{ staffMoney(tx.fee) }}</text></view
           ><view class="bc-row"
-            >预计实到<text class="bc-money">¥{{ money(tx.net) }}</text></view
+            >预计实到<text class="bc-money">{{ staffMoney(tx.net) }}</text></view
           ><view class="bc-row"
             >本人收款<text>{{ tx.to.mask }}</text></view
           ></template
@@ -370,6 +375,12 @@ function process(r, i) {
 .all {
   line-height: 44px;
 }
+.entry-heading { flex-wrap:wrap; font-weight:600; }
+.entry-amount { display:flex; gap:6px; align-items:baseline; margin-left:auto; }
+.balance-label { color:#526b60; font-size:12px; font-weight:400; }
+.entry-heading .bc-money { font-size:18px; }
+.change-note { color:#486658; font-size:12px; margin-top:4px; }
+.receipt { background:#f1f7f4; color:#3f5d4e; padding:10px 12px; border-radius:10px; }
 .entry {
   min-height: 48px;
 }

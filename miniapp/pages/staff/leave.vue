@@ -118,11 +118,13 @@ const choices = ['客服核实通过', '客服驳回']
         >
         <view
           v-if="['待处理', '已批准'].includes(l.status) && l.end > time"
-          class="backlink revoke"
+          class="backlink revoke bc-bad"
           @tap="revoke(l)"
-          >撤销请假，已处理的改派不变</view
-        >
+        >撤销请假<text class="revoke-note">已处理的改派不变</text></view>
       </view>
     </view>
   </view>
 </template>
+<style scoped>
+.revoke-note { color:#566d60; font-weight:400; font-size:12px; margin-left:10px; }
+</style>

@@ -20,7 +20,7 @@
 .bc-chip { background:#eff6f1; color:#416655; font-size:12px; min-height:36px; padding:8px 13px; font-weight:400; }
 .bc-on { color:white; background:#227457; }
 .bc-muted { opacity:.5; }
-.bc-money { color:#d96b3b; font-weight:700; font-size:20px; font-variant-numeric:tabular-nums; }
+.bc-money { color:#b95020; font-weight:700; font-size:20px; font-variant-numeric:tabular-nums; }
 .bc-press,.bc-primary:active,.bc-line:active,.bc-chip:active,.bc-row:active { opacity:.7; }
 .bc-icon { width:48px; height:48px; border-radius:12px; flex:none; background:#e5f1eb; }
 .bc-default-avatar, .bc-profile-photo { box-sizing:border-box; flex:none; border-radius:50%; }
@@ -45,6 +45,18 @@
 .bc-link { color:#18775a; font-weight:500; }
 .bc-spaced { margin:16px; }
 
+.role-switch {
+  display:flex; align-items:center; justify-content:center; gap:5px;
+  flex:none; min-height:44px; padding:0 13px; border-radius:24px;
+  background:#fff3da; color:#134f3e; font-size:13px; font-weight:600; white-space:nowrap;
+}
+.role-switch image { width:18px; height:18px; }
+.role-switch.role-pressed,.role-switch:active { background:#f6d9a0; }
+@media(max-width:350px) { .role-switch { padding:0 10px; } }
+
+.bc-row.proof-slot { min-height:64px; border:1px dashed #86ae9d; background:#f4f9f6; padding:10px 12px; border-radius:12px; margin:12px 0; }
+.proof-thumb { flex:none; width:44px; height:44px; border-radius:8px; }
+
 /* 工作台沿用用户端的同一组卡片、操作与图标。 */
 .work { color:#213e32; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
 .work .bc-title { margin-bottom:10px; }
@@ -68,6 +80,9 @@
 .work .meta image { width:15px; height:15px; flex:none; }
 .work .preview { display:block; width:86px; height:86px; margin:10px 0; border-radius:10px; }
 .work .framed { color:#ffe4ac; font-size:13px; border:1px solid #dabb82; border-radius:24px; padding:11px 15px; flex:none; }
+.work .deadline { flex:none; white-space:nowrap; font-size:13px; font-weight:600; color:#77501b; background:#fff5de; padding:4px 9px; border-radius:8px; }
+.work .deadline.urgent { color:#a33723; background:#ffebe3; }
+.work .backlink.bc-bad { color:#ab402a; }
 .work .footnote { text-align:center; margin-top:22px; color:#516f60; font-size:13px; }
 .work .backlink { min-height:44px; display:flex; align-items:center; color:#18775a; font-weight:500; }
 @media (prefers-reduced-motion:reduce) {

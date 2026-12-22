@@ -1,10 +1,11 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { demoMode } from '@/store/session.js'
-import { useStaffOrder, timerLabel } from '@/store/staff.js'
+import { invitationTime, staffMoney } from '@/utils/staff-display.js'
+import { useStaffOrder } from '@/store/staff.js'
 import { careIcons } from '@/config/care-icons.js'
 import { go, back, toast } from '@/store/local.js'
-import { localTime, money } from '@/mock/booking.js'
+import { localTime } from '@/mock/booking.js'
 import { selectPhoto } from '@/utils/native.js'
 import { toMs, dateKey } from '@/utils/schedule.js'
 const { member: p, row: r, at, time, act, message, fields, reveal, closeFields, open, tick } = useStaffOrder()
@@ -15,6 +16,7 @@ const panel = ref(''),
   departure = ref(''),
   journey = ref('')
 const invitation = computed(() => r.value?.stage === 'invite')
+const deadline = computed(() => invitation.value && invitationTime(r.value.until, at.value))
 const live = computed(() => r.value?.stage === 'active')
 const action = computed(() => (invitation.value ? '拒接' : r.value?.started ? '申请交接' : '申请退出'))
 function request() {
@@ -57,7 +59,7 @@ function accept() {
       <view class="bc-hero">
         <view class="bc-between"
           ><view class="bc-head">{{ r.title }}</view>
-          <text class="clock" v-if="invitation">{{ timerLabel(r.until - at + 999) }}</text></view
+          <text v-if="deadline" class="deadline" :class="{ urgent: deadline.urgent }">{{ deadline.label }}</text></view
         >
         <view class="bc-sub">{{
           invitation
@@ -96,7 +98,7 @@ function accept() {
         >
         <template v-if="invitation || live">
           <view class="bc-between"
-            >预估基础佣金<text class="bc-money">¥{{ r.estimate }}</text></view
+            >预估基础佣金<text class="bc-money">{{ staffMoney(r.estimate) }}</text></view
           >
           <view class="bc-note">{{ r.formula }}，有争议时暂停结算</view>
         </template>
@@ -123,7 +125,7 @@ function accept() {
         <view v-if="r.missing.length" class="backlink" @tap="act('求助', { reason: '缺少材料' })"
           >缺少材料，联系平台处理 ›</view
         >
-        <view v-if="r.exit !== '待审核' && !r.handover" class="backlink request" @tap="request"
+        <view v-if="r.exit !== '待审核' && !r.handover" class="backlink request" :class="{ 'bc-bad': !r.started }" @tap="request"
           >{{ action }} ›</view
         >
       </view>
@@ -144,7 +146,7 @@ function accept() {
         <view v-if="r.compensation" class="bc-alert result"
           >{{ r.compensation }} {{ r.result || '' }}
           <view v-if="r.compensationAmount"
-            >¥{{ money(r.compensationAmount) }} · 流水 {{ r.compensationFund }}</view
+            >{{ staffMoney(r.compensationAmount) }} · 流水 {{ r.compensationFund }}</view
           >
         </view>
         <template v-else>
@@ -224,7 +226,7 @@ function accept() {
           >
         </view>
         <textarea class="bc-input explain" v-model="reason" placeholder="填写原因" :cursor-spacing="100" />
-        <view class="bc-primary confirm" @tap="submit">{{ invitation ? '确认拒接' : '提交申请' }}</view>
+        <view class="bc-primary confirm" :class="{ decline: invitation }" @tap="submit">{{ invitation ? '确认拒接' : '提交申请' }}</view>
       </custom-panel>
     </template>
     <view v-else class="bc-card"
@@ -235,9 +237,6 @@ function accept() {
   </view>
 </template>
 <style scoped>
-.clock {
-  font-size: 25px;
-  font-weight: 650;
-  color: #ffe2a3;
-}
+.work .decline { background:#ac412b; }
+.work .reject { border-color:#e3b8ab; color:#a63e28; }
 </style>

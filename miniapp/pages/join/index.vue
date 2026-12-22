@@ -1,8 +1,9 @@
 <script setup>
 import { selectPhoto } from '@/utils/native.js'
 async function proof() {
+  const skill = form.skill
   const path = await selectPhoto()
-  if (valid.value && path) form.material = path
+  if (valid.value && path && skill === form.skill && step.value === '申请') form.material = path
 }
 import { careIcons } from '@/config/care-icons.js'
 import { ref, computed, reactive } from 'vue'
@@ -40,7 +41,7 @@ function submit() {
 function review(e) {
   const i = Number(e.detail.value)
   const a = application.value
-  if (!a) return
+  if (!valid.value || !a) return
   if (i === 0) {
     a.status = '已驳回'
     a.note = '材料不清晰，请重新提交技能证明'
@@ -137,18 +138,21 @@ function review(e) {
           ></view
         >
         <view
-          class="bc-row proof"
+          class="bc-row proof proof-slot" hover-class="bc-press" aria-role="button"
           @tap="proof"
-          >技能证明<text class="bc-link">{{ form.material ? '已选择 · 仅本机' : '选择照片' }}</text></view
+          ><image v-if="form.material" class="proof-thumb" :src="form.material" mode="aspectFill" />
+          <view class="bc-grow"><text class="bc-bad">*</text> 技能证明</view>
+          <text class="bc-link">{{ form.material ? '已选 · 重新选择' : '选择照片' }} ›</text></view
         >
         <picker mode="date" @change="form.expiry = $event.detail.value"
           ><view class="bc-row"
             >有效期至<text>{{ form.expiry || '选择日期 ›' }}</text></view
           ></picker
         >
-        <view class="bc-note agree" @tap="form.agreed = !form.agreed"
-          >{{ form.agreed ? '☑' : '☐' }} 已核对资料，同意平台核实身份、服务范围及技能</view
-        >
+        <view class="bc-note agree" aria-role="checkbox" :aria-checked="form.agreed" @tap="form.agreed = !form.agreed">
+          <view class="checkmark" :class="{ checked: form.agreed }" />
+          <text>已核对资料，同意平台核实身份、服务范围及技能</text>
+        </view>
       </view>
       <view class="bc-bar"><view class="bc-primary bc-grow preview" @tap="panel = true">预览申请</view></view>
       <custom-panel v-if="panel" title="确认申请" @close="panel = false"
@@ -178,7 +182,7 @@ function review(e) {
               : '请等待平台核实。'
         }}</view>
         <view class="bc-primary revise" v-if="application.status === '已驳回'" @tap="edit">修改并补交</view>
-        <view class="bc-primary switch" v-if="allowed" @tap="changeRole(true)">进入工作台</view>
+        <view class="bc-primary switch" v-if="allowed" @tap="valid && changeRole(true)">进入工作台</view>
       </view>
       <picker :range="['退回补交', '通过待绑定', '通过已绑定', '休息中', '人员停用']" @change="review"
         ><view class="bc-note bc-spaced">开发预览 · 模拟审核结果 ›</view></picker
@@ -188,6 +192,10 @@ function review(e) {
   </view>
 </template>
 <style scoped>
+.agree { min-height:44px; display:flex; gap:9px; align-items:center; color:#465f53; }
+.checkmark { flex:none; width:20px; height:20px; border:1px solid #7d9f90; border-radius:6px; }
+.checked { background:#176b51; border-color:#176b51; }
+.checked::after { content:''; display:block; width:5px; height:10px; border:solid white; border-width:0 2px 2px 0; margin:2px auto; transform:rotate(45deg); }
 .title{display:flex;align-items:center;justify-content:center;gap:10px}
 .title::before,.title::after{content:'';width:33px;height:1px;background:#c9a063}
 .progress-link{display:flex;flex-direction:column;align-items:center;min-width:72px;font-size:12px;color:#5c7266;gap:4px}
@@ -202,7 +210,7 @@ function review(e) {
 .overlay {
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, #096e5fc7, transparent);
+  background: linear-gradient(90deg, #164e40f5, #164e40bc 41%, #164e4012 85%);
   padding: 22px 16px;
   color: white;
 }

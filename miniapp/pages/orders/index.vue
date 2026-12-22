@@ -39,11 +39,13 @@ onPullDownRefresh(async () => {
   <view v-if="preview" class="care-page">
     <view class="care-header">
       <custom-page-header title="我的订单" inverse />
-      <scroll-view v-if="owner" scroll-x enhanced :show-scrollbar="false" :scroll-into-view="focusTab">
-        <view class="tabs">
-          <view v-for="(name,i) in filters" :id="'tab-' + i" :key="name" class="filter" :class="{ act: filter === name }" @tap="select(name)">{{ name }}</view>
-        </view>
-      </scroll-view>
+      <view v-if="owner" class="filter-strip">
+        <scroll-view scroll-x enhanced :show-scrollbar="false" :scroll-into-view="focusTab">
+          <view class="tabs">
+            <view v-for="(name,i) in filters" :id="'tab-' + i" :key="name" class="filter" :class="{ act: filter === name }" @tap="select(name)">{{ name }}</view>
+          </view>
+        </scroll-view>
+      </view>
     </view>
     <custom-page-status v-if="!owner" theme-class="care-state" kind="lock" title="登录后查看订单"
       description="登录后可查看本人的预约和服务进度" primary="去登录" @primary="requestTabLogin(url)" />
@@ -86,7 +88,9 @@ onPullDownRefresh(async () => {
 </template>
 
 <style scoped>
-.tabs { display:flex; width:max-content; background:#fff; padding:0 6px; }
+.filter-strip { position:relative; background:white; }
+.filter-strip::after { content:''; pointer-events:none; position:absolute; inset:0 0 0 auto; width:24px; background:linear-gradient(90deg,transparent,#fff); }
+.tabs { display:flex; width:max-content; background:#fff; padding:0 24px 0 6px; }
 .filter { text-align:center; line-height:44px; position:relative; font-size:13px; color:#5c7266; min-width:18vw; padding:0 9px; }
 .filter.act { color:#16775d; font-weight:600; }
 .filter.act::after { content:""; position:absolute; bottom:3px; left:50%; transform:translateX(-50%); width:20px; height:3px; background:#2e8b6e; border-radius:2px; }

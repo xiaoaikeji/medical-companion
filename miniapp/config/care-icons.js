@@ -1,6 +1,9 @@
 // 外观 A 的本地预览共用同一份图标。页面只调整尺寸、底色和选中状态。
 export const careIcons = {
-  person: '/static/tabbar/care/profile-active.png',
+  person: '/static/care/tabbar/profile-active.png',
+  swap: '/static/care/swap.svg',
+  work: '/static/care/tabbar/work-active.png',
+  payment: '/static/care/payment.svg',
   mobile: '/static/care/mobile.svg',
   support: '/static/care/support.svg',
   advisor: '/static/care/advisor.svg',

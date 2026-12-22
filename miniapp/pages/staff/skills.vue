@@ -9,6 +9,13 @@ const { member: p, time } = useStaff()
 const cert = ref(null),
   photo = ref(''),
   expiry = ref('')
+function validUntil(c) {
+  const until = p.value.until
+  return until && (!c.expires || until < c.expires) ? until : c.expires
+}
+function expired(c) {
+  return validUntil(c) && validUntil(c) <= time.value
+}
 function edit(c) {
   cert.value = c
   photo.value = expiry.value = ''
@@ -27,12 +34,13 @@ function submit() {
 }
 function toggle(id) {
   const w = p.value
+  if (!w) return
   if (w.blocked.includes(id)) return toast('平台限制不可自行解除')
   w.excluded = w.excluded.includes(id) ? w.excluded.filter((x) => x !== id) : [...w.excluded, id]
 }
 function preference(e) {
   const value = ['按审核范围', '仅主地区'][e.detail.value]
-  p.value.preference = value
+  if (p.value) p.value.preference = value
 }
 </script>
 <template>
@@ -44,10 +52,10 @@ function preference(e) {
       <view v-for="c in p.certificates" :key="c.id" class="bc-row">
         <view class="bc-grow">
           <view class="field-title">{{ nameFor(c.id) }}</view>
-          <view class="bc-note"
-            >{{ (c.expires && c.expires <= time) || (p.until && p.until < time) ? '已过期' : c.status }} ·
-            {{ c.expires ? '有效至 ' + dateKey(c.expires - 1) : '长期有效' }}</view
-          >
+          <view class="bc-note validity">
+            <text class="bc-tag" :class="{ expired: expired(c) || c.status !== '已通过' }">{{ expired(c) ? '已过期' : c.status }}</text>
+            {{ validUntil(c) ? '有效至 ' + dateKey(validUntil(c) - 1) : '长期有效' }}
+          </view>
           <view v-if="c.renewal" class="status">续审{{ c.renewal.status }} {{ c.renewal.reason || '' }}</view>
         </view>
         <picker
@@ -56,7 +64,7 @@ function preference(e) {
           @change="reviewProof(c, +$event.detail.value === 0)"
           ><view class="bc-chip">模拟审核</view></picker
         >
-        <view v-else class="bc-line proof" @tap="edit(c)">更新证明</view>
+        <view v-else class="proof" hover-class="bc-press" aria-role="button" @tap="edit(c)">更新证明</view>
       </view>
       <view class="bc-note">新材料审核通过并生效前，按原证有效期接单。</view>
     </view>
@@ -100,7 +108,7 @@ function preference(e) {
       <view class="field-title">{{ nameFor(cert.id) }}</view>
       <view class="bc-note">仅用于本机演示，请选择不含个人资料的测试图片。</view>
       <view class="bc-row" @tap="choose"
-        >证明照片<text class="status">{{ photo ? '已选择 · 重选' : '选择照片' }} ›</text></view
+        ><text><text class="bc-bad">*</text> 证明照片</text><text class="status">{{ photo ? '已选择 · 重选' : '选择照片' }} ›</text></view
       >
       <picker mode="date" @change="expiry = $event.detail.value"
         ><view class="bc-row"
@@ -111,3 +119,8 @@ function preference(e) {
     </custom-panel>
   </view>
 </template>
+<style scoped>
+.validity { display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin:5px 0 0; }
+.validity .expired { color:#a24328; background:#fff0e7; }
+.proof { display:flex; align-items:center; min-height:44px; flex:none; color:#176b51; font-size:13px; font-weight:500; }
+</style>

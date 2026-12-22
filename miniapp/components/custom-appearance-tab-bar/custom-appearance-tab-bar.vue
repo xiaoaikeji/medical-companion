@@ -14,7 +14,11 @@ const props = defineProps({ staffIndex: { type:Number, default:-1 }, current: { 
 import { computed } from 'vue'
 const tabs=computed(()=>{
   // #ifdef PEIZHEN_PREVIEW
-  if(props.staffIndex>=0) return appearanceTabBar.value.map((t,i)=>({...t,label:['工作台','接单','服务订单','我的'][i],index:i}))
+  if (props.staffIndex >= 0) return appearanceTabBar.value.map((tab, index) => ({
+    ...tab, index,
+    icon: ['work', 'inbox', 'order', 'profile'][index],
+    label: ['工作台', '接单', '服务订单', '我的'][index],
+  }))
   // #endif
   return appearanceTabBar.value
 })
@@ -32,7 +36,7 @@ function open(item) {
 function icon(item) {
   const active = activeTab(item)
   // #ifdef PEIZHEN_PREVIEW
-  if (!appearanceClass.value) return '/static/tabbar/care/' + item.icon + (active ? '-active' : '') + '.png'
+  if (!appearanceClass.value) return '/static/care/tabbar/' + item.icon + (active ? '-active' : '') + '.png'
   // #endif
   if (active && thirdAppearance.value) return '/static/tabbar/third/' + item.icon + '.png'
   return '/static/tabbar/' + item.icon + (active ? '-active' : '') + '.png'
@@ -93,9 +97,9 @@ function icon(item) {
 /* #ifdef PEIZHEN_PREVIEW */
 .tab-bar:not(.appearance-themed), .tab-bar-space:not(.appearance-themed) { height: calc(58px + env(safe-area-inset-bottom)); }
 .tab-bar:not(.appearance-themed) { border-color: #e2ebe5; }
-.tab-bar:not(.appearance-themed) .tab-item { font-size: 11px; gap: 4px; color: #61796c; }
-.tab-bar:not(.appearance-themed) .tab-selected { color: #187658; font-weight: 600; }
-.tab-bar:not(.appearance-themed) .tab-icon { width: 22px; height: 22px; }
+.tab-bar:not(.appearance-themed) .tab-item { font-size: 11px; line-height: 15px; gap: 3px; color: #60766b; }
+.tab-bar:not(.appearance-themed) .tab-selected { color: #176b51; font-weight: 600; }
+.tab-bar:not(.appearance-themed) .tab-icon { width: 24px; height: 24px; }
 
 /* #endif */
 </style>

@@ -14,6 +14,10 @@ function deal(name){
  const plan=market.plans.find(p=>p.name===name)
  go('benefits/cards',{plan:plan?.id})
 }
+const showRecruitment = computed(() => {
+  const app = user.value?.application
+  return app ? !app.deleted && !app.disabled && (!app.bound || app.status !== '已通过') : lab.open
+})
 const category = ref('accompany')
 const hero = computed(() => homeData.value.banner)
 const trustIcons = [careIcons.shield, careIcons.check, careIcons.support]
@@ -87,9 +91,9 @@ function shortcut(item) {
         <view class="shcontent"><view class="shkicker">{{ hero.shared[0] }}</view><view class="shtitle">{{ hero.shared[1] }}</view><view class="shsub">{{ hero.shared[2] }}</view><view class="shmore">进入专区 ›</view></view>
       </view>
     </view>
-    <view v-if="hero && (lab.open || user && user.application)" class="aentry" @tap="requireUser() && go('join/index')">
-      <image class="art" lazy-load src="/static/care/recruit.jpg" /><view class="amask" /><text class="abadge">招募中</text>
-      <view class="acont"><text class="b">陪诊师入驻</text><text class="span">{{ hero.recruit }}</text><text class="i">立即报名 ›</text></view>
+    <view v-if="hero && showRecruitment" class="aentry" @tap="requireUser() && go('join/index')">
+      <image class="art" lazy-load src="/static/care/recruit.jpg" /><view class="amask" /><text class="abadge">{{ user?.application ? '已申请' : '招募中' }}</text>
+      <view class="acont"><text class="b">服务人员入驻</text><text class="span">{{ hero.recruit }}</text><text class="i">{{ user?.application ? '查看进度' : '立即报名' }} ›</text></view>
     </view>
     <view class="promise">
       <view class="div" @tap="pending('服务保障')"><image class="art" :src="careIcons.shield" />服务保障</view>
@@ -111,7 +115,7 @@ function shortcut(item) {
 .hero .subline { display:flex; align-items:center; justify-content:space-between; padding:9px 2px 2px; position:relative; z-index:2; }
 .hero .slogan { font-size:20px; font-weight:700; letter-spacing:1px; }
 .trust { display:flex; align-items:center }
-.trust .span { display:flex; align-items:center; font-size:10px; color:#fff; margin-left:9px; white-space:nowrap; }
+.trust .span { display:flex; align-items:center; font-size:11px; color:#fff; margin-left:7px; white-space:nowrap; }
 .trust .art { width:12px; height:12px; margin-right:3px; filter:brightness(0) invert(1) }
 .promo { position:relative; display:flex; align-items:center; height:88px; margin-top:11px; padding:0 12px; background:linear-gradient(115deg,#F3F8F5,#FFF4DC); border-radius:11px; overflow:hidden; box-shadow:0 4px 12px rgba(18,61,48,.18); z-index:2 }
 .promo .pc { flex:1; position:relative; z-index:2 }
@@ -126,22 +130,22 @@ function shortcut(item) {
 .kkgrid { display:flex; gap:9px; width:max-content; padding:3px 12px 5px; }
 .kk3 { flex:none; width:209px; display:flex; align-items:center; background:white; border-radius:12px; padding:10px; box-shadow:0 2px 8px rgba(26,90,71,.05); }
 .kkimgw { position:relative; flex-shrink:0 }
-.kk3 .kktag { position:absolute; top:-3px; right:-4px; z-index:2; font-size:8px; color:#fff; background:#2E8B6E; padding:1px 4px; border-radius:6px 6px 6px 0; box-shadow:0 1px 3px rgba(0,0,0,.12) }
-.kk3 .kktag.g { background:#C9A063 }
+.kk3 .kktag { position:absolute; top:-3px; right:-4px; z-index:2; font-size:11px; color:#fff; background:#196b51; padding:1px 4px; border-radius:6px 6px 6px 0; box-shadow:0 1px 3px rgba(0,0,0,.12) }
+.kk3 .kktag.g { background:#ffe2ab; color:#684212 }
 .kk3 .kkimg { width:52px; height:52px; border-radius:7px; flex-shrink:0 }
 .kk3 .kt { margin-left:7px; min-width:0; overflow:hidden }
 .kk3 .kn { font-size:13px; font-weight:650; }
-.kk3 .kd { font-size:10px; color:#64796e; margin-top:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
-.kk3 .kp { margin-top:5px; color:#D96B3B; white-space:nowrap }
+.kk3 .kd { font-size:11px; color:#64796e; margin-top:3px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.kk3 .kp { margin-top:5px; color:#b95020; white-space:nowrap }
 .kk3 .kp .yen { font-size:11px; font-weight:700 }
 .kk3 .kp .num { font-size:18px; font-weight:700 }
-.kk3 .kp .unit { font-size:10px; color:#64796e; margin-left:4px; }
+.kk3 .kp .unit { font-size:11px; color:#64796e; margin-left:4px; }
 .kkhead { min-height:44px; font-size:16px; font-weight:650; padding:0 16px 9px; }
 .anxiang { display:flex; align-items:center; margin:8px 12px 0; padding:9px 12px; background:linear-gradient(135deg,#F3F8F5,#FFF4DC); border-radius:12px; box-shadow:0 3px 12px rgba(26,90,71,.07) }
 .anxiang .art { width:48px; height:48px; flex-shrink:0; margin-right:8px }
 .anxiang .ax { flex:1; min-width:0; overflow:hidden }
 .anxiang .al1 { font-size:11px; font-weight:600; color:#1a5a47; }
-.anxiang .al2 { font-size:10px; color:#8c6833; margin-top:3px; }
+.anxiang .al2 { font-size:11px; color:#8c6833; margin-top:3px; }
 .anxiang .ab { padding:8px 10px; font-size:11px; color:white; background:#247a60; border-radius:18px; margin-left:4px; }
 .deals { margin:16px 0 12px; padding:0; background:transparent; box-shadow:none; }
 .st { font-size:15px; font-weight:600 }
@@ -154,15 +158,15 @@ function shortcut(item) {
 .ctop .av { width:36px; height:36px; border-radius:50%; background:#E4F1E9 }
 .cbase { flex:1; margin-left:7px }
 .cname { font-size:13px; font-weight:600 }
-.ctitle { font-size:9px; color:#2E8B6E; margin-top:2px }
-.cexp { font-size:10px; color:#62786c; margin-top:2px; }
+.ctitle { font-size:11px; color:#196b51; margin-top:2px }
+.cexp { font-size:11px; color:#62786c; margin-top:2px; }
 .cstar { font-size:12px; }
-.crat { font-size:10px; color:#C9A063; font-weight:600 }
+.crat { font-size:11px; color:#835918; font-weight:600 }
 .ctags { margin-top:8px }
-.ctags .span { font-size:9px; color:#1A5A47; background:#E4F1E9; padding:2px 6px; border-radius:4px; margin-right:5px }
+.ctags .span { font-size:11px; color:#1A5A47; background:#E4F1E9; padding:2px 6px; border-radius:4px; margin-right:5px }
 .cbot { display:flex; align-items:center; justify-content:space-between; margin-top:8px }
-.cprice { font-size:17px; font-weight:700; color:#D96B3B }
-.cprice .small { font-size:10px; font-weight:400 }
+.cprice { font-size:17px; font-weight:700; color:#b95020 }
+.cprice .small { font-size:11px; font-weight:400 }
 .cbtn { font-size:11px; color:white; background:#25785d; padding:6px 11px; border-radius:18px; }
 .promise { display:flex; justify-content:space-around; margin:10px 12px; background:#fff; border-radius:14px; padding:12px 0 }
 .promise .div { display:flex; align-items:center; font-size:11px; color:#5C7266 }
@@ -170,21 +174,21 @@ function shortcut(item) {
 .aentry { position:relative; height:104px; margin:10px 12px 0; border-radius:14px; overflow:hidden; background:linear-gradient(135deg,#123D30,#1A5A47) }
 .aentry>.art { position:absolute; left:0; top:0; width:100%; height:100% }
 .amask { position:absolute; left:0; top:0; right:0; bottom:0; background:linear-gradient(90deg,rgba(8,52,40,.88),rgba(12,70,55,.5) 55%,rgba(12,70,55,.02)) }
-.abadge { position:absolute; top:11px; right:12px; z-index:2; font-size:9px; color:#7A4A00; background:#E4C79A; padding:2px 7px; border-radius:10px }
+.abadge { position:absolute; top:11px; right:12px; z-index:2; font-size:11px; color:#7A4A00; background:#E4C79A; padding:2px 7px; border-radius:10px }
 .acont { position:relative; z-index:2; height:100%; padding:14px; display:flex; flex-direction:column; align-items:flex-start; justify-content:center }
 .acont .b { font-size:17px; color:#fff; letter-spacing:1px }
-.acont .span { font-size:10px; color:rgba(255,255,255,.82); margin-top:5px }
-.acont .i { font-style:normal; margin-top:9px; background:linear-gradient(135deg,#F5A623,#E8871A); color:#fff; font-size:11px; font-weight:700; padding:5px 13px; border-radius:14px }
-.foot { color:#6c8075; font-size:10px; text-align:center; padding:10px 0 18px; }
+.acont .span { font-size:11px; color:rgba(255,255,255,.82); margin-top:5px }
+.acont .i { font-style:normal; margin-top:9px; background:linear-gradient(135deg,#F5A623,#E8871A); color:#482704; font-size:11px; font-weight:700; padding:5px 13px; border-radius:14px }
+.foot { color:#6c8075; font-size:11px; text-align:center; padding:10px 0 18px; }
 .shsec { margin:10px 12px 0; background:#fff; border-radius:14px; overflow:hidden; box-shadow:0 4px 14px rgba(160,90,30,.07) }
 .shhead { position:relative; height:120px; overflow:hidden }
 .shhead>.art { position:absolute; left:0; top:0; width:100%; height:100% }
 .shmask { position:absolute; left:0; top:0; right:0; bottom:0; background:linear-gradient(90deg,rgba(74,38,16,.82),rgba(112,62,26,.45) 58%,rgba(112,62,26,.05)) }
 .shcontent { position:relative; z-index:2; height:100%; padding:15px 14px; display:flex; flex-direction:column; align-items:flex-start; justify-content:center }
-.shkicker { font-size:10px; color:#FFD9A0; letter-spacing:1px }
+.shkicker { font-size:11px; color:#FFD9A0; letter-spacing:1px }
 .shtitle { font-size:18px; font-weight:700; color:#fff; margin-top:4px }
-.shsub { font-size:10px; color:rgba(255,255,255,.82); margin-top:5px }
-.shmore { margin-top:8px; font-size:10px; color:#7A3E00; background:#FFD9A0; padding:3px 9px; border-radius:12px }
+.shsub { font-size:11px; color:rgba(255,255,255,.82); margin-top:5px }
+.shmore { margin-top:8px; font-size:11px; color:#7A3E00; background:#FFD9A0; padding:3px 9px; border-radius:12px }
 
 .promise .div { white-space:nowrap; }
 .recommendations { padding-right:0; }
@@ -195,7 +199,8 @@ function shortcut(item) {
 .kkimgw { height:52px; }
 @media (max-width:340px) {
   .hero .slogan { font-size:18px; }
-  .trust .span { margin-left:5px; }
+  .trust .span { margin-left:4px; }
+  .trust .art { width:11px; height:11px; margin-right:2px; }
   .anxiang .al1, .anxiang .al2 { white-space:normal; }
 }
 .location { position:absolute; left:12px; width:calc(27vw - 16px); }

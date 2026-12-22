@@ -587,6 +587,8 @@ function again() {
   padding: 9px 14px;
   font-size: 13px;
 }
+.bc-bar .cancel { min-width:80px; flex:none; border-color:#c0d1c8; color:#465e53; }
+.bc-bar .bc-primary { flex:1; max-width:48%; }
 .bc-bar .list {
   padding: 12px 0;
   font-size: 13px;

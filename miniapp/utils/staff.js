@@ -1,4 +1,4 @@
-import { localTime, money, minute, documents } from '../mock/booking.js'
+import { localTime, minute, documents } from '../mock/booking.js'
 import { finish, terminal, available } from './booking.js'
 import { accept, settled, withdraw, expireInvitation } from './settlement.js'
 import {
@@ -85,7 +85,7 @@ export function staffView(a, o, p, at = Date.now()) {
     until: invited ? o.invitation.until : 0,
     round: invited ? o.invitation.id : 0,
     status: o.status,
-    estimate: money(commission),
+    estimate: commission,
     formula:
       (rules.fixed != null ? '固定金额' : '优惠前售价 × ' + rules.percent + '%') +
       ' · 完单后 ' +

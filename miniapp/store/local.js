@@ -83,7 +83,11 @@ export const cacheKey = (id) => 'peizhen:profile:' + uni.getAccountInfoSync?.()?
 export const owner = computed(() => lab.role === '用户' && active.value)
 export const user = computed(() => active.value && accounts[active.value])
 export const fallback = '/pages/index/index'
-export const allowed = computed(() => switchable(user.value?.application))
+export const allowed = computed(() => {
+  const a = user.value
+  const app = a?.application
+  return switchable(app, a) && (!app.week || team.includes(app))
+})
 export const toast = (title) => uni.showToast({ title, icon: 'none' })
 export const back = () =>
   getCurrentPages().length > 1 ? uni.navigateBack() : uni.switchTab({ url: fallback })
@@ -92,6 +96,7 @@ export const selection = reactive({ key: '', patientId: '' })
 
 function invalidate() {
   lab.epoch++
+  notice.value = null
   lab.role = '用户'
   selection.key = selection.patientId = ''
 }
@@ -156,6 +161,7 @@ export function consume(name) {
   return true
 }
 export function changeRole(staff) {
+  if (staff && lab.role === '服务人员') return
   if (staff && !allowed.value) return toast('当前不具备服务人员资格')
   invalidate()
   if (staff) {
@@ -198,7 +204,16 @@ export function changeRole(staff) {
     }
     lab.role = '服务人员'
   }
-  uni.reLaunch({ url: staff ? '/pages/join/staff' : fallback })
+  const epoch = lab.epoch
+  uni.reLaunch({
+    url: staff ? '/pages/join/staff' : fallback,
+    fail() {
+      if (epoch !== lab.epoch) return
+      invalidate()
+      toast('切换失败，请从首页重试')
+      uni.switchTab({ url: fallback })
+    },
+  })
 }
 export function restoreLogin() {
   const a = accounts[slot.value]

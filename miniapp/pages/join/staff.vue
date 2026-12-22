@@ -4,7 +4,8 @@ import { onLoad, onShow } from '@dcloudio/uni-app'
 import { go, changeRole, records, consume } from '@/store/local.js'
 import { avatar, saving, chooseAvatar } from '@/store/account.js'
 import {score} from '@/utils/reviews.js'
-import { useStaff, openOrder, timerLabel, shortTime } from '@/store/staff.js'
+import { useStaff, openOrder, shortTime } from '@/store/staff.js'
+import { invitationTime, staffMoney, taskLabel } from '@/utils/staff-display.js'
 import { dateKey, ranges, hm } from '@/utils/schedule.js'
 import { localTime } from '@/mock/booking.js'
 import { careIcons } from '@/config/care-icons.js'
@@ -15,13 +16,15 @@ const index = ref(0),
   filter = ref(0),
   failed = ref(false),
   limit = ref(20)
+const expanded = ref(false)
 const invites = computed(() =>
-  list.value.filter((r) => r.stage === 'invite').sort((a, b) => a.until - b.until),
+  list.value.filter((r) => r.stage === 'invite').sort((a, b) => a.until - b.until)
+    .map(r => ({ ...r, deadline: invitationTime(r.until, at.value) })),
 )
 const closed = computed(() =>
   p.value
     ? records().flatMap(({ order }) =>
-        (order.rounds || [])
+        order.owner === p.value.user ? [] : (order.rounds || [])
           .filter((r) => r.staff === p.value.id && r.result !== '已接单')
           .map((r) => ({ result: r.result, time: localTime(r.at) })),
       )
@@ -63,7 +66,12 @@ const links = [
   ['document', '请假进度', 'staff/leave'],
   ['support', '联系客服', ''],
 ]
+function showToday() {
+  const { statusBarHeight } = uni.getWindowInfo()
+  uni.pageScrollTo({ selector: '#today', offsetTop: -(statusBarHeight + 70), duration: 200 })
+}
 function select(i, f = 0) {
+  expanded.value = false
   index.value = i
   filter.value = f
   limit.value = 20
@@ -96,7 +104,7 @@ onShow(() => {
       <view class="bc-hero">
         <view class="bc-between"
           ><view class="bc-head">{{ p.name }}</view
-          ><view class="framed rest" @tap="toggleRest">{{ p.rest ? '恢复接单' : '暂停接单' }}</view></view
+          ><view class="rest" aria-role="button" hover-class="bc-press" @tap="toggleRest"><text>{{ p.rest ? '恢复接单' : '暂停接单' }}</text></view></view
         >
         <view class="bc-sub">{{
           p.rest ? '休息中 · 仍可处理已接订单' : '接单中 · ' + p.region + ' · ' + p.scope
@@ -106,7 +114,7 @@ onShow(() => {
             ><text>{{ invites.length }}</text
             >待接邀请</view
           >
-          <view @tap="select(2)"
+          <view @tap="showToday"
             ><text>{{ today.length }}</text
             >今日安排</view
           >
@@ -117,27 +125,22 @@ onShow(() => {
         </view>
       </view>
       <view v-if="todos.length" class="bc-card">
-        <view class="bc-title">待处理 · {{ todos.length }}</view>
-        <view v-for="r in todos.slice(0, 3)" :key="r.no" class="bc-row todo" @tap="openOrder(r)">
+        <view class="bc-between todo-heading">
+          <view class="bc-title">待处理 · {{ todos.length }}</view>
+          <view v-if="todos.length > 3" class="more-tasks" aria-role="button" hover-class="bc-press"
+            @tap="expanded = !expanded">{{ expanded ? '收起' : '查看全部 ' + todos.length + ' 项' }}</view>
+        </view>
+        <view v-for="r in (expanded ? todos : todos.slice(0, 3))" :key="r.no" class="bc-row todo" @tap="openOrder(r)">
           <view class="field-title bc-grow">{{ r.name }}</view>
-          <view class="status"
-            >{{
-              r.until
-                ? '剩余 ' + timerLabel(r.until - at + 999)
-                : r.restricted
-                  ? '资格复核'
-                  : r.extra
-                    ? '加时确认'
-                    : r.help || r.exit || r.handover || r.title
-            }}
-            ›</view
-          >
+          <text v-if="r.deadline" class="deadline" :class="{ urgent: r.deadline.urgent }">{{ r.deadline.label }}</text>
+          <text v-else class="task-action">{{ taskLabel(r) }}</text>
+          <image class="chevron" :src="careIcons.arrow" aria-hidden="true" />
           <view class="bc-note when">{{ r.time }} · {{ r.area }}</view>
         </view>
       </view>
       <view class="bc-card">
-        <view class="bc-between"
-          ><view class="bc-title">今日安排</view
+        <view class="bc-between" id="today">
+          <view class="bc-title">今日安排</view
           ><view class="status schedule" @tap="go('staff/schedule')"
             >{{ dateKey(time).slice(5) }} · 排班 ›</view
           ></view
@@ -196,17 +199,17 @@ onShow(() => {
           index === 1 ? '暂无待接邀请' : '暂无此类服务订单'
         }}</view>
         <view class="bc-card job" v-for="r in rows" :key="r.no" @tap="openOrder(r)">
-          <view class="bc-between"
-            ><view class="type"><image :src="careIcons.clock" />{{ r.type }}</view
-            ><text class="status" :class="{ deadline: r.until }">{{
-              r.until ? '剩余 ' + timerLabel(r.until - at + 999) : r.title
-            }}</text></view
-          >
-          <view class="bc-rule" />
-          <view class="field-title">{{ r.name }}</view>
-          <view class="meta"><image :src="careIcons.person" />{{ r.person }}</view>
-          <view class="meta"><image :src="careIcons.pin" />{{ r.area }}</view>
+          <view class="bc-between">
+            <view class="field-title bc-grow">{{ r.name }}</view>
+            <text v-if="r.deadline" class="deadline" :class="{ urgent: r.deadline.urgent }">{{ r.deadline.label }}</text>
+            <text v-else class="order-status" :class="{
+              pending: r.status === '待确认' || r.status === '待用户确认完成',
+              done: r.status === '已完成' || r.status === '已取消',
+            }">{{ r.title }}</text>
+          </view>
           <view class="meta"><image :src="careIcons.calendar" />{{ r.time }}</view>
+          <view class="meta"><image :src="careIcons.pin" />{{ r.area }}</view>
+          <view class="meta"><image :src="careIcons.person" />{{ r.person }} · {{ r.type }}</view>
           <view
             v-if="r.restricted || r.warning || r.help || r.exit || r.handover || r.paused || r.early"
             class="bc-alert"
@@ -221,9 +224,9 @@ onShow(() => {
           >
           <view class="bottom">
             <view v-if="r.until"
-              >预估佣金 <text class="bc-money">¥{{ r.estimate }}</text></view
+              >预估佣金 <text class="bc-money">{{ staffMoney(r.estimate) }}</text></view
             ><view v-else class="bc-small">{{ r.no }}</view>
-            <view class="bc-line">{{
+            <view class="job-action" :class="r.deadline?.urgent ? 'bc-primary' : 'bc-line'" aria-role="button" hover-class="bc-press">{{
               r.until ? '处理邀请' : r.stage === 'compensation' ? '查看补偿' : '查看详情'
             }}</view>
           </view>
@@ -238,16 +241,21 @@ onShow(() => {
       </template>
     </template>
     <template v-else>
-      <view class="bc-hero">
-        <view class="bc-between"
-          ><custom-account-avatar :src="avatar" :disabled="saving" @choose="chooseAvatar" />
-          <view class="bc-grow"
-            ><view class="bc-head">{{ p.name }}</view
-            ><view class="bc-sub"
-              >{{ p.title || '服务人员' }} · {{ p.rest ? '休息中' : '接单中' }}</view
-            ></view
-          >
-          <text class="framed" @tap="toggleRest">{{ p.rest ? '恢复接单' : '暂停接单' }}</text>
+      <view class="bc-hero staff-profile">
+        <view class="bc-between staff-info">
+          <custom-account-avatar :src="avatar" :disabled="saving" @choose="p && chooseAvatar($event)" />
+          <view class="staff-meta">
+            <view class="staff-name">{{ p.name }}</view>
+            <view class="staff-title">服务人员<text v-if="p.title && p.title !== '服务人员'"> · {{ p.title }}</text></view>
+          </view>
+          <view class="role-switch" aria-role="button" hover-class="role-pressed" :hover-start-time="0"
+            @tap.stop="p && changeRole(false)">
+            <image :src="careIcons.swap" aria-hidden="true" />切回用户端
+          </view>
+        </view>
+        <view class="bc-between reception">
+          <text>{{ p.rest ? '休息中 · 仍可处理已接订单' : '接单中' }}</text>
+          <view class="rest" aria-role="button" hover-class="bc-press" @tap="toggleRest"><text>{{ p.rest ? '恢复接单' : '暂停接单' }}</text></view>
         </view>
       </view>
       <view class="bc-card bc-list">
@@ -258,7 +266,7 @@ onShow(() => {
       </view>
       <view class="bc-card bc-list">
         <view class="bc-row reviews" @tap="go('orders/review')"
-          ><image class="symbol" :src="careIcons.check" /><text class="bc-grow">我的评价</text
+          ><image class="symbol" :src="careIcons.favorite" /><text class="bc-grow">我的评价</text
           >{{ score(records(),p.id) || '暂无评价' }} ›</view
         >
         <view class="bc-row income" @tap="go('staff/income')"
@@ -268,24 +276,36 @@ onShow(() => {
           ><image class="symbol" :src="careIcons.settings" /><text class="bc-grow">账号设置</text>›</view
         >
       </view>
-      <view class="bc-line bc-spaced switch" @tap="changeRole(false)">切回用户身份</view>
     </template>
     <custom-staff-lab class="dev-staff" />
     <custom-appearance-tab-bar class="staff-tabs" current="" :staff-index="index" @select="select" />
   </view>
 </template>
 <style scoped>
+.staff-profile { padding:20px 16px 6px; }
+.staff-info { flex-wrap:wrap; }
+.staff-info .role-switch { margin-left:auto; }
+.staff-meta { flex:1 1 auto; max-width:calc(100% - 66px); }
+.staff-name { font-size:17px; font-weight:600; }
+.staff-title { font-size:12px; color:#e1f1e9; margin-top:5px; line-height:1.5; }
+.reception { font-size:13px; border-top:1px solid rgba(255,255,255,.2); margin-top:16px; padding-top:5px; }
+.rest { display:flex; align-items:center; justify-content:center; min-height:44px; flex:none; font-size:13px; font-weight:500; }
+.rest text { border:1px solid #ffffff66; padding:6px 12px; border-radius:18px; }
 .todo {
   flex-wrap: wrap;
-  gap: 4px 10px;
+  gap: 4px 8px;
 }
 .todo .when {
   width: 100%;
   margin: 0;
+  color:#526b60;
 }
-.todo .status {
-  max-width: 55%;
-}
+.todo-heading { margin:-9px 0 0; min-height:40px; }
+.todo-heading .bc-title { margin:0; }
+.more-tasks { font-size:13px; color:#176b51; padding:12px 0 12px 10px; }
+.todo .chevron { width:12px; height:12px; }
+.task-action { max-width:48%; font-weight:500; color:#84551b; font-size:13px; }
+.todo .field-title { font-size:15px; }
 
 .summary,
 .shortcuts,
@@ -342,8 +362,12 @@ onShow(() => {
 .quick .symbol {
   display: block;
   margin: 0 auto 8px;
-  width: 24px;
-  height: 24px;
+  width: 38px;
+  height: 38px;
+  box-sizing:border-box;
+  padding:8px;
+  background:#edf7f1;
+  border-radius:13px;
 }
 .empty {
   padding: 26px 0;
@@ -351,30 +375,16 @@ onShow(() => {
   font-size: 13px;
   color: #63796e;
 }
-.type,
 .bottom {
-  display: flex;
-  gap: 7px;
-  font-size: 12px;
-  color: #547467;
-  align-items: center;
+  display:flex; gap:8px; align-items:center; flex-wrap:wrap;
+  color:#526c60; font-size:12px; margin-top:12px; padding-top:10px;
+  border-top:1px solid #e6eeea; justify-content:space-between;
 }
-.type image {
-  width: 14px;
-  height: 14px;
-}
-.bottom {
-  margin-top: 15px;
-  border-top: 1px dashed #dceae2;
-  padding-top: 12px;
-  justify-content: space-between;
-}
-.bottom .bc-line {
-  font-size: 13px;
-  min-height: 40px;
-}
-.deadline {
-  color: #a35623;
-  font-size: 16px;
-}
+.job .meta { margin-top:7px; }
+.job .job-action { flex:none; min-height:40px; font-size:13px; padding:9px 15px; margin-left:auto; }
+.job .bc-money { font-size:18px; white-space:nowrap; }
+.bottom .bc-small { flex:1; min-width:0; }
+.order-status { flex:none; font-size:12px; font-weight:600; color:#176b51; background:#e7f6ed; padding:4px 9px; border-radius:14px; }
+.order-status.pending { background:#fff1e6; color:#a4451d; }
+.order-status.done { background:#f2f5f3; color:#52665c; }
 </style>

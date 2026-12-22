@@ -156,15 +156,15 @@ function open(p) {
   display: flex;
   align-items: center;
   margin-top: 4px;
-  font-size: 10px;
-  color: #c9a063;
+  font-size: 12px;
+  color: #82591d;
 }
 .cc2 .rt .star {
   font-size: 12px;
   margin-right: 4px;
 }
 .cc2 .rt .vf {
-  color: #798d82;
+  color: #576e61;
   margin-left: 4px;
 }
 .cc2 .it {

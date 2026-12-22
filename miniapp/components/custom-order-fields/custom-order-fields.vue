@@ -12,3 +12,7 @@ defineEmits(['close', 'urgent'])
     <view class="bc-primary conceal" @tap="$emit('close')">隐藏资料</view>
   </custom-panel>
 </template>
+<style scoped>
+.bc-val { color:#243c32; line-height:1.6; }
+.conceal { margin:18px 0 4px; }
+</style>
