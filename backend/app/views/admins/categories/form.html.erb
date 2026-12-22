@@ -9,7 +9,7 @@
   <%= f.hidden_field :lock_version %>
   <% positions = Catalog.positions(@kind) %>
   <% status = capture do %>
-    <div class="d-flex align-items-center gap-2">
+    <div class="d-flex align-items-center gap-2 ms-3 me-auto">
       <div class="d-flex align-items-center gap-1 text-nowrap">
         <%= f.label :state, "状态", class: "form-label mb-0" %>
         <%= render "admins/shared/field_help", label: "查看状态说明", text: "停用或归档后不能再选。改回启用即可恢复。移动、停用、归档前先处理下级和业务引用。" %>
