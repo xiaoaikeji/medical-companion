@@ -528,7 +528,11 @@ class PeizhenCheckoutTest < ActionDispatch::IntegrationTest
     assert_select "#category_note[value=?]", row.note
     filter = { kind: "plan", q: "上门", page: "2" }
     get admins_categories_path(filter)
-    assert_select ".marketing-status .nav-segmented .active", text: "启用"
+    assert_select ".marketing-status .badge", text: "启用"
+    assert_select ".marketing-status button, .marketing-status form", count: 0
+    assert_equal %w[编辑 停用 归档], css_select(".marketing-actions .btn").map { |b| b.text.strip }
+    assert_select ".marketing-actions form input[name='category[state]'][value=disabled]"
+    assert_select ".marketing-actions .btn svg", count: 3
     assert_includes response.body, "公开简介"
     assert_not_includes response.body, row.note
     path = status_admins_category_path(row, filter)
@@ -540,6 +544,10 @@ class PeizhenCheckoutTest < ActionDispatch::IntegrationTest
     switch.call("disabled", name: "误改", note: "误改")
     assert_equal [ "disabled", "上门套餐", "仅供运营核对" ], row.reload.values_at(:state, :name, :note)
     assert_equal "启用 → 停用", OperationLogDetails.for(logs.last).rows["状态"]
+    get admins_categories_path(filter)
+    assert_select ".marketing-status .badge", text: "停用"
+    assert_equal %w[编辑 启用 归档], css_select(".marketing-actions .btn").map { |b| b.text.strip }
+    assert_select ".marketing-actions form input[name='category[state]'][value=active]"
     assert_not logs.last.details.key?("reason")
     assert_no_difference("logs.count") do
       switch.call("active", lock_version: "0")
@@ -549,6 +557,10 @@ class PeizhenCheckoutTest < ActionDispatch::IntegrationTest
     switch.call("archived", archive_reason: "方案已结束")
     assert_equal "archived", row.reload.state
     assert_equal "方案已结束", logs.last.details["reason"]
+    get admins_categories_path(filter)
+    assert_select ".marketing-status .badge", text: "归档"
+    assert_equal %w[编辑 恢复], css_select(".marketing-actions .btn").map { |b| b.text.strip }
+    assert_select ".marketing-actions form", count: 0
     assert_no_difference("logs.count") do
       switch.call("active", archive_reason: "恢复")
       switch.call("disabled")
@@ -573,7 +585,8 @@ class PeizhenCheckoutTest < ActionDispatch::IntegrationTest
     sign_in create_authorized_admin!(username: "reader", role: "customer_service")
     get admins_categories_path(kind: "service")
     assert_response :success
-    assert_select ".marketing-status button", count: 0
+    assert_select ".marketing-status .badge", minimum: 1
+    assert_select ".marketing-status button, .marketing-actions", count: 0
     assert_select "input[name='category[archive_reason]']", count: 0
     patch status_admins_category_path(@category), params: { category: { state: "disabled", lock_version: "0" } }
     assert_response :forbidden

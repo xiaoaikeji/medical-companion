@@ -1,16 +1,12 @@
 <% archived = row.state == "archived" %>
-<%= form_with scope: :category, url: status_admins_category_path(row, @context), method: :patch,
-      class: "nav nav-segmented nav-sm flex-nowrap", role: "group", aria: { label: "#{row.name}的状态" } do |f| %>
-  <%= f.hidden_field :lock_version, value: row.lock_version, id: nil %>
-  <% Category::STATES.each do |value, label| %>
-    <% if row.state == value %>
-      <span class="nav-link active fw-semibold <%= row.active? ? 'text-success' : 'text-body' %>" aria-current="true"><%= label %></span>
-    <% elsif archived && value == "active" %>
-      <button type="button" class="nav-link" disabled title="请先恢复为停用"><%= label %></button>
-    <% elsif archived || value == "archived" %>
-      <button type="button" class="nav-link" data-bs-toggle="modal" data-bs-target="#category-archive-<%= row.id %>"><%= archived ? "恢复" : label %></button>
-    <% else %>
-      <button type="submit" name="category[state]" value="<%= value %>" class="nav-link"><%= label %></button>
-    <% end %>
+<% unless archived %>
+  <%= button_to status_admins_category_path(row, @context), method: :patch,
+        params: { category: { state: row.active? ? "disabled" : "active", lock_version: row.lock_version } },
+        class: "btn btn-sm px-1 px-xxl-2 btn-outline-#{row.active? ? 'warning' : 'success'} text-nowrap" do %>
+    <%= render "layouts/admins/icon", name: row.active? ? :alert : :check %><%= row.active? ? "停用" : "启用" %>
   <% end %>
 <% end %>
+<button type="button" class="btn btn-sm px-1 px-xxl-2 btn-outline-<%= archived ? 'success' : 'secondary' %> text-nowrap"
+        data-bs-toggle="modal" data-bs-target="#category-archive-<%= row.id %>">
+  <%= render "layouts/admins/icon", name: archived ? :rotate : :archive %><%= archived ? "恢复" : "归档" %>
+</button>
