@@ -38,6 +38,10 @@ module Admins
       save
     end
 
+    def status
+      save
+    end
+
     private
 
     def load_scope
@@ -52,11 +56,15 @@ module Admins
 
       @filters = { kind: @kind, state: params[:state].presence_in(Category::STATES.keys), q: user_list_query&.first(80) }.compact
       @context = @filters.merge(list_page_params)
-      @parents = Catalog.tree(@kind, admin: current_admin).options.reject { |_, id| id == @category&.id } unless action_name.in?(%w[index image])
+      @parents = Catalog.tree(@kind, admin: current_admin).options.reject { |_, id| id == @category&.id } unless action_name.in?(%w[index image status])
     end
 
     def save
-      input = params.expect(category: %i[name parent_id description position sort_order state lock_version archive_reason reason image remove_image])
+      input = if action_name == "status"
+        params.expect(category: %i[state lock_version archive_reason])
+      else
+        params.expect(category: %i[name parent_id description note position sort_order state lock_version archive_reason reason image remove_image])
+      end
       if input[:image].present?
         MediaUpload.attach(input[:image], as: :icon) { |blob| persist(input, blob) }
       else
@@ -74,6 +82,8 @@ module Admins
     end
 
     def failure(message)
+      return redirect_to admins_categories_path(@context), alert: message, status: :see_other if action_name == "status"
+
       @category.attachment_changes.delete("image")
       @category.association(:image_attachment).reset
       @category.association(:image_blob).reset
@@ -92,7 +102,11 @@ module Admins
         raise Catalog::Error, "分类已变化，请刷新核对" unless input[:lock_version] == @category.lock_version.to_s
         raise Catalog::Error, "上级编号无效" if input[:parent_id].present? && !input[:parent_id].to_s.match?(/\A[1-9]\d{0,17}\z/)
 
-        before = @category.attributes.slice("name", "state", "parent_id", "sort_order", "position", "description")
+        if action_name == "status" && (!Category::STATES.key?(input[:state]) || input[:state] == @category.state)
+          raise Catalog::Error, "请选择新的分类状态"
+        end
+
+        before = @category.attributes.slice("name", "state", "parent_id", "sort_order", "position", "description", "note")
         @category.assign_attributes(input.slice(*before.keys.map(&:to_sym)))
         @category.image = blob if blob || input[:remove_image] == "1"
         reason = Catalog.archive_reason!(input[:archive_reason] || input[:reason],
@@ -100,8 +114,10 @@ module Admins
 
         @category.save!
         @category.reload
+        change = [ before["state"], @category.state ].map { |value| Category::STATES.fetch(value) }.join(" → ") if before["state"] != @category.state
         Log.record!(actor: actor, category: "catalog", action: "category.save", target: @category,
-          details: { reason: reason, version: @category.lock_version, before: before, after: @category.attributes.slice(*before.keys) }.compact)
+          details: { reason: reason, version: @category.lock_version, transition: change,
+            before: before, after: @category.attributes.slice(*before.keys) }.compact)
       end
     end
   end

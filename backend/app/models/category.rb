@@ -11,6 +11,8 @@ class Category < ApplicationRecord
   validates :name, presence: true, length: { maximum: 80 }
   validates :sort_order, numericality: { only_integer: true, in: (-2**31)...(2**31) }
   validates :description, length: { maximum: 500 }
+  normalizes :note, with: ->(value) { value.strip.presence }
+  validates :note, length: { maximum: 300 }
   validate :valid_structure
   before_destroy { throw :abort }
 
@@ -30,6 +32,7 @@ class Category < ApplicationRecord
       errors.add(:kind, "用途不可用或已变化")
       return
     end
+    errors.add(:state, "归档分类须先恢复为停用，再手动启用") if state_in_database == "archived" && active?
     errors.add(:position, "请选择已配置的展示位置") if position.present? && !Catalog.positions(kind).include?(position)
 
     Category.synchronize! if self.class.connection.transaction_open?

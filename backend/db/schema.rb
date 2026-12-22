@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_22_123000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_22_144000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -142,6 +142,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_123000) do
     t.string "state", default: "active", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.text "note"
     t.index ["kind", "parent_id", "sort_order"], name: "index_categories_on_kind_and_parent_id_and_sort_order"
     t.index ["parent_id"], name: "index_categories_on_parent_id"
     t.check_constraint "(parent_id IS NULL OR parent_id <> id) AND (state::text = ANY (ARRAY['active'::character varying, 'disabled'::character varying, 'archived'::character varying]::text[]))", name: "category_state_parent"

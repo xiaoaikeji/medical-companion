@@ -38,6 +38,10 @@ class CatalogTest < ActionDispatch::IntegrationTest
     patch admins_category_path(@child), params: { category: input.merge(state: "active") }
     assert_response :unprocessable_content
     patch admins_category_path(@child), params: { category: input.merge(state: "active", lock_version: @child.reload.lock_version.to_s) }
+    assert_response :unprocessable_content
+    patch admins_category_path(@child), params: { category: input.merge(state: "disabled", lock_version: @child.reload.lock_version.to_s) }
+    assert_response :see_other
+    patch status_admins_category_path(@child), params: { category: { state: "active", lock_version: @child.reload.lock_version.to_s } }
     assert_response :see_other
     assert @child.reload.active?
     create_authorized_admin!(username: "backup", role: "super_admin")

@@ -28,7 +28,8 @@ document.addEventListener("DOMContentLoaded", () => {
     const state = document.getElementById(template.dataset.archiveReason);
     const field = template.content.firstElementChild;
     const sync = () => {
-      const changed = (state.value === "archived") !== (template.dataset.wasArchived === "true");
+      const value = state.value ?? state.querySelector("input:checked")?.value;
+      const changed = (value === "archived") !== (template.dataset.wasArchived === "true");
       if (changed && !field.isConnected) template.after(field);
       if (!changed && field.isConnected) template.content.append(field);
     };

@@ -130,8 +130,10 @@ class OperationLogDetails
     end
     if log.category == "catalog" && log.action == "category.save"
       rows = { "原因" => log.details["reason"], "版本" => log.details["version"] }.compact
+      rows["状态"] = log.details["transition"] if log.details["transition"].present?
       { "name" => "名称", "state" => "状态", "parent_id" => "上级编号", "position" => "展示位置",
-        "sort_order" => "排序", "description" => "简介" }.each do |key, label|
+        "sort_order" => "排序", "description" => "简介", "note" => "内部备注" }.each do |key, label|
+        next if rows.key?(label)
         values = %w[before after].map { |side| log.details.dig(side, key) }
         next if values.first == values.last
 

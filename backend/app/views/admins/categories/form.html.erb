@@ -8,18 +8,8 @@
 <%= form_with model: @category, url: url, class: "card", data: { admin_form: true } do |f| %>
   <%= f.hidden_field :lock_version %>
   <% positions = Catalog.positions(@kind) %>
-  <% status = capture do %>
-    <div class="d-flex align-items-center gap-2 ms-3 me-auto">
-      <div class="d-flex align-items-center gap-1 text-nowrap">
-        <%= f.label :state, "状态", class: "form-label mb-0" %>
-        <%= render "admins/shared/field_help", label: "查看状态说明", text: "停用或归档后不能再选。改回启用即可恢复。移动、停用、归档前先处理下级和业务引用。" %>
-      </div>
-      <div class="col-auto">
-        <%= f.select :state, Category::STATES.invert, {}, class: "form-select", data: { enhanced_select: "single" } %>
-      </div>
-    </div>
-  <% end %>
-  <%= render layout: "admins/shared/form_section", locals: { title: "分类信息", first: true, actions: status } do %>
+  <% archived = @category.state_in_database == "archived" %>
+  <%= render layout: "admins/shared/form_section", locals: { title: "分类信息", first: true } do %>
     <div class="col-12 col-md-6">
       <%= f.label :name, "分类名称", class: "form-label required" %>
       <%= f.text_field :name, size: nil, required: true, maxlength: 80, class: "form-control" %><%= admin_field_errors(@category, :name) %>
@@ -38,6 +28,26 @@
         <%= f.select :position, positions, { include_blank: "未指定" }, class: "form-select", data: { enhanced_select: "single" } %>
       </div>
     <% end %>
+    <div class="col-12 col-md-6">
+      <div class="d-flex align-items-center gap-1 mb-2">
+        <span class="form-label mb-0" id="category-state-label">状态</span>
+        <%= render "admins/shared/field_help", label: "查看状态说明", text: "停用后可以重新启用。归档保留历史，恢复后先停用，需要再手动启用。停用或归档前，请先处理下级分类和业务引用。" %>
+      </div>
+      <div class="nav nav-segmented w-100" id="<%= f.field_id(:state) %>" role="radiogroup" aria-labelledby="category-state-label">
+        <% Category::STATES.each do |value, label| %>
+          <% blocked = archived && value == "active" %>
+          <%= f.radio_button :state, value, class: "nav-link-input visually-hidden d-block", disabled: blocked %>
+          <%= f.label :state, (archived && value == "disabled" ? "恢复为停用" : label),
+                value: value, class: class_names("nav-link", disabled: blocked) %>
+        <% end %>
+      </div>
+      <%= admin_field_errors(@category, :state) %>
+    </div>
+    <div class="col-12 col-md-6">
+      <%= f.label :note, "内部备注", class: "form-label" %>
+      <%= f.text_field :note, size: nil, maxlength: 300, class: "form-control" %><%= admin_field_errors(@category, :note) %>
+    </div>
+    <%= render "admins/shared/archive_reason", form: f, archived: archived %>
     <div class="col-12">
       <div class="row g-3 align-items-start">
         <div class="col-auto">
@@ -49,7 +59,6 @@
         </div>
       </div>
     </div>
-    <%= render "admins/shared/archive_reason", form: f, archived: @category.state_in_database == "archived" %>
   <% end %>
   <div class="<%= admin_form_actions_class("card-footer bg-transparent") %>">
     <%= admin_action_link "取消", admins_categories_path(@context), icon: :close %>

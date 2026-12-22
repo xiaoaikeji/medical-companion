@@ -1,0 +1,15 @@
+<% restoring = row.state == "archived" %>
+<% action = restoring ? "恢复" : "归档" %>
+<% form_id = "category-transition-#{row.id}" %>
+<% body = capture do %>
+  <%= form_with scope: :category, url: status_admins_category_path(row, @context), method: :patch, id: form_id, data: { admin_form: true } do |f| %>
+    <%= f.hidden_field :lock_version, value: row.lock_version, id: nil %>
+    <%= f.hidden_field :state, value: (restoring ? "disabled" : "archived"), id: nil %>
+    <%= f.label :archive_reason, "#{action}原因", for: "#{form_id}-reason", class: "form-label required" %>
+    <%= f.text_field :archive_reason, id: "#{form_id}-reason", required: true, size: nil, maxlength: 300, class: "form-control" %>
+  <% end %>
+<% end %>
+<%= render "admins/shared/confirmation_modal", modal_id: "category-archive-#{row.id}", form_id: form_id, form_body: body,
+      title: "#{action}分类", context: @tree.path(row.id), color: restoring ? "success" : "warning",
+      description: restoring ? "恢复后分类仍为停用，需要手动启用后才能再选。" : "归档后不能再选这个分类，历史记录会保留。若只是暂时不用，可以选择停用。",
+      confirm_label: "确认#{action}", confirm_icon: restoring ? :check : :alert %>

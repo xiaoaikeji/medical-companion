@@ -503,7 +503,7 @@ class PeizhenCheckoutTest < ActionDispatch::IntegrationTest
     assert_not logs.sole.details.key?("reason")
     assert_equal "[FILTERED]", logs.sole.details.dig("after", "state")
     assert_equal record.lock_version, logs.sole.details["version"]
-    %w[archived active].each do |state|
+    %w[archived disabled].each do |state|
       input.merge!(state: state, lock_version: record.reload.lock_version.to_s)
       assert_no_difference("logs.count") do
         patch admins_category_path(record), params: { category: input }
@@ -515,6 +515,68 @@ class PeizhenCheckoutTest < ActionDispatch::IntegrationTest
       assert_equal "业务调整", logs.last.details["reason"]
       assert_equal state, record.reload.state
     end
+  end
+
+  test "category status keeps list context, private notes, version and archive safeguards" do
+    input = { name: "上门套餐", state: "active", sort_order: "0", note: "  仅供运营核对  ", description: "公开简介", lock_version: "0" }
+    post admins_categories_path(kind: "plan"), params: { category: input }
+    row = Category.find_by!(name: input[:name])
+    assert_equal "仅供运营核对", row.note
+    get edit_admins_category_path(row)
+    assert_select ".card-header #category_state", count: 0
+    assert_select ".card-body #category_state input[type=radio]", count: 3
+    assert_select "#category_note[value=?]", row.note
+    filter = { kind: "plan", q: "上门", page: "2" }
+    get admins_categories_path(filter)
+    assert_select ".marketing-status .nav-segmented .active", text: "启用"
+    assert_includes response.body, "公开简介"
+    assert_not_includes response.body, row.note
+    path = status_admins_category_path(row, filter)
+    logs = Log.where(action: "category.save", target_id: row.id)
+    switch = ->(state, **fields) do
+      patch path, params: { category: { state: state, lock_version: row.reload.lock_version.to_s }.merge(fields) }
+      assert_redirected_to admins_categories_path(filter)
+    end
+    switch.call("disabled", name: "误改", note: "误改")
+    assert_equal [ "disabled", "上门套餐", "仅供运营核对" ], row.reload.values_at(:state, :name, :note)
+    assert_equal "启用 → 停用", OperationLogDetails.for(logs.last).rows["状态"]
+    assert_not logs.last.details.key?("reason")
+    assert_no_difference("logs.count") do
+      switch.call("active", lock_version: "0")
+      switch.call("archived", archive_reason: " ")
+      switch.call("invalid")
+    end
+    switch.call("archived", archive_reason: "方案已结束")
+    assert_equal "archived", row.reload.state
+    assert_equal "方案已结束", logs.last.details["reason"]
+    assert_no_difference("logs.count") do
+      switch.call("active", archive_reason: "恢复")
+      switch.call("disabled")
+    end
+    switch.call("disabled", archive_reason: "重新使用")
+    assert_equal "disabled", row.reload.state
+    switch.call("active")
+    assert row.reload.active?
+    patch admins_category_path(row), params: { category: { note: "长" * 301, lock_version: row.lock_version.to_s } }
+    assert_response :unprocessable_content
+    assert_equal "仅供运营核对", row.reload.note
+    patch admins_category_path(row), params: { category: { note: "", lock_version: row.lock_version.to_s } }
+    assert_nil row.reload.note
+  end
+
+  test "list status cannot bypass category dependencies and read-only roles" do
+    [ @parent, @category ].each do |row|
+      patch status_admins_category_path(row), params: { category: { state: "disabled", lock_version: row.lock_version.to_s } }
+      assert flash[:alert].present?
+      assert row.reload.active?
+    end
+    sign_in create_authorized_admin!(username: "reader", role: "customer_service")
+    get admins_categories_path(kind: "service")
+    assert_response :success
+    assert_select ".marketing-status button", count: 0
+    assert_select "input[name='category[archive_reason]']", count: 0
+    patch status_admins_category_path(@category), params: { category: { state: "disabled", lock_version: "0" } }
+    assert_response :forbidden
   end
 
   test "service pause does not request a reason but archive and restore do" do
