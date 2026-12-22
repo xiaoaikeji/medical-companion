@@ -11,19 +11,19 @@
     <%= render layout: "admins/shared/configuration_card", locals: { title: "地区与预约", record: @form, focusable: true, settings: true } do %>
       <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :default_area_id, label: "默认地区",
             help: "各小程序共用。没有有效的上次手选时才用默认地区；只可设置已开放入口。", help_trigger: "hover focus click" } do %>
-        <div class="d-flex flex-wrap align-items-center gap-2">
-          <div class="booking-directory-picker">
-            <%= render "admins/shared/area_select", id: "booking_settings_default_area_id", name: "booking_settings[default_area_id]",
-                  label: "默认地区", area: @form.selected_area, placeholder: "不设默认，可搜索已开放地区", lookup_path: admins_booking_area_options_path %>
-          </div>
-          <button type="button" class="btn btn-outline-secondary text-nowrap" data-clear-directory="booking_settings_default_area_id" aria-label="清空默认地区">清空</button>
+        <div class="input-group flex-nowrap booking-directory-picker">
+          <%= render "admins/shared/area_select", id: "booking_settings_default_area_id", name: "booking_settings[default_area_id]",
+                label: "默认地区", area: @form.selected_area, placeholder: "不设默认，可搜索已开放地区", lookup_path: admins_booking_area_options_path %>
+          <button type="button" class="btn btn-outline-secondary col-3 col-sm-2 px-1 text-nowrap" data-clear-directory="booking_settings_default_area_id" aria-label="清空默认地区">
+            <%= render "layouts/admins/icon", name: :close %>清空
+          </button>
         </div>
         <% if @form.errors.any? %><div class="form-hint">当前生效：<%= @effective_default&.full_path || "未设置" %></div><% end %>
       <% end %>
       <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :max_days, label: "最远可约", help: "今天另算，从明天起计。未设置时暂停新预约，修改不影响已约订单。", help_trigger: "hover focus click" } do %>
-        <div class="input-group">
+        <div class="input-group flex-nowrap">
           <%= form.number_field :max_days, min: 1, max: 99999, class: "form-control", placeholder: "尚未开放预约" %>
-          <span class="input-group-text">天</span>
+          <span class="input-group-text col-3 col-sm-2 px-1 justify-content-center">天</span>
         </div>
       <% end %>
       <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :hospital_enabled, label: "小程序医院列表",

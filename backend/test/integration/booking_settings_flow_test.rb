@@ -22,7 +22,8 @@ class BookingSettingsFlowTest < ActionDispatch::IntegrationTest
     state = form(@writer)
     assert_select "#booking-settings-form [data-admin-submit]", count: 1
     assert_select "#booking-settings-form [role='switch'][checked]", count: 1
-    assert_select "#booking-settings-form [data-clear-directory]", count: 1
+    assert_select "#booking-settings-form .input-group > #booking_settings_default_area_id + button[type=button][data-clear-directory]", text: /清空/
+    assert_select "#booking-settings-form .input-group > #booking_settings_max_days + .input-group-text", text: "天"
     assert_select "#booking-settings-form a[href*='/history']", count: 0
     assert_select "#sidebar-menu .dropdown-item[aria-current=page]", text: "预约设置"
     [ admins_areas_path, admins_hospitals_path ].each do |path|
