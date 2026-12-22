@@ -31,7 +31,7 @@ module Admins
     end
 
     def update
-      @input = params.expect(skill: [ :kind, :name, :sort, :enabled, :note, :reason, :revision, *Skill::CHECKS.keys.map(&:to_sym) ])
+      @input = params.expect(skill: [ :kind, :name, :sort, :enabled, :note, :revision, *Skill::CHECKS.keys.map(&:to_sym) ])
       @skill.change!(current_admin, @input)
       redirect_to admins_skill_path(@skill, @context), status: :see_other, notice: "已保存技能资质"
     rescue Catalog::Denied

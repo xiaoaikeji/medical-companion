@@ -35,8 +35,5 @@
         <% end %>
       <% end %>
     <% end %>
-    <%= render layout: "admins/shared/settings_row", locals: { form: f, field: :reason, label: "修改原因", required: true } do %>
-      <%= f.text_field :reason, value: @settings["reason"], required: true, maxlength: 300, size: nil, class: "form-control", placeholder: "请填写修改原因" %>
-    <% end %>
   <% end %>
 <% end %>

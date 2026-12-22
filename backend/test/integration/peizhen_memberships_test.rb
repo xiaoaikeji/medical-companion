@@ -41,6 +41,11 @@ class PeizhenMembershipsTest < ActionDispatch::IntegrationTest
     assert_select "button[aria-label=查看赠送等级说明]", count: 0
     assert_select "button[aria-label=查看本单复核说明]"
     token = css_select("input[name='review[token]']").sole["value"]
+    assert_select "[data-review-reason][hidden] input[disabled]"
+    assert_no_difference("Log.where(action: 'membership.review').count") do
+      post review_admins_user_membership_path(booking), params: { review: { number: "V", token: token, choice: "keep" } }
+      assert_response :unprocessable_content
+    end
     post review_admins_user_membership_path(booking), params: { review: { number: "V", token: token, choice: "recommended" } }
     assert_response :see_other
     assert_equal 1, visits.progress["count"]
@@ -357,8 +362,8 @@ class PeizhenMembershipsTest < ActionDispatch::IntegrationTest
     write { |a| a.complete!(number: "VISIT", kind: "service", cents: 1500) }
     assert_equal "silver", account.current["level"]
     status = status_admins_membership_level_path(1)
-    input = { enabled: "0", reason: "暂时停用", version: "1" }
-    patch status, params: { level: input.merge(reason: "") }
+    input = { enabled: "0", version: "1" }
+    patch status, params: { level: input.merge(version: "0") }
     assert_equal 1, Memberships::Rules.current.version
     patch status, params: { level: input }
     assert_redirected_to admins_membership_levels_path
@@ -369,7 +374,7 @@ class PeizhenMembershipsTest < ActionDispatch::IntegrationTest
     assert_select "a", text: "重置筛选"
     patch status, params: { level: input.merge(enabled: "1") }
     assert_not account.rules.level("silver")["enabled"]
-    patch status, params: { level: input.merge(enabled: "1", version: "2", reason: "恢复") }
+    patch status, params: { level: input.merge(enabled: "1", version: "2") }
     assert account.rules.level("silver")["enabled"]
     assert_equal 3, account.rules.version
     get edit_admins_membership_level_path(999)

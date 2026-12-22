@@ -63,8 +63,10 @@
             <p><%= offer_terms(row) %> · <%= row.per_user ? "每人限领 #{row.per_user} 张" : "不限领取次数" %></p>
             <%= f.hidden_field :version, value: row.lock_version, id: nil %>
             <%= f.hidden_field :number, value: SecureRandom.uuid, id: nil %>
-            <label class="form-label">接收用户编号<%= f.text_field :user_no, id: nil, required: true, class: "form-control mt-1" %></label>
-            <label class="form-label mt-3">发放原因<%= f.text_field :reason, id: nil, required: true, size: nil, maxlength: 300, class: "form-control mt-1" %></label>
+            <%= f.label :user_no, "接收用户编号", for: "issue-user-#{row.id}", class: "form-label required" %>
+            <%= f.text_field :user_no, id: "issue-user-#{row.id}", required: true, size: nil, class: "form-control" %>
+            <%= f.label :reason, "发放原因", for: "issue-reason-#{row.id}", class: "form-label required mt-3" %>
+            <%= f.text_field :reason, id: "issue-reason-#{row.id}", required: true, size: nil, maxlength: 300, class: "form-control" %>
           </div>
           <div class="modal-footer justify-content-center"><%= render "admins/shared/submit_button", label: "确认发放", icon: :save %></div>
         <% end %>

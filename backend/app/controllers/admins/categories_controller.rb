@@ -56,8 +56,7 @@ module Admins
     end
 
     def save
-      input = params.expect(category: %i[name parent_id description position sort_order state lock_version reason image remove_image])
-      @reason = input[:reason].to_s.strip
+      input = params.expect(category: %i[name parent_id description position sort_order state lock_version archive_reason reason image remove_image])
       if input[:image].present?
         MediaUpload.attach(input[:image], as: :icon) { |blob| persist(input, blob) }
       else
@@ -96,12 +95,13 @@ module Admins
         before = @category.attributes.slice("name", "state", "parent_id", "sort_order", "position", "description")
         @category.assign_attributes(input.slice(*before.keys.map(&:to_sym)))
         @category.image = blob if blob || input[:remove_image] == "1"
-        raise Catalog::Error, "请填写操作原因，最多 300 字" unless @reason.size.between?(1, 300)
+        reason = Catalog.archive_reason!(input[:archive_reason] || input[:reason],
+          was_archived: before["state"] == "archived", archived: @category.state == "archived")
 
         @category.save!
         @category.reload
         Log.record!(actor: actor, category: "catalog", action: "category.save", target: @category,
-          details: { reason: @reason, version: @category.lock_version, before: before, after: @category.attributes.slice(*before.keys) })
+          details: { reason: reason, version: @category.lock_version, before: before, after: @category.attributes.slice(*before.keys) }.compact)
       end
     end
   end

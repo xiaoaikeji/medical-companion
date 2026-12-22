@@ -11,8 +11,5 @@
     <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :mode, label: "付费升级方式", help: "选择补差价时，之前购买当前等级实际支付的金额和上次抵扣额可抵新会费，已退款部分不计。赠送或自动升级的等级不能抵扣。" } do %>
       <%= form.select :mode, [["补差价", "difference"], ["全额购买", "full"]], { selected: @mode || @rules.mode }, class: "form-select", data: { enhanced_select: "single" } %>
     <% end %>
-    <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :reason, label: "修改原因", required: true } do %>
-      <%= form.text_field :reason, value: @reason, size: nil, maxlength: 300, required: true, class: "form-control", placeholder: "请填写修改原因" %>
-    <% end %>
   <% end %>
 <% end %>

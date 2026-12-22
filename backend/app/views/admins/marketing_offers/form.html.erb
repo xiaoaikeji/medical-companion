@@ -47,11 +47,7 @@
     <% end %>
   <% end %>
   <%= render (@coupon ? "coupon" : "plan"), f: f %>
-  <div class="card-body">
-    <%= f.label :reason, "操作原因", class: "form-label required" %>
-    <%= f.text_field :reason, value: @form["reason"], required: true, maxlength: 300, size: nil, class: "form-control" %>
-  </div>
-  <%= render "admins/shared/forecast" %>
+  <%= render "admins/shared/forecast", form: f %>
   <div class="<%= admin_form_actions_class("card-footer bg-transparent") %>">
     <%= admin_action_link "取消", admins_offers_path(@kind, @context), icon: :close %>
     <button type="submit" name="forecast_preview" value="1" class="btn"><%= render "layouts/admins/icon", name: :eye %>收益预览</button>

@@ -10,6 +10,15 @@ module Catalog
     def positions(kind) = policy.respond_to?(:positions) ? policy.positions(kind) : []
     def referenced?(row) = source && source.kind == row.kind && source.referenced?(row.id) != false
 
+    def archive_reason!(value, was_archived:, archived:)
+      return if was_archived == archived
+
+      reason = value.to_s.strip
+      raise Error, "请填写#{archived ? '归档' : '恢复'}原因，最多 300 字" unless reason.size.between?(1, 300)
+
+      reason
+    end
+
     def access(admin, kind, scope = Admins::UserAccess.new(admin))
       return [] unless admin.enabled? && kinds.key?(kind)
 

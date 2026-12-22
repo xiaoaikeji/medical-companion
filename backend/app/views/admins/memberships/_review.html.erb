@@ -32,36 +32,30 @@
       <% choices.reject! { |_, value| value == "manual" } if proposal["source"] == "paid" %>
       <% choices << ["驳回", "reject"] unless row.state == "success" %>
       <div class="row g-3 mt-1 align-items-end">
-        <div class="col-12 col-md-4">
+        <div class="col-12 col-md">
           <%= f.label :choice, "复核结果", for: "choice-#{row.id}", class: "form-label required" %>
           <%= f.select :choice, choices, { include_blank: "请选择" }, id: "choice-#{row.id}", required: true, class: "form-select",
                 data: { enhanced_select: "single", review_choice: true } %>
         </div>
         <% unless purchase || proposal["source"] == "paid" %>
-          <div class="col-12 col-md-4" data-review-target>
+          <div class="col-12 col-md" data-review-target>
             <%= f.label :target, "指定等级", for: "target-#{row.id}", class: "form-label required" %>
             <%= f.select :target, [@account.rules.basic, *@account.rules.levels].select { |l| l["enabled"] && l["rank"] <= @account.level["rank"] }.map { |l| [l["name"], l["code"]] },
                   { include_blank: "请选择" }, id: "target-#{row.id}", class: "form-select", data: { enhanced_select: "single" } %>
           </div>
         <% end %>
         <% if purchase && row.cents.positive? %>
-          <div class="col-12 col-md-4" data-review-fee>
+          <div class="col-12 col-md" data-review-fee>
             <div class="form-label d-flex align-items-center gap-1">
               <%= f.label :amount, "批准退款金额（元）", for: "fee-#{row.id}" %>
-              <%= render "admins/shared/field_help", label: "查看批准退款金额说明", text: "按申请金额批准时留空。调低金额时，请填写原因。" %>
+              <%= render "admins/shared/field_help", label: "查看批准退款金额说明", text: "按申请金额批准时留空。调低金额时，请在复核原因中说明。" %>
             </div>
             <%= f.text_field :amount, placeholder: "按申请金额退款", inputmode: "decimal", id: "fee-#{row.id}", class: "form-control" %>
           </div>
         <% end %>
-        <div class="col-12 col-md">
-          <div class="form-label d-flex align-items-center gap-1">
-            <%= f.label :reason, "复核原因", for: "review-reason-#{row.id}", class: ("required" if purchase) %>
-            <% unless purchase %>
-              <%= render "admins/shared/field_help", label: "查看复核原因说明", text: "采纳建议时可留空，其他情况请填写原因。" %>
-            <% end %>
-          </div>
-          <%= f.text_field :reason, size: nil, maxlength: 300, required: purchase, placeholder: "请填写复核原因",
-                id: "review-reason-#{row.id}", class: "form-control" %>
+        <div class="col-12" data-review-reason hidden>
+          <%= f.label :reason, "复核原因", for: "review-reason-#{row.id}", class: "form-label required" %>
+          <%= f.text_field :reason, size: nil, maxlength: 300, disabled: true, id: "review-reason-#{row.id}", class: "form-control" %>
         </div>
         <div class="<%= admin_form_actions_class("col-12") %>"><%= render "admins/shared/submit_button", label: "确认复核", icon: :save %></div>
       </div>

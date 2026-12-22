@@ -73,11 +73,7 @@
   <%= form_with scope: :level, url: status_admins_membership_level_path(@pending_level["list_id"], @context), method: :patch, class: "card mt-3" do |f| %>
     <%= f.hidden_field :version, value: @rules.version %>
     <%= f.hidden_field :enabled, value: "1" %>
-    <%= render "admins/shared/forecast" %>
-    <div class="card-body">
-      <%= f.label :reason, "启用#{@pending_level['name']}的原因", class: "form-label" %>
-      <%= f.text_field :reason, value: @pending_reason, required: true, maxlength: 300, class: "form-control" %>
-    </div>
+    <%= render "admins/shared/forecast", form: f %>
     <div class="<%= admin_form_actions_class("card-footer bg-transparent") %>">
       <%= render "admins/shared/submit_button", label: "确认启用", icon: :save %>
     </div>

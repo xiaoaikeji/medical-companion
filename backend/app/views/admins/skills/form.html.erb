@@ -30,7 +30,6 @@
     <% if row.persisted? && (count = row.service_skills.distinct.count(:service_id)).positive? %>
       <div class="col-12"><div class="alert alert-info mb-0 d-block">有 <%= link_to "#{count} 个关联服务", admins_skill_path(row, @context) %>。停用后保留原条件，同组没有其他可选项的服务将无法预约。</div></div>
     <% end %>
-    <%= render "admins/services/field", f: f, field: :reason, label: "操作原因", full: true, required: true %>
   <% end %>
   <div class="<%= admin_form_actions_class("card-footer bg-transparent") %>">
     <%= admin_action_link "取消", admins_skills_path(@context), icon: :close %>

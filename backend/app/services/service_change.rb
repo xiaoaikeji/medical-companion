@@ -2,7 +2,7 @@ class ServiceChange
   TEXT = %w[intro steps tags notice included excluded].freeze
   FIELDS = %i[name category_id legacy_code duration price original_price location_type recommend sort note state
               advance_booking overtime_minutes overtime_price position redeem per_yuan cap reward
-              lock_version reason acknowledge] + TEXT.map(&:to_sym) + Service::FLAGS.map(&:to_sym)
+              lock_version archive_reason reason acknowledge] + TEXT.map(&:to_sym) + Service::FLAGS.map(&:to_sym)
 
   def initialize(record, actor, input)
     @record, @actor, @input = record, actor, input.to_h.with_indifferent_access
@@ -16,21 +16,21 @@ class ServiceChange
       Category.synchronize!
       @record.lock! if @record.persisted?
       raise Catalog::Error, "项目已变化，请刷新核对" unless @record.lock_version.to_s == @input[:lock_version]
-      reason = @input[:reason].to_s.strip
-      raise Catalog::Error, "请填写 1 至 300 字操作原因" unless reason.size.between?(1, 300)
       before = @record.persisted? ? @record.attributes.slice(*Service::FIELDS) : {}
       prior = ServiceSkill.groups(@record)
       before["requirements"] = prior if @record.persisted?
       groups = @record.deleted_at ? prior : ServiceSkill.parse(@input[:requirements], prior: prior)
       @record.pending_requirements = groups
       apply!
+      reason = Catalog.archive_reason!(@input[:archive_reason] || @input[:reason],
+        was_archived: before["deleted_at"].present?, archived: @record.deleted_at.present?)
       @record.updated_at = Time.current if groups != prior
       @record.save!
       ServiceSkill.replace!(@record, groups)
-      subsidy = PeizhenForecast.check!(@record, admin, confirmation, preview: preview) if preview || @record.state == "selling"
+      subsidy = PeizhenForecast.check!(@record, admin, confirmation, preview: preview, reason: @input[:reason]) if preview || @record.state == "selling"
       Log.record!(actor: admin, category: "catalog", action: "service.save", target: @record,
-        details: { reason: reason, version: @record.lock_version, before: before, subsidy: subsidy,
-          after: @record.attributes.slice(*Service::FIELDS).merge("requirements" => groups), effective_at: Time.current.iso8601(6) })
+        details: { reason: reason || subsidy&.dig(:reason), version: @record.lock_version, before: before, subsidy: subsidy,
+          after: @record.attributes.slice(*Service::FIELDS).merge("requirements" => groups), effective_at: Time.current.iso8601(6) }.compact)
     end
   rescue Points::Error, Marketing::Error => error
     raise Catalog::Error, error.message

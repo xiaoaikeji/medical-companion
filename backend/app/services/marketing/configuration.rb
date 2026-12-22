@@ -6,7 +6,7 @@ module Marketing
       Setting.find_by(key: "marketing_#{kind}")&.settings || { "version" => 0 }
     end
 
-    def defaults!(kind, actor:, version:, days:, reason:, gift_hours: nil, points: nil, reissue_days: nil)
+    def defaults!(kind, actor:, version:, days:, reason: nil, gift_hours: nil, points: nil, reissue_days: nil)
       Setting.transaction do
         admin = Marketing.authorize!(kind, actor, :configure)
         key = "marketing_#{kind}"
@@ -24,7 +24,7 @@ module Marketing
         if kind == "coupon" && Marketing.coupons == PeizhenMarketing && !reissue_days.nil?
           prior, after = PeizhenCoupons.save_reissue_days(prior, after, duration(reissue_days))
         end
-        audit(kind, "configure", row, admin, reason, prior, after)
+        audit(kind, "configure", row, admin, prior, after)
       end
     end
 
@@ -64,15 +64,15 @@ module Marketing
           end
         end
         offer.save!
-        subsidy = PeizhenForecast.check!(offer, admin, confirmation, preview: preview) if preview || offer.enabled?
-        audit(kind, "manage", offer, admin, input["reason"], before, offer.attributes, subsidy: subsidy)
+        subsidy = PeizhenForecast.check!(offer, admin, confirmation, preview: preview, reason: input["reason"]) if preview || offer.enabled?
+        audit(kind, "manage", offer, admin, before, offer.attributes, subsidy: subsidy)
         offer
       end
     end
 
-    def audit(kind, action, record, admin, reason, before, after, subsidy: nil)
+    def audit(kind, action, record, admin, before, after, subsidy: nil)
       Log.record!(actor: admin, target: record, category: kind, action: "#{kind}.#{action}",
-        details: { reason: Marketing.reason!(reason), version: after["version"] || after["lock_version"],
+        details: { reason: subsidy&.dig(:reason), version: after["version"] || after["lock_version"],
           before: before.except("created_at", "updated_at"), after: after.except("created_at", "updated_at"), subsidy: subsidy }.compact)
     end
 

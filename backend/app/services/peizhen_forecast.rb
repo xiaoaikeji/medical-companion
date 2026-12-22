@@ -1,15 +1,16 @@
 # Publisher-side estimates only. No forecast writes income, points or cash.
 class PeizhenForecast
   class Review < StandardError
-    attr_reader :rows, :token
+    attr_reader :rows, :token, :reason_error
 
-    def initialize(rows, token)
+    def initialize(rows, token, reason_error: nil)
+      @reason_error = reason_error
       @rows, @token = rows, token
       super("请核对收益预览和补贴金额")
     end
   end
 
-  def self.check!(subject, actor, confirmation, preview: false)
+  def self.check!(subject, actor, confirmation, preview: false, reason: nil)
     raise Review.new([], nil) if preview && Catalog.source != PeizhenCatalog
     return unless Catalog.source == PeizhenCatalog
 
@@ -21,7 +22,12 @@ class PeizhenForecast
     risks = rows.select { |row| row[:gap].to_i.positive? }
     token = Digest::SHA256.hexdigest([ actor.id, rows ].to_json) if risks.any?
     raise Review.new(rows, token) if preview || (token && token != confirmation)
-    { accepted_at: Time.current.iso8601(6), admin_id: actor.id, estimates: risks } if token
+    return unless token
+
+    unless reason.is_a?(String) && reason.strip.size.between?(1, 300)
+      raise Review.new(rows, token, reason_error: "请填写补贴原因，最多 300 字")
+    end
+    { accepted_at: Time.current.iso8601(6), admin_id: actor.id, estimates: risks, reason: reason.strip }
   end
 
   def initialize(options)

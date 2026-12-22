@@ -25,8 +25,6 @@ class Skill < ApplicationRecord
       Category.synchronize!
       lock! if persisted?
       raise Catalog::Error, "内容已变化，请刷新核对" unless input[:revision] == revision
-      reason = input[:reason].to_s.strip
-      raise Catalog::Error, "请输入 1 至 300 字操作原因" unless reason.length.between?(1, 300)
       raise Catalog::Error, "请选择类型" unless input[:kind].in?(%w[1 2])
       raise Catalog::Error, "请核对启用状态和认定要求" unless [ "enabled", *CHECKS.keys ].all? { |key| input[key].in?(%w[0 1]) }
       before = persisted? ? audit_fields : {}
@@ -35,7 +33,7 @@ class Skill < ApplicationRecord
       self.name = input[:name].to_s.strip
       save!
       Log.record!(actor: admin, category: "catalog", action: "skill.save", target: self,
-        details: { reason: reason, before: before, after: audit_fields, effective_at: revision })
+        details: { before: before, after: audit_fields, effective_at: revision })
     end
   end
 

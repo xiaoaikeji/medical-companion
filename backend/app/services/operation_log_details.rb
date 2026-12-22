@@ -110,7 +110,7 @@ class OperationLogDetails
       return Projection.new(rows.merge(subsidy(log)), false)
     end
     if log.category == "catalog" && log.action == "skill.save"
-      rows = { "原因" => log.details["reason"] }
+      rows = { "原因" => log.details["reason"] }.compact
       { "name" => "名称", "kind" => "类型", "enabled" => "状态", "checks" => "认定要求", "sort" => "排序", "note" => "内部备注" }.each do |key, label|
         values = %w[before after].map { |side| log.details.dig(side, key) }
         next if values.first == values.last
@@ -119,7 +119,7 @@ class OperationLogDetails
       return Projection.new(rows.merge(subsidy(log)), false)
     end
     if log.category == "catalog" && log.action == "service.save"
-      rows = { "原因" => log.details["reason"], "版本" => log.details["version"] }
+      rows = { "原因" => log.details["reason"], "版本" => log.details["version"] }.compact
       { "name" => "名称", "category_id" => "分类", "code" => "服务编号", "duration" => "分钟", "enabled" => "履约",
         "location_type" => "地点", "sort" => "排序", "price" => "售价（分）", "original_price" => "划线价（分）",
         "deleted_at" => "归档时间", "recommend" => "推荐", "details" => "介绍与须知", "rules" => "预约和权益条件", "requirements" => "技能和资质", "note" => "内部备注" }.each do |key, label|
@@ -129,7 +129,7 @@ class OperationLogDetails
       return Projection.new(rows.merge(subsidy(log)), false)
     end
     if log.category == "catalog" && log.action == "category.save"
-      rows = { "原因" => log.details["reason"], "版本" => log.details["version"] }
+      rows = { "原因" => log.details["reason"], "版本" => log.details["version"] }.compact
       { "name" => "名称", "state" => "状态", "parent_id" => "上级编号", "position" => "展示位置",
         "sort_order" => "排序", "description" => "简介" }.each do |key, label|
         values = %w[before after].map { |side| log.details.dig(side, key) }
@@ -159,6 +159,7 @@ class OperationLogDetails
         value = log.details[key]
         [ label, value.zero? && key.start_with?("days_") ? "永久" : value ] if value.is_a?(Integer)
       end
+      rows << [ "补贴原因", log.details["reason"] ] if log.details["subsidy"] && log.details["reason"].present?
       if log.action == "points.configure" && log.details["after"].is_a?(Hash)
         { "redeem" => "服务抵扣", "cap" => "上限（%）", "per_yuan" => "每元所需积分", "reward" => "实付每元赠分" }.each do |key, label|
           values = %w[before after].map { |side| log.details.dig(side, key) }

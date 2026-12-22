@@ -49,7 +49,6 @@ module Admins
     rescue PeizhenForecast::Review => error
       @forecast = error
       @pending_level = @original
-      @pending_reason = input[:reason]
       index
       render :index, status: :unprocessable_content
     rescue Memberships::Denied, Memberships::Conflict
@@ -86,7 +85,6 @@ module Admins
       raise ActionController::BadRequest if @original && input.key?(:enabled)
       raise ActionController::BadRequest unless @original || input[:enabled].in?(%w[0 1])
 
-      @reason = input[:reason]
       @item = input.except(:version, :reason).to_h
       if @catalog
         @item["coverage"] = params[:level][:coverage]

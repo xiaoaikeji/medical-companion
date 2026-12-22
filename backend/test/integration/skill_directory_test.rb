@@ -6,7 +6,7 @@ class SkillDirectoryTest < ActionDispatch::IntegrationTest
   setup do
     @admin = create_authorized_admin!(username: "operator", role: "operator")
     sign_in @admin
-    @fields = { kind: "2", name: "急救员证", enabled: "1", sort: "1", revision: "", reason: "补充要求",
+    @fields = { kind: "2", name: "急救员证", enabled: "1", sort: "1", revision: "",
       review_required: "1", proof_required: "1", expiry_required: "1" }
     App.create!(provider: "wechat", status: "active", appid: "care", appsecret: SecureRandom.hex)
   end
@@ -14,11 +14,15 @@ class SkillDirectoryTest < ActionDispatch::IntegrationTest
   test "directory permissions filters stale forms and change history" do
     get new_admins_skill_path
     assert_response :success
-    assert_no_difference("Skill.count") { post admins_skills_path, params: { skill: @fields.merge(reason: "") } }
+    assert_select "input[name='skill[reason]']", count: 0
+    assert_no_difference("Skill.count") { post admins_skills_path, params: { skill: @fields.merge(name: "") } }
     assert_response :unprocessable_content
     assert_difference("Skill.count") { post admins_skills_path, params: { skill: @fields } }
     row = Skill.last
-    assert_equal "补充要求", Log.where(action: "skill.save", target_type: "Skill", target_id: row.id).sole.details["reason"]
+    log = Log.where(action: "skill.save", target_type: "Skill", target_id: row.id).sole
+    assert_not log.details.key?("reason")
+    assert_equal "[FILTERED]", log.details.dig("after", "name")
+    assert_equal @admin.id, log.actor_id
     get admins_skills_path(kind: 1)
     assert_select "tbody tr", count: 0
     get admins_skills_path(kind: 2, q: "急救")

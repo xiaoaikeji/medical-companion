@@ -4,7 +4,7 @@
 <%= form_with model: @form, scope: :point_settings, url: admins_point_settings_path, method: :patch,
       class: "card settings-sheet", data: { admin_form: true, unsaved: response.status >= 400 } do |form| %>
   <%= form.hidden_field :revision %>
-  <%= render "admins/shared/forecast" %>
+  <%= render "admins/shared/forecast", form: form %>
   <%= render layout: "admins/shared/configuration_card", locals: { title: (Points.policy == PeizhenPoints ? "积分抵扣与发放" : "#{Points.label}有效期"), record: @form, settings: true } do %>
     <% if Points.policy == PeizhenPoints %>
     <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :redeem, label: "服务抵扣", help: "单次服务默认按此设置。项目可单独调整，关闭抵扣仍可完单赠分。", help_trigger: "hover focus click" } do %>
@@ -28,11 +28,6 @@
         <span class="input-group-text">天</span>
       </div>
       <%= admin_field_errors(@form, :valid_days) %>
-    <% end %>
-    <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :reason, label: "修改原因", required: true } do %>
-      <%= form.text_field :reason, size: nil, required: true, maxlength: 300, class: admin_field_class(@form, :reason),
-              aria: { invalid: @form.errors[:reason].any?, describedby: ("reason-error" if @form.errors[:reason].any?) }, placeholder: "请勿填写个人敏感信息" %>
-      <%= admin_field_errors(@form, :reason) %>
     <% end %>
   <% end %>
 <% end %>

@@ -22,6 +22,37 @@ window.adminForms = {
   }
 };
 
+// Keep archive-only fields out of ordinary submissions and native form validation.
+document.addEventListener("DOMContentLoaded", () => {
+  document.querySelectorAll("template[data-archive-reason]").forEach(template => {
+    const state = document.getElementById(template.dataset.archiveReason);
+    const field = template.content.firstElementChild;
+    const sync = () => {
+      const changed = (state.value === "archived") !== (template.dataset.wasArchived === "true");
+      if (changed && !field.isConnected) template.after(field);
+      if (!changed && field.isConnected) template.content.append(field);
+    };
+    state.addEventListener("change", sync);
+    window.addEventListener("pageshow", () => setTimeout(sync, 0));
+    sync();
+  });
+});
+
+// A changed draft must be estimated again. Stale required controls must not block it.
+document.addEventListener("DOMContentLoaded", () => {
+  document.querySelectorAll("[data-forecast]").forEach(preview => {
+    const form = preview.closest("form");
+    const invalidate = event => {
+      if (!event.target.name || preview.contains(event.target)) return;
+      preview.remove();
+      form.removeEventListener("input", invalidate);
+      form.removeEventListener("change", invalidate);
+    };
+    form.addEventListener("input", invalidate);
+    form.addEventListener("change", invalidate);
+  });
+});
+
 // Let the IME handle candidate selection before the Tabler menu handles navigation.
 document.addEventListener("keydown", (event) => {
   if ((event.isComposing || event.keyCode === 229) && event.target.matches?.(".combobox-search-input")) {

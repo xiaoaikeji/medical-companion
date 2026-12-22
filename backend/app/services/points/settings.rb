@@ -25,8 +25,6 @@ module Points
     end
 
     validates :valid_days, format: { with: /\A(0|[1-9]\d{0,4})\z/, message: "请填写 0 至 99999 的整数，0 表示永久" }
-    validate { errors.add(:reason, "请填写文字说明") if reason.present? && !reason.is_a?(String) }
-    validates :reason, presence: { message: "请填写修改原因" }, length: { maximum: 300, message: "最多 300 字" }
 
     def self.current(lock: false)
       raise Denied unless Points.enabled?
@@ -65,10 +63,10 @@ module Points
         version = revision.to_i + 1
         stored = rules.except("cap", "reward").merge("grant_per_yuan" => rules["reward"], "cap_bps" => (rules["cap"].to_d * 100).to_i)
         record.update!(settings: record.settings.except("cap", "reward").merge(stored).merge("valid_days" => valid_days.to_i, "version" => version))
-        subsidy = PeizhenForecast.check!(record, actor, confirmation) if before.effective != rules
+        subsidy = PeizhenForecast.check!(record, actor, confirmation, reason: reason) if before.effective != rules
         Log.record!(category: "points", action: "points.configure", actor: actor, target: record,
           details: { subsidy: subsidy, before: before.effective, after: rules, days_before: before.valid_days, days_after: valid_days.to_i, version: version,
-                     reason: reason.strip, effective_at: Time.current.iso8601(6) })
+                     reason: subsidy&.dig(:reason), effective_at: Time.current.iso8601(6) }.compact)
       end
     end
   end

@@ -219,7 +219,7 @@ class PeizhenCheckoutTest < ActionDispatch::IntegrationTest
     assert_equal [ 17_100, 300, 1700, 0 ], discounted.values_at(:paid, :remaining, :gap, :subsidy)
     assert_equal [ 38_400, 4000 ], full.values_at(:fee, :subsidy)
     input = { name: @regular.name, category_id: @category.id, price: "200", state: "selling", sort: 0, duration: "120",
-      location_type: "hospital", requires_presence: "1", no_skill_required: "1", reason: "调整价格", lock_version: @regular.lock_version.to_s }
+      location_type: "hospital", requires_presence: "1", no_skill_required: "1", lock_version: @regular.lock_version.to_s }
     patch admins_service_path(@regular), params: { service: input, forecast_preview: "1" }
     assert_response :unprocessable_content
     token = css_select("input[name=subsidy_confirmation]").sole["value"]
@@ -228,7 +228,14 @@ class PeizhenCheckoutTest < ActionDispatch::IntegrationTest
       assert_response :unprocessable_content
       assert_equal 20_000, @regular.reload.price
     end
-    patch admins_service_path(@regular), params: { service: input, subsidy_confirmation: token }
+    assert_select "input[name='service[reason]'][required]"
+    assert_no_difference("Log.where(action: 'service.save').count") do
+      patch admins_service_path(@regular), params: { service: input.merge(reason: "  "), subsidy_confirmation: token }
+      assert_response :unprocessable_content
+      assert_select ".invalid-feedback", text: /补贴原因/
+    end
+    patch admins_service_path(@regular), params: { service: input.merge(reason: " 限期补贴 "), subsidy_confirmation: token }
+    assert_equal "限期补贴", Log.where(action: "service.save").last.details["reason"]
     assert_response :see_other
     assert_equal @admin.id, Log.where(action: "service.save").last.details.dig("subsidy", "admin_id")
     @group["key"] = @key
@@ -263,7 +270,7 @@ class PeizhenCheckoutTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_content
     assert_equal 20_000, @regular.reload.price
     token = css_select("input[name=subsidy_confirmation]").sole["value"]
-    patch admins_service_path(@regular), params: { service: input, subsidy_confirmation: token }
+    patch admins_service_path(@regular), params: { service: input.merge(reason: "老券补贴"), subsidy_confirmation: token }
     assert_response :see_other
     assert_equal 2100, preview(coupon: coupon)["payable"]
     row = Log.where(action: "service.save").last.details.dig("subsidy", "estimates").first
@@ -326,7 +333,7 @@ class PeizhenCheckoutTest < ActionDispatch::IntegrationTest
     Setting.create!(key: "marketing", settings: { "expired_point_days" => 12 })
     get path
     assert_select "#defaults_reissue_days[value='7']"
-    args = { version: "0", days: "30", reissue_days: "14", reason: "调整售后期限" }
+    args = { version: "0", days: "30", reissue_days: "14" }
     patch path, params: { defaults: args.merge(reissue_days: "0") }
     assert_response :unprocessable_content
     patch path, params: { defaults: args }
@@ -468,11 +475,73 @@ class PeizhenCheckoutTest < ActionDispatch::IntegrationTest
     assert_equal 1, MarketingEvent.where(kind: "checkout", number: "held", action: "settle").count
   end
 
+  test "ordinary forms and marketing defaults do not request reasons" do
+    [ new_admins_category_path(kind: "service"), new_admins_category_path(kind: "plan"), new_admins_service_path,
+      new_admins_membership_level_path, admins_membership_levels_path, new_admins_offer_path("coupon"), new_admins_offer_path("plan"),
+      admins_point_settings_path, admins_membership_settings_path, admins_marketing_settings_path("coupon"), admins_marketing_settings_path("plan") ].each do |path|
+      get path
+      assert_response :success
+      assert_select "[name$='[reason]']", count: 0
+    end
+    patch admins_point_settings_path, params: { point_settings: { valid_days: "60", revision: Points::Settings.current.revision } }
+    assert_response :see_other
+    assert_not Log.where(action: "points.configure").last.details.key?("reason")
+    patch admins_membership_settings_path, params: { membership: { version: "1", basis: "count", mode: "difference" } }
+    assert_response :see_other
+    %w[coupon plan].each do |kind|
+      patch admins_marketing_settings_path(kind), params: { defaults: { days: "30", reissue_days: "14", gift_hours: "24", version: "0" } }
+      assert_response :see_other
+    end
+  end
+
+  test "category audit is automatic except for archive transitions" do
+    input = { name: "取药服务", sort_order: "0", state: "active", lock_version: "0" }
+    post admins_categories_path(kind: "service"), params: { category: input }
+    assert_response :see_other
+    record = Category.find_by!(name: input[:name])
+    logs = Log.where(action: "category.save", target_id: record.id)
+    assert_not logs.sole.details.key?("reason")
+    assert_equal "[FILTERED]", logs.sole.details.dig("after", "state")
+    assert_equal record.lock_version, logs.sole.details["version"]
+    %w[archived active].each do |state|
+      input.merge!(state: state, lock_version: record.reload.lock_version.to_s)
+      assert_no_difference("logs.count") do
+        patch admins_category_path(record), params: { category: input }
+        assert_response :unprocessable_content
+        assert_not_equal state, record.reload.state
+      end
+      patch admins_category_path(record), params: { category: input.merge(archive_reason: "业务调整") }
+      assert_response :see_other
+      assert_equal "业务调整", logs.last.details["reason"]
+      assert_equal state, record.reload.state
+    end
+  end
+
+  test "service pause does not request a reason but archive and restore do" do
+    path = admins_service_path(@pickup)
+    patch path, params: { service: service_input(@pickup).merge(state: "paused") }
+    assert_response :see_other
+    logs = Log.where(action: "service.save", target_id: @pickup.id)
+    assert_not logs.sole.details.key?("reason")
+    %w[archived paused].each do |state|
+      input = service_input(@pickup.reload).merge(state: state)
+      assert_no_difference("logs.count") do
+        patch path, params: { service: input }
+        assert_response :unprocessable_content
+        assert_not_equal state, @pickup.reload.state
+      end
+      patch path, params: { service: input.merge(archive_reason: "服务调整") }
+      assert_response :see_other
+      assert_equal "服务调整", logs.last.details["reason"]
+      assert_equal state, @pickup.reload.state
+    end
+  end
+
   private
 
   def service_input(row = @regular)
     { name: row.name, category_id: row.category_id, price: row.yuan, state: "selling", sort: 0, duration: "120",
-      location_type: "hospital", requires_presence: "1", no_skill_required: "1", reason: "调整服务", lock_version: row.lock_version.to_s }
+      location_type: "hospital", requires_presence: "1", no_skill_required: "1", lock_version: row.lock_version.to_s }
   end
 
   def service(name, price, category = @category)

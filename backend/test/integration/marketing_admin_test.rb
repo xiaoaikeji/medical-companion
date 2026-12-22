@@ -112,7 +112,7 @@ class MarketingAdminTest < ActionDispatch::IntegrationTest
     test "#{kind} new defaults, invalid save, list, update, reset and audit" do
       attrs = kind == "plan" ? plan_fields : coupon_fields
       path = admins_marketing_settings_path(kind)
-      input = { days: "28", reason: "默认时长", version: "0" }
+      input = { days: "28", version: "0" }
       patch path, params: { defaults: input.merge(days: "-1") }
       assert_response :unprocessable_content
       assert_select ".nav-tabs a.active", text: Marketing.label(kind)
@@ -140,7 +140,9 @@ class MarketingAdminTest < ActionDispatch::IntegrationTest
       log = Log.where(action: "#{kind}.manage").last
       get admins_operation_log_path(log)
       assert_response :ok
-      assert_includes response.body, "首发"
+      assert_not log.details.key?("reason")
+      assert_includes response.body, "版本"
+      assert_not_includes response.body, "首发"
       reset!
       viewer = Admin.create!(username: "viewer", role: "customer_service")
       sign_in viewer
@@ -158,6 +160,9 @@ class MarketingAdminTest < ActionDispatch::IntegrationTest
   test "issued records share detail and scope with users, replay no-ops, revocation rejects old post" do
     row = offer("coupon")
     args = { issue: { user_no: @user.user_no, version: row.lock_version, number: "issue1", reason: "补发活动" } }
+    assert_no_difference("Coupon.count") do
+      post issue_admins_offer_path("coupon", row), params: { issue: args[:issue].merge(reason: "  ") }
+    end
     2.times do
       post issue_admins_offer_path("coupon", row), params: args
       assert_response :see_other

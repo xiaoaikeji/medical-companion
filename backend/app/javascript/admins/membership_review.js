@@ -3,7 +3,8 @@ document.addEventListener("DOMContentLoaded", () => {
     const form = choice.form;
     const target = form.querySelector("[data-review-target]");
     const fee = form.querySelector("[data-review-fee]");
-    const reason = form.querySelector("input[name='review[reason]']");
+    const explanation = form.querySelector("[data-review-reason]");
+    const reason = explanation.querySelector("input");
     const sync = () => {
       if (target) {
         const manual = choice.value === "manual";
@@ -21,9 +22,10 @@ document.addEventListener("DOMContentLoaded", () => {
         fee.hidden = choice.value !== "approve";
         fee.querySelector("input").disabled = fee.hidden;
       }
-      reason.required = !!choice.value && choice.value !== "recommended";
-      reason.labels[0].classList.toggle("required", reason.required);
-      reason.placeholder = choice.value === "recommended" ? "采纳建议，可留空" : "请填写复核原因";
+      const required = !!choice.value && choice.value !== "recommended";
+      explanation.hidden = !required;
+      reason.disabled = !required;
+      reason.required = required;
     };
     choice.addEventListener("change", sync);
     sync();

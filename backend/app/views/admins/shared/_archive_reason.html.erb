@@ -1,0 +1,7 @@
+<%# locals: (form:, archived:) %>
+<template data-archive-reason="<%= form.field_id(:state) %>" data-was-archived="<%= archived %>">
+  <div class="col-12">
+    <%= form.label :archive_reason, archived ? "恢复原因" : "归档原因", class: "form-label required" %>
+    <%= form.text_field :archive_reason, value: params.dig(form.object_name, :archive_reason), required: true, size: nil, maxlength: 300, class: "form-control" %>
+  </div>
+</template>

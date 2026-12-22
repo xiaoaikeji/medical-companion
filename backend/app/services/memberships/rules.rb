@@ -84,7 +84,7 @@ module Memberships
       data.deep_transform_keys { |key| { "code" => "identifier", "name" => "title" }.fetch(key, key) }
     end
 
-    def self.publish!(actor:, version:, basis:, mode:, levels:, reason:, change: nil, confirmation: nil)
+    def self.publish!(actor:, version:, basis:, mode:, levels:, reason: nil, change: nil, confirmation: nil)
       ApplicationRecord.transaction(requires_new: true) do
         admin = Memberships.authorize!(actor, change ? :manage_levels : :configure)
         Memberships.authorize!(actor, :levels) if change
@@ -128,11 +128,10 @@ module Memberships
         end
         rules = new("version" => version + 1, "basis" => basis, "mode" => mode, "levels" => levels)
         rules.validate!(prior)
-        reason = Memberships.reason!(reason)
         row.update!(settings: rules.data)
-        subsidy = PeizhenForecast.check!(row, admin, confirmation) if prior.levels != rules.levels && change&.dig("operation") != "停用"
+        subsidy = PeizhenForecast.check!(row, admin, confirmation, reason: reason) if prior.levels != rules.levels && change&.dig("operation") != "停用"
         Log.record!(actor: admin, category: "membership", action: "membership.configure", target: row,
-          details: { version: rules.version, reason: reason, before: prior.history, after: rules.history,
+          details: { version: rules.version, reason: subsidy&.dig(:reason), before: prior.history, after: rules.history,
             level_change: change, subsidy: subsidy, effective_at: Time.current.iso8601(6) }.compact)
         User.where(id: MembershipRecord.select(:user_id)).find_each do |user|
           Account.write(user) { |account| account.promote!("publish:#{rules.version}:#{user.id}") }

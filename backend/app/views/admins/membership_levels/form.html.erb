@@ -70,12 +70,8 @@
         <% if invalid == "exceptions" %><div id="level-error" class="invalid-feedback"><%= @field_error %></div><% end %>
       </div>
     <% end %>
-    <div class="col-12">
-      <%= fields.label :reason, "操作原因", class: "form-label required" %>
-      <%= fields.text_field :reason, value: @reason, size: nil, maxlength: 300, required: true, class: "form-control", placeholder: "请填写本次操作的原因" %>
-    </div>
   <% end %>
-  <%= render "admins/shared/forecast" %>
+  <%= render "admins/shared/forecast", form: fields %>
   <div class="card-footer bg-transparent">
     <div class="<%= admin_form_actions_class %>">
       <%= link_to admins_membership_levels_path(@context), class: "btn" do %><%= render "layouts/admins/icon", name: :close %>取消<% end %>
