@@ -22,6 +22,19 @@ class AdminFormLayoutTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "adding an exchange group keeps the draft without saving the plan" do
+    row = offer("plan")
+    original = row.attributes
+    patch admins_offer_path("plan", row), params: { offer: plan_fields.merge(name: "未保存的套餐"), add_group: "1" }
+    assert_response :ok
+    assert_select "#offer_name[value='未保存的套餐']"
+    assert_select "#offer_gift[checked]"
+    assert_select "#group-0[value='任选']"
+    assert_select "#units-0[value='2']"
+    assert_select "#group-2"
+    assert_equal original, row.reload.attributes
+  end
+
   test "new and existing offers use the same grouped fields" do
     %w[coupon plan].each do |kind|
       row = offer(kind)
@@ -31,6 +44,12 @@ class AdminFormLayoutTest < ActionDispatch::IntegrationTest
         assert_select "form.card > .card-header #offer_enabled", count: 0
         assert_select "form.card > .card-body #offer_enabled[role=switch]"
         assert_select "form.card > .card-header h2", text: "使用规则"
+        toggle = kind == "plan" ? "#offer_gift" : "#offer_points"
+        assert_select ".card-header #{toggle}", count: 0
+        if kind == "plan"
+          assert_select "button[aria-label=查看兑换分组说明][title*='增加一组'][title*='共 3 次'][title*='保存']"
+        end
+        assert_select ".card-header:has(h2:contains('使用规则')) + .card-body #{toggle}[role=switch]", count: 1
         assert_select "form.card .col-12.col-md-6 #offer_name"
         assert_select "form.card .col-12.col-md-6 .input-group #offer_stock"
         assert_select "form.card .col-12.col-md-6 .input-group #offer_per_user"

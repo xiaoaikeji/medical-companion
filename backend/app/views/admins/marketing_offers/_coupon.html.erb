@@ -17,15 +17,7 @@
     </fieldset>
   <% end %>
 <% end %>
-<% points = capture do %>
-  <% if Points.enabled? %>
-    <label class="form-check form-switch mb-0">
-      <%= f.check_box :points, checked: @form["points"] == "1", class: "form-check-input", role: "switch" %>
-      <span class="form-check-label">允许同时抵扣<%= Points.label %></span>
-    </label>
-  <% end %>
-<% end %>
-<%= render layout: "admins/shared/form_section", locals: { title: "使用规则", actions: points } do %>
+<%= render layout: "admins/shared/form_section", locals: { title: "使用规则" } do %>
   <% { discount: "优惠面额", minimum: "使用门槛" }.each do |key, caption| %>
     <div class="col-12 col-md-6">
       <div class="d-flex align-items-center gap-1 mb-2">
@@ -64,4 +56,12 @@
       <% end %>
     </div>
   </fieldset>
+  <% if Points.enabled? %>
+    <div class="col-12 d-flex align-items-center gap-1">
+      <label class="form-check form-switch mb-0">
+        <%= f.check_box :points, checked: @form["points"] == "1", class: "form-check-input", role: "switch" %>
+        <span class="form-check-label">允许同时抵扣<%= Points.label %></span>
+      </label>
+    </div>
+  <% end %>
 <% end %>
