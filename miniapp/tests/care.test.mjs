@@ -101,6 +101,23 @@ test('orders include only owner, never carried over after logout, refund indepen
   assert.equal(filters.slice(1).flatMap(filter => ownOrders(orders,'demo',filter)).length,all.length)
 })
 
+test('A06 and D04 keep the edge switch tap target separate from its compact label', () => {
+  const styles = file('pages/care.scss').toString()
+  assert.match(styles, /\.role-switch\s*\{[^}]*min-height:\s*44px/)
+  assert.match(styles, /\.role-face\s*\{[^}]*height:\s*3[0-2]px/)
+  for (const [page, label, action] of [
+    ['ucenter/components/care_mine', '进入工作台', 'openRolePanel'],
+    ['join/staff', '切回用户端', 'p && changeRole(false)'],
+  ]) {
+    const source = file('pages/' + page + '.vue').toString()
+    const [entry, ...others] = source.match(/<view[^>]*class="role-switch"[^>]*>[\s\S]*?<\/view>/g) || []
+    assert.equal(others.length, 0)
+    assert.ok(entry?.includes('@tap.stop="' + action + '"'))
+    assert.match(entry, /class="role-face">\s*<image[^>]+careIcons\.swap/)
+    assert.ok(entry.includes(label))
+  }
+})
+
 test('existing applications and earned income survive recruitment closing', () => {
   assert.deepEqual(identityMenu(null, false, false), {})
   assert.equal(identityMenu(null, true, false).title, '服务人员入驻')

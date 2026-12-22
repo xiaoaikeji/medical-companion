@@ -45,14 +45,20 @@
 .bc-link { color:#18775a; font-weight:500; }
 .bc-spaced { margin:16px; }
 
+// 两端个人区右侧均留 16px。外层承接点击，内层只绘制半胶囊。
 .role-switch {
-  display:flex; align-items:center; justify-content:center; gap:5px;
-  flex:none; min-height:44px; padding:0 13px; border-radius:24px;
-  background:#fff3da; color:#134f3e; font-size:13px; font-weight:600; white-space:nowrap;
+  display:flex; align-items:center; flex:none;
+  min-height:44px; margin-right:-16px;
 }
-.role-switch image { width:18px; height:18px; }
-.role-switch.role-pressed,.role-switch:active { background:#f6d9a0; }
-@media(max-width:350px) { .role-switch { padding:0 10px; } }
+.role-face {
+  display:flex; align-items:center; gap:4px;
+  box-sizing:border-box; height:32px; padding:0 10px 0 11px;
+  border:1px solid rgba(255,227,175,.58); border-right:0; border-radius:16px 0 0 16px;
+  background:rgba(11,46,35,.44); color:#ffe7b8;
+  font-size:12px; font-weight:600; line-height:16px; white-space:nowrap;
+}
+.role-switch image { width:14px; height:14px; flex:none; }
+.role-switch.role-pressed .role-face,.role-switch:active .role-face { background:rgba(11,46,35,.7); }
 
 .bc-row.proof-slot { min-height:64px; border:1px dashed #86ae9d; background:#f4f9f6; padding:10px 12px; border-radius:12px; margin:12px 0; }
 .proof-thumb { flex:none; width:44px; height:44px; border-radius:8px; }

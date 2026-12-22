@@ -250,7 +250,7 @@ onShow(() => {
           </view>
           <view class="role-switch" aria-role="button" hover-class="role-pressed" :hover-start-time="0"
             @tap.stop="p && changeRole(false)">
-            <image :src="careIcons.swap" aria-hidden="true" />切回用户端
+            <view class="role-face"><image :src="careIcons.swap" aria-hidden="true" />切回用户端</view>
           </view>
         </view>
         <view class="bc-between reception">
@@ -283,9 +283,7 @@ onShow(() => {
 </template>
 <style scoped>
 .staff-profile { padding:20px 16px 6px; }
-.staff-info { flex-wrap:wrap; }
-.staff-info .role-switch { margin-left:auto; }
-.staff-meta { flex:1 1 auto; max-width:calc(100% - 66px); }
+.staff-meta { flex:1; min-width:0; overflow-wrap:anywhere; }
 .staff-name { font-size:17px; font-weight:600; }
 .staff-title { font-size:12px; color:#e1f1e9; margin-top:5px; line-height:1.5; }
 .reception { font-size:13px; border-top:1px solid rgba(255,255,255,.2); margin-top:16px; padding-top:5px; }

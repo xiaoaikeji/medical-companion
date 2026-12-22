@@ -94,7 +94,7 @@ function change({ detail }) {
         </view>
         <view v-if="owner && allowed" class="role-switch" aria-role="button" hover-class="role-pressed"
           :hover-start-time="0" @tap.stop="openRolePanel">
-          <image :src="careIcons.swap" aria-hidden="true" />切换到服务人员
+          <view class="role-face"><image :src="careIcons.swap" aria-hidden="true" />进入工作台</view>
         </view>
         <view v-else-if="owner" class="ubadge" hover-class="touch" @tap.stop="go('benefits/index')">{{level.name}}</view>
       </view>
@@ -232,9 +232,6 @@ function change({ detail }) {
 .ustats { line-height:1.25; }
 .tools { text-align:center; font-size:11px; color:#5c7266; padding:15px; }
 .touch { opacity:.68; }
-.dual { flex-wrap:wrap; row-gap:10px; }
-.dual .role-switch { margin-left:auto; }
-.dual .umeta { flex-basis:95px; }
 .dual .uname { white-space:normal; overflow-wrap:anywhere; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; }
 .role-caption { display:flex; flex-wrap:wrap; align-items:center; gap:2px 7px; margin-top:3px; font-size:12px; color:#e1f1e9; }
 .member-link { color:#ffe3af; padding:3px 0; white-space:nowrap; }
@@ -247,7 +244,6 @@ function change({ detail }) {
 .tostaff .arrow { width:13px; height:13px; }
 .role-state { margin-top:3px; color:#536e60; font-size:12px; font-weight:400; }
 @media(max-width:350px) {
-  .dual .umeta { flex-basis:72px; }
   .role-caption { gap:1px 5px; }
 }
 </style>
