@@ -1,6 +1,5 @@
 <% if name %>
-  <span class="point-origin cursor-help text-decoration-underline underline-offset-2 d-block text-truncate" tabindex="0" data-bs-toggle="tooltip" data-bs-placement="top"
-    data-bs-trigger="hover focus click" title="<%= name %> · <%= App::PROVIDERS[op.platform] %>小程序 · AppID：<%= op.appid %>"><%= name %></span>
+  <%= admin_app_origin(name, op.appid, platform: "#{App::PROVIDERS[op.platform]}小程序") %>
 <% elsif op.appid %>
   <span class="point-origin text-break min-w-0"><%= App::PROVIDERS[op.platform] %>小程序</span>
 <% else %>

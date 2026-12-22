@@ -235,6 +235,7 @@ class MarketingAdminTest < ActionDispatch::IntegrationTest
     travel 11.days do
       Marketing::Coupons.return!(coupon: coupon, user: @user, number: "S-1", refund: "R-1")
       get admins_benefit_path("coupon", coupon)
+      assert_select "form[action*=adjust] > .card-header h2.card-title", text: "补发优惠券"
       assert_select "button[data-admin-submit]", text: "确认补券" do
         assert_select "svg path[d='M10 14l11 -11']"
       end
@@ -300,6 +301,9 @@ class MarketingAdminTest < ActionDispatch::IntegrationTest
     Marketing::Coupons.hold!(coupon: coupon, user: @user, number: "HiddenOrder", lines: [ { item: "P1", cents: 20_000 } ])
     get admins_benefits_path("coupon", app_id: app.id)
     assert_select "tbody tr", count: 1
+    assert_select "tbody .point-origin.d-inline-block.mw-100[data-bs-placement=top][title*=?]", app.appid
+    get admins_benefit_path("coupon", coupon)
+    assert_select "dd .point-origin.d-inline-block.mw-100[data-bs-placement=top][title*=?]", @origin_app.appid
     assert_equal 2, Coupon.where(user: @user).count
     assert_raises(Marketing::Error) { issue(row, "third") }
     Admins::UserAccess.policy = ->(_) { { app_ids: [ app.id ], user_ids: :all, fields: [] } }
@@ -352,6 +356,7 @@ class MarketingAdminTest < ActionDispatch::IntegrationTest
     get css_select("tbody a").sole["href"]
     assert_includes response.body, "小海"
     assert_includes response.body, "小琳"
+    assert_select "form[action*=adjust] > .card-header h2.card-title", text: "套餐延期"
     Admins::UserAccess.policy = ->(_) { { app_ids: :all, user_ids: [ @other.id ], fields: [] } }
     get admins_benefits_path("plan", owner: @other.id)
     assert_select "tbody td[data-label=购买人编号]", text: "—"

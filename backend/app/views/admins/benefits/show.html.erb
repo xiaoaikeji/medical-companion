@@ -47,10 +47,10 @@
   <%= form_with scope: :adjustment, url: adjust_admins_benefit_path(@kind, @record, @context), method: :patch, class: "card", data: { admin_form: true } do |f| %>
     <%= f.hidden_field :holder, value: @card.holder_id if @card %>
     <%= f.hidden_field :number, value: @coupon ? @record.order_number : SecureRandom.uuid %>
-    <div class="card-body"><div class="row g-3">
+    <%= render layout: "admins/shared/form_section", locals: { title: (@coupon ? "补发优惠券" : "套餐延期"), first: true } do %>
       <div class="col-12 col-md-4"><%= f.label :deadline, "新截止日期（含当天）", class: "form-label required" %><%= render "admins/shared/date_field", name: "adjustment[deadline]", id: "adjustment_deadline", label: "新截止日期", value: @adjustment&.dig(:deadline), required: true %></div>
       <div class="col-12 col-md"><%= f.label :reason, "#{action}原因", class: "form-label required" %><%= f.text_field :reason, value: @adjustment&.dig(:reason), required: true, size: nil, maxlength: 300, class: "form-control" %></div>
-    </div></div>
+    <% end %>
     <div class="<%= admin_form_actions_class("card-footer bg-transparent") %>"><%= render "admins/shared/submit_button", label: "确认#{action}", icon: (@coupon ? :send : :calendar) %></div>
   <% end %>
 <% end %>

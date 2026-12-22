@@ -22,7 +22,7 @@ class PointNavigationTest < ActionDispatch::IntegrationTest
     get list
     assert_select "tbody tr", count: 1
     assert_select "summary", text: /本笔 5 #{Points.unit}全部可用/
-    assert_select ".point-origin[title*='demo']", text: "晴天"
+    assert_select ".point-origin.d-inline-block.mw-100[data-bs-placement=top][title*='demo']", text: "晴天"
     assert_select "a[href=?]", admins_user_points_path(@user, back: @back), text: "重置筛选"
     assert_select "a[href=?]", admins_user_path(@user, @back)
     start = new_admins_user_point_path(@user, filters)

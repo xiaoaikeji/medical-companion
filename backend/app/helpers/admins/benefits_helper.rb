@@ -24,9 +24,7 @@ module Admins::BenefitsHelper
 
   def benefit_origin(app)
     return "—" unless app
-    name = benefit_app(app)
-    tag.span name, tabindex: 0, class: "point-origin cursor-help text-decoration-underline underline-offset-2 d-block text-truncate", title: "#{name} · AppID：#{app.appid}",
-      data: { bs_toggle: "tooltip", bs_trigger: "hover focus click" }
+    admin_app_origin(benefit_app(app), app.appid)
   end
 
   def benefit_badge(row)

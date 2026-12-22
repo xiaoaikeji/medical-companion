@@ -6,6 +6,12 @@ module AdminsHelper
     class_names("btn-list justify-content-center column-gap-4 row-gap-3", *classes)
   end
 
+  def admin_app_origin(name, appid, platform: nil)
+    title = [ name, platform, "AppID：#{appid}" ].compact.join(" · ")
+    tag.span name, class: "point-origin cursor-help text-decoration-underline underline-offset-2 d-inline-block mw-100 text-truncate align-bottom",
+      tabindex: 0, title: title, data: { bs_toggle: "tooltip", bs_placement: "top", bs_trigger: "hover focus click" }
+  end
+
   def admin_action_link(label, url, icon:, classes: nil)
     link_to url, class: class_names("btn text-nowrap", classes) do
       safe_join([ render("layouts/admins/icon", name: icon), label ])
