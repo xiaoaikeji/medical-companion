@@ -30,6 +30,17 @@ module Admins
       update
     end
 
+    def status
+      input = params.expect(skill: %i[revision enabled linked_count])
+      @skill.change_status!(current_admin, input)
+      redirect_to admins_skills_path(@context), status: :see_other, notice: "已#{@skill.enabled? ? '启用' : '停用'}「#{@skill.name}」"
+    rescue Catalog::Denied
+      raise
+    rescue Catalog::Error, ActiveRecord::ActiveRecordError => e
+      message = e.is_a?(Catalog::Error) ? e.message : "状态未保存，请刷新后重试"
+      redirect_to admins_skills_path(@context), status: :see_other, alert: message
+    end
+
     def update
       @input = params.expect(skill: [ :kind, :name, :sort, :enabled, :note, :revision, *Skill::CHECKS.keys.map(&:to_sym) ])
       @skill.change!(current_admin, @input)

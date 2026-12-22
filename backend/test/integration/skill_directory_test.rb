@@ -15,6 +15,8 @@ class SkillDirectoryTest < ActionDispatch::IntegrationTest
     get new_admins_skill_path
     assert_response :success
     assert_select "input[name='skill[reason]']", count: 0
+    assert_select ".card-header #skill_enabled", count: 0
+    assert_select ".card-body #skill_enabled[role=switch]"
     assert_no_difference("Skill.count") { post admins_skills_path, params: { skill: @fields.merge(name: "") } }
     assert_response :unprocessable_content
     assert_difference("Skill.count") { post admins_skills_path, params: { skill: @fields } }
@@ -31,6 +33,8 @@ class SkillDirectoryTest < ActionDispatch::IntegrationTest
     assert_response :success
     get edit_admins_skill_path(row)
     assert_response :success
+    assert_select ".card-header #skill_enabled", count: 0
+    assert_select ".card-body #skill_enabled[role=switch]"
     update = @fields.merge(revision: row.revision)
     patch admins_skill_path(row), params: { skill: update.merge(kind: "1") }
     assert_response :unprocessable_content
@@ -49,6 +53,45 @@ class SkillDirectoryTest < ActionDispatch::IntegrationTest
     assert_not row.reload.enabled?
   end
 
+  test "list status preserves fields, checks revision and permissions, and returns to its filters" do
+    row = Skill.create!(kind: 2, name: "急救员证", sort: 8, note: "留存备注", rules: { "proof_required" => true })
+    original = row.attributes.except("updated_at", "enabled")
+    context = { kind: "2", q: "急救", state: "active", page: "2" }
+    get admins_skills_path(kind: 2, q: "急救")
+    assert_select ".marketing-status .badge", text: "启用"
+    assert_equal %w[详情 编辑 停用], css_select(".marketing-actions .btn").map { |btn| btn.text.strip }
+    assert_select ".marketing-actions .btn svg", count: 3
+    assert_select ".marketing-actions button[type=submit]", text: "停用"
+    url = status_admins_skill_path(row, context)
+    input = { enabled: "0", revision: row.revision, kind: "1", name: "改名", note: "误改", proof_required: "0" }
+    assert_difference("Log.where(action: 'skill.save').count") { patch url, params: { skill: input } }
+    assert_redirected_to admins_skills_path(context)
+    assert_not row.reload.enabled?
+    assert_equal original, row.attributes.except("updated_at", "enabled")
+    details = Log.find_by!(target_id: row.id, action: "skill.save").details
+    assert_equal [ true, false ], %w[before after].map { |side| details.dig(side, "enabled") }
+    assert_not details.key?("reason")
+    get admins_skills_path(state: "disabled")
+    assert_select ".marketing-status .badge", text: "停用"
+    assert_equal %w[详情 编辑 启用], css_select(".marketing-actions .btn").map { |btn| btn.text.strip }
+    assert_no_difference("Log.count") do
+      patch url, params: { skill: input.merge(enabled: "1") }
+      assert flash[:alert].present?
+      patch url, params: { skill: input.merge(revision: row.revision) }
+      patch url, params: { skill: input.merge(revision: row.revision, enabled: "bad") }
+    end
+    assert_not row.reload.enabled?
+    patch url, params: { skill: { enabled: "1", revision: row.revision } }
+    assert row.reload.enabled?
+    sign_in create_authorized_admin!(username: "support", role: "customer_service")
+    get admins_skills_path
+    assert_equal [ "详情" ], css_select(".marketing-actions .btn").map { |btn| btn.text.strip }
+    assert_select ".marketing-actions form", count: 0
+    patch url, params: { skill: { enabled: "0", revision: row.revision } }
+    assert_response :forbidden
+    assert row.reload.enabled?
+  end
+
   test "disabled choices cannot replace an explicit selection and proof covers overtime" do
     a, b = %w[行走辅助 轮椅协助].map { |name| Skill.create!(name: name, kind: 1) }
     c = Skill.create!(name: "资质", kind: 2, rules: { "expiry_required" => true })
@@ -63,7 +106,16 @@ class SkillDirectoryTest < ActionDispatch::IntegrationTest
       rules: { "requires_presence" => true, "manual_approval_required" => true, "overtime" => { "unit_minutes" => 30, "unit_cents" => 100 } })
     ServiceSkill.replace!(s, groups)
     s.update!(enabled: true)
-    a.update!(enabled: false)
+    get admins_skills_path
+    assert_select "button[data-bs-target=?]", "#disable_skill_#{a.id}", text: "停用"
+    assert_select "#disable_skill_#{a.id}", text: /已关联 1 个服务/
+    input = { enabled: "0", revision: a.revision }
+    patch status_admins_skill_path(a), params: { skill: input }
+    assert flash[:alert].present?
+    assert a.reload.enabled?
+    patch status_admins_skill_path(a), params: { skill: input.merge(linked_count: "1") }
+    assert_not a.reload.enabled?
+    assert_equal groups, s.reload.requirements
     assert_raises(Catalog::Error) { ServiceSkill.parse(raw) }
     assert_equal groups, ServiceSkill.parse(raw, prior: groups)
     get admins_skill_path(a)

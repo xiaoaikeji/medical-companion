@@ -11,7 +11,9 @@ namespace :admins do
     end
     resource :marketing_settings, only: %i[show update]
   end
-  resources :skills, except: :destroy
+  resources :skills, except: :destroy do
+    patch :status, on: :member
+  end
   resources :services, except: :destroy
   resources :categories, except: %i[show destroy] do
     patch :status, on: :member

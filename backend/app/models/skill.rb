@@ -18,22 +18,25 @@ class Skill < ApplicationRecord
   def requirements = CHECKS.filter_map { |key, label| label.delete_prefix("需要") if rules[key] }.join("、").presence || "无额外要求"
 
   def change!(actor, input)
-    Skill.transaction(requires_new: true) do
-      admin = Admin.lock.find(actor.id)
-      PeizhenCatalog.lock_grant(admin)
-      raise Catalog::Denied unless Catalog.access(admin, "service").include?(:manage)
-      Category.synchronize!
-      lock! if persisted?
-      raise Catalog::Error, "内容已变化，请刷新核对" unless input[:revision] == revision
+    write_change!(actor, input[:revision]) do
       raise Catalog::Error, "请选择类型" unless input[:kind].in?(%w[1 2])
       raise Catalog::Error, "请核对启用状态和认定要求" unless [ "enabled", *CHECKS.keys ].all? { |key| input[key].in?(%w[0 1]) }
-      before = persisted? ? audit_fields : {}
       self.rules = rules.merge(CHECKS.keys.index_with { |key| input[key] == "1" })
       assign_attributes(input.slice(:kind, :sort, :note, :enabled))
       self.name = input[:name].to_s.strip
-      save!
-      Log.record!(actor: admin, category: "catalog", action: "skill.save", target: self,
-        details: { before: before, after: audit_fields, effective_at: revision })
+    end
+  end
+
+  def change_status!(actor, input)
+    write_change!(actor, input[:revision]) do
+      raise Catalog::Error, "请核对启用状态" unless input[:enabled].in?(%w[0 1])
+      desired = input[:enabled] == "1"
+      raise Catalog::Error, "状态已变化，请刷新核对" if desired == enabled?
+      if !desired && service_skills.distinct.count(:service_id).to_s != (input[:linked_count] || "0")
+        raise Catalog::Error, "关联服务已变化，请刷新后重新确认"
+      end
+
+      self.enabled = desired
     end
   end
 
@@ -42,4 +45,22 @@ class Skill < ApplicationRecord
   end
 
   scope :available, -> { where(enabled: true).order(:sort, :id) }
+
+  private
+
+  def write_change!(actor, expected)
+    Skill.transaction(requires_new: true) do
+      admin = Admin.lock.find(actor.id)
+      PeizhenCatalog.lock_grant(admin)
+      raise Catalog::Denied unless Catalog.access(admin, "service").include?(:manage)
+      Category.synchronize!
+      lock! if persisted?
+      raise Catalog::Error, "内容已变化，请刷新核对" unless expected == revision
+      before = persisted? ? audit_fields : {}
+      yield
+      save!
+      Log.record!(actor: admin, category: "catalog", action: "skill.save", target: self,
+        details: { before: before, after: audit_fields, effective_at: revision })
+    end
+  end
 end
