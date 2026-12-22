@@ -6,6 +6,8 @@ class MarketingNavigationTest < ActionDispatch::IntegrationTest
   include Devise::Test::IntegrationHelpers
 
   setup do
+    @marketing = [ Marketing.coupons, Marketing.plans ]
+    Marketing.coupons = Marketing.plans = nil
     @old = [ Points.policy, Memberships.policy, Admins::UserAccess.policy ]
     @admin = create_authorized_admin!(username: "marketing", role: "super_admin")
     sign_in @admin
@@ -16,6 +18,7 @@ class MarketingNavigationTest < ActionDispatch::IntegrationTest
   end
 
   teardown do
+    Marketing.coupons, Marketing.plans = @marketing
     Points.policy, Memberships.policy, Admins::UserAccess.policy = @old
   end
 

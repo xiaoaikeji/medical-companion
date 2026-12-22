@@ -16,7 +16,7 @@
     <%= render "admins/shared/list_empty", icon: :settings, title: @tree.options.empty? ? "请先在分类管理新增服务分类" : "暂无符合条件的服务" %>
   <% else %>
     <table class="table table-sm table-fixed table-vcenter card-table table-hover admin-list-table marketing-table mb-0">
-      <thead><tr><th class="list-column-id px-2">ID</th><th class="px-2">服务名称</th><th class="px-2">服务分类</th><th class="px-2 col-xl-1">地点</th><th class="px-2 col-xl-1">时长</th><th class="px-2 col-xl-1">售价（元）</th><th class="px-2">状态</th><th class="col-xl-2 px-2">操作</th></tr></thead>
+      <thead><tr><th class="list-column-id px-2">ID</th><th class="px-2">服务名称</th><th class="px-2">服务分类</th><th class="px-2 col-xl-1">地点</th><th class="px-2 col-xl-1">时长</th><th class="px-2 col-xl-1">售价（元）</th><th class="px-2"><span class="d-inline-flex align-items-center gap-1">状态<%= render "admins/shared/field_help", label: "查看服务状态说明", text: "正常销售可直接购买或用套餐预约。已停售仍可用已购套餐，暂停服务则不能新预约。" %></span></th><th class="col-xl-2 px-2">操作</th></tr></thead>
       <tbody>
         <% @items.each do |row| %>
           <tr>

@@ -3,7 +3,7 @@
 <%= render "admins/shared/marketing_navigation", title: title %>
 <%= form_with scope: :defaults, url: admins_marketing_settings_path(@kind), method: :patch, class: "card settings-sheet", data: { admin_form: true, unsaved: response.status >= 400 } do |f| %>
   <%= f.hidden_field :version, value: @settings["version"] %>
-  <%= render layout: "admins/shared/configuration_card", locals: { title: "#{Marketing.label(@kind)}有效期", settings: true } do %>
+  <%= render layout: "admins/shared/configuration_card", locals: { title: (Marketing.policy(@kind) == PeizhenMarketing ? (@coupon ? "优惠券领取与使用" : "套餐有效期与转赠") : "#{Marketing.label(@kind)}有效期"), settings: true } do %>
     <% label = @coupon ? "领券后默认有效期" : "#{Marketing.label(@kind)}默认有效期" %>
     <% help = @coupon ? "只在新建发券活动时预填，可单独修改。天数从领券时算起，固定日期的券和已有活动不受影响。" :
                         "只在新建套餐方案时预填，可单独修改。按方案选择，从购买或首次核销时算起。已有方案和已购套餐不受影响。" %>
@@ -12,6 +12,20 @@
         <%= f.number_field :days, value: @settings["days"], min: 1, max: 99999, class: "form-control", placeholder: "留空不预填" %>
         <span class="input-group-text">天</span>
       </div>
+    <% end %>
+    <% if Marketing.policy(@kind) == PeizhenMarketing %>
+      <% if @coupon && Points.enabled? %>
+        <%= render layout: "admins/shared/settings_row", locals: { form: f, field: :points, label: "默认允许积分同用", help: "只预填新活动。关闭后使用该券时不可再抵积分。" } do %>
+          <label class="form-check form-switch mb-0"><%= f.check_box :points, checked: [true, "1"].include?(@settings.fetch("points", true)), class: "form-check-input", role: "switch" %></label>
+        <% end %>
+      <% elsif !@coupon %>
+        <%= render layout: "admins/shared/settings_row", locals: { form: f, field: :gift_hours, label: "转赠领取时限", help: "从发起转赠开始计时。卡的激活期限更早时以激活期限为准，不延长已发起的转赠。" } do %>
+          <div class="input-group">
+            <%= f.number_field :gift_hours, value: @settings.fetch("gift_hours", 24), min: 1, required: true, class: "form-control" %>
+            <span class="input-group-text">小时</span>
+          </div>
+        <% end %>
+      <% end %>
     <% end %>
     <%= render layout: "admins/shared/settings_row", locals: { form: f, field: :reason, label: "修改原因", required: true } do %>
       <%= f.text_field :reason, value: @settings["reason"], required: true, maxlength: 300, size: nil, class: "form-control", placeholder: "请填写修改原因" %>

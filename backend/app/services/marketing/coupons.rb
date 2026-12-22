@@ -16,6 +16,11 @@ module Marketing
         end
         terms = row.snapshot
         now = Time.current
+        PeizhenCoupons.check!(terms, source, now) if Marketing.coupons == PeizhenMarketing
+        if Marketing.coupons == PeizhenMarketing && terms["scope"] == "all"
+          terms["items"] = Catalog.options(admin: actor).items.keys
+          raise Error, "没有可领用的服务" if terms["items"].empty?
+        end
         if terms["scope"] == "category"
           raise Error, "请恢复原分类目录后再发放" unless Catalog.source&.kind == terms["kind"] && Catalog.policy
           options = Catalog.options(admin: actor)
@@ -26,6 +31,9 @@ module Marketing
           end
         elsif terms["scope"] == "items"
           Catalog.options(admin: actor).verify!(terms["items"])
+        end
+        if Marketing.coupons == PeizhenMarketing && terms["items"]
+          terms["names"] = Service.where(code: terms["items"]).pluck(:code, :name).to_h
         end
         if terms["scope"] == "plans"
           raise Error, "适用套餐不可售" unless Marketing.plans &&
@@ -49,11 +57,14 @@ module Marketing
         match = if line.key?(:plan)
           rule["scope"] == "plans" && rule.fetch("plans").include?(line[:plan])
         else
-          line[:item].present? && (rule["scope"] == "all" || %w[items category].include?(rule["scope"]) && rule.fetch("items").include?(line[:item]))
+          line[:item].present? && ((rule["scope"] == "all" && (!rule["items"] || rule["items"].include?(line[:item]))) || %w[items category].include?(rule["scope"]) && rule.fetch("items").include?(line[:item]))
         end
         match ? line[:cents] : 0
       end
       return { error: "不在适用范围内" } if subtotal.zero?
+      if Marketing.coupons == PeizhenMarketing && subtotal < rule.fetch("minimum")
+        return { error: "符合范围的售价还差 #{format('%.2f', (rule['minimum'] - subtotal) / 100.0)} 元" }
+      end
       return { error: "符合范围的实际售价未达门槛" } if subtotal < rule.fetch("minimum")
 
       { discount: [ subtotal, rule.fetch("discount") ].min, points: rule.fetch("points") }
@@ -79,10 +90,17 @@ module Marketing
       end
     end
 
-    def return!(coupon:, user:, number:, refund:)
-      Marketing.run("coupon", "return", user: user, number: number, id: coupon.id, refund: refund, active: false) do
+    def return!(coupon:, user:, number:, refund:, responsibility: :user)
+      Marketing.run("coupon", "return", user: user, number: number, id: coupon.id, refund: refund,
+        responsibility: responsibility, active: false) do
         row = original!(coupon, user, number, "used")
         row.update!(state: available_state(row))
+        if Marketing.coupons == PeizhenMarketing && responsibility == :platform && row.state == "expired"
+          Marketing.run("coupon", "replace", user: user, number: number, id: row.id, refund: refund, active: false) do
+            now = Time.current
+            replacement(row, user, now + 7.days, now)
+          end
+        end
         { coupon: row }
       end
     end
@@ -96,11 +114,16 @@ module Marketing
         raise Denied if row.app_id && !Admins::UserAccess.new(Admin.find(actor.id)).apps.exists?(row.app_id)
         raise Error, "须先按原单返券" unless row.marketing_events.exists?(action: "return", number: number)
         raise Error, "补券截止时间无效" unless expires_at > Time.current
-        row.update!(state: "replaced")
-        { coupon: row.marketing_offer.coupons.create!(user: user, snapshot: row.snapshot, replacement_for: row,
-          source: "replacement", state: "available", starts_at: Time.current, expires_at: expires_at) }
+        replacement(row, user, expires_at, Time.current)
       end.coupon
     end
+
+    def replacement(row, user, expires_at, now)
+      row.update!(state: "replaced")
+      { coupon: row.marketing_offer.coupons.create!(user: user, app: row.app, snapshot: row.snapshot, replacement_for: row,
+        source: "replacement", state: "available", starts_at: now, expires_at: expires_at) }
+    end
+    private_class_method :replacement
 
     def original!(coupon, user, order, state)
       row = Coupon.lock.find(coupon.id)

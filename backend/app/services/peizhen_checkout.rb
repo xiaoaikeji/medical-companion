@@ -1,0 +1,99 @@
+# Invocation boundary for verified order handlers. No public payment callbacks.
+module PeizhenCheckout
+  module_function
+
+  def preview(user:, app:, service:, slot:, choice:, coupon: nil, use_points: true)
+    row = Service.find_by!(code: service)
+    verify!(user, app)
+    Marketing::Checkout.preview(user: user, item: row.code, cents: row.price, choice: choice,
+      coupon: coupon, use_points: use_points, slot: slot, origin: app.id)
+  end
+
+  def verify!(user, app)
+    unless app&.code_capable? && app.accessible? && user.platform == "wechat" && user.status == "active" &&
+        UserApp.for_app(app).exists?(user_id: user.id, status: "active")
+      raise Marketing::Denied
+    end
+  end
+
+  def conditions(user, item, cents, slot, origin)
+    raise Marketing::Denied unless slot.is_a?(Hash) && origin
+    verify!(user, App.find(origin))
+    row = Service.find_by!(code: item)
+    raise Marketing::Error, "服务价格已变化，请重新试算" if cents != row.price
+    booking = ServiceBooking.check!(service: row, **slot)
+    terms = { "service" => booking, "origin" => origin, "buyer" => user.id }
+    if Points.enabled?
+      terms["point_rules"] = row.points_rule
+      terms["point_version"] = Points::Settings.current.revision
+      terms["available"] = Points::Book.read(user).available
+    end
+    terms
+  end
+
+  def choices(user:, app:, service:, slot:)
+    base = { user: user, app: app, service: service, slot: slot }
+    paths = [ [ "原价", "none", nil, false ] ]
+    paths << [ "仅积分", "none", nil, true ] if Points.enabled?
+    paths << [ "会员", "member", nil, true ] if Memberships.enabled?
+    if Marketing.coupons
+      Coupon.where(user: user).with_status("available").order(:expires_at, :id).each do |coupon|
+        paths << [ "#{coupon.snapshot['name']} ##{coupon.id}", "coupon", coupon, true ]
+      end
+    end
+    paths.map do |title, choice, coupon, points|
+      preview(**base, choice: choice, coupon: coupon, use_points: points).merge("title" => title,
+        "expires" => coupon&.expires_at)
+    end.sort_by { |row| [ row["payable"] || Float::INFINITY, row["points"].to_i ] }
+  end
+
+  def confirm!(user:, app:, slot:, expected:, number:, deadline:)
+    Marketing::Checkout.confirm!(user: user, app: app, number: number, deadline: deadline,
+      expected: expected, item: expected.fetch("item"), cents: expected.fetch("price"), slot: slot, origin: app.id,
+      choice: expected.fetch("choice"), use_points: expected.fetch("use_points"),
+      coupon: (Coupon.find(expected["coupon_id"]) if expected["coupon_id"]))
+  end
+
+  def lock!(user, app, item)
+    Category.synchronize!(shared: true)
+    Setting.where(key: %w[points booking]).order(:key).lock("FOR SHARE").load
+    UserApp.for_app(app).lock.find_by!(user: user, status: "active")
+    verify!(user, app)
+    Service.lock("FOR SHARE").find_by!(code: item)
+  end
+
+  def complete!(user:, number:)
+    Marketing.run("checkout", "complete", user: user, number: number, active: false) do
+      events = MarketingEvent.where(kind: "checkout", user: user)
+      paid = events.find_by!(number: number, action: "settle")
+      raise Marketing::Denied unless paid.result.fetch("paid")
+      confirmed = events.find_by!(number: number, action: "confirm")
+      terms = confirmed.result
+      total = events.where(action: "refund").where("facts ->> 'original' = ?", number).sum("(result ->> 'refunded')::bigint").to_i
+      net = terms.fetch("payable") - total
+      rate = terms.dig("point_rules", "reward").to_i
+      grant = PeizhenPoints.completed!(buyer: user, app: confirmed.app, number: number, net_cents: net, rate: rate) if rate.positive?
+      if Memberships.enabled? && net.positive?
+        PeizhenMemberships.completed!(buyer: user, app: confirmed.app, number: number, kind: "service", paid_cents: net,
+          completed: true, snapshot: terms["member"])
+      end
+      { result: { grant: grant&.id, net: net, membership: Memberships.enabled? && net.positive? } }
+    end
+  end
+
+  def reverse!(user, number, terms, refund, cents, total)
+    completed = MarketingEvent.find_by(kind: "checkout", action: "complete", number: number, user: user)
+    return unless completed
+
+    if completed.result["grant"]
+      facts = { grant: PointOperation.find(completed.result["grant"]), net_cents: terms["payable"] - total,
+        rate: terms.dig("point_rules", "reward") }
+      amount = PeizhenPoints.suggested_recovery(**facts)
+      PeizhenPoints.recover!(**facts, amount: amount, number: refund)
+    end
+    if completed.result["membership"]
+      PeizhenMemberships.request_refund!(buyer: user, original: number, number: refund, cents: cents)
+      PeizhenMemberships.resolve_refund!(buyer: user, number: refund, outcome: "success", cents: cents)
+    end
+  end
+end

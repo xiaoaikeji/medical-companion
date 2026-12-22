@@ -6,7 +6,7 @@ module Marketing
       Setting.find_by(key: "marketing_#{kind}")&.settings || { "version" => 0 }
     end
 
-    def defaults!(kind, actor:, version:, days:, reason:)
+    def defaults!(kind, actor:, version:, days:, reason:, gift_hours: nil, points: nil)
       Setting.transaction do
         admin = Marketing.authorize!(kind, actor, :configure)
         key = "marketing_#{kind}"
@@ -16,7 +16,10 @@ module Marketing
         raise Error, "设置已变化，请刷新" unless prior.fetch("version", 0).to_s == version.to_s
         value = duration(days) if days.present?
 
-        row.update!(settings: prior.merge("days" => value, "version" => version.to_i + 1))
+        updated = prior.merge("days" => value, "version" => version.to_i + 1)
+        updated["gift_hours"] = duration(gift_hours) if kind == "plan" && gift_hours
+        updated["points"] = points == "1" if kind == "coupon" && points && Points.enabled?
+        row.update!(settings: updated)
         audit(kind, "configure", row, admin, reason, prior, row.settings)
       end
     end
@@ -32,20 +35,29 @@ module Marketing
         before = offer.persisted? ? offer.attributes : {}
         offer.name = input["name"].to_s.strip
         offer.enabled = input["enabled"] == "1"
-        offer.stock = integer(input["stock"])
-        offer.per_user = integer(input["per_user"])
-        if offer.persisted? && offer.allocations.count > offer.stock
+        limited = kind == "coupon" || Marketing.plans != PeizhenMarketing
+        offer.stock = if !limited && input["stock"].to_s == "0"
+          0
+        elsif limited || input["stock"].present?
+          integer(input["stock"])
+        end
+        offer.per_user = (integer(input["per_user"]) if limited || input["per_user"].present?)
+        if offer.persisted? && offer.stock && offer.allocations.count > offer.stock
           raise Error, "总量不能少于已领取或已占库存"
         end
         if kind == "coupon"
           rules = coupon(input, admin)
           rules["points"] = offer.terms&.fetch("points", false) == true unless Points.enabled?
-          offer.terms = rules
+          offer.terms = Marketing.coupons == PeizhenMarketing ? PeizhenCoupons.terms(input, rules) : rules
         else
           raise Denied if offer.category_id && !Catalog.access(admin, "plan").include?(:select)
           offer.category_id = category!("plan", input["category_id"], admin) if input["category_id"].present?
           offer.category_id = nil if input["category_id"].blank?
-          offer.terms = plan(input, admin)
+          offer.terms = if Marketing.plans == PeizhenMarketing
+            PeizhenPlans.terms(input, admin, offer)
+          else
+            plan(input, admin)
+          end
         end
         offer.save!
         audit(kind, "manage", offer, admin, input["reason"], before, offer.attributes)
@@ -93,6 +105,10 @@ module Marketing
       when "category"
         terms["category_id"] = category!(Catalog.source&.kind, input["category_id"], admin)
         terms["kind"] = Catalog.source.kind
+        if Marketing.coupons == PeizhenMarketing && input["enabled"] == "1"
+          options = Catalog.options(admin: admin)
+          options.verify!(options.search(category_id: terms["category_id"]).map(&:id))
+        end
       when "plans"
         ids = Array(input["plans"]).compact_blank.map { |id| integer(id) }.uniq
         raise Error, "请选择可售套餐" unless ids.any? && Marketing.access("plan", admin).include?(:offers) &&

@@ -4,7 +4,9 @@ class MarketingOffer < ApplicationRecord
   has_many :pass_purchases
   validates :name, presence: true, length: { maximum: 80 }
   validates :kind, inclusion: { in: %w[coupon plan] }
-  validates :stock, :per_user, numericality: { only_integer: true, in: 1..2_147_483_647 }
+  validates :stock, :per_user, numericality: { only_integer: true, in: 1..2_147_483_647 }, if: -> { kind == "coupon" }
+  validates :stock, numericality: { only_integer: true, in: 0..2_147_483_647 }, allow_nil: true, if: -> { kind == "plan" }
+  validates :per_user, numericality: { only_integer: true, in: 1..2_147_483_647 }, allow_nil: true, if: -> { kind == "plan" }
   attr_readonly :kind
   before_destroy { throw :abort }
 
@@ -14,8 +16,8 @@ class MarketingOffer < ApplicationRecord
 
   def check_capacity!(user)
     raise Marketing::Error, "已停用" unless enabled?
-    raise Marketing::Error, "库存不足" if allocations.count >= stock
-    raise Marketing::Error, "已达每人上限" if allocations.where(user: user).count >= per_user
+    raise Marketing::Error, "库存不足" if stock && allocations.count >= stock
+    raise Marketing::Error, "已达每人上限" if per_user && allocations.where(user: user).count >= per_user
   end
 
   def snapshot

@@ -28,10 +28,10 @@
   <div class="col-12 col-md-6">
     <div class="d-flex gap-1 align-items-center mb-2">
       <%= f.label :activate_days, "首用激活期限", class: "form-label mb-0" %>
-      <%= render "admins/shared/field_help", label: "查看激活期限说明", text: "仅首次核销生效时填写。从购卡付款完成时起算，须在期限内首次核销。选卡和占次不会激活套餐。" %>
+      <%= render "admins/shared/field_help", label: "查看激活期限说明", text: "只有首次核销生效的卡能转赠。留空不限制激活期限。从购卡付款完成时起算，须在期限内首次核销。选卡和占次不会激活套餐。" %>
     </div>
     <div class="input-group">
-      <%= f.number_field :activate_days, value: @form["activate_days"], min: 1, class: "form-control", placeholder: "首次核销生效时填写", aria: { describedby: "offer_activation_unit" } %>
+      <%= f.number_field :activate_days, value: @form["activate_days"], min: 1, class: "form-control", placeholder: "留空不限制激活期限", aria: { describedby: "offer_activation_unit" } %>
       <span class="input-group-text" id="offer_activation_unit">天</span>
     </div>
   </div>
@@ -41,8 +41,20 @@
 <% end %>
 <%= render layout: "admins/shared/form_section", locals: { title: "兑换分组", actions: add,
       help: "一组是次卡，多组是组合套餐。组内共享次数，组间单独扣减。购买时锁定项目和次数。" } do %>
+  <% if Marketing.plans == PeizhenMarketing %>
+    <% { unequal: "各组单次价值不同", redeem: "购卡允许抵扣积分", reward_enabled: "购卡按实付赠分" }.each do |key, label| %>
+      <% next if key != :unequal && !Points.enabled? %>
+      <div class="col-12 col-md-6">
+        <label class="form-check form-switch mb-0">
+          <%= f.check_box key, checked: [true, "1"].include?(@form[key.to_s]), class: "form-check-input", role: "switch" %>
+          <span class="form-check-label"><%= label %></span>
+        </label>
+      </div>
+    <% end %>
+  <% end %>
   <% @form["groups"].each_with_index do |(i, group), index| %>
     <fieldset class="<%= class_names("col-12", "border-top pt-3" => index.positive?) %>">
+      <%= hidden_field_tag "offer[groups][#{i}][key]", group["key"], id: nil %>
       <legend class="visually-hidden">兑换组 <%= index + 1 %></legend>
       <div class="row g-3 mb-3">
         <div class="col-12 col-md-6">
@@ -56,6 +68,16 @@
             <span class="input-group-text">次</span>
           </div>
         </div>
+        <% if Marketing.plans == PeizhenMarketing %>
+          <div class="col-12 col-md-6">
+            <%= label_tag "minutes-#{i}", "约定时长（分钟）", class: "form-label" %>
+            <%= number_field_tag "offer[groups][#{i}][minutes]", group["minutes"], min: 1, id: "minutes-#{i}", placeholder: "留空按各服务时长", class: "form-control" %>
+          </div>
+          <div class="col-12 col-md-6">
+            <%= label_tag "reference-#{i}", "单次退款参考价值（元）", class: "form-label" %>
+            <%= text_field_tag "offer[groups][#{i}][reference]", group["reference"], id: "reference-#{i}", placeholder: "等值可全部留空，异值须每组填写", class: "form-control", size: nil %>
+          </div>
+        <% end %>
       </div>
       <% if @catalog %>
         <%= render "admins/shared/catalog", options: @catalog, selected: group["items"], field: "offer[groups][#{i}][items][]" %>

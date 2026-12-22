@@ -1,4 +1,22 @@
 <%# locals: (f:) %>
+<% if Marketing.coupons == PeizhenMarketing %>
+  <%= render layout: "admins/shared/form_section", locals: { title: "领取条件", help: "留空不限制领券日期。这里控制何时可以领取，使用日期在下方单独设置。" } do %>
+    <% { claim_start: "开始领券", claim_finish: "停止领券（含当天）" }.each do |key, caption| %>
+      <div class="col-12 col-md-6">
+        <%= f.label key, caption, class: "form-label" %>
+        <%= render "admins/shared/date_field", name: "offer[#{key}]", id: "offer_#{key}", value: @form[key.to_s], label: caption, placeholder: "不限", required: false %>
+      </div>
+    <% end %>
+    <fieldset class="col-12">
+      <legend class="form-label required">发放方式</legend>
+      <div class="d-flex flex-wrap column-gap-3 row-gap-2">
+        <% PeizhenCoupons::CHANNELS.each do |key,label| %>
+          <label class="form-check mb-0"><%= check_box_tag "offer[channels][]", key, Array(@form["channels"]).include?(key), id: nil, class: "form-check-input" %><span class="form-check-label"><%= label %></span></label>
+        <% end %>
+      </div>
+    </fieldset>
+  <% end %>
+<% end %>
 <% points = capture do %>
   <% if Points.enabled? %>
     <label class="form-check form-switch mb-0">

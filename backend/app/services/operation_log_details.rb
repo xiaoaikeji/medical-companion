@@ -105,7 +105,7 @@ class OperationLogDetails
       rows = { "原因" => log.details["reason"], "版本" => log.details["version"] }
       { "name" => "名称", "category_id" => "分类", "code" => "服务编号", "duration" => "分钟", "enabled" => "履约",
         "location_type" => "地点", "sort" => "排序", "price" => "售价（分）", "original_price" => "划线价（分）",
-        "deleted_at" => "归档时间", "recommend" => "推荐", "details" => "介绍与须知", "rules" => "预约和权益条件", "note" => "内部备注" }.each do |key, label|
+        "deleted_at" => "归档时间", "recommend" => "推荐", "details" => "介绍与须知", "rules" => "预约和权益条件", "requirements" => "技能和资质", "note" => "内部备注" }.each do |key, label|
         values = %w[before after].map { |side| log.details.dig(side, key) }
         rows[label] = values.map { |v| v.nil? ? "—" : v.to_s }.join(" → ") if values.first != values.last
       end
@@ -141,6 +141,12 @@ class OperationLogDetails
       rows = labels.filter_map do |key, label|
         value = log.details[key]
         [ label, value.zero? && key.start_with?("days_") ? "永久" : value ] if value.is_a?(Integer)
+      end
+      if log.action == "points.configure" && log.details["after"].is_a?(Hash)
+        { "redeem" => "服务抵扣", "cap" => "上限（%）", "per_yuan" => "每元所需积分", "reward" => "实付每元赠分" }.each do |key, label|
+          values = %w[before after].map { |side| log.details.dig(side, key) }
+          rows << [ label, values.map { |v| key == "redeem" ? (v ? "开启" : "关闭") : v }.join(" → ") ] if values.first != values.last
+        end
       end
       return Projection.new(rows.to_h, false)
     end
@@ -178,7 +184,7 @@ class OperationLogDetails
     if value["groups"].is_a?(Hash)
       value["groups"].each do |name, group|
         next unless group.is_a?(Hash) && group["units"].is_a?(Integer) && group["items"].is_a?(Array) && group["items"].all?(String)
-        parts << "#{name} #{group['units']} 次（#{group['items'].join('、')}）"
+        parts << "#{group['title'] || name} #{group['units']} 次（#{group['items'].join('、')}）"
       end
     end
     parts.join(" · ")

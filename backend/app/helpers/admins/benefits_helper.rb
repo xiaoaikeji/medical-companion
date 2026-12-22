@@ -1,12 +1,12 @@
 module Admins::BenefitsHelper
-  STATES = { "used" => "已使用", "held" => "占用中", "expired" => "已过期", "available" => "可用",
-    "future" => "未生效", "replaced" => "已补券", "paid" => "已购", "closed" => "已关闭", "reserved" => "待结清",
+  STATES = { "used" => "已使用", "held" => "已冻结", "expired" => "已过期", "available" => "可用",
+    "future" => "未生效", "replaced" => "已补券", "paid" => "已付款", "closed" => "已关闭", "reserved" => "待付款",
     "active" => "使用中", "inactive" => "待激活", "gifting" => "转赠中", "refunded" => "已退款", "exhausted" => "已用完",
-    "confirmed" => "已确认", "returned" => "已退次", "failed" => "已失败" }.freeze
-  SOURCES = { "admin" => "后台发放", "claim" => "主动领取", "newcomer" => "新人事件", "replacement" => "售后补券" }.freeze
-  EVENTS = { "replace" => "补券", "return" => "返券", "reserve" => "预留库存", "gift" => "发起转赠",
+    "confirmed" => "已确认", "returned" => "已退次", "failed" => "退款失败" }.freeze
+  SOURCES = { "admin" => "后台发放", "claim" => "主动领取", "newcomer" => "新人领券", "replacement" => "售后补券" }.freeze
+  EVENTS = { "replace" => "补券", "return" => "返券", "reserve" => "提交购卡订单", "gift" => "发起转赠",
     "withdraw" => "撤回转赠", "receive" => "接收转赠", "extend" => "延期", "return_use" => "退次",
-    "request_refund" => "申请退款" }.freeze
+    "complete" => "服务完成", "request_refund" => "申请退款" }.freeze
 
   def benefit_app(app)
     name = app.nickname.presence || "应用 ##{app.id}"
@@ -40,15 +40,23 @@ module Admins::BenefitsHelper
     tag.span STATES.fetch(state), class: "badge bg-#{tone}-lt"
   end
 
+  def benefit_entry_status(entry)
+    if entry.kind == "refund"
+      return { "held" => "退款处理中", "confirmed" => "已退款", "failed" => "退款失败" }.fetch(entry.state)
+    end
+
+    { "held" => "已预约", "confirmed" => "已核销", "returned" => "已退次", "closed" => "已取消" }.fetch(entry.state)
+  end
+
   def benefit_event_action(event)
     outcome = event.facts["outcome"]
     case event.action
     when "issue" then SOURCES[event.facts["source"]] || "发券"
-    when "hold" then @coupon ? "占用" : "占次"
+    when "hold" then @coupon ? "下单锁定" : "冻结次数"
     when "settle"
       return outcome == "paid" ? "核销" : "释放" if @coupon
-      outcome == "paid" ? "结清发卡" : "购卡关闭"
-    when "use" then outcome == "confirmed" ? "核销" : "释放占次"
+      outcome == "paid" ? "付款发卡" : "取消购卡"
+    when "use" then outcome == "confirmed" ? "核销" : "解冻次数"
     when "refund" then outcome == "success" ? "退款成功" : "退款失败"
     else EVENTS.fetch(event.action, "其他变动")
     end
@@ -76,6 +84,7 @@ module Admins::BenefitsHelper
     card = row.pass_card
     return "—" unless card
 
+    return "不限激活期限" unless card.expires_at || card.activate_by
     admin_list_time(card.expires_at || card.activate_by)
   end
 
@@ -83,7 +92,7 @@ module Admins::BenefitsHelper
     return row.snapshot["minimum"].positive? ? "满 #{financial_amount(row.snapshot['minimum'])} 减 #{financial_amount(row.snapshot['discount'])}" : "减 #{financial_amount(row.snapshot['discount'])}" if @coupon
     return "未发卡" unless row.pass_card
 
-    row.pass_card.remaining.map { |name, n| "#{name} #{n} 次" }.join("、")
+    row.pass_card.remaining.map { |name, n| "#{row.pass_card.groups[name]['title'] || name} #{n} 次" }.join("、")
   end
 
   def offer_terms(offer)

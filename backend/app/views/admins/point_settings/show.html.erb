@@ -12,7 +12,7 @@
     <% { per_yuan: [ "兑换比例", "积分抵 1 元" ], cap: [ "单笔上限", "%（优惠后金额）" ], reward: [ "完单赠分", "积分 / 实付元" ] }.each do |key, (label, unit)| %>
       <%= render layout: "admins/shared/settings_row", locals: { form: form, field: key, label: label, required: true } do %>
         <div class="input-group">
-          <%= form.number_field key, value: @form.public_send(key) || Points::Settings::DEFAULTS[key.to_s], required: true, min: key == :per_yuan ? 1 : 0, max: key == :cap ? 100 : 999999, class: "form-control" %>
+          <%= form.number_field key, value: @form.public_send(key) || Points::Settings::DEFAULTS[key.to_s], required: true, step: key == :cap ? "0.01" : 1, min: key == :per_yuan ? 1 : 0, max: key == :cap ? 100 : 999999, class: "form-control" %>
           <span class="input-group-text"><%= unit %></span>
         </div>
       <% end %>

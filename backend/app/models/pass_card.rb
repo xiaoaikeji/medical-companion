@@ -18,7 +18,7 @@ class PassCard < ApplicationRecord
 
   def status(now = Time.current)
     return "refunded" if pass_purchase.state.in?(%w[refunded retired])
-    return "expired" if (expires_at || activate_by) <= now
+    return "expired" if (expires_at || activate_by) && (expires_at || activate_by) <= now
     return "gifting" if gifting?(now)
     return "held" if remaining.values.sum.zero? && pass_entries.any? { |row| row.state == "held" }
     return "exhausted" if remaining.values.sum.zero?

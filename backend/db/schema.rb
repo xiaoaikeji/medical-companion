@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_22_083000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_22_094000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -553,6 +553,18 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_083000) do
     t.index ["official_account_qrcode_id"], name: "index_posters_on_official_account_qrcode_id"
   end
 
+  create_table "service_skills", force: :cascade do |t|
+    t.bigint "service_id", null: false
+    t.bigint "skill_id", null: false
+    t.integer "group_no", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["service_id", "group_no", "skill_id"], name: "index_service_skills_on_service_id_and_group_no_and_skill_id", unique: true
+    t.index ["service_id"], name: "index_service_skills_on_service_id"
+    t.index ["skill_id"], name: "index_service_skills_on_skill_id"
+    t.check_constraint "group_no > 0", name: "positive_skill_group"
+  end
+
   create_table "services", force: :cascade do |t|
     t.bigint "category_id", null: false
     t.string "code", null: false
@@ -588,6 +600,19 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_083000) do
     t.index ["key"], name: "index_settings_on_key", unique: true
     t.check_constraint "NOT starts_with(key::text, 'wechat_pay_profile:'::text) OR settings ?& ARRAY['merchant_id'::text, 'version'::text, 'notify_origin'::text] AND (settings - ARRAY['merchant_id'::text, 'version'::text, 'notify_origin'::text]) = '{}'::jsonb", name: "wechat_pay_profile_metadata_only"
     t.check_constraint "jsonb_typeof(settings) = 'object'::text", name: "settings_object_required"
+  end
+
+  create_table "skills", force: :cascade do |t|
+    t.string "name", limit: 100, null: false
+    t.integer "kind", limit: 2, null: false
+    t.jsonb "rules", default: {}, null: false
+    t.boolean "enabled", default: true, null: false
+    t.integer "sort", default: 0, null: false
+    t.text "note"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["kind", "name"], name: "index_skills_on_kind_and_name", unique: true
+    t.check_constraint "(kind = ANY (ARRAY[1, 2])) AND length(TRIM(BOTH FROM name)) > 0 AND jsonb_typeof(rules) = 'object'::text", name: "skill_definition"
   end
 
   create_table "user_apps", force: :cascade do |t|
@@ -706,6 +731,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_083000) do
   add_foreign_key "points", "users", on_delete: :restrict
   add_foreign_key "posters", "apps"
   add_foreign_key "posters", "official_account_qrcodes"
+  add_foreign_key "service_skills", "services"
+  add_foreign_key "service_skills", "skills"
   add_foreign_key "services", "categories"
   add_foreign_key "user_apps", "apps", column: ["provider", "appid"], primary_key: ["provider", "appid"]
   add_foreign_key "user_apps", "users"

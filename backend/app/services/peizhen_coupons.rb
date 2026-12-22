@@ -1,0 +1,33 @@
+module PeizhenCoupons
+  CHANNELS = { "admin" => "后台发放", "claim" => "用户领取", "newcomer" => "新人注册" }.freeze
+
+  module_function
+
+  def terms(input, terms)
+    choices = input.fetch("channels", %w[admin claim])
+    raise Marketing::Error, "请至少选择一种发放方式" unless choices.is_a?(Array) && choices.any? && (choices - CHANNELS.keys).empty?
+    first = Date.iso8601(input["claim_start"]).in_time_zone if input["claim_start"].present?
+    last = Date.iso8601(input["claim_finish"]).in_time_zone.tomorrow if input["claim_finish"].present?
+    raise Marketing::Error, "请核对领券时间" if first && last && first >= last
+    raise Marketing::Error, "领券开始日不能晚于优惠券有效期" if first && terms["end"] && first >= Time.iso8601(terms["end"])
+    terms.merge("channels" => choices.uniq, "claim_from" => first&.iso8601, "claim_until" => last&.iso8601).compact
+  rescue Date::Error
+    raise Marketing::Error, "领券日期无效"
+  end
+
+  def check!(terms, source, now)
+    raise Marketing::Denied unless terms.fetch("channels", %w[admin claim]).include?(source)
+    raise Marketing::Error, "领取尚未开始" if terms["claim_from"] && Time.iso8601(terms["claim_from"]) > now
+    raise Marketing::Error, "领取已结束" if terms["claim_until"] && Time.iso8601(terms["claim_until"]) <= now
+  end
+
+  # Runs only for a newly created account, never for a second app binding.
+  def welcome(user, app)
+    return unless Marketing.coupons == PeizhenMarketing
+    MarketingOffer.where(kind: "coupon", enabled: true).where("terms -> 'channels' @> ?", [ "newcomer" ].to_json).find_each do |offer|
+      Marketing::Coupons.issue!(offer: offer, user: user, source: "newcomer", app: app, number: "welcome.#{offer.id}.#{user.id}")
+    rescue Marketing::Error, Catalog::Error => error
+      Rails.logger.info("新人券未发放  活动 #{offer.id}  #{error.class.name}")
+    end
+  end
+end

@@ -6,7 +6,7 @@
     <table class="table table-sm table-fixed table-vcenter card-table table-hover admin-list-table marketing-table mb-0" aria-label="用次与退款记录">
       <thead><tr>
         <th class="list-column-id px-2">ID</th><th class="px-2">类型</th>
-        <th class="px-2">业务编号</th><th class="px-2">关联用户</th><th scope="col" class="list-user-no px-2">用户编号</th><th class="px-2">兑换组</th><th class="px-2">项目编号</th>
+        <th class="px-2">业务编号</th><th class="px-2">关联用户</th><th scope="col" class="list-user-no px-2">用户编号</th><th class="px-2">兑换组</th><th class="px-2">服务项目</th>
         <th class="px-2">次数</th><th class="px-2">申请退款</th><th class="px-2">状态</th>
         <th class="col-xl-2 px-2">申请时间</th>
       </tr></thead>
@@ -17,11 +17,11 @@
             <td class="px-2"><%= entry.kind == "refund" ? "退款" : "用次" %></td>
             <td class="px-2" data-label="业务编号"><%= render "admins/shared/list_text", text: visible && @people[entry.user_id] ? entry.number : "—" %></td>
             <%= render "admins/shared/list_person", user: @people[entry.user_id], label: entry.kind == "refund" ? "购买人" : "使用人" %>
-            <td class="px-2" data-label="兑换组"><%= render "admins/shared/list_text", text: entry.bucket %></td>
-            <td class="px-2" data-label="项目编号"><%= render "admins/shared/list_text", text: entry.item || "—" %></td>
+            <td class="px-2" data-label="兑换组"><%= render "admins/shared/list_text", text: @card.groups.dig(entry.bucket, "title") || entry.bucket %></td>
+            <td class="px-2" data-label="服务项目"><%= render "admins/shared/list_text", text: @card.groups.dig(entry.bucket, "names", entry.item) || entry.item || "—" %></td>
             <td class="px-2" data-label="次数"><%= entry.units %></td>
             <td class="px-2" data-label="申请退款"><%= render "admins/shared/list_text", text: entry.kind == "refund" ? financial_amount(entry.cents) : "—" %></td>
-            <td class="px-2 marketing-status"><span class="badge bg-secondary-lt"><%= Admins::BenefitsHelper::STATES[entry.state] %></span></td>
+            <td class="px-2 marketing-status"><span class="badge bg-secondary-lt"><%= benefit_entry_status(entry) %></span></td>
             <td class="px-2 text-nowrap marketing-summary" data-label="申请时间"><%= admin_list_time(entry.created_at) %></td>
             <%= render "admins/shared/record_toggle" %>
           </tr>

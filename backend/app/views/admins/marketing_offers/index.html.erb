@@ -31,7 +31,7 @@
               <td class="px-2" data-label="套餐分类"><%= render "admins/shared/list_text", text: @categories.rassoc(row.category_id)&.first || "—" %></td>
             <% end %>
             <td class="px-2 marketing-summary"><%= render "admins/shared/list_text", text: offer_terms(row) %></td>
-            <td class="px-2" data-label="已占 / 总量"><%= render "admins/shared/list_text", text: "#{@used.fetch(row.id, 0)} / #{row.stock}" %></td>
+            <td class="px-2" data-label="已占 / 总量"><%= render "admins/shared/list_text", text: "#{@used.fetch(row.id, 0)} / #{row.stock || "不限"}" %></td>
             <td class="px-2 marketing-status"><span class="badge bg-<%= row.enabled? ? 'success' : 'secondary' %>-lt"><%= row.enabled? ? '启用' : '停用' %></span></td>
             <td class="px-2 text-nowrap" data-label="更新"><%= admin_list_time(row.updated_at) %></td>
             <td class="px-2 marketing-actions">
@@ -39,7 +39,7 @@
                 <% if @rights.include?(:manage) %><%= admin_action_link "编辑", edit_admins_offer_path(@kind, row, @context), icon: :edit, classes: "btn-sm px-1 px-xxl-2 btn-outline-primary" %><% end %>
                 <% if @rights.include?(:records) %>
                   <%= admin_action_link marketing_title(@kind, records: true), admins_benefits_path(@kind, offer_id: row.id, origin: @context.merge(from: "offers")), icon: :eye, classes: "btn-sm px-1 px-xxl-2 btn-info" %>
-                  <% if @coupon && @rights.include?(:issue) && row.enabled? %>
+                  <% if @coupon && @rights.include?(:issue) && row.enabled? && row.terms.fetch("channels", ["admin"]).include?("admin") %>
                     <button type="button" class="btn btn-sm px-1 px-xxl-2 btn-outline-primary text-nowrap" data-bs-toggle="modal" data-bs-target="#issue-<%= row.id %>"><%= render "layouts/admins/icon", name: :plus %>发券</button>
                   <% end %>
                 <% end %>

@@ -1,7 +1,7 @@
 class ServiceChange
   TEXT = %w[intro steps tags notice included excluded].freeze
   FIELDS = %i[name category_id legacy_code duration price original_price location_type recommend sort note state
-              advance_booking overtime_minutes overtime_price skill_groups position redeem per_yuan cap reward
+              advance_booking overtime_minutes overtime_price position redeem per_yuan cap reward
               lock_version reason acknowledge] + TEXT.map(&:to_sym) + Service::FLAGS.map(&:to_sym)
 
   def initialize(record, actor, input)
@@ -19,11 +19,17 @@ class ServiceChange
       reason = @input[:reason].to_s.strip
       raise Catalog::Error, "请填写 1 至 300 字操作原因" unless reason.size.between?(1, 300)
       before = @record.persisted? ? @record.attributes.slice(*Service::FIELDS) : {}
+      prior = ServiceSkill.groups(@record)
+      before["requirements"] = prior if @record.persisted?
+      groups = @record.deleted_at ? prior : ServiceSkill.parse(@input[:requirements])
+      @record.pending_requirements = groups
       apply!
+      @record.updated_at = Time.current if groups != prior
       @record.save!
+      ServiceSkill.replace!(@record, groups)
       Log.record!(actor: admin, category: "catalog", action: "service.save", target: @record,
         details: { reason: reason, version: @record.lock_version, before: before,
-          after: @record.attributes.slice(*Service::FIELDS), effective_at: Time.current.iso8601(6) })
+          after: @record.attributes.slice(*Service::FIELDS).merge("requirements" => groups), effective_at: Time.current.iso8601(6) })
     end
   rescue Points::Error, Marketing::Error => error
     raise Catalog::Error, error.message
@@ -35,7 +41,7 @@ class ServiceChange
     state = @input[:state]
     raise Catalog::Error, "请选择有效状态" unless Service::STATES.key?(state)
     if @record.deleted_at
-      raise Catalog::Error, "恢复后请另行开放履约" unless state == "paused"
+      raise Catalog::Error, "恢复后请重新设置销售状态" unless state == "paused"
       @record.assign_attributes(deleted_at: nil, enabled: false, category_id: Directory.id(@input[:category_id]))
       return
     end
@@ -44,7 +50,7 @@ class ServiceChange
         raise Catalog::Error, "请先到套餐方案停售包含该服务的在售方案，已售卡仍按原约定履约"
       end
       if state == "archived" && (@record.enabled? || @record.outstanding_cards.positive? || @record.offers.any? || in_flight?)
-        raise Catalog::Error, "请先暂停履约并处理活动、余次和在途业务"
+        raise Catalog::Error, "请先暂停服务并处理活动、余次和在途业务"
       end
     elsif state == "archived"
       raise Catalog::Error, "新建项目不能直接归档"
@@ -58,13 +64,13 @@ class ServiceChange
       deleted_at: (Time.current if state == "archived"))
     @record.details = @record.details.merge(@input.slice(*TEXT).to_h)
       .merge("homepage" => { "position" => @input[:position].presence }.compact)
-    @record.rules = @record.rules.merge(rules)
+    @record.rules = @record.rules.except("skill_groups").merge(rules)
   end
 
   def in_flight?
     events = MarketingEvent.where(kind: "checkout")
     events.where(action: "confirm").where("result->>'item' = ?", @record.code)
-      .where.not(number: events.where(action: %w[complete closed]).select(:number)).exists?
+      .where.not(number: events.where(action: "complete").or(events.where(action: "settle").where("result->>'paid' = 'false'")).select(:number)).exists?
   end
 
   def integer(key)
@@ -86,11 +92,6 @@ class ServiceChange
     docs = Array(@input[:required_documents]).compact_blank
     raise Catalog::Error, "请核对资料类型" if (docs - %w[1 2]).any? || docs.uniq != docs
     values["required_documents"] = docs.map(&:to_i)
-    values["skill_groups"] = @input[:skill_groups].to_s.lines.map(&:strip).compact_blank.map do |line|
-      list = line.split(/[、,，\s]+/).map { |id| Directory.id(id) }.uniq
-      raise Catalog::Error, "技能组请填写有效的技能编号" if list.empty? || list.include?(nil)
-      list
-    end
     values["overtime"] = nil
     if @input[:overtime_price].present? || @input[:overtime_minutes].present?
       minutes, cents = integer(:overtime_minutes), money(:overtime_price)

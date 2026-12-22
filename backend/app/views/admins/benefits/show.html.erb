@@ -14,15 +14,24 @@
       <% scope = { "plans" => "指定套餐", "category" => "领取时分类内项目", "all" => "全部项目（不含购卡）", "items" => "指定项目" } %>
       <% fields.merge!("归属用户" => benefit_person(@record.user_id), "领用方式" => Admins::BenefitsHelper::SOURCES[@record.source],
         "领取编号" => @claim_number, "领取时间" => admin_list_time(@record.created_at), "开始时间" => admin_list_time(@record.starts_at),
-        "优惠条件" => benefit_quantity(@record), "适用范围" => [scope[terms["scope"]], (terms["items"] || terms["plans"])&.join("、")].compact.join(" · "),
+        "优惠条件" => benefit_quantity(@record), "适用范围" => [scope[terms["scope"]], (terms["items"] || terms["plans"])&.map { |id| terms.dig("names",id.to_s) || id }&.join("、")].compact.join(" · "),
         "关联订单" => (@record.order_number if visible), "原券" => @record.replacement_for_id) %>
       <% fields["#{Points.label}叠加"] = terms["points"] ? "允许" : "不允许" if Points.enabled? %>
     <% else %>
       <% fields.merge!("原购买人" => benefit_person(@record.user_id), "当前持有人" => (@card ? benefit_person(@card.holder_id) : "未发卡"),
-        "购卡单号" => (@record.number if visible), "购卡用券" => (terms["coupon_id"] if visible), "用券减免" => (financial_amount(terms["discount"]) if terms["coupon_id"]), "购买实付" => (financial_amount(@record.paid) if @record.paid), "结清时间" => admin_list_time(@record.paid_at),
+        "购卡单号" => (@record.number if visible), "购卡用券" => (terms["coupon_id"] if visible), "用券减免" => (financial_amount(terms["discount"]) if terms["coupon_id"]), "购买实付" => (financial_amount(@record.paid) if @record.paid), "付款时间" => admin_list_time(@record.paid_at),
         "激活时间" => (admin_list_time(@card.activated_at) if @card), "剩余可用" => benefit_quantity(@record),
         "可转赠" => terms["gift"] ? "允许" : "不允许", "转赠截止" => (admin_list_time(@card.gift_until) if @card&.gift_until)) %>
-      <% terms["groups"].each do |key, group| %><% fields["兑换组 · #{key}"] = "共 #{group['units']} 次 · #{group['items'].join('、')}" %><% end %>
+      <% terms["groups"].each do |key, group| %>
+        <% details = [ "共 #{group['units']} 次", group['items'].map { |code| group.dig('names',code) || code }.join('、') ] %>
+        <% details << "每次 #{group['minutes']} 分钟" if group["minutes"] %>
+        <% details << "单次退款参考 #{financial_amount(group['reference_cents'])}" if group["reference_cents"] %>
+        <% if @card %>
+          <% entries = @card.pass_entries.select { |entry| entry.bucket == key } %>
+          <% details << "可用 #{@card.remaining[key]} 次，冻结 #{entries.select { |entry| entry.state == 'held' }.sum(&:units)} 次，已核销 #{entries.select { |entry| entry.kind == 'use' && entry.state == 'confirmed' }.sum(&:units)} 次" %>
+        <% end %>
+        <% fields["兑换组 · #{group['title'] || key}"] = details.join(" · ") %>
+      <% end %>
     <% end %>
     <% hint = @coupon ? "领取时的优惠和范围以当时的活动为准。" : "按购卡时约定的次数和项目计算，方案改动不会影响已购卡。" %>
     <% hints = { (@coupon ? "优惠条件" : "剩余可用") => "#{hint}当时的#{@coupon ? '活动' : '方案'}版本为 #{terms['version']}。" } if terms.key?("version") %>
@@ -33,7 +42,7 @@
 <%= render "events" %>
 <% replace = @coupon && visible && @rights.include?(:replace) && @record.status == "expired" && !@record.replacement_for_id && @returned %>
 <% extendable = @card && @rights.include?(:extend) && @people[@card.holder_id] && !@card.gifting? && @record.state == "paid" %>
-<% if replace || extendable %>
+<% if replace || (extendable && (@card.expires_at || @card.activate_by)) %>
   <% action = @coupon ? "补券" : "延期" %>
   <%= form_with scope: :adjustment, url: adjust_admins_benefit_path(@kind, @record, @context), method: :patch, class: "card", data: { admin_form: true } do |f| %>
     <%= f.hidden_field :holder, value: @card.holder_id if @card %>

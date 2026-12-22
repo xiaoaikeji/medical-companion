@@ -2,7 +2,7 @@
 module PeizhenPoints
   def self.label = "积分"
   def self.unit = "分"
-  def self.source_name(source) = source == "service" ? "陪诊服务" : source
+  def self.source_name(source) = { "service" => "陪诊服务", "checkout" => "服务订单", "pass" => "购买套餐" }.fetch(source, source)
   def self.titles = { "grant" => "消费赠分", "revoke" => "退款追回", "return" => "退款退分" }
   def self.default_days = 365
   def self.allow_debt? = true

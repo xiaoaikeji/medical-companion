@@ -27,12 +27,23 @@ module Admins
       @levels = @service.level_rules if Memberships.allowed?(current_admin, user_access, :levels)
       @hospitals = Hospital.selectable.includes(:area).by_position
       @areas = Area.opened.by_position
+      @sources = user_access.apps.wechat_mini_programs.where(status: "active").order(:id) if @manage
       return unless params[:estimate]
-      @estimate = params.expect(estimate: %i[at hospital_id area_id address overtime_units user_id app_id])
-      @quote = ServiceBooking.check!(service: @service, at: Time.zone.iso8601(@estimate[:at].to_s),
-        **@estimate.slice(:hospital_id, :area_id, :address).to_h.symbolize_keys,
-        overtime_units: Integer(@estimate[:overtime_units].presence || 0))
-    rescue ArgumentError, Catalog::Error => error
+      @estimate = params.expect(estimate: %i[at hospital_id area_id address overtime_units user_no app_id])
+      slot = @estimate.slice(:hospital_id, :area_id, :address).to_h.symbolize_keys.merge(
+        at: Time.zone.iso8601(@estimate[:at].to_s), overtime_units: Integer(@estimate[:overtime_units].presence || 0))
+      @quote = ServiceBooking.check!(service: @service, **slot)
+      return if @estimate[:user_no].blank?
+      raise Catalog::Denied unless @manage && Marketing.checkout
+      user = user_access.users.find_by(user_no: @estimate[:user_no].strip)
+      app = @sources.find_by(id: Directory.id(@estimate[:app_id]))
+      raise Marketing::Denied unless user && app
+      @paths = PeizhenCheckout.choices(user: user, app: app, service: @service.code, slot: slot)
+      @buyer = user.display_name
+      @balance = Points::Book.read(user).available if Points.enabled?
+    rescue Marketing::Denied
+      flash.now[:alert] = "请核对用户编号和登录过的来源应用"
+    rescue ArgumentError, Catalog::Error, Marketing::Error, Points::Error, Memberships::Error => error
       flash.now[:alert] = error.is_a?(ArgumentError) ? "请核对预约时间和加时数量" : error.message
     end
 
@@ -51,7 +62,7 @@ module Admins
     end
 
     def update
-      @input = params.expect(service: [ *ServiceChange::FIELDS, { required_documents: [] } ])
+      @input = params.expect(service: [ *ServiceChange::FIELDS, { required_documents: [], requirements: {} } ])
       ServiceChange.new(@service, current_admin, @input).save!
       redirect_to admins_service_path(@service, @context), notice: "服务项目已保存", status: :see_other
     rescue Catalog::Denied

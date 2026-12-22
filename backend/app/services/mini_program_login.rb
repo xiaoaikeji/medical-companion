@@ -34,6 +34,7 @@ class MiniProgramLogin
           raise IdentityConflict if candidates.size > 1
           user = candidates.first
           raise IdentityConflict if user && bindings.exists?(user_id: user.id)
+          new_account = user.nil?
           identity = bindings.create!(app: @app, user: user || User.create!(platform: @app.provider), openid: openid)
         end
         user = identity.user.lock!
@@ -50,6 +51,7 @@ class MiniProgramLogin
               unionid: effective_unionid, reason: "mini_program_login_backfill")
           end
         end
+        PeizhenCoupons.welcome(user, @app) if new_account
         session = MiniProgramSession.issue!(identity)
         if (ip || context.present?) && !StarterDemo.enabled?
           ActiveRecord.after_all_transactions_commit { MiniProgramVisit.record(identity, context, ip: ip) }

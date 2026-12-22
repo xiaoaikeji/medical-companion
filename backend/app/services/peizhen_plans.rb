@@ -1,0 +1,85 @@
+module PeizhenPlans
+  module_function
+
+  def terms(input, admin, offer)
+    options = Catalog.options(admin: admin)
+    groups = {}
+    input.fetch("groups", {}).each_value do |group|
+      next if group["remove"] == "1"
+      name = group["title"].to_s.strip
+      raise Marketing::Error, "组名为空或重复" if name.blank? || groups.values.any? { |g| g["title"] == name }
+      key = group["key"].presence
+      if key && (!offer.terms&.dig("groups", key) || groups.key?(key))
+        raise Marketing::Error, "兑换组已变更，请刷新"
+      end
+      key ||= SecureRandom.uuid
+      ids = options.verify!(group["items"])
+      details = Service.where(code: ids).pluck(:code, :duration, :name)
+      duration = Marketing::Configuration.integer(group["minutes"]) if group["minutes"].present?
+      raise Marketing::Error, "服务时长与本组约定不一致" if duration && details.any? { |_, n, _| duration != n }
+      reference = Marketing::Configuration.cents(group["reference"]) if group["reference"].present?
+      raise Marketing::Error, "请填写正数退款参考价值" if reference == 0
+      groups[key] = { "title" => name, "items" => ids, "units" => Marketing::Configuration.integer(group["units"]),
+        "minutes" => duration, "reference_cents" => reference, "durations" => details.to_h { |code, n, _| [ code, n ] },
+        "names" => details.to_h { |code, _, title| [ code, title ] } }.compact
+    end
+    raise Marketing::Error, "至少保留一组可兑换服务" if groups.empty?
+    values = groups.values.map { |g| g["reference_cents"] }
+    if (values.compact.any? || input["unequal"] == "1") && values.include?(nil)
+      raise Marketing::Error, "不同价值的组合须填写每组单次参考价值"
+    end
+    activation = input["activation"]
+    raise Marketing::Error, "请选择生效方式" unless activation.in?(%w[purchase first])
+    raise Marketing::Error, "购买生效的卡不能转赠" if activation == "purchase" && input["gift"] == "1"
+    price = Marketing::Configuration.cents(input["price"])
+    raise Marketing::Error, "请填写正数售价" unless price.positive?
+    limit = Marketing::Configuration.duration(input["activate_days"]) if activation == "first" && input["activate_days"].present?
+    { "groups" => groups, "price" => price, "days" => Marketing::Configuration.duration(input["days"]),
+      "activation" => activation, "activate_days" => limit, "gift" => input["gift"] == "1", "redeem" => input["redeem"] == "1",
+      "reward_enabled" => input["reward_enabled"] == "1", "unequal" => input["unequal"] == "1" }.compact
+  end
+
+  def quote(offer, user, rules, due, coupon, use_points)
+    offer.check_capacity!(user)
+    options = Catalog.options
+    rules["groups"].each_value do |group|
+      options.verify!(group["items"])
+      current = Service.where(code: group["items"]).pluck(:code, :duration).to_h
+      raise Marketing::Error, "服务时长有变，请重新核对方案" unless current == group["durations"]
+    end
+    rules["reward"] = 0
+    if Points.enabled?
+      policy = Points::Settings.current
+      rules["reward"] = policy.effective["reward"] if rules["reward_enabled"]
+      rules["point_version"] = policy.revision
+      if rules["redeem"] && use_points && (!coupon || coupon.snapshot["points"])
+        units, cents = PeizhenMarketing.convert(policy.effective.merge("redeem" => true), due, Points::Book.read(user).available)
+        rules.merge!("points" => units, "offset" => cents)
+      end
+    end
+    rules.merge("due" => due - rules["offset"].to_i)
+  end
+
+  def eligibility(card, bucket, item, at)
+    deadline = card.expires_at || card.activate_by
+    return "预约开始时间超过使用或激活期限" if deadline && at >= deadline
+    service = Service.find_by!(code: item)
+    service.bookable!(redemption: true)
+    return "与购卡约定的时长不符" unless card.groups.dig(bucket, "durations", item) == service.duration
+    nil
+  rescue Catalog::Error, ActiveRecord::RecordNotFound
+    "服务已暂停"
+  end
+
+  def complete!(entry:, app:)
+    Marketing.run("plan", "complete", user: entry.user, app: app, number: entry.number, id: entry.id) do
+      row = PassEntry.lock.find(entry.id)
+      raise Marketing::Denied unless row.kind == "use" && row.state == "confirmed" && row.user_id == entry.user_id
+      if Memberships.enabled?
+        PeizhenMemberships.completed!(buyer: row.user, app: app, number: "use.#{row.id}", kind: "redemption",
+          paid_cents: 0, completed: true, redeemed: true)
+      end
+      { pass_entry: row, pass_card: row.pass_card, pass_purchase: row.pass_card.pass_purchase, result: { progress: Memberships.enabled? } }
+    end
+  end
+end

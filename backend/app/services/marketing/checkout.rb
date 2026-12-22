@@ -3,11 +3,17 @@ module Marketing
   module Checkout
     module_function
 
-    def preview(user:, item:, cents:, choice:, coupon: nil, use_points: true)
+    def preview(user:, item:, cents:, choice:, coupon: nil, use_points: true, slot: nil, origin: nil)
       raise Denied unless Marketing.checkout && user.persisted?
       Marketing.positive!(cents)
       raise Error, "请选择一种优惠" unless choice.in?(%w[none member coupon])
       result = { "choice" => choice, "discount" => 0, "points" => 0, "offset" => 0 }
+      if Marketing.checkout == PeizhenMarketing
+        raise Error, "请核对优惠选择" if (choice == "coupon") != coupon.present? || ![ true, false ].include?(use_points)
+        result.merge!(PeizhenCheckout.conditions(user, item, cents, slot, origin))
+        result["use_points"] = use_points
+        result["note"] = "该服务未开启积分抵扣" if use_points && !result.dig("point_rules", "redeem")
+      end
       points_allowed = true
       case choice
       when "member"
@@ -42,6 +48,10 @@ module Marketing
       Marketing.run("checkout", "confirm", user: user, app: app, number: number, request: request, expected: expected, deadline: deadline,
         coupon_id: coupon&.id) do
         raise Error, "请重新试算" unless deadline > Time.current
+        if Marketing.checkout == PeizhenMarketing
+          raise Denied unless app && request[:origin] == app.id
+          PeizhenCheckout.lock!(user, app, request[:item])
+        end
         result = preview(user: user, coupon: coupon, **request)
         raise Error, "优惠已变化，请重新试算" if result["error"] || result != expected
         if result["coupon_id"]
@@ -91,7 +101,12 @@ module Marketing
         end
         terms = events.find_by!(action: "confirm", number: number).result
         prior = events.where(action: "refund").where("facts ->> 'original' = ?", number).sum("(result ->> 'refunded')::bigint").to_i
-        total = prior + Marketing.positive!(cents)
+        if terms["payable"].zero? && Marketing.checkout == PeizhenMarketing
+          raise Error, "零元撤销只能按原单处理一次" unless cents == 0 && !events.where(action: "refund").where("facts ->> 'original' = ? AND facts ->> 'outcome' = 'success'", number).exists?
+          total = 0
+        else
+          total = prior + Marketing.positive!(cents)
+        end
         raise Error, "超过原单实付" if total > terms["payable"]
         policy = Marketing.checkout
         raise Denied unless policy.respond_to?(:refund)
@@ -102,8 +117,9 @@ module Marketing
             number: refund, amount: points, responsibility: responsibility, remark: "原单退款")
         end
         if give_back && terms["coupon_id"]
-          Coupons.return!(coupon: Coupon.find(terms["coupon_id"]), user: user, number: number, refund: refund)
+          Coupons.return!(coupon: Coupon.find(terms["coupon_id"]), user: user, number: number, refund: refund, responsibility: responsibility)
         end
+        PeizhenCheckout.reverse!(user, number, terms, refund, cents, total) if policy == PeizhenMarketing
         { result: { refunded: cents, points: points } }
       end
     end

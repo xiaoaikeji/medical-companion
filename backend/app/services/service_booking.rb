@@ -2,7 +2,7 @@ class ServiceBooking
   # A server-verified slot can carry the staffing checks. Back-office estimates
   # without a specific attendant are never evidence of staff availability.
   def self.check!(service:, at:, hospital_id: nil, area_id: nil, address: nil, redemption: false,
-                  now: Time.current, staff: nil, overtime_units: 0)
+                  now: Time.current, staff: nil, overtime_units: 0, selected_skill_ids: [])
     service.bookable!(redemption: redemption)
     settings = Directory.booking.settings
     days = settings["max_days"]
@@ -22,20 +22,31 @@ class ServiceBooking
       area = Area.find_by(id: Directory.id(area_id))
       raise Catalog::Error, "请填写开放地区内的上门地址" unless area&.covered_by && address.present?
     end
-    if staff
-      qualified = Array(service.rules["skill_groups"]).all? { |group| group.intersect?(Array(staff[:skill_ids])) }
-      approved = !service.rules["manual_approval_required"] || Array(staff[:approved]).include?(service.code)
-      raise Catalog::Error, "请重新核对人员资质和完整排班" unless qualified && approved && staff[:available] == true
+    groups = service.requirements
+    unless selected_skill_ids.is_a?(Array) && (selected_skill_ids - groups.flatten).empty? &&
+        Skill.where(enabled: true, id: selected_skill_ids).count == selected_skill_ids.size
+      raise Catalog::Error, "请重新核对指定的技能和资质"
     end
     overtime = service.rules["overtime"]
     unless overtime_units.is_a?(Integer) && (overtime_units.zero? || (overtime_units.positive? && overtime))
       raise Catalog::Error, "请选择有效加时单位"
+    end
+    if staff
+      finish = at + (service.duration + overtime_units * overtime.to_h["unit_minutes"].to_i).minutes
+      valid = Skill.where(id: Array(staff[:skill_ids]), enabled: true).select do |skill|
+        expiry = staff.fetch(:expires, {})[skill.id]
+        expiry ? expiry >= finish : !skill.rules["expiry_required"]
+      end.map(&:id)
+      qualified = groups.all? { |group| group.intersect?(valid) } && (selected_skill_ids - valid).empty?
+      approved = !service.rules["manual_approval_required"] || Array(staff[:approved]).include?(service.code)
+      raise Catalog::Error, "请重新核对人员资质和完整排班" unless qualified && approved && staff[:available] == true &&
+        !Array(staff[:blocked]).include?(service.code) && !Array(staff[:excluded]).include?(service.code)
     end
     { "name" => service.name, "code" => service.code, "version" => service.lock_version,
       "base_price" => service.price, "price" => service.price, "price_source" => "platform", "duration" => service.duration,
       "notice" => service.details["notice"], "details" => service.details, "conditions" => service.rules,
       "area_id" => area.id, "hospital_id" => hospital&.id, "at" => at.iso8601(6), "max_days" => days,
       "overtime" => overtime, "extra_cents" => overtime_units * overtime.to_h["unit_cents"].to_i,
-      "skill_requirements" => service.rules.fetch("skill_groups", []), "selected_skill_ids" => Array(staff&.dig(:skill_ids)) }
+      "skill_requirements" => groups, "selected_skill_ids" => selected_skill_ids }
   end
 end

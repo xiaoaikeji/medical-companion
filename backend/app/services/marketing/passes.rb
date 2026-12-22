@@ -2,7 +2,7 @@ module Marketing
   module Passes
     module_function
 
-    def price(offer:, user:, coupon: nil)
+    def price(offer:, user:, coupon: nil, use_points: false)
       raise Denied unless Marketing.plans && offer.kind == "plan" && offer.enabled?
       rules = offer.snapshot
       if coupon
@@ -11,11 +11,15 @@ module Marketing
         raise Error, quote[:error] if quote[:error]
         rules.merge!("coupon_id" => coupon.id, "discount" => quote[:discount])
       end
-      rules.merge("due" => rules.fetch("price") - rules.fetch("discount", 0))
+      due = rules.fetch("price") - rules.fetch("discount", 0)
+      return PeizhenPlans.quote(offer, user, rules, due, coupon, use_points) if Marketing.plans == PeizhenMarketing
+
+      rules.merge("due" => due)
     end
 
-    def reserve!(offer:, user:, number:, version:, app: nil, coupon: nil)
-      Marketing.run("plan", "reserve", user: user, number: number, app: app, offer: offer.id, version: version, coupon: coupon&.id) do
+    def reserve!(offer:, user:, number:, version:, app: nil, coupon: nil, use_points: false, expected: nil, deadline: nil)
+      Marketing.run("plan", "reserve", user: user, number: number, app: app, offer: offer.id, version: version,
+        coupon: coupon&.id, use_points: use_points, expected: expected, deadline: deadline) do
         Category.synchronize!(shared: true)
         plan = MarketingOffer.lock.find_by!(id: offer.id, kind: "plan")
         raise Error, "方案已变化，请重新试算" unless version == plan.lock_version
@@ -25,7 +29,17 @@ module Marketing
         if plan.category_id
           raise Error, "套餐分类不可用" unless Catalog.kinds.key?("plan") && plan.category.active?
         end
-        snapshot = price(offer: plan, user: user, coupon: coupon&.reload)
+        snapshot = price(offer: plan, user: user, coupon: coupon&.reload, use_points: use_points)
+        if Marketing.plans == PeizhenMarketing
+          PeizhenCheckout.verify!(user, app)
+          raise Error, "购卡试算已变更，请重新确认" unless expected == snapshot
+          if snapshot["points"].to_i.positive?
+            raise Error, "请核对支付期限" unless deadline && deadline > Time.current
+            hold = Points::Ledger.new(user).hold!(key: "card.#{number}", number: number, source: "pass", app: app,
+              amount: snapshot["points"], deadline: deadline)
+            snapshot["hold_id"] = hold.id
+          end
+        end
         if coupon
           Coupons.hold!(coupon: coupon, user: user, number: number, lines: [ { plan: plan.id, cents: snapshot.fetch("price") } ])
         end
@@ -40,6 +54,10 @@ module Marketing
         order = PassPurchase.lock.find(purchase.id)
         raise Denied unless order.user_id == purchase.user_id && order.state == "reserved" && order.number == purchase.number
         rules = order.snapshot
+        if rules["hold_id"]
+          operation = Points::Ledger.new(order.user).settle!(key: "card.settle.#{order.id}",
+            hold: PointOperation.find(rules["hold_id"]), outcome: outcome.to_sym, paid_at: paid_at)
+        end
         if rules["coupon_id"]
           Coupons.settle!(coupon: Coupon.find(rules["coupon_id"]), user: order.user, number: order.number, outcome: outcome)
         end
@@ -53,12 +71,12 @@ module Marketing
         order.update!(state: "paid", paid: cents, paid_at: paid_at)
         card = order.build_pass_card(holder: order.user)
         if rules["activation"] == "first"
-          card.activate_by = paid_at + rules["activate_days"].days
+          card.activate_by = paid_at + rules["activate_days"].days if rules["activate_days"]
         else
           activate(card, paid_at)
         end
         card.save!
-        result = {}
+        result = operation ? { spend: operation.id } : {}
         if cents.positive? && Marketing.plans.respond_to?(:purchase_rewards)
           rewards = Marketing.plans.purchase_rewards(order)
           if rewards[:membership]
@@ -80,19 +98,26 @@ module Marketing
       card.expires_at = time + card.pass_purchase.snapshot["days"].days
     end
 
-    def preview(card:, user:, bucket:, item:)
+    def preview(card:, user:, bucket:, item:, at: Time.current)
       raise Denied unless Marketing.plans && card.holder_id == user.id
       return "该卡已过期、冻结或不可用" unless card.status.in?(%w[active inactive])
       return "不在本组适用范围" unless card.groups.dig(bucket, "items")&.include?(item)
       return "本组可用次数不足" unless card.remaining.fetch(bucket).positive?
+      return PeizhenPlans.eligibility(card, bucket, item, at) if Marketing.plans == PeizhenMarketing
       nil
     end
 
-    def hold!(card:, user:, number:, bucket:, item:, beneficiary: user)
+    def hold!(card:, user:, number:, bucket:, item:, beneficiary: user, slot: nil)
       Marketing.run("plan", "hold", user: user, number: number, card: card.id, bucket: bucket, item: item,
-        others: [ beneficiary.id ], beneficiary: beneficiary.id) do
+        others: [ beneficiary.id ], beneficiary: beneficiary.id, slot: slot) do
         locked = PassCard.lock.find(card.id)
-        error = preview(card: locked, user: user, bucket: bucket, item: item)
+        if Marketing.plans == PeizhenMarketing
+          raise Error, "请核对预约条件" unless slot.is_a?(Hash)
+          Category.synchronize!(shared: true)
+          service = Service.lock("FOR SHARE").find_by!(code: item)
+          ServiceBooking.check!(service: service, redemption: true, **slot)
+        end
+        error = preview(card: locked, user: user, bucket: bucket, item: item, at: slot&.fetch(:at) || Time.current)
         raise Error, error if error
         if user.id != beneficiary.id
           raise Denied unless Marketing.plans.respond_to?(:allows_user?) && Marketing.plans.allows_user?(locked, beneficiary)
@@ -107,7 +132,7 @@ module Marketing
       change_entry(entry, "use", outcome, actor: actor, permission: :redeem, at: at, reason: reason) do |card, row|
         result = {}
         if outcome == "confirmed"
-          raise Error, "核销时间无效" unless at&.between?(row.created_at, Time.current) && at < (card.expires_at || card.activate_by)
+          raise Error, "核销时间无效" unless at&.between?(row.created_at, Time.current) && (!(card.expires_at || card.activate_by) || at < (card.expires_at || card.activate_by))
           unless card.activated_at
             activate(card, at)
             card.save!
@@ -126,7 +151,9 @@ module Marketing
       change_entry(entry, "return_use", "returned", actor: actor, permission: :refund, reason: reason, reviewer: review_actor) do |card, row|
         raise Denied unless row.kind == "use" && row.state == "confirmed"
         raise Error, "转赠或退款处理中" if card.pass_purchase.state != "paid" || card.gifting? || card.pass_entries.exists?(kind: "refund", state: "held")
-        if MarketingEvent.find_by!(pass_entry: row, action: "use").result["progress"]
+        progress = MarketingEvent.find_by!(pass_entry: row, action: "use").result["progress"] ||
+          MarketingEvent.find_by(pass_entry: row, action: "complete")&.result&.fetch("progress")
+        if progress
           raise Denied unless review_actor
 
           refund = "undo.#{row.id}"
@@ -162,9 +189,9 @@ module Marketing
       end.pass_entry
     end
 
-    def resolve_refund!(entry:, outcome:, cents:)
+    def resolve_refund!(entry:, outcome:, cents:, responsibility: :user)
       raise Pending unless outcome.in?(%w[success failed])
-      change_entry(entry, "refund", outcome, cents: cents) do |card, row|
+      change_entry(entry, "refund", outcome, cents: cents, responsibility: responsibility) do |card, row|
         raise Error, "请按原退款份额核对" unless cents.is_a?(Integer) && cents == (outcome == "success" ? row.cents : 0)
         row.update!(state: outcome == "success" ? "confirmed" : "failed")
         if outcome == "success"
@@ -187,8 +214,12 @@ module Marketing
           end
           if total == order.paid
             raise Error, "仍有未处理份额" unless card.remaining.values.sum.zero? && !card.pass_entries.exists?(state: "held")
+            if rewards["spend"]
+              Points::Ledger.new(order.user).return!(key: "card.return.#{order.id}", spend: PointOperation.find(rewards["spend"]),
+                number: row.number, amount: order.snapshot.fetch("points"), responsibility: responsibility, remark: "退卡退分")
+            end
             if order.snapshot["coupon_id"] && Marketing.plans.respond_to?(:return_coupon?) && Marketing.plans.return_coupon?(order)
-              Coupons.return!(coupon: Coupon.find(order.snapshot["coupon_id"]), user: order.user, number: order.number, refund: row.number)
+              Coupons.return!(coupon: Coupon.find(order.snapshot["coupon_id"]), user: order.user, number: order.number, refund: row.number, responsibility: responsibility)
             end
             restock = Marketing.plans.respond_to?(:restock?) && Marketing.plans.restock?(order)
             order.update!(state: restock ? "refunded" : "retired")
@@ -220,6 +251,7 @@ module Marketing
         row = PassCard.lock.find(card.id)
         raise Denied unless row.holder_id == user.id && !row.gifting? && row.pass_purchase.state == "paid"
         raise Error, "请先处理退款" if row.pass_entries.exists?(kind: "refund", state: "held")
+        raise Error, "没有激活期限，无需延期" unless row.expires_at || row.activate_by
         raise Error, "新期限须晚于原期限和当前时间" unless until_time > [ Time.current, row.expires_at || row.activate_by ].max
         row.update!(row.activated_at ? { expires_at: until_time } : { activate_by: until_time })
         { pass_card: row }
@@ -231,7 +263,14 @@ module Marketing
         row = PassCard.lock.find(card.id)
         raise Denied unless row.holder_id == user.id && row.pass_purchase.snapshot["gift"] && row.status.in?(%w[active inactive])
         raise Error, "请先处理占用或退款" if row.pass_entries.exists?(state: "held")
-        raise Error, "转赠期限无效" unless deadline > Time.current && deadline <= (row.expires_at || row.activate_by)
+        if Marketing.plans == PeizhenMarketing
+          raise Denied unless row.pass_purchase.user_id == user.id && !row.activated_at && row.status == "inactive"
+          raise Denied if row.pass_entries.where(kind: "use", state: %w[confirmed returned]).exists?
+          hours = Configuration.current("plan").fetch("gift_hours", 24)
+          raise Error, "请核对转赠有效期" if deadline > hours.hours.from_now
+        end
+        limit = row.expires_at || row.activate_by
+        raise Error, "转赠期限无效" unless deadline > Time.current && (!limit || deadline <= limit)
         row.update!(gift_key: number, gift_until: deadline)
         { pass_card: row }
       end

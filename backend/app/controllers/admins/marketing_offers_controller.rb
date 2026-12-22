@@ -19,6 +19,10 @@ module Admins
 
     def new
       @form = { "version" => "0", "days" => Marketing::Configuration.current(@kind)["days"], "period" => "days" }
+      if @coupon && Marketing.coupons == PeizhenMarketing
+        @form["channels"] = %w[admin claim]
+        @form["points"] = Marketing::Configuration.current(@kind).fetch("points", true) ? "1" : "0"
+      end
       render_form
     end
 
@@ -28,11 +32,15 @@ module Admins
         "points" => terms["points"] ? "1" : "0", "gift" => terms["gift"] ? "1" : "0")
       %w[discount minimum price].each { |key| @form[key] = (terms[key].to_d / 100).to_s("F") if terms[key] }
       if @coupon
+        @form["channels"] ||= %w[admin claim]
+        @form["claim_start"] = Time.iso8601(terms["claim_from"]).in_time_zone.to_date if terms["claim_from"]
+        @form["claim_finish"] = Time.iso8601(terms["claim_until"]).in_time_zone.to_date.yesterday if terms["claim_until"]
         @form["period"] = terms["start"] ? "fixed" : "days"
         @form["start"] = Time.iso8601(terms["start"]).in_time_zone.to_date if terms["start"]
         @form["finish"] = Time.iso8601(terms["end"]).in_time_zone.to_date.yesterday if terms["end"]
       else
-        @form["groups"] = terms["groups"].each_with_index.to_h { |(title, group), i| [ i.to_s, group.merge("title" => title) ] }
+        @form["groups"] = terms["groups"].each_with_index.to_h { |(title, group), i| [ i.to_s, group.merge("key" => title, "title" => group["title"] || title,
+          "reference" => ((group["reference_cents"].to_d / 100).to_s("F") if group["reference_cents"])) ] }
       end
       render_form
     end
@@ -86,7 +94,8 @@ module Admins
       raise ActionController::BadRequest unless raw.is_a?(ActionController::Parameters)
       @form = raw.permit(:name, :stock, :per_user, :version, :reason, :enabled, :discount, :minimum,
         :scope, :category_id, :period, :points, :start, :finish, :days, :price, :gift, :activation,
-        :activate_days, items: [], plans: [], groups: [ :title, :units, :remove, { items: [] } ]).to_h
+        :activate_days, :redeem, :reward_enabled, :unequal, :claim_start, :claim_finish, channels: [], items: [], plans: [], groups: [ :title, :units, :remove, :key, :minutes, :reference, { items: [] } ]).to_h
+      @form["channels"] = Array(@form["channels"]).compact_blank if @coupon && Marketing.coupons == PeizhenMarketing
       if @form.key?("groups")
         groups = @form["groups"]
         unless groups.is_a?(Hash) && groups.all? { |k, v| k.match?(/\A\d+\z/) && v.is_a?(Hash) }

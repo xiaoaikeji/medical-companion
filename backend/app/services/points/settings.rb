@@ -8,7 +8,11 @@ module Points
       DEFAULTS.to_h do |key, default|
         value = public_send(key)
         next [ key, default ] if value.nil?
-        if key == "redeem"
+        if key == "cap"
+          number = value.is_a?(BigDecimal) ? value.to_s("F") : value.to_s
+          raise Error, "抵扣上限应为 0 到 100，最多两位小数" unless number.match?(/\A\d+(?:\.\d{1,2})?\z/) && number.to_d <= 100
+          [ key, number.to_d.frac.zero? ? number.to_i : number.to_d.to_f ]
+        elsif key == "redeem"
           raise Error, "请确认抵扣开关" unless [ true, false, "0", "1" ].include?(value)
           [ key, value == true || value == "1" ]
         else
@@ -34,6 +38,8 @@ module Points
       days = values.fetch("valid_days", Points.policy.default_days)
       raise Mismatch, "请核查#{Points.label}有效期设置" unless days.is_a?(Integer) && days.between?(0, 99_999)
 
+      values = values.merge("cap" => BigDecimal(values["cap_bps"].to_s) / 100) if values.key?("cap_bps")
+      values = values.merge("reward" => values["grant_per_yuan"]) if values.key?("grant_per_yuan")
       new(**values.slice(*DEFAULTS.keys).symbolize_keys, valid_days: days, revision: values.fetch("version", 0).to_s)
     end
 
@@ -57,7 +63,8 @@ module Points
         next if before.valid_days == valid_days.to_i && before.effective == rules
 
         version = revision.to_i + 1
-        record.update!(settings: record.settings.merge(rules).merge("valid_days" => valid_days.to_i, "version" => version))
+        stored = rules.except("cap", "reward").merge("grant_per_yuan" => rules["reward"], "cap_bps" => (rules["cap"].to_d * 100).to_i)
+        record.update!(settings: record.settings.except("cap", "reward").merge(stored).merge("valid_days" => valid_days.to_i, "version" => version))
         Log.record!(category: "points", action: "points.configure", actor: actor, target: record,
           details: { before: before.effective, after: rules, days_before: before.valid_days, days_after: valid_days.to_i, version: version,
                      reason: reason.strip, effective_at: Time.current.iso8601(6) })

@@ -50,7 +50,33 @@
         <%= f.datetime_local_field :at, value: @estimate&.dig(:at), class: "form-control", required: true %>
       </div>
       <% if r["overtime"] %><%= render "field", f: f, field: :overtime_units, label: "另计加时单位数", value: 0 %><% end %>
+      <% if @sources && Marketing.checkout %>
+        <%= render "field", f: f, field: :user_no, label: "用户编号", hint: "填写后比较该用户可用的优惠" %>
+        <%= render "field", f: f, field: :app_id, label: "来源应用", options: [["请选择用户登录过的应用",""]] + @sources.map { |a| ["#{a.nickname} · ##{a.id}",a.id] } %>
+      <% end %>
       <% if @quote %><div class="col-12"><div class="alert alert-success mb-0">平台售价 <%= s.yuan(@quote["price"]) %> 元，加时另计 <%= s.yuan(@quote["extra_cents"]) %> 元。人员排班待核实。</div></div><% end %>
+    <% end %>
+    <% if @paths %>
+      <div class="card-header border-top"><h2 class="card-title">实付对比 · <%= @buyer %></h2>
+        <% if @balance %><div class="card-actions text-secondary">可用积分 <%= @balance %> 分</div><% end %>
+      </div>
+      <div class="table-responsive">
+        <table class="table card-table table-vcenter mb-0">
+          <thead><tr><th>方案</th><th>优惠（元）</th><th>使用积分</th><th>抵扣（元）</th><th>实付（元）</th><th>说明</th></tr></thead>
+          <tbody>
+            <% @paths.each_with_index do |row,i| %>
+              <tr>
+                <td><%= row["title"] %></td>
+                <td><%= s.yuan(row["discount"]) || "—" %></td><td><%= row["points"] || "—" %></td>
+                <td><%= s.yuan(row["offset"]) || "—" %></td>
+                <td class="fw-bold"><%= s.yuan(row["payable"]) || "—" %></td>
+                <td><% if i.zero? && row["payable"] %><span class="badge bg-success-lt me-2">实付最低</span><% end %><%= row["error"] || row["note"] %>
+                  <% if row["expires"] %><span class="text-secondary"><%= admin_list_time(row["expires"]) %> 到期</span><% end %></td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+      </div>
     <% end %>
     <div class="<%= admin_form_actions_class("card-footer bg-transparent") %>">
       <%= render "admins/shared/submit_button", icon: :search, label: "试算" %>
