@@ -1,13 +1,16 @@
 <% title = "#{Memberships.label}名单" %>
 <% content_for :title, title %>
 <% content_for :fill_content, "true" if @items.empty? %>
-<%= render "admins/shared/enhanced_select_assets" %>
 <%= render "admins/shared/list_page_header", title: title, icon: :users %>
+<% levels = @levels.transform_values { |level| level["rank"].zero? ? "已回到#{level['name']}" : level["name"] } %>
+<%= render "admins/shared/list_filters", id: "roster-filters", label: "#{title}筛选条件",
+      rows: [{ label: "当前等级", key: :level, options: { nil => "当前会员" }.merge(levels), include_all: false, selected: @filters[:level] }],
+      filter_url: ->(changes) { admins_membership_roster_path(@filters.merge(changes).compact) } %>
 <section class="<%= class_names("card", "flex-fill" => @items.empty?) %>">
   <div class="card-header flex-shrink-0">
     <%= admin_list_search admins_membership_roster_path do |f| %>
       <div class="list-keyword"><%= f.search_field :q, value: @filters[:q], maxlength: 100, size: nil, class: "form-control", placeholder: user_access.mobile? ? "昵称 / 编号 / 手机号" : "昵称 / 编号", aria: { label: "用户" } %></div>
-      <div class="col-12 col-sm-4 col-xl-2"><%= f.select :level, options_for_select([["当前会员", ""]] + @levels.values.map { |l| [l["rank"].zero? ? "已回到#{l['name']}" : l["name"], l["code"]] }, @filters[:level]), {}, class: "form-select", data: { enhanced_select: @levels.size >= 50 ? "search" : "single" }, aria: { label: "当前等级" } %></div>
+      <%= f.hidden_field :level, value: @filters[:level] if @filters[:level] %>
       <%= render "admins/shared/list_search_actions", reset_url: (admins_membership_roster_path if @filters.any?) %>
     <% end %>
   </div>

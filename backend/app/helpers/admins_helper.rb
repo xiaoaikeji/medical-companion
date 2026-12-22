@@ -1,4 +1,5 @@
 module AdminsHelper
+  LIST_FILTER_LIMIT = 15
   LOG_ACTIONS = Log::OPERATION_EVENTS.to_h { |(_category, action), label| [ action, label ] }.freeze
 
   def admin_form_actions_class(*classes)
@@ -32,6 +33,14 @@ module AdminsHelper
       safe_join([ form.check_box(field, options.merge(class: "form-check-input", role: "switch"), *values),
         tag.span(label, class: "form-check-label") ])
     end
+  end
+
+  def admin_category_filter(label, categories, selected)
+    # The picker adds an ID to each path. Only disambiguate identical paths in a filter.
+    paths = categories.to_h { |title, id| [ id, title.delete_suffix(" · ##{id}") ] }
+    counts = paths.values.tally
+    choices = paths.to_h { |id, path| [ id, counts[path] > 1 ? "#{path} · ##{id}" : path ] }
+    { label: label, key: :category_id, options: choices, selected: selected }
   end
 
   def admin_list_search(url, label: nil, date_search: false, &block)

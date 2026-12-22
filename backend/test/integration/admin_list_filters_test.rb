@@ -40,18 +40,21 @@ class AdminListFiltersTest < ActionDispatch::IntegrationTest
     end
   end
 
-  test "short and named options use responsive columns while the audit log retains its grid" do
+  test "short choices use filter links and leave the audit log grid intact" do
     get admins_point_flows_path
-    assert_select ".list-search .col-sm-3.col-xl-2 > select[name=kind][data-enhanced-select]"
-    assert_select ".list-search .col-sm-4.col-xl-2 > select[name=app_id]"
+    assert_select "nav[aria-label=变动类型] a", count: Points::KINDS.size + 1
+    assert_select "nav[aria-label=来源应用] a[href=?]", admins_point_flows_path(app_id: @origin_app.id)
+    assert_select ".list-search select", count: 0
     %w[coupon plan].each do |kind|
       get admins_benefits_path(kind)
-      assert_select "nav.nav-pills a.active[aria-current=page]", text: "全部"
-      assert_select ".list-search select[name=state]", count: 0
-      assert_select ".list-search .col-sm-4.col-xl-2 > select[name=app_id]"
+      assert_select "nav.nav-pills a.active[aria-current=page]", text: "全部", count: 2
+      assert_select "nav[aria-label=来源应用] a[href=?]", admins_benefits_path(kind, app_id: @origin_app.id)
+      assert_select ".list-search select", count: 0
     end
     get admins_membership_roster_path
-    assert_select ".list-search .col-sm-4.col-xl-2 > select[name=level]"
+    assert_select "nav[aria-label=当前等级] a.active", text: "当前会员"
+    assert_select "nav[aria-label=当前等级] a[href=?]", admins_membership_roster_path(level: "basic"), text: /已回到/
+    assert_select ".list-search select", count: 0
     get admins_operation_logs_path, params: { status: "success" }
     assert_select "form.list-search", count: 0
     assert_select "form.row .col-xl-3 .list-date"
@@ -82,6 +85,46 @@ class AdminListFiltersTest < ActionDispatch::IntegrationTest
       assert_select ".list-search input[name=q][value=日常]"
       assert_select ".list-search-actions a[href=?]", path, text: "重置筛选"
       assert_select "nav.nav-pills a[href=?]", "#{path}?#{filters.to_query}", text: "全部"
+    end
+  end
+
+  test "fifteen plan categories use links and a sixteenth keeps context in searchable choices" do
+    names = %w[门诊陪诊 检查陪同 复诊随访 住院陪护 异地就医 院内代办 代取报告 代取药品 儿童就诊 长者就诊 术后随访 康复陪同 体检陪同 出院协助]
+    category = names.map { |name| Category.create!(kind: "plan", name: name) }.last
+    filters = { q: "门诊", status: "active" }
+    selected = filters.merge(category_id: category.id)
+    get admins_offers_path("plan"), params: selected.merge(page: 1)
+    assert_response :success
+    assert_select "nav[aria-label=套餐分类] a", count: 16
+    assert_select "nav[aria-label=套餐分类] a.active[href=?]", admins_offers_path("plan", selected), text: category.name
+    assert_select "nav[aria-label=套餐分类] a[href=?]", admins_offers_path("plan", filters), text: "全部"
+    assert_select "form.list-search input[name=category_id][value=?]", category.id.to_s
+    Category.create!(kind: "plan", name: "家庭陪同")
+    get admins_offers_path("plan"), params: selected
+    assert_response :success
+    assert_select "nav[aria-label=套餐分类]", count: 0
+    assert_select "select[data-filter-links][data-enhanced-select=search][aria-label=套餐分类]" do
+      assert_select "option", count: 17
+      assert_select "option[selected][value=?]", admins_offers_path("plan", selected), text: category.name
+      assert_select "option[value=?]", admins_offers_path("plan", filters), text: "全部"
+    end
+    assert_select "script[src*='enhanced_select']", count: 1
+    assert_select "nav[aria-label=方案状态] a.active", text: "启用"
+  end
+
+  test "switching app retains date and type, and preserves the original personal benefit scope" do
+    filters = { q: "周", kind: "hold", date_range: "2026-12-01 – 2026-12-31" }
+    get admins_point_flows_path, params: filters
+    path = admins_point_flows_path(filters.merge(app_id: @origin_app.id))
+    assert_select "nav[aria-label=来源应用] a[href=?]", path
+    get path
+    assert_select "input[name=kind][value=hold]"
+    assert_select "input[name=app_id][value=?]", @origin_app.id.to_s
+    assert_select "input[name=date_range][value=?]", filters[:date_range]
+    %w[coupon plan].each do |kind|
+      scope = { owner: @user.id, back: { page: 2 }, q: "周" }
+      get admins_benefits_path(kind), params: scope
+      assert_select "nav[aria-label=来源应用] a[href=?]", admins_benefits_path(kind, scope.merge(app_id: @origin_app.id))
     end
   end
 

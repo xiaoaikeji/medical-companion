@@ -1,22 +1,23 @@
 <% content_for :title, "服务项目" %>
-<%= render "admins/shared/enhanced_select_assets" %>
 <%= render layout: "admins/shared/list_page_header", locals: { title: "服务项目", icon: :settings } do %>
   <% if @manage %><%= admin_action_link "新增服务", new_admins_service_path(@context), icon: :plus, classes: "btn-primary" %><% end %>
 <% end %>
+<% categories = @tree.options %>
+<% rows = [{ label: "服务状态", key: :state, options: Service::STATES, selected: @filters[:state] }] %>
+<% rows << admin_category_filter("服务分类", categories, @filters[:category_id]) if categories.any? %>
 <%= render "admins/shared/list_filters", id: "service-filters", label: "服务筛选条件",
-      rows: [{ label: "服务状态", key: :state, options: Service::STATES, selected: @filters[:state] }],
+      rows: rows,
       filter_url: ->(changes) { admins_services_path(@filters.merge(changes).compact) } %>
 <section class="card">
   <div class="card-header">
     <%= admin_list_search admins_services_path do |f| %>
       <div class="list-keyword"><%= f.search_field :q, value: @filters[:q], class: "form-control", placeholder: "服务名称 / 编号", aria: { label: "服务名称或编号" }, maxlength: 80, size: nil %></div>
-      <div class="col-12 col-sm-3 col-xl-2"><%= f.select :category_id, @tree.options, { selected: @filters[:category_id], include_blank: "全部分类" }, class: "form-select", data: { enhanced_select: "search" }, aria: { label: "服务分类" } %></div>
-      <%= f.hidden_field :state, value: @filters[:state] if @filters[:state] %>
+      <% @filters.slice(:state, :category_id).each do |key, value| %><%= f.hidden_field key, value: value %><% end %>
       <%= render "admins/shared/list_search_actions", reset_url: (admins_services_path if @filters.any?) %>
     <% end %>
   </div>
   <% if @items.empty? %>
-    <%= render "admins/shared/list_empty", icon: :settings, title: @tree.options.empty? ? "请先在分类管理新增服务分类" : "暂无符合条件的服务" %>
+    <%= render "admins/shared/list_empty", icon: :settings, title: categories.empty? ? "请先在分类管理新增服务分类" : "暂无符合条件的服务" %>
   <% else %>
     <table class="table table-sm table-auto table-vcenter card-table table-hover admin-list-table marketing-table mb-0">
       <thead><tr><th class="list-column-id px-2">ID</th><th class="px-2">服务名称</th><th class="px-2">服务分类</th><th class="px-2 col-xl-1">地点</th><th class="px-2 col-xl-1">时长</th><th class="px-2 col-xl-1">售价（元）</th><th class="px-2 col-xl-1"><span class="d-inline-flex align-items-center gap-1">状态<%= render "admins/shared/field_help", label: "查看服务状态说明", text: "正常销售可直接购买或用套餐预约。已停售仍可用已购套餐，暂停服务则不能新预约。" %></span></th><th scope="col" class="w-1 px-2">操作</th></tr></thead>

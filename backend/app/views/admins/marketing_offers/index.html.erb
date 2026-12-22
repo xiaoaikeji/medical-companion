@@ -1,19 +1,18 @@
 <% title = marketing_title(@kind) %>
 <% content_for :title, title %>
 <% content_for :fill_content, "true" if @items.empty? %>
-<%= render "admins/shared/enhanced_select_assets" if @categories.any? %>
 <%= render layout: "admins/shared/list_page_header", locals: { title: title, icon: :wallet } do %>
   <% if @rights.include?(:manage) %><%= admin_action_link "新增#{@coupon ? '活动' : '方案'}", new_admins_offer_path(@kind, @context), icon: :plus, classes: "btn-primary" %><% end %>
 <% end %>
-<%= render "admins/shared/list_filters", id: "offer-filters", label: "#{title}筛选条件",
-      rows: [{ label: @coupon ? "活动状态" : "方案状态", key: :status, options: { "active" => "启用", "disabled" => "停用" }, selected: @filters[:status] }],
+<% rows = [{ label: @coupon ? "活动状态" : "方案状态", key: :status, options: { "active" => "启用", "disabled" => "停用" }, selected: @filters[:status] }] %>
+<% rows << admin_category_filter("套餐分类", @categories, @filters[:category_id]) if @categories.any? %>
+<%= render "admins/shared/list_filters", id: "offer-filters", label: "#{title}筛选条件", rows: rows,
       filter_url: ->(changes) { admins_offers_path(@kind, @filters.merge(changes).compact) } %>
 <section class="<%= class_names("card", "flex-fill" => @items.empty?) %>">
   <div class="card-header">
     <%= admin_list_search admins_offers_path(@kind) do |f| %>
       <div class="list-keyword"><%= f.search_field :q, value: @filters[:q], size: nil, maxlength: 80, class: "form-control", placeholder: "名称", aria: { label: "名称" } %></div>
-      <%= f.hidden_field :status, value: @filters[:status] if @filters[:status] %>
-      <% if @categories.any? %><div class="col-12 col-sm-4 col-xl-2"><%= f.select :category_id, @categories, { include_blank: "全部分类", selected: @filters[:category_id] }, class: "form-select", data: { enhanced_select: @categories.size >= 50 ? "search" : "single" }, aria: { label: "套餐分类" } %></div><% end %>
+      <% @filters.slice(:status, :category_id).each do |key, value| %><%= f.hidden_field key, value: value %><% end %>
       <%= render "admins/shared/list_search_actions", reset_url: (admins_offers_path(@kind) if @filters.any?) %>
     <% end %>
   </div>

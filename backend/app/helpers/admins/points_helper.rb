@@ -1,4 +1,11 @@
 module Admins::PointsHelper
+  def point_filter_rows(filters, apps, app_key:)
+    types = Points::KINDS.keys.index_with { |kind| Points.title(kind) }
+    rows = [ { label: "变动类型", key: :kind, options: types, selected: filters[:kind] } ]
+    rows << { label: "来源应用", key: app_key, options: apps, selected: filters[app_key] } if apps.any?
+    rows
+  end
+
   def point_hints
     @point_hints ||= {
       "账面#{Points.label}" => "已入账的余额，包含冻结和已到期待清理的部分。",

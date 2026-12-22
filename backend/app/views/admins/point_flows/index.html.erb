@@ -1,8 +1,11 @@
 <% title = "#{Points.label}流水" %>
 <% content_for :title, title %>
 <% content_for :fill_content, "true" if @operations&.empty? %>
-<%= render "admins/shared/enhanced_select_assets" %>
 <%= render "admins/shared/list_page_header", title: title, icon: :wallet %>
+<% apps = @apps.to_h { |app| [app.id, @names.fetch([app.provider, app.appid])] } %>
+<%= render "admins/shared/list_filters", id: "flow-filters", label: "#{title}筛选条件",
+      rows: point_filter_rows(@filters, apps, app_key: :app_id),
+      filter_url: ->(changes) { admins_point_flows_path(@filters.merge(changes).compact) } %>
 <section class="<%= class_names('card', 'flex-fill' => @operations&.empty?) %>">
   <%= render "admins/points/search", flows: true, path: admins_point_flows_path %>
   <% if @operations&.empty? %>

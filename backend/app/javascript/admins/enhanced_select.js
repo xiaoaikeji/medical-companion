@@ -17,6 +17,11 @@ window.initializeAdminSelects = (root = document) => {
 
     const widget = new window.TomSelect(select, options);
     if (submitOnChange) widget.on("change", () => select.form?.requestSubmit());
+    if (select.hasAttribute("data-filter-links")) {
+      widget.on("change", (path) => {
+        if (path && new URL(path, location.href).origin === location.origin) location.assign(path);
+      });
+    }
     if (select.closest(".list-search")) {
       const truncate = (item) => item.classList.add("text-truncate");
       widget.control.querySelectorAll(".item").forEach(truncate);

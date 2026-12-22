@@ -42,15 +42,15 @@ class PeizhenPointsTest < ActionDispatch::IntegrationTest
       assert_select "tbody tr", count: 2
       assert_select "a", text: "调整积分", count: 0
       apps.each do |origin|
-        assert_select "select[name=origin] option[value=?]", origin.appid, text: origin.nickname
+        assert_select "nav[aria-label=来源应用] a[href=?]", admins_user_points_path(@user, origin: origin.appid, back: { app_id: app.id }), text: origin.nickname
         assert_select ".point-origin[tabindex='0'][data-bs-trigger='hover focus click'][title*=?]", origin.appid, text: origin.nickname, count: 1
       end
-      assert_select "tbody, select[name=origin]", text: /alpha|beta/, count: 0
+      assert_select "tbody, nav[aria-label=来源应用]", text: /alpha|beta/, count: 0
       get admins_user_points_path(@user, origin: app.appid)
       assert_select "dd", text: "300", count: 2
       assert_select "tbody tr", count: 1
       assert_select "tbody tr", text: /#{app.nickname}/
-      assert_select "select[name=origin] option[selected]", text: app.nickname
+      assert_select "nav[aria-label=来源应用] a.active[aria-current=page]", text: app.nickname
       refute_includes response.body, @user.mobile
     end
     get admins_user_points_path(@other)
@@ -89,8 +89,8 @@ class PeizhenPointsTest < ActionDispatch::IntegrationTest
     end
     App.create!(provider: "douyin", appid: first.appid, nickname: "其他平台")
     get admins_user_points_path(@user)
-    assert_select "select[name=origin] option[value=?]", first.appid, text: "同名陪诊（1）"
-    assert_select "select[name=origin] option[value=?]", second.appid, text: "同名陪诊（2）"
+    assert_select "nav[aria-label=来源应用] a[href=?]", admins_user_points_path(@user, origin: first.appid), text: "同名陪诊（1）"
+    assert_select "nav[aria-label=来源应用] a[href=?]", admins_user_points_path(@user, origin: second.appid), text: "同名陪诊（2）"
     assert_select ".point-origin", text: "同名陪诊（2）"
     refute_includes response.body, "其他平台"
 
@@ -101,7 +101,7 @@ class PeizhenPointsTest < ActionDispatch::IntegrationTest
     get admins_user_points_path(@user)
     assert_select "tbody tr", count: 2
     assert_select ".point-origin", text: /微信小程序/, count: 2
-    assert_select "tbody, select[name=origin]", text: /wx-one|wx-two/, count: 0
+    assert_select "tbody, nav[aria-label=来源应用]", text: /wx-one|wx-two/, count: 0
     refute_includes response.body, "其他团队的名称"
   end
 
@@ -121,8 +121,8 @@ class PeizhenPointsTest < ActionDispatch::IntegrationTest
     assert_select "tbody tr", count: 3
     refute_match(/占用|预留|待确认|已结清/, response.body)
     assert_select "dt", text: "冻结积分"
-    assert_select "option[value=hold]", text: "冻结"
-    assert_select "option[value=release]", text: "解冻"
+    assert_select "nav[aria-label=变动类型] a.active", text: "冻结"
+    assert_select "nav[aria-label=变动类型] a[href=?]", admins_user_points_path(@user, kind: "release"), text: "解冻"
     assert_select ".point-source", text: /下单冻结积分/, count: 3
     assert_select ".point-kind", text: /冻结中/, count: 1
     assert_select ".point-kind", text: /已抵扣/, count: 1

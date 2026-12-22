@@ -31,6 +31,8 @@ class SkillDirectoryTest < ActionDispatch::IntegrationTest
     assert_select "tbody tr", count: 1
     get admins_skill_path(row, q: "急救")
     assert_response :success
+    assert_select ".admin-detail-field dt", text: "类型"
+    assert_select ".admin-detail-field dd", text: "资质"
     get edit_admins_skill_path(row)
     assert_response :success
     assert_select ".card-header #skill_enabled", count: 0

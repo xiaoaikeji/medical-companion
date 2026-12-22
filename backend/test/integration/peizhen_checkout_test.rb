@@ -689,6 +689,8 @@ class PeizhenCheckoutTest < ActionDispatch::IntegrationTest
       assert_select "#estimate_user_no[data-estimate-users] option[selected]", text: /一禾/
       assert_select "#estimate_app_id option[selected][value=?]", @a.id.to_s
     end
+    assert_select ".admin-detail-field dt", text: "所属分类"
+    assert_select ".admin-detail-field dd", text: @regular.code
     assert_select "#estimate-result .alert-success"
     assert_select "h2", text: /实付对比.*一禾/
     assert_select "td", text: /visit-coupon/

@@ -1,4 +1,7 @@
-<% content_for :head do %>
-  <%= stylesheet_link_tag "tabler/libs/tom-select/dist/css/tom-select.bootstrap5.min" %>
-  <%= javascript_include_tag "tabler/libs/tom-select/dist/js/tom-select.base.min", "admins/area_options", "admins/enhanced_select", defer: true %>
+<% unless content_for?(:admin_select_loaded) %>
+  <% content_for :admin_select_loaded, "true" %>
+  <% content_for :head do %>
+    <%= stylesheet_link_tag "tabler/libs/tom-select/dist/css/tom-select.bootstrap5.min" %>
+    <%= javascript_include_tag "tabler/libs/tom-select/dist/js/tom-select.base.min", "admins/area_options", "admins/enhanced_select", defer: true %>
+  <% end %>
 <% end %>

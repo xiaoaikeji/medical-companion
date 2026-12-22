@@ -12,9 +12,7 @@
   <%= render layout: "admins/shared/form_section", locals: { title: row.name, first: true, actions: status } do %>
     <% fields = { "类型" => Skill::KINDS[row.kind], "排序" => row.sort, "最近修改" => admin_list_time(row.updated_at) } %>
     <% fields["内部备注"] = row.note if @manage && row.note.present? %>
-    <% fields.each do |name, value| %>
-      <div class="col-12 col-md-4 text-break"><div class="text-secondary mb-1"><%= name %></div><%= value %></div>
-    <% end %>
+    <%= render "admins/shared/field_rows", columns: 3, fields: fields, full: ["内部备注"], spacious: true %>
   <% end %>
   <%= render layout: "admins/shared/form_section", locals: { title: "认定要求" } do %>
     <% Skill::CHECKS.each do |key, label| %>

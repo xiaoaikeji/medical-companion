@@ -1,7 +1,6 @@
 <% title = "#{Points.label}明细" %>
 <% content_for :title, title %>
 <% content_for :fill_content, "true" if @operations.empty? %>
-<%= render "admins/shared/enhanced_select_assets" %>
 <%= render layout: "admins/shared/list_page_header", locals: { title: title, icon: :wallet } do %>
   <%= render "back" %>
   <%= link_to admins_user_path(@user, @back["from"] ? {} : @back), class: "btn text-nowrap" do %><%= render "layouts/admins/icon", name: :arrow_left %>返回用户<% end %>
@@ -10,6 +9,9 @@
   <% end %>
 <% end %>
 <%= render "summary" %>
+<%= render "admins/shared/list_filters", id: "point-filters", label: "#{title}筛选条件",
+      rows: point_filter_rows(@filters, @origins, app_key: :origin),
+      filter_url: ->(changes) { admins_user_points_path(@user, @filters.except(:operation).merge(changes).compact.merge(back: @back)) } %>
 <section class="<%= class_names('card', 'flex-fill' => @operations.empty?) %>">
   <% if @recent %>
     <div class="card-header">
@@ -18,23 +20,13 @@
   <% end %>
   <% if @filters[:operation] %><div class="card-header">定位操作 #<%= @filters[:operation] %></div><% end %>
   <div class="card-header flex-shrink-0">
-    <%= form_with url: admins_user_points_path(@user), method: :get, class: "row g-2 align-items-center w-100", html: { role: "search", aria: { label: "筛选明细" } } do |form| %>
+    <%= admin_list_search admins_user_points_path(@user), label: "筛选明细" do |form| %>
       <% @back.each do |field, value| %><%= hidden_field_tag "back[#{field}]", value %><% end %>
-      <div class="col-12 col-sm-6 col-xl-2">
-        <%= form.select :kind, options_for_select([["全部类型", ""]] + Points::KINDS.keys.map { |value| [Points.title(value), value] }, @filters[:kind]), {}, class: "form-select", data: { enhanced_select: "single" }, aria: { label: "变动类型" } %>
-      </div>
-      <% if @origins.any? %>
-        <div class="col-12 col-sm-6 col-xl-3">
-          <%= form.select :origin, options_for_select([["全部应用", ""]] + @origins.map { |id, name| [name, id] }, @filters[:origin]), {}, class: "form-select", data: { enhanced_select: "single" }, aria: { label: "来源应用" } %>
-        </div>
-      <% end %>
-      <div class="col-12 col-xl d-flex flex-wrap flex-sm-nowrap gap-2">
+      <% @filters.slice(:kind, :origin).each do |key, value| %><%= form.hidden_field key, value: value %><% end %>
+      <div class="list-keyword">
         <%= form.search_field :number, value: @filters[:number], maxlength: 100, size: nil, class: "form-control", placeholder: "业务编号 / 操作编号", aria: { label: "业务编号或操作编号" } %>
-        <%= form.button type: "submit", class: "btn text-nowrap" do %><%= render "layouts/admins/icon", name: :search %>搜索<% end %>
-        <% if @filters.any? %>
-          <%= link_to admins_user_points_path(@user, back: @back), class: "btn text-nowrap" do %><%= render "layouts/admins/icon", name: :rotate %>重置筛选<% end %>
-        <% end %>
       </div>
+      <%= render "admins/shared/list_search_actions", reset_url: (admins_user_points_path(@user, back: @back) if @filters.any?) %>
     <% end %>
   </div>
   <% if @operations.empty? %>

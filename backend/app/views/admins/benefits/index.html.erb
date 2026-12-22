@@ -1,13 +1,15 @@
 <% title = @owner ? "#{@owner.display_name}持有的#{Marketing.label(@kind)}" : marketing_title(@kind, records: true) %>
 <% content_for :title, title %>
 <% content_for :fill_content, "true" if @items.empty? %>
-<%= render "admins/shared/enhanced_select_assets" %>
 <%= render layout: "admins/shared/list_page_header", locals: { title: title, icon: :wallet } do %>
   <% if @owner %><%= admin_action_link "返回用户", admins_user_path(@owner, @back), icon: :arrow_left %><% end %>
   <% if @origin %><%= admin_action_link "返回#{marketing_title(@kind)}", admins_offers_path(@kind, @origin.except("from")), icon: :arrow_left %><% end %>
 <% end %>
-<%= render "admins/shared/list_filters", id: "benefit-filters", label: "#{title}筛选条件",
-      rows: [{ label: @coupon ? "优惠券状态" : "购卡单状态", key: :state, options: Admins::BenefitsHelper::STATES.slice(*@states), selected: @filters[:state] }],
+<% rows = [{ label: @coupon ? "优惠券状态" : "购卡单状态", key: :state, options: Admins::BenefitsHelper::STATES.slice(*@states), selected: @filters[:state] }] %>
+<% if @apps.any? %>
+  <% rows << { label: "来源应用", key: :app_id, options: @apps.transform_values { |app| benefit_app(app) }, selected: @filters[:app_id] } %>
+<% end %>
+<%= render "admins/shared/list_filters", id: "benefit-filters", label: "#{title}筛选条件", rows: rows,
       filter_url: ->(changes) { admins_benefits_path(@kind, @filters.merge(changes).compact) } %>
 <section class="<%= class_names("card", "flex-fill" => @items.empty?) %>">
   <div class="card-header">
@@ -19,8 +21,7 @@
       <% if @origin %><% @origin.each do |key, val| %><%= hidden_field_tag "origin[#{key}]", val %><% end %><% end %>
       <% if @filters[:offer_id] %><%= hidden_field_tag "offer_id", @filters[:offer_id] %><span class="align-self-center"><%= @coupon ? "活动" : "方案" %> #<%= @filters[:offer_id] %></span><% end %>
       <div class="list-keyword"><%= f.search_field :q, value: @filters[:q], size: nil, class: "form-control", placeholder: "用户 / 关联单号", aria: { label: "用户或关联单号" } %></div>
-      <%= f.hidden_field :state, value: @filters[:state] if @filters[:state] %>
-      <div class="col-12 col-sm-4 col-xl-2"><%= f.select :app_id, @apps.values.map { |a| ["#{a.nickname.presence || '应用'} · ##{a.id}", a.id] }, { selected: @filters[:app_id], include_blank: "全部应用" }, class: "form-select", data: { enhanced_select: @apps.size >= 50 ? "search" : "single" }, aria: { label: "来源应用" } %></div>
+      <% @filters.slice(:state, :app_id).each do |key, value| %><%= f.hidden_field key, value: value %><% end %>
       <%= render "admins/shared/list_search_actions", reset_url: (admins_benefits_path(@kind, @filters.slice(:owner, :back, :origin)) if @filters.except(:owner, :back, :origin).any?) %>
     <% end %>
   </div>
