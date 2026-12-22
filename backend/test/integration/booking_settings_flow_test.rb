@@ -202,7 +202,8 @@ class BookingSettingsFlowTest < ActionDispatch::IntegrationTest
     assert_response :ok
     html = Nokogiri::HTML(response.body)
     { tokens: Directory::Change::SETTING_KEYS.to_h { |k| [ k, html.at_css("input[name='setting_token[#{k}]']")["value"] ] },
-      values: { "default_area_id" => html.at_css("#booking_settings_default_area_id option[selected]")&.[]("value").to_s,
+      values: { "max_days" => html.at_css("#booking_settings_max_days")["value"].to_s,
+                "default_area_id" => html.at_css("#booking_settings_default_area_id option[selected]")&.[]("value").to_s,
                 "hospital_enabled" => html.at_css("#booking_settings_hospital_enabled[checked]") ? "1" : "0" } }
   end
 

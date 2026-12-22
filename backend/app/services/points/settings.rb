@@ -1,7 +1,24 @@
 module Points
   class Settings
     include ActiveModel::Model
-    attr_accessor :valid_days, :revision, :reason
+    DEFAULTS = { "redeem" => true, "per_yuan" => 100, "cap" => 10, "reward" => 1 }.freeze
+    attr_accessor :valid_days, :revision, :reason, :redeem, :per_yuan, :cap, :reward
+
+    def effective
+      DEFAULTS.to_h do |key, default|
+        value = public_send(key)
+        next [ key, default ] if value.nil?
+        if key == "redeem"
+          raise Error, "请确认抵扣开关" unless [ true, false, "0", "1" ].include?(value)
+          [ key, value == true || value == "1" ]
+        else
+          min = key == "per_yuan" ? 1 : 0
+          max = key == "cap" ? 100 : 999_999
+          raise Error, "请核对积分比例和上限" unless value.to_s.match?(/\A\d+\z/) && value.to_i.between?(min, max)
+          [ key, value.to_i ]
+        end
+      end
+    end
 
     validates :valid_days, format: { with: /\A(0|[1-9]\d{0,4})\z/, message: "请填写 0 至 99999 的整数，0 表示永久" }
     validate { errors.add(:reason, "请填写文字说明") if reason.present? && !reason.is_a?(String) }
@@ -17,7 +34,7 @@ module Points
       days = values.fetch("valid_days", Points.policy.default_days)
       raise Mismatch, "请核查#{Points.label}有效期设置" unless days.is_a?(Integer) && days.between?(0, 99_999)
 
-      new(valid_days: days, revision: values.fetch("version", 0).to_s)
+      new(**values.slice(*DEFAULTS.keys).symbolize_keys, valid_days: days, revision: values.fetch("version", 0).to_s)
     end
 
     def save!(actor)
@@ -30,12 +47,19 @@ module Points
         before = self.class.current
         raise Conflict, "设置已变化，请刷新核对后再提交" unless before.revision == revision
 
-        next if before.valid_days == valid_days.to_i
+        DEFAULTS.each_key { |key| public_send("#{key}=", before.public_send(key)) if public_send(key).nil? }
+        begin
+          rules = effective
+        rescue Error => error
+          errors.add(:base, error.message)
+          raise
+        end
+        next if before.valid_days == valid_days.to_i && before.effective == rules
 
         version = revision.to_i + 1
-        record.update!(settings: record.settings.merge("valid_days" => valid_days.to_i, "version" => version))
+        record.update!(settings: record.settings.merge(rules).merge("valid_days" => valid_days.to_i, "version" => version))
         Log.record!(category: "points", action: "points.configure", actor: actor, target: record,
-          details: { days_before: before.valid_days, days_after: valid_days.to_i, version: version,
+          details: { before: before.effective, after: rules, days_before: before.valid_days, days_after: valid_days.to_i, version: version,
                      reason: reason.strip, effective_at: Time.current.iso8601(6) })
       end
     end

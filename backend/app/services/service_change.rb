@@ -1,0 +1,106 @@
+class ServiceChange
+  TEXT = %w[intro steps tags notice included excluded].freeze
+  FIELDS = %i[name category_id legacy_code duration price original_price location_type recommend sort note state
+              advance_booking overtime_minutes overtime_price skill_groups position redeem per_yuan cap reward
+              lock_version reason acknowledge] + TEXT.map(&:to_sym) + Service::FLAGS.map(&:to_sym)
+
+  def initialize(record, actor, input)
+    @record, @actor, @input = record, actor, input.to_h.with_indifferent_access
+  end
+
+  def save!
+    Service.transaction(requires_new: true) do
+      admin = Admin.lock.find(@actor.id)
+      PeizhenCatalog.lock_grant(admin)
+      raise Catalog::Denied unless Catalog.access(admin, "service").include?(:manage)
+      Category.synchronize!
+      @record.lock! if @record.persisted?
+      raise Catalog::Error, "项目已变化，请刷新核对" unless @record.lock_version.to_s == @input[:lock_version]
+      reason = @input[:reason].to_s.strip
+      raise Catalog::Error, "请填写 1 至 300 字操作原因" unless reason.size.between?(1, 300)
+      before = @record.persisted? ? @record.attributes.slice(*Service::FIELDS) : {}
+      apply!
+      @record.save!
+      Log.record!(actor: admin, category: "catalog", action: "service.save", target: @record,
+        details: { reason: reason, version: @record.lock_version, before: before,
+          after: @record.attributes.slice(*Service::FIELDS), effective_at: Time.current.iso8601(6) })
+    end
+  rescue Points::Error, Marketing::Error => error
+    raise Catalog::Error, error.message
+  end
+
+  private
+
+  def apply!
+    state = @input[:state]
+    raise Catalog::Error, "请选择有效状态" unless Service::STATES.key?(state)
+    if @record.deleted_at
+      raise Catalog::Error, "恢复后请另行开放履约" unless state == "paused"
+      @record.assign_attributes(deleted_at: nil, enabled: false, category_id: Directory.id(@input[:category_id]))
+      return
+    end
+    if @record.persisted?
+      if state != "selling" && @record.offers.any? { |offer| offer.kind == "plan" }
+        raise Catalog::Error, "请先到套餐方案停售包含该服务的在售方案，已售卡仍按原约定履约"
+      end
+      if state == "archived" && (@record.enabled? || @record.outstanding_cards.positive? || @record.offers.any? || in_flight?)
+        raise Catalog::Error, "请先暂停履约并处理活动、余次和在途业务"
+      end
+    elsif state == "archived"
+      raise Catalog::Error, "新建项目不能直接归档"
+    elsif @input[:legacy_code].present?
+      raise Catalog::Error, "原编号已经绑定或无待核对记录" unless PeizhenCatalog.unresolved.include?(@input[:legacy_code])
+      @record.code = @input[:legacy_code]
+    end
+    @record.assign_attributes(@input.slice(:name, :location_type, :recommend, :note, :sort))
+    @record.assign_attributes(category_id: Directory.id(@input[:category_id]), price: money(:price),
+      original_price: money(:original_price), duration: integer(:duration), enabled: state.in?(%w[selling closed]),
+      deleted_at: (Time.current if state == "archived"))
+    @record.details = @record.details.merge(@input.slice(*TEXT).to_h)
+      .merge("homepage" => { "position" => @input[:position].presence }.compact)
+    @record.rules = @record.rules.merge(rules)
+  end
+
+  def in_flight?
+    events = MarketingEvent.where(kind: "checkout")
+    events.where(action: "confirm").where("result->>'item' = ?", @record.code)
+      .where.not(number: events.where(action: %w[complete closed]).select(:number)).exists?
+  end
+
+  def integer(key)
+    value = @input[key].presence
+    return unless value
+    raise Catalog::Error, "请填写有效的非负整数" unless value.to_s.match?(/\A\d{1,8}\z/)
+
+    value.to_i
+  end
+
+  def money(key)
+    Marketing::Configuration.cents(@input[key]) if @input[key].present?
+  end
+
+  def rules
+    values = Service::FLAGS.to_h { |key| [ key, @input[key] == "1" ] }
+    values["sale_closed"] = @input[:state] != "selling"
+    values["advance_booking"] = integer(:advance_booking) || 0
+    docs = Array(@input[:required_documents]).compact_blank
+    raise Catalog::Error, "请核对资料类型" if (docs - %w[1 2]).any? || docs.uniq != docs
+    values["required_documents"] = docs.map(&:to_i)
+    values["skill_groups"] = @input[:skill_groups].to_s.lines.map(&:strip).compact_blank.map do |line|
+      list = line.split(/[、,，\s]+/).map { |id| Directory.id(id) }.uniq
+      raise Catalog::Error, "技能组请填写有效的技能编号" if list.empty? || list.include?(nil)
+      list
+    end
+    values["overtime"] = nil
+    if @input[:overtime_price].present? || @input[:overtime_minutes].present?
+      minutes, cents = integer(:overtime_minutes), money(:overtime_price)
+      raise Catalog::Error, "请同时填写加时分钟数和单价，且均须大于零" unless minutes&.positive? && cents&.positive?
+      values["overtime"] = { "unit_minutes" => minutes, "unit_cents" => cents }
+    end
+    if Points.enabled?
+      overrides = @input.slice(*Points::Settings::DEFAULTS.keys).compact_blank
+      values["points"] = Points::Settings.new(overrides).effective.slice(*overrides.keys)
+    end
+    values
+  end
+end

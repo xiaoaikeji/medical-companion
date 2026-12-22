@@ -2,13 +2,13 @@ module Directory
   class SettingsForm
     include ActiveModel::Model
 
-    attr_accessor :default_area_id, :hospital_enabled
+    attr_accessor :default_area_id, :hospital_enabled, :max_days
     attr_reader :tokens
 
     def initialize(booking:, actor:, values: nil, tokens: nil)
       @actor = actor
       @default_before = Area.opened.find_by(id: Directory.id(booking.settings["default_area_id"]))
-      shown = { "default_area_id" => @default_before&.id.to_s, "hospital_enabled" => booking.settings["hospital_enabled"] == true ? "1" : "0" }
+      shown = { "max_days" => booking.settings["max_days"].to_s, "default_area_id" => @default_before&.id.to_s, "hospital_enabled" => booking.settings["hospital_enabled"] == true ? "1" : "0" }
       super(values || shown)
       @tokens = tokens || shown.to_h do |kind, value|
         [ kind, verifier.generate([ value, Change.revision(kind, booking, booking) ], purpose: purpose(kind)) ]
@@ -19,6 +19,7 @@ module Directory
       Change::SETTING_KEYS.each_with_object({}) do |kind, edits|
         value = public_send(kind)
         token = tokens[kind]
+        next if kind == "max_days" && value.nil? && token.nil?
         before, revision = verifier.verified(token, purpose: purpose(kind)) if token.is_a?(String)
         unless value.is_a?(String) && before.is_a?(String) && revision.is_a?(String)
           raise Change::Conflict, "表单不完整或已失效，请刷新后重试"

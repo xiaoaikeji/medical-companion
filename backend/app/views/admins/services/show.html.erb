@@ -1,0 +1,59 @@
+<% content_for :title, "服务详情" %>
+<% s = @service; r = s.rules %>
+<%= render "admins/shared/enhanced_select_assets" %>
+<%= render layout: "admins/shared/list_page_header", locals: { title: "服务详情", icon: :settings } do %>
+  <%= admin_action_link "返回列表", admins_services_path(@context), icon: :arrow_left %>
+  <% if @manage %><%= admin_action_link "编辑服务", edit_admins_service_path(s, @context), icon: :edit, classes: "btn-primary" %><% end %>
+<% end %>
+<section class="card mb-3">
+  <%= render layout: "admins/shared/form_section", locals: { title: s.name, first: true } do %>
+    <% { "服务编号" => s.code, "所属分类" => @tree.path(s.category_id), "服务状态" => Service::STATES[s.state],
+         "平台售价" => "#{s.yuan} 元", "预计时长" => (s.duration && "#{s.duration} 分钟"), "服务地点" => Service::LOCATIONS[s.location_type],
+         "预约提前量" => "#{r['advance_booking'].to_i} 分钟", "加时费用" => (r["overtime"] ? "每 #{r.dig('overtime','unit_minutes')} 分钟 #{s.yuan(r.dig('overtime','unit_cents'))} 元" : "不提供"),
+         "本人参与" => (r["requires_presence"] ? "需要" : "可代办"), "费用包含" => s.details["included"], "费用不含" => s.details["excluded"], "预约须知" => s.details["notice"] }.each do |label, value| %>
+      <div class="col-12 col-md-6 col-xl-4 text-break"><div class="text-secondary mb-1"><%= label %></div><%= value.presence || "—" %></div>
+    <% end %>
+  <% end %>
+  <% if @manage || @levels %>
+    <%= render layout: "admins/shared/form_section", locals: { title: "适用权益" } do %>
+      <% if Points.enabled? && @manage %>
+        <% rule = s.points_rule %>
+        <div class="col-12"><strong class="me-2">积分</strong><%= rule["redeem"] ? "#{rule['per_yuan']} 分抵 1 元，上限 #{rule['cap']}%" : "关闭抵扣" %>，实付每元赠 <%= rule["reward"] %> 分</div>
+      <% end %>
+      <% Array(@levels).each do |level| %>
+        <% extra = level.dig("overrides",s.code); rule = extra.is_a?(Hash) ? extra : level %>
+        <div class="col-12 col-md-6"><%= link_to level["name"], edit_admins_membership_level_path(level["list_id"]), class: "me-2" %>
+          <%= extra == "off" || !rule["minimum"] ? "无减免" : "满 #{s.yuan(rule['minimum'])} 减 #{s.yuan(rule['discount'])} 元" %>
+        </div>
+      <% end %>
+      <% Array(@offers).each do |offer| %>
+        <% if Marketing.access(offer.kind, current_admin, user_access).include?(:offers) %>
+          <div class="col-12 col-md-6"><%= Marketing.label(offer.kind) %>　<%= link_to offer.name, edit_admins_offer_path(offer.kind,offer) %></div>
+        <% end %>
+      <% end %>
+    <% end %>
+  <% end %>
+</section>
+<section class="card">
+  <%= form_with url: admins_service_path(s), method: :get, scope: :estimate do |f| %>
+    <% @context.each do |key,value| %><%= hidden_field_tag key, value %><% end %>
+    <%= render layout: "admins/shared/form_section", locals: { title: "预约与价格试算", first: true, help: "仅核对项目、地点、时间和价格。未排班，不占用任何权益。加时需另行确认。" } do %>
+      <% @input = @estimate %>
+      <% if s.location_type == "hospital" %>
+        <%= render "field", f: f, field: :hospital_id, label: "到院地点", required: true, options: [["请选择院区",""]] + @hospitals.map { |h| ["#{h.name} · #{h.area.full_path}",h.id] } %>
+      <% else %>
+        <%= render "field", f: f, field: :area_id, label: "上门地区", required: true, options: [["请选择地区",""]] + @areas.map { |a| [a.full_path,a.id] } %>
+        <%= render "field", f: f, field: :address, label: "上门地点", hint: "仅输入模拟地点，勿填个人地址", required: true %>
+      <% end %>
+      <div class="col-12 col-md-6">
+        <%= f.label :at, "预约时间", class: "form-label required" %>
+        <%= f.datetime_local_field :at, value: @estimate&.dig(:at), class: "form-control", required: true %>
+      </div>
+      <% if r["overtime"] %><%= render "field", f: f, field: :overtime_units, label: "另计加时单位数", value: 0 %><% end %>
+      <% if @quote %><div class="col-12"><div class="alert alert-success mb-0">平台售价 <%= s.yuan(@quote["price"]) %> 元，加时另计 <%= s.yuan(@quote["extra_cents"]) %> 元。人员排班待核实。</div></div><% end %>
+    <% end %>
+    <div class="<%= admin_form_actions_class("card-footer bg-transparent") %>">
+      <%= render "admins/shared/submit_button", icon: :search, label: "试算" %>
+    </div>
+  <% end %>
+</section>

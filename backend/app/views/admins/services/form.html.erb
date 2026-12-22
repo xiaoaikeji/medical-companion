@@ -1,0 +1,73 @@
+<% s = @service; r = s.rules; d = s.details; title = s.persisted? ? "编辑服务" : "新增服务" %>
+<% content_for :title, title %>
+<%= render "admins/shared/enhanced_select_assets" %>
+<%= render layout: "admins/shared/list_page_header", locals: { title: title, icon: :settings } do %>
+  <%= admin_action_link "返回列表", admins_services_path(@context), icon: :arrow_left %>
+<% end %>
+<%= form_with model: s, url: (s.persisted? ? admins_service_path(s, @context) : admins_services_path(@context)), class: "card", data: { admin_form: true } do |f| %>
+  <%= f.hidden_field :lock_version %>
+  <%= render layout: "admins/shared/form_section", locals: { title: "服务信息", first: true } do %>
+    <%= render "field", f: f, field: :name, label: "服务名称", value: s.name, required: true %>
+    <%= render "field", f: f, field: :category_id, label: "服务分类", value: s.category_id, options: [["请选择服务分类", ""]] + @tree.options, required: true %>
+    <%= render "field", f: f, field: :price, label: "售价（元）", value: s.yuan, required: true %>
+    <%= render "field", f: f, field: :original_price, label: "划线价（元）", help: "仅用于展示，价格试算使用实际售价。", value: s.yuan(s.original_price) %>
+    <%= render "field", f: f, field: :duration, label: "预计时长（分钟）", value: s.duration, help: "开放履约前必填。代办的预计时间仅用于排班。" %>
+    <%= render "field", f: f, field: :location_type, label: "服务地点", value: s.location_type, options: Service::LOCATIONS.invert, required: true %>
+    <%= render "field", f: f, field: :sort, label: "展示顺序", value: s.sort %>
+    <%= render "field", f: f, field: :position, label: "首页位置", value: d.dig("homepage", "position"), options: [["不在首页展示",""],["首页服务区","首页"]] %>
+    <% if s.new_record? && PeizhenCatalog.unresolved.any? %>
+      <%= render "field", f: f, field: :legacy_code, label: "关联旧会员项目", options: [["全新服务，自动编号",""]] + PeizhenCatalog.unresolved, help: "仅在确认是同一服务后选择原编号。保存后无法更改。" %>
+    <% end %>
+    <div class="col-12"><label class="form-check form-switch mb-0"><%= f.check_box :recommend, class: "form-check-input" %><span class="form-check-label">推荐服务</span></label></div>
+  <% end %>
+  <%= render layout: "admins/shared/form_section", locals: { title: "预约条件" } do %>
+    <%= render "field", f: f, field: :advance_booking, label: "至少提前（分钟）", value: r.fetch("advance_booking", 0), help: "最远日期由预约设置统一管理，今天另算。" %>
+    <%= render "field", f: f, field: :requires_presence, label: "本人参与", value: r["requires_presence"] ? "1" : "0", required: true, options: [["需要本人到场","1"],["允许代办","0"]] %>
+    <%= render "field", f: f, field: :overtime_minutes, label: "加时单位（分钟）", value: r.dig("overtime", "unit_minutes"), hint: "两项均留空则关闭加时" %>
+    <%= render "field", f: f, field: :overtime_price, label: "每单位加时费（元）", value: s.yuan(r.dig("overtime", "unit_cents")) %>
+    <%= render "field", f: f, field: :skill_groups, label: "技能条件组", value: Array(r["skill_groups"]).map { |g| g.join("、") }.join("\n"), area: true, hint: "每行一组，同组技能编号用顿号分隔", help: "每组至少符合一项。无需额外技能时请留空并明确勾选。" %>
+    <div class="col-12 col-md-6">
+      <div class="form-label">服务要求</div>
+      <% { no_skill_required: "无需额外技能", manual_approval_required: "需专项授权", emergency_contact_required: "需紧急联系人", feedback_required: "完单需反馈" }.each do |key, label| %>
+        <label class="form-check"><%= f.check_box key, checked: @input ? @input[key] == "1" : r[key.to_s], class: "form-check-input" %><span class="form-check-label"><%= label %></span></label>
+      <% end %>
+    </div>
+    <div class="col-12">
+      <div class="form-label">所需资料</div>
+      <% %w[身份证 医保卡].each_with_index do |label, i| %>
+        <label class="form-check form-check-inline mb-0"><%= check_box_tag "service[required_documents][]", i+1, Array(@input ? @input[:required_documents] : r["required_documents"]).map(&:to_i).include?(i+1), class: "form-check-input" %><span class="form-check-label"><%= label %></span></label>
+      <% end %>
+    </div>
+  <% end %>
+  <% if Points.enabled? %>
+    <%= render layout: "admins/shared/form_section", locals: { title: "积分规则", help: "留空沿用营销设置。关闭抵扣仍可赠分，上限或赠分填 0 不会恢复默认值。" } do %>
+      <% p = r.fetch("points", {}); defaults = Points::Settings.current.effective %>
+      <%= render "field", f: f, field: :redeem, label: "积分抵扣", value: p.key?("redeem") ? (p["redeem"] ? "1" : "0") : "", options: [["沿用全局",""],["开启","1"],["关闭","0"]] %>
+      <% { per_yuan: "抵 1 元所需积分", cap: "单笔抵扣上限（%）", reward: "实付每元赠分" }.each do |key, label| %>
+        <%= render "field", f: f, field: key, label: label, value: p[key.to_s], hint: "沿用全局（#{defaults[key.to_s]}）" %>
+      <% end %>
+    <% end %>
+  <% end %>
+  <%= render layout: "admins/shared/form_section", locals: { title: "介绍与须知" } do %>
+    <% { intro: "服务介绍", steps: "服务步骤", included: "费用包含", excluded: "费用不含", notice: "预约须知", tags: "展示标签" }.each do |key, label| %>
+      <%= render "field", f: f, field: key, label: label, value: d[key.to_s], area: true %>
+    <% end %>
+  <% end %>
+  <%= render layout: "admins/shared/form_section", locals: { title: "发布与记录" } do %>
+    <% if s.persisted? %>
+      <div class="col-12">
+        <div class="alert alert-info mb-0 d-block">
+          <div>涉及会员等级 <%= s.level_rules.size %> 个，在用活动或方案 <%= s.offers.size %> 个，未兑完卡 <%= s.outstanding_cards %> 张。</div>
+          <div>改价只影响新交易。停售前先下架关联套餐，暂停履约会阻止老卡新约。</div>
+        </div>
+      </div>
+    <% end %>
+    <%= render "field", f: f, field: :state, label: "服务状态", required: true, value: s.state, options: (s.deleted_at ? [["恢复为暂停履约","paused"]] : Service::STATES.except(*(s.persisted? ? [] : ["archived"])).invert), help: "开放新售允许单次购买和用卡。仅老卡可约会停止新售，暂停履约会关闭所有新预约。归档前请先暂停履约。" %>
+    <%= render "field", f: f, field: :note, label: "内部备注", value: s.note %>
+    <%= render "field", f: f, field: :reason, label: "操作原因", required: true, full: true %>
+  <% end %>
+  <div class="<%= admin_form_actions_class("card-footer bg-transparent") %>">
+    <%= admin_action_link "取消", admins_services_path(@context), icon: :close %>
+    <%= render "admins/shared/submit_button", label: "保存", icon: :save %>
+  </div>
+<% end %>

@@ -18,7 +18,12 @@ module Catalog
 
     def log_scope(admin, scope)
       rows = Log.where(category: "catalog", source: "admin", actor_type: "Admin", target_type: "Category", action: "category.save")
-      kinds.keys.reduce(Log.none) do |result, kind|
+      services = Log.none
+      if access(admin, "service", scope).include?(:manage)
+        services = Log.where(category: "catalog", source: "admin", actor_type: "Admin", target_type: "Service", action: "service.save")
+        services = services.where(actor_id: admin.id) unless scope.global_admin?
+      end
+      kinds.keys.reduce(services) do |result, kind|
         rights = access(admin, kind, scope)
         next result unless rights.include?(:read) && rights.intersect?(%i[own_logs all_logs])
 

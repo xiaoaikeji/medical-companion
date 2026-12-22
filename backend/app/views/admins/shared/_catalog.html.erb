@@ -16,6 +16,9 @@
     </div><% end %>
     <div class="col"><input type="search" data-item-query class="form-control" aria-label="查找项目" placeholder="名称或编号"></div>
   </div>
+  <% if options.items.empty? && Catalog.source == PeizhenCatalog %>
+    <div class="alert alert-info">目前没有可售服务，请先到业务管理的服务项目中建档并开放新售。</div>
+  <% end %>
   <% missing = (Array(selected) + (overrides || {}).keys).uniq - options.items.keys %>
   <% if missing.any? %><p class="text-danger">旧编号未匹配或不可用，请先核对映射和授权。<%= missing.join("、") %></p><% end %>
   <div class="overflow-auto" style="max-height: 22rem">

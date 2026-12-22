@@ -1,0 +1,15 @@
+<%# locals: (f:, field:, label:, value: nil, options: nil, help: nil, required: false, area: false, hint: nil, full: false) %>
+<% selected = @input&.key?(field) ? @input[field] : value %>
+<div class="<%= full ? 'col-12' : 'col-12 col-md-6' %>">
+  <div class="d-flex align-items-center gap-1 mb-2">
+    <%= f.label field, label, class: class_names("form-label mb-0", required: required) %>
+    <% if help %><%= render "admins/shared/field_help", label: "查看#{label}说明", text: help %><% end %>
+  </div>
+  <% if options %>
+    <%= f.select field, options, { selected: selected }, class: "form-select", required: required, data: { enhanced_select: options.size > 20 ? "search" : "single" } %>
+  <% elsif area %>
+    <%= f.text_area field, value: selected, rows: 3, required: required, maxlength: 2000, class: "form-control", placeholder: hint %>
+  <% else %>
+    <%= f.text_field field, value: selected, size: nil, required: required, maxlength: field == :name ? 80 : 300, class: "form-control", placeholder: hint %>
+  <% end %>
+</div>

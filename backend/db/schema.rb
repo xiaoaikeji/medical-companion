@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_21_083000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_22_083000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -553,6 +553,32 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_21_083000) do
     t.index ["official_account_qrcode_id"], name: "index_posters_on_official_account_qrcode_id"
   end
 
+  create_table "services", force: :cascade do |t|
+    t.bigint "category_id", null: false
+    t.string "code", null: false
+    t.string "name", null: false
+    t.string "location_type", default: "hospital", null: false
+    t.integer "duration"
+    t.bigint "price", null: false
+    t.bigint "original_price"
+    t.boolean "enabled", default: false, null: false
+    t.boolean "recommend", default: false, null: false
+    t.integer "sort", default: 0, null: false
+    t.text "note"
+    t.jsonb "details", default: {}, null: false
+    t.jsonb "rules", default: {}, null: false
+    t.datetime "deleted_at"
+    t.integer "lock_version", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["category_id"], name: "index_services_on_category_id"
+    t.index ["code"], name: "index_services_on_code", unique: true
+    t.index ["enabled", "sort", "id"], name: "index_services_on_enabled_and_sort_and_id"
+    t.check_constraint "(location_type::text = ANY (ARRAY['hospital'::character varying, 'home'::character varying]::text[])) AND length(TRIM(BOTH FROM name)) > 0 AND code::text ~ '^[a-zA-Z0-9_.-]{1,100}$'::text", name: "service_identity"
+    t.check_constraint "NOT enabled OR duration IS NOT NULL AND deleted_at IS NULL", name: "open_service"
+    t.check_constraint "price > 0 AND original_price > 0 AND duration > 0", name: "positive_service_values"
+  end
+
   create_table "settings", force: :cascade do |t|
     t.datetime "created_at", null: false
     t.string "description", limit: 255
@@ -680,6 +706,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_21_083000) do
   add_foreign_key "points", "users", on_delete: :restrict
   add_foreign_key "posters", "apps"
   add_foreign_key "posters", "official_account_qrcodes"
+  add_foreign_key "services", "categories"
   add_foreign_key "user_apps", "apps", column: ["provider", "appid"], primary_key: ["provider", "appid"]
   add_foreign_key "user_apps", "users"
   add_foreign_key "wechat_notification_events", "apps"

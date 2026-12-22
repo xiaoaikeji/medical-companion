@@ -1,0 +1,80 @@
+class Service < ApplicationRecord
+  belongs_to :category
+  LOCATIONS = { "hospital" => "到院", "home" => "上门" }.freeze
+  STATES = { "selling" => "开放新售", "closed" => "仅老卡可约", "paused" => "暂停履约", "archived" => "已归档" }.freeze
+  FLAGS = %w[requires_presence no_skill_required manual_approval_required emergency_contact_required feedback_required].freeze
+  FIELDS = %w[name category_id price original_price location_type duration enabled sort recommend deleted_at details rules note code].freeze
+  scope :supplying, -> { where(enabled: true, deleted_at: nil) }
+  scope :for_sale, -> { supplying.where("rules->>'sale_closed' IS DISTINCT FROM 'true'") }
+
+  before_validation(on: :create) { self.code ||= "SV-#{SecureRandom.hex(6).upcase}" }
+  before_destroy { throw :abort }
+  validates :name, presence: true, length: { maximum: 80 }
+  validates :code, format: { with: /\A[a-zA-Z0-9_.-]{1,100}\z/ }, uniqueness: true
+  validates :location_type, inclusion: { in: LOCATIONS.keys }
+  validates :price, numericality: { only_integer: true, in: 1..9_999_999_999 }
+  validates :original_price, numericality: { only_integer: true, in: 1..9_999_999_999 }, allow_nil: true
+  validates :duration, numericality: { only_integer: true, in: 1..2_147_483_647 }, allow_nil: true
+  validates :sort, numericality: { only_integer: true, in: -2_147_483_648..2_147_483_647 }
+  validate :check_rules
+
+  def state
+    return "archived" if deleted_at
+    return "paused" unless enabled?
+
+    rules["sale_closed"] ? "closed" : "selling"
+  end
+
+  def yuan(value = price) = value && format("%.2f", BigDecimal(value.to_s) / 100)
+  def points_rule = Points::Settings.current.effective.merge(rules.fetch("points", {}))
+
+  def bookable!(redemption: false)
+    raise Catalog::Error, "服务已暂停履约" unless enabled? && deleted_at.nil? && duration&.positive?
+    raise Catalog::Error, "该服务已停售" if !redemption && rules["sale_closed"]
+    raise Catalog::Error, "服务分类不可用" unless Catalog.tree("service").ancestors(category_id).all?(&:active?)
+
+    true
+  end
+
+  def level_rules
+    return [] unless Memberships.enabled?
+
+    Memberships::Rules.current.levels.select do |l|
+      l.fetch("overrides", {}).key?(code) || l["services"].blank? || l["services"].include?(code)
+    end
+  end
+
+  def offers
+    path = Catalog.tree("service").ancestors(category_id).map(&:id)
+    MarketingOffer.where(enabled: true).select do |o|
+      t = o.terms
+      t["scope"] == "all" || path.include?(t["category_id"]) || Array(t["items"]).include?(code) ||
+        t.fetch("groups", {}).values.any? { |g| g["items"].include?(code) }
+    end
+  end
+
+  def outstanding_cards
+    PassCard.includes(:pass_entries, :pass_purchase).count do |card|
+      !card.status.in?(%w[refunded exhausted expired]) && card.groups.any? do |key, g|
+        g["items"].include?(code) && (card.remaining[key].positive? || card.pass_entries.any? { |e| e.bucket == key && e.state == "held" })
+      end
+    end
+  end
+
+  private
+
+  def check_rules
+    errors.add(:base, "不能更换服务编号") if persisted? && will_save_change_to_code?
+    errors.add(:base, "请选用启用中的服务分类") unless category&.kind == "service" && category.active?
+    return unless enabled?
+
+    errors.add(:base, "开放履约前请填写预计时长") unless duration
+    errors.add(:base, "请明确本人是否参与") unless [ true, false ].include?(rules["requires_presence"])
+    groups = rules["skill_groups"]
+    unless (rules["no_skill_required"] == true) ^ groups.present?
+      errors.add(:base, "请填写技能条件组，或明确选择无需额外技能")
+    end
+    errors.add(:base, "提前时间无效") unless rules.fetch("advance_booking", 0).is_a?(Integer) && rules.fetch("advance_booking", 0) >= 0
+    errors.add(:base, "请核对所需资料") unless (Array(rules["required_documents"]) - [ 1, 2 ]).empty?
+  end
+end

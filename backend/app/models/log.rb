@@ -49,6 +49,7 @@ class Log < ApplicationRecord
     [ "security", "admin.password" ] => "修改本人密码",
     [ "security", "storage_settings.update" ] => "修改存储配置",
     [ "security", "storage_settings.refresh" ] => "刷新存储客户端",
+    [ "settings", "directory.max_days" ] => "修改最远可约天数",
     [ "settings", "directory.area" ] => "修改地区",
     [ "settings", "directory.hospital" ] => "维护院区",
     [ "settings", "directory.default_area_id" ] => "修改默认地区",
@@ -63,7 +64,7 @@ class Log < ApplicationRecord
 
   DIRECTORY_TARGETS = {
     "directory.area" => "Area", "directory.hospital" => "Hospital",
-    "directory.default_area_id" => "Setting", "directory.hospital_enabled" => "Setting"
+    "directory.max_days" => "Setting", "directory.default_area_id" => "Setting", "directory.hospital_enabled" => "Setting"
   }.freeze
 
   def self.directory_changes

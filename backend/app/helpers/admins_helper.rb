@@ -93,6 +93,7 @@ module AdminsHelper
     if Catalog.kinds.keys.any? { |kind| Catalog.access(current_admin, kind, user_access).include?(:read) }
       business << [ "分类管理", admins_categories_path, "admins/categories" ]
     end
+    business << [ "服务项目", admins_services_path, "admins/services" ] if Catalog.access(current_admin, "service", user_access).include?(:read)
     business << [ "预约设置", admins_booking_settings_path, [ "admins/booking_settings", (history if Directory::Change::SETTING_KEYS.include?(kind)) ].compact ] if directory_readable?
     groups << [ "业务管理", :settings, business ] if business.any?
     items = []
@@ -193,6 +194,7 @@ module AdminsHelper
 
   def log_action_options
     actions = LOG_ACTIONS.merge(Memberships.log_actions(current_admin, user_access))
+    actions["service.save"] = "维护服务项目" if Catalog.access(current_admin, "service", user_access).include?(:manage)
     actions["category.save"] = "维护分类" if Catalog.kinds.keys.any? { |kind| Catalog.access(current_admin, kind, user_access).intersect?(%i[own_logs all_logs]) }
     Marketing::KINDS.each_key do |kind|
       next unless Marketing.access(kind, current_admin, user_access).intersect?(%i[own_logs all_logs])

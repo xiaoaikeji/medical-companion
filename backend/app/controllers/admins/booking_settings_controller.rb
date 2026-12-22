@@ -16,7 +16,7 @@ module Admins
     rescue Directory::Change::Conflict => error
       failed(error.message)
     rescue ActiveRecord::ActiveRecordError
-      failed("未保存，两项配置和历史均保留原值，请核对后重试")
+      failed("未保存，配置和历史均保留原值，请核对后重试")
     end
 
     private

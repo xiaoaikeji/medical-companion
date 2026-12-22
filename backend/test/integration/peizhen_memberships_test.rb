@@ -299,9 +299,16 @@ class PeizhenMembershipsTest < ActionDispatch::IntegrationTest
     assert_select "a[href=?]", new_admins_membership_level_path
     get new_admins_membership_level_path
     assert_response :ok
+    category = Category.create!(name: "门诊", kind: "service")
+    %w[A B C D].each do |code|
+      Service.create!(name: "门诊#{code}", code: code, category: category, duration: 60, enabled: true, price: 3000,
+        rules: { "requires_presence" => true, "no_skill_required" => true })
+    end
+    selected = { chosen: %w[A B], exceptions: { A: { mode: "inherit" }, B: { mode: "off" },
+      C: { mode: "custom", minimum: "15", discount: "2" }, D: { mode: "inherit" } } }
     fields = { version: "0", reason: "设置权益", rank: "1", name: "星级", enabled: "1", auto: "1",
-      count: "1", minimum: "20", discount: "1.25", services: "A B", exceptions: "B 关闭\nC 15 2" }
-    post admins_membership_levels_path, params: { level: fields }
+      count: "1", minimum: "20", discount: "1.25", coverage: "selected" }
+    post admins_membership_levels_path, params: { **selected, level: fields }
     assert_redirected_to admins_membership_levels_path
     follow_redirect!
     assert_select "tbody td", text: "#1"
@@ -309,7 +316,7 @@ class PeizhenMembershipsTest < ActionDispatch::IntegrationTest
     assert_equal 1, rules.version
     code = rules.levels.sole["code"]
     assert_equal [ 125, 0, 200, 0 ], %w[A B C D].map { |s| rules.benefit(code, s, 3000) }
-    post admins_membership_levels_path, params: { level: fields }
+    post admins_membership_levels_path, params: { **selected, level: fields }
     assert_response :see_other
     assert_equal 1, Memberships::Rules.current.version
     settings = { basis: "amount", mode: "full", version: "1", reason: "切换消费" }
@@ -321,10 +328,10 @@ class PeizhenMembershipsTest < ActionDispatch::IntegrationTest
     assert_select "input[value='星级']"
     assert_select "input[role=switch][name='level[auto]']"
     assert_select "button[data-bs-toggle=tooltip][aria-label=查看允许自动升级说明]"
-    assert_operator response.body.index('id="level_services"'), :<, response.body.index('id="level_auto"')
+    assert_operator response.body.index('id="level_auto"'), :<, response.body.index('id="level_coverage"')
     assert_operator response.body.index('id="level_auto"'), :<, response.body.index('id="level_description"')
     fields = fields.except(:enabled).merge(version: "1", discount: "21", amount: "120")
-    patch admins_membership_level_path(1), params: { level: fields }
+    patch admins_membership_level_path(1), params: { **selected, level: fields }
     assert_response :unprocessable_content
     assert_select "input.is-invalid[aria-describedby=level-error]"
     assert_select "#level-error", text: "减免金额不能超过优惠门槛"
@@ -333,7 +340,7 @@ class PeizhenMembershipsTest < ActionDispatch::IntegrationTest
     assert_response :ok
     assert_includes response.body, "星级"
     assert_select "a[href=?]", admins_membership_levels_path
-    patch admins_membership_level_path(1, q: "星", status: "enabled"), params: { level: fields.merge(discount: "2") }
+    patch admins_membership_level_path(1, q: "星", status: "enabled"), params: { **selected, level: fields.merge(discount: "2") }
     assert_redirected_to admins_membership_levels_path(q: "星", status: "enabled")
     assert_equal code, Memberships::Rules.current.levels.sole["code"]
     patch admins_membership_settings_path, params: { membership: settings.merge(version: "2") }
