@@ -1,15 +1,18 @@
 <% content_for :title, "技能资质" %>
-<%= render "admins/shared/enhanced_select_assets" %>
 <%= render layout: "admins/shared/list_page_header", locals: { title: "技能资质", icon: :settings } do %>
   <% if @manage %><%= admin_action_link "新增技能资质", new_admins_skill_path(@context), icon: :plus, classes: "btn-primary" %><% end %>
 <% end %>
+<%= render "admins/shared/list_filters", id: "skill-filters", label: "技能资质筛选条件",
+      rows: [
+        { label: "类型", key: :kind, options: Skill::KINDS, selected: @filters[:kind] },
+        { label: "状态", key: :state, options: { "active" => "启用", "disabled" => "停用" }, selected: @filters[:state] }
+      ],
+      filter_url: ->(changes) { admins_skills_path(@filters.merge(changes).compact) } %>
 <section class="card">
   <div class="card-header">
     <%= admin_list_search admins_skills_path do |f| %>
       <div class="list-keyword"><%= f.search_field :q, value: @filters[:q], class: "form-control", placeholder: "技能或资质名称", aria: { label: "技能或资质名称" }, maxlength: 80, size: nil %></div>
-      <% { kind: ["类型", Skill::KINDS.invert], state: ["状态", {"启用" => "active","停用" => "disabled"}] }.each do |key,(label,options)| %>
-        <div class="col-12 col-sm-3 col-xl-2"><%= f.select key, options, { selected: @filters[key], include_blank: "全部#{label}" }, class: "form-select", data: { enhanced_select: "single" }, aria: { label: label } %></div>
-      <% end %>
+      <% @filters.slice(:kind, :state).each do |key, value| %><%= f.hidden_field key, value: value %><% end %>
       <%= render "admins/shared/list_search_actions", reset_url: (admins_skills_path if @filters.any?) %>
     <% end %>
   </div>

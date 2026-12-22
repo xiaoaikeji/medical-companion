@@ -1,14 +1,19 @@
 <% content_for :title, "分类管理" %>
-<%= render "admins/shared/enhanced_select_assets" %>
 <%= render layout: "admins/shared/list_page_header", locals: { title: "分类管理", icon: :settings } do %>
   <% if @manage %><%= admin_action_link "新增分类", new_admins_category_path(@context), icon: :plus, classes: "btn-primary" %><% end %>
 <% end %>
+<%= render "admins/shared/list_filters", id: "category-filters", label: "分类筛选条件",
+      rows: [
+        { label: "分类用途", key: :kind, options: @kinds, include_all: false, selected: @kind },
+        { label: "分类状态", key: :state, options: Category::STATES, selected: @filters[:state] }
+      ],
+      filter_url: ->(changes) { admins_categories_path(@filters.merge(changes).compact) } %>
 <section class="card">
   <div class="card-header">
     <%= admin_list_search admins_categories_path do |f| %>
       <div class="list-keyword"><%= f.search_field :q, value: @filters[:q], class: "form-control", placeholder: "分类名称 / 路径", aria: { label: "分类名称或路径" }, maxlength: 80, size: nil %></div>
-      <div class="col-12 col-sm-3 col-xl-2"><%= f.select :kind, @kinds.invert, { selected: @kind }, class: "form-select", data: { enhanced_select: "single" }, aria: { label: "用途" } %></div>
-      <div class="col-12 col-sm-3 col-xl-2"><%= f.select :state, Category::STATES.invert, { selected: @filters[:state], include_blank: "全部状态" }, class: "form-select", data: { enhanced_select: "single" }, aria: { label: "状态" } %></div>
+      <%= f.hidden_field :kind, value: @kind %>
+      <%= f.hidden_field :state, value: @filters[:state] if @filters[:state] %>
       <%= render "admins/shared/list_search_actions", reset_url: (admins_categories_path if @filters.size > 1 || @kind != @kinds.keys.first) %>
     <% end %>
   </div>
