@@ -32,7 +32,7 @@
     <div class="card-body">
       <% if @details.rows.any? %>
         <% fields = @details.rows.transform_values { |value| value.is_a?(String) ? value.gsub("[FILTERED]", "已隐藏") : value } %>
-        <%= render "admins/shared/field_rows", fields: fields, spacious: true, full: %w[权益条件 简介 变更字段] %>
+        <%= render "admins/shared/field_rows", fields: fields, spacious: true, full: %w[权益条件 简介 变更字段 服务范围] %>
       <% end %>
       <% if @log.action == "membership.configure" && @log.category == "membership" %>
         <%= render "admins/membership_settings/history", log: @log %>

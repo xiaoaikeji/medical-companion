@@ -13,6 +13,7 @@ namespace :admins do
     end
     resource :marketing_settings, only: %i[show update]
   end
+  resources :takers, except: :destroy
   resources :skills, except: :destroy do
     patch :status, on: :member
   end

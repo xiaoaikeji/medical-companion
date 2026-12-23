@@ -3,7 +3,11 @@ module Admins
     def index
       return head :forbidden unless directory_readable?
 
-      options(Area.all)
+      return options(Area.all) unless params.key?(:below)
+      return head :forbidden unless Taker.manage?(current_admin, user_access)
+
+      root = Area.find(Directory.id(params[:below]))
+      options(Area.where(id: Area.subtree_ids(root) - [ root.id ]))
     end
 
     def opened

@@ -56,7 +56,7 @@
           <% if @area_list %>
             <td class="directory-name px-2">
               <div class="directory-area-name d-flex align-items-center gap-1">
-                <div class="flex-fill min-w-0"><%= render "admins/shared/list_text", text: item.full_path, fit: true %></div>
+                <div class="flex-fill min-w-0"><%= render "admins/shared/list_text", text: item.full_path, fit: true, url: (admins_area_path(item, @context) if Taker.manage?(current_admin, user_access)) %></div>
                 <% if item.id == @default_id && item.enabled? %><span class="badge bg-blue-lt flex-shrink-0">默认</span><% end %>
                 <% if item.is_hot? %><span class="badge bg-orange-lt flex-shrink-0">热门</span><% end %>
               </div>

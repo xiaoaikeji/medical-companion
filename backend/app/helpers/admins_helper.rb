@@ -135,6 +135,9 @@ module AdminsHelper
     business << [ "服务项目", admins_services_path, "admins/services" ] if Catalog.access(current_admin, "service", user_access).include?(:read)
     business << [ "预约设置", admins_booking_settings_path, [ "admins/booking_settings", (history if Directory::Change::SETTING_KEYS.include?(kind)) ].compact ] if directory_readable?
     groups << [ "业务管理", :settings, business ] if business.any?
+    if Taker.manage?(current_admin, user_access)
+      groups << [ "人员管理", :user, [ [ "服务人员", admins_takers_path, "admins/takers" ] ] ]
+    end
     items = []
     rights = Points.access(current_admin, user_access)
     if rights.include?(:read)
@@ -233,6 +236,7 @@ module AdminsHelper
 
   def log_action_options
     actions = LOG_ACTIONS.merge(Memberships.log_actions(current_admin, user_access))
+    actions.merge!(TakerChange::ACTIONS) if Taker.manage?(current_admin, user_access)
     actions["skill.save"] = "维护技能资质" if Catalog.access(current_admin, "service", user_access).include?(:manage)
     actions["service.save"] = "维护服务项目" if Catalog.access(current_admin, "service", user_access).include?(:manage)
     actions["category.save"] = "维护分类" if Catalog.kinds.keys.any? { |kind| Catalog.access(current_admin, kind, user_access).intersect?(%i[own_logs all_logs]) }
@@ -264,7 +268,7 @@ module AdminsHelper
 
   def log_subject_label(type, id)
     type = { "GroupNoticeTemplate" => "群通知模板", "Notification" => "通知记录", "Admin" => "管理员", "User" => "用户账号", "App" => "应用",
-      "Poster" => "海报", "Link" => "页面配置", "Setting" => "配置", "Category" => "分类", "MarketingOffer" => "营销方案" }.fetch(type, nil)
+      "Poster" => "海报", "Link" => "页面配置", "Setting" => "配置", "Category" => "分类", "Taker" => "服务人员", "MarketingOffer" => "营销方案" }.fetch(type, nil)
     [ type.presence, ("##{id}" if id) ].compact.join(" ").presence || "—"
   end
 

@@ -109,6 +109,23 @@ class OperationLogDetails
       end
       return Projection.new(rows.merge(subsidy(log)), false)
     end
+    if log.category == "personnel" && TakerChange::ACTIONS.key?(log.action)
+      labels = TakerChange::FIELDS.slice(*Array(log.details["fields"])).values
+      rows = { "变更字段" => labels.join("、") }
+      { "area_id" => "主地区", "area_ids" => "服务范围" }.each do |key, label|
+        values = %w[before after].map { |side| log.details.dig(side, key) }
+        next if values.first == values.last
+
+        areas = Area.where(id: values.flatten.compact).preload(parent: :parent).index_by(&:id)
+        rows[label] = values.map do |ids|
+          next "—" if ids.nil?
+          next "主地区及全部下级" if ids == []
+
+          Array(ids).map { |id| areas[id]&.full_path || "地区 ##{id}" }.join("、")
+        end.join(" → ")
+      end
+      return Projection.new(rows, false)
+    end
     if log.category == "catalog" && log.action == "skill.save"
       rows = { "原因" => log.details["reason"] }.compact
       { "name" => "名称", "kind" => "类型", "enabled" => "状态", "checks" => "认定要求", "sort" => "排序", "note" => "内部备注" }.each do |key, label|

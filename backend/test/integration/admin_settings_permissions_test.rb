@@ -16,7 +16,8 @@ class AdminSettingsPermissionsTest < ActionDispatch::IntegrationTest
       edit_admins_system_settings_wecom_notifications_path, edit_admins_system_settings_organization_path, edit_admins_system_settings_contact_path, edit_admins_system_settings_storage_path ]
     assert_select "#sidebar-menu li.dropdown" do |groups|
       navigation = groups.to_h { |group| [ group.at_css(".dropdown-toggle").text.strip, group.css(".dropdown-item").map { |a| a["href"] } ] }
-      assert_equal %w[用户管理 财务管理 区域管理 业务管理 营销管理 应用管理 运营管理 系统管理], navigation.keys
+      assert_equal %w[用户管理 财务管理 区域管理 业务管理 人员管理 营销管理 应用管理 运营管理 系统管理], navigation.keys
+      assert_equal [ admins_takers_path ], navigation.fetch("人员管理")
       assert_equal [ admins_payment_records_path, admins_refund_records_path ], navigation.fetch("财务管理")
       assert_equal [ admins_users_path ], navigation.fetch("用户管理")
       assert_equal [ admins_areas_path, admins_hospitals_path ], navigation.fetch("区域管理")

@@ -49,6 +49,10 @@ module Admins::RecordHistoryHelper
       return log.target_type == "Setting" ? admins_membership_settings_path : admins_user_membership_path(id)
     end
     case log.target_type
+    when "Taker"
+      if TakerChange.logs(current_admin, user_access).exists?(log.id) && Taker.live.exists?(id)
+        admins_taker_path(id, from_log: log.id, back: @list_context)
+      end
     when "User"
       if log.action == "points.adjust" && Points.access(current_admin, user_access).include?(:read) && user_access.users.exists?(id)
         admins_user_points_path(id)

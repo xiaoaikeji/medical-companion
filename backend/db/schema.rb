@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_22_144000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_23_010000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -616,6 +616,29 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_144000) do
     t.check_constraint "(kind = ANY (ARRAY[1, 2])) AND length(TRIM(BOTH FROM name)) > 0 AND jsonb_typeof(rules) = 'object'::text", name: "skill_definition"
   end
 
+  create_table "takers", force: :cascade do |t|
+    t.bigint "user_id"
+    t.bigint "area_id", null: false
+    t.string "name", limit: 100, null: false
+    t.string "nickname", limit: 100, null: false
+    t.string "phone", limit: 30, null: false
+    t.integer "gender", limit: 2
+    t.jsonb "profile", default: {}, null: false
+    t.jsonb "audit", default: {}, null: false
+    t.datetime "applied_at"
+    t.boolean "recommend", default: false, null: false
+    t.integer "status", limit: 2, default: 0, null: false
+    t.integer "sort", default: 0, null: false
+    t.text "note"
+    t.datetime "deleted_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["area_id", "status"], name: "taker_area"
+    t.index ["user_id"], name: "live_taker", unique: true, where: "((user_id IS NOT NULL) AND (deleted_at IS NULL))"
+    t.check_constraint "jsonb_typeof(profile) = 'object'::text AND jsonb_typeof(audit) = 'object'::text AND jsonb_typeof(COALESCE(profile -> 'area_ids'::text, '[]'::jsonb)) = 'array'::text", name: "taker_profile"
+    t.check_constraint "status >= 0 AND status <= 4", name: "taker_status"
+  end
+
   create_table "user_apps", force: :cascade do |t|
     t.string "appid", limit: 100, null: false
     t.datetime "created_at", null: false
@@ -735,6 +758,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_22_144000) do
   add_foreign_key "service_skills", "services"
   add_foreign_key "service_skills", "skills"
   add_foreign_key "services", "categories"
+  add_foreign_key "takers", "areas"
+  add_foreign_key "takers", "users"
   add_foreign_key "user_apps", "apps", column: ["provider", "appid"], primary_key: ["provider", "appid"]
   add_foreign_key "user_apps", "users"
   add_foreign_key "wechat_notification_events", "apps"

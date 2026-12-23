@@ -1,0 +1,124 @@
+module Admins
+  class TakersController < BaseController
+    before_action :authorize_and_load
+    rescue_from TakerChange::Denied do
+      render file: Rails.public_path.join("403.html"), layout: false, status: :forbidden
+    end
+
+    def index
+      days = list_filter_days(@filters[:date_range])
+      return render :index, status: :unprocessable_content unless days
+
+      rows = Taker.live
+      if @filters[:q]
+        term = "%#{Taker.sanitize_sql_like(@filters[:q])}%"
+        rows = rows.where("name ILIKE :term OR nickname ILIKE :term OR phone LIKE :term", term: term)
+      end
+      rows = rows.where(status: @filters[:status]) if @filters[:status]
+      rows = rows.where(user_id: nil) if @filters[:binding] == "unbound"
+      rows = rows.where.not(user_id: nil) if @filters[:binding] == "bound"
+      if @location
+        rows = @filters[:basis] == "main" ? rows.where(area: @location) : rows.merge(Taker.covering(@location))
+      end
+      rows = rows.where(created_at: days.begin.in_time_zone..) if days.begin
+      rows = rows.where(created_at: ...days.end.tomorrow.in_time_zone) if days.end
+      @pagy, @items = pagy(rows.order(id: :desc).preload(area: :parent), page: @context.fetch(:page, 1).to_i)
+      if @pagy.page > @pagy.last
+        return redirect_to admins_takers_path(@filters.merge(page: (@pagy.last if @pagy.last > 1)))
+      end
+      @areas = selected_areas(@items.flat_map(&:area_ids))
+    end
+
+    def show
+      @areas = selected_areas(@taker.area_ids)
+      @account = user_access.users.select(:id, :nickname, :platform, :user_no, :status).find_by(id: @taker.user_id) if @taker.user_id
+    end
+
+    def new
+      edit
+    end
+
+    def edit
+      @token = TakerChange.new(current_admin, @taker).token
+      render_form
+    end
+
+    def create
+      update
+    end
+
+    def update
+      input = params.expect(taker: [ :token, :area_id, :range_parent, :name, :nickname, :phone, :gender, :note,
+        :title, :years, :intro, :tags, area_ids: [] ])
+      @token = input[:token]
+      @years = input[:years]
+      TakerChange.new(current_admin, @taker).save!(input)
+      redirect_to admins_taker_path(@taker, @context), notice: "已保存服务人员档案", status: :see_other
+    rescue TakerChange::Conflict => e
+      flash.now[:alert] = e.message
+      @years = nil
+      @conflict = true
+      render_form(:conflict)
+    rescue ActiveRecord::ActiveRecordError => e
+      flash.now[:alert] = e.is_a?(ActiveRecord::RecordInvalid) && e.record == @taker ?
+        "请检查标出的档案信息" : "档案未保存，请稍后重试"
+      render_form(:unprocessable_content)
+    end
+
+    private
+
+    def render_form(status = :ok)
+      @areas = selected_areas(@taker.area_ids)
+      render :form, status: status
+    end
+
+    def selected_areas(ids)
+      Area.where(id: ids).preload(parent: :parent).index_by(&:id)
+    end
+
+    def authorize_and_load
+      raise TakerChange::Denied unless Taker.manage?(current_admin, user_access)
+
+      @taker = if action_name.in?(%w[new create])
+        Taker.new
+      elsif action_name != "index"
+        Taker.live.find(Directory.id(request.path_parameters[:id]))
+      end
+      @location = Area.find(Directory.id(params[:area_id])) if params[:area_id].present?
+      @filters = { q: (params[:q].strip.presence if params[:q].is_a?(String)), status: params[:status].presence_in(Taker::STATUSES.keys.map(&:to_s)),
+        binding: params[:binding].presence_in(%w[bound unbound]), area_id: @location&.id,
+        basis: params[:basis].presence_in(%w[main]), date_range: params[:date_range].to_s.strip.presence }.compact
+      load_origin
+      @filters.merge!(@origin)
+      @context = @filters.merge(list_page_params)
+      load_back_path if @taker
+    end
+
+    def load_origin
+      @origin = {}
+      if (id = Directory.id(params[:from_area]))
+        attributes = back_params(:q, :status, :location_id, :page)
+        @origin = { from_area: id, back: attributes }
+        @area_back = admins_area_path(id, attributes)
+      end
+    end
+
+    def load_back_path
+      @back = [ "返回列表", admins_takers_path(@context) ]
+      if @taker.user_id && params[:from_user] == @taker.user_id.to_s
+        attributes = user_list_context(params[:back])
+        @context = { from_user: @taker.user_id, back: attributes }
+        @back = [ "返回用户详情", admins_user_path(@taker.user_id, attributes) ]
+      elsif (id = Directory.id(params[:from_log])) && TakerChange.logs(current_admin, user_access).exists?(id: id, target_id: @taker.id)
+        attributes = back_params(:operation, :status, :date_range, :from, :to, :page, :actor_id)
+        attributes.delete("actor_id") unless user_access.global_admin?
+        @context = { from_log: id, back: attributes }
+        @back = [ "返回日志详情", admins_operation_log_path(id, attributes) ]
+      end
+    end
+
+    def back_params(*keys)
+      params[:back].is_a?(ActionController::Parameters) ? params[:back].permit(*keys).to_h.compact_blank : {}
+    end
+  end
+end

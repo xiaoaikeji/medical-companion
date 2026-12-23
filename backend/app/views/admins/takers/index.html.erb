@@ -1,0 +1,72 @@
+<% content_for :title, "服务人员" %>
+<% empty = @date_errors.empty? && @items.empty? %>
+<% filtered = @filters.except(:from_area, :back).any? %>
+<% content_for :fill_content, "true" if empty %>
+<%= render "admins/shared/enhanced_select_assets" %>
+<%= render layout: "admins/shared/list_page_header", locals: { title: "服务人员", icon: :user } do %>
+  <%= admin_action_link "返回地区详情", @area_back, icon: :arrow_left if @area_back %>
+  <%= admin_action_link "新增服务人员", new_admins_taker_path(@context), icon: :plus, classes: "btn-primary" %>
+<% end %>
+<%= render "admins/shared/list_filters", id: "taker-filters", label: "服务人员筛选条件",
+      rows: [
+        { label: "人员状态", key: :status, options: Taker::STATUSES.transform_keys(&:to_s), selected: @filters[:status] },
+        { label: "账号绑定", key: :binding, options: { "bound" => "已绑定", "unbound" => "未绑定" }, selected: @filters[:binding] },
+        { label: "地区筛选", key: :basis, options: { nil => "服务范围", "main" => "主地区" }, include_all: false, selected: @filters[:basis] }
+      ], filter_url: ->(changes) { admins_takers_path(@filters.merge(changes).compact) } %>
+<section class="<%= class_names("card contains-inline", "flex-fill" => empty) %>" aria-label="服务人员列表">
+  <div class="card-header flex-shrink-0">
+    <%= admin_list_search admins_takers_path, label: "搜索服务人员", date_search: true do |f| %>
+      <% @filters.slice(:status, :binding, :basis, :from_area).each do |key, value| %><%= f.hidden_field key, value: value %><% end %>
+      <% @origin.fetch(:back, {}).each do |key, value| %><%= hidden_field_tag "back[#{key}]", value %><% end %>
+      <div class="list-keyword"><%= f.search_field :q, value: @filters[:q], size: nil, class: "form-control", placeholder: "姓名 / 展示名 / 电话", aria: { label: "姓名、展示名称或联系电话" } %></div>
+      <div class="list-area min-w-0">
+        <% hint = @filters[:basis] ? "主地区" : "服务范围覆盖的地区" %>
+        <%= render "admins/shared/area_select", id: "area_id", name: "area_id", label: hint, placeholder: hint, area: @location %>
+      </div>
+      <%= render "admins/shared/list_date_range", id: "created-range", name: :date_range, label: "建档日期", value: @filters[:date_range], error: @date_errors[:date_range] %>
+      <%= render "admins/shared/list_search_actions", reset_url: (admins_takers_path(@origin) if filtered) %>
+      <%= render "admins/shared/list_date_feedback" %>
+    <% end %>
+  </div>
+  <% if empty %>
+    <%= render "admins/shared/list_empty", icon: :user, title: filtered ? "没有符合条件的服务人员" : "暂无服务人员",
+          description: filtered ? "换个关键词或重置筛选。" : "点击新增服务人员，录入线下招募的人员资料。" %>
+  <% elsif @date_errors.empty? %>
+    <table class="table table-sm table-auto table-vcenter card-table table-hover admin-list-table marketing-table mb-0">
+      <thead><tr>
+        <th class="list-column-id px-2">ID</th>
+        <th class="px-2 col-xl-1">姓名</th>
+        <th class="px-2">展示名称</th>
+        <th class="px-2 list-column-phone">联系电话</th>
+        <th class="px-2">主地区</th>
+        <th class="px-2">服务范围</th>
+        <th class="px-2 w-1 text-nowrap">账号绑定</th>
+        <th class="px-2 list-column-status">人员状态</th>
+        <th class="px-2 list-column-time w-1">建档时间</th>
+        <th class="px-2 w-1">操作</th>
+      </tr></thead>
+      <tbody>
+        <% @items.each do |row| %>
+          <% detail = admins_taker_path(row, @context) %>
+          <tr>
+            <%= admin_list_id(row.id) %>
+            <td class="px-2"><%= render "admins/shared/list_text", text: row.name, fit: true, url: detail %></td>
+            <td class="px-2" data-label="展示名称"><div class="flex-fill min-w-0"><%= render "admins/shared/list_text", text: row.nickname, fit: true %></div></td>
+            <td class="px-2 marketing-summary text-nowrap" data-label="联系电话"><%= taker_phone(row) %></td>
+            <td class="px-2" data-label="主地区"><div class="flex-fill min-w-0"><%= render "admins/shared/list_text", text: row.area.fullname, fit: true %></div></td>
+            <td class="px-2" data-label="服务范围"><div class="flex-fill min-w-0"><%= render "admins/shared/list_text", text: row.range_label(@areas), fit: true %></div></td>
+            <td class="px-2 text-nowrap" data-label="账号绑定"><%= row.user_id ? "已绑定" : "未绑定" %></td>
+            <td class="px-2 marketing-status"><%= taker_badge(row) %></td>
+            <td class="px-2 text-nowrap" data-label="建档时间"><%= admin_list_time(row.created_at) %></td>
+            <td class="px-2 marketing-actions"><div class="d-flex flex-wrap flex-xl-nowrap gap-1">
+              <%= admin_action_link "详情", detail, icon: :eye, classes: "btn-sm px-1 px-xxl-2 btn-info" %>
+              <%= admin_action_link "编辑", edit_admins_taker_path(row, @context), icon: :edit, classes: "btn-sm px-1 px-xxl-2 btn-outline-primary" %>
+            </div></td>
+            <%= render "admins/shared/record_toggle" %>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+    <%= render "admins/shared/pagination", pagy: @pagy, url: ->(page) { admins_takers_path(@filters.merge(page: page)) } %>
+  <% end %>
+</section>

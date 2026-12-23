@@ -16,6 +16,10 @@ module Admins
 
     def show
       @record = Area.find(params[:id])
+      if Taker.manage?(current_admin, user_access)
+        @primary_count = Taker.live.where(area_id: @record.id).count
+        @coverage_count = Taker.covering(@record).count
+      end
       @back = list_path
       render "admins/directory/show"
     end

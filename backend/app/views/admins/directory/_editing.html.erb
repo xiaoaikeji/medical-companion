@@ -20,7 +20,7 @@
       <div class="col-sm-6">
         <div class="d-flex align-items-center flex-wrap gap-1 mb-1">
           <%= form.label :enabled, @area_list ? "地区入口" : "院区状态", class: "form-label mb-0" %>
-          <% enable_help = @area_list ? "关闭本地区入口不等于停用辖下院区，也不会更改下级入口。" : "用户能否选择，还取决于地区覆盖和预约设置中的医院列表开关。" %>
+          <% enable_help = @area_list ? "关闭本地区入口不会停用辖下院区、改变下级入口或修改人员服务范围。" : "用户能否选择，还取决于地区覆盖和预约设置中的医院列表开关。" %>
           <%= render "admins/shared/field_help", text: enable_help, label: "查看生效条件", trigger: "hover focus click" %>
         </div>
         <%= admin_status_switch form, values: %w[true false], label: @area_list ? "开放" : "启用" %>

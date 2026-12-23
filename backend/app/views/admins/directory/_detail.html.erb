@@ -12,6 +12,17 @@ end %>
     <% fields.merge("排序" => record.sort, "修改时间" => admin_list_time(record.updated_at), "内部备注" => record.note).each do |label, value| %>
       <dt class="col-md-3 text-secondary"><%= label %></dt><dd class="col-md-9 text-break"><%= value.presence || "—" %></dd>
     <% end %>
+    <% if @primary_count %>
+      <% context = { area_id: record.id, from_area: record.id, back: @context } %>
+      <dt class="col-md-3 text-secondary">服务人员</dt>
+      <dd class="col-md-9">
+        <div class="d-flex gap-3 flex-wrap">
+          <%= link_to "主地区为此处（#{@primary_count} 人）", admins_takers_path(context.merge(basis: "main")) %>
+          <%= link_to "服务范围覆盖此处（#{@coverage_count} 人）", admins_takers_path(context) %>
+        </div>
+        <div class="small text-secondary mt-1">按未归档的档案统计。仅覆盖部分下级地区的人员不计入全区覆盖，接单资格需另行核实。</div>
+      </dd>
+    <% end %>
     </dl>
   </div>
   <div class="card-footer text-center"><%= link_to back, class: "btn" do %><%= render "layouts/admins/icon", name: :arrow_left %>返回列表<% end %></div>

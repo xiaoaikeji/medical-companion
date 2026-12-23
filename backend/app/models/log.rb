@@ -81,7 +81,7 @@ class Log < ApplicationRecord
 
   def self.operations_visible_to(admin, access: Admins::UserAccess.new(admin), include_memberships: true)
     operations = where(source: "admin", [ :category, :action ] => OPERATION_EVENTS.keys)
-    business = Points.log_scope(admin, access)
+    business = Points.log_scope(admin, access).or(TakerChange.logs(admin, access))
     business = business.or(Memberships.log_scope(admin, access)) if include_memberships
     business = business.or(Catalog.log_scope(admin, access))
     Marketing::KINDS.each_key { |kind| business = business.or(Marketing.log_scope(kind, admin, access)) } if include_memberships

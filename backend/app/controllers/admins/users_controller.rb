@@ -62,6 +62,11 @@ module Admins
         rows = rows.where(id: user_access.identities.for_app(app).select(:user_id))
       end
       @user = rows.find(params[:id])
+      if Taker.manage?(current_admin, user_access)
+        @taker = Taker.live.select(:id, :status, :nickname).find_by(user_id: @user.id)
+      elsif current_admin.role == "customer_service"
+        @review_result = Taker.live.select(:status).find_by(user_id: @user.id)&.review_result
+      end
       @identities = identities.where(user_id: @user.id)
         .select(:status)
         .preload(:official_account_fan)

@@ -1,0 +1,27 @@
+<% row = @taker; content_for :title, "服务人员详情" %>
+<%= render layout: "admins/shared/list_page_header", locals: { title: "服务人员详情", icon: :user } do %>
+  <%= admin_action_link(*@back, icon: :arrow_left) %>
+  <%= admin_action_link "编辑", edit_admins_taker_path(row, @context.merge(via: "detail")), icon: :edit, classes: "btn-primary" %>
+<% end %>
+<section class="card">
+  <%= render layout: "admins/shared/form_section", locals: { title: "基本信息", first: true, actions: taker_badge(row) } do %>
+    <% account = @account ? "#{@account.display_name} · #{@account.user_no}（#{Admins::UsersController::STATUSES[@account.status]}）" : "未绑定" %>
+    <%= render "admins/shared/field_rows", spacious: true, columns: 3, fields: {
+          "档案编号" => "##{row.id}", "姓名" => row.name, "联系电话" => row.phone,
+          "展示名称" => row.nickname, "性别" => Taker::GENDERS[row.gender], "关联账号" => account,
+          "建档时间" => admin_list_time(row.created_at), "最近修改" => admin_list_time(row.updated_at)
+        } %>
+    <% unless @account %><div class="col-12 text-warning">尚未绑定本人账号，不能通过小程序接单。</div><% end %>
+  <% end %>
+  <%= render layout: "admins/shared/form_section", locals: { title: "服务地区" } do %>
+    <%= render "admins/shared/field_rows", spacious: true, fields: {
+          "主地区" => row.area.full_path, "服务范围" => row.range_label(@areas, full: true)
+        }, hints: { "服务范围" => "包含所选地区及其下级。地区入口是否开放、人员能否接单需另行核对。" } %>
+  <% end %>
+  <%= render layout: "admins/shared/form_section", locals: { title: "个人资料" } do %>
+    <%= render "admins/shared/field_rows", spacious: true, fields: {
+          "头衔" => row.profile["title"], "从业年数" => row.profile["years"]&.to_s,
+          "个人标签" => Array(row.profile["tags"]).join("、"), "个人介绍" => row.profile["intro"], "内部备注" => row.note
+        }, full: %w[个人标签 个人介绍 内部备注] %>
+  <% end %>
+</section>
