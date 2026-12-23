@@ -3,7 +3,7 @@ module Admins
     include MembershipConfiguration
 
     STATUSES = { "enabled" => "启用", "disabled" => "停用" }.freeze
-    FIELDS = %i[version reason name rank enabled auto count amount paid price minimum discount services description exceptions].freeze
+    FIELDS = %i[version reason name rank enabled auto count amount paid price retained_count retained_amount retained_price minimum discount services description exceptions].freeze
 
     before_action :list_context
     before_action :load_catalog, only: %i[new edit create update]
@@ -27,7 +27,7 @@ module Admins
     end
 
     def edit
-      @item = @original.merge("paid" => @original["plan"].present?)
+      @item = @original.merge("paid" => @original["plan"].present?, "price" => @original["price"] || @original["inactive_price"])
       render :form
     end
 
@@ -88,9 +88,17 @@ module Admins
       raise ActionController::BadRequest unless input[:enabled].in?(%w[0 1]) && input[:paid].in?(%w[0 1])
 
       @item = input.except(:version, :reason).to_h
+      %w[count amount price].each do |key|
+        next if @item[key == "price" ? "paid" : "auto"] == "1"
+
+        @item[key] = retained_value(key, @item)
+      end
       if @catalog
         @item["coverage"] = params[:level][:coverage]
         @item["services"] = params.permit(chosen: [])[:chosen] || []
+        if @item["coverage"] == "all"
+          @item["inactive_services"] = Array(params.permit(retained_services: [])[:retained_services]) & @catalog.items.keys
+        end
         @item["overrides"] = {}
         @item["exceptions"] = ""
         parse_selection(@item)
@@ -169,6 +177,18 @@ module Admins
       end
     end
 
+    def retained_value(key, input)
+      previous = @original&.dig(key) || @original&.dig("inactive_#{key}")
+      value = input["retained_#{key}"]
+      return previous if value.nil?
+      return if value.blank?
+
+      number = key == "count" ? integer(value) : cents(value)
+      key == "price" && !number.positive? ? previous : number
+    rescue Memberships::Error
+      previous
+    end
+
     def assign_purchase(item, row)
       # The active plan is part of purchase quotes. Keep its identity when sales are turned off.
       plan = @original&.dig("plan") || @original&.dig("inactive_plan")
@@ -178,8 +198,9 @@ module Admins
         raise Memberships::Error, "购买价格须大于 0 元" unless item["price"]&.positive?
 
         item["plan"] = plan || SecureRandom.uuid
-      elsif plan
-        item["inactive_plan"] = plan
+      else
+        item["inactive_plan"] = plan if plan
+        item["inactive_price"] = row["price"]
       end
     end
 
@@ -197,7 +218,7 @@ module Admins
       assign_purchase(item, row)
       %w[rank count amount minimum discount].each do |key|
         if !item["auto"] && key.in?(%w[count amount])
-          item[key] = @original&.dig(key)
+          item[key] = row[key]
           next
         end
         @invalid_field = [ row, key ]
@@ -226,6 +247,7 @@ module Admins
       @invalid_field = [ row, "services" ]
       if @catalog
         item["services"] = row["services"].uniq
+        item["inactive_services"] = row["inactive_services"] if row["inactive_services"].present?
         item["overrides"] = row["overrides"]
         @invalid_field = nil
         return item.compact

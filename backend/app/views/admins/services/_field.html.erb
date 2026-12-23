@@ -1,4 +1,6 @@
 <%# locals: (f:, field:, label:, value: nil, options: nil, help: nil, required: false, area: false, hint: nil, full: false) %>
+<% unit = label[/（(元|分钟|%)）$/, 1] %>
+<% label = label.sub(/（(元|分钟|%)）$/, "") %>
 <% selected = @input&.key?(field) ? @input[field] : value %>
 <div class="<%= full ? 'col-12' : 'col-12 col-md-6' %>">
   <div class="d-flex align-items-center gap-1 mb-2">
@@ -10,6 +12,8 @@
   <% elsif area %>
     <%= f.text_area field, value: selected, rows: 3, required: required, maxlength: 2000, class: "form-control", placeholder: hint %>
   <% else %>
+    <% if unit %><div class="input-group"><% end %>
     <%= f.text_field field, value: selected, size: nil, required: required, maxlength: field == :name ? 100 : 300, class: "form-control", placeholder: hint %>
+    <% if unit %><span class="input-group-text"><%= unit %></span></div><% end %>
   <% end %>
 </div>

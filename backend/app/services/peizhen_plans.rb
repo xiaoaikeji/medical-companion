@@ -4,6 +4,9 @@ module PeizhenPlans
   def terms(input, admin, offer)
     options = Catalog.options(admin: admin)
     groups = {}
+    previous = offer.terms || {}
+    inactive = {}
+    references = {}
     input.fetch("groups", {}).each_value do |group|
       next if group["remove"] == "1"
       name = group["title"].to_s.strip
@@ -17,7 +20,14 @@ module PeizhenPlans
       details = Service.where(code: ids).pluck(:code, :duration, :name)
       duration = Marketing::Configuration.integer(group["minutes"]) if group["minutes"].present?
       raise Marketing::Error, "服务时长与本组约定不一致" if duration && details.any? { |_, n, _| duration != n }
-      reference = Marketing::Configuration.cents(group["reference"]) if group["reference"].present?
+      reference = nil
+      if input["unequal"] == "0"
+        old = previous.dig("groups", key, "reference_cents") || previous.dig("inactive", "references", key)
+        amount = retained(group["retained_reference"], old) { |value| Marketing::Configuration.cents(value) }
+        references[key] = amount if amount
+      elsif group["reference"].present?
+        reference = Marketing::Configuration.cents(group["reference"])
+      end
       raise Marketing::Error, "请填写正数退款参考价值" if reference == 0
       groups[key] = { "title" => name, "items" => ids, "units" => Marketing::Configuration.integer(group["units"]),
         "minutes" => duration, "reference_cents" => reference, "durations" => details.to_h { |code, n, _| [ code, n ] },
@@ -34,9 +44,33 @@ module PeizhenPlans
     price = Marketing::Configuration.cents(input["price"])
     raise Marketing::Error, "请填写正数售价" unless price.positive?
     limit = Marketing::Configuration.duration(input["activate_days"]) if activation == "first" && input["activate_days"].present?
-    { "groups" => groups, "price" => price, "days" => Marketing::Configuration.duration(input["days"]),
-      "activation" => activation, "activate_days" => limit, "gift" => input["gift"] == "1", "redeem" => input["redeem"] == "1",
-      "reward_enabled" => input["reward_enabled"] == "1", "unequal" => input["unequal"] == "1" }.compact
+    inactive["references"] = references if references.any?
+    if activation == "purchase"
+      old = previous["activate_days"] || previous.dig("inactive", "activate_days")
+      days = retained(input["retained_days"], old) { |value| Marketing::Configuration.duration(value) }
+      inactive["activate_days"] = days if days
+      gift = input.fetch("retained_gift") { previous["gift"] || previous.dig("inactive", "gift") }
+      inactive["gift"] = true if [ true, "1" ].include?(gift)
+    end
+    points = if Points.enabled?
+      { "redeem" => input["redeem"] == "1", "reward_enabled" => input["reward_enabled"] == "1" }
+    else
+      { "redeem" => previous["redeem"] == true, "reward_enabled" => previous["reward_enabled"] == true }
+    end
+    { "inactive" => inactive.presence, "groups" => groups, "price" => price, "days" => Marketing::Configuration.duration(input["days"]),
+      "activation" => activation, "activate_days" => limit, "gift" => input["gift"] == "1",
+      "unequal" => input["unequal"] == "1" }.merge(points).compact
+  end
+
+  # Optional editor defaults never enter sale, refund or redemption snapshots.
+  def retained(value, previous)
+    return previous if value.nil?
+    return if value.blank?
+
+    number = yield(value)
+    number.positive? ? number : previous
+  rescue Marketing::Error
+    previous
   end
 
   def quote(offer, user, rules, due, coupon, use_points)

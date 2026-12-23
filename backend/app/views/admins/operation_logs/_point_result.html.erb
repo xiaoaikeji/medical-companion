@@ -1,0 +1,22 @@
+<%# locals: (fields:) %>
+<% delta = fields["变动数量"] %>
+<div class="card-header border-top"><h2 class="card-title">变动结果</h2></div>
+<div class="card-body">
+  <dl class="row g-3 mb-0">
+    <div class="col-6 col-md-4">
+      <dt class="text-secondary fw-normal mb-1"><%= fields["纠正原操作"] ? "本次纠正" : "变动数量" %></dt>
+      <dd class="h1 mb-0 <%= delta.negative? ? "text-danger" : "text-success" %>"><%= format("%+d", delta) %> <span class="fs-4 fw-normal"><%= Points.label %></span></dd>
+    </div>
+    <div class="col-6 col-md-4">
+      <dt class="text-secondary fw-normal mb-1">调整后余额</dt>
+      <dd class="h1 mb-0"><%= fields["调整后余额"] %> <span class="fs-4 fw-normal"><%= Points.label %></span></dd>
+    </div>
+    <div class="col-12 col-md-4">
+      <dt class="text-secondary fw-normal mb-1">操作编号</dt>
+      <dd class="mb-0">
+        <% if fields["纠正原操作"] %><span class="badge bg-secondary-lt">原操作 #<%= fields["纠正原操作"] %></span> → <% end %>
+        <span class="badge bg-primary-lt">本次 #<%= fields["操作编号"] %></span>
+      </dd>
+    </div>
+  </dl>
+</div>

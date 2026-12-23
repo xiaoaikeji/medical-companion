@@ -399,6 +399,26 @@ class PeizhenMembershipsTest < ActionDispatch::IntegrationTest
     assert_equal 3, account.rules.version
   end
 
+  test "disabled upgrade drafts survive unrelated errors but do not grant eligibility" do
+    fields = { version: "0", name: "银卡", rank: "1", enabled: "1", coverage: "all", paid: "1",
+      price: "19.99", auto: "0", retained_count: "5", retained_amount: "20.40" }
+    post admins_membership_levels_path, params: { level: fields.merge(rank: ""), exceptions: {} }
+    assert_response :unprocessable_content
+    assert_select "#level_count[value='5']"
+    assert_select "#level_amount[value='20.4']"
+    post admins_membership_levels_path, params: { level: fields, exceptions: {} }
+    assert_response :see_other
+    assert_empty account.rules.automatic
+    get edit_admins_membership_level_path(1)
+    assert_select "#level_count[value='5']"
+    assert_select "#level_amount[value='20.4']"
+    patch admins_membership_level_path(1), params: { level: fields.except(:price).merge(version: "1", auto: "1",
+      count: "5", paid: "0", retained_price: "29.99"), exceptions: {} }
+    assert_response :see_other
+    assert_equal [ nil, nil, 2999 ], account.rules.levels.sole.values_at("price", "plan", "inactive_price")
+    assert_raises(Memberships::Conflict) { account.quote(account.rules.levels.sole.fetch("code")) }
+  end
+
   test "paid upgrades use a server plan, require a valid price and ignore inactive prices" do
     fields = { version: "0", rank: "1", name: "优享", enabled: "1", auto: "0", coverage: "all", paid: "1" }
     [ "", "0", "1.001" ].each do |price|
@@ -423,6 +443,9 @@ class PeizhenMembershipsTest < ActionDispatch::IntegrationTest
     assert_redirected_to admins_membership_levels_path
     assert_equal [ nil, nil ], account.rules.levels.sole.values_at("plan", "price")
     assert_raises(Memberships::Conflict) { account.quote(first["code"]) }
+    get edit_admins_membership_level_path(first["list_id"])
+    assert_select "#level_price[value='19.9']"
+    assert_select "#level_paid[checked]", count: 0
     patch url, params: { level: fields.merge(version: "2", paid: "1", price: "25"), exceptions: {} }
     assert_equal [ first["plan"], 2500 ], account.rules.levels.sole.values_at("plan", "price")
   end
@@ -491,6 +514,11 @@ class PeizhenMembershipsTest < ActionDispatch::IntegrationTest
     end
     get admins_user_membership_path(@user)
     assert_select "h2", text: "待复核 · 3 笔"
+    assert_select "button[data-bs-target^='#review-']", count: 3
+    assert_select ".modal form:has(select[data-review-choice])", count: 3 do
+      assert_select "input[name='review[number]']", count: 3
+    end
+    assert_select "details:not([open]) table[aria-label='关联交易']", count: 1
     numbers = css_select("input[name='review[number]']").map { |input| input["value"] }
     assert_equal %w[REVIEW-0 REVIEW-1 REVIEW-2], numbers
     assert_select "select[data-review-choice]", count: 3

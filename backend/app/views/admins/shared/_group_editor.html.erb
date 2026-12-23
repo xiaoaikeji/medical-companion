@@ -1,0 +1,18 @@
+<template data-group-actions>
+  <div class="list-group-item">
+    <div class="row g-2 align-items-center">
+      <div class="col-12 col-md-4 d-flex gap-2 align-items-center flex-wrap">
+        <strong class="text-break" data-title></strong><span class="badge bg-blue-lt" data-rule></span>
+      </div>
+      <div class="col-12 col-md text-break" data-summary></div>
+      <div class="col-md-auto d-flex gap-2">
+        <button type="button" class="btn btn-sm" data-edit><%= render "layouts/admins/icon", name: :edit %>编辑</button>
+        <button type="button" class="btn btn-sm btn-outline-danger" data-remove><%= render "layouts/admins/icon", name: :trash %>移除</button>
+      </div>
+    </div>
+  </div>
+</template>
+<%= render "admins/shared/draft_dialog", label: "保存本组" %>
+<%= render "admins/shared/confirmation_modal", modal_id: "remove-group", title: "移除分组", color: "danger",
+      description: "保存整页后才会生效。", confirm_label: "确认移除", confirm_icon: :trash, preview_note: false,
+      confirm_data: { remove_confirm: true } %>

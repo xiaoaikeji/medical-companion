@@ -1,7 +1,10 @@
 <% s = @service; r = s.rules; d = s.details; title = s.persisted? ? "编辑服务" : "新增服务" %>
 <% content_for :title, title %>
 <%= render "admins/shared/enhanced_select_assets" %>
-<%= render layout: "admins/shared/list_page_header", locals: { title: title, icon: :settings } do %>
+<% if s.persisted? %>
+  <% impact = "已关联 #{s.level_rules.size} 个会员等级和 #{s.offers.size} 个在用活动或方案。还有 #{s.outstanding_cards} 张套餐卡没用完。" %>
+<% end %>
+<%= render layout: "admins/shared/list_page_header", locals: { title: title, icon: :settings, impact: impact } do %>
   <%= admin_action_link "返回列表", admins_services_path(@context), icon: :arrow_left %>
 <% end %>
 <%= form_with model: s, url: (s.persisted? ? admins_service_path(s, @context) : admins_services_path(@context)), class: "card", data: { admin_form: true } do |f| %>
@@ -20,6 +23,17 @@
       </div>
       <%= admin_status_switch f, field: :recommend, label: "推荐服务", checked: @input ? @input[:recommend] == "1" : s.recommend? %>
     </div>
+    <div class="col-12 col-md-6">
+      <div class="form-label required d-flex gap-1 align-items-center">
+        <span>服务状态</span>
+        <%= render "admins/shared/field_help", label: "查看服务状态说明", text: "正常销售可以直接购买或用套餐预约。已停售仅限已购套餐。暂停服务后不能新预约。归档前需先暂停并处理在途业务和余次。" %>
+      </div>
+      <% states = s.deleted_at ? { "paused" => "恢复后暂停服务" } : Service::STATES.except(*(s.persisted? ? [] : ["archived"])) %>
+      <%= render "admins/shared/segments", form: f, field: :state, label: "服务状态", choices: states,
+            value: s.deleted_at ? "paused" : (@input&.dig(:state) || s.state) %>
+    </div>
+    <%= render "field", f: f, field: :note, label: "内部备注", value: s.note %>
+    <%= render "admins/shared/archive_reason", form: f, archived: s.deleted_at_in_database.present? if s.persisted? %>
     <% if s.new_record? && PeizhenCatalog.unresolved.any? %>
       <%= render "field", f: f, field: :legacy_code, label: "关联旧会员项目", options: [["全新服务，自动编号",""]] + PeizhenCatalog.unresolved, help: "仅在确认是同一服务后选择原编号。保存后无法更改。" %>
     <% end %>
@@ -29,24 +43,31 @@
     <%= render "field", f: f, field: :requires_presence, label: "本人参与", value: r["requires_presence"] ? "1" : "0", required: true, options: [["需要本人到场","1"],["允许代办","0"]] %>
     <%= render "field", f: f, field: :overtime_minutes, label: "加时单位（分钟）", value: r.dig("overtime", "unit_minutes"), hint: "两项均留空则关闭加时" %>
     <%= render "field", f: f, field: :overtime_price, label: "每单位加时费（元）", value: s.yuan(r.dig("overtime", "unit_cents")) %>
-    <% content_for :head do %><%= javascript_include_tag "admins/service_skills", defer: true %><% end %>
+    <% content_for :head do %><%= javascript_include_tag "admins/catalog", "admins/service_skills", "admins/rule_inputs", defer: true %><% end %>
     <% skills = Skill.order(:sort, :id).to_a %>
-    <div class="col-12" data-service-skills>
-      <div data-skill-rows class="d-flex flex-column gap-3">
+    <div class="col-12" data-service-skills data-groups="条件组">
+      <div class="d-flex align-items-center flex-wrap gap-2 border-top pt-3 mb-3">
+        <span class="fw-medium">技能与资质</span>
+        <%= render "admins/shared/field_help", label: "查看条件组说明", text: "每组都要满足。同一栏内任选一项，两栏可以分别满足，也可以合起来任选一项。无需额外技能不影响专项授权。" %>
+        <%= render "admins/shared/segments", form: f, field: :no_skill_required, label: "准入条件", choices: { "1" => "无需额外技能", "0" => "指定条件" },
+              value: @input ? @input[:no_skill_required] : (r["no_skill_required"] ? "1" : "0"), compact: true %>
+        <div class="ms-md-auto" data-extra-group hidden>
+          <button type="button" class="btn btn-sm" data-add-skill data-add-group><%= render "layouts/admins/icon", name: :plus %>新增条件组</button>
+        </div>
+      </div>
+      <div class="list-group" data-summaries></div>
+      <div data-skill-rows data-group-fields>
         <% service_requirements(s, skills).each_with_index do |row, i| %>
           <%= render "skills", row: row, index: i, skills: skills %>
         <% end %>
       </div>
       <template><%= render "skills", row: {}, index: "NEW_ROW", skills: skills %></template>
-      <div class="mt-2" data-extra-group hidden>
-        <button type="button" class="btn btn-sm" data-add-skill><%= render "layouts/admins/icon", name: :plus %>再加一组</button>
-        <%= render "admins/shared/field_help", label: "什么时候需要再加一组", text: "同一框里选多项，满足一项就行。如果两项技能都要会，就分两组选择。每一组都要满足。" %>
-      </div>
+      <%= render "admins/shared/group_editor" %>
     </div>
     <fieldset class="col-12 col-md-6">
       <legend class="form-label">服务要求</legend>
         <div class="d-flex flex-wrap column-gap-3 row-gap-2">
-          <% { no_skill_required: "无需额外技能", manual_approval_required: "需专项授权", emergency_contact_required: "需紧急联系人", feedback_required: "完单需反馈" }.each do |key, label| %>
+          <% { manual_approval_required: "需专项授权", emergency_contact_required: "需紧急联系人", feedback_required: "完单需反馈" }.each do |key, label| %>
             <label class="form-check mb-0"><%= f.check_box key, checked: @input ? @input[key] == "1" : r[key.to_s], class: "form-check-input" %><span class="form-check-label"><%= label %></span></label>
           <% end %>
         </div>
@@ -62,8 +83,9 @@
   <% end %>
   <% if Points.enabled? %>
     <% custom = @input ? @input.to_h.slice(*Points::Settings::DEFAULTS.keys).compact_blank.any? : r["points"].present? %>
-    <%= render layout: "admins/shared/form_section", locals: { title: "积分规则", collapse_id: "service-points", expanded: custom, help: "留空沿用营销设置。关闭抵扣仍可赠分，上限或赠分填 0 不会恢复默认值。" } do %>
-      <% p = r.fetch("points", {}); defaults = Points::Settings.current.effective %>
+    <% defaults = Points::Settings.current.effective %>
+    <%= render layout: "admins/shared/form_section", locals: { preview: defaults, title: "积分规则", collapse_id: "service-points", expanded: custom, help: "留空沿用营销设置。关闭抵扣仍可赠分，上限或赠分填 0 不会恢复默认值。" } do %>
+      <% p = r.fetch("points", {}) %>
       <%= render "field", f: f, field: :redeem, label: "积分抵扣", value: p.key?("redeem") ? (p["redeem"] ? "1" : "0") : "", options: [["沿用全局",""],["开启","1"],["关闭","0"]] %>
       <% { per_yuan: "抵 1 元所需积分", cap: "单笔抵扣上限（%）", reward: "实付每元赠分" }.each do |key, label| %>
         <%= render "field", f: f, field: key, label: label, value: p[key.to_s], hint: "沿用全局（#{defaults[key.to_s]}）" %>
@@ -74,19 +96,6 @@
     <% { intro: "服务介绍", steps: "服务步骤", included: "费用包含", excluded: "费用不含", notice: "预约须知", tags: "展示标签" }.each do |key, label| %>
       <%= render "field", f: f, field: key, label: label, value: d[key.to_s], area: true %>
     <% end %>
-  <% end %>
-  <%= render layout: "admins/shared/form_section", locals: { title: "发布设置" } do %>
-    <% if s.persisted? %>
-      <div class="col-12">
-        <div class="alert alert-info mb-0 d-block">
-          <div>涉及会员等级 <%= s.level_rules.size %> 个，在用活动或方案 <%= s.offers.size %> 个，未兑完卡 <%= s.outstanding_cards %> 张。</div>
-          <div>改价只影响新交易。停售前先下架关联套餐，暂停服务后，已购套餐也不能新预约。</div>
-        </div>
-      </div>
-    <% end %>
-    <%= render "field", f: f, field: :state, label: "服务状态", required: true, value: s.state, options: (s.deleted_at ? [["恢复后暂停服务","paused"]] : Service::STATES.except(*(s.persisted? ? [] : ["archived"])).invert), help: "正常销售时可以直接购买，也可以用套餐预约。已停售时只能使用已购套餐。暂停服务后，两种方式都不能新预约。" %>
-    <%= render "field", f: f, field: :note, label: "内部备注", value: s.note %>
-    <%= render "admins/shared/archive_reason", form: f, archived: s.deleted_at_in_database.present? if s.persisted? %>
   <% end %>
   <%= render "admins/shared/forecast", form: f %>
   <div class="<%= admin_form_actions_class("card-footer bg-transparent") %>">

@@ -3,6 +3,7 @@
   <div class="card-header flex-wrap gap-2">
     <h2 class="card-title"><%= title %></h2>
     <% if local_assigns[:title_help] %><%= render "admins/shared/field_help", label: "查看#{title}说明", text: title_help %><% end %>
+    <% if local_assigns[:summary] %><span class="ms-md-auto text-secondary" data-rule-summary aria-live="polite"></span><% end %>
     <% if local_assigns[:header_actions] %><div class="card-actions"><%= header_actions %></div><% end %>
   </div>
 <% end %>

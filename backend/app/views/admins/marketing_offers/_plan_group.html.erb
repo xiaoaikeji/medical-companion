@@ -1,0 +1,39 @@
+<%# locals: (i:, group:) %>
+<fieldset data-group>
+  <%= hidden_field_tag "offer[groups][#{i}][key]", group["key"], id: nil %>
+  <legend class="visually-hidden">兑换组</legend>
+  <div class="row g-3 mb-3">
+    <div class="col-12 col-md-6">
+      <%= label_tag "group-#{i}", "组名", class: "form-label required" %>
+      <%= text_field_tag "offer[groups][#{i}][title]", group["title"], size: nil, id: "group-#{i}", class: "form-control" %>
+    </div>
+    <div class="col-12 col-md-6">
+      <%= label_tag "units-#{i}", "本组次数", class: "form-label required" %>
+      <div class="input-group">
+        <%= number_field_tag "offer[groups][#{i}][units]", group["units"], min: 1, id: "units-#{i}", class: "form-control" %>
+        <span class="input-group-text">次</span>
+      </div>
+    </div>
+    <% if Marketing.plans == PeizhenMarketing %>
+      <div class="col-12 col-md-6">
+        <%= label_tag "minutes-#{i}", "约定时长", class: "form-label" %>
+        <div class="input-group">
+          <%= number_field_tag "offer[groups][#{i}][minutes]", group["minutes"], min: 1, id: "minutes-#{i}", placeholder: "留空按各服务时长", class: "form-control" %>
+          <span class="input-group-text">分钟</span>
+        </div>
+      </div>
+      <div class="col-12 col-md-6">
+        <%= label_tag "reference-#{i}", "单次退款参考价值", class: "form-label" %>
+        <div class="input-group">
+          <%= text_field_tag "offer[groups][#{i}][reference]", group["reference"], id: "reference-#{i}", inputmode: "decimal", class: "form-control", size: nil %>
+          <span class="input-group-text">元</span>
+        </div>
+      </div>
+    <% end %>
+  </div>
+  <% if @catalog %>
+    <%= render "admins/shared/catalog", options: @catalog, grouped: true, selected: group["items"], field: "offer[groups][#{i}][items][]" %>
+  <% else %>
+    <p class="text-warning">请先接入项目目录后再维护兑换范围。</p>
+  <% end %>
+</fieldset>

@@ -24,17 +24,20 @@
   </div>
 <% end %>
 <% if @plans.any? %>
-  <fieldset class="col-12" data-scope="plans" <%= "hidden" unless @form["scope"] == "plans" %>>
-    <legend class="form-label required">适用套餐</legend>
-    <div class="row g-2">
-      <% @plans.each do |plan| %>
-        <div class="col-12 col-md-6">
-          <label class="form-check mb-0">
+  <div class="col-12" data-scope="plans" data-range="套餐" <%= "hidden" unless @form["scope"] == "plans" %>>
+    <fieldset data-catalog data-label="套餐">
+      <legend class="form-label">适用套餐</legend>
+      <input type="search" data-item-query class="form-control mb-2" aria-label="搜索套餐" placeholder="套餐名称或编号">
+      <div data-options>
+        <% @plans.each do |plan| %>
+          <label data-item="<%= "#{plan.name} #{plan.id}" %>" data-choice-name="<%= plan.name %>" class="form-check py-2 border-bottom ps-5 mb-0">
             <%= check_box_tag "offer[plans][]", plan.id, Array(@form["plans"]).map(&:to_s).include?(plan.id.to_s), id: nil, class: "form-check-input" %>
             <span class="form-check-label text-break"><%= plan.name %> · #<%= plan.id %></span>
           </label>
-        </div>
-      <% end %>
-    </div>
-  </fieldset>
+        <% end %>
+        <p data-empty class="text-secondary text-center mb-0 py-4">没有匹配的套餐</p>
+      </div>
+    </fieldset>
+    <%= render "admins/shared/draft_dialog", label: "确认选择", drawer: true %>
+  </div>
 <% end %>

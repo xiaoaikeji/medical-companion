@@ -109,6 +109,12 @@ class ServiceChange
     end
     if Points.enabled?
       overrides = @input.slice(*Points::Settings::DEFAULTS.keys).compact_blank
+      if overrides.fetch("redeem") { Points::Settings.current.effective["redeem"] }.in?([ "0", false ])
+        previous = @record.rules.fetch("points", {})
+        %w[per_yuan cap].each do |key|
+          overrides[key] = previous[key] if !@input.key?(key) && previous.key?(key)
+        end
+      end
       values["points"] = Points::Settings.new(overrides).effective.slice(*overrides.keys)
     end
     values

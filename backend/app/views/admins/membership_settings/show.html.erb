@@ -2,14 +2,31 @@
 <% content_for :title, title %>
 <%= render "admins/shared/enhanced_select_assets" %>
 <%= render "admins/shared/marketing_navigation", title: title %>
-<%= form_with scope: :membership, url: admins_membership_settings_path, method: :patch, class: "card settings-sheet", data: { admin_form: true, unsaved: response.status >= 400 } do |form| %>
+<% content_for :head do %><%= javascript_include_tag "admins/settings", defer: true %><% end %>
+<% basis = { "count" => "累计有效次数", "amount" => "累计消费金额" } %>
+<% modes = { "difference" => "补差价", "full" => "全额购买" } %>
+<section class="card settings-sheet">
+  <div class="card-header gap-2 flex-wrap">
+    <h2 class="card-title"><%= Memberships.label %>升级</h2>
+    <button type="button" class="btn btn-sm ms-auto" data-bs-toggle="modal" data-bs-target="#upgrade-policy">
+      <%= render "layouts/admins/icon", name: :edit %>修改设置
+    </button>
+  </div>
+  <div class="card-body">
+    <%= render "admins/shared/field_rows", fields: { "自动升级依据" => basis[@rules.basis], "付费升级方式" => modes[@rules.mode] }, columns: 2 %>
+  </div>
+</section>
+<%= render layout: "admins/shared/action_dialog", locals: { modal_id: "upgrade-policy", title: "修改#{Memberships.label}升级规则",
+      scope: :membership, url: admins_membership_settings_path, method: :patch, settings: true, reopen: response.status >= 400,
+      submit_label: "保存设置", icon: :save } do |form| %>
   <%= form.hidden_field :version, value: @rules.version %>
-  <%= render layout: "admins/shared/configuration_card", locals: { title: "#{Memberships.label}升级", settings: true } do %>
-    <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :basis, label: "自动升级依据", help: "保存后按所选依据重新计算所有人的升级进度。符合条件的会员会升级，其他会员保留原等级。" } do %>
-      <%= form.select :basis, [["累计有效次数", "count"], ["累计消费金额", "amount"]], { selected: @basis || @rules.basis }, class: "form-select", data: { enhanced_select: "single" } %>
-    <% end %>
-    <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :mode, label: "付费升级方式", help: "选择补差价时，之前购买当前等级实际支付的金额和上次抵扣额可抵新会费，已退款部分不计。赠送或自动升级的等级不能抵扣。" } do %>
-      <%= form.select :mode, [["补差价", "difference"], ["全额购买", "full"]], { selected: @mode || @rules.mode }, class: "form-select", data: { enhanced_select: "single" } %>
-    <% end %>
+  <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :basis, label: "自动升级依据", help: "保存后按所选依据重新计算所有人的升级进度。符合条件的会员会升级，其他会员保留原等级。" } do %>
+    <%= form.select :basis, basis.invert, { selected: @basis || @rules.basis }, class: "form-select", data: { enhanced_select: "single", current_basis: @rules.basis } %>
   <% end %>
+  <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :mode, label: "付费升级方式", help: "选择补差价时，之前购买当前等级实际支付的金额和上次抵扣额可抵新会费，已退款部分不计。赠送或自动升级的等级不能抵扣。" } do %>
+    <%= form.select :mode, modes.invert, { selected: @mode || @rules.mode }, class: "form-select", data: { enhanced_select: "single" } %>
+  <% end %>
+  <div class="alert alert-warning mt-3 mb-0" role="status" data-basis-impact hidden>
+    保存后将重新计算升级进度。达标会员会升级，其他会员保留原等级。
+  </div>
 <% end %>

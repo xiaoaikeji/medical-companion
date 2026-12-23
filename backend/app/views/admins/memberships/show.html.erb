@@ -8,10 +8,14 @@
   <% end %>
   <%= link_to admins_user_path(@user, @back["from"] ? {} : @back), class: "btn text-nowrap" do %><%= render "layouts/admins/icon", name: :arrow_left %>返回用户<% end %>
 <% end %>
+<% options = @rights.include?(:gift) ? @account.rules.levels.select { |l| l["enabled"] && l["rank"] > @account.level["rank"] } : [] %>
 <section class="card mb-3">
   <div class="card-header flex-wrap justify-content-between gap-2">
     <%= render "admins/shared/user_identity", user: @user, detail: true %>
-    <span class="text-secondary">编号 <%= @user.user_no %></span>
+    <span class="text-secondary me-auto">编号 <%= @user.user_no %></span>
+    <% if options.any? %>
+      <button type="button" class="btn btn-sm" data-bs-toggle="modal" data-bs-target="#gift-level"><%= render "layouts/admins/icon", name: :gift %>赠送等级</button>
+    <% end %>
   </div>
   <% item = @status[:level] %>
   <% following = @status[:next_level] %>
@@ -27,27 +31,19 @@
       "项目例外" => item.fetch("overrides", {}).map { |id, rule| rule == "off" ? "#{id} 不优惠" : "#{id} 满 #{financial_amount(rule['minimum'])} 减 #{financial_amount(rule['discount'])}" }.join("、").presence }.compact %>
   </div>
 </section>
-<% if @rights.include?(:gift) %>
-  <% options = @account.rules.levels.select { |l| l["enabled"] && l["rank"] > @account.level["rank"] } %>
-  <% if options.any? %>
-    <%= form_with scope: :gift, url: gift_admins_user_membership_path(@user, @context), class: "card mb-3", data: { admin_form: true } do |f| %>
-      <div class="card-header flex-wrap gap-2">
-        <h2 class="card-title">赠送等级</h2>
-        <%= render "admins/shared/field_help", label: "查看赠送等级说明", text: "赠送不增加累计消费，之后付费升级时也不能抵扣会费。" %>
-      </div>
-      <div class="card-body"><div class="row g-3 align-items-end">
-        <%= f.hidden_field :key, value: @gift_key %><%= f.hidden_field :revision, value: @account.revision %>
-        <div class="col-12 col-md-4">
-          <%= f.label :level, "目标等级", class: "form-label required" %>
-          <%= f.select :level, options.map { |l| [l["name"], l["code"]] }, { include_blank: "请选择", selected: @gift_level }, required: true, class: "form-select", data: { enhanced_select: "single" } %>
-        </div>
-        <div class="col-12 col-md">
-          <%= f.label :reason, "赠送原因", class: "form-label required" %>
-          <%= f.text_field :reason, value: @gift_reason, required: true, size: nil, maxlength: 300, class: "form-control", placeholder: "请填写赠送原因" %>
-        </div>
-        <div class="<%= admin_form_actions_class("col-12") %>"><%= render "admins/shared/submit_button", label: "确认赠送", icon: :gift %></div>
-      </div></div>
-    <% end %>
+<% if options.any? %>
+  <%= render layout: "admins/shared/action_dialog", locals: { modal_id: "gift-level", title: "赠送等级", scope: :gift,
+        url: gift_admins_user_membership_path(@user, @context), submit_label: "确认赠送", icon: :gift, reopen: action_name == "gift",
+        fields: { "赠送对象" => "#{@user.display_name}（#{@user.user_no}）", "当前等级" => item["name"] } } do |f| %>
+    <%= f.hidden_field :key, value: @gift_key %><%= f.hidden_field :revision, value: @account.revision %>
+    <div class="d-flex align-items-center gap-1 mb-2">
+      <%= f.label :level, "目标等级", class: "form-label required mb-0" %>
+      <%= render "admins/shared/field_help", label: "查看赠送等级说明", text: "赠送不增加累计消费，之后付费升级时也不能抵扣会费。" %>
+    </div>
+    <%= f.select :level, options.map { |l| [l["name"], l["code"]] }, { include_blank: "请选择", selected: @gift_level },
+          required: true, class: "form-select", data: { enhanced_select: "single" } %>
+    <%= f.label :reason, "赠送原因", class: "form-label required mt-3" %>
+    <%= f.text_field :reason, value: @gift_reason, required: true, size: nil, maxlength: 300, class: "form-control", placeholder: "请填写赠送原因" %>
   <% end %>
 <% end %>
 <% if @rights.include?(:review) && @pending.any? %>
@@ -62,11 +58,14 @@
     <%= render "admins/shared/pagination", pagy: @pagy, url: ->(page) { admins_user_membership_path(@user, page: page, back: @back) } %>
   <% end %>
 </section>
-<section class="card">
-  <div class="card-header"><h2 class="card-title">关联交易</h2></div>
+<details class="card d-block">
+  <summary class="card-header gap-2 cursor-pointer"><span class="card-title">关联交易</span>
+    <span class="badge bg-secondary-lt"><%= @transactions.size %> 笔</span>
+    <span class="ms-auto text-secondary"><%= render "layouts/admins/icon", name: :chevron_down %></span>
+  </summary>
   <% if @transactions.empty? %>
     <%= render "admins/shared/list_empty", icon: :wallet, title: "暂无关联交易" %>
   <% else %>
     <%= render "transactions" %>
   <% end %>
-</section>
+</details>

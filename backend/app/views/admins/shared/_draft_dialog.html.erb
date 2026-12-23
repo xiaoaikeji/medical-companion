@@ -1,0 +1,34 @@
+<%# locals: (label:, drawer: false) %>
+<% if label == "确认选择" %>
+  <template data-search-icon><%= render "layouts/admins/icon", name: :search %></template>
+  <template data-remove-icon><%= render "layouts/admins/icon", name: :close %></template>
+<% end %>
+<% mode = drawer ? "offcanvas" : "modal" %>
+<div class="<%= drawer ? 'offcanvas offcanvas-end' : 'modal modal-blur' %> fade" tabindex="-1" data-draft-dialog aria-hidden="true">
+  <% unless drawer %>
+    <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content">
+  <% end %>
+  <div class="<%= mode %>-header">
+    <h2 class="<%= mode %>-title"></h2>
+    <button type="button" class="btn-close" data-bs-dismiss="<%= mode %>" aria-label="关闭"></button>
+  </div>
+  <div class="<%= mode %>-body">
+    <div data-draft-fields class="<%= "h-100" if drawer %>"></div>
+    <div class="invalid-feedback mt-3" data-draft-error role="alert"></div>
+  </div>
+  <div class="<%= drawer ? 'border-top p-3' : 'modal-footer' %>">
+    <div class="<%= admin_form_actions_class("w-100") %>" data-normal>
+      <button type="button" class="btn" data-bs-dismiss="<%= mode %>"><%= render "layouts/admins/icon", name: :close %>取消</button>
+      <button type="button" class="btn btn-primary" data-apply><%= render "layouts/admins/icon", name: :save %><%= label %></button>
+    </div>
+    <div class="text-center w-100" data-discard hidden>
+      <div class="mb-3" role="alert">修改还没保存，确定放弃吗？</div>
+      <div class="<%= admin_form_actions_class %>">
+        <button type="button" class="btn" data-stay><%= render "layouts/admins/icon", name: :edit %>继续编辑</button>
+        <button type="button" class="btn btn-danger" data-abandon><%= render "layouts/admins/icon", name: :trash %>放弃修改</button>
+      </div>
+    </div>
+  </div>
+  <% unless drawer %></div></div><% end %>
+</div>

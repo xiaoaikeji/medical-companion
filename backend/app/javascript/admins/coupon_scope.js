@@ -16,3 +16,11 @@ for (const key of ["period", "scope"]) {
   control.addEventListener("change", refresh);
   refresh();
 }
+
+// Preserve the alternate period as an editor default, never as part of the active validity window.
+document.getElementById("offer_period").form.addEventListener("formdata", ({ formData }) => {
+  for (const key of ["days", "start", "finish"]) {
+    const input = document.getElementById("offer_" + key);
+    if (input.disabled && input.value) formData.set("offer[retained_" + key + "]", input.value);
+  }
+});

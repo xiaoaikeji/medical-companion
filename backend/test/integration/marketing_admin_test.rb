@@ -27,6 +27,18 @@ class MarketingAdminTest < ActionDispatch::IntegrationTest
       assert_response :ok
       assert_select "h1", text: "#{name}设置"
       assert_select "nav[aria-label=营销设置] a.active", text: name
+      if version == "membership_version"
+        assert_select "section.settings-sheet .card-header > h2.card-title", text: heading
+        assert_select "button[data-bs-target='#upgrade-policy']", text: "修改设置"
+        assert_select "#upgrade-policy form.settings-sheet" do
+          assert_select "input##{version}[type=hidden]", count: 1
+          assert_select "label", text: field
+          assert_select "button[aria-label=?][data-bs-trigger=?]", "查看#{field}说明", "hover focus click"
+          assert_select ".modal-footer .justify-content-center button[type=submit]", count: 1
+          assert_select "p.text-secondary, .form-hint", count: 0
+        end
+        next
+      end
       assert_select "form.settings-sheet" do
         assert_select ".card-header", count: 1, text: heading
         assert_select ".card-header > h2.card-title", count: 1, text: heading

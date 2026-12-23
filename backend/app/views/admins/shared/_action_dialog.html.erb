@@ -1,15 +1,18 @@
-<%# locals: (modal_id:, title:, url:, fields:, submit_label:, icon:, reopen:, method: :post) %>
+<%# locals: (modal_id:, title:, url:, submit_label:, icon:, fields: {}, reopen: false, method: :post, scope: nil, settings: false) %>
 <div class="modal modal-blur fade" id="<%= modal_id %>" tabindex="-1" aria-labelledby="<%= modal_id %>-title" aria-hidden="true"
-     data-plugin-dialog <%= "data-reopen" if reopen %>>
-  <div class="modal-dialog modal-dialog-centered">
-    <%= form_with url: url, method: method, class: "modal-content", data: { admin_form: true } do |form| %>
+     data-action-dialog <%= "data-plugin-dialog" unless scope %> <%= "data-reopen" if reopen %>>
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <%= form_with scope: scope, url: url, method: method, class: class_names("modal-content", "settings-sheet": settings),
+          data: { admin_form: true, unsaved: (reopen if settings) } do |form| %>
       <div class="modal-header">
         <h2 class="modal-title" id="<%= modal_id %>-title"><%= title %></h2>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
       </div>
       <div class="modal-body">
         <%= render "admins/shared/flash", messages: { alert: flash[:alert] } if reopen && flash[:alert].present? %>
-        <div class="mb-3"><%= render "admins/shared/field_rows", fields: fields, full: fields.keys %></div>
+        <% if fields.any? %>
+          <div class="mb-3"><%= render "admins/shared/field_rows", fields: fields, full: fields.keys %></div>
+        <% end %>
         <%= yield form %>
       </div>
       <div class="modal-footer">

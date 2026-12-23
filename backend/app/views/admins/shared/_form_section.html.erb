@@ -1,8 +1,9 @@
-<%# locals: (title:, first: false, actions: nil, help: nil, collapse_id: nil, expanded: false) %>
+<%# locals: (title:, first: false, actions: nil, help: nil, preview: nil, collapse_id: nil, expanded: false) %>
 <div class="<%= class_names("card-header flex-wrap justify-content-between gap-2", "border-top" => !first) %>">
-  <div class="d-flex align-items-center gap-1">
+  <div class="d-flex align-items-center flex-wrap gap-1">
     <h2 class="card-title mb-0"><%= title %></h2>
-    <% if help %><%= render "admins/shared/field_help", label: "查看#{title}说明", text: help %><% end %>
+    <% if help && !actions %><%= render "admins/shared/field_help", label: "查看#{title}说明", text: help %><% end %>
+    <% if preview %><span class="text-secondary ms-md-2" data-points-summary="<%= preview.to_json %>" aria-live="polite"></span><% end %>
   </div>
   <% if collapse_id %>
     <button type="button" class="btn btn-sm" data-bs-toggle="collapse" data-bs-target="#<%= collapse_id %>"
@@ -11,7 +12,12 @@
       <span data-collapse-label="expanded"><%= render "layouts/admins/icon", name: :chevron_up %>收起</span>
     </button>
   <% else %>
-    <%= actions %>
+    <% if actions %>
+      <div class="d-flex align-items-center gap-2">
+        <% if help %><%= render "admins/shared/field_help", label: "查看#{title}说明", text: help %><% end %>
+        <%= actions %>
+      </div>
+    <% end %>
   <% end %>
 </div>
 <% if collapse_id %><div id="<%= collapse_id %>" class="<%= class_names("collapse", show: expanded) %>"><% end %>

@@ -1,5 +1,6 @@
 <% content_for :title, "日志详情" %>
-<%= render layout: "admins/shared/list_page_header", locals: { title: "日志 ##{@log.id}", icon: :chart } do %>
+<% heading = { ["catalog", "service.save"] => "服务变更日志", ["points", "points.adjust"] => "积分调整日志" }.fetch([@log.category, @log.action], "日志") %>
+<%= render layout: "admins/shared/list_page_header", locals: { title: "#{heading} ##{@log.id}", icon: :chart } do %>
   <%= link_to admins_operation_logs_path(@list_context), class: "btn text-nowrap" do %><%= render "layouts/admins/icon", name: :arrow_left %>返回列表<% end %>
 <% end %>
 <% target_action = capture do %>
@@ -22,16 +23,21 @@
          "操作时间" => (@log.directory_change? ? l(@log.created_at, format: "%Y-%m-%d %H:%M:%S") : admin_list_time(@log.created_at)),
          "来源" => "后台管理" } %>
     <% if @request_metadata_visible %>
-      <% fields["IP"] = @log.ip_address %>
+      <% fields["IP"] = @log.ip_address if @log.ip_address.present? %>
       <% fields["请求编号"] = @log.request_id if @log.request_id.to_s.match?(/\A[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\z/i) %>
     <% end %>
     <%= render "admins/shared/field_rows", spacious: true, fields: fields %>
   </div>
-  <% if @details.rows.any? || @details.omitted %>
+  <% fields = @details.rows.transform_values { |value| value.is_a?(String) ? value.gsub("[FILTERED]", "已隐藏") : value } %>
+  <% if @log.action == "service.save" && @log.category == "catalog" && fields.any? && !@details.omitted %>
+    <%= render "service_changes", fields: fields %>
+  <% elsif @log.action == "points.adjust" && @log.category == "points" && !@details.omitted &&
+        %w[变动数量 调整后余额 操作编号].all? { |label| fields[label].is_a?(Integer) } %>
+    <%= render "point_result", fields: fields %>
+  <% elsif fields.any? || @details.omitted %>
     <div class="card-header border-top"><h2 class="card-title">操作详情</h2></div>
     <div class="card-body">
       <% if @details.rows.any? %>
-        <% fields = @details.rows.transform_values { |value| value.is_a?(String) ? value.gsub("[FILTERED]", "已隐藏") : value } %>
         <%= render "admins/shared/field_rows", fields: fields, spacious: true, full: %w[权益条件 简介 变更字段 服务范围] %>
       <% end %>
       <% if @log.action == "membership.configure" && @log.category == "membership" %>

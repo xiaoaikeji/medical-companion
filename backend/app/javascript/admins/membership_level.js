@@ -18,6 +18,15 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   for (const control of [status, auto, paid]) control.addEventListener("change", update);
+  form.addEventListener("formdata", ({ formData }) => {
+    for (const box of form.querySelectorAll("input[name='chosen[]']:checked:disabled")) {
+      formData.append("retained_services[]", box.value);
+    }
+    for (const key of ["count", "amount", "price"]) {
+      const input = form.elements["level[" + key + "]"];
+      if (input.disabled) formData.set("level[retained_" + key + "]", input.value);
+    }
+  });
   window.addEventListener("pageshow", update);
   update();
 });

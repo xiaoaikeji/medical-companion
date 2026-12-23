@@ -21,7 +21,7 @@ class BookingSettingsFlowTest < ActionDispatch::IntegrationTest
   test "only appointment settings edits global defaults and openings, clerk only sees effective values" do
     state = form(@writer)
     assert_select "#booking-settings-form [data-admin-submit]", count: 1
-    assert_select "#booking-settings-form [role='switch'][checked]", count: 1
+    assert_select "#booking-settings-form #booking_settings_hospital_enabled_1[checked]", count: 1
     assert_select "#booking-settings-form .input-group > #booking_settings_default_area_id + button[type=button][data-clear-directory]", text: /清空/
     assert_select "#booking-settings-form .input-group > #booking_settings_max_days + .input-group-text", text: "天"
     assert_select "#booking-settings-form a[href*='/history']", count: 0
@@ -95,7 +95,7 @@ class BookingSettingsFlowTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_content
     assert_select "[role=alert]", text: /请确认/
     assert_select "option[value=?][selected]", @other.id.to_s
-    assert_select "[role=switch][checked]", count: 0
+    assert_select "#booking_settings_hospital_enabled_0[checked]", count: 1
     assert_equal [ @city.id, true ], settings.values_at("default_area_id", "hospital_enabled")
     assert_empty histories("default_area_id")
     assert_empty histories("hospital_enabled")
@@ -155,7 +155,7 @@ class BookingSettingsFlowTest < ActionDispatch::IntegrationTest
     assert_empty histories("hospital_enabled")
     assert_select "[role=alert]", text: /均保留原值/
     assert_select "#booking_settings_default_area_id option[value=?][selected]", @other.id.to_s
-    assert_select "#booking_settings_hospital_enabled[checked]", count: 0
+    assert_select "#booking_settings_hospital_enabled_1[checked]", count: 0
   end
 
   test "untouched fields from an older signed form cannot clobber another editor, ABA and removed grants are rejected" do
@@ -205,7 +205,7 @@ class BookingSettingsFlowTest < ActionDispatch::IntegrationTest
     { tokens: Directory::Change::SETTING_KEYS.to_h { |k| [ k, html.at_css("input[name='setting_token[#{k}]']")["value"] ] },
       values: { "max_days" => html.at_css("#booking_settings_max_days")["value"].to_s,
                 "default_area_id" => html.at_css("#booking_settings_default_area_id option[selected]")&.[]("value").to_s,
-                "hospital_enabled" => html.at_css("#booking_settings_hospital_enabled[checked]") ? "1" : "0" } }
+                "hospital_enabled" => html.at_css("#booking_settings_hospital_enabled_1[checked]") ? "1" : "0" } }
   end
 
   def submit(state, values = nil, confirm: "0", **additional)

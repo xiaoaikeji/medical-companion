@@ -16,6 +16,23 @@ module PeizhenCoupons
     [ before.merge("reissue_days" => previous), after.merge("reissue_days" => days) ]
   end
 
+  def inactive_period(input, offer)
+    prior = offer.persisted? ? Marketing::Configuration.edit_fields(offer) : {}
+    keys = input["period"] == "fixed" ? %w[days] : %w[start finish]
+    keys.each_with_object({}) do |key, values|
+      field = "retained_#{key}"
+      previous = prior[key] || prior[field]
+      draft = input[field].presence
+      if draft
+        values[key] = key == "days" ? Marketing::Configuration.duration(draft) : Date.iso8601(draft).iso8601
+      elsif previous
+        values[key] = previous
+      end
+    rescue Marketing::Error, Date::Error, TypeError
+      values[key] = previous if previous
+    end
+  end
+
   def terms(input, terms)
     choices = input.fetch("channels", %w[admin claim])
     raise Marketing::Error, "请至少选择一种发放方式" unless choices.is_a?(Array) && choices.any? && (choices - CHANNELS.keys).empty?

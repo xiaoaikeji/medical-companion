@@ -3,7 +3,8 @@ const settingsForm = document.querySelector("form.settings-sheet");
 if (settingsForm) {
   if (settingsForm.hasAttribute("data-unsaved")) {
     const values = () => new URLSearchParams(new FormData(settingsForm)).toString();
-    const original = values();
+    let original = values();
+    document.addEventListener("DOMContentLoaded", () => { original = values(); }, { once: true });
     let submitting = false;
     settingsForm.addEventListener("submit", event => {
       queueMicrotask(() => { submitting = !event.defaultPrevented; });
@@ -14,6 +15,15 @@ if (settingsForm) {
       event.preventDefault();
       event.returnValue = "";
     });
+  }
+
+  const basis = settingsForm.querySelector("[data-current-basis]");
+  if (basis) {
+    const impact = settingsForm.querySelector("[data-basis-impact]");
+    const refresh = () => { impact.hidden = basis.value === basis.dataset.currentBasis; };
+    basis.addEventListener("change", refresh);
+    window.addEventListener("pageshow", refresh);
+    refresh();
   }
 
   const clear = settingsForm.querySelector('.card-footer [data-bs-toggle="modal"]');

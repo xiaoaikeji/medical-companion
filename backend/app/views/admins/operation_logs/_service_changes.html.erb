@@ -1,0 +1,40 @@
+<%# locals: (fields:) %>
+<% changed, same, metadata = service_log_comparison(@log, fields) %>
+<div class="card-header border-top gap-2">
+  <h2 class="card-title">本次变更</h2>
+  <span class="text-secondary"><%= changed.size %> 项</span>
+</div>
+<% if changed.any? %>
+  <table class="table table-vcenter card-table table-fixed mb-0 d-none d-md-table" aria-label="服务变更">
+    <thead><tr><th class="w-25">变更项目</th><th>修改前</th><th>修改后</th></tr></thead>
+    <tbody>
+      <% changed.each do |label, (before, after)| %>
+        <tr>
+          <td class="text-wrap"><%= label %>
+            <% if label == "技能和资质" %><%= render "admins/shared/field_help", label: "查看条件组说明", text: "这里显示操作时记录的编号。组内任选一项，不同组都要满足。" %><% end %>
+          </td>
+          <td class="text-wrap text-break text-secondary"><%= before %></td>
+          <td class="text-wrap text-break fw-medium"><%= after %></td>
+        </tr>
+      <% end %>
+    </tbody>
+  </table>
+  <div class="d-md-none list-group list-group-flush">
+    <% changed.each do |label, (before, after)| %>
+      <div class="list-group-item text-break">
+        <div class="fw-medium mb-1"><%= label %></div>
+        <span class="text-secondary">修改前　<%= before %></span>
+        <div>修改后　<%= after %></div>
+      </div>
+    <% end %>
+  </div>
+<% end %>
+<% if same.any? %>
+  <details class="border-top p-3 px-md-4">
+    <summary class="fw-medium cursor-pointer">查看未变更的条件（<%= same.size %> 项）</summary>
+    <div class="mt-3"><%= render "admins/shared/field_rows", fields: same %></div>
+  </details>
+<% end %>
+<% if metadata.any? %>
+  <div class="card-body border-top"><%= render "admins/shared/field_rows", fields: metadata, spacious: true %></div>
+<% end %>

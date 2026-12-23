@@ -111,3 +111,28 @@ window.addEventListener("pageshow", (event) => {
     document.querySelectorAll("input[data-write-only], textarea[data-write-only]").forEach((input) => { input.value = ""; });
   }
 });
+
+document.addEventListener("shown.bs.modal", (event) => {
+  if (event.target.matches("[data-plugin-dialog]")) {
+    event.target.querySelector("input[type=text]")?.focus();
+  }
+});
+
+// Closing an independent operation cancels its draft, including a previously selected review decision.
+document.addEventListener("hidden.bs.modal", (event) => {
+  const form = event.target.matches("[data-action-dialog]") && event.target.querySelector("form");
+  if (!form || form.hasAttribute("aria-busy")) return;
+  form.reset();
+  for (const select of form.querySelectorAll("select")) {
+    const original = Array.from(select.options).find(o => o.defaultSelected)?.value || select.options[0]?.value;
+    if (select.tomselect) select.tomselect.setValue(original, true);
+    else select.value = original;
+    select.dispatchEvent(new Event("change", { bubbles: true }));
+  }
+});
+
+// Reuse the trigger so Tabler restores focus to the correct row on close.
+document.addEventListener("DOMContentLoaded", () => {
+  const dialog = document.querySelector("[data-action-dialog][data-reopen]");
+  if (dialog) document.querySelector(`[data-bs-target="#${dialog.id}"]`)?.click();
+});

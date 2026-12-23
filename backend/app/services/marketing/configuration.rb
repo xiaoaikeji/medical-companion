@@ -44,6 +44,8 @@ module Marketing
         else
           # Recheck the saved rules under lock. A quick action must never rewrite terms.
           fields = edit_fields(offer).merge("enabled" => "1")
+          # Older offers can carry per-group weights without the newer unequal flag.
+          fields.delete("unequal") if offer.kind == "plan" && offer.terms["unequal"] == false && fields.dig("groups", "0", "reference")
           assign_offer(offer, fields, admin)
           raise Error, "适用项目或规则已变化，请编辑后再启用" if (offer.changed - [ "enabled" ]).any?
         end
@@ -58,14 +60,23 @@ module Marketing
       %w[unequal reward_enabled redeem].each { |key| fields[key] = terms[key] ? "1" : "0" }
       if offer.kind == "coupon"
         fields["channels"] ||= %w[admin claim]
+        terms.fetch("inactive", {}).slice("days", "start", "finish").each { |key, value| fields["retained_#{key}"] = value }
         fields["claim_start"] = Time.iso8601(terms["claim_from"]).in_time_zone.to_date.iso8601 if terms["claim_from"]
         fields["claim_finish"] = Time.iso8601(terms["claim_until"]).in_time_zone.to_date.yesterday.iso8601 if terms["claim_until"]
         fields["period"] = terms["start"] ? "fixed" : "days"
         fields["start"] = Time.iso8601(terms["start"]).in_time_zone.to_date.iso8601 if terms["start"]
         fields["finish"] = Time.iso8601(terms["end"]).in_time_zone.to_date.yesterday.iso8601 if terms["end"]
       else
+        inactive = terms.fetch("inactive", {})
+        fields["retained_days"] = inactive["activate_days"] if inactive.key?("activate_days")
+        fields["retained_gift"] = "1" if inactive["gift"]
         fields["groups"] = terms["groups"].each_with_index.to_h { |(title, group), i| [ i.to_s, group.merge("key" => title, "title" => group["title"] || title,
           "reference" => ((group["reference_cents"].to_d / 100).to_s("F") if group["reference_cents"])) ] }
+        fields["unequal"] = "1" if fields.dig("groups", "0", "reference")
+        fields["groups"].each_value do |group|
+          reference = inactive.dig("references", group["key"])
+          group["retained_reference"] = (reference.to_d / 100).to_s("F") if reference
+        end
       end
       fields
     end
@@ -86,6 +97,10 @@ module Marketing
       end
       if kind == "coupon"
         rules = coupon(input, admin)
+        if Marketing.coupons == PeizhenMarketing
+          inactive = PeizhenCoupons.inactive_period(input, offer)
+          rules["inactive"] = inactive if inactive.present?
+        end
         rules["points"] = offer.terms&.fetch("points", false) == true unless Points.enabled?
         offer.terms = Marketing.coupons == PeizhenMarketing ? PeizhenCoupons.terms(input, rules) : rules
       else

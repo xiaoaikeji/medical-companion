@@ -1,6 +1,6 @@
 module Admins::ServicesHelper
   def service_requirements(service, skills)
-    return @input[:requirements].to_h.values if @input&.key?(:requirements)
+    return @input[:requirements].to_h.values if @input
 
     by_id = skills.index_by(&:id)
     rows = []

@@ -3,5 +3,10 @@
     <span class="text-primary d-inline-flex flex-shrink-0"><%= render "layouts/admins/icon", name: icon, icon_class: "w-5 h-5" %></span>
     <span class="text-truncate" title="<%= title %>"><%= title %></span>
   <% end %>
+  <% if local_assigns[:impact] %>
+    <button type="button" class="btn btn-sm btn-link link-secondary text-decoration-none px-1 me-auto" data-change-impact="<%= impact %>">
+      <%= render "layouts/admins/icon", name: :info %>修改影响
+    </button>
+  <% end %>
   <% if block_given? %><div class="d-flex flex-wrap flex-lg-nowrap align-items-center gap-2"><%= yield %></div><% end %>
 </div>

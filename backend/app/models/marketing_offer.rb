@@ -21,6 +21,6 @@ class MarketingOffer < ApplicationRecord
   end
 
   def snapshot
-    terms.merge("name" => name, "version" => lock_version, "stock" => stock, "per_user" => per_user)
+    terms.except("inactive").merge("name" => name, "version" => lock_version, "stock" => stock, "per_user" => per_user)
   end
 end

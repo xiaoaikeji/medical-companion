@@ -1,5 +1,5 @@
 <%# locals: (row:, index:, skills:) %>
-<div data-skill-row>
+<div data-skill-row data-group>
   <div class="row g-3">
     <% Skill::KINDS.each do |kind, label| %>
       <% selected = Array(row[kind.to_s]).map(&:to_i); field_id = "requirement-#{index}-#{kind}" %>
@@ -11,15 +11,19 @@
         </div>
         <%= select_tag "service[requirements][#{index}][#{kind}][]",
               options_for_select(choices.map { |s| [s.enabled? ? s.name : "#{s.name}（已停用）", s.id] }, selected),
-              id: field_id, multiple: true, class: "form-select", placeholder: "搜索#{label}，可多选", data: { enhanced_select: "search" } %>
+              id: field_id, multiple: true, class: "form-select", placeholder: "搜索#{label}，可多选", data: { skill_options: label } %>
       </div>
     <% end %>
   </div>
-  <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
-    <label class="form-check mt-2 mb-0" data-skill-either hidden>
-      <%= check_box_tag "service[requirements][#{index}][either]", "1", row["either"] == "1", class: "form-check-input", id: nil %>
-      <span class="form-check-label">本组技能和资质任选一项即可</span>
-    </label>
-    <button type="button" class="btn btn-sm btn-outline-danger ms-auto mt-2" data-remove-skill hidden><%= render "layouts/admins/icon", name: :trash %>移除本组</button>
+  <div class="mt-3" data-skill-either hidden>
+    <span class="form-label">满足方式</span>
+    <div class="nav nav-segmented" role="radiogroup" aria-label="满足方式">
+      <% ["两栏各满足一项", "两栏合计任选一项"].each_with_index do |text, i| %>
+        <% id = "relation-#{index}-#{i}" %>
+        <%= radio_button_tag "service[requirements][#{index}][either]", i, (row["either"] == "1") == (i == 1), id: id, class: "nav-link-input visually-hidden d-block" %>
+        <%= label_tag id, text, class: "nav-link" %>
+      <% end %>
+    </div>
   </div>
+  <div class="bg-body-tertiary rounded p-3 mt-3" aria-live="polite" data-expression></div>
 </div>

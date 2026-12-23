@@ -42,14 +42,15 @@ class AdminFormLayoutTest < ActionDispatch::IntegrationTest
         get path
         assert_response :ok
         assert_select "form.card > .card-header #offer_enabled", count: 0
-        assert_select "form.card > .card-body #offer_enabled[role=switch]"
+        assert_select "form.card > .card-body #offer_enabled[role=radiogroup] input[type=radio]", count: 2
+        assert_select "#offer_enabled input[checked]", count: 1
         assert_select "form.card > .card-header h2", text: "使用规则"
         toggle = kind == "plan" ? "#offer_gift" : "#offer_points"
         assert_select ".card-header #{toggle}", count: 0
         if kind == "plan"
           assert_select "button[aria-label=查看兑换分组说明][title*='共用 3 次'][title*='另算 2 次'][title*='保存'] + button[name=add_group]"
         end
-        assert_select ".card-header:has(h2:contains('使用规则')) + .card-body #{toggle}[role=switch]", count: 1
+        assert_select ".card-header:has(h2:contains('使用规则')) + .card-body #{toggle}[type=checkbox]", count: 1
         assert_select "form.card .col-12.col-md-6 #offer_name"
         assert_select "form.card .col-12.col-md-6 .input-group #offer_stock"
         assert_select "form.card .col-12.col-md-6 .input-group #offer_per_user"

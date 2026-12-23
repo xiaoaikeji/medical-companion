@@ -35,12 +35,20 @@
         </div>
       </div>
     <% end %>
+    <% if !@coupon && @categories.any? %>
+      <div class="col-12 col-md-6">
+        <%= f.label :category_id, "套餐分类", class: "form-label" %>
+        <%= f.select :category_id, @categories, { selected: @form["category_id"], include_blank: "不分组" },
+              class: "form-select", data: { enhanced_select: @categories.size >= 50 ? "search" : "single" } %>
+      </div>
+    <% end %>
     <div class="col-12 col-md-6">
       <div class="d-flex align-items-center gap-1 form-label">
         <%= @coupon ? "活动状态" : "方案状态" %>
         <%= render "admins/shared/field_help", label: "查看启用说明", text: offer_disable_hint %>
       </div>
-      <%= admin_status_switch f, checked: @form["enabled"] == "1" %>
+      <%= render "admins/shared/segments", form: f, field: :enabled, label: @coupon ? "活动状态" : "方案状态",
+            choices: { "1" => "启用", "0" => "停用" }, value: @form["enabled"] || "0" %>
     </div>
   <% end %>
   <%= render (@coupon ? "coupon" : "plan"), f: f %>

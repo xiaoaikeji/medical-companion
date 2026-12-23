@@ -106,7 +106,19 @@ module Admins
       else
         MarketingOffer.none
       end
-      @form["groups"] = { "0" => {} } if !@coupon && @form["groups"].blank?
+      if @coupon
+        %w[days start finish].each do |key|
+          @form[key] ||= @form["retained_#{key}"]
+        end
+      else
+        @durations = Service.where(code: @catalog.items.keys).pluck(:code, :duration).to_h if @catalog && Catalog.source == PeizhenCatalog
+        @form["groups"] = { "0" => {} } if @form["groups"].blank?
+        @form["activate_days"] = @form["retained_days"] if @form.key?("retained_days")
+        @form["gift"] = @form["retained_gift"] if @form.key?("retained_gift")
+        @form["groups"].each_value do |group|
+          group["reference"] = group["retained_reference"] if group.key?("retained_reference")
+        end
+      end
       render :form, status: status
     end
 
@@ -115,7 +127,8 @@ module Admins
       raise ActionController::BadRequest unless raw.is_a?(ActionController::Parameters)
       @form = raw.permit(:name, :stock, :per_user, :version, :reason, :enabled, :discount, :minimum,
         :scope, :category_id, :period, :points, :start, :finish, :days, :price, :gift, :activation,
-        :activate_days, :redeem, :reward_enabled, :unequal, :claim_start, :claim_finish, channels: [], items: [], plans: [], groups: [ :title, :units, :remove, :key, :minutes, :reference, { items: [] } ]).to_h
+        :retained_days, :retained_start, :retained_finish, :retained_gift, :activate_days, :redeem, :reward_enabled, :unequal, :claim_start, :claim_finish,
+        channels: [], items: [], plans: [], groups: [ :title, :units, :remove, :key, :minutes, :reference, :retained_reference, { items: [] } ]).to_h
       @form["channels"] = Array(@form["channels"]).compact_blank if @coupon && Marketing.coupons == PeizhenMarketing
       if @form.key?("groups")
         groups = @form["groups"]

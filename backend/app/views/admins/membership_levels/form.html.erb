@@ -61,7 +61,7 @@
     <%= render "fields", form: fields, labels: { description: "权益说明" }, full: !@catalog %>
     <% if @catalog %>
       <div class="col-12">
-        <%= render "admins/shared/catalog", options: @catalog, field: "chosen[]", selected: item["services"], overrides: item["overrides"] || {} %>
+        <%= render "admins/shared/catalog", options: @catalog, field: "chosen[]", selected: item["services"].presence || (Array(item["inactive_services"]) & @catalog.items.keys), overrides: item["overrides"] || {} %>
       </div>
     <% else %>
       <div class="col-12">

@@ -1,3 +1,4 @@
+<% content_for :head do %><%= javascript_include_tag "admins/rule_inputs", defer: true %><% end %>
 <% title = "#{Points.label}设置" %>
 <% content_for :title, title %>
 <%= render "admins/shared/marketing_navigation", title: title %>
@@ -5,15 +6,17 @@
       class: "card settings-sheet", data: { admin_form: true, unsaved: response.status >= 400 } do |form| %>
   <%= form.hidden_field :revision %>
   <%= render "admins/shared/forecast", form: form %>
-  <%= render layout: "admins/shared/configuration_card", locals: { title: (Points.policy == PeizhenPoints ? "积分抵扣与发放" : "#{Points.label}有效期"), record: @form, settings: true } do %>
+  <%= render layout: "admins/shared/configuration_card", locals: { title: (Points.policy == PeizhenPoints ? "积分抵扣与发放" : "#{Points.label}有效期"), summary: true, record: @form, settings: true } do %>
     <% if Points.policy == PeizhenPoints %>
     <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :redeem, label: "服务抵扣", help: "单次服务默认按此设置。项目可单独调整，关闭抵扣仍可完单赠分。", help_trigger: "hover focus click" } do %>
-      <label class="form-check form-switch m-0"><%= form.check_box :redeem, checked: ![false, "0"].include?(@form.redeem), class: "form-check-input", role: "switch" %></label>
+      <%= render "admins/shared/segments", form: form, field: :redeem, label: "服务抵扣", choices: { "1" => "允许抵扣", "0" => "关闭抵扣" }, value: [false,"0"].include?(@form.redeem) ? "0" : "1" %>
     <% end %>
     <% { per_yuan: [ "兑换比例", "积分抵 1 元" ], cap: [ "单笔上限", "%（优惠后金额）" ], reward: [ "完单赠分", "积分 / 实付元" ] }.each do |key, (label, unit)| %>
       <%= render layout: "admins/shared/settings_row", locals: { form: form, field: key, label: label, required: true } do %>
         <div class="input-group">
-          <%= form.number_field key, value: @form.public_send(key) || Points::Settings::DEFAULTS[key.to_s], required: true, step: key == :cap ? "0.01" : 1, min: key == :per_yuan ? 1 : 0, max: key == :cap ? 100 : 999999, class: "form-control" %>
+          <% value = @form.public_send(key) || Points::Settings::DEFAULTS[key.to_s] %>
+          <% value = value.to_i if value.is_a?(BigDecimal) && value.frac.zero? %>
+          <%= form.number_field key, value: value, required: true, step: key == :cap ? "0.01" : 1, min: key == :per_yuan ? 1 : 0, max: key == :cap ? 100 : 999999, class: "form-control" %>
           <span class="input-group-text"><%= unit %></span>
         </div>
       <% end %>

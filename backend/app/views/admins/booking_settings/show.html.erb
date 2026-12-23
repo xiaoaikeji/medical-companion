@@ -1,3 +1,4 @@
+<% content_for :head do %><%= javascript_include_tag "admins/rule_inputs", defer: true %><% end %>
 <% content_for :title, "预约设置" %>
 <%= render "admins/shared/list_page_header", title: "预约设置", icon: :settings %>
 <% if @form %>
@@ -8,13 +9,13 @@
         disable_confirmation: ("close-directory" if @effective_hospital), disable_field: "booking_settings[hospital_enabled]", disable_value: "0" } do |form| %>
     <%= hidden_field_tag :confirm_close, "0" %>
     <% @form.tokens.each do |kind, token| %><%= hidden_field_tag "setting_token[#{kind}]", token %><% end %>
-    <%= render layout: "admins/shared/configuration_card", locals: { title: "地区与预约", record: @form, focusable: true, settings: true } do %>
+    <%= render layout: "admins/shared/configuration_card", locals: { title: "地区与预约", summary: true, record: @form, focusable: true, settings: true } do %>
       <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :default_area_id, label: "默认地区",
             help: "各小程序共用。没有有效的上次手选时才用默认地区；只可设置已开放入口。", help_trigger: "hover focus click" } do %>
         <div class="input-group flex-nowrap">
           <%= render "admins/shared/area_select", id: "booking_settings_default_area_id", name: "booking_settings[default_area_id]",
                 label: "默认地区", area: @form.selected_area, placeholder: "不设默认，可搜索已开放地区", lookup_path: admins_booking_area_options_path %>
-          <button type="button" class="btn btn-outline-secondary col-3 col-sm-2 px-1 text-nowrap" data-clear-directory="booking_settings_default_area_id" aria-label="清空默认地区">
+          <button type="button" class="btn col-3 col-sm-2 px-1 text-nowrap" data-clear-directory="booking_settings_default_area_id" aria-label="清空默认地区">
             <%= render "layouts/admins/icon", name: :close %>清空
           </button>
         </div>
@@ -28,11 +29,7 @@
       <% end %>
       <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :hospital_enabled, label: "小程序医院列表",
             help: "关闭后各小程序不再展示可选院区，后台仍能维护；院区资料及各自状态不变。", help_trigger: "hover focus click" } do %>
-        <div class="d-flex flex-wrap align-items-center gap-3">
-          <div class="form-check form-switch mb-0">
-            <%= form.check_box :hospital_enabled, { checked: @form.hospital_enabled?, class: "form-check-input", role: "switch" }, "1", "0" %>
-          </div>
-        </div>
+      <%= render "admins/shared/segments", form: form, field: :hospital_enabled, label: "小程序医院列表", choices: { "1" => "显示", "0" => "隐藏" }, value: @form.hospital_enabled? ? "1" : "0" %>
         <% if @form.errors.any? %><div class="form-hint">当前生效：<%= @effective_hospital ? "已开启" : "已关闭" %></div><% end %>
       <% end %>
     <% end %>

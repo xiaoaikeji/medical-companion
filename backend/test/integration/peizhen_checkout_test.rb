@@ -612,6 +612,69 @@ class PeizhenCheckoutTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "switching coupon validity keeps the other inputs out of issued rights, including across quick status changes" do
+    coupon = issue("coupon-period")
+    previous = coupon.snapshot
+    offer = coupon.marketing_offer
+    first = Date.current.iso8601
+    last = (Date.current + 7.days).iso8601
+    input = Marketing::Configuration.edit_fields(offer).merge("period" => "fixed", "start" => first, "finish" => last)
+    Marketing::Configuration.save!(offer, input.except("days"), actor: @admin)
+    assert_equal 30, offer.terms.dig("inactive", "days")
+    assert_nil offer.snapshot["days"]
+    assert_nil offer.snapshot["inactive"]
+
+    input = Marketing::Configuration.edit_fields(offer.reload).merge("period" => "days", "days" => "40")
+    Marketing::Configuration.save!(offer, input.except("start", "finish"), actor: @admin)
+    %w[0 1].each do |flag|
+      Marketing::Configuration.status!(offer, { "version" => offer.reload.lock_version.to_s, "enabled" => flag }, actor: @admin)
+    end
+    assert_equal [ first, last ], offer.reload.terms.fetch("inactive").values_at("start", "finish")
+    assert_equal [ 40, nil, nil, nil ], offer.snapshot.values_at("days", "start", "end", "inactive")
+    assert_equal previous, coupon.reload.snapshot
+  end
+
+  test "disabled plan defaults survive editing and status switches but never enter a purchase" do
+    @group.merge!("key" => @key, "reference" => "180")
+    Marketing::Configuration.save!(@plan, @input.merge("version" => @plan.lock_version.to_s,
+      "unequal" => "1", "activate_days" => "15"), actor: @admin)
+    @group.delete("reference")
+    input = @input.merge("version" => @plan.lock_version.to_s, "activation" => "purchase", "gift" => "0", "unequal" => "0")
+    Marketing::Configuration.save!(@plan, input, actor: @admin)
+    quote = Marketing::Passes.price(offer: @plan.reload, user: @user)
+    assert_nil quote["inactive"]
+    assert_nil quote["activate_days"]
+    assert_not quote["gift"]
+    assert_nil quote.dig("groups", @key, "reference_cents")
+    %w[0 1].each do |flag|
+      Marketing::Configuration.status!(@plan, { "version" => @plan.reload.lock_version.to_s, "enabled" => flag }, actor: @admin)
+    end
+    get edit_admins_offer_path("plan", @plan)
+    assert_select "#offer_gift[checked]"
+    assert_select "#offer_activate_days[value='15']"
+    assert_select "#reference-0[value='180.0']"
+    assert_equal 18_000, @plan.reload.terms.dig("inactive", "references", @key)
+  end
+
+  test "missing disabled inputs keep service offsets and zero caps across failed validation and unrelated edits" do
+    url = admins_service_path(@pickup)
+    patch url, params: { service: service_input(@pickup).merge(redeem: "1", cap: "0", per_yuan: "210", reward: "0") }
+    assert_response :see_other
+    input = service_input(@pickup.reload).merge(redeem: "0", reward: "1")
+    patch url, params: { service: input.merge(name: "") }
+    assert_response :unprocessable_content
+    assert_select "#service_cap[value='0']"
+    assert_select "#service_per_yuan[value='210']"
+    patch url, params: { service: input }
+    assert_response :see_other
+    assert_equal [ false, 0, 210, 1 ], @pickup.reload.points_rule.values_at("redeem", "cap", "per_yuan", "reward")
+    assert_equal [ 0, 0 ], PeizhenMarketing.convert(@pickup.points_rule, 10_000, 5000)
+    get admins_operation_log_path(Log.where(action: "service.save", target_type: "Service", target_id: @pickup.id).last)
+    assert_select "table[aria-label='服务变更'] td", text: "允许积分抵扣"
+    assert_select "details summary", text: /未变更的条件/
+    assert_not_includes response.body, "no_skill_required"
+  end
+
   test "offer list switches preserve rules and issued rights and reject stale writes" do
     coupon = issue("festival-sale")
     snapshot = coupon.snapshot
@@ -650,7 +713,7 @@ class PeizhenCheckoutTest < ActionDispatch::IntegrationTest
     patch url, params: input
     assert_response :unprocessable_content
     assert_select "input[name=subsidy_confirmation]"
-    assert_select "#offer_enabled[checked]"
+    assert_select "#offer_enabled_1[checked]"
     assert_not @plan.reload.enabled?
     @regular.update!(name: "常规门诊陪诊")
     patch url, params: input
@@ -669,7 +732,7 @@ class PeizhenCheckoutTest < ActionDispatch::IntegrationTest
       assert_select ".card-header #service_recommend", count: 0
       assert_select ".card-body #service_recommend[role=switch]"
       assert_select "[data-skill-rows] select[multiple]", count: 2
-      assert_select "[data-extra-group][hidden] [data-add-skill]", text: /再加一组/
+      assert_select "[data-extra-group][hidden] [data-add-skill]", text: /新增条件组/
     end
   end
 

@@ -12,13 +12,6 @@
       <span class="input-group-text" id="offer_days_unit">天</span>
     </div>
   </div>
-  <% if @categories.any? %>
-    <div class="col-12 col-md-6">
-      <%= f.label :category_id, "套餐分类", class: "form-label" %>
-      <%= f.select :category_id, @categories, { selected: @form["category_id"], include_blank: "不分组" },
-            class: "form-select", data: { enhanced_select: @categories.size >= 50 ? "search" : "single" } %>
-    </div>
-  <% end %>
   <div class="col-12 col-md-6">
     <div class="d-flex gap-1 align-items-center mb-2">
       <%= f.label :activate_days, "首用激活期限", class: "form-label mb-0" %>
@@ -29,68 +22,48 @@
       <span class="input-group-text" id="offer_activation_unit">天</span>
     </div>
   </div>
-  <div class="col-12 d-flex align-items-center gap-1">
-    <label class="form-check form-switch mb-0">
-      <%= f.check_box :gift, checked: @form["gift"] == "1", class: "form-check-input", role: "switch" %>
-      <span class="form-check-label">允许转赠</span>
-    </label>
-    <%= render "admins/shared/field_help", label: "查看转赠说明", text: "只有首次核销生效的卡可以转赠，购买人须在激活前发起转赠。" %>
-  </div>
-<% end %>
-<% add = capture do %>
-  <div class="d-flex gap-1">
-    <%= render "admins/shared/field_help", label: "查看兑换分组说明", text: "常规陪诊和专科陪诊共用 3 次，放一组。代取报告另算 2 次，就点「增加一组」。保存后生效，已购卡不变。", placement: "left" %>
-    <button type="submit" class="btn btn-sm px-2" name="add_group" value="1" formnovalidate><%= render "layouts/admins/icon", name: :plus %>增加一组</button>
-  </div>
-<% end %>
-<%= render layout: "admins/shared/form_section", locals: { title: "兑换分组", actions: add } do %>
   <% if Marketing.plans == PeizhenMarketing %>
-    <% { unequal: "各组单次价值不同", redeem: "购卡允许抵扣积分", reward_enabled: "购卡按实付赠分" }.each do |key, label| %>
-      <% next if key != :unequal && !Points.enabled? %>
-      <div class="col-12 col-md-6">
-        <label class="form-check form-switch mb-0">
-          <%= f.check_box key, checked: [true, "1"].include?(@form[key.to_s]), class: "form-check-input", role: "switch" %>
+    <div class="col-12 col-md-6">
+      <div class="form-label mb-2 d-flex align-items-center gap-1">退款参考价值
+        <%= render "admins/shared/field_help", label: "查看退款参考价值说明", text: "每次价值一样，按次数分摊。不同组的单次价值不同，请在各组填写单次参考价值，用于分摊购卡实付金额。" %>
+      </div>
+      <%= render "admins/shared/segments", form: f, field: :unequal, label: "退款参考价值", choices: { "0" => "每次等值", "1" => "按组设置" }, value: @form["unequal"].presence || "0" %>
+    </div>
+  <% end %>
+  <div class="col-12 d-flex flex-wrap align-items-center column-gap-4 row-gap-2">
+    <div class="d-flex align-items-center gap-1">
+      <label class="form-check mb-0">
+        <%= f.check_box :gift, checked: @form["gift"] == "1", class: "form-check-input" %>
+        <span class="form-check-label">允许转赠</span>
+      </label>
+      <%= render "admins/shared/field_help", label: "查看转赠说明", text: "只有首次核销生效的卡可以转赠，购买人须在激活前发起转赠。" %>
+    </div>
+    <% if Marketing.plans == PeizhenMarketing && Points.enabled? %>
+      <% { redeem: "购卡允许抵扣积分", reward_enabled: "购卡按实付赠分" }.each do |key, label| %>
+        <label class="form-check mb-0">
+          <%= f.check_box key, checked: [true, "1"].include?(@form[key.to_s]), class: "form-check-input" %>
           <span class="form-check-label"><%= label %></span>
         </label>
-      </div>
+      <% end %>
     <% end %>
+  </div>
+<% end %>
+<% content_for :head do %><%= javascript_include_tag "admins/plan_groups", defer: true %><% end %>
+<div data-groups="兑换组">
+  <% add = capture do %>
+    <button type="submit" class="btn btn-sm" name="add_group" value="1" formnovalidate data-add-group><%= render "layouts/admins/icon", name: :plus %>新增兑换组</button>
   <% end %>
-  <% @form["groups"].each_with_index do |(i, group), index| %>
-    <fieldset class="<%= class_names("col-12", "border-top pt-3" => index.positive?) %>">
-      <%= hidden_field_tag "offer[groups][#{i}][key]", group["key"], id: nil %>
-      <legend class="visually-hidden">兑换组 <%= index + 1 %></legend>
-      <div class="row g-3 mb-3">
-        <div class="col-12 col-md-6">
-          <%= label_tag "group-#{i}", "组名", class: "form-label" %>
-          <%= text_field_tag "offer[groups][#{i}][title]", group["title"], size: nil, id: "group-#{i}", class: "form-control" %>
-        </div>
-        <div class="col-12 col-md-6">
-          <%= label_tag "units-#{i}", "本组次数", class: "form-label" %>
-          <div class="input-group">
-            <%= number_field_tag "offer[groups][#{i}][units]", group["units"], min: 1, id: "units-#{i}", class: "form-control" %>
-            <span class="input-group-text">次</span>
-          </div>
-        </div>
-        <% if Marketing.plans == PeizhenMarketing %>
-          <div class="col-12 col-md-6">
-            <%= label_tag "minutes-#{i}", "约定时长（分钟）", class: "form-label" %>
-            <%= number_field_tag "offer[groups][#{i}][minutes]", group["minutes"], min: 1, id: "minutes-#{i}", placeholder: "留空按各服务时长", class: "form-control" %>
-          </div>
-          <div class="col-12 col-md-6">
-            <%= label_tag "reference-#{i}", "单次退款参考价值（元）", class: "form-label" %>
-            <%= text_field_tag "offer[groups][#{i}][reference]", group["reference"], id: "reference-#{i}", placeholder: "等值可全部留空，异值须每组填写", class: "form-control", size: nil %>
-          </div>
+  <%= render layout: "admins/shared/form_section", locals: { title: "兑换分组", actions: add,
+        help: "常规陪诊和专科陪诊共用 3 次，放一组。代取报告另算 2 次，就点「新增兑换组」。保存方案后生效，已购卡不变。" } do %>
+    <div class="col-12">
+      <div class="list-group" data-summaries></div>
+      <div data-group-fields>
+        <% @form["groups"].each do |i, group| %>
+          <%= render "plan_group", i: i, group: group unless group["remove"] == "1" %>
         <% end %>
       </div>
-      <% if @catalog %>
-        <%= render "admins/shared/catalog", options: @catalog, selected: group["items"], field: "offer[groups][#{i}][items][]" %>
-      <% else %>
-        <p class="text-warning">请先接入项目目录后再维护兑换范围。</p>
-      <% end %>
-      <label class="form-check mt-2 mb-0">
-        <%= check_box_tag "offer[groups][#{i}][remove]", "1", group["remove"] == "1", id: nil, class: "form-check-input" %>
-        <span class="form-check-label">移除此组</span>
-      </label>
-    </fieldset>
+      <template><%= render "plan_group", i: "NEW_ROW", group: {} %></template>
+      <%= render "admins/shared/group_editor" %>
+    </div>
   <% end %>
-<% end %>
+</div>

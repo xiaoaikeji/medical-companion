@@ -6,17 +6,32 @@
     <% purchase = order.kind == "purchase" %>
     <% evidence = @account.evidence(purchase ? @account.events.where(number: order.number).where.not(qualification: nil).first&.id : @account.latest&.id) %>
     <% token = Rails.application.message_verifier(:member_review).generate(proposal, purpose: "review/#{current_admin.id}/#{@user.id}/#{row.number}", expires_in: 15.minutes) %>
-    <%= form_with scope: :review, url: review_admins_user_membership_path(@user, @context), class: "card-body border-bottom", data: { admin_form: true } do |f| %>
+    <div class="card-body border-bottom py-3">
+      <div class="row align-items-center g-2">
+        <div class="col-12 col-md-4 text-break fw-medium"><%= row.number %></div>
+        <div class="col col-md"><%= member_intent(row) %></div>
+        <div class="col-auto col-md"><%= financial_amount(row.cents) if row.cents.positive? %></div>
+        <div class="col-auto col-md"><span class="badge bg-yellow-lt"><%= row.state == "success" ? "已退，待复核等级" : "待审核" %></span></div>
+        <div class="col-auto">
+          <button type="button" class="btn btn-sm" data-bs-toggle="modal" data-bs-target="#review-<%= row.id %>">
+            <%= render "layouts/admins/icon", name: :check %>复核
+          </button>
+        </div>
+      </div>
+    </div>
+    <%= render layout: "admins/shared/action_dialog", locals: { modal_id: "review-#{row.id}", title: "复核#{Memberships.label}资格",
+          url: review_admins_user_membership_path(@user, @context), scope: :review, submit_label: "确认复核", icon: :check,
+          reopen: action_name == "review" && params.dig(:review, :number) == row.number } do |f| %>
       <%= f.hidden_field :number, value: row.number, id: nil %><%= f.hidden_field :token, value: token, id: nil %>
       <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
-        <h3 class="text-break mb-0"><%= row.number %></h3>
+        <h3 class="text-break mb-0"><%= @user.display_name %> · <%= row.number %></h3>
         <% if row.state == "pending" %>
           <% help = row.cents.zero? ? "提交后只记录审核决定，原业务撤销后才更新会员资格。" : "提交后只记录审核决定。退款成功后才更新会员资格，已享优惠不从退款中扣除。" %>
           <%= render "admins/shared/field_help", label: "查看本单复核说明", text: help %>
         <% end %>
         <span class="badge bg-yellow-lt"><%= row.state == "success" ? "已退，待复核等级" : "待审核" %></span>
       </div>
-      <%= render "admins/shared/field_rows", columns: 3, hints: member_review_hints(proposal), fields: {
+      <%= render "admins/shared/field_rows", columns: 2, hints: member_review_hints(proposal), fields: {
         "原单号" => order.number, (row.state == "success" ? "已退金额" : "申请退款") => (financial_amount(row.cents) if row.cents.positive?),
         "处理方式" => member_intent(row),
         (row.state == "success" ? "退款后进度" : "预计剩余进度") => (member_progress(proposal["progress"][proposal["basis"]], proposal["basis"]) unless purchase),
@@ -57,7 +72,6 @@
           <%= f.label :reason, "复核原因", for: "review-reason-#{row.id}", class: "form-label required" %>
           <%= f.text_field :reason, size: nil, maxlength: 300, disabled: true, id: "review-reason-#{row.id}", class: "form-control" %>
         </div>
-        <div class="<%= admin_form_actions_class("col-12") %>"><%= render "admins/shared/submit_button", label: "确认复核", icon: :check %></div>
       </div>
     <% end %>
   <% end %>

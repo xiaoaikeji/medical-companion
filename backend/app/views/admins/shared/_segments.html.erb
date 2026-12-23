@@ -1,0 +1,7 @@
+<%# locals: (form:, field:, label:, choices:, value:, compact: false) %>
+<div class="nav nav-segmented <%= 'w-100' unless compact %>" id="<%= form.field_id(field) %>" role="radiogroup" aria-label="<%= label %>">
+  <% choices.each do |key, text| %>
+    <%= form.radio_button field, key, checked: value.to_s == key, class: "nav-link-input visually-hidden d-block" %>
+    <%= form.label field, text, value: key, class: class_names("nav-link px-2", col: !compact) %>
+  <% end %>
+</div>
