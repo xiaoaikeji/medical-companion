@@ -19,10 +19,17 @@ export const serviceCategory = ref('accompany')
 export const sheet = ref(false)
 const loadLatest = latestRequest()
 let initialized = false
+let loading = false
 let attemptedLogin = false
 let opening = false
-onAppDisabled(() => {
+
+function cancelCatalogLoad() {
   loadLatest.invalidate()
+  loading = false
+}
+
+onAppDisabled(() => {
+  cancelCatalogLoad()
   initialized = false
   error.value = false
   catalog.value = null
@@ -30,7 +37,14 @@ onAppDisabled(() => {
 })
 
 export function startPreview() {
-  if (!['ready','demo'].includes(configurationStatus.value) || !preview.value || initialized) return
+  const status = configurationStatus.value
+  if (status === 'error' && loading) cancelCatalogLoad()
+  if (!preview.value || !['ready', 'demo'].includes(status)) return
+  if (initialized) {
+    // 多个页面同时观察配置恢复，只补载中断的目录，保留选区、场景和可重试的错误。
+    if (!catalog.value && !loading && !error.value) refreshCatalog()
+    return
+  }
   initialized = true
   if (!attemptedLogin && !profile.value) signIn().catch(() => {})
   attemptedLogin = true
@@ -51,12 +65,15 @@ function resetRegion() {
 
 export function refreshCatalog() {
   if (!preview.value) return
+  loading = true
   error.value = false
   const mode = scene.value
   if (mode === '加载失败') scene.value = '标准'
   return loadLatest(() => loadCatalog(region.value, mode), data => {
+    loading = false
     if (preview.value) catalog.value = data
   }, () => {
+    loading = false
     if (preview.value) error.value = true
   })
 }

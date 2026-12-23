@@ -7,7 +7,7 @@ import { latestRequest, resolveRegion, serviceCards } from '../utils/catalog.js'
 import { couponCount } from '../utils/benefits.js'
 import { localTime, formatTime, money } from '../utils/format.js'
 import { loadCatalog } from '../request/catalog.js'
-import { regionOptions } from '../mock/catalog.js'
+import { regionOptions, scenarios } from '../mock/catalog.js'
 import { profileScenarios } from '../mock/profile.js'
 
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
@@ -57,15 +57,15 @@ function catalogStore(enabled, status) {
   const context = {
     __PEIZHEN_PREVIEW__: enabled, uni: {}, configurationStatus: ref(status), profile: ref({ user_no: 'demo' }),
     ref, shallowRef: ref, computed: get => ({ get value() { return get() } }),
-    regionOptions, resolveRegion, latestRequest,
+    regionOptions, scenarios, resolveRegion, latestRequest,
     onAppDisabled: callback => { context.disable = callback },
-    loadCatalog: () => {
+    loadCatalog: (region, scene) => {
       const pending = Promise.withResolvers()
-      requests.push(pending)
+      requests.push({ ...pending, region, scene })
       return pending.promise
     },
   }
-  const store = runInNewContext(source + '\n;({ preview, startPreview, refreshCatalog, selectRegion, catalog, error })', context)
+  const store = runInNewContext(source + '\n;({ preview, startPreview, refreshCatalog, selectRegion, chooseScenario, catalog, error })', context)
   return { ...store, requests, context }
 }
 
@@ -112,6 +112,109 @@ test('加载失败显示错误，重试可恢复，应用停用后忽略迟到�
   store.requests[2].resolve({ region: '上海' })
   await pending
   assert.equal(store.catalog.value, null)
+})
+
+// 首页和服务列表会同时观察配置，恢复只应发起一次目录请求。
+function notifyPages(store, ...statuses) {
+  for (const status of statuses) {
+    store.context.configurationStatus.value = status
+    store.startPreview()
+    store.startPreview()
+  }
+}
+
+const settled = () => new Promise(resolve => setImmediate(resolve))
+
+async function interruptedCatalog(scene) {
+  const store = catalogStore(true, 'ready')
+  store.startPreview()
+  store.requests[0].resolve({ region: '北京' })
+  await settled()
+  store.chooseScenario(scenarios.indexOf(scene))
+  assert.equal(store.catalog.value, null)
+  assert.equal(store.requests[1].scene, scene)
+  notifyPages(store, 'loading', 'error')
+  assert.equal(store.requests.length, 2)
+  return store
+}
+
+for (const scene of ['慢响应', '加载失败']) {
+  test('配置异常期间目录返回，恢复后自动补载一次并保留场景语义：' + scene, async () => {
+    const store = await interruptedCatalog(scene)
+    if (scene === '慢响应') store.requests[1].resolve({ stale: true })
+    else store.requests[1].reject(new Error('offline'))
+    await settled()
+    assert.equal(store.catalog.value, null)
+    assert.equal(store.error.value, false)
+    notifyPages(store, 'loading')
+    assert.equal(store.requests.length, 2)
+    notifyPages(store, 'ready')
+    assert.equal(store.requests.length, 3)
+    assert.equal(store.requests[2].region, '北京')
+    assert.equal(store.requests[2].scene, scene === '慢响应' ? scene : '标准')
+    store.requests[2].resolve({ region: '北京' })
+    await settled()
+    assert.equal(store.catalog.value.region, '北京')
+  })
+}
+
+test('保留手选地区，恢复后旧请求迟到不覆盖补载错误或重试结果', async () => {
+  const store = catalogStore(true, 'ready')
+  store.startPreview()
+  store.selectRegion('上海')
+  notifyPages(store, 'loading', 'error', 'loading', 'ready')
+  assert.equal(store.requests.length, 3)
+  assert.equal(store.requests[2].region, '上海')
+  store.requests[2].reject(new Error('offline'))
+  await settled()
+  store.requests[1].resolve({ stale: true })
+  await settled()
+  assert.equal(store.catalog.value, null)
+  assert.equal(store.error.value, true)
+  notifyPages(store, 'ready')
+  assert.equal(store.requests.length, 3)
+  const retry = store.refreshCatalog()
+  store.requests[3].resolve({ region: '上海' })
+  await retry
+  store.requests[0].reject(new Error('late'))
+  await settled()
+  assert.equal(store.catalog.value.region, '上海')
+  assert.equal(store.error.value, false)
+})
+
+test('有效目录在配置恢复后不重复加载，也不接受被中断的刷新结果', async () => {
+  const store = catalogStore(true, 'ready')
+  store.startPreview()
+  const original = { region: '北京' }
+  store.requests[0].resolve(original)
+  await settled()
+  const pending = store.refreshCatalog()
+  notifyPages(store, 'loading', 'error', 'loading', 'ready')
+  assert.equal(store.requests.length, 2)
+  store.requests[1].resolve({ stale: true })
+  await pending
+  assert.equal(store.catalog.value, original)
+  assert.equal(store.error.value, false)
+})
+
+test('配置正常刷新时复用在途目录，停用期间不补载，恢复后忽略旧失败', async () => {
+  const store = catalogStore(true, 'ready')
+  store.startPreview()
+  notifyPages(store, 'loading', 'ready')
+  assert.equal(store.requests.length, 1)
+  notifyPages(store, 'error')
+  store.context.configurationStatus.value = 'disabled'
+  store.context.disable()
+  store.startPreview()
+  store.refreshCatalog()
+  assert.equal(store.requests.length, 1)
+  notifyPages(store, 'ready')
+  assert.equal(store.requests.length, 2)
+  store.requests[1].resolve({ region: '北京' })
+  store.requests[0].reject(new Error('late'))
+  await settled()
+  assert.equal(store.catalog.value.region, '北京')
+  assert.equal(store.error.value, false)
 })
 
 test('首页与服务页使用相同的时长与停售说明，空分类保留空态', async () => {
