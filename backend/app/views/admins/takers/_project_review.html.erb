@@ -11,7 +11,8 @@
     <% end %>
   </div>
   <div class="row g-2 small text-secondary d-none d-md-flex mb-1">
-    <div class="col-md-4">服务项目</div><div class="col-md-4">匹配结果</div><div class="col-md-4">操作</div>
+    <div class="col-md-3">服务项目</div><div class="col-md-2">匹配结果</div>
+    <div class="col-md-4">原因</div><div class="col-md-3">操作</div>
   </div>
   <div class="list-group list-group-flush">
     <% matches.partition { |_, reasons| reasons.empty? }.flatten(1).each do |service, reasons| %>
@@ -21,19 +22,16 @@
       <% extra = actions - [primary] %>
       <div class="list-group-item px-0" data-match="<%= reasons.empty? ? "matched" : "limited" %>">
         <div class="row g-2 align-items-center">
-          <div class="col-12 col-md-4 text-break">
+          <div class="col-12 col-md-3 text-break">
             <span class="fw-medium"><%= service.name %></span>
             <%= render "admins/shared/field_help", label: "查看#{service.name}要求", text: project_requirements(service) %>
           </div>
-          <div class="col-12 col-md-4 text-break">
-            <% if reasons.empty? %>
-              <span class="badge bg-success-lt">具备条件</span>
-            <% else %>
-              <% if blocked %><span class="badge bg-danger-lt">平台已限制</span><% end %>
-              <span class="<%= blocked ? "text-secondary small" : "text-warning" %>"><%= (reasons - ["平台已限制"]).join("、") %></span>
-            <% end %>
+          <% badge, explanation = project_match(reasons) %>
+          <div class="col-auto col-md-2"><%= badge %></div>
+          <div class="col col-md-4 text-break text-secondary">
+            <%= explanation.presence || tag.span("—", class: "d-none d-md-inline") %>
           </div>
-          <div class="col-12 col-md-4 d-flex gap-2 align-items-center flex-wrap">
+          <div class="col-12 col-md-3 d-flex gap-2 align-items-center flex-wrap">
             <% if primary %>
               <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#project-<%= primary %>-<%= service.id %>"><%= TakerChange::PROJECT_ACTIONS.fetch("taker.#{primary}") %></button>
             <% elsif reasons.empty? %>

@@ -22,7 +22,7 @@ class TakerSchedulingTest < ActionDispatch::IntegrationTest
   test "per-project changes preserve preferences and reject wrong actions, stale forms and revoked access" do
     @taker.update!(profile: { preferences: { excluded_service_ids: [ @service.id ] } })
     grant = project("grant")
-    assert_includes response.body, "本人已关闭"
+    assert_select "[data-match=limited] .badge", text: "本人关闭"
     submit_project(grant.merge(operation: "block"))
     assert_not @taker.reload.blocked?(@service.id)
     submit_project(grant.merge(reason: " "))
@@ -36,7 +36,10 @@ class TakerSchedulingTest < ActionDispatch::IntegrationTest
     get admins_operation_log_path(Log.where(action: "taker.block").sole)
     assert_response :ok
     assert_includes response.body, "已限制"
-    submit_project(project("unblock"))
+    unblock = project("unblock")
+    assert_select "[data-match=limited] .badge", text: "平台限制"
+    assert_select "[data-match=limited]", text: /本人已关闭/
+    submit_project(unblock)
     assert_not @taker.reload.blocked?(@service.id)
     assert @taker.excluded?(@service.id)
     revoke = project("revoke")
@@ -57,6 +60,9 @@ class TakerSchedulingTest < ActionDispatch::IntegrationTest
 
   test "weekly, adjacent periods, whole day rest and restoration preserve all unrelated data" do
     old = form(@weekly)
+    assert_select "#schedule-editor button[aria-label='查看排班说明'][title*='不会取消已有预约']"
+    assert_select "#schedule-editor", text: /保存前请核对已有预约/
+    refute_includes response.body, "订单尚未接入"
     assert_difference("Log.count") { save(old, [ @slot, @slot.merge("start" => "12:00", "end" => "24:00", "scope" => "all") ]) }
     assert_response :see_other
     assert_equal [ @service.id ], on(@day).first["service_ids"]
@@ -118,12 +124,17 @@ class TakerSchedulingTest < ActionDispatch::IntegrationTest
   end
 
   test "support sees only scoped results, source navigation works and the buyer is excluded" do
-    submit_project(project("grant"))
+    grant = project("grant")
+    assert_select "[data-match=limited] .badge", text: "待授权"
+    submit_project(grant)
+    get admins_taker_path(@taker)
+    assert_select "[data-match=matched] .badge", text: "具备条件"
     save(form(@weekly), [ @slot ])
     args = { service_id: @service.id, place: @area.id, day: @day.iso8601, lookup: "1" }
     get admins_availability_path(args.merge(person: @taker.id, back: { q: "韩", page: "2" }))
     assert_response :ok
     assert_select "a[href=?]", admins_taker_path(@taker, q: "韩", page: "2")
+    assert_select "#available-starts", text: /未选下单用户/
     assert_includes response.body, "09:00 – 11:00"
     sign_in @support
     get admins_availability_path(args.merge(person: @taker.id))
@@ -131,7 +142,7 @@ class TakerSchedulingTest < ActionDispatch::IntegrationTest
     get admins_availability_path(args.merge(from_service: @service.id, person_id: @taker.id))
     assert_includes response.body, "09:00 – 11:00"
     get admins_availability_path(args.merge(from_user: @user.id, buyer_no: @user.user_no))
-    assert_includes response.body, "本人不能承接"
+    assert_includes response.body, "下单用户与服务人员是同一人，无法接单。"
     get admins_availability_path(args.merge(from_user: @user.id))
     assert_includes response.body, "已授权"
     [ @taker.name, @taker.phone, @taker.note, "proofs", "操作原因", "/admins/takers" ].each { |secret| refute_includes response.body, secret }
@@ -148,6 +159,38 @@ class TakerSchedulingTest < ActionDispatch::IntegrationTest
     assert_response :not_found
     get admins_availability_path(args.merge(from_user: @user.id))
     assert_response :not_found
+  end
+
+  test "buyer search and selection recheck the source, active status and current support scope" do
+    other = User.create!(platform: "wechat", nickname: "松声客")
+    disabled = User.create!(platform: "wechat", nickname: "松声旧号", status: "disabled")
+    option = { "value" => @user.user_no, "text" => "松声 · #{@user.user_no}" }
+    get admins_availability_buyers_path(person: @taker.id, q: @user.user_no)
+    assert_equal [ option ], response.parsed_body
+    sign_in @support
+    get admins_availability_buyers_path(person: @taker.id)
+    assert_response :forbidden
+    get admins_availability_buyers_path(from_service: @service.id, q: "松声")
+    assert_equal [ other.user_no, @user.user_no ], response.parsed_body.pluck("value")
+    args = { from_user: @user.id, service_id: @service.id, place: @area.id, day: @day.iso8601, lookup: "1" }
+    get admins_availability_path(args.merge(buyer_no: other.user_no))
+    assert_select "select#buyer_no[data-user-options] option[selected]", text: "松声客 · #{other.user_no}"
+    assert_select "button[aria-label='查看下单用户说明'][title*='自己下的订单']"
+    grant = Setting.find_by!(key: "admin_user_access:#{@support.id}")
+    grant.update!(settings: grant.settings.merge("user_ids" => [ @user.id, disabled.id ]))
+    get admins_availability_buyers_path(from_user: @user.id, q: "松声")
+    assert_equal [ option ], response.parsed_body
+    [ other.user_no, disabled.user_no, "bad" ].each do |number|
+      get admins_availability_path(args.merge(buyer_no: number))
+      assert_select "#available-starts [role=alert]", text: /所选下单用户不可用/
+      refute_includes response.body, "松声客"
+      refute_includes response.body, "松声旧号"
+    end
+    grant.update!(settings: {})
+    get admins_availability_buyers_path(from_user: @user.id)
+    assert_response :not_found
+    get admins_availability_buyers_path(from_service: @service.id)
+    assert_response :forbidden
   end
 
   test "one weekly submission changes several days, groups equal shifts and resists repeat and stale writes" do
@@ -217,6 +260,7 @@ class TakerSchedulingTest < ActionDispatch::IntegrationTest
     ServiceSkill.replace!(@service, [ [ a.id ] ])
     @service.update!(rules: { requires_presence: true })
     get admins_taker_path(@taker)
+    assert_select "[data-match=limited] .badge", text: "不满足"
     assert_includes response.body, "缺少导诊"
     assert_not_includes response.body, "第1组能力条件未满足"
     assert_select "button[data-bs-target^='#project-grant']", count: 0

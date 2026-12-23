@@ -51,7 +51,7 @@ class TakerAvailabilityTest < ActiveSupport::TestCase
 
   test "no additional requirements still respects buyer, user, global rest, territory and service state" do
     assert check
-    denied("本人不能", buyer: @account.id)
+    denied("下单用户与服务人员是同一人", buyer: @account.id)
     @account.update!(status: "disabled")
     denied("账号")
     @account.update!(status: "active")

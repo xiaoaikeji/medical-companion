@@ -392,6 +392,23 @@ class PeizhenCheckoutTest < ActionDispatch::IntegrationTest
     assert_equal @other, card.holder
   end
 
+  test "preview and pass reservation use the verified buyer even when the staffing input names another account" do
+    area = Hospital.find(@slot[:hospital_id]).area
+    person = Taker.create!(area: area, user: @user, status: 1, nickname: "小严", name: "严森", phone: "13900001234")
+    slot = @slot.merge(staff: { taker_id: person.id, buyer_id: @other.id, orders: [] })
+    error = assert_raises(Catalog::Error) do
+      PeizhenCheckout.preview(user: @user, app: @b, service: @regular.code, slot: slot, choice: "none")
+    end
+    assert_match(/下单用户与服务人员是同一人/, error.message)
+    card = buy
+    assert_no_difference("PassEntry.count") do
+      error = assert_raises(Catalog::Error) do
+        Marketing::Passes.hold!(card: card, user: @user, bucket: @key, item: @regular.code, number: "same-user", slot: slot)
+      end
+      assert_match(/下单用户与服务人员是同一人/, error.message)
+    end
+  end
+
   test "a named taker uses live service ids for hold and redemption, with no other appointments in the ledger" do
     @regular.update!(rules: @regular.rules.merge("manual_approval_required" => true))
     area = Hospital.find(@slot[:hospital_id]).area

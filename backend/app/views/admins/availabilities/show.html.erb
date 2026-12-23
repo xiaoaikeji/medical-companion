@@ -39,8 +39,18 @@
         </div>
       <% end %>
       <div class="col-12 col-md-6">
-        <%= f.label :buyer_no, "下单用户编号", class: "form-label" %>
-        <%= f.text_field :buyer_no, value: @buyer_no, class: "form-control", inputmode: "numeric", autocomplete: "off", placeholder: "选填，核对本人回避" %>
+        <div class="form-label d-flex align-items-center gap-1">
+          <%= f.label :buyer_no, "下单用户（选填）", class: "mb-0" %>
+          <%= render "admins/shared/field_help", label: "查看下单用户说明", text: "服务人员不能承接自己下的订单。选择下单用户后，系统会自动检查。" %>
+        </div>
+        <div class="input-group flex-nowrap">
+          <%= f.select :buyer_no, @buyer_choices, { selected: @buyer&.user_no, include_blank: true },
+                class: "form-select", placeholder: "搜索用户昵称或编号", aria: { label: "下单用户" },
+                data: { enhanced_select: "search", user_options: admins_availability_buyers_path(@origin.except(:back)) } %>
+          <button type="button" class="btn btn-outline-secondary px-2" data-clear-buyer aria-label="清空下单用户">
+            <%= render "layouts/admins/icon", name: :close %>清空
+          </button>
+        </div>
       </div>
       <% if @skills&.any? %>
         <div class="col-12 col-md-6">
@@ -115,7 +125,7 @@
     </div>
     <div class="card-footer d-flex align-items-start gap-2 text-secondary small">
       <%= render "layouts/admins/icon", name: :info, icon_class: "icon-sm flex-shrink-0" %>
-      <span>仅供预查，尚未接入真实订单、邀请和请假流程。<%= "未填写下单用户，尚未核对本人回避。" if @buyer_no.blank? %></span>
+      <span>仅供预查，请另行核对已有订单、邀请和请假安排。<%= "未选下单用户，无法判断下单人和服务人员是否为同一人。" if @result && !@buyer %></span>
     </div>
   </section>
 <% end %>

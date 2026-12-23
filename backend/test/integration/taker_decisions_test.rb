@@ -201,7 +201,8 @@ class TakerDecisionsTest < ActionDispatch::IntegrationTest
     service.update!(rules: service.rules.merge("manual_approval_required" => true))
     assert_no_difference("Log.count") { submit(stale) }
     stale = form_for("restore")
-    assert_includes response.body, "缺少专项授权"
+    assert_select "[data-match=limited] .badge", text: "待授权"
+    assert_select "[data-match=limited]", text: /需平台单独确认/
     travel 2.hours do
       assert_no_difference("Log.count") { submit(stale) }
       assert_equal 3, @row.reload.status

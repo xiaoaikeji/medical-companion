@@ -18,7 +18,7 @@ class TakerEligibility
     elsif @account&.id != @taker.user_id || @account.status != "active"
       issues << "本人账号不可用"
     elsif buyer_id && @taker.user_id == Directory.id(buyer_id)
-      issues << "本人不能承接自己下的订单"
+      issues << "下单用户与服务人员是同一人，无法接单。"
     end
     issues
   end

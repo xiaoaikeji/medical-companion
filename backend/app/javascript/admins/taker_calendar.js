@@ -30,11 +30,12 @@ document.addEventListener("DOMContentLoaded", () => {
       else if (!day.periods.length) rows.push(status("休息", "danger"));
       else {
         for (const [start, stop, limited] of day.periods) {
-          const row = line(start + "–" + stop, "d-none d-md-block text-body mt-1");
-          if (limited) row.append(line(" 限项目", "text-secondary small"));
+          const row = line("", "d-none d-md-block text-body mt-1");
+          row.append(line(start + "–" + stop, "fw-medium"));
+          if (limited) row.append(line(" 限项目", "text-secondary"));
           rows.push(row);
         }
-        rows.push(line(day.periods.length + " 段", "d-block d-md-none text-body mt-1"));
+        rows.push(line(day.periods.length + " 段", "d-block d-md-none text-body fw-medium mt-1"));
       }
       return { domNodes: rows };
     },

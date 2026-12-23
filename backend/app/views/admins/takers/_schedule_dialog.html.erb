@@ -4,9 +4,9 @@
     <div class="modal-content">
       <div class="modal-header gap-1">
         <h2 class="modal-title" id="editor-title"><%= dates ? "指定日期调班" : "每周排班" %> · <%= @taker.name %></h2>
-        <%= render "admins/shared/field_help", label: "查看排班说明", text: dates ?
-              "可以加入多个日期，逐日编辑或复制安排后一起保存。调班会替换当天全部时段，恢复每周排班才会移除当天调整。" :
-              "切换星期会保留修改。可把当前安排复制到其他星期。已单独调班的日期不受影响。" %>
+        <% help = dates ? "逐日编辑或复制后一起保存。调班会替换当天全部时段，恢复每周排班才会移除当天调整。" :
+                          "切换星期会保留修改，可复制到其他星期。已单独调班的日期不受影响。" %>
+        <%= render "admins/shared/field_help", label: "查看排班说明", text: "#{help}调整排班不会取消已有预约，也不会解除已生效的请假。" %>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
       </div>
       <% if @taker.status.in?([1, 4]) %>
@@ -51,7 +51,7 @@
             </div>
             <div class="mt-3 small text-secondary d-flex gap-1 align-items-start">
               <%= render "layouts/admins/icon", name: :info, icon_class: "icon-sm flex-shrink-0" %>
-              改班不取消预约，也不覆盖请假。订单尚未接入，请先核对已有安排。
+              保存前请核对已有预约，避免时间冲突。
             </div>
             <div class="text-danger mt-2" role="alert" data-schedule-error><%= @error %></div>
           </div>

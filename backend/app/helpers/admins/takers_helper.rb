@@ -43,6 +43,21 @@ module Admins::TakersHelper
     nil
   end
 
+  def project_match(reasons)
+    label, tone, details = if reasons.empty?
+      [ "具备条件", "success", [] ]
+    elsif reasons.include?("平台已限制")
+      [ "平台限制", "danger", reasons - [ "平台已限制" ] ]
+    elsif reasons.include?("本人已关闭")
+      [ "本人关闭", "secondary", reasons - [ "本人已关闭" ] ]
+    elsif reasons == [ "缺少专项授权" ]
+      [ "待授权", "warning", [ "需平台单独确认" ] ]
+    else
+      [ "不满足", "danger", reasons ]
+    end
+    [ tag.span(label, class: "badge bg-#{tone}-lt"), details.join("、") ]
+  end
+
   def project_requirements(service)
     groups = @review.groups.fetch(service.id, [])
     rules = groups.map do |ids|

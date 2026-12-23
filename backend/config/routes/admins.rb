@@ -14,6 +14,7 @@ namespace :admins do
     resource :marketing_settings, only: %i[show update]
   end
   resource :availability, only: :show
+  get "availability/buyers", to: "availabilities#buyers", as: :availability_buyers
   resources :takers, except: :destroy do
     member do
       match :account, via: %i[get post]
