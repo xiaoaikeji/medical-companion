@@ -10,6 +10,22 @@
 @use "admins/job_monitor";
 @use "admins/settings";
 
+// Tom Select reserves 7rem for the search input on focus, wrapping it below
+// the selection. Keep a single line and show only the query while typing.
+.ts-wrapper.single .ts-control:has(> input) {
+  flex-wrap: nowrap;
+
+  > .item {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+  }
+
+  > input { min-inline-size: 1ch; }
+
+  &:has(> input[placeholder]:not(:placeholder-shown)) > .item { display: none; }
+}
+
 .home-banner-preview { max-height: 20rem; }
 
 .avatar-upload-action {

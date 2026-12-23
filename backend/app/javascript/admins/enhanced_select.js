@@ -23,11 +23,6 @@ window.initializeAdminSelects = (root = document) => {
         if (path && new URL(path, location.href).origin === location.origin) location.assign(path);
       });
     }
-    if (select.closest(".list-search")) {
-      const truncate = (item) => item.classList.add("text-truncate");
-      widget.control.querySelectorAll(".item").forEach(truncate);
-      widget.on("item_add", (_value, item) => truncate(item));
-    }
     const control = widget.focus_node;
     ["aria-label", "aria-describedby", "aria-invalid", "aria-required"].forEach((name) => {
       if (select.hasAttribute(name)) control.setAttribute(name, select.getAttribute(name));

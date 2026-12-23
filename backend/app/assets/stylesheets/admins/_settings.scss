@@ -8,13 +8,3 @@
     grid-template-columns: 14rem minmax(0, var(--settings-control-width));
   }
 }
-
-// Keeping the selected label on one line also keeps the footer in place on blur.
-.booking-directory-picker .ts-control { flex-wrap: nowrap; }
-.booking-directory-picker .ts-control > .item {
-  min-inline-size: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.booking-directory-picker .ts-control > input { min-inline-size: 1ch; }
