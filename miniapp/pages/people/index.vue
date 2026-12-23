@@ -1,15 +1,30 @@
 <script setup>
-import { computed, ref } from 'vue'
-import { onShow } from '@dcloudio/uni-app'
+import { computed, ref, watchEffect } from 'vue'
+import { onShow, onHide } from '@dcloudio/uni-app'
 import { secondAppearance } from '@/store/appearance.js'
 import { openOrders } from '@/store/orders.js'
-import { people, go, consume, refreshPeople } from '@/store/local.js'
+import { people, go, consume, refreshPeople, toast } from '@/store/local.js'
 import { catalog, region, regions, sheet, error, refreshCatalog } from '@/store/catalog.js'
 const failedImages = ref({})
-onShow(refreshPeople)
 const tags = computed(() => ['全部', ...new Set(people.value.flatMap(p => p.tags))])
 const selected = ref('全部')
 const failed = ref(consume('列表失败'))
+const visible = ref(false)
+onShow(() => {
+  refreshPeople()
+  visible.value = true
+})
+onHide(() => { visible.value = false })
+
+// 主页也能换城。只在列表可见且当前地区名单就绪后核对，避免加载中误清或在后台提示。
+watchEffect(() => {
+  if (!visible.value || failed.value || error.value || !region.value || catalog.value?.region !== region.value) return
+  if (tags.value.includes(selected.value)) return
+  const previous = selected.value
+  selected.value = '全部'
+  toast('暂无' + previous + '人员，已选全部')
+})
+
 const filtered = computed(() =>
   people.value.filter((p) => selected.value === '全部' || p.tags.includes(selected.value))
 )

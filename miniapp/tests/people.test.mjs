@@ -6,7 +6,7 @@ import { catalogSample } from '../mock/catalog.js'
 import { now } from '../mock/booking.js'
 import { minute, day } from '../utils/format.js'
 import { createTeam, dateKey } from '../utils/schedule.js'
-import { serviceCards } from '../utils/catalog.js'
+import { serviceCards, latestRequest } from '../utils/catalog.js'
 import { bookableDates, publicPeople, workerOptions } from '../utils/people.js'
 import { localAccount } from '../utils/family.js'
 import { quote, submit, redemptionChoices, checkSlot, confirmPlan, previewPlan } from '../utils/booking.js'
@@ -176,4 +176,92 @@ test('B04 consecutive taps, account changes and anonymous reads keep saves isola
   at += 500
   api.toggleSave('p:chen')
   assert.deepEqual(first.saved, ['s:halfday'])
+})
+
+// Run the actual list setup with controlled catalog completions, including hidden pages.
+function peopleList(tag) {
+  const script = readFileSync(new URL('../pages/people/index.vue', import.meta.url), 'utf8')
+    .split('<script setup>')[1].split('</script>')[0].replace(/^import .*$/gm, '')
+  const ref = value => ({ value })
+  const region = ref('北京'), catalog = ref(null), error = ref(false)
+  const notices = [], hooks = { update() {}, hide() {} }
+  const page = runInNewContext(script + '\n;({ selected, tags, filtered })', {
+    ref, computed: get => ({ get value() { return get() } }),
+    watchEffect: f => { hooks.update = f },
+    onShow: f => { hooks.show = f }, onHide: f => { hooks.hide = f },
+    region, catalog, error, consume: () => false, refreshPeople() {}, toast: msg => notices.push(msg),
+    people: { get value() { return catalog.value?.rows ?? [] } },
+  })
+  const data = city => ({ region: city, rows: setup(city).list() })
+  catalog.value = data('北京')
+  hooks.show()
+  page.selected.value = tag
+  hooks.update()
+  return { ...page, hooks, region, catalog, error, notices, data }
+}
+
+test('B01 removes only missing abilities after a city change and explains the unfiltered list', () => {
+  for (const tag of ['检查陪诊', '老年陪诊']) {
+    const p = peopleList(tag)
+    assert.ok(p.filtered.value.length)
+    p.region.value = '广州'
+    p.catalog.value = null
+    p.hooks.update()
+    assert.equal(p.selected.value, tag)
+    p.catalog.value = p.data('广州')
+    p.hooks.update()
+    assert.equal(p.selected.value, tag === '检查陪诊' ? '全部' : tag)
+    assert.ok(p.tags.value.includes(p.selected.value))
+    assert.deepEqual(p.filtered.value.map(w => w.id), ['chen'])
+    assert.equal(p.notices.length, tag === '检查陪诊' ? 1 : 0)
+    if (p.notices.length) assert.match(p.notices[0], /检查陪诊.*全部/)
+  }
+})
+
+test('B01 reconciles the visible list after profile return, failure, retry and out-of-order requests', async () => {
+  const p = peopleList('检查陪诊')
+  p.hooks.hide()
+  p.region.value = '广州'
+  p.catalog.value = p.data('广州')
+  p.hooks.update()
+  assert.equal(p.notices.length, 0)
+  p.region.value = '北京'
+  p.catalog.value = p.data('北京')
+  p.hooks.show()
+  p.hooks.update()
+  assert.equal(p.selected.value, '检查陪诊')
+
+  const run = latestRequest()
+  const write = data => { p.catalog.value = data; p.hooks.update() }
+  const fail = () => { p.error.value = true; p.hooks.update() }
+  const slow = Promise.withResolvers()
+  p.region.value = '广州'
+  write(null)
+  const old = run(() => slow.promise, write, fail)
+  p.region.value = '上海'
+  await run(async () => { throw Error('offline') }, write, fail)
+  assert.equal(p.selected.value, '检查陪诊')
+  write({ region: '上海', rows: [] })
+  assert.equal(p.selected.value, '检查陪诊')
+  write(null)
+  p.error.value = false
+  await run(async () => p.data('上海'), write, fail)
+  slow.resolve(p.data('广州'))
+  await old
+  assert.equal(p.catalog.value.region, '上海')
+  assert.equal(p.selected.value, '检查陪诊')
+  assert.equal(p.notices.length, 0)
+
+  p.hooks.hide()
+  p.region.value = '广州'
+  write(p.data('广州'))
+  p.hooks.show()
+  p.hooks.update()
+  assert.equal(p.selected.value, '全部')
+  assert.equal(p.notices.length, 1)
+  p.selected.value = '老年陪诊'
+  write({ region: '广州', rows: [] })
+  assert.equal(p.selected.value, '全部')
+  assert.equal(p.filtered.value.length, 0)
+  assert.equal(p.notices.length, 2)
 })
