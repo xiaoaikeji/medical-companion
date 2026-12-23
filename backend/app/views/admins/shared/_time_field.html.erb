@@ -9,7 +9,7 @@
         autocomplete: "off", placeholder: "例如 09:00", title: "请按 24 小时制填写，例如 09:00",
         aria: { label: label, expanded: false, haspopup: "dialog", controls: "#{id}_picker" },
         data: { bs_toggle: "dropdown", bs_auto_close: "outside" } %>
-  <div class="dropdown-menu dropdown-menu-end p-2" id="<%= id %>_picker" role="dialog" aria-label="选择<%= label %>">
+  <div class="dropdown-menu dropdown-menu-end w-100 min-w-0 p-2" id="<%= id %>_picker" role="dialog" aria-label="选择<%= label %>">
     <div class="d-flex text-center">
       <% { "小时" => 24, "分钟" => 60 }.each do |unit, count| %>
         <div class="w-50 min-w-0">
@@ -25,8 +25,8 @@
       <% end %>
     </div>
     <div class="border-top mt-2 pt-2 d-flex gap-2">
-      <button type="button" class="btn btn-sm flex-fill" data-time-clear>清空</button>
-      <button type="button" class="btn btn-sm btn-primary flex-fill" data-time-apply disabled>确定</button>
+      <button type="button" class="btn btn-sm flex-fill px-1" data-time-clear>清空</button>
+      <button type="button" class="btn btn-sm btn-primary flex-fill px-1" data-time-apply disabled>确定</button>
     </div>
   </div>
   <span class="input-icon-addon"><%= render "layouts/admins/icon", name: :clock %></span>

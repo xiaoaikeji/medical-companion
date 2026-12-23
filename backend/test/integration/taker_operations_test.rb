@@ -308,6 +308,7 @@ class TakerOperationsTest < ActionDispatch::IntegrationTest
   test "the time field uses the themed picker and round-trips exact minutes including midnight" do
     get qualification_admins_taker_path(@row, skill_id: @cert.id)
     assert_select "#qualification_expiry_time[type=text][data-bs-toggle=dropdown][required]"
+    assert_select "#qualification_expiry_time_picker.dropdown-menu.w-100.min-w-0"
     assert_select "#qualification_expiry_time_picker [data-time-column]", count: 2
     assert_select "#qualification_expiry_time_picker [data-time-column] button", count: 84
     assert_select "input[type=time]", count: 0
