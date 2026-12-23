@@ -2,7 +2,7 @@
 import { ref, computed } from 'vue'
 import { currentOrder } from '@/store/booking.js'
 import { user } from '@/store/local.js'
-import { localTime, money, minute } from '@/mock/booking.js'
+import { localTime, money, minute } from '@/utils/format.js'
 import { requestExtra, approveExtra, payExtra } from '@/utils/fulfillment.js'
 import { finish } from '@/utils/booking.js'
 const { order: o } = currentOrder()

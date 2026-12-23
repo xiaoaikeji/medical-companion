@@ -15,7 +15,7 @@ import {
   cents,
 } from '@/utils/refunds.js'
 import { left, groupFor } from '@/utils/benefits.js'
-import { localTime, money } from '@/mock/booking.js'
+import { localTime, money } from '@/utils/format.js'
 const { order: o } = currentOrder(true)
 const index = ref(0),
   mode = ref('整卡退出'),
@@ -135,7 +135,7 @@ function send() {
 </script>
 <template>
   <page-meta :page-style="panel ? 'overflow:hidden' : ''" />
-  <view class="care-page bc equity">
+  <view class="care-page bc care-equity">
     <view class="care-header"><custom-page-header inverse back title="售后与退款" /></view>
     <template v-if="x && !o.legacy">
       <view class="bc-hero"
@@ -199,7 +199,7 @@ function send() {
       <view class="bc-card"
         ><view class="bc-title">处理进度</view
         ><view v-if="!x.refunds?.length" class="bc-note">暂无申请。提交后可在这里逐笔核对。</view>
-        <view v-for="r in history" :key="r.no" class="case">
+        <view v-for="r in history" :key="r.no" class="bc-case">
           <view class="bc-between"
             ><text>{{ r.no }} · {{ r.kind === 'card' ? '购卡' : r.kind === 'fee' ? '会费' : r.kind }}</text
             ><text class="bc-link status">{{ r.status }}</text></view
@@ -302,3 +302,7 @@ function send() {
     ><view v-else class="bc-card">未找到本人原交易</view></view
   >
 </template>
+
+<style scoped lang="scss">
+@import "./case.scss";
+</style>

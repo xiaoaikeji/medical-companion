@@ -5,7 +5,7 @@ import { user as a, privatePage, go, market as m, toast, refreshBenefits, consum
 import { offers, quote } from '@/utils/booking.js'
 import { feeQuote, mine, validity } from '@/utils/benefits.js'
 import { purchase, closeOrder } from '@/utils/settlement.js'
-import { money } from '@/mock/booking.js'
+import { money } from '@/utils/format.js'
 const valid = privatePage(),
   q = ref({}),
   choice = ref(''),
@@ -62,7 +62,7 @@ function cancel() {
 </script>
 <template>
   <page-meta :page-style="panel ? 'overflow:hidden' : ''" />
-  <view v-if="valid" class="care-page bc equity">
+  <view v-if="valid" class="care-page bc care-equity">
     <view class="care-header"
       ><custom-page-header inverse back :title="sale ? '购买记录' : fee ? '确认升级' : '确认购卡'"
     /></view>
@@ -152,3 +152,7 @@ function cancel() {
     <view v-else class="bc-card">暂无可查看的购买记录</view>
   </view>
 </template>
+
+<style scoped lang="scss">
+@import "./benefits.scss";
+</style>

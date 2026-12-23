@@ -1,4 +1,5 @@
-import { demoPasses, now, localTime } from '../mock/booking.js'
+import { demoPasses, now } from '../mock/booking.js'
+import { localTime } from './format.js'
 // 同名才补充区分信息，仍按档案编号选人。
 export function familyHint(person, family) {
   const namesakes = family.filter((p) => p.name === person.name)

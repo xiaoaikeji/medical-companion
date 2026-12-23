@@ -1,11 +1,13 @@
 import { computed, ref, shallowRef } from 'vue'
-import { loadCatalog, scenarios, regionOptions } from '@/request/catalog.js'
+import { loadCatalog } from '@/request/catalog.js'
+import { scenarios, regionOptions } from '@/mock/catalog.js'
 import { latestRequest, resolveRegion } from '@/utils/catalog.js'
 import { configurationStatus, onAppDisabled } from '@/store/app-configuration.js'
 import { profile, signIn } from '@/store/session.js'
-import { customAppearance } from '@/store/appearance.js'
 
-export const preview = computed(() => !customAppearance.value && ['demo', 'ready', 'loading'].includes(configurationStatus.value))
+// 预览数据只由构建环境与应用状态控制，切换外观不影响进行中的请求。
+export const preview = computed(() => __PEIZHEN_PREVIEW__ &&
+  ['demo', 'ready', 'loading'].includes(configurationStatus.value))
 const key = 'peizhen-demo-region:' + uni.getAccountInfoSync?.()?.miniProgram?.appId
 const scene = ref('标准')
 export const regions = computed(() => regionOptions(scene.value))
@@ -20,7 +22,9 @@ let initialized = false
 let attemptedLogin = false
 let opening = false
 onAppDisabled(() => {
+  loadLatest.invalidate()
   initialized = false
+  error.value = false
   catalog.value = null
   sheet.value = false
 })
@@ -52,7 +56,9 @@ export function refreshCatalog() {
   if (mode === '加载失败') scene.value = '标准'
   return loadLatest(() => loadCatalog(region.value, mode), data => {
     if (preview.value) catalog.value = data
-  }, () => { error.value = true })
+  }, () => {
+    if (preview.value) error.value = true
+  })
 }
 
 export function selectRegion(next) {

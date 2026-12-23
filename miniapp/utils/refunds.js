@@ -1,4 +1,4 @@
-import { day } from '../mock/booking.js'
+import { day } from './format.js'
 import {
   mine,
   groups,

@@ -2,7 +2,8 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { localAccount } from '../utils/family.js'
 import { createMarket } from '../mock/benefits.js'
-import { day, now } from '../mock/booking.js'
+import { now } from '../mock/booking.js'
+import { day } from '../utils/format.js'
 import {
   initBenefits,
   addPoints,

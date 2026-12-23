@@ -3,7 +3,7 @@ export { block, resolve, confirmCompletion } from './disputes.js'
 import { redeem } from './benefits.js'
 import { checkSlot, finish, paymentId, terminal } from './booking.js'
 import { settled, updateStatus, closeOrder } from './settlement.js'
-import { minute } from '../mock/booking.js'
+import { minute } from './format.js'
 
 export function arrive(a, o, actual = o.start) {
   updateStatus(a, o)

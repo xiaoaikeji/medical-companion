@@ -1,9 +1,13 @@
-import { day, now, localTime, money } from '../mock/booking.js'
+import { now } from '../mock/booking.js'
+import { day, localTime, money } from './format.js'
 import { levels } from '../mock/benefits.js'
 export const when = (a) => a.time?.() ?? now
 export const nextId = (m, type) => type + String(++m.serial).padStart(6, '0')
 export const mine = (a) => a.market.sales.filter((o) => o.owner === a.id)
 export const net = (o) => Math.max(0, (o.amount || 0) - (o.refunded || 0))
+export function couponCount(account, at = when(account)) {
+  return account.coupons.filter(coupon => !coupon.held && coupon.expires > at).length
+}
 export function initBenefits(a, m) {
   a.market = m
   a.level ??= { rank: 0, source: '注册' }

@@ -1,4 +1,4 @@
-import { day } from '../mock/booking.js'
+import { day } from './format.js'
 import { nextId, when } from './benefits.js'
 import { own } from './refunds.js'
 import { block, resolve } from './disputes.js'

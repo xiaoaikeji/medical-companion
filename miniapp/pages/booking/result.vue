@@ -3,7 +3,7 @@ import { computed } from 'vue'
 import { currentOrder } from '@/store/booking.js'
 import { user, fallback,go } from '@/store/local.js'
 import { settled, checkout } from '@/utils/settlement.js'
-import { money } from '@/mock/booking.js'
+import { money } from '@/utils/format.js'
 const { order: o, open } = currentOrder(true)
 const title = computed(
   () =>
@@ -70,7 +70,7 @@ function query() {
   width: 70px;
   line-height: 70px;
   border-radius: 50%;
-  background: linear-gradient(135deg, #2e8b6e, #1a5a47);
+  background: var(--care-action);
   font-size: 38px;
   color: white;
   margin: 0 auto;
@@ -78,7 +78,7 @@ function query() {
 .title {
   font-size: 18px;
   font-weight: 700;
-  color: #1a5a47;
+  color: var(--care-brand);
   margin-top: 18px;
 }
 .amt {

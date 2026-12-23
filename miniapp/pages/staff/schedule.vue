@@ -3,7 +3,7 @@ import { computed, ref } from 'vue'
 import { useStaff, nameFor, shortTime, openOrder } from '@/store/staff.js'
 import { go, records } from '@/store/local.js'
 import { dateKey, weekday, midnight, ranges, hm, impacts, onLeave, workEnd } from '@/utils/schedule.js'
-import { day, localTime } from '@/mock/booking.js'
+import { day, localTime } from '@/utils/format.js'
 const { member: p, toggleRest, time, list } = useStaff()
 const selected = ref(midnight(time.value))
 const month = computed(() => dateKey(selected.value).slice(0, 7))
@@ -81,7 +81,7 @@ function edit(weekly = false) {
 }
 </script>
 <template>
-  <view v-if="p" class="care-page bc work">
+  <view v-if="p" class="care-page bc care-work">
     <view class="care-header"><custom-page-header inverse back title="我的排班" /></view>
     <view class="bc-card">
       <view class="bc-between"

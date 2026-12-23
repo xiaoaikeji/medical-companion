@@ -1,8 +1,9 @@
 <script setup>
+import OrderFields from './components/order_fields.vue'
 import { ref } from 'vue'
 import { useStaffOrder, timerLabel } from '@/store/staff.js'
 import { staffMoney } from '@/utils/staff-display.js'
-import { localTime, minute } from '@/mock/booking.js'
+import { localTime, minute } from '@/utils/format.js'
 import { back, toast } from '@/store/local.js'
 import { selectPhoto } from '@/utils/native.js'
 const { row: r, act, time, fields, reveal, closeFields, message, tick } = useStaffOrder()
@@ -42,7 +43,7 @@ function confirm() {
 </script>
 <template>
   <page-meta :page-style="panel || fields.length ? 'overflow:hidden' : ''" />
-  <view class="care-page bc work">
+  <view class="care-page bc care-work">
     <view class="care-header"><custom-page-header inverse back title="服务进度" /></view>
     <template v-if="r && r.stage === 'active' && r.started">
       <view class="bc-hero">
@@ -120,7 +121,7 @@ function confirm() {
         >
         <view class="bc-primary bc-grow complete" @tap="ask('完成')">提交完成</view>
       </view>
-      <custom-order-fields :fields="fields" :urgent="r.urgent" @close="closeFields" @urgent="reveal(true)" />
+      <order-fields :fields="fields" :urgent="r.urgent" @close="closeFields" @urgent="reveal(true)" />
       <custom-panel v-if="panel" :title="panel === '完成' ? '确认提交完成' : panel" @close="panel = ''">
         <template v-if="panel === '申请加时' || panel === '同意加时'">
           <view class="bc-options" v-if="!r.extra">
@@ -190,6 +191,7 @@ function confirm() {
   </view>
 </template>
 <style scoped>
+.care-work .preview { display:block; width:86px; height:86px; margin:10px 0; border-radius:10px; }
 .elapsed {
   font-weight: 600;
   font-size: 36px;

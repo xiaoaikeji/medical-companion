@@ -10,7 +10,8 @@ import {
 } from './benefits.js'
 import { covers, qualified, roster, heldBy } from './schedule.js'
 import { bookingWindow } from './catalog.js'
-import { now, day, minute, localTime, labels } from '../mock/booking.js'
+import { now, labels } from '../mock/booking.js'
+import { day, minute, localTime } from './format.js'
 
 export const terminal = (o) => ['已完成', '已取消'].includes(o.status)
 const overlaps = (a, b, c, d) => a < d && b > c

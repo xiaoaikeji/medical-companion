@@ -10,7 +10,8 @@ import { ownOrders } from '../utils/orders.js'
 import { createMarket } from '../mock/benefits.js'
 import { services } from '../mock/services.js'
 import { orders } from '../mock/orders.js'
-import { now, day } from '../mock/booking.js'
+import { now } from '../mock/booking.js'
+import { day } from '../utils/format.js'
 
 const account = () => initBenefits(localAccount('demo'), createMarket())
 function draft(id) {

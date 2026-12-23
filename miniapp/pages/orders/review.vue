@@ -13,7 +13,7 @@ import {
   appeal,
   appealResult,
 } from '@/utils/reviews.js'
-import { localTime } from '@/mock/booking.js'
+import { localTime } from '@/utils/format.js'
 const no = ref(''),
   epoch = lab.epoch,
   staff = lab.role === '服务人员',
@@ -95,7 +95,7 @@ function send() {
 </script>
 <template>
   <page-meta :page-style="selected ? 'overflow:hidden' : ''" />
-  <view class="care-page bc equity">
+  <view class="care-page bc care-equity">
     <view class="care-header"><custom-page-header inverse back :title="no ? '服务评价' : '我的评价'" /></view>
     <template v-if="staff && !no && actor">
       <view class="bc-hero"
@@ -213,7 +213,8 @@ function send() {
     <view v-else class="bc-card">本单暂无可查看的评价</view>
   </view>
 </template>
-<style scoped>
+<style scoped lang="scss">
+@import "./case.scss";
 .rating-row {
   display: flex;
   justify-content: center;

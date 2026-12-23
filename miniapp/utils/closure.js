@@ -1,5 +1,5 @@
-import { money } from '../mock/booking.js'
-import { mine, remaining, limitOf, when } from './benefits.js'
+import { money } from './format.js'
+import { mine, remaining, limitOf, when, couponCount } from './benefits.js'
 import { payments, pending } from './refunds.js'
 import { totals, usable, wallet, terms } from './income.js'
 export function clearance(a, rows) {
@@ -72,7 +72,7 @@ export function clearance(a, rows) {
     add('提现在途', '请先核对打款结果', 'staff/income', { tab: 'records' })
   if (a.identityRisk) add('账号异常', '待客服核实身份归属')
   const points = Math.max(0, a.points),
-    coupons = a.coupons.filter((c) => !c.held && c.expires > when(a)).length
+    coupons = couponCount(a)
   return {
     locks,
     points,

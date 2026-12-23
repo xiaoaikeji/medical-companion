@@ -18,7 +18,7 @@ import { cancel, startService, resolve, confirmCompletion } from '@/utils/fulfil
 import { withdraw } from '@/utils/settlement.js'
 import { reviewCheckIn, reviewExit, reportAfter, relation } from '@/utils/staff.js'
 import { finish } from '@/utils/booking.js'
-import { minute } from '@/mock/booking.js'
+import { minute } from '@/utils/format.js'
 const props = defineProps({ no: String })
 const emit = defineEmits(['updated'])
 const record = computed(() => records().find((r) => r.order.no === props.no))

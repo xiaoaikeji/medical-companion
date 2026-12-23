@@ -1,5 +1,6 @@
 import { packages } from './services.js'
-import { day, now } from './booking.js'
+import { now } from './booking.js'
+import { day } from '../utils/format.js'
 
 // Preview configuration only. Prices below are cents, except for the existing catalog.
 export const levels = [

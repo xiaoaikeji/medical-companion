@@ -1,0 +1,28 @@
+/* 工作台沿用用户端的同一组卡片、操作与图标。 */
+.care-work { color:#213e32; overflow-wrap:anywhere; font-variant-numeric:tabular-nums; }
+.care-work .bc-title { margin-bottom:10px; }
+.care-work .bc-note { color:#516f60; }
+.care-work .bc-row { min-height:48px; }
+.care-work .bc-tag { flex:none; font-weight:500; }
+.care-work .bc-bar { flex-wrap:wrap; }
+.care-work .bc-primary, .care-work .bc-line { text-align:center; padding:10px 15px; min-width:0; }
+.care-work .bc-chip { min-height:40px; }
+.care-work .bc-primary, .care-work .bc-line, .care-work .bc-chip { transition:transform .12s cubic-bezier(.23,1,.32,1),opacity .12s; }
+.care-work .bc-primary:active, .care-work .bc-line:active, .care-work .bc-chip:active { transform:scale(.98); }
+.care-work .bc-hero { border-radius:0 0 20px 20px; background:var(--care-hero); }
+.care-work .bc-head { min-width:0; }
+.care-work .bc-sub { line-height:1.65; }
+.care-work input,.care-work textarea { font-size:16px; }
+.care-work textarea { width:100%; height:95px; border-radius:10px; background:var(--care-background); padding:12px; box-sizing:border-box; margin:10px 0; }
+.care-work .field-title { font-size:16px; font-weight:600; color:#173e30; }
+.care-work .status { font-weight:600; color:#147354; font-size:13px; }
+.care-work .meta { display:flex; gap:7px; font-size:13px; align-items:center; color:#506d60; margin-top:9px; }
+.care-work .meta image { width:15px; height:15px; flex:none; }
+.care-work .deadline { flex:none; white-space:nowrap; font-size:13px; font-weight:600; color:#77501b; background:#fff5de; padding:4px 9px; border-radius:8px; }
+.care-work .deadline.urgent { color:#a33723; background:#ffebe3; }
+.care-work .backlink.bc-bad { color:#ab402a; }
+.care-work .backlink { min-height:44px; display:flex; align-items:center; color:var(--care-link); font-weight:500; }
+@media (prefers-reduced-motion:reduce) {
+  .care-work .bc-primary,.care-work .bc-line,.care-work .bc-chip { transition:none; }
+  .care-work .bc-primary:active,.care-work .bc-line:active,.care-work .bc-chip:active { transform:none; }
+}

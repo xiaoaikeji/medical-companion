@@ -1,11 +1,12 @@
 <script setup>
+import OrderFields from './components/order_fields.vue'
 import { ref, computed } from 'vue'
 import { demoMode } from '@/store/session.js'
 import { invitationTime, staffMoney } from '@/utils/staff-display.js'
 import { useStaffOrder } from '@/store/staff.js'
 import { careIcons } from '@/config/care-icons.js'
 import { go, back, toast } from '@/store/local.js'
-import { localTime } from '@/mock/booking.js'
+import { localTime } from '@/utils/format.js'
 import { selectPhoto } from '@/utils/native.js'
 import { toMs, dateKey } from '@/utils/schedule.js'
 const { member: p, row: r, at, time, act, message, fields, reveal, closeFields, open, tick } = useStaffOrder()
@@ -51,7 +52,7 @@ function accept() {
 </script>
 <template>
   <page-meta :page-style="panel || fields.length ? 'overflow:hidden' : ''" />
-  <view class="care-page bc work">
+  <view class="care-page bc care-work">
     <view class="care-header"
       ><custom-page-header inverse back :title="invitation ? '邀请详情' : '服务单详情'"
     /></view>
@@ -204,7 +205,7 @@ function accept() {
         >
         <text v-else class="bc-small">等待核实</text>
       </view>
-      <custom-order-fields
+      <order-fields
         class="privacy"
         :fields="fields"
         :urgent="r.urgent"
@@ -237,6 +238,6 @@ function accept() {
   </view>
 </template>
 <style scoped>
-.work .decline { background:#ac412b; }
-.work .reject { border-color:#e3b8ab; color:#a63e28; }
+.care-work .decline { background:#ac412b; }
+.care-work .reject { border-color:#e3b8ab; color:#a63e28; }
 </style>

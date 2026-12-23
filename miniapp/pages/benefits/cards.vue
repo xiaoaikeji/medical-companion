@@ -17,7 +17,7 @@ import {
 } from '@/store/local.js'
 import { cardLabel } from '@/utils/benefit-display.js'
 import { demoMode } from '@/store/session.js'
-import { money, localTime } from '@/mock/booking.js'
+import { money, localTime } from '@/utils/format.js'
 import { services } from '@/mock/services.js'
 import { careIcons } from '@/config/care-icons.js'
 import {
@@ -118,7 +118,7 @@ onShareAppMessage(() => ({
 </script>
 <template>
   <page-meta :page-style="panel ? 'overflow:hidden' : ''" />
-  <view v-if="valid" class="care-page bc equity">
+  <view v-if="valid" class="care-page bc care-equity">
     <view class="care-header"><custom-page-header inverse back :title="title[view]" /></view>
     <template v-if="view === 'list'">
       <view class="bc-card"
@@ -347,9 +347,10 @@ onShareAppMessage(() => ({
     <view v-else class="bc-card" @tap="back">无权使用此卡，返回查看最新记录 ›</view>
   </view>
 </template>
-<style scoped>
+<style scoped lang="scss">
+@import "./benefits.scss";
 .cover {
-  background: linear-gradient(145deg, #1a5a47, #123d30 25%, #2e8b6e);
+  background: linear-gradient(145deg, var(--care-brand), #123d30 25%, var(--care-accent));
   border-radius: 0 !important;
 }
 .cover .bc-icon {

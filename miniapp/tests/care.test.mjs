@@ -106,7 +106,7 @@ test('A06 and D04 keep the edge switch tap target separate from its compact labe
   assert.match(styles, /\.role-switch\s*\{[^}]*min-height:\s*44px/)
   assert.match(styles, /\.role-face\s*\{[^}]*height:\s*3[0-2]px/)
   for (const [page, label, action] of [
-    ['ucenter/components/care_mine', '进入工作台', 'openRolePanel'],
+    ['ucenter/components/mine_first', '进入工作台', "emit('roles')"],
     ['join/staff', '切回用户端', 'p && changeRole(false)'],
   ]) {
     const source = file('pages/' + page + '.vue').toString()

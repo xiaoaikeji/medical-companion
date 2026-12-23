@@ -3,7 +3,7 @@ import { ref } from 'vue'
 import { currentOrder } from '@/store/booking.js'
 import { user as a, consume, toast } from '@/store/local.js'
 import { complain, complaintEvent } from '@/utils/reviews.js'
-import { localTime } from '@/mock/booking.js'
+import { localTime } from '@/utils/format.js'
 const { order: o } = currentOrder(),
   type = ref(''),
   text = ref(''),
@@ -40,7 +40,7 @@ function change(no, event) {
 </script>
 <template>
   <page-meta :page-style="withdraw ? 'overflow:hidden' : ''" />
-  <view class="care-page bc equity">
+  <view class="care-page bc care-equity">
     <view class="care-header"><custom-page-header inverse back title="订单投诉" /></view>
     <template v-if="o && !o.legacy"
       ><view class="bc-hero"
@@ -101,3 +101,7 @@ function change(no, event) {
     ><view v-else class="bc-card">请从本人原单进入</view>
   </view>
 </template>
+
+<style scoped lang="scss">
+@import "./case.scss";
+</style>

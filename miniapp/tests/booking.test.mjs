@@ -2,7 +2,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { localAccount, setDocument } from '../utils/family.js'
 import { services } from '../mock/services.js'
-import { now, minute, day, benefits, workers } from '../mock/booking.js'
+import { now, benefits, workers } from '../mock/booking.js'
+import { minute, day } from '../utils/format.js'
 import {
   checkSlot,
   available,

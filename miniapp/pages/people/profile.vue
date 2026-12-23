@@ -6,7 +6,8 @@ import { active, team, go, records, saved, toggleSave, people, personItems } fro
 import { openOrders } from '@/store/orders.js'
 import { catalog, region, regions, sheet, openService } from '@/store/catalog.js'
 import { bookingWindow, serviceDuration } from '@/utils/catalog.js'
-import { now, formatTime } from '@/mock/booking.js'
+import { now } from '@/mock/booking.js'
+import { formatTime } from '@/utils/format.js'
 const id = ref('')
 onLoad((q) => {
   id.value = q.id
@@ -74,7 +75,7 @@ const projects = computed(() =>
       </view>
       <view class="bc-card"
         ><view class="bc-title">公开评价</view>
-        <view v-for="r in reviews" :key="r.id" class="case public-review">
+        <view v-for="r in reviews" :key="r.id" class="bc-case public-review">
           <view class="bc-between">{{r.name}}<text><text class="bc-star filled rating" />{{r.stars}} 星</text></view>
           <view v-if="r.text" class="bc-note">{{r.text}}</view>
           <custom-case-images :images="r.images" readonly/>

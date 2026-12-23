@@ -1,4 +1,4 @@
-import { day, minute, formatTime } from '../mock/booking.js'
+import { day, minute, formatTime } from './format.js'
 import { clock, windowFor, checkSlot } from './booking.js'
 import { midnight, weekday } from './schedule.js'
 

@@ -1,5 +1,6 @@
 import { limitOf } from './benefits.js'
-import { workers, localTime, day } from '../mock/booking.js'
+import { workers } from '../mock/booking.js'
+import { localTime, day } from './format.js'
 import { checkSlot, quote, occupy, samePrice, terminal } from './booking.js'
 import { settle, settled, updateStatus, closeOrder, invite, retire } from './settlement.js'
 

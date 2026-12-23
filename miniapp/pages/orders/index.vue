@@ -57,7 +57,7 @@ onPullDownRefresh(async () => {
       :description="filter === '全部' ? '预约成功后，可在这里查看服务进度' : '切换到全部订单，查看其他服务记录'"
       :primary="filter === '全部' ? '浏览服务' : '查看全部订单'" @primary="showMore" />
     <view v-else>
-      <view v-for="order in rows" :key="order.no" class="ocard" @tap="visit(order)">
+      <view v-for="order in rows" :key="order.no" class="bc-panel ocard" @tap="visit(order)">
         <view class="ohead">
           <view class="otitle">{{ order.name }}</view>
           <view class="ostat" :class="{ pay: order.canPay, done: ['已完成','已取消'].includes(order.status) }">{{ order.status }}</view>
@@ -91,10 +91,10 @@ onPullDownRefresh(async () => {
 .filter-strip { position:relative; background:white; }
 .filter-strip::after { content:''; pointer-events:none; position:absolute; inset:0 0 0 auto; width:24px; background:linear-gradient(90deg,transparent,#fff); }
 .tabs { display:flex; width:max-content; background:#fff; padding:0 24px 0 6px; }
-.filter { text-align:center; line-height:44px; position:relative; font-size:13px; color:#5c7266; min-width:18vw; padding:0 9px; }
+.filter { text-align:center; line-height:44px; position:relative; font-size:13px; color:var(--care-muted); min-width:18vw; padding:0 9px; }
 .filter.act { color:#16775d; font-weight:600; }
-.filter.act::after { content:""; position:absolute; bottom:3px; left:50%; transform:translateX(-50%); width:20px; height:3px; background:#2e8b6e; border-radius:2px; }
-.ocard { background:white; margin:12px; border-radius:15px; padding:16px 15px 13px; box-shadow:0 4px 16px rgba(26,90,71,.05); }
+.filter.act::after { content:""; position:absolute; bottom:3px; left:50%; transform:translateX(-50%); width:20px; height:3px; background:var(--care-accent); border-radius:2px; }
+.ocard { padding:16px 15px 13px; }
 .ohead,.ofoot,.metadata { display:flex; justify-content:space-between; align-items:center; gap:6px; flex-wrap:wrap; }
 .ohead { margin-bottom:13px; }
 .otitle { font-size:17px; font-weight:600; }
@@ -103,16 +103,16 @@ onPullDownRefresh(async () => {
 .ostat.done { background:#f2f5f3; color:#61776b; }
 .oinfo { display:flex; align-items:center; font-size:13px; color:#445e50; margin:8px 0; }
 .oinfo .art { width:16px; height:16px; flex:none; margin-right:8px; }
-.coord-note { margin:12px 0; padding:10px 12px; border-radius:9px; background:#f2f8f4; font-size:12px; line-height:1.65; color:#3c6555; }
+.coord-note { margin:12px 0; padding:10px 12px; border-radius:9px; background:var(--care-background); font-size:12px; line-height:1.65; color:#3c6555; }
 .estimated { font-size:12px; margin-right:5px; font-weight:500; }
 .metadata { color:#6a8073; font-size:10px; margin-top:14px; font-variant-numeric:tabular-nums; }
-.ofoot { border-top:1px solid #e2ebe5; margin-top:12px; padding-top:12px; }
+.ofoot { border-top:1px solid var(--care-border); margin-top:12px; padding-top:12px; }
 .amount { color:#d55e2c; font-weight:700; font-size:20px; font-variant-numeric:tabular-nums; }
 .currency { font-size:13px; margin-right:2px; }
 .oact { display:flex; gap:8px; align-items:center; }
 .obtn-g,.obtn-s { display:flex; justify-content:center; align-items:center; padding:0 16px; height:36px; border-radius:20px; font-size:13px; font-weight:500; transition:transform .12s; }
 .obtn-g { border:1px solid #d2e1d8; color:#415c50; }
-.obtn-s { color:white; background:linear-gradient(135deg,#2e8b6e,#1a5a47); }
+.obtn-s { color:white; background:var(--care-action); }
 .pressed { transform:scale(.97); }
 .simulate { text-align:center; font-size:11px; padding:15px; color:#72877c; }
 @media (max-width:340px) { .obtn-g,.obtn-s { padding:0 12px; } }

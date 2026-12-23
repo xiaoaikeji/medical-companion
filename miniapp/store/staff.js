@@ -16,7 +16,7 @@ import {
 } from './local.js'
 import { fieldsFor, staffAction, staffView } from '../utils/staff.js'
 import { services } from '../mock/services.js'
-import { localTime } from '../mock/booking.js'
+import { localTime } from '../utils/format.js'
 
 export const nameFor = (id) => services.find((s) => s.id === id)?.name || id
 export const shortTime = (t) => localTime(t).slice(11)

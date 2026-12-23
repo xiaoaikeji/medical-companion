@@ -197,8 +197,8 @@ function review(e) {
 .checked { background:#176b51; border-color:#176b51; }
 .checked::after { content:''; display:block; width:5px; height:10px; border:solid white; border-width:0 2px 2px 0; margin:2px auto; transform:rotate(45deg); }
 .title{display:flex;align-items:center;justify-content:center;gap:10px}
-.title::before,.title::after{content:'';width:33px;height:1px;background:#c9a063}
-.progress-link{display:flex;flex-direction:column;align-items:center;min-width:72px;font-size:12px;color:#5c7266;gap:4px}
+.title::before,.title::after{content:'';width:33px;height:1px;background:var(--care-gold)}
+.progress-link{display:flex;flex-direction:column;align-items:center;min-width:72px;font-size:12px;color:var(--care-muted);gap:4px}
 .progress-link image{width:20px;height:20px}
 
 .hero,

@@ -1,4 +1,5 @@
-import { localTime, minute, documents } from '../mock/booking.js'
+import { documents } from '../mock/booking.js'
+import { localTime, minute } from './format.js'
 import { finish, terminal, available } from './booking.js'
 import { accept, settled, withdraw, expireInvitation } from './settlement.js'
 import {

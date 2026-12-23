@@ -3,7 +3,8 @@ import assert from 'node:assert/strict'
 import { localAccount } from '../utils/family.js'
 import { createMarket } from '../mock/benefits.js'
 import { services } from '../mock/services.js'
-import { day, minute, now } from '../mock/booking.js'
+import { now } from '../mock/booking.js'
+import { day, minute } from '../utils/format.js'
 import {
   initBenefits,
   progress,

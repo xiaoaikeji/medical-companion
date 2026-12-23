@@ -10,8 +10,8 @@ import {
   toast,
   businessTime,
 } from '@/store/local.js'
-import { claimReason, claim, progress, feeQuote, mine, ordered } from '@/utils/benefits.js'
-import { money, localTime, day } from '@/mock/booking.js'
+import { claimReason, claim, couponCount, progress, feeQuote, mine, ordered } from '@/utils/benefits.js'
+import { money, localTime, day } from '@/utils/format.js'
 import { pointEntry } from '@/utils/benefit-display.js'
 import { demoMode } from '@/store/session.js'
 const valid = privatePage(),
@@ -34,7 +34,7 @@ const locked = computed(() => batches.value.reduce((n, b) => n + b.locked, 0))
 const until = (t) => (t ? localTime(t).slice(0, 10) : '长期有效')
 const now = ref(businessTime())
 onShow(() => (now.value = businessTime()))
-const count = computed(() => a.value.coupons.filter((c) => !c.held && c.expires > now.value).length)
+const count = computed(() => couponCount(a.value, now.value))
 function get(c) {
   if (valid.value) toast(claim(a.value, c.id) || '已放入我的优惠券')
 }
@@ -46,7 +46,7 @@ function scenario(e) {
 }
 </script>
 <template>
-  <view v-if="valid" class="care-page bc equity">
+  <view v-if="valid" class="care-page bc care-equity">
     <view class="care-header"><custom-page-header inverse back :title="title[tab]" /></view>
     <template v-if="tab === 'member'">
       <view class="bc-hero">
@@ -179,7 +179,8 @@ function scenario(e) {
     </template>
   </view>
 </template>
-<style scoped>
+<style scoped lang="scss">
+@import "./benefits.scss";
 .progress {
   margin: 20px 0 12px;
   height: 6px;

@@ -4,7 +4,7 @@ import { onLoad } from '@dcloudio/uni-app'
 import { useStaff } from '@/store/staff.js'
 import { dateKey, toMs, impacts, applyLeave } from '@/utils/schedule.js'
 import { decideLeave } from '@/utils/staff.js'
-import { localTime } from '@/mock/booking.js'
+import { localTime } from '@/utils/format.js'
 import { records, toast } from '@/store/local.js'
 const { member: p, time, tick } = useStaff()
 const dates = ref(['', '']),
@@ -63,7 +63,7 @@ function decide(l, c, e) {
 const choices = ['客服核实通过', '客服驳回']
 </script>
 <template>
-  <view v-if="p" class="care-page bc work">
+  <view v-if="p" class="care-page bc care-work">
     <view class="care-header"><custom-page-header inverse back title="请假与处理进度" /></view>
     <view class="bc-card">
       <view class="bc-title">申请请假</view>

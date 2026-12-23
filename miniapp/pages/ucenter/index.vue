@@ -9,13 +9,112 @@ import { organizationProfile, pageLinks } from '@/store/app-configuration.js'
 import { appearanceClass, customTabBar, homeTabHidden, thirdAppearance } from '@/store/appearance.js'
 
 // #ifdef PEIZHEN_PREVIEW
-import { avatar as previewAvatar, nickname as previewNickname, saveAccount } from '@/store/account.js'
-import CareMine from './components/care_mine.vue'
+import MineFirst from './components/mine_first.vue'
+import {
+  avatar as previewAvatar, nickname as previewNickname, saveAccount, chooseAvatar as choosePreviewAvatar,
+  saving as previewSaving, binding as previewBinding, verifyPhone, mobile,
+} from '@/store/account.js'
 import { preview, startPreview } from '@/store/catalog.js'
-import { configurationStatus } from '@/store/app-configuration.js'
-import { applyPresentation } from '@/store/appearance.js'
+import { appName, configurationStatus } from '@/store/app-configuration.js'
+import { applyPresentation, firstAppearance } from '@/store/appearance.js'
+import { shortcuts, openOrders, owner } from '@/store/orders.js'
+import {
+  checkpoint, market, refreshBenefits, businessTime, team, go, user, notice, allowed, changeRole,
+  lab, accountSlot, resetPreview, exitPreview, toast,
+} from '@/store/local.js'
+import { remaining, passState, couponCount } from '@/utils/benefits.js'
+import { identityMenu } from '@/utils/orders.js'
+import { saveFamily } from '@/utils/family.js'
+import { lookupNotice } from '@/utils/arrangements.js'
+import { pauseApp } from '@/utils/app-access.js'
+import { cards as originals } from '@/mock/orders.js'
+import { profileScenarios, longNickname, sampleApplication } from '@/mock/profile.js'
+
+const showFirst = computed(() => preview.value && firstAppearance.value)
+watch(configurationStatus, startPreview, { immediate: true })
+onShow(() => { if (preview.value) refreshBenefits() })
+
 const rolePanel = ref(false)
-watch([configurationStatus, preview], startPreview, { immediate: true })
+const longName = ref(false)
+watch(() => lab.epoch, () => { longName.value = false }, { flush: 'sync' })
+watch([() => lab.epoch, allowed, showFirst], closeRolePanel, { flush: 'sync' })
+onHide(closeRolePanel)
+function closeRolePanel() {
+  rolePanel.value = false
+}
+function openRolePanel() {
+  if (owner.value && allowed.value) rolePanel.value = true
+}
+function enterStaff() {
+  if (!rolePanel.value || !owner.value || !allowed.value) return
+  closeRolePanel()
+  changeRole(true)
+}
+
+// 展示只接收可见摘要，不向组件传递完整订单、钱包或手机号。
+const account = computed(() => {
+  if (!owner.value) return null
+  const current = user.value
+  const identity = identityMenu(current.application, lab.open, allowed.value)
+  const wallet = current.wallet
+  return {
+    nickname: longName.value ? longNickname : previewNickname.value,
+    avatar: previewAvatar.value, hasMobile: !!mobile.value, identity, allowed: allowed.value,
+    level: market.levels[current.level?.rank || 0].name,
+    hasIncome: !!(identity.income || wallet?.log.length || wallet?.commission.length || wallet?.requests.length),
+    coupons: couponCount(current, businessTime()), points: current.points, orders: current.orders.length,
+  }
+})
+const cards = computed(() => {
+  if (!owner.value) return []
+  return user.value.passes.map(pass => ({
+    id: pass.id, name: pass.name, icon: originals.find(item => item.name === pass.name)?.icon || 'ticket',
+    balance: passState(pass, businessTime()) + ' · 余' + remaining(pass) + '次',
+  })).sort((a, b) => Number(a.id === 'heart') - Number(b.id === 'heart'))
+})
+
+const options = profileScenarios(team, demoMode)
+const scenarios = options.map(option => option.label)
+function changeScenario(index) {
+  const option = options[index]
+  if (!option) return
+  if (option.account) return accountSlot(option.account, true)
+  const choice = option.label
+  if (choice.includes('虚构样例')) return checkpoint(choice.startsWith('继续'))
+  if (choice === '打开上次模拟提醒') {
+    const result = lookupNotice(user.value, notice.value)
+    if (result.error) return toast(result.error)
+    return go('orders/detail', { no: result.order.no })
+  }
+  if (choice === '应用暂停') return pauseApp()
+  if (choice.startsWith('外观')) return applyPresentation({ appearance: choice.slice(-1) })
+  if (choice === '重置样例') return resetPreview()
+  if (choice === '模拟账号二' || choice === '返回账号一') return accountSlot(choice === '返回账号一' ? 'demo' : 'other')
+  if (choice === '切换入驻开关') {
+    lab.open = !lab.open
+    return toast(lab.open ? '已开放申请' : '已关闭新申请')
+  }
+  if (choice.includes('失败')) {
+    lab.fault = choice
+    return toast('下次' + choice)
+  }
+  if (choice === '过期续登') return exitPreview('过期')
+  if (choice === '注销检查') return go('ucenter/closure')
+  if (choice === '清结测试账号') return accountSlot('settled')
+  if (choice === '账号停用') return exitPreview('停用')
+  if (!owner.value) return
+  if (choice === '补齐至10份档案') {
+    for (let i = user.value.family.length; i < 10; i++)
+      saveFamily(user.value, { name: '体验家人' + (i + 1), relation: '家人' }, true)
+    return toast('模拟档案已补齐')
+  }
+  const application = sampleApplication(choice)
+  if (application !== undefined) {
+    if (user.value.application?.week) return toast('请先切回普通测试账号')
+    user.value.application = application
+  }
+  longName.value = choice === '长昵称'
+}
 // #endif
 
 const myPage = '/pages/ucenter/index'
@@ -158,9 +257,18 @@ function confirmLogout() {
 
 <template>
   <!-- #ifdef PEIZHEN_PREVIEW -->
-  <page-meta :page-style="preview && rolePanel ? 'overflow:hidden' : ''" />
-  <care-mine v-if="preview" @panel="rolePanel = $event" :links="serviceLinks" :phone-label="phoneLabel" @phone="authorizePhone" @failed="phoneError"
-    @login="requestTabLogin(myPage)" @logout="confirmLogout" />
+  <page-meta :page-style="rolePanel ? 'overflow:hidden' : ''" />
+  <mine-first v-if="showFirst" :account="account" :epoch="lab.epoch" :app-name="appName"
+    :cards="cards" :shortcuts="shortcuts" :links="serviceLinks" :scenarios="scenarios"
+    :saving="previewSaving" :binding="previewBinding" :role-panel="rolePanel"
+    @roles="openRolePanel" @dismiss="closeRolePanel" @staff="enterStaff"
+    @login="requestTabLogin(myPage)" @logout="confirmLogout" @edit="go('ucenter/account')"
+    @avatar="owner && choosePreviewAvatar($event)" @phone="verifyPhone"
+    @denied="toast('未授权，原资料已保留')" @failed="toast('未能获取手机号，请重试')"
+    @member="go('benefits/index', { tab: $event })" @cards="go('benefits/cards', { tab: 'mine' })"
+    @card="go('benefits/cards', { card: $event })" @orders="openOrders" @family="go('family/index')"
+    @saved="go('ucenter/saved')" @join="go('join/index')" @income="go('staff/income')"
+    @scenario="changeScenario" />
   <template v-else>
   <!-- #endif -->
   <view class="profile-page" :class="appearanceClass">

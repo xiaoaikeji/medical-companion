@@ -28,7 +28,7 @@ import {
 } from '@/utils/income.js'
 import { cents } from '@/utils/refunds.js'
 import { staffMoney, fundChange } from '@/utils/staff-display.js'
-import { localTime, day } from '@/mock/booking.js'
+import { localTime, day } from '@/utils/format.js'
 import { demoMode } from '@/store/session.js'
 const epoch = lab.epoch,
   staff = lab.role === '服务人员'
@@ -164,7 +164,7 @@ function process(r, i) {
 </script>
 <template>
   <page-meta :page-style="panel ? 'overflow:hidden' : ''" />
-  <view class="care-page bc equity">
+  <view class="care-page bc care-equity">
     <view class="care-header"><custom-page-header inverse back :title="tabs[tab]" /></view>
     <template v-if="a">
       <template v-if="tab === 'summary'">
@@ -219,7 +219,7 @@ function process(r, i) {
           <view
             v-for="x in entries"
             :key="x.id || x.no"
-            class="case entry"
+            class="bc-case entry"
             @tap="expanded = expanded === (x.id || x.no) ? '' : x.id || x.no"
           >
             <view class="bc-between entry-heading">

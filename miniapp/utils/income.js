@@ -1,4 +1,4 @@
-import { day, localTime } from '../mock/booking.js'
+import { day, localTime } from './format.js'
 import { nextId, when } from './benefits.js'
 import { payments, disputed } from './refunds.js'
 const positive = (v) => Number.isSafeInteger(v) && v > 0

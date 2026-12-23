@@ -1,3 +1,5 @@
+import { day, minute, chinaOffset } from './format.js'
+
 export function resolveRegion(regions, saved, fallback) {
   if (regions.includes(saved)) return saved
   if (regions.length === 1) return regions[0]
@@ -14,10 +16,19 @@ export function categoryItems(category, items) {
   return items.filter(item => ids.delete(item.id))
 }
 
+export function serviceCards(catalog, categoryId, region) {
+  if (!catalog) return []
+  const category = catalog.categories.find(item => item.id === categoryId)
+  return categoryItems(category, catalog.items).map(item => {
+    const { reason, advance } = bookingWindow(item, region, catalog.days)
+    return { ...item, reason, advance, duration: serviceDuration(item) }
+  })
+}
+
 // A late success or failure belongs to the request that started it.
 export function latestRequest() {
   let generation = 0
-  return async (load, success, failure) => {
+  async function run(load, success, failure) {
     const current = ++generation
     try {
       const value = await load()
@@ -26,11 +37,10 @@ export function latestRequest() {
       if (current === generation) failure(error)
     }
   }
+  run.invalidate = () => { generation++ }
+  return run
 }
 
-const minute = 60_000
-const day = 1440 * minute
-const chinaOffset = 480 * minute
 const positiveInteger = value => Number.isSafeInteger(value) && value > 0
 
 export function formatMinutes(value) {

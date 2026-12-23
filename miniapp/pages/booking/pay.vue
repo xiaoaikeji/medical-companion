@@ -2,7 +2,7 @@
 import { ref, computed } from 'vue'
 import { onShow, onHide, onUnload } from '@dcloudio/uni-app'
 import { careIcons } from '@/config/care-icons.js'
-import { money } from '@/mock/booking.js'
+import { money } from '@/utils/format.js'
 import { currentOrder } from '@/store/booking.js'
 import { user,go } from '@/store/local.js'
 import { checkout, channels } from '@/utils/settlement.js'
@@ -84,7 +84,7 @@ async function pay() {
 .num {
   font-size: 38px;
   font-weight: 700;
-  color: #b95020;
+  color: var(--care-price);
   margin-top: 6px;
 }
 .num text {
@@ -97,8 +97,8 @@ async function pay() {
 .wx { width:30px; height:30px; }
 .pay-time { font-size:13px; font-weight:500; color:#87501b; font-variant-numeric:tabular-nums; margin-top:5px; }
 .radio {
-  border: 2px solid #2e8b6e;
-  background: #2e8b6e;
+  border: 2px solid var(--care-accent);
+  background: var(--care-accent);
   box-shadow: inset 0 0 0 4px white;
   border-radius: 50%;
   width: 18px;

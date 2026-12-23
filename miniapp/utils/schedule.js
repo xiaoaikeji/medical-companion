@@ -1,8 +1,9 @@
-import { day, minute, localTime, workers } from '../mock/booking.js'
+import { workers } from '../mock/booking.js'
+import { day, minute, localTime, chinaOffset } from './format.js'
 
 export const dateKey = (ms) => localTime(ms).slice(0, 10)
-export const midnight = (ms) => Math.floor((ms + 480 * minute) / day) * day - 480 * minute
-export const weekday = (ms) => new Date(ms + 480 * minute).getUTCDay()
+export const midnight = (ms) => Math.floor((ms + chinaOffset) / day) * day - chinaOffset
+export const weekday = (ms) => new Date(ms + chinaOffset).getUTCDay()
 export const overlap = (a, b, c, d) => a < d && b > c
 export const hm = (m) => String(Math.floor(m / 60)).padStart(2, '0') + ':' + String(m % 60).padStart(2, '0')
 export const parseTime = (t) => Number(t.slice(0, 2)) * 60 + Number(t.slice(3))

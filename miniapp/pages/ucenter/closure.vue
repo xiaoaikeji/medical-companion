@@ -84,7 +84,7 @@ async function confirm() {
 </script>
 <template>
   <page-meta :page-style="panel ? 'overflow:hidden' : ''" />
-  <view v-if="a" class="care-page bc equity">
+  <view v-if="a" class="care-page bc care-equity">
     <view class="care-header"><custom-page-header inverse back title="注销账号" /></view>
     <view class="bc-hero">
       <view class="bc-head">{{

@@ -1,8 +1,10 @@
 <script setup>
 // #ifdef PEIZHEN_PREVIEW
-import { lab,consume,restoreLogin } from '@/store/local.js'
-const register=ref(false)
-import { preview as careLogin } from '@/store/catalog.js'
+import { lab, consume, restoreLogin } from '@/store/local.js'
+import { preview } from '@/store/catalog.js'
+import { firstAppearance } from '@/store/appearance.js'
+const register = ref(false)
+const careLogin = computed(() => preview.value && firstAppearance.value)
 // #endif
 // #ifndef PEIZHEN_PREVIEW
 const careLogin = false
@@ -50,7 +52,7 @@ watch(signedIn, active => {
 const retryingProfile = computed(() => profileRetry.value && signedIn.value)
 const buttonText = computed(() => {
   // #ifdef PEIZHEN_PREVIEW
-  if (careLogin.value && register.value) return '确认重新注册'
+  if (preview.value && register.value) return '确认重新注册'
   // #endif
   if (retryingProfile.value) return busy.value ? '读取中…' : '重新读取'
   return busy.value ? '登录中…' : demoMode ? '体验登录' : '微信登录'
@@ -59,7 +61,7 @@ const buttonText = computed(() => {
 async function login() {
   if (busy.value || leaving) return
   // #ifdef PEIZHEN_PREVIEW
-  if (careLogin.value) {
+  if (preview.value) {
     if (lab.disabled) { feedback.value='账号已停用，暂不能登录'; return }
     if (lab.closed && !register.value) { register.value=true;feedback.value='原账号已注销。再次点击确认注册新账号，不恢复原资料。';return }
     if (consume('登录失败')) { feedback.value='登录失败，请重试';return }
@@ -131,7 +133,7 @@ function rejectPrivacy() {
         <text class="permission-note">登录后可查看本人资料和管理手机号。</text>
         <button class="login-button" :disabled="busy" @tap="login">{{ buttonText }}</button>
         <!-- #ifdef PEIZHEN_PREVIEW -->
-        <view v-if="careLogin && lab.disabled" class="bc-note" @tap="restoreLogin()">开发预览 · 恢复账号</view>
+        <view v-if="preview && lab.disabled" class="bc-note" @tap="restoreLogin()">开发预览 · 恢复账号</view>
         <!-- #endif -->
         <text v-if="feedback" class="permission-result" role="status">{{ feedback }}</text>
       </view>
@@ -193,9 +195,9 @@ function rejectPrivacy() {
 .care-logo { display:flex; align-items:center; justify-content:center; width:348rpx; height:348rpx; margin:auto; }
 .care-logo .app-logo { width:260rpx; height:260rpx; }
 .care-login .permission { position:relative; border-top-color:#d7e5dc; }
-.care-login .permission::before { content:''; position:absolute; width:38px; height:3px; background:#c9a063; border-radius:2px; top:-2px; left:calc(50% - 19px); }
-.care-login .permission .permission-title { font-size:18px; font-weight:600; color:#1a5a47; }
-.care-login .permission .permission-note { color:#5c7266; font-size:13px; }
+.care-login .permission::before { content:''; position:absolute; width:38px; height:3px; background:var(--care-gold); border-radius:2px; top:-2px; left:calc(50% - 19px); }
+.care-login .permission .permission-title { font-size:18px; font-weight:600; color:var(--care-brand); }
+.care-login .permission .permission-note { color:var(--care-muted); font-size:13px; }
 .care-login .permission .login-button { min-height:44px; line-height:44px; border-radius:24px; background:linear-gradient(115deg,#308869,#185840); color:white; font-size:15px; font-weight:600; box-shadow:0 5px 13px rgba(26,90,71,.13); }
 /* #endif */
 </style>

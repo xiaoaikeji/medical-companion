@@ -1,6 +1,6 @@
 <script setup>
 import { appearanceClass, appearanceTabBar, thirdAppearance } from '@/store/appearance.js'
-import { feedbackUrl } from '@/config/appearance.js'
+import { feedbackUrl, userTabs } from '@/config/appearance.js'
 import { requestTabLogin } from '@/utils/guest-tab.js'
 import { openPageLink } from '@/utils/page-link.js'
 
@@ -14,7 +14,7 @@ const props = defineProps({ staffIndex: { type:Number, default:-1 }, current: { 
 import { computed } from 'vue'
 const tabs=computed(()=>{
   // #ifdef PEIZHEN_PREVIEW
-  if (props.staffIndex >= 0) return appearanceTabBar.value.map((tab, index) => ({
+  if (props.staffIndex >= 0) return userTabs.map((tab, index) => ({
     ...tab, index,
     icon: ['work', 'inbox', 'order', 'profile'][index],
     label: ['工作台', '接单', '服务订单', '我的'][index],
@@ -36,7 +36,7 @@ function open(item) {
 function icon(item) {
   const active = activeTab(item)
   // #ifdef PEIZHEN_PREVIEW
-  if (!appearanceClass.value) return '/static/care/tabbar/' + item.icon + (active ? '-active' : '') + '.png'
+  if (props.staffIndex >= 0 || !appearanceClass.value) return '/static/care/tabbar/' + item.icon + (active ? '-active' : '') + '.png'
   // #endif
   if (active && thirdAppearance.value) return '/static/tabbar/third/' + item.icon + '.png'
   return '/static/tabbar/' + item.icon + (active ? '-active' : '') + '.png'

@@ -1,1 +1,11 @@
 $uni-font-size-base: 28rpx;
+
+// 绿金外观沿用验收尺寸。由 App.vue 在陪诊页面根节点提供运行时取值。
+$care-brand: #1a5a47;
+$care-accent: #2e8b6e;
+$care-gold: #c9a063;
+$care-background: #f2f8f4;
+$care-card-shadow: 0 4px 16px rgba(26,90,71,.05);
+$care-card-radius: 14px;
+$care-gutter: 12px;
+$care-font-base: 16px;

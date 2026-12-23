@@ -2,7 +2,7 @@ import { signedIn } from '@/store/session.js'
 import { canUseApp } from '@/utils/app-access.js'
 import { watch } from 'vue'
 import { customTabBar } from '@/store/appearance.js'
-import { nativeTabs, userTabs } from '@/config/appearance.js'
+import { userTabs } from '@/config/appearance.js'
 
 let activeTab = ''
 let publicEntry = ''
@@ -17,7 +17,7 @@ export function switchFromHomeCard(url) {
 function syncNativeTabBar() {
   const pages = getCurrentPages()
   const current = '/' + pages[pages.length - 1]?.route
-  if (![...nativeTabs, ...userTabs].some(tab => tab.url === current)) return
+  if (!userTabs.some(tab => tab.url === current)) return
   // A rapid reLaunch may destroy this native tab before the bridge replies.
   const options = { animation: false, fail(error) {
     if (!error?.errMsg?.includes('not TabBar page')) console.warn('底栏状态更新失败')
@@ -26,11 +26,7 @@ function syncNativeTabBar() {
   else uni.showTabBar(options)
 }
 
-watch(customTabBar, () => {
-  const pages = getCurrentPages()
-  const route = pages[pages.length - 1]?.route
-  if ([...nativeTabs, ...userTabs].some(tab => tab.url === '/' + route)) syncNativeTabBar()
-})
+watch(customTabBar, syncNativeTabBar)
 
 export function handleTabShow(url) {
   syncNativeTabBar()

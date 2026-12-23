@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { useStaffOrder } from '@/store/staff.js'
-import { localTime } from '@/mock/booking.js'
+import { localTime } from '@/utils/format.js'
 import { selectPhoto } from '@/utils/native.js'
 import { back, toast } from '@/store/local.js'
 const { row: r, act, time, open, message, tick } = useStaffOrder()
@@ -75,7 +75,7 @@ function logContact(e) {
 }
 </script>
 <template>
-  <view class="care-page bc work">
+  <view class="care-page bc care-work">
     <view class="care-header"
       ><custom-page-header inverse back :title="r && r.arrived ? '验证开始' : '到场签到'"
     /></view>
@@ -205,7 +205,7 @@ function logContact(e) {
   </view>
 </template>
 <style scoped>
-.work .digits {
+.care-work .digits {
   width:100%;
   box-sizing:border-box;
   color:#173e30;
@@ -221,5 +221,5 @@ function logContact(e) {
 }
 .digits:focus { border-color:#197557; background:white; }
 .code-hint { text-align:right; font-size:12px; color:#526d60; }
-.work .invalid { color:#ac402a; border-color:#ac402a; }
+.care-work .invalid { color:#ac402a; border-color:#ac402a; }
 </style>

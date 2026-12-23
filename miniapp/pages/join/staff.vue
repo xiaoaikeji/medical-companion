@@ -7,7 +7,7 @@ import {score} from '@/utils/reviews.js'
 import { useStaff, openOrder, shortTime } from '@/store/staff.js'
 import { invitationTime, staffMoney, taskLabel } from '@/utils/staff-display.js'
 import { dateKey, ranges, hm } from '@/utils/schedule.js'
-import { localTime } from '@/mock/booking.js'
+import { localTime } from '@/utils/format.js'
 import { careIcons } from '@/config/care-icons.js'
 const { member: p, at, time, list, toggleRest } = useStaff()
 const titles = ['工作台', '接单', '服务订单', '我的']
@@ -86,7 +86,7 @@ onShow(() => {
 })
 </script>
 <template>
-  <view v-if="p" class="care-page work">
+  <view v-if="p" class="care-page care-work">
     <view class="care-header"
       ><custom-page-header :title="titles[index]" inverse />
       <view v-if="index === 2" class="segments">
@@ -282,6 +282,7 @@ onShow(() => {
   </view>
 </template>
 <style scoped>
+.care-work .symbol { width:21px; height:21px; flex:none; }
 .staff-profile { padding:20px 16px 6px; }
 .staff-meta { flex:1; min-width:0; overflow-wrap:anywhere; }
 .staff-name { font-size:17px; font-weight:600; }
@@ -348,7 +349,7 @@ onShow(() => {
   width: 24px;
   left: calc(50% - 12px);
   border-radius: 3px;
-  background: #2e8b6e;
+  background: var(--care-accent);
 }
 .quick,
 .consult {

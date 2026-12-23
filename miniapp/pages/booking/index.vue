@@ -14,7 +14,8 @@ import { cardLabel, pointsUnavailable } from '@/utils/benefit-display.js'
 import { settle } from '@/utils/settlement.js'
 import { checkSlot, windowFor, pickPatient, draftIssues, needsEmergency, offers, quote, submit } from '@/utils/booking.js'
 import { bookingDays, bookingPeriods } from '@/utils/booking-time.js'
-import { localTime, formatTime, day, workers, money, simulation } from '@/mock/booking.js'
+import { workers, simulation } from '@/mock/booking.js'
+import { localTime, formatTime, day, money } from '@/utils/format.js'
 const valid = privatePage()
 const d = reactive({
   key: 'D' + Date.now(),
@@ -613,7 +614,7 @@ function again() {
 .price {
   font-size: 15px;
   font-weight: 700;
-  color: #1a5a47;
+  color: var(--care-brand);
 }
 .price {
   color: #d96b3b;
@@ -630,7 +631,7 @@ function again() {
   width: 46px;
   height: 46px;
   border-radius: 12px;
-  background: linear-gradient(135deg, #2e8b6e, #1a5a47);
+  background: var(--care-action);
   display: flex;
   align-items: center;
   justify-content: center;

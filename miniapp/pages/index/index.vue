@@ -9,9 +9,37 @@ import { callOrganization } from '@/utils/call-organization.js'
 import { locationPoint, openLocation } from '@/utils/location.js'
 
 // #ifdef PEIZHEN_PREVIEW
-import CareHome from './components/care_home.vue'
-import { preview, startPreview, refreshCatalog, sheet } from '@/store/catalog.js'
-watch([configurationStatus, preview], startPreview, { immediate: true })
+import { ref } from 'vue'
+import HomeFirst from './components/home_first.vue'
+import { firstAppearance } from '@/store/appearance.js'
+import {
+  preview, startPreview, refreshCatalog, sheet, homeData, pending, openService, serviceCategory, chooseScenario,
+} from '@/store/catalog.js'
+import { market, go, people, lab, user, requireUser } from '@/store/local.js'
+import { openOrders } from '@/store/orders.js'
+import { scenarios } from '@/mock/catalog.js'
+
+const showFirst = computed(() => preview.value && firstAppearance.value)
+watch(configurationStatus, startPreview, { immediate: true })
+const category = ref('accompany')
+const application = computed(() => user.value?.application)
+const showRecruitment = computed(() => {
+  const app = application.value
+  return app ? !app.deleted && !app.disabled && (!app.bound || app.status !== '已通过') : lab.open
+})
+
+function openPlan(name) {
+  const plan = market.plans.find(item => item.name === name)
+  go('benefits/cards', { plan: plan?.id })
+}
+
+function shortcut(item) {
+  if (item.icon === 'advisor') return go('people/index')
+  if (item.icon === 'family') return go('people/shared')
+  if (!item.category) return pending(item.name)
+  serviceCategory.value = item.category
+  uni.switchTab({ url: '/pages/service/index' })
+}
 // #endif
 
 const home = '/pages/index/index'
@@ -24,7 +52,7 @@ const title = computed(() => organization.value.company_name || appName.value)
 onShow(() => handleTabShow(home))
 onPullDownRefresh(async () => {
   // #ifdef PEIZHEN_PREVIEW
-  if (preview.value) {
+  if (showFirst.value) {
     try { if (!sheet.value) await refreshCatalog() } finally { uni.stopPullDownRefresh() }
     return
   }
@@ -35,8 +63,15 @@ onPullDownRefresh(async () => {
 
 <template>
   <!-- #ifdef PEIZHEN_PREVIEW -->
-  <page-meta :page-style="sheet ? 'overflow:hidden' : ''" />
-  <care-home v-if="preview" />
+  <page-meta :page-style="showFirst && sheet ? 'overflow:hidden' : ''" />
+  <home-first v-if="showFirst" :app-name="appName" :home-data="homeData" :people="people"
+    :category="category" :show-recruitment="showRecruitment" :applied="!!application" :scenarios="scenarios"
+    @select="category = $event" @service="openService" @retry="refreshCatalog" @orders="openOrders('全部')"
+    @shortcut="shortcut" @plans="go('benefits/cards')" @plan="openPlan"
+    @gift="requireUser() && go('benefits/cards', { tab: 'gift' })"
+    @people="go('people/index')" @person="go('people/profile', { id: $event })"
+    @shared="go('people/shared')" @join="requireUser() && go('join/index')"
+    @pending="pending" @scenario="chooseScenario" />
   <template v-else>
   <!-- #endif -->
   <view class="home" :class="[appearanceClass, { grid: customAppearance && !thirdAppearance }]">

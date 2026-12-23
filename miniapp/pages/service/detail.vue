@@ -62,19 +62,19 @@ onPullDownRefresh(async () => {
         <view v-if="person" class="dtag" @tap="person = ''">{{ selected ? '指定 ' + selected.name + ' · 改为平台安排' : '当前人员不可约 · 重新选择或改为平台安排' }}</view>
         <view v-if="item.tag"  class="dtag">{{ item.tag }}</view>
       </view>
-      <view class="dcard">
+      <view class="bc-card">
         <view class="dt">服务包含</view>
         <view v-for="line in item.includes" :key="line" class="dinc"><image class="art" :src="careIcons.check" />{{ line }}</view>
       </view>
-      <view class="dcard">
+      <view class="bc-card">
         <view class="dt">服务流程</view>
         <view v-for="(line,i) in item.process" :key="line" class="dstep"><view class="dn">{{ i + 1 }}</view>{{ line }}</view>
       </view>
-      <view class="dcard">
+      <view class="bc-card">
         <view class="dt">温馨提示</view><view class="dnotice">{{ item.notice }}</view>
         <view v-if="!reason" class="dnotice">{{ booking.range }}{{ booking.start }}</view>
       </view>
-      <view class="dcard">
+      <view class="bc-card">
         <view class="dt">费用说明</view>
         <view class="dnotice"><text v-if="duration">{{ item.perVisit ? '按次收费，' + duration + '，仅用于排班' : '包含' + duration + '服务' }}。</text>{{ item.extra ? '双方同意后可加时，每小时' + item.extra + '元，按小时计费。' : '不支持加时，不收取加时费。' }}</view>
         <view class="dnotice">服务费不含{{ item.category === 'sharedchild' ? '代购物品、门票及交通费' : '挂号、检查、药品、停车和寄送费用' }}，发生时请直接付给收费方，平台和服务人员不垫付。</view>
@@ -91,33 +91,32 @@ onPullDownRefresh(async () => {
 </template>
 
 <style scoped>
-.dhero { position:relative; background:linear-gradient(145deg,#1a5a47,#123d30 25%,#2e8b6e); padding:20px 16px; color:white; overflow:hidden; }
+.dhero { position:relative; background:linear-gradient(145deg,var(--care-brand),#123d30 25%,var(--care-accent)); padding:20px 16px; color:white; overflow:hidden; }
 .dhero .dlogo { position:absolute; right:-30px; top:-20px; width:150px; height:150px; opacity:.12; pointer-events:none }
 .dhero .dname { font-size:22px; font-weight:700; letter-spacing:1px; }
 .dhero .ddesc { font-size:13px; color:#ebf8ef; line-height:1.5; margin-top:5px; }
 .dhero .dtag { display:inline-block; margin-top:10px; font-size:10px; color:#FFF0D2; background:rgba(201,160,99,.35); border:1px solid rgba(228,199,154,.6); padding:3px 10px; border-radius:12px }
-.dcard { background:#fff; border-radius:14px; padding:15px 14px; margin:11px 12px; box-shadow:0 4px 16px rgba(26,90,71,.05) }
-.dcard .dt { font-size:16px; font-weight:650; color:#1a5a47; padding-left:9px; border-left:3px solid #c9a063; margin-bottom:14px; }
+.bc-card .dt { font-size:16px; font-weight:650; color:var(--care-brand); padding-left:9px; border-left:3px solid var(--care-gold); margin-bottom:14px; }
 .dinc { display:flex; align-items:center; font-size:14px; color:#3f594c; margin-top:10px; }
 .dinc .art { width:15px; height:15px; margin-right:8px; margin-top:1px; flex-shrink:0 }
 .dstep { display:flex; align-items:center; font-size:14px; color:#3f594c; margin-bottom:14px; position:relative; }
 .dstep:last-child { margin-bottom:0 }
-.dstep .dn { width:22px; height:22px; border-radius:50%; background:#E4F1E9; color:#2E8B6E; font-size:11px; font-weight:700; display:flex; align-items:center; justify-content:center; margin-right:10px; flex-shrink:0 }
+.dstep .dn { width:22px; height:22px; border-radius:50%; background:#E4F1E9; color:var(--care-accent); font-size:11px; font-weight:700; display:flex; align-items:center; justify-content:center; margin-right:10px; flex-shrink:0 }
 .dnotice { font-size:13px; color:#435e50; line-height:1.75; margin-top:7px; }
 .dcall { display:flex; align-items:center; padding-top:14px; margin-top:12px; border-top:1px dashed #dce7df; font-size:13px; color:#16775d; }
 .dcall .art { width:15px; height:15px; margin-right:6px }
 .dcall .dar { margin-left:auto }
 .dspace { height:66px }
-.dbuy { position:absolute; left:0; right:0; bottom:0; height:60px; background:#fff; display:flex; align-items:center; padding:0 14px; border-top:1px solid #E2EBE5; box-shadow:0 -4px 14px rgba(18,61,48,.06) }
+.dbuy { position:absolute; left:0; right:0; bottom:0; height:60px; background:#fff; display:flex; align-items:center; padding:0 14px; border-top:1px solid var(--care-border); box-shadow:0 -4px 14px rgba(18,61,48,.06) }
 .dbuy .dp { flex:1 }
 .dbuy .dp .b { font-size:22px; color:#D96B3B; font-weight:700 }
 .dbuy .dp .small { font-size:12px; color:#D96B3B }
-.dbuy .dp .du { color:#5c7266; font-size:12px; margin-left:3px; }
-.dbuy .dp .dps { font-size:11px; color:#5c7266; }
-.dbuy .dbtn { background:linear-gradient(135deg,#2e8b6e,#1a5a47); color:#fff; font-size:15px; font-weight:600; padding:12px 0; min-width:40%; border-radius:24px; text-align:center; }
+.dbuy .dp .du { color:var(--care-muted); font-size:12px; margin-left:3px; }
+.dbuy .dp .dps { font-size:11px; color:var(--care-muted); }
+.dbuy .dbtn { background:var(--care-action); color:#fff; font-size:15px; font-weight:600; padding:12px 0; min-width:40%; border-radius:24px; text-align:center; }
 .dbuy { position:fixed; height:calc(60px + env(safe-area-inset-bottom)); padding-bottom:env(safe-area-inset-bottom); }
 .dspace { height:calc(66px + env(safe-area-inset-bottom)); }
-.favorite { display:flex; align-items:center; justify-content:center; flex-direction:column; color:#2e8b6e; font-size:10px; margin-right:10px; width:44px; height:44px; }
+.favorite { display:flex; align-items:center; justify-content:center; flex-direction:column; color:var(--care-accent); font-size:10px; margin-right:10px; width:44px; height:44px; }
 .favorite .star { font-size:19px; }
 .dbtn { transition:transform .12s; }
 .dbuy .disabled { background:#74887d; }

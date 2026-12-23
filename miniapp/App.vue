@@ -39,9 +39,36 @@ page {
 }
 /* #ifdef PEIZHEN_PREVIEW */
 @import "./pages/care.scss";
-.care-page { min-height: 100vh; background: #f2f8f4; color: #1f332a; font-family: -apple-system, "PingFang SC", sans-serif; font-size: 16px; line-height: 1.4; }
+@import "./pages/staff/work.scss";
+
+.care-page, .care-login {
+  --care-brand: #{$care-brand};
+  --care-accent: #{$care-accent};
+  --care-gold: #{$care-gold};
+  --care-background: #{$care-background};
+  --care-text: #1f332a;
+  --care-muted: #5c7266;
+  --care-link: #18775a;
+  --care-price: #b95020;
+  --care-border: #e2ebe5;
+  --care-card: #fff;
+  --care-shadow: #{$care-card-shadow};
+  --care-radius: #{$care-card-radius};
+  --care-gutter: #{$care-gutter};
+  --care-font: #{$care-font-base};
+  --care-action: linear-gradient(135deg, var(--care-accent), var(--care-brand));
+  --care-hero: linear-gradient(150deg, var(--care-brand), #164d3d 45%, var(--care-accent));
+}
+.care-page {
+  min-height: 100vh;
+  background: var(--care-background);
+  color: var(--care-text);
+  font-family: -apple-system, "PingFang SC", sans-serif;
+  font-size: var(--care-font);
+  line-height: 1.4;
+}
 .care-page view { box-sizing: border-box; }
-.care-header { position: sticky; top: 0; z-index: 6; background: #1a5a47; color: white; }
-.care-message { padding: 32px 12px; text-align: center; font-size: 13px; color: #5c7266; }
+.care-header { position: sticky; top: 0; z-index: 6; background: var(--care-brand); color: white; }
+.care-message { padding: 32px var(--care-gutter); text-align: center; font-size: 13px; color: var(--care-muted); }
 /* #endif */
 </style>

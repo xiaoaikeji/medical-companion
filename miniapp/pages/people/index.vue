@@ -99,15 +99,15 @@ function open(p) {
 }
 .cfilters .cf {
   font-size: 11px;
-  color: #5c7266;
+  color: var(--care-muted);
   white-space: nowrap;
   padding: 6px 13px;
   border-radius: 15px;
-  background: #f2f8f4;
+  background: var(--care-background);
 }
 .cfilters .cf.on {
   color: #fff;
-  background: linear-gradient(135deg, #2e8b6e, #1a5a47);
+  background: var(--care-action);
 }
 .cc2 {
   background: #fff;
@@ -142,7 +142,7 @@ function open(p) {
 }
 .cc2 .ti {
   font-size: 10px;
-  color: #2e8b6e;
+  color: var(--care-accent);
   background: #e4f1e9;
   padding: 2px 7px;
   border-radius: 8px;
@@ -169,7 +169,7 @@ function open(p) {
 }
 .cc2 .it {
   font-size: 11px;
-  color: #5c7266;
+  color: var(--care-muted);
   line-height: 1.6;
   margin-top: 11px;
 }
@@ -178,7 +178,7 @@ function open(p) {
 }
 .cc2 .tg .tag {
   font-size: 9px;
-  color: #1a5a47;
+  color: var(--care-brand);
   background: #e4f1e9;
   padding: 3px 8px;
   border-radius: 5px;
@@ -190,7 +190,7 @@ function open(p) {
   justify-content: space-between;
   margin-top: 12px;
   padding-top: 11px;
-  border-top: 1px solid #e2ebe5;
+  border-top: 1px solid var(--care-border);
 }
 .cc2 .pr {
   font-size: 19px;
@@ -216,11 +216,11 @@ function open(p) {
   border-radius: 15px;
 }
 .cc2 .ac .g {
-  border: 1px solid #e2ebe5;
-  color: #5c7266;
+  border: 1px solid var(--care-border);
+  color: var(--care-muted);
 }
 .cc2 .ac .p {
-  background: linear-gradient(135deg, #2e8b6e, #1a5a47);
+  background: var(--care-action);
   color: #fff;
 }
 </style>

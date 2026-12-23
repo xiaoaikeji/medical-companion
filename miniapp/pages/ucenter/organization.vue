@@ -1,5 +1,6 @@
 <script setup>
 // #ifdef PEIZHEN_PREVIEW
+import { firstAppearance } from '@/store/appearance.js'
 import { preview } from '@/store/catalog.js'
 // #endif
 import { appearanceClass } from '@/store/appearance.js'
@@ -31,7 +32,7 @@ onShow(checkAppAccess)
 
 <template>
   <!-- #ifdef PEIZHEN_PREVIEW -->
-  <view v-if="preview && !hasIdentity && !hasContact && !organization.introduction" class="care-page">
+  <view v-if="preview && firstAppearance && !hasIdentity && !hasContact && !organization.introduction" class="care-page">
     <view class="care-header"><custom-page-header title="关于我们" inverse back /></view>
     <custom-page-status theme-class="care-state" kind="empty" title="暂无机构资料"
       description="机构简介和联系方式尚未发布" primary="返回" @primary="leaveOrganization" />

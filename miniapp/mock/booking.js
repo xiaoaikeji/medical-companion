@@ -1,13 +1,8 @@
+import { day } from '../utils/format.js'
 import { staff } from './home.js'
 
 // 联合验收使用固定业务时钟。支付倒计时只使用实际经过的秒数。
 export const now = Date.parse('2026-12-17T09:00:00+08:00')
-export const minute = 60000
-export const day = 1440 * minute
-export const localTime = (ms) =>
-  ms ? new Date(ms + 480 * minute).toISOString().slice(0, 16).replace('T', ' ') : '时间待补'
-export const money = (cents) => (cents / 100).toFixed(2).replace(/\.00$/, '')
-export const formatTime = (ms) => localTime(ms).slice(5)
 const districtFor = (region, index) => ({
   上海: ['浦东新区','徐汇区'],
   北京: ['朝阳区','海淀区'],

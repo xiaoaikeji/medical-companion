@@ -4,7 +4,7 @@ import { useStaff, nameFor } from '@/store/staff.js'
 import { renew, reviewProof, dateKey, toMs } from '@/utils/schedule.js'
 import { selectPhoto } from '@/utils/native.js'
 import { toast } from '@/store/local.js'
-import { day } from '@/mock/booking.js'
+import { day } from '@/utils/format.js'
 const { member: p, time } = useStaff()
 const cert = ref(null),
   photo = ref(''),
@@ -45,7 +45,7 @@ function preference(e) {
 </script>
 <template>
   <page-meta :page-style="cert ? 'overflow:hidden' : ''" />
-  <view class="care-page bc work" v-if="p">
+  <view class="care-page bc care-work" v-if="p">
     <view class="care-header"><custom-page-header inverse back title="技能与接单偏好" /></view>
     <view class="bc-card">
       <view class="bc-title">技能资质</view>
@@ -120,6 +120,7 @@ function preference(e) {
   </view>
 </template>
 <style scoped>
+.care-work .footnote { text-align:center; margin-top:22px; color:#516f60; font-size:13px; }
 .validity { display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin:5px 0 0; }
 .validity .expired { color:#a24328; background:#fff0e7; }
 .proof { display:flex; align-items:center; min-height:44px; flex:none; color:#176b51; font-size:13px; font-weight:500; }

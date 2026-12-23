@@ -9,7 +9,8 @@ import {
   refreshAccount,
   when,
 } from './benefits.js'
-import { workers, now, localTime } from '../mock/booking.js'
+import { workers, now } from '../mock/booking.js'
+import { localTime } from './format.js'
 import { quote, occupy, samePrice, checkSlot, paymentId, release, terminal } from './booking.js'
 import { queryAfterCashier } from './wechat-pay.js'
 

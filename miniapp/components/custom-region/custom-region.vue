@@ -28,12 +28,12 @@ defineProps({ panel: Boolean })
 .city .art { width:15px; height:15px; margin-right:3px; filter:brightness(0) invert(1); flex:none; }
 .city .i { font-style:normal; font-size:11px; margin-left:2px; opacity:.85 }
 .cp-panel .cp-h { display:flex; align-items:center; justify-content:center; position:relative; margin-bottom:6px }
-.cp-panel .cp-h .b { font-size:17px; font-weight:650; color:#1a5a47; }
+.cp-panel .cp-h .b { font-size:17px; font-weight:650; color:var(--care-brand); }
 .cp-panel .cp-x { position:absolute; right:0; font-size:14px; color:#93A69A;  }
 .cp-panel .cp-t { font-size:12px; color:#63776d; text-align:center; margin:6px 0 18px; }
 .cp-grid { display:flex; flex-wrap:wrap; gap:9px }
-.cp-grid .cp-i { width:calc(25% - 7px); box-sizing:border-box; text-align:center; font-size:13px; color:#385747; background:#f2f8f4; border:1px solid transparent; border-radius:10px; min-height:44px; padding:10px 3px; }
-.cp-grid .cp-i.act { color:#fff; font-weight:700; background:linear-gradient(135deg,#2E8B6E,#1A5A47); border-color:#C9A063 }
+.cp-grid .cp-i { width:calc(25% - 7px); box-sizing:border-box; text-align:center; font-size:13px; color:#385747; background:var(--care-background); border:1px solid transparent; border-radius:10px; min-height:44px; padding:10px 3px; }
+.cp-grid .cp-i.act { color:#fff; font-weight:700; background:var(--care-action); border-color:var(--care-gold) }
 .city { height:44px; max-width:100%; }
 .region-scroll { max-height:58vh; }
 .name { overflow:hidden; text-overflow:ellipsis; }
