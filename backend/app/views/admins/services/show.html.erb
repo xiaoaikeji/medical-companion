@@ -61,7 +61,7 @@
           </div>
           <div class="col-12 col-sm-6">
             <%= f.label :time, "预约时间", class: "form-label required" %>
-            <%= f.time_field :time, value: @estimate&.dig(:time), class: "form-control", required: true %>
+            <%= render "admins/shared/time_field", id: "estimate_time", name: f.field_name(:time), label: "预约时间", value: @estimate&.dig(:time), required: true %>
           </div>
         </div>
       </div>

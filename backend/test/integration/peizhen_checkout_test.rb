@@ -748,7 +748,9 @@ class PeizhenCheckoutTest < ActionDispatch::IntegrationTest
       assert_select "input[name=skill_id][value='7']"
       assert_select "input[name=related][value='2']"
       assert_select "#estimate_date[data-admin-date-input][value=?]", input[:date]
-      assert_select "#estimate_time[value='13:30']"
+      assert_select "[data-admin-time-field] #estimate_time[required][name='estimate[time]'][value='13:30']"
+      assert_select "#estimate_time_picker [data-time-column]", count: 2
+      assert_select "#estimate_time_picker [data-time-apply][type=button]", text: "确定"
       assert_select "#estimate_user_no[data-estimate-users] option[selected]", text: /一禾/
       assert_select "#estimate_app_id option[selected][value=?]", @a.id.to_s
     end
