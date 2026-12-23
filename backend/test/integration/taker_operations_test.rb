@@ -178,6 +178,12 @@ class TakerOperationsTest < ActionDispatch::IntegrationTest
       assert_equal Time.zone.parse(later), item.expires_at
       refute_equal old.first, item.proof_ids
       assert_equal "approved", item.renewal["status"]
+      get qualification_admins_taker_path(@row, skill_id: @cert.id)
+      assert_select ".timeline .timeline-event", count: item.history.size
+      assert_select ".timeline-event-icon", count: item.history.size
+      assert_equal "续证审核通过", css_select(".timeline-event strong").first.text
+      assert_select ".timeline-event-card", text: /驳回原因.*材料缺页/
+      assert_select ".timeline-event-card", text: /经办人.*#{@actor.display_name}/
     end
     assert_equal 2, @row.taker_skills.count
     assert_equal [ nil, 0 ], [ @row.reload.user_id, @row.status ]
@@ -185,6 +191,24 @@ class TakerOperationsTest < ActionDispatch::IntegrationTest
     refute item.reload.effective_at?(Time.current)
     assert_equal "目录已停用", item.result
     assert_equal 1, item.status
+  end
+
+  test "a missing attachment invalidates the current result and the saved admission form" do
+    submit(@cert, proofs: [ photo ], expires_at: @future)
+    review("approve")
+    item = @row.taker_skills.sole
+    assert_includes @row.taker_skills.review_results.first, "审核通过"
+    get admins_taker_path(@row)
+    token = css_select("#personnel-admit input[name='personnel_review[token]']").first["value"]
+    item.proofs_attachments.delete_all
+    assert_no_difference("Log.count") do
+      post decide_admins_taker_path(@row), params: { personnel_review: { token: token, decision: "admit", verified: "1" } }
+    end
+    assert_equal 0, @row.reload.status
+    assert_includes @row.taker_skills.review_results.first, "待补核"
+    get admins_taker_path(@row)
+    assert_select "#personnel-admit", count: 0
+    assert_includes response.body, "待补核"
   end
 
   test "automatic approvals require complete current materials, correct decoding and a fresh catalog" do

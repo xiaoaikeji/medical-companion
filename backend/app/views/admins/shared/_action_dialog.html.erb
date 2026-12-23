@@ -1,4 +1,4 @@
-<%# locals: (modal_id:, title:, url:, submit_label:, icon:, fields: {}, reopen: false, method: :post, scope: nil, settings: false) %>
+<%# locals: (modal_id:, title:, url:, submit_label:, icon:, fields: {}, reopen: false, method: :post, scope: nil, settings: false, danger: false) %>
 <div class="modal modal-blur fade" id="<%= modal_id %>" tabindex="-1" aria-labelledby="<%= modal_id %>-title" aria-hidden="true"
      data-action-dialog <%= "data-plugin-dialog" unless scope %> <%= "data-reopen" if reopen %>>
   <div class="modal-dialog modal-lg modal-dialog-centered">
@@ -18,7 +18,7 @@
       <div class="modal-footer">
         <div class="<%= admin_form_actions_class("w-100") %>">
           <button type="button" class="btn" data-bs-dismiss="modal"><%= render "layouts/admins/icon", name: :close %>取消</button>
-          <%= render "admins/shared/submit_button", label: submit_label, icon: icon %>
+          <%= render "admins/shared/submit_button", label: submit_label, icon: icon, button_class: danger ? "btn btn-danger" : "btn btn-primary" %>
         </div>
       </div>
     <% end %>

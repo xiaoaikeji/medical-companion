@@ -38,7 +38,7 @@
     <div class="card-header border-top"><h2 class="card-title">操作详情</h2></div>
     <div class="card-body">
       <% if @details.rows.any? %>
-        <%= render "admins/shared/field_rows", fields: fields, spacious: true, full: %w[权益条件 简介 变更字段 服务范围] %>
+        <%= render "admins/shared/field_rows", fields: fields, spacious: true, full: %w[权益条件 简介 变更字段 服务范围 操作原因] %>
       <% end %>
       <% if @log.action == "membership.configure" && @log.category == "membership" %>
         <%= render "admins/membership_settings/history", log: @log %>

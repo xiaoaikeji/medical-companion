@@ -11,7 +11,12 @@ class TakerSkill < ApplicationRecord
     select(:skill_id, :status, :expires_at, Arel.sql(<<~SQL.squish)).includes(:skill).order(:id).map do |item|
       jsonb_build_object(
         'reviewed', details->'reviewed',
-        'has_proof', jsonb_array_length(details->'attachment_ids') > 0,
+        'has_proof', jsonb_array_length(details->'attachment_ids') > 0 AND
+          jsonb_array_length(details->'attachment_ids') = (
+            SELECT count(*) FROM active_storage_attachments a
+            WHERE a.record_type = 'TakerSkill' AND a.record_id = taker_skills.id AND a.name = 'proofs'
+              AND (details->'attachment_ids') @> to_jsonb(a.id)
+          ),
         'renewal', jsonb_build_object('status', details#>'{renewal,status}')
       ) AS details
     SQL
@@ -49,8 +54,12 @@ class TakerSkill < ApplicationRecord
 
   def effective_at?(at)
     status == 1 && skill.enabled? && (expires_at.nil? || expires_at > at) &&
-      (!needs_expiry? || expires_at.present?) && (!needs_proof? || details.fetch("has_proof") { proof_ids.any? }) &&
+      (!needs_expiry? || expires_at.present?) && (!needs_proof? || proofs_present?) &&
       (!manual? || details["reviewed"] == true)
+  end
+
+  def proofs_present?
+    details.fetch("has_proof") { proof_ids.any? && (proof_ids - proofs_attachments.map(&:id)).empty? }
   end
 
   def result

@@ -3,31 +3,50 @@
   <%= admin_action_link(*@back, icon: :arrow_left) %>
   <%= admin_action_link "编辑", edit_admins_taker_path(row, @context.merge(via: "detail")), icon: :edit, classes: "btn-primary" %>
 <% end %>
-<section class="card">
-  <%= render layout: "admins/shared/form_section", locals: { title: "基本信息", first: true, actions: taker_badge(row) } do %>
-    <% account = @account ? "#{@account.display_name} · #{@account.user_no}（#{Admins::UsersController::STATUSES[@account.status]}）" : (row.user_id ? "已绑定，账号详情不可见" : "未绑定") %>
-    <%= render "admins/shared/field_rows", spacious: true, columns: 3, fields: {
-          "档案编号" => "##{row.id}", "姓名" => row.name, "联系电话" => row.phone,
-          "展示名称" => row.nickname, "性别" => Taker::GENDERS[row.gender], "关联账号" => account,
-          "建档时间" => admin_list_time(row.created_at), "最近修改" => admin_list_time(row.updated_at)
-        } %>
-    <% unless row.user_id %>
-      <div class="col-12 d-flex flex-wrap align-items-center gap-3">
-        <%= admin_action_link "绑定本人账号", account_admins_taker_path(row, @context), icon: :user, classes: "btn-outline-primary" %>
-        <span class="text-warning">尚未绑定本人账号，不能通过小程序接单。</span>
-      </div>
-    <% end %>
-  <% end %>
-  <%= render "qualifications" %>
-  <%= render layout: "admins/shared/form_section", locals: { title: "服务地区" } do %>
-    <%= render "admins/shared/field_rows", spacious: true, fields: {
-          "主地区" => row.area.full_path, "服务范围" => row.range_label(@areas, full: true)
-        }, hints: { "服务范围" => "包含所选地区及其下级。地区入口是否开放、人员能否接单需另行核对。" } %>
-  <% end %>
-  <%= render layout: "admins/shared/form_section", locals: { title: "个人资料" } do %>
-    <%= render "admins/shared/field_rows", spacious: true, fields: {
-          "头衔" => row.profile["title"], "从业年数" => row.profile["years"]&.to_s,
-          "个人标签" => Array(row.profile["tags"]).join("、"), "个人介绍" => row.profile["intro"], "内部备注" => row.note
-        }, full: %w[个人标签 个人介绍 内部备注] %>
-  <% end %>
-</section>
+<div class="row g-3">
+  <div class="col-12 col-xl-8">
+    <section class="card">
+      <%= render layout: "admins/shared/form_section", locals: { title: "基本信息", first: true } do %>
+        <% account = @account ? "#{@account.display_name} · #{@account.user_no}（#{Admins::UsersController::STATUSES[@account.status]}）" : (row.user_id ? "已绑定，账号详情不可见" : "未绑定") %>
+        <%= render "admins/shared/field_rows", spacious: true, fields: {
+              "档案编号" => "##{row.id}", "姓名" => row.name,
+              "展示名称" => row.nickname, "性别" => Taker::GENDERS[row.gender],
+              "联系电话" => row.phone, "关联账号" => account,
+              "建档时间" => admin_list_time(row.created_at), "最近修改" => admin_list_time(row.updated_at)
+            } %>
+        <% unless row.user_id %>
+          <div class="col-12 d-flex flex-wrap align-items-center gap-3">
+            <%= admin_action_link "绑定本人账号", account_admins_taker_path(row, @context), icon: :user, classes: "btn-outline-primary" %>
+            <span class="text-warning"><%= "入驻已通过，待绑定。" if row.status.in?([1, 4]) %>尚未绑定本人账号，不能通过小程序接单。</span>
+          </div>
+        <% end %>
+        <% if @account && @account.status != "active" %>
+          <div class="col-12 text-warning">用户账号已停用，无法进入工作台或接单。变更人员状态不会恢复账号。</div>
+        <% end %>
+      <% end %>
+      <%= render layout: "admins/shared/form_section", locals: { title: "服务地区" } do %>
+        <%= render "admins/shared/field_rows", spacious: true, fields: {
+              "主地区" => @areas.fetch(row.area_id).full_path, "服务范围" => row.range_label(@areas, full: true)
+            }, hints: { "服务范围" => "包含所选地区及其下级。地区入口是否开放、人员能否接单需另行核对。" } %>
+      <% end %>
+      <%= render "qualifications" %>
+      <% if @review.previous %>
+        <%= render layout: "admins/shared/form_section", locals: { title: "服务项目复核", help: "每组至少满足一项，所有组都要满足。实际接单还需核对地区、时段等条件。" } do %>
+          <div class="col-12"><%= render "project_review" %></div>
+        <% end %>
+      <% end %>
+      <%= render layout: "admins/shared/form_section", locals: { title: "个人资料" } do %>
+        <%= render "admins/shared/field_rows", spacious: true, fields: {
+              "头衔" => row.profile["title"], "从业年数" => row.profile["years"]&.to_s,
+              "个人标签" => Array(row.profile["tags"]).join("、"), "个人介绍" => row.profile["intro"], "内部备注" => row.note
+            }, full: %w[个人标签 个人介绍 内部备注] %>
+      <% end %>
+    </section>
+  </div>
+  <aside class="col-12 col-xl-4">
+    <section class="card"><%= render "admission" %></section>
+  </aside>
+</div>
+<% @review.transitions.each do |action, destination| %>
+  <%= render "decision_dialog", action: action, destination: destination %>
+<% end %>

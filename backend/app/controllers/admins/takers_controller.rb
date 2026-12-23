@@ -31,10 +31,28 @@ module Admins
     end
 
     def show
-      @items = @taker.taker_skills.includes(:skill).order(:id)
+      @review = TakerReview.new(@taker, user_access)
+      @decision = TakerDecision.new(current_admin, @taker)
+      @items = @review.items
       @choices = Skill.available.where.not(id: @items.map(&:skill_id)).group_by(&:kind)
-      @areas = selected_areas(@taker.area_ids)
-      @account = user_access.users.select(:id, :nickname, :platform, :user_no, :status).find_by(id: @taker.user_id) if @taker.user_id
+      @areas = @review.areas
+      @account = @review.account
+      @reviewer = Admin.select(:id, :name, :username).find_by(id: @taker.audit["reviewer_id"]) if @taker.audit["reviewer_id"]
+    end
+
+    def decide
+      input = params.expect(personnel_review: %i[token decision verified reason])
+      TakerDecision.new(current_admin, @taker).apply!(input)
+      action = TakerChange::DECISIONS.fetch("taker.#{input[:decision]}")
+      redirect_to admins_taker_path(@taker, @context), notice: "#{action}成功，当前状态为#{@taker.status_label}。", status: :see_other
+    rescue TakerDecision::Invalid => e
+      @failed_action, @reason = input.values_at(:decision, :reason)
+      @issue = e.message
+      show
+      render :show, status: :unprocessable_content
+    rescue TakerChange::Conflict, ActiveRecord::ActiveRecordError => e
+      message = e.is_a?(TakerChange::Conflict) ? e.message : "人员状态未保存，请核对后重试。"
+      redirect_to admins_taker_path(@taker, @context), alert: message, status: :see_other
     end
 
     def new

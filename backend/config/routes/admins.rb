@@ -17,6 +17,7 @@ namespace :admins do
     member do
       match :account, via: %i[get post]
       post :bind_account
+      post :decide
       get :qualification
       post :submit_skill
       post :review_skill

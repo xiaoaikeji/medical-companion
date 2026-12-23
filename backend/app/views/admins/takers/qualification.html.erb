@@ -4,58 +4,50 @@
 <%= render layout: "admins/shared/list_page_header", locals: { title: title, icon: :user } do %>
   <%= admin_action_link "返回档案", admins_taker_path(@taker, @context), icon: :arrow_left %>
 <% end %>
-<section class="card">
-  <div class="card-header d-flex flex-wrap align-items-center gap-3">
-    <div class="d-flex align-items-center gap-2">
-      <span class="avatar avatar-lg bg-primary-lt rounded-circle flex-shrink-0" aria-hidden="true"><%= @taker.name.each_grapheme_cluster.first %></span>
-      <div class="text-break">
-        <h2 class="card-title mb-0"><%= @taker.name %></h2>
-        <span class="small text-secondary">档案 #<%= @taker.id %></span>
-      </div>
-    </div>
-    <div class="vr d-none d-sm-block my-1"></div>
-    <div class="d-flex flex-wrap gap-2 align-items-center">
-      <span class="badge bg-blue-lt"><%= Skill::KINDS[@skill.kind] %></span>
-      <strong class="fs-3 text-break"><%= @skill.name %></strong>
-    </div>
-    <% if @item.persisted? %><div class="ms-sm-auto"><%= qualification_badge(@item) %></div><% end %>
-  </div>
-  <% unless @item.new_record? %>
-    <div class="card-body py-3">
-      <%= render "admins/shared/field_rows", columns: 3, fields: {
-            "人工审核" => @item.manual? ? "需要" : "免审", "证明材料" => @item.needs_proof? ? "必传" : "选传",
-            "到期时间" => @item.needs_expiry? ? "必填" : "选填" } %>
-      <% unless @skill.enabled? %>
-        <div class="mt-2 text-danger">目录已停用，保留原记录，本项不再有效。</div>
-      <% end %>
-    </div>
-  <% end %>
-  <% if @item.persisted? %>
-    <%= render "proofs", title: "当前记录", ids: @item.proof_ids, expiry: @item.expires_at, result: @item.result %>
-    <% if @item.renewal["status"].in?(%w[pending rejected]) %>
-      <%= render "proofs", title: "续证材料", ids: @item.renewal_ids, expiry: Time.zone.parse(@item.renewal["expires_at"].to_s), result: @item.renewal_result %>
-      <div class="card-body py-3 text-warning">续证通过并生效前，原证只在原有效期内可用。</div>
-    <% end %>
-    <% if @item.history.last&.dig("reason").present? %>
-      <div class="card-body py-3 text-danger text-break">驳回原因　<%= @item.history.last["reason"] %></div>
-    <% end %>
-  <% end %>
-  <% if @item.reviewable? %>
-    <%= render "review" %>
-  <% elsif @item.submittable? %>
-    <%= render "submission" %>
-  <% end %>
-  <% if @item.history.any? %>
-    <%= render layout: "admins/shared/form_section", locals: { title: "办理记录" } do %>
-      <% @item.history.reverse_each do |event| %>
-        <div class="col-12 d-flex flex-wrap gap-2">
-          <span class="text-secondary"><%= admin_list_time(Time.zone.parse(event["at"])) %></span>
-          <span><%= event["renewal"] ? "续证" : "登记" %> · <%= event["status"] == 1 && !event["reviewer_id"] ? "免审通过" : TakerSkill::RESULTS[event["status"]] %></span>
-          <% if event["actor_id"] %><span class="text-secondary">经办人 #<%= event["actor_id"] %></span><% end %>
-          <% if event["expires_at"] %><span>到期 <%= admin_list_time(Time.zone.parse(event["expires_at"])) %></span><% end %>
-          <% if event["reason"] %><span class="text-break"><%= event["reason"] %></span><% end %>
+<div class="row g-3">
+  <div class="<%= @item.persisted? ? "col-12 col-xl-8" : "col-12" %>">
+    <section class="card">
+      <div class="card-header d-flex flex-wrap align-items-center gap-3">
+        <div class="d-flex align-items-center gap-2">
+          <span class="avatar avatar-lg bg-primary-lt rounded-circle flex-shrink-0" aria-hidden="true"><%= @taker.name.each_grapheme_cluster.first %></span>
+          <div class="text-break">
+            <h2 class="card-title mb-0"><%= @taker.name %></h2>
+            <span class="small text-secondary">档案 #<%= @taker.id %></span>
+          </div>
         </div>
+        <div class="vr d-none d-sm-block my-1"></div>
+        <div class="d-flex flex-wrap gap-2 align-items-center">
+          <span class="badge bg-blue-lt"><%= Skill::KINDS[@skill.kind] %></span>
+          <strong class="fs-3 text-break"><%= @skill.name %></strong>
+        </div>
+        <% if @item.persisted? %>
+          <div class="ms-sm-auto d-flex align-items-center gap-1 text-secondary">
+            <%= @item.manual? ? "人工审核" : "免审" %>
+            <%= render "admins/shared/field_help", label: "查看认定要求", text: "证明材料#{@item.needs_proof? ? '必传' : '选传'}，到期时间#{@item.needs_expiry? ? '必填' : '选填'}。" %>
+          </div>
+        <% end %>
+      </div>
+      <% if @item.persisted? %>
+        <% unless @skill.enabled? %>
+          <div class="card-body py-3 text-danger">目录已停用，保留原记录，本项不再有效。</div>
+        <% end %>
+        <%= render "proofs", title: "当前记录", ids: @item.proof_ids, expiry: @item.expires_at, result: @item.result %>
+        <% if @item.renewal["status"].in?(%w[pending rejected]) %>
+          <%= render "proofs", title: "本次续证", ids: @item.renewal_ids, expiry: Time.zone.parse(@item.renewal["expires_at"].to_s), result: @item.renewal_result %>
+          <div class="card-body py-3 text-warning">新证通过并生效前，原证只在原有效期内可用。</div>
+        <% end %>
+        <% if @item.history.last&.dig("reason").present? %>
+          <div class="card-body py-3 text-danger text-break">驳回原因　<%= @item.history.last["reason"] %></div>
+        <% end %>
       <% end %>
-    <% end %>
+      <% if @item.reviewable? %>
+        <%= render "review" %>
+      <% elsif @item.submittable? %>
+        <%= render "submission" %>
+      <% end %>
+    </section>
+  </div>
+  <% if @item.persisted? %>
+    <aside class="col-12 col-xl-4"><%= render "qualification_history" %></aside>
   <% end %>
-</section>
+</div>

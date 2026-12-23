@@ -93,6 +93,36 @@ class TakerConcurrencyTest < ActiveSupport::TestCase
     skill&.destroy!
   end
 
+  test "two administrators admitting and declining the same application serialize" do
+    row = Taker.create!(area: @area, **@input.slice(:name, :nickname, :phone))
+    skill = Skill.create!(name: "服务#{SecureRandom.hex}", kind: 1, enabled: true)
+    item = row.taker_skills.create!(skill: skill, status: 1)
+    first = TakerDecision.new(@one, row)
+    second = TakerDecision.new(@two, Taker.find(row.id))
+    review = TakerReview.new(row, Admins::UserAccess.new(@one))
+    good = first.token("admit", review)
+    bad = second.token("decline", review)
+    assert_difference("Log.count") do
+      race(-> { first.apply!(decision: "admit", verified: "1", token: good) }) do
+        assert_raises(TakerChange::Conflict) { second.apply!(decision: "decline", reason: "补交资料", token: bad) }
+      end
+    end
+    assert_equal 4, row.reload.status
+    assert_equal @one.id, row.audit.fetch("reviewer_id")
+    change = TakerDecision.new(@two, Taker.find(row.id))
+    old = change.token("suspend", TakerReview.new(row, Admins::UserAccess.new(@two)))
+    grant = Setting.find_by!(key: "admin_user_access:#{@two.id}")
+    assert_no_difference("Log.count") do
+      race(-> { grant.update!(settings: grant.settings.merge("user_ids" => [])) }) do
+        assert_raises(TakerChange::Denied) { change.apply!(decision: "suspend", reason: "暂停", token: old) }
+      end
+    end
+    assert_equal 4, row.reload.status
+  ensure
+    item&.destroy!
+    skill&.destroy!
+  end
+
   private
 
   def race(first, &second)

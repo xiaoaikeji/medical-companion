@@ -1,0 +1,30 @@
+<% if @review.projects.empty? %>
+  <span class="text-secondary">当前没有未归档的服务项目。</span>
+<% else %>
+  <div class="row g-2 small text-secondary d-none d-md-flex mb-1">
+    <div class="col-md-4">服务项目</div><div class="col-md-5">能力要求</div><div class="col-md-3">当前限制</div>
+  </div>
+  <div class="list-group list-group-flush">
+    <% @review.projects.each do |service| %>
+      <div class="list-group-item px-0">
+        <div class="row g-2">
+          <div class="col-12 col-md-4 text-break"><strong><%= service.name %></strong> <span class="text-secondary small"><%= Service::STATES.fetch(service.state) %></span></div>
+          <div class="col-12 col-md-5 text-break">
+            <span class="d-md-none text-secondary">能力要求　</span>
+            <% if service.rules["no_skill_required"] %>
+              无需额外技能
+            <% else %>
+              <% groups = @review.groups.fetch(service.id, []) %>
+              <% if groups.empty? %>尚未设置能力要求<% end %>
+              <% groups.each_with_index do |group, index| %>
+                <div class="d-inline d-md-block"><%= "第#{index + 1}组 · " if groups.size > 1 %><%= group.map { |id| @review.skills[id].name }.join(" 或 ") %></div>
+              <% end %>
+            <% end %>
+            <% if service.rules["manual_approval_required"] %><div>需专项授权</div><% end %>
+          </div>
+          <div class="col-12 col-md-3 text-warning text-break"><%= @review.restrictions(service).join("、").presence || tag.span("—", class: "text-secondary d-none d-md-block") %></div>
+        </div>
+      </div>
+    <% end %>
+  </div>
+<% end %>

@@ -59,6 +59,6 @@
   </div>
   <div class="<%= admin_form_actions_class("card-footer bg-transparent") %>">
     <%= admin_action_link "取消", admins_taker_path(@taker, @context), icon: :close %>
-    <%= render "admins/shared/submit_button", label: "提交#{@item.submission_label}", icon: :save %>
+    <%= render "admins/shared/submit_button", label: { "submit" => "提交登记", "resubmit" => "补交材料", "renew" => "提交续证" }.fetch(@item.submission_action), icon: :send %>
   </div>
 <% end %>

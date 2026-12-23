@@ -33,8 +33,18 @@ class Taker < ApplicationRecord
 
   def area_ids = profile.fetch("area_ids", [])
   def status_label = STATUSES.fetch(status)
+  # Recovery uses a recorded transition, never the text of a historical note.
+  def suspended_from
+    return unless status == 3
+
+    event = Log.where(source: "admin", category: "personnel", status: "success", actor_type: "Admin",
+      target_type: "Taker", target_id: id, action: TakerChange::DECISIONS.keys).order(id: :desc)
+      .pick(:action, Arel.sql("details->'before_status'"), Arel.sql("details->'after_status'"))
+    event[1] if event && event[0] == "taker.suspend" && event[1].in?([ 1, 4 ]) && event[2] == 3
+  end
+
   def review_result
-    return "审核通过" if status.in?([ 1, 4 ])
+    return "审核通过" if status.in?([ 1, 4 ]) || suspended_from
 
     status == 3 ? "暂无可用审核结果" : status_label
   end

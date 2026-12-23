@@ -1,15 +1,72 @@
 module Admins::TakersHelper
+  DECISION_BUTTONS = {
+    "admit" => [ "通过入驻", :check ], "decline" => [ "驳回入驻", :close ],
+    "reapply" => [ "重新提交", :send ], "suspend" => [ "停用人员", :close ], "restore" => [ "恢复人员", :rotate ]
+  }.freeze
+
+  def personnel_notice
+    case @taker.status
+    when 0
+      return "尚无有效技能或资质，请先完成至少一项认定，再通过入驻。" if @review.effective_ids.empty?
+      "请核对本人身份、服务地区和已认定的能力。"
+    when 2
+      "请按驳回原因补正原档案，保存后在此重新提交。"
+    when 3
+      return "查不到可靠的停用前状态，请先核实历史记录。当前不能恢复。" unless @review.previous
+      "恢复前请复核资质有效期和项目要求。恢复后为#{Taker::STATUSES.fetch(@review.previous)}。"
+    when 4
+      "休息期间不接新单，已接订单仍按原约定履行。"
+    when 1
+      "接新单还需满足项目要求、服务范围和排班等条件。"
+    end
+  end
+
+  def decision_impact(action, status)
+    case action
+    when "admit"
+      "通过后为休息中，由本人开启接单。未绑定本人账号或账号停用时，无法进入工作台或接单。"
+    when "decline"
+      "请写清需要补正的内容。驳回后可在原档案修改并重新提交，已认定的单项能力保留。"
+    when "reapply"
+      "原档案将回到待审核，保留账号绑定和单项认定结果。"
+    when "suspend"
+      "立即停止接派新单，禁止进入工作台和查看客户资料。已接订单需另行核对交接，不会自动取消。用户账号和已有权益不变。"
+    when "restore"
+      "恢复为#{Taker::STATUSES.fetch(status)}。账号状态、个人偏好和项目限制不变。过期证明仍不能使用。"
+    end
+  end
+
+  def admission_time
+    value = @taker.audit["reviewed_at"]
+    admin_list_time(Time.iso8601(value).in_time_zone) if value.is_a?(String)
+  rescue ArgumentError
+    nil
+  end
+
   def taker_badge(record)
     tone = %w[warning success danger secondary info].fetch(record.status)
     tag.span(record.status_label, class: "badge bg-#{tone}-lt")
   end
 
   def qualification_badge(item)
-    result = item.result
+    qualification_status_badge(item.result)
+  end
+
+  def qualification_event(event)
+    name = event["renewal"] ? "续证" : "登记"
+    case event["status"]
+    when 0 then [ event["renewal"] ? "提交续证" : "提交登记", :send, "blue" ]
+    when 1 then [ name + (event["reviewer_id"] ? "审核通过" : "免审通过"), :check, "green" ]
+    when 2 then [ "#{name}已驳回", :close, "red" ]
+    else [ "已停用", :history, "secondary" ]
+    end
+  end
+
+  def qualification_status_badge(result)
     tone = case result
     when "审核通过", "免审通过" then "success"
-    when "待审核", "待补核" then "warning"
-    when "已驳回", "已到期" then "danger"
+    when "待审核", "待补核", "续证待审核" then "warning"
+    when "已驳回", "已到期", "续证已驳回" then "danger"
     else "secondary"
     end
     tag.span(result, class: "badge bg-#{tone}-lt")

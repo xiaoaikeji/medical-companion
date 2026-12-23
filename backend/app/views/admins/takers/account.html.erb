@@ -34,7 +34,7 @@
   <% end %>
   <% if @token %>
     <div class="<%= admin_form_actions_class("card-footer") %>">
-      <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#bind-account">绑定本人账号</button>
+      <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#bind-account"><%= render "layouts/admins/icon", name: :link %>绑定本人账号</button>
     </div>
   <% end %>
 </section>

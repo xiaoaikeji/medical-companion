@@ -1,6 +1,6 @@
 <div class="<%= admin_form_actions_class("card-footer") %>">
-  <button type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#reject"><%= @item.renewing? ? "驳回续证" : "驳回" %></button>
-  <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#approve"><%= @item.renewing? ? "通过续证" : "审核通过" %></button>
+  <button type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#reject"><%= render "layouts/admins/icon", name: :close %><%= @item.renewing? ? "驳回续证" : "驳回" %></button>
+  <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#approve"><%= render "layouts/admins/icon", name: :check %><%= @item.renewing? ? "通过续证" : "审核通过" %></button>
 </div>
 <% { "approve" => "审核通过", "reject" => "驳回" }.each do |decision, label| %>
   <% approve = decision == "approve" %>

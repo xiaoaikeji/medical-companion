@@ -1,0 +1,27 @@
+<%= render layout: "admins/shared/form_section", locals: { title: "入驻审核与人员状态", first: true } do %>
+  <% fields = { "人员状态" => taker_badge(@taker), "入驻审核" => @taker.review_result,
+        "申请时间" => admin_list_time(@taker.applied_at, fallback: nil),
+        "上次审核人" => @reviewer&.display_name, "上次审核" => admission_time,
+        "有效能力" => "#{@review.effective_ids.size} / #{@items.size} 项" }.compact %>
+  <% if @taker.status == 3 %>
+    <% fields["停用前状态"] = Taker::STATUSES[@review.previous] || "待核实" %>
+  <% end %>
+  <%= render "admins/shared/field_rows", fields: fields, full: fields.keys, spacious: true %>
+  <% if @taker.status.in?([2, 3]) && @taker.audit["reason"].present? %>
+    <div class="col-12 text-danger text-break"><%= @taker.status == 2 ? "驳回原因" : "停用原因" %>　<%= @taker.audit["reason"] %></div>
+  <% end %>
+  <div class="col-12 <%= @review.transitions.empty? || (@taker.status == 0 && @review.effective_ids.empty?) ? "text-warning" : "text-secondary" %>">
+    <%= personnel_notice %>
+  </div>
+<% end %>
+<% if @review.transitions.any? %>
+  <div class="<%= admin_form_actions_class("card-footer bg-transparent") %>">
+    <% @review.transitions.each_key do |action| %>
+      <% label, icon = Admins::TakersHelper::DECISION_BUTTONS.fetch(action) %>
+      <button type="button" class="btn <%= action.in?(%w[decline suspend]) ? "btn-outline-danger" : "btn-primary" %>"
+              data-bs-toggle="modal" data-bs-target="#personnel-<%= action %>">
+        <%= render "layouts/admins/icon", name: icon %><%= label %>
+      </button>
+    <% end %>
+  </div>
+<% end %>

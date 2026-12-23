@@ -46,14 +46,4 @@ document.addEventListener("DOMContentLoaded", () => {
   for (const event of ["change", "input"]) form.addEventListener(event, refresh);
   window.addEventListener("pageshow", refresh);
   refresh();
-  const button = document.querySelector("[data-change-impact]");
-  if (button) {
-    const popover = window.tabler.Popover.getOrCreateInstance(button, {
-      placement: "right", fallbackPlacements: ["bottom", "top"], container: "body", trigger: "hover focus",
-      content: button.dataset.changeImpact + "改价只影响新交易。停售前请先下架关联套餐，已购套餐仍可预约。暂停服务后，已购套餐也不能再预约这项服务。"
-    });
-    button.addEventListener("click", () => button.focus());
-    document.addEventListener("keydown", e => { if (e.key === "Escape") popover.hide(); });
-    document.addEventListener("pointerdown", e => { if (!button.contains(e.target)) popover.hide(); });
-  }
 });

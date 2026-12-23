@@ -18,20 +18,24 @@
 
 <% if @taker || @review_result %>
   <section class="card mb-3">
-    <div class="card-body d-flex align-items-center gap-3 flex-wrap">
+    <div class="card-header gap-2 flex-wrap">
       <h2 class="card-title mb-0">服务人员</h2>
       <% if @taker %>
-        <span class="text-break"><%= @taker.nickname %></span>
-        <%= taker_badge(@taker) %>
         <% back = @list_context.merge(history_page: (@history_pagy.page if @history_pagy && @history_pagy.page > 1)).compact %>
-        <%= admin_action_link "查看档案", admins_taker_path(@taker, from_user: @user.id, back: back), icon: :eye, classes: "btn-outline-primary" %>
+        <%= admin_action_link "查看档案", admins_taker_path(@taker, from_user: @user.id, back: back), icon: :eye, classes: "btn-sm btn-outline-primary ms-auto" %>
+      <% end %>
+    </div>
+    <div class="card-body">
+      <% if @taker %>
+        <%= render "admins/shared/field_rows", spacious: true, columns: 3, fields: {
+              "展示名称" => @taker.nickname, "入驻审核" => @taker.review_result, "人员状态" => taker_badge(@taker) } %>
       <% else %>
         <span>入驻审核 · <%= @review_result %></span>
       <% end %>
       <% if @skill_results.present? %>
-        <div class="w-100 d-flex flex-wrap gap-2 align-items-center">
+        <div class="d-flex gap-2 flex-wrap mt-3 align-items-center">
           <span class="text-secondary">技能资质</span>
-          <% @skill_results.each do |result| %><span class="badge bg-secondary-lt text-wrap"><%= result %></span><% end %>
+          <% @skill_results.each do |result| %><span class="badge bg-secondary-lt text-wrap text-break"><%= result %></span><% end %>
         </div>
       <% end %>
     </div>

@@ -110,6 +110,12 @@ class OperationLogDetails
       return Projection.new(rows.merge(subsidy(log)), false)
     end
     if log.category == "personnel" && TakerChange::ACTIONS.key?(log.action)
+      if TakerChange::DECISIONS.key?(log.action)
+        rows = { "变更前" => Taker::STATUSES[log.details["before_status"]],
+          "变更后" => Taker::STATUSES[log.details["after_status"]] }
+        rows["操作原因"] = log.details["reason"] if log.details["reason"].is_a?(String)
+        return Projection.new(rows.compact, false)
+      end
       if log.action == "taker.bind"
         return Projection.new({ "账号绑定" => "已核实本人，首次绑定", "入驻状态" => "保持原状态" }, false)
       end

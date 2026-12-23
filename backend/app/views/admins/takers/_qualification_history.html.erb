@@ -1,0 +1,35 @@
+<%# Tabler profile.html: a timeline of distinct submissions and decisions, newest first. %>
+<section class="card">
+  <div class="card-header gap-2">
+    <h2 class="card-title mb-0">办理记录</h2>
+    <span class="badge bg-secondary-lt"><%= @item.history.size %></span>
+  </div>
+  <div class="card-body">
+    <% if @item.history.empty? %><div class="text-secondary">暂无办理记录</div><% end %>
+    <ol class="timeline mb-0">
+      <% @item.history.reverse_each do |event| %>
+        <% title, icon, color = qualification_event(event) %>
+        <li class="timeline-event">
+          <div class="timeline-event-icon rounded-circle bg-<%= color %>-lt" aria-hidden="true">
+            <%= render "layouts/admins/icon", name: icon %>
+          </div>
+          <div class="timeline-event-card">
+            <div class="d-flex flex-wrap align-items-center justify-content-between gap-1 mb-1">
+              <strong class="fw-semibold"><%= title %></strong>
+              <time class="text-secondary small text-nowrap"><%= admin_list_time(Time.zone.parse(event["at"].to_s)) %></time>
+            </div>
+            <% if (id = event["actor_id"] || event["reviewer_id"]) %>
+              <div class="text-secondary text-break">经办人　<%= @handlers[id] || "管理员 ##{id}" %></div>
+            <% end %>
+            <% if event["expires_at"] %>
+              <div class="text-secondary">到期日　<%= admin_list_time(Time.zone.parse(event["expires_at"])) %></div>
+            <% end %>
+            <% if event["reason"].present? %>
+              <div class="text-danger text-break mt-1">驳回原因　<%= event["reason"] %></div>
+            <% end %>
+          </div>
+        </li>
+      <% end %>
+    </ol>
+  </div>
+</section>

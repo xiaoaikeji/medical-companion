@@ -26,6 +26,7 @@ module TakerOperations
 
   def qualification
     load_qualification
+    load_handlers
     @token = @operation.token
   end
 
@@ -76,12 +77,18 @@ module TakerOperations
     @item_context = @context.merge(skill_id: @skill.id)
   end
 
+  def load_handlers
+    handler_ids = @item.history.filter_map { |event| event["actor_id"] || event["reviewer_id"] }
+    @handlers = Admin.where(id: handler_ids).select(:id, :name, :username).index_by(&:id).transform_values(&:display_name)
+  end
+
   def qualification_error(error)
     if error.is_a?(TakerChange::Conflict)
       redirect_to admins_taker_path(@taker, @context), alert: error.message, status: :see_other
     else
       message = error.is_a?(ActiveRecord::ActiveRecordError) ? "本项未保存，请核对后重试。" : error.message
       flash.now[:alert] = params.dig(:qualification, :proofs).present? ? "#{message}。请重新选择证明图片。" : message
+      load_handlers
       @token = params.dig(:qualification, :token)
       render :qualification, status: :unprocessable_content
     end

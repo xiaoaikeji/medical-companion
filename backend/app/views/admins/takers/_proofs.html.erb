@@ -1,26 +1,47 @@
-<%= render layout: "admins/shared/form_section", locals: { title: title } do %>
-  <%= render "admins/shared/field_rows", fields: { "状态" => result, "到期时间" => admin_list_time(expiry, fallback: "未设置") } %>
-  <% ids.each_with_index do |id, index| %>
-    <% url = proof_admins_taker_path(@taker, skill_id: @skill.id, proof_id: id) %>
-    <% label = "#{title} · 证明图片 #{index + 1}" %>
-    <div class="col-12 col-md-6 d-flex flex-wrap gap-2 align-items-center">
-      <span>证明图片 <%= index + 1 %></span>
-      <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#proof-<%= id %>">
-        <%= render "layouts/admins/icon", name: :eye %>预览
-      </button>
-      <%= link_to "下载", proof_admins_taker_path(@taker, skill_id: @skill.id, proof_id: id, download: 1), class: "btn btn-sm" %>
-    </div>
-    <div class="modal modal-blur fade" id="proof-<%= id %>" data-proof-source="<%= url %>" tabindex="-1" aria-label="<%= label %>" aria-hidden="true">
-      <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
-        <div class="modal-content">
-          <div class="modal-header"><h2 class="modal-title"><%= label %></h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭图片预览"></button></div>
-          <div class="modal-body">
-            <div role="status" class="text-center"></div>
-            <img class="img-fluid d-block mx-auto rounded" alt="<%= label %>">
-          </div>
-          <div class="modal-footer"><button type="button" class="btn" data-bs-dismiss="modal">关闭</button></div>
-        </div>
+<%# locals: (title:, ids:, expiry:, result:) %>
+<div class="card-body">
+  <div class="d-flex gap-2 align-items-center flex-wrap mb-3">
+    <h2 class="card-title mb-0"><%= title %></h2>
+    <%= qualification_status_badge(result) %>
+  </div>
+  <div class="row g-3">
+    <div class="col-12 col-md-5">
+      <div class="text-secondary small mb-1">到期时间</div>
+      <div class="d-flex align-items-center gap-2 fw-medium">
+        <%= render "layouts/admins/icon", name: :calendar, icon_class: "text-secondary" %>
+        <%= admin_list_time(expiry, fallback: "未设置") %>
       </div>
     </div>
-  <% end %>
-<% end %>
+    <div class="col-12 col-md-7">
+      <div class="text-secondary small mb-1">证明材料<%= " · #{ids.size} 张" if ids.any? %></div>
+      <% if ids.empty? %><div><%= @item.needs_proof? ? "未提交" : "未上传（选传）" %></div><% end %>
+      <div class="d-flex flex-column gap-2">
+        <% ids.each_with_index do |id, index| %>
+          <% url = proof_admins_taker_path(@taker, skill_id: @skill.id, proof_id: id) %>
+          <% label = "#{title} · 证明图片 #{index + 1}" %>
+          <div class="d-flex align-items-center gap-2 flex-wrap">
+            <span class="d-flex align-items-center gap-2 me-auto">
+              <%= render "layouts/admins/icon", name: :templates, icon_class: "text-secondary" %>证明图片 <%= index + 1 %>
+            </span>
+            <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#proof-<%= id %>">
+              <%= render "layouts/admins/icon", name: :eye %>预览
+            </button>
+            <%= admin_action_link "下载", proof_admins_taker_path(@taker, skill_id: @skill.id, proof_id: id, download: 1), icon: :export, classes: "btn-sm" %>
+          </div>
+          <div class="modal modal-blur fade" id="proof-<%= id %>" data-proof-source="<%= url %>" tabindex="-1" aria-label="<%= label %>" aria-hidden="true">
+            <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+              <div class="modal-content">
+                <div class="modal-header"><h2 class="modal-title"><%= label %></h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭图片预览"></button></div>
+                <div class="modal-body">
+                  <div role="status" class="text-center"></div>
+                  <img class="img-fluid d-block mx-auto rounded" alt="<%= label %>">
+                </div>
+                <div class="modal-footer"><button type="button" class="btn" data-bs-dismiss="modal">关闭</button></div>
+              </div>
+            </div>
+          </div>
+        <% end %>
+      </div>
+    </div>
+  </div>
+</div>

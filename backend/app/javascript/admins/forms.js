@@ -136,3 +136,17 @@ document.addEventListener("DOMContentLoaded", () => {
   const dialog = document.querySelector("[data-action-dialog][data-reopen]");
   if (dialog) document.querySelector(`[data-bs-target="#${dialog.id}"]`)?.click();
 });
+
+// Each page supplies its own impact copy, independent of any single editor.
+document.addEventListener("DOMContentLoaded", () => {
+  const button = document.querySelector("[data-change-impact]");
+  if (button) {
+    const popover = window.tabler.Popover.getOrCreateInstance(button, {
+      placement: "right", fallbackPlacements: ["bottom", "top"], container: "body", trigger: "hover focus",
+      content: button.dataset.changeImpact
+    });
+    button.addEventListener("click", () => button.focus());
+    document.addEventListener("keydown", e => { if (e.key === "Escape") popover.hide(); });
+    document.addEventListener("pointerdown", e => { if (!button.contains(e.target)) popover.hide(); });
+  }
+});

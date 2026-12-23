@@ -1,0 +1,28 @@
+<%# locals: (action:, destination:) %>
+<% label, icon = Admins::TakersHelper::DECISION_BUTTONS.fetch(action) %>
+<% reason_label = TakerDecision::REASONS[action] %>
+<% failed = @failed_action == action %>
+<% dialog = "personnel-#{action}" %>
+<% fields = { "服务人员" => "#{@taker.name} · 档案 ##{@taker.id}", "人员状态" => "#{@taker.status_label} → #{Taker::STATUSES.fetch(destination)}" } %>
+<%= render layout: "admins/shared/action_dialog", locals: {
+      modal_id: dialog, title: TakerChange::DECISIONS.fetch("taker.#{action}"), url: decide_admins_taker_path(@taker, @context),
+      scope: :personnel_review, submit_label: "确认#{label}", icon: icon, fields: fields,
+      danger: action.in?(%w[suspend decline]), reopen: failed } do |f| %>
+  <%= f.hidden_field :decision, value: action, id: nil %>
+  <%= f.hidden_field :token, value: @decision.token(action, @review), id: nil %>
+  <div class="text-secondary mb-3"><%= decision_impact(action, destination) %></div>
+  <% if failed %><div class="text-danger mb-2" role="alert"><%= @issue %></div><% end %>
+  <% if reason_label %>
+    <div class="mb-3">
+      <%= f.label :reason, "#{reason_label}原因", for: "#{dialog}-reason", class: "form-label required" %>
+      <%= f.text_area :reason, id: "#{dialog}-reason", value: (failed ? @reason : nil), rows: 3, required: true, class: "form-control",
+            placeholder: "请填写#{reason_label}原因，不含联系方式、证件号码或附件地址" %>
+    </div>
+  <% end %>
+  <% if action.in?(%w[admit restore]) %>
+    <label class="form-check mb-0">
+      <%= f.check_box :verified, id: "#{dialog}-verified", class: "form-check-input", required: true, autocomplete: "off" %>
+      <span class="form-check-label"><%= action == "admit" ? "已核实本人身份、服务范围和有效能力" : "已复核资质有效期、服务项目要求和原人员状态" %></span>
+    </label>
+  <% end %>
+<% end %>

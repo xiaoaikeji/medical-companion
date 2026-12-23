@@ -2,7 +2,7 @@
 <% content_for :title, title %>
 <%= render "admins/shared/enhanced_select_assets" %>
 <% if s.persisted? %>
-  <% impact = "已关联 #{s.level_rules.size} 个会员等级和 #{s.offers.size} 个在用活动或方案。还有 #{s.outstanding_cards} 张套餐卡没用完。" %>
+  <% impact = "已关联 #{s.level_rules.size} 个会员等级和 #{s.offers.size} 个在用活动或方案。还有 #{s.outstanding_cards} 张套餐卡没用完。改价只影响新交易。停售前请先下架关联套餐，已购套餐仍可预约。暂停服务后，已购套餐也不能再预约这项服务。" %>
 <% end %>
 <%= render layout: "admins/shared/list_page_header", locals: { title: title, icon: :settings, impact: impact } do %>
   <%= admin_action_link "返回列表", admins_services_path(@context), icon: :arrow_left %>
