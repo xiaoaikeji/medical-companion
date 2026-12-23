@@ -22,17 +22,20 @@ class PatientsFlowTest < ActionDispatch::IntegrationTest
       sign_in actor
       get admins_user_path(@owner, page: 2, status: "active")
       assert_response :ok
-      assert_select "a[href*='/patients']", text: /服务对象/
+      assert_select "a[href*='/patients']", text: /家庭档案/
       back = { page: 2, status: "active" }
       get admins_user_patients_path(@owner, document: "insurance", back: back)
       assert_response :ok
+      assert_select "h1", text: "家庭档案"
+      assert_select "thead th", text: "姓名"
       assert_select "tbody tr", count: 1
       assert_select "#sidebar-menu .dropdown-item[aria-current=page]", text: "用户列表"
       assert_select "a[href=?]", admins_user_path(@owner, back), text: /返回用户详情/
       assert_masked
       get admins_user_patient_path(@owner, @row, service_id: @service.id, document: "insurance", back: back)
       assert_response :ok
-      assert_select "a[href=?]", admins_user_patients_path(@owner, document: "insurance", back: back), text: /返回服务对象/
+      assert_select "a[href=?]", admins_user_patients_path(@owner, document: "insurance", back: back), text: /返回家庭档案/
+      assert_select "h1", text: "家庭档案详情"
       assert_select "option[selected]", text: "代取报告"
       assert_match(/符合项目预设/, response.body)
       assert_match(/提醒建档人补充/, response.body)
@@ -80,9 +83,10 @@ class PatientsFlowTest < ActionDispatch::IntegrationTest
     sign_in @admin
     get admins_operation_logs_path(operation: "patient.create")
     assert_response :ok
-    assert_match(/新增服务对象/, response.body)
+    assert_match(/新增家庭档案/, response.body)
     get admins_operation_log_path(@log, operation: "patient.create")
     assert_response :ok
+    assert_match(/家庭档案 #/, response.body)
     assert_match(/姓名、身份证/, response.body)
     assert_select "a[href*='/patients/']", count: 1
     refute_match(/TEST-ID|陈小敏|私密照护|13900007654/, response.body)

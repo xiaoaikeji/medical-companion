@@ -221,7 +221,7 @@ class BookingSettingsFlowTest < ActionDispatch::IntegrationTest
     assert_equal [ [ 10, 12, 1 ] ], values("patient_limit")
     sign_in @desk
     get admins_booking_settings_path
-    assert_select "#booking-settings-readonly", text: /服务对象上限.*12/m
+    assert_select "#booking-settings-readonly", text: /家庭档案上限.*12/m
     submit(state, "patient_limit" => "9")
     assert_response :forbidden
     assert_equal 12, Directory.patient_limit

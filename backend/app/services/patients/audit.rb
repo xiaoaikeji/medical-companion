@@ -1,8 +1,8 @@
 module Patients
   module Audit
     ACTIONS = {
-      "patient.create" => "新增服务对象", "patient.edit" => "修改服务对象", "patient.unmark" => "取消本人标记",
-      "patient.archive" => "删除服务对象", "patient.restore" => "恢复服务对象",
+      "patient.create" => "新增家庭档案", "patient.edit" => "修改家庭档案", "patient.unmark" => "取消本人标记",
+      "patient.archive" => "删除家庭档案", "patient.restore" => "恢复家庭档案",
       "patient.grant" => "授权本单资料", "patient.revoke" => "撤销本单授权",
       "patient.read" => "查看证件号码", "patient.invalidate" => "撤销关联授权"
     }.freeze

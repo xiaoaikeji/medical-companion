@@ -1,5 +1,5 @@
-<% content_for :title, "服务对象详情" %>
-<%= render layout: "admins/shared/list_page_header", locals: { title: "服务对象详情", icon: :users } do %>
+<% content_for :title, "家庭档案详情" %>
+<%= render layout: "admins/shared/list_page_header", locals: { title: "家庭档案详情", icon: :users } do %>
   <%= admin_action_link(*@return, icon: :arrow_left) %>
 <% end %>
 <section class="card mb-3">
@@ -8,7 +8,7 @@
     <span class="text-secondary">#<%= @patient.id %></span>
     <% if @patient.self_record %>
       <span class="badge bg-blue-lt">本人</span>
-      <%= render "admins/shared/field_help", label: "查看本人标记说明", text: "由建档人自行标记，不能作为实名认证，也不会自动选为服务对象。" %>
+      <%= render "admins/shared/field_help", label: "查看本人标记说明", text: "由建档人自行标记，不能作为实名认证，也不会自动选为本次预约的服务对象。" %>
     <% end %>
   </div>
   <div class="card-body">

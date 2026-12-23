@@ -30,7 +30,7 @@ module Patients
         validate!(row)
         existing = Patient.active.where(user: owner, name: row.name).order(:id).to_a
         unless existing.empty? || same_name == existing.map(&:id)
-          raise Confirmation.new("已有同名服务对象，请选用原档案或确认另建", existing.map { |person| summary(person) })
+          raise Confirmation.new("已有同名档案，请选用原档案或确认另建", existing.map { |person| summary(person) })
         end
         replace!(owner, row, replace_self)
         save!(owner, row, "create")

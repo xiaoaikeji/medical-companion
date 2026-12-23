@@ -1,6 +1,6 @@
-<% content_for :title, "服务对象" %>
+<% content_for :title, "家庭档案" %>
 <% content_for :fill_content, "true" if @patients.empty? %>
-<%= render layout: "admins/shared/list_page_header", locals: { title: "服务对象", icon: :users } do %>
+<%= render layout: "admins/shared/list_page_header", locals: { title: "家庭档案", icon: :users } do %>
   <%= admin_action_link "返回用户详情", admins_user_path(@user, @back), icon: :arrow_left %>
 <% end %>
 <section class="card mb-3">
@@ -15,14 +15,14 @@
     <h2 class="card-title mb-0 text-break"><%= @user.display_name %></h2>
     <span class="text-secondary">用户编号 <%= @user.user_no %></span>
     <span class="badge bg-blue-lt ms-auto">有效档案 <%= @total %> 份</span>
-    <%= render "admins/shared/field_help", label: "查看有效档案说明", text: "仅列出该账号建立且未删除的档案。资料由建档人维护，是否需要证件取决于本次服务。" %>
+    <%= render "admins/shared/field_help", label: "查看有效档案说明", text: "这里列出该用户为自己或他人建立的有效档案，只有建档人能维护。" %>
   </div>
   <% if @patients.any? %>
     <div class="table-responsive">
       <table class="table table-vcenter card-table table-hover admin-list-table mb-0 text-nowrap">
         <thead><tr>
           <th scope="col" class="list-column-id px-2">ID</th>
-          <% %w[服务对象 身份证 医保卡].each do |label| %><th scope="col" class="px-2"><%= label %></th><% end %>
+          <% %w[姓名 身份证 医保卡].each do |label| %><th scope="col" class="px-2"><%= label %></th><% end %>
           <th scope="col" class="d-none d-md-table-cell px-2">建档时间</th>
           <th scope="col" class="list-column-action px-2">操作</th>
         </tr></thead>
@@ -46,7 +46,7 @@
     </div>
     <%= render "admins/shared/pagination", pagy: @pagy, url: ->(page) { admins_user_patients_path(@user, @context.merge(page: page)) } %>
   <% else %>
-    <%= render "admins/shared/list_empty", icon: :users, title: (@filters.any? ? "没有符合条件的档案" : "暂无服务对象"),
-          description: (@filters.any? ? "选择全部查看其他档案。" : "用户建档后可在这里查阅。") %>
+    <%= render "admins/shared/list_empty", icon: :users, title: (@filters.any? ? "没有符合条件的档案" : "暂无家庭档案"),
+          description: (@filters.any? ? "选择全部查看其他档案。" : "用户为自己或他人建档后，可在这里查看。") %>
   <% end %>
 </section>

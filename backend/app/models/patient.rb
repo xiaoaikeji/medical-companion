@@ -83,7 +83,7 @@ class Patient < ApplicationRecord
     if adding
       row = Setting.lock("FOR SHARE").find_by(key: "booking")
       limit = row ? Directory.patient_limit(row) : Directory::PATIENT_LIMIT
-      errors.add(:base, "已达服务对象上限，请先管理已有档案") if others.count >= limit
+      errors.add(:base, "已达家庭档案上限，请先管理已有档案") if others.count >= limit
     end
     if id_number && others.where.not(id_number: nil).select(:id, :id_number).any? { |other| other.id_number == id_number }
       errors.add(:base, "身份证号已绑定，请查看已有档案")

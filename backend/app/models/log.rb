@@ -51,7 +51,7 @@ class Log < ApplicationRecord
     [ "security", "storage_settings.refresh" ] => "刷新存储客户端",
     [ "settings", "directory.same_site_minutes" ] => "修改同一院区间隔",
     [ "settings", "directory.other_site_minutes" ] => "修改不同地点间隔",
-    [ "settings", "directory.patient_limit" ] => "修改服务对象上限",
+    [ "settings", "directory.patient_limit" ] => "修改家庭档案上限",
     [ "settings", "directory.max_days" ] => "修改最远可约天数",
     [ "settings", "directory.area" ] => "修改地区",
     [ "settings", "directory.hospital" ] => "维护院区",

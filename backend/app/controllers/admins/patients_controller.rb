@@ -16,7 +16,7 @@ module Admins
     def show
       @patient = Patient.for_admin.where(user: @user).find(Directory.id(params[:id]))
       @context = list_page_params.merge(document: params[:document].presence_in(%w[id insurance]), back: @back).compact_blank
-      @return = [ "返回服务对象", admins_user_patients_path(@user, @context) ]
+      @return = [ "返回家庭档案", admins_user_patients_path(@user, @context) ]
       if params[:from_log]
         log = Log.operations_visible_to(current_admin, access: user_access)
           .where(category: "patients", target_type: "Patient", target_id: @patient.id).find(Directory.id(params[:from_log]))

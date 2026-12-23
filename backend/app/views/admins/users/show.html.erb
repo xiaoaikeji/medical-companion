@@ -1,7 +1,7 @@
 <% content_for :title, "用户详情" %>
 <% back = @list_context.merge(history_page: (@history_pagy.page if @history_pagy && @history_pagy.page > 1)).compact %>
 <%= render layout: "admins/shared/list_page_header", locals: { title: "用户详情", icon: :users } do %>
-  <%= admin_action_link "服务对象", admins_user_patients_path(@user, back: back), icon: :users %>
+  <%= admin_action_link "家庭档案", admins_user_patients_path(@user, back: back), icon: :users %>
   <%= link_to admins_users_path(@list_context), class: "btn text-nowrap" do %><%= render "layouts/admins/icon", name: :arrow_left %>返回列表<% end %>
 <% end %>
 
