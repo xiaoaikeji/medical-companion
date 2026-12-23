@@ -28,6 +28,12 @@
       <% else %>
         <span>入驻审核 · <%= @review_result %></span>
       <% end %>
+      <% if @skill_results.present? %>
+        <div class="w-100 d-flex flex-wrap gap-2 align-items-center">
+          <span class="text-secondary">技能资质</span>
+          <% @skill_results.each do |result| %><span class="badge bg-secondary-lt text-wrap"><%= result %></span><% end %>
+        </div>
+      <% end %>
     </div>
   </section>
 <% end %>

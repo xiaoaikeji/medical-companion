@@ -5,6 +5,7 @@ class Taker < ApplicationRecord
   self.filter_attributes += %i[name phone nickname profile audit note]
   belongs_to :user, optional: true
   belongs_to :area
+  has_many :taker_skills, dependent: :restrict_with_error
   scope :live, -> { where(deleted_at: nil) }
   normalizes :name, :phone, :nickname, :note, with: ->(value) { value.strip.presence }
   validates :name, :nickname, presence: { message: "请填写此项" }, length: { maximum: 100, message: "最多填写 100 个字" }

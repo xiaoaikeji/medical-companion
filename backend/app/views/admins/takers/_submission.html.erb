@@ -1,0 +1,63 @@
+<%= form_with scope: :qualification, url: submit_skill_admins_taker_path(@taker, @item_context), data: { admin_form: true }, multipart: true do |f| %>
+  <%= f.hidden_field :token, value: @token %>
+  <% unless @item.new_record? %>
+    <div class="card-header border-top"><h2 class="card-title"><%= @item.submission_label %>材料</h2></div>
+  <% end %>
+  <div class="card-body">
+    <div class="row g-4">
+      <div class="col-12 col-md-6">
+        <div class="d-flex align-items-center gap-1 mb-2">
+          <%= f.label :proofs, "证明图片", class: class_names("form-label mb-0", required: @item.needs_proof?) %>
+          <%= render "admins/shared/field_help", label: "查看证明图片要求", text: "JPG、PNG 或 WebP，每张最多 10 MB，一次最多 5 张。仅供有权审核的管理员核验。" %>
+          <span class="small text-secondary ms-auto" data-proof-count aria-live="polite">0 / <%= TakerProof::MAX_FILES %></span>
+        </div>
+        <div class="dropzone" data-bs-toggle="dropzone" data-proof-upload
+             data-bs-max-size="<%= TakerProof::PURPOSE[:limit] %>" data-bs-max-files="<%= TakerProof::MAX_FILES %>"
+             data-bs-text-invalid-type="请选择 JPG、PNG 或 WebP 图片" data-bs-text-too-large="图片不能超过 10 MB"
+             data-bs-text-too-many="最多选择 5 张图片" data-bs-text-remove="移除文件">
+          <label class="dropzone-area p-3">
+            <%= f.file_field :proofs, multiple: true, include_hidden: false, required: @item.needs_proof?,
+                  accept: ".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp", class: "dropzone-input" %>
+            <%= render "layouts/admins/icon", name: :import, icon_class: "icon-md text-primary" %>
+            <span class="dropzone-title">拖入图片或<span class="text-primary">点击选择</span></span>
+            <span class="dropzone-hint">支持多张图片，请保持文字清晰完整</span>
+          </label>
+        </div>
+        <button class="btn btn-sm mt-2 d-none" type="button" data-clear-proofs>清空图片</button>
+      </div>
+      <div class="col-12 col-md-6">
+        <div class="d-flex align-items-center gap-1 mb-2">
+          <%= f.label :expiry_date, "到期时间", class: class_names("form-label mb-0", required: @item.needs_expiry?) %>
+          <%= render "admins/shared/field_help", label: "查看到期时间说明",
+                text: "按证明上的实际期限填写北京时间。到期后本项不再有效。#{'长期有效可留空。' unless @item.needs_expiry?}" %>
+        </div>
+        <div class="row g-2">
+          <div class="col-7">
+            <%= render "admins/shared/date_field", id: "qualification_expiry_date", name: f.field_name(:expiry_date),
+                  value: @expiry_date, label: "到期日期", placeholder: "选择到期日期", required: @item.needs_expiry?, clearable: false %>
+          </div>
+          <div class="col-5">
+            <%= f.time_field :expiry_time, value: @expiry_time, required: @item.needs_expiry?, class: "form-control", aria: { label: "到期时刻" } %>
+          </div>
+        </div>
+        <div class="form-label mt-3">认定方式</div>
+        <div class="d-flex gap-2 align-items-center flex-wrap">
+          <span class="status-dot bg-<%= @item.manual? ? "blue" : "green" %>"></span>
+          <span><%= @item.manual? ? "人工审核" : "免审" %></span>
+          <span class="text-secondary"><%= @item.manual? ? "提交后等待审核" : "提交后自动通过" %></span>
+        </div>
+        <% if @item.renewing? %><div class="mt-2 text-warning">新证生效前，原证到期即失效。</div><% end %>
+        <% unless @item.manual? %>
+          <label class="form-check mt-2 mb-0">
+            <%= f.check_box :effective, class: "form-check-input", required: true %>
+            <span class="form-check-label">已确认本项能力或证明当前生效</span>
+          </label>
+        <% end %>
+      </div>
+    </div>
+  </div>
+  <div class="<%= admin_form_actions_class("card-footer bg-transparent") %>">
+    <%= admin_action_link "取消", admins_taker_path(@taker, @context), icon: :close %>
+    <%= render "admins/shared/submit_button", label: "提交#{@item.submission_label}", icon: :save %>
+  </div>
+<% end %>

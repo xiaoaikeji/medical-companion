@@ -55,6 +55,44 @@ class TakerConcurrencyTest < ActiveSupport::TestCase
     end
   end
 
+  test "two profiles competing for one account serialize and cannot overwrite the first binding" do
+    account = User.create!(platform: "wechat")
+    left, right = Array.new(2) { Taker.create!(area: @area, **@input.slice(:name, :nickname, :phone)) }
+    a = TakerBinding.new(@one, left)
+    b = TakerBinding.new(@two, right)
+    form = { account_id: account.id, verified: "1" }
+    second = form.merge(token: b.confirmation(account))
+    assert_difference("Log.where(action: 'taker.bind').count") do
+      race(-> { a.bind!(form.merge(token: a.confirmation(account))) }) do
+        assert_raises(TakerChange::Conflict) { b.bind!(second) }
+      end
+    end
+    assert_equal account.id, left.reload.user_id
+    assert_nil right.reload.user_id
+  ensure
+    Taker.where(area_id: @area.id).delete_all
+    account&.destroy!
+  end
+
+  test "concurrent decisions produce only one result and a single audit history entry" do
+    row = Taker.create!(area: @area, **@input.slice(:name, :nickname, :phone))
+    skill = Skill.create!(name: "陪同#{SecureRandom.hex}", kind: 1, enabled: true, rules: { review_required: true })
+    item = row.taker_skills.create!(skill: skill)
+    a = TakerQualification.new(@one, row, item)
+    b = TakerQualification.new(@two, Taker.find(row.id), TakerSkill.find(item.id))
+    stale = { decision: "reject", reason: "资料不全", token: b.token }
+    assert_difference("Log.count") do
+      race(-> { a.review!(decision: "approve", token: a.token, verified: "1") }) do
+        assert_raises(TakerChange::Conflict) { b.review!(stale) }
+      end
+    end
+    assert_equal 1, item.reload.status
+    assert_equal @one.id, item.history.sole.fetch("reviewer_id")
+  ensure
+    item&.destroy!
+    skill&.destroy!
+  end
+
   private
 
   def race(first, &second)

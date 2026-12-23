@@ -1,5 +1,6 @@
 class Skill < ApplicationRecord
   KINDS = { 1 => "技能", 2 => "资质" }.freeze
+  has_many :taker_skills, dependent: :restrict_with_error
   has_many :service_skills, dependent: :restrict_with_error
   validates :kind, inclusion: { in: KINDS.keys }
   validates :name, presence: true, uniqueness: { scope: :kind }, length: { maximum: 100 }
@@ -34,6 +35,10 @@ class Skill < ApplicationRecord
       raise Catalog::Error, "状态已变化，请刷新核对" if desired == enabled?
       if !desired && service_skills.distinct.count(:service_id).to_s != (input[:linked_count] || "0")
         raise Catalog::Error, "关联服务已变化，请刷新后重新确认"
+      end
+
+      if !desired && taker_skills.where(taker_id: Taker.live.select(:id)).exists? != (input[:registered] == "1")
+        raise Catalog::Error, "人员登记情况已变化，请刷新后重新确认"
       end
 
       self.enabled = desired

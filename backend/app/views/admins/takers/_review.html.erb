@@ -1,0 +1,30 @@
+<div class="<%= admin_form_actions_class("card-footer") %>">
+  <button type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#reject"><%= @item.renewing? ? "驳回续证" : "驳回" %></button>
+  <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#approve"><%= @item.renewing? ? "通过续证" : "审核通过" %></button>
+</div>
+<% { "approve" => "审核通过", "reject" => "驳回" }.each do |decision, label| %>
+  <% approve = decision == "approve" %>
+  <% body = capture do %>
+    <%= form_with scope: :qualification, url: review_skill_admins_taker_path(@taker, @item_context), id: "#{decision}-form", data: { admin_form: true } do |f| %>
+      <%= f.hidden_field :token, value: @token, id: nil %>
+      <%= f.hidden_field :decision, value: decision, id: nil %>
+      <% if approve %>
+        <label class="d-flex align-items-center justify-content-center gap-2 mb-0">
+          <%= f.check_box :verified, class: "form-check-input mt-0 flex-shrink-0", required: true %>
+          <span>已核实真实性、适用范围和当前有效期</span>
+        </label>
+      <% else %>
+        <%= f.label :reason, "驳回原因", class: "form-label required" %>
+        <%= f.text_area :reason, value: @reason, rows: 3, class: "form-control", required: true, placeholder: "说明补交内容，请勿填写证件号码" %>
+      <% end %>
+    <% end %>
+  <% end %>
+  <% effect = if @item.renewing?
+       approve ? "通过后新证立即替换原证。" : "可重新补交，原证到期时间保持不变。"
+     else
+       approve ? "只通过此项，不改变入驻状态或接单资格。" : "仅驳回本项，可以补交后重新审核。"
+     end %>
+  <%= render "admins/shared/confirmation_modal", modal_id: decision, title: (@item.renewing? ? "续证#{label}" : label), context: "#{@taker.name} · #{@skill.name}",
+        form_id: "#{decision}-form", form_body: body, description: effect, color: approve ? "primary" : "danger",
+        confirm_label: approve ? "确认通过" : "确认驳回", confirm_icon: approve ? :check : :close %>
+<% end %>

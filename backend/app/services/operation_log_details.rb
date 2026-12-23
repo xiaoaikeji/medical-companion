@@ -110,6 +110,15 @@ class OperationLogDetails
       return Projection.new(rows.merge(subsidy(log)), false)
     end
     if log.category == "personnel" && TakerChange::ACTIONS.key?(log.action)
+      if log.action == "taker.bind"
+        return Projection.new({ "账号绑定" => "已核实本人，首次绑定", "入驻状态" => "保持原状态" }, false)
+      end
+      if log.details["skill_id"]
+        skill = Skill.find_by(id: log.details["skill_id"])
+        rows = { "技能资质" => skill&.name || "—", "办理事项" => TakerChange::ACTIONS[log.action] }
+        rows["办理结果"] = log.details["outcome"] if log.details["outcome"].in?(%w[免审通过 待审核 已通过 已驳回])
+        return Projection.new(rows, false)
+      end
       labels = TakerChange::FIELDS.slice(*Array(log.details["fields"])).values
       rows = { "变更字段" => labels.join("、") }
       { "area_id" => "主地区", "area_ids" => "服务范围" }.each do |key, label|

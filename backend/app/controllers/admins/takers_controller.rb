@@ -1,5 +1,6 @@
 module Admins
   class TakersController < BaseController
+    include TakerOperations
     before_action :authorize_and_load
     rescue_from TakerChange::Denied do
       render file: Rails.public_path.join("403.html"), layout: false, status: :forbidden
@@ -30,6 +31,8 @@ module Admins
     end
 
     def show
+      @items = @taker.taker_skills.includes(:skill).order(:id)
+      @choices = Skill.available.where.not(id: @items.map(&:skill_id)).group_by(&:kind)
       @areas = selected_areas(@taker.area_ids)
       @account = user_access.users.select(:id, :nickname, :platform, :user_no, :status).find_by(id: @taker.user_id) if @taker.user_id
     end

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_23_010000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_23_060000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -616,6 +616,20 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_010000) do
     t.check_constraint "(kind = ANY (ARRAY[1, 2])) AND length(TRIM(BOTH FROM name)) > 0 AND jsonb_typeof(rules) = 'object'::text", name: "skill_definition"
   end
 
+  create_table "taker_skills", force: :cascade do |t|
+    t.bigint "taker_id", null: false
+    t.bigint "skill_id", null: false
+    t.integer "status", limit: 2, default: 0, null: false
+    t.jsonb "details", default: {}, null: false
+    t.datetime "expires_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["expires_at"], name: "skill_expiry", where: "((status = 1) AND (expires_at IS NOT NULL))"
+    t.index ["skill_id", "status", "taker_id"], name: "taker_qualification"
+    t.index ["taker_id", "skill_id"], name: "index_taker_skills_on_taker_id_and_skill_id", unique: true
+    t.check_constraint "status >= 0 AND status <= 3", name: "taker_skill_status"
+  end
+
   create_table "takers", force: :cascade do |t|
     t.bigint "user_id"
     t.bigint "area_id", null: false
@@ -758,6 +772,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_010000) do
   add_foreign_key "service_skills", "services"
   add_foreign_key "service_skills", "skills"
   add_foreign_key "services", "categories"
+  add_foreign_key "taker_skills", "skills"
+  add_foreign_key "taker_skills", "takers"
   add_foreign_key "takers", "areas"
   add_foreign_key "takers", "users"
   add_foreign_key "user_apps", "apps", column: ["provider", "appid"], primary_key: ["provider", "appid"]

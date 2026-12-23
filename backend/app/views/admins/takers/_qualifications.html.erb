@@ -1,0 +1,46 @@
+<%= render "admins/shared/enhanced_select_assets" %>
+<%= render layout: "admins/shared/form_section", locals: { title: "技能与资质", help: "可先登记，再绑定账号。每项单独认定，不改变入驻状态和接单资格。" } do %>
+  <% if @choices.any? %>
+    <%= form_with url: qualification_admins_taker_path(@taker), method: :get, class: "col-12 col-lg-6" do |f| %>
+      <% URI.decode_www_form(@context.to_query).each do |key, value| %>
+        <%= hidden_field_tag key, value, id: nil %>
+      <% end %>
+      <div class="row g-2">
+        <div class="col min-w-0">
+          <% groups = Skill::KINDS.filter_map { |kind, label| [label, @choices[kind].map { |s| [s.name, s.id] }] if @choices[kind] } %>
+          <%= select_tag :skill_id, grouped_options_for_select(groups), include_blank: true, required: true,
+                class: "form-select", data: { enhanced_select: "search" }, placeholder: "选择技能或资质", aria: { label: "选择技能或资质" } %>
+        </div>
+        <div class="col-auto"><%= render "admins/shared/submit_button", label: "登记", icon: :plus %></div>
+      </div>
+    <% end %>
+  <% end %>
+  <% if @items.empty? %>
+    <div class="col-12 text-secondary">暂无登记记录</div>
+  <% else %>
+    <div class="col-12">
+      <div class="list-group list-group-flush">
+        <% @items.each do |item| %>
+          <div class="list-group-item px-0">
+            <div class="row align-items-center g-2">
+              <div class="col-12 col-md-4 d-flex align-items-center gap-2">
+                <span class="text-secondary text-nowrap"><%= Skill::KINDS[item.skill.kind] %></span>
+                <strong class="text-break"><%= item.skill.name %></strong>
+              </div>
+              <div class="col-12 col-md-3 d-flex flex-wrap gap-2">
+                <%= qualification_badge(item) %>
+                <% if item.renewal_result %><span class="text-secondary"><%= item.renewal_result %></span><% end %>
+              </div>
+              <div class="col text-secondary"><%= item.expires_at ? "到期 #{admin_list_time(item.expires_at)}" : "未设到期时间" %></div>
+              <div class="col-auto">
+                <% label = item.reviewable? ? "审核" : "查看" %>
+                <%= admin_action_link label, qualification_admins_taker_path(@taker, @context.merge(skill_id: item.skill_id)),
+                      icon: :eye, classes: "btn-sm btn-outline-primary" %>
+              </div>
+            </div>
+          </div>
+        <% end %>
+      </div>
+    </div>
+  <% end %>
+<% end %>

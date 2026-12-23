@@ -1,0 +1,55 @@
+<% content_for :title, "绑定本人账号" %>
+<%= render layout: "admins/shared/list_page_header", locals: { title: "绑定本人账号", icon: :user } do %>
+  <%= admin_action_link "返回档案", admins_taker_path(@taker, @context), icon: :arrow_left %>
+<% end %>
+<section class="card">
+  <%= render layout: "admins/shared/form_section", locals: { title: "核对档案", first: true, actions: taker_badge(@taker) } do %>
+    <%= render "admins/shared/field_rows", columns: 3, fields: {
+          "档案编号" => "##{@taker.id}", "姓名" => @taker.name, "联系电话" => taker_phone(@taker) } %>
+  <% end %>
+  <%= render layout: "admins/shared/form_section", locals: { title: "查找微信用户", help: "请本人提供用户编号，或从用户详情核对。多个小程序共用同一份人员档案。" } do %>
+    <%= form_with scope: :binding_form, url: account_admins_taker_path(@taker, @context), class: "col-12 col-lg-6", autocomplete: "off" do |f| %>
+      <%= f.label :number, "用户编号", class: "form-label required" %>
+      <div class="d-flex gap-2">
+        <%= f.text_field :number, value: @number, readonly: @candidate.present?, required: true, maxlength: 8, pattern: "[0-9]{8}", inputmode: "numeric",
+              placeholder: "输入 8 位用户编号", class: "form-control", size: nil %>
+        <% if @candidate %>
+          <%= admin_action_link "重新查找", account_admins_taker_path(@taker, @context), icon: :search %>
+        <% else %>
+          <%= render "admins/shared/submit_button", label: "查找", icon: :search %>
+        <% end %>
+      </div>
+    <% end %>
+    <div class="col-12 text-secondary">编号、昵称和手机号只能帮助查找，请当面或通过其他可靠方式核实本人身份。</div>
+  <% end %>
+  <% if @candidate %>
+    <%= render layout: "admins/shared/form_section", locals: { title: "核对账号" } do %>
+      <% fields = { "用户编号" => @candidate.user_no, "微信昵称" => @candidate.display_name } %>
+      <% if user_access.mobile? && (mobile = @candidate.verified_mobile).present? %>
+        <% fields["验证手机"] = mobile.length > 7 ? "#{mobile.first(3)}****#{mobile.last(4)}" : "****" %>
+      <% end %>
+      <%= render "admins/shared/field_rows", columns: 3, fields: fields %>
+      <% if @token %><div class="col-12 text-warning">只能首次绑定。绑定后入驻状态不变，仍须另行核实接单资格。</div><% end %>
+    <% end %>
+  <% end %>
+  <% if @token %>
+    <div class="<%= admin_form_actions_class("card-footer") %>">
+      <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#bind-account">绑定本人账号</button>
+    </div>
+  <% end %>
+</section>
+<% if @token %>
+  <% body = capture do %>
+    <%= form_with scope: :binding_form, url: bind_account_admins_taker_path(@taker, @context), id: "bind-form", data: { admin_form: true } do |f| %>
+      <%= f.hidden_field :account_id, value: @candidate.id %>
+      <%= f.hidden_field :token, value: @token %>
+      <label class="d-flex align-items-center justify-content-center gap-2 mb-0">
+        <%= f.check_box :verified, class: "form-check-input mt-0 flex-shrink-0", required: true %>
+        <span>已核实为本人账号</span>
+      </label>
+    <% end %>
+  <% end %>
+  <%= render "admins/shared/confirmation_modal", modal_id: "bind-account", title: "确认绑定本人账号",
+        context: "#{@taker.name} · #{@candidate.display_name}（#{@candidate.user_no}）", form_id: "bind-form", form_body: body,
+        description: "各小程序共用此关联。绑定后不能在档案中换绑或解绑。", color: "primary", confirm_label: "确认绑定", confirm_icon: :check %>
+<% end %>

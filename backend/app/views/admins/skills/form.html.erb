@@ -2,6 +2,14 @@
 <% content_for :title, title %>
 <%= render "admins/shared/enhanced_select_assets" %>
 <%= render layout: "admins/shared/list_page_header", locals: { title: title, icon: :settings } do %>
+  <% if row.persisted? %>
+    <% count = row.service_skills.distinct.count(:service_id) %>
+    <% if count.positive? %><%= link_to "#{count} 个关联服务", admins_skill_path(row, @context), class: "text-nowrap" %><% end %>
+    <button type="button" class="btn btn-link px-1" data-bs-toggle="tooltip" data-bs-trigger="hover focus click"
+            title="关联服务 <%= count %> 个。停用后保留个人记录和服务条件，本项不再有效。同组没有其他可选项的服务将无法预约。更改认定要求后须重新核对材料。">
+      <%= render "layouts/admins/icon", name: :info %>修改影响
+    </button>
+  <% end %>
   <%= admin_action_link "返回列表", admins_skills_path(@context), icon: :arrow_left %>
 <% end %>
 <%= form_with model: row, url: (row.persisted? ? admins_skill_path(row, @context) : admins_skills_path(@context)), class: "card", data: { admin_form: true } do |f| %>
@@ -24,9 +32,6 @@
           <span class="form-check-label"><%= label %></span>
         </label>
       </div>
-    <% end %>
-    <% if row.persisted? && (count = row.service_skills.distinct.count(:service_id)).positive? %>
-      <div class="col-12"><div class="alert alert-info mb-0 d-block">有 <%= link_to "#{count} 个关联服务", admins_skill_path(row, @context) %>。停用后保留原条件，同组没有其他可选项的服务将无法预约。</div></div>
     <% end %>
   <% end %>
   <div class="<%= admin_form_actions_class("card-footer bg-transparent") %>">

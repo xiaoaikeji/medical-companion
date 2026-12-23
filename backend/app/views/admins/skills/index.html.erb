@@ -42,11 +42,12 @@
               <%= admin_action_link "详情", admins_skill_path(row, @context), icon: :eye, classes: "btn-sm px-1 px-xxl-2 btn-info" %>
               <% if @manage %>
                 <%= admin_action_link "编辑", edit_admins_skill_path(row, @context), icon: :edit, classes: "btn-sm px-1 px-xxl-2 btn-outline-primary" %>
-                <% confirm = row.enabled? && @counts.key?(row.id) %>
+                <% confirm = row.enabled? && (@counts.key?(row.id) || @registered.include?(row.id)) %>
                 <%= form_with scope: :skill, url: status_admins_skill_path(row, @context), method: :patch, id: dom_id(row, :status), data: { admin_form: true } do |f| %>
                   <%= f.hidden_field :revision, value: row.revision, id: nil %>
                   <%= f.hidden_field :enabled, value: row.enabled? ? "0" : "1", id: nil %>
-                  <%= f.hidden_field :linked_count, value: @counts[row.id], id: nil if confirm %>
+                  <%= f.hidden_field :linked_count, value: @counts.fetch(row.id, 0), id: nil if confirm %>
+                  <%= f.hidden_field :registered, value: "1", id: nil if @registered.include?(row.id) %>
                   <%= admin_status_button(row.enabled? ? :disable : :enable, modal: (dom_id(row, :disable) if confirm)) %>
                 <% end %>
               <% end %>
@@ -61,10 +62,12 @@
 </section>
 <% if @manage %>
   <% @items.each do |row| %>
-    <% next unless row.enabled? && @counts.key?(row.id) %>
+    <% next unless row.enabled? && (@counts.key?(row.id) || @registered.include?(row.id)) %>
+    <% impact = @registered.include?(row.id) ? "已登记的个人记录保留，本项不再有效。" : "" %>
+    <% impact += "已关联 #{@counts[row.id]} 个服务。停用后保留原条件，同组没有其他可选项的服务将无法预约。" if @counts.key?(row.id) %>
     <%= render "admins/shared/confirmation_modal", modal_id: dom_id(row, :disable), form_id: dom_id(row, :status),
           title: "停用#{Skill::KINDS.fetch(row.kind)}", context: row.name, color: "warning",
-          description: "已关联 #{@counts[row.id]} 个服务。停用后保留原条件，同组没有其他可选项的服务将无法预约。",
+          description: impact,
           confirm_label: "确认停用", confirm_icon: :alert %>
   <% end %>
 <% end %>

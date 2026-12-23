@@ -2,7 +2,10 @@ class TakerChange
   class Denied < StandardError; end
   class Conflict < StandardError; end
 
-  ACTIONS = { "taker.create" => "新增服务人员", "taker.update" => "修改服务人员" }.freeze
+  ACTIONS = { "taker.create" => "新增服务人员", "taker.update" => "修改服务人员",
+    "taker.bind" => "首次绑定本人账号", "taker.submit" => "登记技能资质", "taker.renew" => "提交续证",
+    "taker.resubmit" => "补交技能资质", "taker.approve" => "通过技能资质", "taker.reject" => "驳回技能资质",
+    "taker.preview" => "预览人员证明", "taker.download" => "下载人员证明" }.freeze
   FIELDS = { "name" => "姓名", "nickname" => "展示名称", "phone" => "联系电话", "gender" => "性别",
     "area_id" => "主地区", "area_ids" => "服务范围", "title" => "头衔", "years" => "从业年数",
     "tags" => "个人标签", "intro" => "个人介绍", "note" => "内部备注" }.freeze
@@ -27,7 +30,7 @@ class TakerChange
     verifier.generate([ identity, SecureRandom.uuid ], purpose: :taker_form)
   end
 
-  def save!(input)
+  def authorized_transaction
     Taker.transaction(requires_new: true) do
       admin = Admin.lock.find(@actor.id)
       raise Denied unless Setting.lock.find_by(key: "admin_user_access:#{admin.id}")
@@ -37,6 +40,13 @@ class TakerChange
         [ admin.role, admin.session_version ] == [ @actor.role, @actor.session_version ]
 
       @record.lock! if @record.persisted?
+      raise Conflict, STALE if @record.deleted_at
+      ApplicationRecord.uncached { yield admin, access }
+    end
+  end
+
+  def save!(input)
+    authorized_transaction do |admin|
       expected, nonce = verifier.verified(input[:token].to_s, purpose: :taker_form)
       raise Conflict, STALE unless expected == identity && @record.deleted_at.nil?
       if Log.exists?(category: "personnel", actor_id: admin.id, correlation_id: nonce)
@@ -60,6 +70,14 @@ class TakerChange
   end
 
   private
+
+  def ticket(purpose, *versions)
+    verifier.generate([ identity, *versions ], purpose: purpose)
+  end
+
+  def valid_ticket?(token, purpose, *versions)
+    verifier.verified(token.to_s, purpose: purpose) == [ identity, *versions ]
+  end
 
   def verifier = Rails.application.message_verifier("taker-change")
   def identity = [ @actor.id, @actor.role, @actor.session_version, @record.id, @record.updated_at&.iso8601(6) ]

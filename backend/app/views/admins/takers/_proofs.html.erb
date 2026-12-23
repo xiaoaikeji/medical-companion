@@ -1,0 +1,26 @@
+<%= render layout: "admins/shared/form_section", locals: { title: title } do %>
+  <%= render "admins/shared/field_rows", fields: { "状态" => result, "到期时间" => admin_list_time(expiry, fallback: "未设置") } %>
+  <% ids.each_with_index do |id, index| %>
+    <% url = proof_admins_taker_path(@taker, skill_id: @skill.id, proof_id: id) %>
+    <% label = "#{title} · 证明图片 #{index + 1}" %>
+    <div class="col-12 col-md-6 d-flex flex-wrap gap-2 align-items-center">
+      <span>证明图片 <%= index + 1 %></span>
+      <button type="button" class="btn btn-sm btn-outline-primary" data-bs-toggle="modal" data-bs-target="#proof-<%= id %>">
+        <%= render "layouts/admins/icon", name: :eye %>预览
+      </button>
+      <%= link_to "下载", proof_admins_taker_path(@taker, skill_id: @skill.id, proof_id: id, download: 1), class: "btn btn-sm" %>
+    </div>
+    <div class="modal modal-blur fade" id="proof-<%= id %>" data-proof-source="<%= url %>" tabindex="-1" aria-label="<%= label %>" aria-hidden="true">
+      <div class="modal-dialog modal-xl modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+          <div class="modal-header"><h2 class="modal-title"><%= label %></h2><button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭图片预览"></button></div>
+          <div class="modal-body">
+            <div role="status" class="text-center"></div>
+            <img class="img-fluid d-block mx-auto rounded" alt="<%= label %>">
+          </div>
+          <div class="modal-footer"><button type="button" class="btn" data-bs-dismiss="modal">关闭</button></div>
+        </div>
+      </div>
+    </div>
+  <% end %>
+<% end %>

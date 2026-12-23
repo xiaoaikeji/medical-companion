@@ -9,6 +9,7 @@ module Admins
       rows = rows.where(kind: @filters[:kind]) if @filters[:kind]
       rows = rows.where(enabled: @filters[:state] == "active") if @filters[:state]
       @pagy, @items = pagy(rows)
+      @registered = @manage ? TakerSkill.where(skill_id: @items.map(&:id), taker_id: Taker.live.select(:id)).distinct.pluck(:skill_id) : []
       @counts = ServiceSkill.where(skill_id: @items.map(&:id)).group(:skill_id).distinct.count(:service_id)
     end
 
@@ -31,7 +32,7 @@ module Admins
     end
 
     def status
-      input = params.expect(skill: %i[revision enabled linked_count])
+      input = params.expect(skill: %i[revision enabled linked_count registered])
       @skill.change_status!(current_admin, input)
       redirect_to admins_skills_path(@context), status: :see_other, notice: "已#{@skill.enabled? ? '启用' : '停用'}「#{@skill.name}」"
     rescue Catalog::Denied

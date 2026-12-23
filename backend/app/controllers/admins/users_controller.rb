@@ -65,7 +65,12 @@ module Admins
       if Taker.manage?(current_admin, user_access)
         @taker = Taker.live.select(:id, :status, :nickname).find_by(user_id: @user.id)
       elsif current_admin.role == "customer_service"
-        @review_result = Taker.live.select(:status).find_by(user_id: @user.id)&.review_result
+        personnel = Taker.live.select(:id, :status).find_by(user_id: @user.id)
+        @review_result = personnel&.review_result
+      end
+      if (record = @taker || personnel)
+        # Do not pass history, proof references or internal opinions to the user page.
+        @skill_results = record.taker_skills.review_results
       end
       @identities = identities.where(user_id: @user.id)
         .select(:status)
