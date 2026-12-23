@@ -159,7 +159,8 @@ class PatientRegistryTest < ActiveSupport::TestCase
     assert_raises(Patients::Denied) { verified.reveal!(row[:id], type: 2, proof: proof) }
     assert_equal "TEST-DOC-1234X", verified.reveal!(row[:id], type: 1, proof: proof)
     assert_raises(Patients::Denied) { verified.reveal!(row[:id], type: 1, proof: proof) }
-    assert_raises(Patients::Denied) { @registry.update!(row[:id], version: 0, values: { id_number: "" }) }
+    disconnected = Patients::Registry.new(@session, orders: nil)
+    assert_raises(Patients::Denied) { disconnected.update!(row[:id], version: 0, values: { id_number: "" }) }
     assert_equal row, @registry.list.first
     assert_equal 1, Log.where(action: "patient.read").count
   end

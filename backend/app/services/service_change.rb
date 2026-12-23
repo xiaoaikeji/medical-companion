@@ -77,6 +77,8 @@ class ServiceChange
   end
 
   def in_flight?
+    return true if Order.unfinished.exists?(service_id: @record.id)
+
     events = MarketingEvent.where(kind: "checkout")
     events.where(action: "confirm").where("result->>'item' = ?", @record.code)
       .where.not(number: events.where(action: "complete").or(events.where(action: "settle").where("result->>'paid' = 'false'")).select(:number)).exists?

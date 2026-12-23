@@ -12,6 +12,7 @@ Rails.application.config.filter_parameters += [
   /\A(?:name|remark|gender|age)\z/i,
   /\A(?:taker|qualification|binding_form|area|hospital|directory_reason|booking_settings|setting_token)(?:\z|\[|%5b)/i,
   /\Alevel(?:\z|\[|%5b)/i, :membership, :gift, :review, :confirmation, :adjustment, :point_settings, :passw, :email, :secret, :token, :_key, :crypt, :salt, :certificate, :otp, :ssn, :cvv, :cvc,
+  :snapshot, :order_form, :idempotency_key, :request_digest,
   :id_number, :insurance_number, :emergency_contact, :care_needs, :birthday, :patient_form, /\Aprofile\z/i,
   :mobile, :phone, :authorization, :private_key, :auth_code, :pre_auth_code, :state, :signature, :echostr, :ticket, :xml, :database_url, :redis_url,
   :ciphertext, :req_info, :webhook, :verification_pem, :wechatid, :userstr, /\Aprivacy\z/i, :buttons, :media_id, :head_image, :proof_id,

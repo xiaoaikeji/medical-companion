@@ -1,0 +1,75 @@
+<% content_for :title, "预约订单" %>
+<% content_for :fill_content, "true" if @orders&.empty? %>
+<%= render layout: "admins/shared/list_page_header", locals: { title: "预约订单", icon: :calendar } do %>
+  <% if @return %><%= admin_action_link(*@return, icon: :arrow_left) %><% end %>
+<% end %>
+<% rows = [
+  { label: "履约状态", key: :status, options: Order::STATES, selected: @filters[:status] },
+  { label: "支付状态", key: :payment_status, options: Order::PAYMENTS, selected: @filters[:payment_status] },
+  { label: "来源应用", key: :app_id, options: @apps, selected: @filters[:app_id] }
+] %>
+<%= render "admins/shared/list_filters", id: "order-filters", label: "预约订单筛选", rows: rows,
+      filter_url: ->(changes) { admins_orders_path(@base.merge(changes).compact) } %>
+<section class="<%= class_names("card", "flex-fill" => @orders&.empty?) %>">
+  <% if @owner %>
+    <div class="card-header gap-2 flex-wrap">
+      <h2 class="card-title text-break mb-0"><%= @owner.display_name %></h2>
+      <span class="text-secondary">用户编号 <%= @owner.user_no %></span>
+      <% if @profile %>
+        <span class="badge bg-blue-lt">家庭档案 #<%= @profile.id %> · <%= patient_name(@profile) %></span>
+      <% end %>
+    </div>
+  <% end %>
+  <div class="card-header flex-shrink-0">
+    <%= admin_list_search admins_orders_path, date_search: true do |f| %>
+      <% @base.except(:q, :date_range, :back).each do |key, value| %><%= f.hidden_field key, value: value %><% end %>
+      <% @origin[:back]&.each do |key, value| %><%= hidden_field_tag "back[#{key}]", value %><% end %>
+      <div class="list-keyword">
+        <%= f.search_field :q, value: @filters[:q], size: nil, maxlength: 100, class: "form-control", placeholder: "订单编号 / 下单用户", aria: { label: "订单编号、用户昵称或用户编号" } %>
+      </div>
+      <%= render "admins/shared/list_date_range", id: "order-range", name: :date_range, label: "下单日期", value: @filters[:date_range], error: @date_errors[:date_range] %>
+      <%= render "admins/shared/list_search_actions", reset_url: (admins_orders_path(@origin) if @filters.any?) %>
+      <%= render "admins/shared/list_date_feedback" %>
+    <% end %>
+  </div>
+  <% if @orders&.empty? %>
+    <%= render "admins/shared/list_empty", icon: :calendar, title: (@filters.any? ? "暂无符合条件的订单" : "暂无预约订单") %>
+  <% elsif @orders %>
+    <table class="table table-sm table-auto table-vcenter card-table table-hover admin-list-table marketing-table mb-0">
+      <thead><tr>
+        <th class="list-column-id px-2">ID</th>
+        <th class="px-1">服务项目</th>
+        <th class="px-1 w-1 text-nowrap">订单编号</th>
+        <% unless @owner %><th class="px-1 text-nowrap">下单用户</th><% end %>
+        <th class="px-1 w-1 text-nowrap">服务对象</th>
+        <th class="px-1 text-nowrap">来源应用</th>
+        <% %w[预约时间 履约状态 支付状态 应付金额].each do |label| %><th class="px-1 w-1 text-nowrap"><%= label %></th><% end %>
+        <th class="w-1 px-1">操作</th>
+      </tr></thead>
+      <tbody>
+        <% @orders.each do |order| %>
+          <% path = admins_order_path(order, @context) %>
+          <tr>
+            <%= admin_list_id(order.id) %>
+            <td class="px-1"><%= render "admins/shared/list_text", text: order.item.fetch("name"), url: path, fit: true, multiline: true %></td>
+            <td class="px-1 text-nowrap" data-label="订单编号"><%= order.order_no %></td>
+            <% unless @owner %>
+              <td class="px-1" data-label="下单用户">
+                <div class="flex-fill"><%= render "admins/shared/list_text", text: @buyers.fetch(order.user_id).display_name, fit: true %></div>
+              </td>
+            <% end %>
+            <td class="px-1 text-nowrap" data-label="服务对象"><%= order_name(order.snapshot.dig("patient", "name")) %></td>
+            <td class="px-1" data-label="来源应用"><div class="flex-fill w-0 min-w-100"><%= order_source(order) %></div></td>
+            <td class="px-1 text-nowrap marketing-summary" data-label="预约时间"><%= admin_list_time(order.scheduled_at, fallback: "待确定") %></td>
+            <td class="px-1 marketing-status" data-label="履约状态"><%= order_badge(order.status, Order::STATES) %></td>
+            <td class="px-1" data-label="支付状态"><%= order_badge(order.payment_status, Order::PAYMENTS) %></td>
+            <td class="px-1 text-nowrap" data-label="应付金额"><%= order_amount(order.amount_due) %></td>
+            <td class="px-1 marketing-actions"><%= admin_action_link "详情", path, icon: :eye, classes: "btn-sm btn-info" %></td>
+            <%= render "admins/shared/record_toggle" %>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+    <%= render "admins/shared/pagination", pagy: @pagy, url: ->(page) { admins_orders_path(@base.merge(page: page)) } %>
+  <% end %>
+</section>

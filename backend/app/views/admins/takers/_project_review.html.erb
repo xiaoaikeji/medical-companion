@@ -61,7 +61,7 @@
           <%= f.hidden_field :service_id, value: service.id, id: nil %>
           <%= f.hidden_field :operation, value: action, id: nil %>
           <%= f.hidden_field :token, value: @project_change.token(action, service, @review), id: nil %>
-          <p class="text-secondary"><%= danger ? "请逐笔复核未完成预约，受限服务不得开始或继续。系统尚未接入订单，不会自动改派。" : "仍须满足技能资质、平台限制和本人意愿。不会替本人开启接单。" %></p>
+          <p class="text-secondary"><%= danger ? "请逐笔核对未完成的预约。受限服务不能开始或继续，系统不会自动改派。" : "仍须满足技能资质、平台限制和本人意愿。不会替本人开启接单。" %></p>
           <%= f.label :reason, "操作原因", for: "#{dialog}-reason", class: "form-label required" %>
           <%= f.text_area :reason, id: "#{dialog}-reason", value: (failed ? @project_input[:reason] : nil),
                 required: true, rows: 2, class: "form-control", placeholder: "请勿填写联系方式、证件号码或附件地址" %>

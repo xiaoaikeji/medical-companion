@@ -37,6 +37,19 @@ module Admins
       @app_ids == :all ? rows : rows.where(id: identities.select(:user_id))
     end
 
+    # System administration alone is not a business grant. Compatibility
+    # scopes restrict both the buyer and the app that originated each order.
+    def read_orders?
+      (@user_ids == :all || @user_ids.present?) && (@app_ids == :all || @app_ids.present?) &&
+        (@app_ids == :all || apps.wechat_mini_programs.exists?)
+    end
+
+    def orders
+      return Order.none unless read_orders?
+
+      Order.where(user_id: users.select(:id), app_id: apps.wechat_mini_programs.select(:id))
+    end
+
     def all_users_in_scope? = @user_ids == :all
     def global? = @app_ids == :all && all_users_in_scope?
     def statistics? = @statistics

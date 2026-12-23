@@ -122,6 +122,7 @@ module AdminsHelper
       ] ]
     end
     business = []
+    business << [ "预约订单", admins_orders_path, "admins/orders" ] if user_access.read_orders?
     if directory_readable?
       history = "admins/directory_history"
       kind = request.path_parameters[:kind]

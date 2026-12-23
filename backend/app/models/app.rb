@@ -1,5 +1,6 @@
 class App < ApplicationRecord
   include BusinessReferences
+  protect_business_reference("已有预约订单") { |app| Order.exists?(app_id: app.id) }
   protect_business_reference("已有券卡业务记录") do |app|
     MarketingEvent.exists?(app_id: app.id) || Coupon.exists?(app_id: app.id) || PassPurchase.exists?(app_id: app.id)
   end

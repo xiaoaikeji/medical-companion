@@ -1,0 +1,39 @@
+<% content_for :title, "预约订单详情" %>
+<%= render layout: "admins/shared/list_page_header", locals: { title: "预约订单详情", icon: :calendar } do %>
+  <%= admin_action_link "返回预约订单", admins_orders_path(@context), icon: :arrow_left %>
+<% end %>
+<% order = @order; item = order.item; location = order.location; requested = order.details.dig("assignment", "requested_taker_id") %>
+<section class="card mb-3">
+  <div class="card-header gap-2 flex-wrap">
+    <h2 class="card-title mb-0 text-break"><%= item["name"] %></h2>
+    <%= order_badge(order.status, Order::STATES) %>
+  </div>
+  <div class="card-body">
+    <%= render "admins/shared/field_rows", spacious: true, columns: 3, fields: {
+          "订单编号" => order.order_no, "来源应用" => order_source(order), "下单时间" => admin_list_time(order.created_at),
+          "预约时间" => admin_list_time(order.scheduled_at, fallback: "待确定"), "服务时长" => "#{item["duration"]} 分钟",
+          "服务方式" => Service::LOCATIONS[location["type"]], "服务地区" => location["area"],
+          "医院院区" => (location["type"] == "home" ? "上门服务" : location["hospital"].presence || "待核实"),
+          "服务须知" => item["notice"] } %>
+  </div>
+</section>
+<section class="card mb-3">
+  <div class="card-header"><h2 class="card-title">本单人员</h2></div>
+  <div class="card-body">
+    <%= render "admins/shared/field_rows", spacious: true, columns: 3, fields: {
+          "下单用户" => @buyer.display_name, "用户编号" => @buyer.user_no, "本单联系人" => order_contact(order.details.fetch("contact")),
+          "服务对象" => "#{order_name(order.snapshot.dig("patient", "name"))} · 档案 ##{order.patient_id}",
+          "预约方式" => (requested ? "指定服务人员 ##{requested}" : "平台安排"), "当前派单" => order_staff(order) },
+          hints: { "服务对象" => "实际接受本次服务的人。这里保留下单时确认的姓名，修改家庭档案不会改动历史订单。",
+                   "当前派单" => "指定人员不等于对方已接单。由平台安排时，匹配到人也不会自动派单。" } %>
+  </div>
+</section>
+<section class="card">
+  <div class="card-header"><h2 class="card-title">订单金额</h2></div>
+  <div class="card-body">
+    <%= render "admins/shared/field_rows", spacious: true, columns: 3, fields: {
+          "项目售价" => order_amount(item["price"]), "应付金额" => order_amount(order.amount_due), "支付状态" => order_badge(order.payment_status, Order::PAYMENTS),
+          "实付金额" => order_amount(order.paid), "已退金额" => order_amount(order.refunded), "退款状态" => Order::REFUNDS.fetch(order.refund_status) },
+          hints: { "应付金额" => "待客服协调时只保留项目售价，确认安排后再计算应付金额。是否结清请看支付状态。" } %>
+  </div>
+</section>

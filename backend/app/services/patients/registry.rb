@@ -9,7 +9,7 @@ module Patients
       end
     end
 
-    def initialize(session, orders: nil, verification: nil)
+    def initialize(session, orders: Appointments::PatientOrders.new, verification: nil)
       raise Denied unless session.is_a?(Session)
 
       @session, @orders, @verification = session, orders, verification
@@ -58,7 +58,7 @@ module Patients
         orders, plans = @orders.lock_dependencies!(patient: row)
         raise Conflict, "请先处理未完成订单" if orders == true
         raise Conflict, "请先处理绑定的有效套餐" if plans == true
-        raise Denied unless orders == false && plans == false
+        raise Denied, "暂时无法核对订单和绑定权益" unless orders == false && plans == false
 
         row.deleted_at = Time.current
         save!(owner, row, "archive", reason)

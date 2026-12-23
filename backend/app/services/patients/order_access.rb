@@ -1,7 +1,7 @@
 module Patients
   # The order service supplies locked, server-verified facts, never controller
-  # parameters. It owns assignment, settlement and material versions. Until that
-  # service exists, no invocation without an explicit trusted source can succeed.
+  # parameters. The local source can invalidate materials but cannot establish
+  # settlement or an accepted assignment without the fulfillment service.
   class OrderAccess
     Facts = Data.define(:id, :version, :user_id, :patient_id, :service_id, :hospital_id, :campus_id,
       :location_revision, :taker_id, :taker_user_id, :attempt_no, :assignment, :status, :ended_at, :eligible, :materials) do
@@ -9,7 +9,7 @@ module Patients
       def assignment_key = [ *scope, taker_id, taker_user_id, attempt_no ]
     end
 
-    def initialize(session, source: nil)
+    def initialize(session, source: Appointments::PatientOrders.new)
       raise Denied unless session.is_a?(Session)
 
       @session, @source = session, source

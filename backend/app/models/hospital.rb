@@ -1,5 +1,8 @@
 class Hospital < ApplicationRecord
   include BusinessReferences
+  protect_business_reference("该院区还有未完成预约，请先处理相关订单") do |hospital|
+    Order.unfinished.exists?(hospital_id: hospital.id)
+  end
   attr_accessor :position_action, :location_confirmed
 
   belongs_to :area, optional: true

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_23_070000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_23_080100) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -433,6 +433,48 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_070000) do
     t.index ["operator_id"], name: "index_open_platform_accounts_on_operator_id"
   end
 
+  create_table "orders", force: :cascade do |t|
+    t.string "order_no", limit: 40, null: false
+    t.bigint "user_id", null: false
+    t.bigint "app_id", null: false
+    t.bigint "patient_id", null: false
+    t.bigint "service_id", null: false
+    t.bigint "area_id", null: false
+    t.bigint "hospital_id"
+    t.bigint "taker_id"
+    t.string "idempotency_key", limit: 64, null: false
+    t.string "request_digest", limit: 64, null: false
+    t.string "status", limit: 30, null: false
+    t.string "payment_status", limit: 20, null: false
+    t.string "refund_status", limit: 20, null: false
+    t.boolean "priced", null: false
+    t.bigint "payable", null: false
+    t.bigint "paid", default: 0, null: false
+    t.bigint "refunded", default: 0, null: false
+    t.datetime "scheduled_at"
+    t.datetime "paid_at"
+    t.datetime "completed_at"
+    t.jsonb "snapshot", default: {}, null: false
+    t.jsonb "details", default: {}, null: false
+    t.integer "lock_version", default: 0, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["app_id", "id"], name: "index_orders_on_app_id_and_id"
+    t.index ["area_id", "scheduled_at"], name: "index_orders_on_area_id_and_scheduled_at"
+    t.index ["hospital_id"], name: "index_orders_on_hospital_id"
+    t.index ["order_no"], name: "index_orders_on_order_no", unique: true
+    t.index ["patient_id", "id"], name: "index_orders_on_patient_id_and_id"
+    t.index ["service_id", "id"], name: "index_orders_on_service_id_and_id"
+    t.index ["status", "id"], name: "index_orders_on_status_and_id"
+    t.index ["taker_id"], name: "index_orders_on_taker_id"
+    t.index ["user_id", "id"], name: "index_orders_on_user_id_and_id"
+    t.index ["user_id", "idempotency_key"], name: "index_orders_on_user_id_and_idempotency_key", unique: true
+    t.check_constraint "(jsonb_typeof(snapshot -> 'item'::text) = 'object'::text AND jsonb_typeof(snapshot -> 'patient'::text) = 'object'::text AND jsonb_typeof(snapshot -> 'location'::text) = 'object'::text AND jsonb_typeof(details -> 'contact'::text) = 'object'::text AND (details #>> '{source,platform}'::text[]) = 'wechat'::text AND btrim(details #>> '{source,appid}'::text[]) <> ''::text) IS TRUE AND NOT jsonb_path_exists(snapshot, '$.**.\"id_number\"'::jsonpath) AND NOT jsonb_path_exists(snapshot, '$.**.\"insurance_number\"'::jsonpath) AND NOT jsonb_path_exists(details, '$.**.\"id_number\"'::jsonpath) AND NOT jsonb_path_exists(details, '$.**.\"insurance_number\"'::jsonpath)", name: "order_snapshot"
+    t.check_constraint "(status::text = ANY (ARRAY['coordinating'::character varying, 'pending_payment'::character varying, 'pending_confirmation'::character varying, 'scheduled'::character varying, 'in_service'::character varying, 'pending_completion'::character varying, 'completed'::character varying, 'cancelled'::character varying]::text[])) AND (payment_status::text = ANY (ARRAY['unpaid'::character varying, 'paying'::character varying, 'paid'::character varying, 'covered'::character varying, 'closed'::character varying]::text[])) AND (refund_status::text = ANY (ARRAY['none'::character varying, 'processing'::character varying, 'partial'::character varying, 'full'::character varying]::text[])) AND (status::text = 'completed'::text) = (completed_at IS NOT NULL) AND ((status::text <> ALL (ARRAY['pending_confirmation'::character varying, 'scheduled'::character varying, 'in_service'::character varying, 'pending_completion'::character varying, 'completed'::character varying]::text[])) OR (payment_status::text = ANY (ARRAY['paid'::character varying, 'covered'::character varying]::text[]))) AND (status::text <> 'coordinating'::text OR NOT priced AND payment_status::text = 'unpaid'::text) AND (status::text <> 'pending_payment'::text OR priced AND payable > 0 AND (payment_status::text = ANY (ARRAY['unpaid'::character varying, 'paying'::character varying]::text[]))) AND (payment_status::text <> 'closed'::text OR status::text = 'cancelled'::text)", name: "order_states"
+    t.check_constraint "btrim(order_no::text) <> ''::text AND btrim(idempotency_key::text) <> ''::text", name: "order_keys"
+    t.check_constraint "refunded >= 0 AND refunded <= paid AND paid <= payable AND (priced OR payable = 0 AND (payment_status::text = ANY (ARRAY['unpaid'::character varying, 'closed'::character varying]::text[]))) AND (payment_status::text <> 'paid'::text OR paid > 0 AND paid = payable AND paid_at IS NOT NULL) AND (payment_status::text = 'paid'::text OR paid = 0) AND (payment_status::text <> 'covered'::text OR priced AND payable = 0)", name: "order_totals"
+  end
+
   create_table "pass_cards", force: :cascade do |t|
     t.bigint "pass_purchase_id", null: false
     t.bigint "holder_id", null: false
@@ -779,6 +821,14 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_070000) do
   add_foreign_key "official_account_qrcodes", "apps"
   add_foreign_key "open_platform_accounts", "admins", column: "operator_id"
   add_foreign_key "open_platform_accounts", "apps", column: "created_via_app_id"
+  add_foreign_key "orders", "apps"
+  add_foreign_key "orders", "areas"
+  add_foreign_key "orders", "hospitals"
+  add_foreign_key "orders", "patients"
+  add_foreign_key "orders", "patients", column: ["patient_id", "user_id"], primary_key: ["id", "user_id"]
+  add_foreign_key "orders", "services"
+  add_foreign_key "orders", "takers"
+  add_foreign_key "orders", "users"
   add_foreign_key "pass_cards", "pass_purchases"
   add_foreign_key "pass_cards", "users", column: "holder_id"
   add_foreign_key "pass_entries", "pass_cards"

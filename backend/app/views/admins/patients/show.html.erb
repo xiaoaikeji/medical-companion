@@ -1,5 +1,9 @@
 <% content_for :title, "家庭档案详情" %>
 <%= render layout: "admins/shared/list_page_header", locals: { title: "家庭档案详情", icon: :users } do %>
+  <% if user_access.orders.exists?(user_id: @user.id, patient_id: @patient.id) %>
+    <% origin = @context.except(:page).merge(owner: @user.id, patient: @patient.id, profile_page: @context[:page], preset: @service&.id).compact_blank %>
+    <%= admin_action_link "预约订单", admins_orders_path(origin), icon: :calendar %>
+  <% end %>
   <%= admin_action_link(*@return, icon: :arrow_left) %>
 <% end %>
 <section class="card mb-3">
