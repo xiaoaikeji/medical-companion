@@ -1,0 +1,52 @@
+<% content_for :title, "服务对象" %>
+<% content_for :fill_content, "true" if @patients.empty? %>
+<%= render layout: "admins/shared/list_page_header", locals: { title: "服务对象", icon: :users } do %>
+  <%= admin_action_link "返回用户详情", admins_user_path(@user, @back), icon: :arrow_left %>
+<% end %>
+<section class="card mb-3">
+  <div class="list-group list-group-flush">
+    <%= render "admins/shared/list_filter_row", label: "资料情况", key: :document, selected: @filters[:document],
+          options: { "id" => "未填身份证", "insurance" => "未填医保卡" },
+          filter_url: ->(changes) { admins_user_patients_path(@user, changes.merge(back: @back).compact_blank) } %>
+  </div>
+</section>
+<section class="<%= class_names("card", "flex-fill" => @patients.empty?) %>">
+  <div class="card-header gap-2 flex-wrap">
+    <h2 class="card-title mb-0 text-break"><%= @user.display_name %></h2>
+    <span class="text-secondary">用户编号 <%= @user.user_no %></span>
+    <span class="badge bg-blue-lt ms-auto">有效档案 <%= @total %> 份</span>
+    <%= render "admins/shared/field_help", label: "查看有效档案说明", text: "仅列出该账号建立且未删除的档案。资料由建档人维护，是否需要证件取决于本次服务。" %>
+  </div>
+  <% if @patients.any? %>
+    <div class="table-responsive">
+      <table class="table table-vcenter card-table table-hover admin-list-table mb-0 text-nowrap">
+        <thead><tr>
+          <th scope="col" class="list-column-id px-2">ID</th>
+          <% %w[服务对象 身份证 医保卡].each do |label| %><th scope="col" class="px-2"><%= label %></th><% end %>
+          <th scope="col" class="d-none d-md-table-cell px-2">建档时间</th>
+          <th scope="col" class="list-column-action px-2">操作</th>
+        </tr></thead>
+        <tbody>
+          <% @patients.each do |patient| %>
+            <% url = admins_user_patient_path(@user, patient, @context) %>
+            <tr>
+              <%= admin_list_id(patient.id) %>
+              <td class="px-2">
+                <%= link_to patient_name(patient), url, class: "fw-medium" %>
+                <% if patient.self_record %><span class="badge bg-blue-lt ms-1">本人</span><% end %>
+              </td>
+              <td class="px-2"><%= patient_document_badge(patient.has_id) %></td>
+              <td class="px-2"><%= patient_document_badge(patient.has_insurance) %></td>
+              <td class="d-none d-md-table-cell px-2"><%= admin_list_time(patient.created_at) %></td>
+              <td class="px-2"><%= admin_action_link "查看", url, icon: :eye, classes: "btn-sm btn-info" %></td>
+            </tr>
+          <% end %>
+        </tbody>
+      </table>
+    </div>
+    <%= render "admins/shared/pagination", pagy: @pagy, url: ->(page) { admins_user_patients_path(@user, @context.merge(page: page)) } %>
+  <% else %>
+    <%= render "admins/shared/list_empty", icon: :users, title: (@filters.any? ? "没有符合条件的档案" : "暂无服务对象"),
+          description: (@filters.any? ? "选择全部查看其他档案。" : "用户建档后可在这里查阅。") %>
+  <% end %>
+</section>

@@ -135,6 +135,7 @@ namespace :admins do
   resources :point_flows, only: :index
   resource :point_settings, only: %i[show update]
   resources :users, only: %i[index show] do
+    resources :patients, only: %i[index show]
     resource :membership, only: :show do
       post :gift
       post :review

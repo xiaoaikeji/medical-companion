@@ -206,6 +206,27 @@ class BookingSettingsFlowTest < ActionDispatch::IntegrationTest
     assert_equal 12, settings["same_site_minutes"]
   end
 
+  test "family limit is positive, shared, versioned, audited and read only for desk" do
+    state = form(@writer)
+    assert_equal "10", state[:values]["patient_limit"]
+    %w[0 -1 2.5 abc 2147483648].each do |bad|
+      submit(state, "patient_limit" => bad)
+      assert_response :unprocessable_content
+      assert_not settings.key?("patient_limit")
+    end
+    submit(state, "patient_limit" => "12")
+    assert_redirected_to admins_booking_settings_path
+    submit(state, "patient_limit" => "11")
+    assert_response :unprocessable_content
+    assert_equal [ [ 10, 12, 1 ] ], values("patient_limit")
+    sign_in @desk
+    get admins_booking_settings_path
+    assert_select "#booking-settings-readonly", text: /服务对象上限.*12/m
+    submit(state, "patient_limit" => "9")
+    assert_response :forbidden
+    assert_equal 12, Directory.patient_limit
+  end
+
   private
 
   def place(code, text, parent: nil, enabled: true)
@@ -220,6 +241,7 @@ class BookingSettingsFlowTest < ActionDispatch::IntegrationTest
     { tokens: Directory::Change::SETTING_KEYS.to_h { |k| [ k, html.at_css("input[name='setting_token[#{k}]']")["value"] ] },
       values: { "same_site_minutes" => html.at_css("#booking_settings_same_site_minutes")["value"],
                 "other_site_minutes" => html.at_css("#booking_settings_other_site_minutes")["value"],
+                "patient_limit" => html.at_css("#booking_settings_patient_limit")["value"],
                 "max_days" => html.at_css("#booking_settings_max_days")["value"].to_s,
                 "default_area_id" => html.at_css("#booking_settings_default_area_id option[selected]")&.[]("value").to_s,
                 "hospital_enabled" => html.at_css("#booking_settings_hospital_enabled_1[checked]") ? "1" : "0" } }

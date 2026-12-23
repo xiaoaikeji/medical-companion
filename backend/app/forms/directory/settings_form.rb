@@ -2,13 +2,14 @@ module Directory
   class SettingsForm
     include ActiveModel::Model
 
-    attr_accessor :default_area_id, :hospital_enabled, :max_days, :same_site_minutes, :other_site_minutes
+    attr_accessor :default_area_id, :hospital_enabled, :max_days, :patient_limit, :same_site_minutes, :other_site_minutes
     attr_reader :tokens
 
     def initialize(booking:, actor:, values: nil, tokens: nil)
       @actor = actor
       @default_before = Area.opened.find_by(id: Directory.id(booking.settings["default_area_id"]))
       shown = { "max_days" => booking.settings["max_days"].to_s, "default_area_id" => @default_before&.id.to_s, "hospital_enabled" => booking.settings["hospital_enabled"] == true ? "1" : "0" }
+      shown["patient_limit"] = Directory.patient_limit(booking).to_s
       Directory::TRAVEL.each { |key, default| shown[key] = booking.settings.fetch(key, default).to_s }
       super(values || shown)
       @tokens = tokens || shown.to_h do |kind, value|
@@ -21,7 +22,7 @@ module Directory
         value = public_send(kind)
         token = tokens[kind]
         next if Directory::TRAVEL.key?(kind) && value.nil? && token.nil?
-        next if kind == "max_days" && value.nil? && token.nil?
+        next if kind.in?(%w[max_days patient_limit]) && value.nil? && token.nil?
         before, revision = verifier.verified(token, purpose: purpose(kind)) if token.is_a?(String)
         unless value.is_a?(String) && before.is_a?(String) && revision.is_a?(String)
           raise Change::Conflict, "表单不完整或已失效，请刷新后重试"

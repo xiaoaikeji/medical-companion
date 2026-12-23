@@ -51,6 +51,7 @@ class Log < ApplicationRecord
     [ "security", "storage_settings.refresh" ] => "刷新存储客户端",
     [ "settings", "directory.same_site_minutes" ] => "修改同一院区间隔",
     [ "settings", "directory.other_site_minutes" ] => "修改不同地点间隔",
+    [ "settings", "directory.patient_limit" ] => "修改服务对象上限",
     [ "settings", "directory.max_days" ] => "修改最远可约天数",
     [ "settings", "directory.area" ] => "修改地区",
     [ "settings", "directory.hospital" ] => "维护院区",
@@ -67,7 +68,7 @@ class Log < ApplicationRecord
   DIRECTORY_TARGETS = {
     "directory.area" => "Area", "directory.hospital" => "Hospital",
     "directory.same_site_minutes" => "Setting", "directory.other_site_minutes" => "Setting",
-    "directory.max_days" => "Setting", "directory.default_area_id" => "Setting", "directory.hospital_enabled" => "Setting"
+    "directory.patient_limit" => "Setting", "directory.max_days" => "Setting", "directory.default_area_id" => "Setting", "directory.hospital_enabled" => "Setting"
   }.freeze
 
   def self.directory_changes
@@ -88,7 +89,11 @@ class Log < ApplicationRecord
     business = business.or(Memberships.log_scope(admin, access)) if include_memberships
     business = business.or(Catalog.log_scope(admin, access))
     Marketing::KINDS.each_key { |kind| business = business.or(Marketing.log_scope(kind, admin, access)) } if include_memberships
-    return operations.or(business) if access.global_admin?
+    if access.global_admin?
+      patients = where(source: "user", category: "patients", actor_type: "User", target_type: "Patient",
+        action: Patients::Audit::ACTIONS.keys)
+      return operations.or(business).or(patients)
+    end
 
     personal = operations.where(actor_type: admin.class.name, actor_id: admin.id)
       .where.not(category: "settings", action: DIRECTORY_TARGETS.keys)

@@ -49,6 +49,10 @@ module Admins::RecordHistoryHelper
       return log.target_type == "Setting" ? admins_membership_settings_path : admins_user_membership_path(id)
     end
     case log.target_type
+    when "Patient"
+      if user_access.global_admin? && log.category == "patients" && (owner = Patient.active.where(id: id).pick(:user_id))
+        admins_user_patient_path(owner, id, from_log: log.id, back: @list_context)
+      end
     when "Taker"
       if TakerChange.logs(current_admin, user_access).exists?(log.id) && Taker.live.exists?(id)
         admins_taker_path(id, from_log: log.id, back: @list_context)

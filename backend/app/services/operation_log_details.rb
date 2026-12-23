@@ -94,6 +94,9 @@ class OperationLogDetails
   end
 
   def self.for(log)
+    if log.category == "patients" && Patients::Audit::ACTIONS.key?(log.action)
+      return Projection.new(Patients::Audit.rows(log.details), false)
+    end
     if Marketing::KINDS.key?(log.category) && log.details.is_a?(Hash)
       rows = { "reason" => "原因", "version" => "版本", "number" => "关联编号", "record_id" => "权益编号",
         "event_id" => "事件编号" }.filter_map do |key, label|
@@ -301,6 +304,10 @@ class OperationLogDetails
     rows["配置版本"] = version if version.is_a?(Integer) && ID.cover?(version)
     before, after = details.values_at("before", "after")
     if before.is_a?(Hash) && after.is_a?(Hash)
+      if [ before, after ].all? { |values| values["patient_limit"].is_a?(Integer) && values["patient_limit"].between?(1, 2**31 - 1) }
+        rows["变更前"] = "#{before["patient_limit"]} 份"
+        rows["变更后"] = "#{after["patient_limit"]} 份"
+      end
       Directory::TRAVEL.each_key do |key|
         if before[key].is_a?(Integer) && after[key].is_a?(Integer) && before[key] != after[key]
           rows["变更前"] = "#{before[key]} 分钟"

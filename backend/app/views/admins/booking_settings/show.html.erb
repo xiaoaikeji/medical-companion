@@ -27,6 +27,13 @@
           <span class="input-group-text col-3 col-sm-2 px-1 justify-content-center">天</span>
         </div>
       <% end %>
+      <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :patient_limit, label: "服务对象上限",
+            help: "每个账号最多保存的有效档案数，含本人。新增和恢复共用额度。调低上限不会删除已有档案，低于新上限后才能再增加。" } do %>
+        <div class="input-group flex-nowrap">
+          <%= form.number_field :patient_limit, min: 1, max: 2147483647, step: 1, required: true, class: "form-control" %>
+          <span class="input-group-text col-3 col-sm-2 px-1 justify-content-center">份</span>
+        </div>
+      <% end %>
       <% Directory::Change::TRAVEL_LABELS.each do |key, label| %>
         <% hint = key == "same_site_minutes" ? "相邻两单均已确认是同一院区才使用，前后分别核对。" : "不同院区、上门或未确认院区时使用。赶路不计入服务时长。" %>
         <%= render layout: "admins/shared/settings_row", locals: { form: form, field: key.to_sym, label: label, help: hint, help_trigger: "hover focus click" } do %>
@@ -54,6 +61,9 @@
     <div class="card-body">
       <%= render layout: "admins/shared/settings_row", locals: { label: "最远可约" } do %>
         <%= @booking.settings["max_days"] ? "今天起再加 #{@booking.settings['max_days']} 天" : "未开放预约" %>
+      <% end %>
+      <%= render layout: "admins/shared/settings_row", locals: { label: "服务对象上限" } do %>
+        每账号 <%= Directory.patient_limit(@booking) %> 份，含本人
       <% end %>
       <% Directory::Change::TRAVEL_LABELS.each do |key, label| %>
         <%= render layout: "admins/shared/settings_row", locals: { label: label } do %>

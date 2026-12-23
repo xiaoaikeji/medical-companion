@@ -20,6 +20,12 @@
          "本人参与" => (r["requires_presence"] ? "需要" : "可代办"), "费用包含" => s.details["included"], "费用不含" => s.details["excluded"], "预约须知" => s.details["notice"] } %>
     <%= render "admins/shared/field_rows", columns: 3, fields: fields, spacious: true %>
   <% end %>
+  <%= render layout: "admins/shared/form_section", locals: { title: "预约资料",
+        help: "这里是项目预设。代办可先下单再补充，实际需要哪些资料按本单核实。查看证件还需下单人逐项授权给当前接单人。" } do %>
+    <%= render "admins/shared/field_rows", fields: {
+          "预设证件" => Patient::LABELS.values_at(*Array(r["required_documents"])).join("、").presence || "无需证件",
+          "紧急联系人" => r["emergency_contact_required"] ? "预约时必填" : "选填" } %>
+  <% end %>
   <%= render layout: "admins/shared/form_section", locals: { title: "技能与资质", help: "每组满足一项即可，所有组都要满足。专项授权单独核验。" } do %>
     <% if r["no_skill_required"] %>
       <div class="col-12">无需额外技能</div>

@@ -21,7 +21,7 @@
     <% fields = { "操作类型" => operation_log_title(@log), "操作人" => (@actor&.display_name || log_subject_label(@log.actor_type, @log.actor_id)),
          "对象" => operation_log_target(@log), "结果" => render("status", status: @log.status),
          "操作时间" => (@log.directory_change? ? l(@log.created_at, format: "%Y-%m-%d %H:%M:%S") : admin_list_time(@log.created_at)),
-         "来源" => "后台管理" } %>
+         "来源" => (@log.source == "user" ? "用户操作" : "后台管理") } %>
     <% if @request_metadata_visible %>
       <% fields["IP"] = @log.ip_address if @log.ip_address.present? %>
       <% fields["请求编号"] = @log.request_id if @log.request_id.to_s.match?(/\A[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}\z/i) %>

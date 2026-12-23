@@ -57,7 +57,7 @@ module AdminsHelper
   def shortcut_navigation
     items = [
       [ "首页", admins_root_path, :home, controller_path == "admins/dashboard" ],
-      [ "用户列表", admins_users_path, :users, controller_path == "admins/users" ]
+      [ "用户列表", admins_users_path, :users, controller_path.in?(%w[admins/users admins/patients]) ]
     ]
     if current_admin.view_financial_records?
       items << [ "收款记录", admins_payment_records_path, :wallet, controller_path == "admins/financial_records" && request.path_parameters[:kind] == "payments" ]
@@ -112,7 +112,7 @@ module AdminsHelper
 
   def management_navigation_groups
     availability = controller_path == "admins/availabilities"
-    user_page = personal_benefit? || (availability && params[:from_user].present?)
+    user_page = controller_path == "admins/patients" || personal_benefit? || (availability && params[:from_user].present?)
     groups = [ [ "用户管理", :users, [ [ "用户列表", admins_users_path, [ "admins/users", (controller_path if user_page) ].compact ] ] ] ]
     if current_admin.view_financial_records?
       kind = request.path_parameters[:kind]
@@ -238,6 +238,7 @@ module AdminsHelper
 
   def log_action_options
     actions = LOG_ACTIONS.merge(Memberships.log_actions(current_admin, user_access))
+    actions.merge!(Patients::Audit::ACTIONS) if user_access.global_admin?
     actions.merge!(TakerChange::ACTIONS) if Taker.manage?(current_admin, user_access)
     actions["skill.save"] = "维护技能资质" if Catalog.access(current_admin, "service", user_access).include?(:manage)
     actions["service.save"] = "维护服务项目" if Catalog.access(current_admin, "service", user_access).include?(:manage)
@@ -270,7 +271,7 @@ module AdminsHelper
 
   def log_subject_label(type, id)
     type = { "GroupNoticeTemplate" => "群通知模板", "Notification" => "通知记录", "Admin" => "管理员", "User" => "用户账号", "App" => "应用",
-      "Poster" => "海报", "Link" => "页面配置", "Setting" => "配置", "Category" => "分类", "Taker" => "服务人员", "MarketingOffer" => "营销方案" }.fetch(type, nil)
+      "Poster" => "海报", "Link" => "页面配置", "Setting" => "配置", "Category" => "分类", "Patient" => "服务对象", "Taker" => "服务人员", "MarketingOffer" => "营销方案" }.fetch(type, nil)
     [ type.presence, ("##{id}" if id) ].compact.join(" ").presence || "—"
   end
 

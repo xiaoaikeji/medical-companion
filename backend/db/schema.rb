@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_23_060000) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_23_070000) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -482,6 +482,30 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_060000) do
     t.index ["user_id"], name: "index_pass_purchases_on_user_id"
   end
 
+  create_table "patients", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.string "name", limit: 100, null: false
+    t.integer "gender", limit: 2
+    t.date "birthday"
+    t.string "phone", limit: 30
+    t.string "relationship", limit: 30
+    t.jsonb "profile", default: {}, null: false
+    t.text "id_number"
+    t.text "insurance_number"
+    t.bigint "id_revision", default: 0, null: false
+    t.bigint "insurance_revision", default: 0, null: false
+    t.integer "lock_version", default: 0, null: false
+    t.datetime "deleted_at"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["id", "user_id"], name: "index_patients_on_id_and_user_id", unique: true
+    t.index ["user_id", "deleted_at", "id"], name: "index_patients_on_user_id_and_deleted_at_and_id"
+    t.index ["user_id"], name: "one_self_patient", unique: true, where: "((deleted_at IS NULL) AND ((relationship)::text = '本人'::text))"
+    t.check_constraint "btrim(name::text) <> ''::text AND jsonb_typeof(profile) = 'object'::text", name: "patient_required_fields"
+    t.check_constraint "id_number IS NULL OR (jsonb_typeof(id_number::jsonb -> 'p'::text) = 'string'::text AND jsonb_typeof(id_number::jsonb #> '{h,iv}'::text[]) = 'string'::text AND jsonb_typeof(id_number::jsonb #> '{h,at}'::text[]) = 'string'::text) IS TRUE", name: "encrypted_id_number"
+    t.check_constraint "insurance_number IS NULL OR (jsonb_typeof(insurance_number::jsonb -> 'p'::text) = 'string'::text AND jsonb_typeof(insurance_number::jsonb #> '{h,iv}'::text[]) = 'string'::text AND jsonb_typeof(insurance_number::jsonb #> '{h,at}'::text[]) = 'string'::text) IS TRUE", name: "encrypted_insurance_number"
+  end
+
   create_table "point_operations", force: :cascade do |t|
     t.bigint "user_id", null: false
     t.bigint "actor_id"
@@ -601,6 +625,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_060000) do
     t.index ["key"], name: "index_settings_on_key", unique: true
     t.check_constraint "NOT starts_with(key::text, 'wechat_pay_profile:'::text) OR settings ?& ARRAY['merchant_id'::text, 'version'::text, 'notify_origin'::text] AND (settings - ARRAY['merchant_id'::text, 'version'::text, 'notify_origin'::text]) = '{}'::jsonb", name: "wechat_pay_profile_metadata_only"
     t.check_constraint "jsonb_typeof(settings) = 'object'::text", name: "settings_object_required"
+    t.check_constraint "key::text <> 'booking'::text OR NOT settings ? 'patient_limit'::text OR (jsonb_typeof(settings -> 'patient_limit'::text) = 'number'::text AND (settings ->> 'patient_limit'::text) ~ '^[1-9][0-9]*$'::text AND ((settings ->> 'patient_limit'::text)::numeric) <= 2147483647::numeric) IS TRUE", name: "booking_patient_limit"
   end
 
   create_table "skills", force: :cascade do |t|
@@ -761,6 +786,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_23_060000) do
   add_foreign_key "pass_purchases", "apps"
   add_foreign_key "pass_purchases", "marketing_offers"
   add_foreign_key "pass_purchases", "users"
+  add_foreign_key "patients", "users"
   add_foreign_key "point_operations", "admins", column: "actor_id", on_delete: :restrict
   add_foreign_key "point_operations", "point_operations", column: ["user_id", "reference_id"], primary_key: ["user_id", "id"], on_delete: :restrict
   add_foreign_key "point_operations", "users", on_delete: :restrict

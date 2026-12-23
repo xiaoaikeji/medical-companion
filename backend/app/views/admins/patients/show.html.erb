@@ -1,0 +1,51 @@
+<% content_for :title, "服务对象详情" %>
+<%= render layout: "admins/shared/list_page_header", locals: { title: "服务对象详情", icon: :users } do %>
+  <%= admin_action_link(*@return, icon: :arrow_left) %>
+<% end %>
+<section class="card mb-3">
+  <div class="card-header gap-2 flex-wrap">
+    <h2 class="card-title mb-0"><%= patient_name(@patient) %></h2>
+    <span class="text-secondary">#<%= @patient.id %></span>
+    <% if @patient.self_record %>
+      <span class="badge bg-blue-lt">本人</span>
+      <%= render "admins/shared/field_help", label: "查看本人标记说明", text: "由建档人自行标记，不能作为实名认证，也不会自动选为服务对象。" %>
+    <% end %>
+  </div>
+  <div class="card-body">
+    <%= render "admins/shared/field_rows", spacious: true, fields: {
+          "建档用户" => @user.display_name, "用户编号" => @user.user_no,
+          "建档时间" => admin_list_time(@patient.created_at), "最近修改" => admin_list_time(@patient.updated_at) } %>
+  </div>
+</section>
+<section class="card">
+  <div class="card-header flex-wrap gap-1">
+    <h2 class="card-title mb-0">证件资料</h2>
+    <%= render "admins/shared/field_help", label: "查看证件资料说明", text: "只展示是否已保存。项目预设用于提前核对，实际所需资料以本单为准。保存证件不会自动授权服务人员查看。" %>
+    <% if @services.present? %>
+      <%= render "admins/shared/enhanced_select_assets" %>
+      <% base = admins_user_patient_path(@user, @patient, @context) %>
+      <% choices = [["按服务项目核对", base]] + @services.map { |name, id| [name, admins_user_patient_path(@user, @patient, @context.merge(service_id: id))] } %>
+      <div class="col-12 col-md-5 col-xl-4 ms-md-auto">
+        <%= select_tag :service, options_for_select(choices, @service ? admins_user_patient_path(@user, @patient, @context.merge(service_id: @service.id)) : base),
+              class: "form-select", aria: { label: "按服务项目核对" }, data: { enhanced_select: "search", filter_links: true } %>
+      </div>
+    <% end %>
+  </div>
+  <div class="list-group list-group-flush">
+    <% required = @service&.rules&.fetch("required_documents", []) %>
+    <% Patient::LABELS.each do |type, label| %>
+      <% stored = type == 1 ? @patient.has_id : @patient.has_insurance %>
+      <div class="list-group-item py-3">
+        <div class="row align-items-center g-2">
+          <div class="col-5 col-md-3 fw-medium"><%= label %></div>
+          <div class="col-7 col-md-3"><%= patient_document_badge(stored) %></div>
+          <% if required %>
+            <div class="col-12 col-md-6 <%= !stored && required.include?(type) ? 'text-warning' : 'text-secondary' %>">
+              <%= required.include?(type) ? (stored ? "符合项目预设" : "项目预设需要，请提醒建档人补充") : "项目未要求" %>
+            </div>
+          <% end %>
+        </div>
+      </div>
+    <% end %>
+  </div>
+</section>

@@ -73,7 +73,9 @@
         </div>
     </fieldset>
     <fieldset class="col-12 col-md-6">
-      <legend class="form-label">所需资料</legend>
+      <legend class="form-label d-flex align-items-center gap-1">所需资料
+        <%= render "admins/shared/field_help", label: "查看所需资料说明", text: "不选表示无需证件。这里只预设项目通常需要的资料，代办可下单后补充。保存号码不代表允许接单人查看。" %>
+      </legend>
         <div class="d-flex flex-wrap column-gap-3 row-gap-2">
           <% %w[身份证 医保卡].each_with_index do |label, i| %>
             <label class="form-check mb-0"><%= check_box_tag "service[required_documents][]", i+1, Array(@input ? @input[:required_documents] : r["required_documents"]).map(&:to_i).include?(i+1), class: "form-check-input" %><span class="form-check-label"><%= label %></span></label>

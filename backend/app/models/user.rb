@@ -1,5 +1,6 @@
 class User < ApplicationRecord
   include BusinessReferences
+  protect_business_reference("已有服务对象档案") { |user| Patient.exists?(user_id: user.id) }
   protect_business_reference("已有服务人员档案") { |user| Taker.exists?(user_id: user.id) }
   protect_business_reference("已有营销权益或历史记录") do |user|
     MarketingEvent.exists?(user_id: user.id) || Coupon.exists?(user_id: user.id) ||

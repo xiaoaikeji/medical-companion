@@ -81,6 +81,7 @@ class Service < ApplicationRecord
     errors.add(:base, "不能更换服务编号") if persisted? && will_save_change_to_code?
     errors.add(:base, "请选用启用中的服务分类") unless category&.kind == "service" && category.active?
     errors.add(:base, "选择无需额外技能时，请先移除条件") if rules["no_skill_required"] && requirements.present?
+    errors.add(:base, "请核对所需资料") unless Patients::OrderAccess.types?(rules.fetch("required_documents", []))
     return unless enabled?
 
     errors.add(:base, "开始销售前请填写预计时长") unless duration
@@ -90,6 +91,5 @@ class Service < ApplicationRecord
       errors.add(:base, "请填写技能条件组，或明确选择无需额外技能")
     end
     errors.add(:base, "提前时间无效") unless rules.fetch("advance_booking", 0).is_a?(Integer) && rules.fetch("advance_booking", 0) >= 0
-    errors.add(:base, "请核对所需资料") unless (Array(rules["required_documents"]) - [ 1, 2 ]).empty?
   end
 end

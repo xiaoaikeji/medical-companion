@@ -4,6 +4,12 @@ module Directory
     n.to_i if /\A[1-9]\d{0,18}\z/.match?(n) && n.to_i < 2**63
   end
 
+  PATIENT_LIMIT = 10
+
+  def self.patient_limit(record = booking)
+    record.settings.fetch("patient_limit", PATIENT_LIMIT)
+  end
+
   TRAVEL = { "same_site_minutes" => 10, "other_site_minutes" => 30 }.freeze
 
   def self.travel(settings, key)
