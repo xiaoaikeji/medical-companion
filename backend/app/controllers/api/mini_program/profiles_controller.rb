@@ -32,6 +32,15 @@ module Api
       rescue MediaUpload::Failed, IntegrationSettings::ConfigurationError
         render_error(:service_unavailable, "upload_unavailable", "头像暂时无法保存，请重试")
       end
+
+      private
+
+      # Rails 在 before_action 之前记录参数，上传对象包含临时文件路径。
+      def process_action(...)
+        logged = request.filtered_parameters
+        logged["avatar"] = "[FILTERED]" if logged.key?("avatar")
+        super
+      end
     end
   end
 end

@@ -73,24 +73,12 @@ class MediaUpload
     return store_blob!(@file.tempfile) unless @purpose[:strip_metadata]
 
     Tempfile.create([ "peizhen-photo", ".#{@extension}" ]) do |photo|
-      format = @content_type.delete_prefix("image/")
-      MiniMagick.convert do |command|
-        command.limit "time", "15"
-        command.limit "memory", "64MiB"
-        command.limit "map", "128MiB"
-        command.limit "disk", "1GiB"
-        command << "#{format}:#{@file.tempfile.path}"
-        command.auto_orient
-        command.strip
-        command << "#{format}:#{photo.path}"
-      end
+      convert_image!(photo)
       raise Invalid, "图片处理后超过大小限制，请缩小后再上传" if photo.size > @purpose[:limit]
       raise Invalid, "无法读取图片，请重新选择" if photo.size.zero?
 
       store_blob!(photo)
     end
-  rescue MiniMagick::Error
-    raise Invalid, "无法读取图片，请重新选择"
   rescue Invalid, Failed
     raise
   rescue StandardError
@@ -98,6 +86,26 @@ class MediaUpload
   end
 
   private
+
+  def convert_image!(photo)
+    format = @content_type.delete_prefix("image/")
+    # 直接检查退出状态，避免 MiniMagick 将含中文路径的命令与二进制 stderr 拼成异常。
+    command = MiniMagick.convert(errors: false)
+    command.limit "time", "15"
+    command.limit "memory", "64MiB"
+    command.limit "map", "128MiB"
+    command.limit "disk", "1GiB"
+    command << "#{format}:#{@file.tempfile.path}"
+    command.auto_orient
+    command.strip
+    command << "#{format}:#{photo.path}"
+    command.call do |_, _, status|
+      raise Invalid, "无法读取图片，请重新选择" if status == 1
+      raise Failed, "文件上传失败，请稍后重试" unless status == 0
+    end
+  rescue MiniMagick::Error
+    raise Invalid, "无法读取图片，请重新选择"
+  end
 
   def store_blob!(io)
     checksum = digest(io)

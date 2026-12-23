@@ -3,8 +3,8 @@ require_relative "../support/poster_files"
 
 class MediaUploadTest < ActiveSupport::TestCase
   include PosterFiles
-  def file(name: "底图.PNG", type: "image/png", bytes: File.binread(file_fixture("storage.png")))
-    temporary = Tempfile.new("media-upload")
+  def file(name: "底图.PNG", type: "image/png", bytes: File.binread(file_fixture("storage.png")), dir: nil)
+    temporary = Tempfile.new("media-upload", dir)
     temporary.binmode
     temporary.write(bytes)
     temporary.rewind
@@ -56,6 +56,32 @@ class MediaUploadTest < ActiveSupport::TestCase
     end
   end
 
+  test "JPEG decoding distinguishes damaged avatars across temporary paths and original filenames" do
+    jpeg = File.binread(file_fixture("cover.jpg"))
+    Dir.mktmpdir do |root|
+      directory = File.join(root, "图片")
+      Dir.mkdir(directory)
+      [ Dir.tmpdir, directory ].product(%w[avatar.jpg 头像.jpg]) do |dir, name|
+        valid = file(name: name, type: "image/jpeg", bytes: jpeg, dir: dir)
+        blob = MediaUpload.new(valid, as: :user_avatar).create_blob!
+        assert_equal name, blob.filename.to_s
+        assert_equal "image/jpeg", Marcel::MimeType.for(StringIO.new(blob.download))
+        blob.purge
+
+        broken = file(name: name, type: "image/jpeg", bytes: "\xFF\xD8\xFF\xE0broken".b, dir: dir)
+        upload = MediaUpload.new(broken, as: :user_avatar)
+        assert_equal "image/jpeg", upload.validate!.content_type
+        assert_no_difference "ActiveStorage::Blob.count" do
+          error = assert_raises(MediaUpload::Invalid) { upload.create_blob! }
+          assert_equal "无法读取图片，请重新选择", error.message
+        end
+      ensure
+        valid&.close(true)
+        broken&.close(true)
+      end
+    end
+  end
+
   test "upload and business failures clean up new blobs" do
     service = ActiveStorage::Blob.service
     original = service.method(:upload)
@@ -64,6 +90,17 @@ class MediaUploadTest < ActiveSupport::TestCase
       error = assert_raises(MediaUpload::Failed) { MediaUpload.new(file, as: :link_image).create_blob! }
       assert_not_includes error.message, "private"
     end
+    uploaded_key = nil
+    service.define_singleton_method(:upload) do |key, io, **options|
+      uploaded_key = key
+      original.call(key, io, **options)
+      raise Encoding::CompatibilityError, "private storage details"
+    end
+    assert_no_difference "ActiveStorage::Blob.count" do
+      error = assert_raises(MediaUpload::Failed) { MediaUpload.new(file, as: :user_avatar).create_blob! }
+      assert_equal "文件上传失败，请稍后重试", error.message
+    end
+    assert_not service.exist?(uploaded_key)
     service.define_singleton_method(:upload, original)
     key = nil
     assert_no_difference "ActiveStorage::Blob.count" do
