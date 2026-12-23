@@ -34,9 +34,8 @@
       <% if @review.previous || row.status.in?([1, 4]) %>
         <div id="projects">
           <%= render layout: "admins/shared/form_section", locals: { title: @review.previous ? "服务项目复核" : "可接项目",
-                help: "每组至少满足一项，所有组都要满足。授权不能替代能力。本人关闭的项目只能由本人恢复，平台限制优先。" } do %>
+                help: "按有效技能和资质自动匹配。仅个别项目需要平台单独授权，授权不能代替能力。实际接单请再查地点和时段。" } do %>
             <div class="col-12">
-              <div class="text-secondary mb-2">按当前能力和项目权限判断。实际接单还需核对账号、本人意愿、地点和完整时段。</div>
               <% issues = @review.eligibility.identity_issues %>
               <% if issues.any? %><div class="text-warning mb-2"><%= issues.join("、") %>，暂不能接新单。</div><% end %>
               <%= render "project_review" %>

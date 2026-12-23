@@ -150,7 +150,96 @@ class TakerSchedulingTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
+  test "one weekly submission changes several days, groups equal shifts and resists repeat and stale writes" do
+    ticket = form("3")
+    shifts = { "3" => { mode: "work", slots: [ @slot ] }, "4" => { mode: "work", slots: [ @slot ] }, "6" => { mode: "rest" } }
+    assert_difference("Log.count", 3) { batch(ticket, shifts) }
+    assert_response :see_other
+    week = @taker.reload.schedule["weekly"]
+    assert_equal [ "3", "4", "6" ], week.keys.sort
+    assert_equal week["3"], week["4"]
+    assert_equal [], week["6"]
+    assert_equal [ @service.id ], week["4"].sole["service_ids"]
+    assert_no_difference("Log.count") { batch(ticket, shifts.merge("1" => { mode: "rest" })) }
+    assert_nil @taker.reload.schedule.dig("weekly", "1")
+    get admins_taker_path(@taker)
+    assert_includes response.body, "周三至周四"
+    assert_select "button[title=?]", @service.name
+    assert_no_difference("Log.count") { batch(form("4"), shifts) }
+    assert_match(/没有变化/, flash[:notice])
+  end
+
+  test "date batch restores an exception and adjusts another day without changing the weekly template" do
+    first, second, third = (0..2).map { |i| (@day + i).iso8601 }
+    save(form(@weekly), [ @slot ])
+    assert_difference("Log.count", 3) do
+      batch(form(first), [ first, second, third ].index_with { { mode: "rest" } })
+    end
+    assert_difference("Log.count", 2) do
+      batch(form(first), { first => { mode: "restore" }, third => { mode: "work", slots: [ @slot.merge("end" => "11:15") ] } })
+    end
+    assert_equal "12:00", on(@day).sole["end"]
+    assert_equal [], on(@day + 1)
+    assert_equal "11:15", on(@day + 2).sole["end"]
+    assert_equal on(@day), on(@day + 7)
+    assert_not @taker.schedule["dates"].key?(first)
+  end
+
+  test "batch rejects mixed modes, untrusted payloads, invalid second days, log errors and lost access atomically" do
+    ticket = form("3")
+    pair = { "3" => { mode: "rest" }, "4" => { mode: "work", slots: [ @slot ] } }
+    assert_no_difference("Log.count") do
+      [ [], {}, { "4" => { mode: "work", slots: [ 42 ] } }, { @day.iso8601 => { mode: "rest" } } ].each do |bad|
+        batch(ticket, bad)
+        assert_response :bad_request
+      end
+      batch(ticket, pair.merge("4" => { mode: "work", slots: [ @slot, @slot ] }))
+      assert_response :unprocessable_content
+      assert_includes response.body, "周四"
+      assert_equal [ "3", "4" ], JSON.parse(css_select("form[data-schedule]").sole["data-schedule"])["changes"].keys
+      callback = ->(log) { raise ActiveRecord::RecordNotSaved if log.details["day"] == "4" }
+      begin
+        Log.set_callback(:create, :before, callback)
+        batch(ticket, pair)
+        assert_match(/未保存/, flash[:alert])
+      ensure
+        Log.skip_callback(:create, :before, callback)
+      end
+      Setting.find_by!(key: "admin_user_access:#{@operator.id}").update!(settings: {})
+      batch(ticket, pair)
+      assert_response :forbidden
+    end
+    assert_empty @taker.reload.schedule
+  end
+
+  test "project results name missing skills and a positive availability result hides irrelevant blocks" do
+    a, b = %w[导诊 日语].map { |name| Skill.create!(name: name, kind: 1, enabled: true) }
+    ServiceSkill.replace!(@service, [ [ a.id ] ])
+    @service.update!(rules: { requires_presence: true })
+    get admins_taker_path(@taker)
+    assert_includes response.body, "缺少导诊"
+    assert_not_includes response.body, "第1组能力条件未满足"
+    assert_select "button[data-bs-target^='#project-grant']", count: 0
+    @taker.taker_skills.create!(skill: a, status: 1)
+    save(form(@weekly), [ @slot ])
+    args = { person: @taker.id, service_id: @service.id, place: @area.id, day: @day.iso8601, lookup: "1" }
+    get admins_availability_path(args)
+    assert_select "input[name='skills[]'][type=checkbox]"
+    assert_includes response.body, "当天可约"
+    refute_includes response.body, "排班无法连续覆盖"
+    ServiceSkill.replace!(@service, [ [ a.id, b.id ] ])
+    get admins_availability_path(args.merge(skills: [ b.id ]))
+    assert_select "select[multiple][name='skills[]']"
+    assert_includes response.body, "当天不可约"
+    assert_includes response.body, "未满足指定能力（日语）"
+    refute_includes response.body, "专项授权 ·"
+  end
+
   private
+
+  def batch(data, days)
+    patch update_schedule_admins_taker_path(@taker), params: { shift: data.merge(changes: days.to_json) }
+  end
 
   def project(action)
     get admins_taker_path(@taker)

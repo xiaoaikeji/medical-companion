@@ -1,10 +1,11 @@
 <% content_for :title, "可约时段" %>
+<% content_for :head do %><%= javascript_include_tag "admins/availability", defer: true %><% end %>
 <%= render "admins/shared/enhanced_select_assets" %>
 <%= render layout: "admins/shared/list_page_header", locals: { title: "可约时段", icon: :clock } do %>
   <%= admin_action_link(*@back, icon: :arrow_left) %>
 <% end %>
 <section class="card">
-  <%= form_with url: admins_availability_path, method: :get, html: { novalidate: true } do |f| %>
+  <%= form_with url: admins_availability_path, method: :get, id: "availability-query", html: { novalidate: true } do |f| %>
     <% URI.decode_www_form(@origin.compact.to_query).each do |key, value| %><%= hidden_field_tag key, value, id: nil %><% end %>
     <%= render layout: "admins/shared/form_section", locals: { title: @people ? "查询条件" : @person.nickname, first: true,
           help: "各小程序共用排班。开始到结束须连续有班，每段都要允许本项目，资质也要全程有效。" } do %>
@@ -42,50 +43,79 @@
         <%= f.text_field :buyer_no, value: @buyer_no, class: "form-control", inputmode: "numeric", autocomplete: "off", placeholder: "选填，核对本人回避" %>
       </div>
       <% if @skills&.any? %>
-        <div class="col-12">
-          <div class="form-label">用户指定能力（所选项必须全部满足）</div>
-          <div class="d-flex flex-wrap gap-3">
-            <% @skills.each do |skill| %>
-              <label class="form-check mb-0">
-                <%= check_box_tag "skills[]", skill.id, Array(@selected).include?(skill.id), id: nil, class: "form-check-input" %>
-                <span class="form-check-label"><%= skill.name %></span>
-              </label>
-            <% end %>
+        <div class="col-12 col-md-6">
+          <div class="form-label d-flex align-items-center gap-1">
+            用户指定能力
+            <%= render "admins/shared/field_help", label: "查看指定能力说明", text: "仅在用户明确要求时选择。所选能力必须全部具备，并在服务全程有效。" %>
           </div>
+          <% if @skills.size == 1 %>
+            <% skill = @skills.first %>
+            <label class="form-check mb-0 py-2">
+              <%= check_box_tag "skills[]", skill.id, Array(@selected).include?(skill.id), id: nil, class: "form-check-input" %>
+              <span class="form-check-label"><%= skill.name %></span>
+            </label>
+          <% else %>
+            <%= select_tag "skills[]", options_from_collection_for_select(@skills, :id, :name, @selected),
+                  multiple: true, class: "form-select", data: { enhanced_select: "search", removable: true },
+                  placeholder: "按能力名称搜索，可多选", aria: { label: "用户指定能力" } %>
+          <% end %>
         </div>
       <% end %>
-      <% if @approval %><div class="col-12">专项授权 · <%= @approval %></div><% end %>
     <% end %>
     <div class="<%= admin_form_actions_class("card-footer bg-transparent") %>">
       <button type="submit" name="lookup" value="1" class="btn btn-primary"><%= render "layouts/admins/icon", name: :search %>查询时段</button>
     </div>
   <% end %>
 </section>
-<section class="card mt-3" aria-live="polite">
-  <div class="card-header"><h2 class="card-title">预计可开始时间</h2></div>
-  <div class="card-body">
-    <p class="text-secondary">仅按当前资料和排班预查。尚未接入真实订单、邀请和请假流程，不能据此确认预约。<%= "未填写下单用户，尚未核对本人回避。" if @buyer_no.blank? %></p>
-    <% if @earliest %>
-      <p>按提前量最早可约 <%= @earliest.strftime("%Y-%m-%d %H:%M") %>
-        <% if @result %> · 最远可约至 <%= @result.latest %> · 全程 <%= @result.duration %> 分钟<% end %>
-      </p>
-    <% end %>
-    <% if @issue %>
-      <div role="alert" class="text-danger"><%= @issue %></div>
-    <% elsif @result %>
-      <% if @result.ranges.any? %>
-        <div class="d-flex flex-wrap gap-2 mb-2">
-          <% @result.ranges.each do |range| %>
-            <span class="badge bg-success-lt fs-4"><%= range.uniq.map { |n| format("%02d:%02d", n / 60, n % 60) }.join(" – ") %></span>
+<% if @result || @issue %>
+  <% available = @result&.ranges&.any? %>
+  <section class="card mt-3" id="available-starts" aria-live="polite">
+    <div class="card-header gap-2 flex-wrap">
+      <h2 class="card-title mb-0">可开始时间</h2>
+      <%= render "admins/shared/field_help", label: "查看可开始时间说明",
+            text: "每段末尾是最晚可以开始的时间，已扣除完整服务时长。跨日会核对次日排班。仅确认同院区时使用较短的赶路间隔。" %>
+      <% if @result %>
+        <span class="badge ms-auto <%= available ? "bg-success-lt" : "bg-danger-lt" %>"><%= available ? "当天可约" : "当天不可约" %></span>
+      <% end %>
+    </div>
+    <div class="card-body">
+      <% if @result %>
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+          <span class="fw-medium"><%= @day %> <%= TakerSchedule::DAYS[Date.iso8601(@day).cwday - 1] %></span>
+          <span class="text-secondary">·</span><span><%= @service.name %> · <%= @result.duration %> 分钟</span>
+          <% if @approval == "已授权" %>
+            <%= render "admins/shared/field_help", label: "查看专项授权结果", text: "此项目需要平台单独确认，当前人员已授权。" %>
           <% end %>
         </div>
-        <div class="text-secondary">每段末尾是最晚开始时间。跨日时会一并核对次日排班。</div>
-      <% else %>
-        <div class="text-warning">当天没有符合条件的开始时间。</div>
       <% end %>
-      <% if @result.reasons.any? %><div class="mt-2">受限原因 · <%= @result.reasons.join("、") %></div><% end %>
-    <% else %>
-      <div class="text-secondary">请选择项目、日期和地点后查询。</div>
-    <% end %>
-  </div>
-</section>
+      <% if available %>
+        <div class="row g-2">
+          <% start_periods(@result.ranges).each do |period, ranges| %>
+            <div class="col-12 col-sm-6 col-lg-4">
+              <div class="bg-success-lt rounded p-3 h-100">
+                <div class="fw-medium mb-1"><%= period %></div>
+                <% ranges.each do |range| %><div class="h2 mb-0 font-monospace"><%= range %></div><% end %>
+              </div>
+            </div>
+          <% end %>
+        </div>
+      <% else %>
+        <div role="alert" class="d-flex align-items-start gap-2 text-danger">
+          <%= render "layouts/admins/icon", name: :alert, icon_class: "icon flex-shrink-0" %>
+          <div><% Array(@issue || @result.reasons).each do |reason| %><div class="fw-medium"><%= reason %></div><% end %></div>
+        </div>
+      <% end %>
+      <% if @earliest %>
+        <div class="d-flex flex-wrap gap-2 align-items-center text-secondary mt-3">
+          <%= render "layouts/admins/icon", name: :clock, icon_class: "icon-sm" %>
+          <span>最早可约 <%= @earliest.strftime("%m/%d %H:%M") %></span>
+          <% if @result %><span>· 最远可约至 <%= @result.latest %></span><% end %>
+        </div>
+      <% end %>
+    </div>
+    <div class="card-footer d-flex align-items-start gap-2 text-secondary small">
+      <%= render "layouts/admins/icon", name: :info, icon_class: "icon-sm flex-shrink-0" %>
+      <span>仅供预查，尚未接入真实订单、邀请和请假流程。<%= "未填写下单用户，尚未核对本人回避。" if @buyer_no.blank? %></span>
+    </div>
+  </section>
+<% end %>

@@ -4,6 +4,10 @@ class TakerScheduleChange < TakerChange
   end
 
   def apply!(key:, token:, mode:, rows:)
+    apply_batch!(key: key, token: token, changes: { key => { "mode" => mode, "slots" => rows } })
+  end
+
+  def apply_batch!(key:, token:, changes:)
     period = TakerSchedule.period(key)
     authorized_transaction do |admin|
       Category.synchronize!(shared: true)
@@ -12,30 +16,42 @@ class TakerScheduleChange < TakerChange
       end
       data = @record.schedule.deep_dup
       days = data[period] ||= {}
-      original = days[key]
-      case mode
-      when "restore"
-        raise Conflict, STALE unless period == "dates" && days.key?(key)
-        days.delete(key)
-      when "rest"
-        days[key] = []
-      when "work"
-        slots = TakerSchedule.normalize(rows)
-        check_services!(slots.flat_map { |slot| slot.fetch("service_ids", []) }.uniq)
-        days[key] = slots
-      else
-        raise TakerSchedule::Invalid, "请选择接单时段或全天休息"
+      events = changes.filter_map do |day, edit|
+        raise TakerSchedule::Invalid, "每周排班和日期调班请分别保存" unless TakerSchedule.period(day) == period
+
+        before = days[day]
+        case edit["mode"]
+        when "restore"
+          raise Conflict, STALE unless period == "dates" && days.key?(day)
+          days.delete(day)
+        when "rest"
+          days[day] = []
+        when "work"
+          days[day] = validated_slots(day, edit.fetch("slots"))
+        else
+          raise TakerSchedule::Invalid, "请选择接单时段或全天休息"
+        end
+        { day: day, before: before, after: days[day] } unless before == days[day]
       end
-      next false if days[key] == original
+      next false if events.empty?
 
       @record.update!(profile: @record.profile.merge("schedule" => data))
-      Log.record!(actor: admin, category: "personnel", action: "taker.schedule", target: @record,
-        details: { day: key, before: original, after: days[key] })
+      events.each do |details|
+        Log.record!(actor: admin, category: "personnel", action: "taker.schedule", target: @record, details: details)
+      end
       true
     end
   end
 
   private
+
+  def validated_slots(day, rows)
+    slots = TakerSchedule.normalize(rows)
+    check_services!(slots.flat_map { |slot| slot.fetch("service_ids", []) }.uniq)
+    slots
+  rescue TakerSchedule::Invalid => e
+    raise TakerSchedule::Invalid, "#{TakerSchedule.label(day)} · #{e.message}"
+  end
 
   def revision
     last = Log.where(category: "personnel", action: "taker.schedule", target_type: "Taker", target_id: @record.id).maximum(:id)

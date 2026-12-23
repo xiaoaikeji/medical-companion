@@ -49,7 +49,7 @@ class TakerReview
   end
 
   def restrictions(service)
-    reasons = @eligibility.restrictions(service, groups: @groups.fetch(service.id, []))
+    reasons = @eligibility.restrictions(service, groups: @groups.fetch(service.id, []), skills: @skills)
     reasons << "服务已暂停" unless service.enabled? && service.duration
     reasons << "已停售，仅限已购套餐" if service.state == "closed"
     reasons << "分类已停用" unless @tree.ancestors(service.category_id).all?(&:active?)

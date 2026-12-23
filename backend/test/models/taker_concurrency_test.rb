@@ -152,10 +152,12 @@ class TakerConcurrencyTest < ActiveSupport::TestCase
     ticket = second.token("2")
     assert_difference("Log.count") do
       race(-> { first.apply!(key: "2", token: first.token("2"), mode: "rest", rows: []) }) do
-        assert_raises(TakerChange::Conflict) { second.apply!(key: "2", token: ticket, mode: "rest", rows: []) }
+        assert_raises(TakerChange::Conflict) do
+          second.apply_batch!(key: "2", token: ticket, changes: { "2" => { "mode" => "rest" }, "3" => { "mode" => "rest" } })
+        end
       end
     end
-    assert_equal [], row.reload.schedule.dig("weekly", "2")
+    assert_equal({ "2" => [] }, row.reload.schedule["weekly"])
     assert_equal 4, row.status
   end
 

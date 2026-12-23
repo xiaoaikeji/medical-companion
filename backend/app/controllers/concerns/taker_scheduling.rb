@@ -10,11 +10,16 @@ module TakerScheduling
   end
 
   def update_schedule
-    input = params.expect(shift: [ :day, :token, :mode, slots: [ [ :start, :end, :scope, service_ids: [] ] ] ])
-    @day, @token, @mode = input.values_at(:day, :token, :mode)
-    @rows = input[:slots].to_h.values
-    changed = TakerScheduleChange.new(current_admin, @taker).apply!(key: @day, token: @token, mode: @mode, rows: @rows)
-    month = TakerSchedule.date(@day) || TakerSchedule.date(params[:month]) || Date.current
+    input = params.expect(shift: [ :day, :token, :changes, :focus, :mode, slots: [ [ :start, :end, :scope, service_ids: [] ] ] ])
+    @day, @token = input.values_at(:day, :token)
+    @changes = if input.key?(:changes)
+      parse_changes(input[:changes])
+    else
+      { @day => { "mode" => input[:mode], "slots" => input[:slots].to_h.values } }
+    end
+    @focus = input[:focus] if @changes.key?(input[:focus])
+    changed = TakerScheduleChange.new(current_admin, @taker).apply_batch!(key: @day, token: @token, changes: @changes)
+    month = TakerSchedule.date(@focus) || TakerSchedule.date(@day) || TakerSchedule.date(params[:month]) || Date.current
     redirect_to schedule_admins_taker_path(@taker, @context.merge(month: month.beginning_of_month.iso8601)),
       notice: changed ? "排班已更新，不改变已有预约。" : "排班没有变化。", status: :see_other
   rescue TakerSchedule::Invalid => e
@@ -30,6 +35,29 @@ module TakerScheduling
 
   private
 
+  def parse_changes(raw)
+    edits = JSON.parse(raw.to_s)
+    raise ActionController::BadRequest unless edits.is_a?(Hash) && edits.any?
+
+    edits.each do |key, edit|
+      raise ActionController::BadRequest unless TakerSchedule.period(key) == TakerSchedule.period(@day) && edit.is_a?(Hash)
+      next if edit["mode"].in?(%w[rest restore]) && !edit.key?("slots")
+
+      rows = edit["slots"]
+      unless edit["mode"].in?(%w[work rest restore]) && rows.is_a?(Array) && rows.all? { |row| valid_slot?(row) }
+        raise ActionController::BadRequest
+      end
+    end
+    edits
+  rescue TakerSchedule::Invalid, JSON::ParserError
+    raise ActionController::BadRequest
+  end
+
+  def valid_slot?(slot)
+    slot.is_a?(Hash) && slot.values_at("start", "end", "scope").all? { |v| v.is_a?(String) } &&
+      slot.fetch("service_ids", []).is_a?(Array)
+  end
+
   def load_schedule
     TakerSchedule.period(@day)
     @date = TakerSchedule.date(@day)
@@ -42,10 +70,8 @@ module TakerScheduling
     end
     return unless params[:day] || @error
 
-    @exception = @date && @data.fetch("dates", {}).key?(@day)
-    slots = @date ? TakerSchedule.new(@data).on(@date) : @data.dig("weekly", @day)
-    @rows ||= Array(slots)
-    @mode ||= slots == [] ? "rest" : "work"
+    @editor = { anchor: @day, focus: @focus || @day, changes: @changes || {}, weekly: @data.fetch("weekly", {}) }
+    @editor[:dates] = @data.fetch("dates", {}) if @date
     @token ||= TakerScheduleChange.new(current_admin, @taker).token(@day)
     services = Service.supplying.order(:sort, :id)
     items = services.to_h do |service|

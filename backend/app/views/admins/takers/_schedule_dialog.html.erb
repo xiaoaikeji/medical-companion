@@ -1,58 +1,70 @@
+<% dates = @date.present? %>
 <div class="modal modal-blur fade" id="schedule-editor" tabindex="-1" aria-labelledby="editor-title" aria-hidden="true">
   <div class="modal-dialog modal-lg modal-dialog-centered">
     <div class="modal-content">
-      <div class="modal-header">
-        <h2 class="modal-title" id="editor-title"><%= @date ? "指定日期调班" : "每周排班" %> · <%= @taker.name %></h2>
+      <div class="modal-header gap-1">
+        <h2 class="modal-title" id="editor-title"><%= dates ? "指定日期调班" : "每周排班" %> · <%= @taker.name %></h2>
+        <%= render "admins/shared/field_help", label: "查看排班说明", text: dates ?
+              "可以加入多个日期，逐日编辑或复制安排后一起保存。调班会替换当天全部时段，恢复每周排班才会移除当天调整。" :
+              "切换星期会保留修改。可把当前安排复制到其他星期。已单独调班的日期不受影响。" %>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
       </div>
-      <div class="modal-body pb-0">
-        <% if @date %>
-          <%= form_with url: schedule_admins_taker_path(@taker), method: :get, class: "d-flex align-items-end gap-2 mb-3", id: "schedule-lookup" do %>
-            <% URI.decode_www_form(@context.to_query).each do |key, value| %><%= hidden_field_tag key, value, id: nil %><% end %>
-            <div class="min-w-0">
-              <%= label_tag :day, "日期", class: "form-label required" %>
-              <%= render "admins/shared/date_field", id: "day", name: "day", label: "单日日期", value: @date.iso8601, required: true, clearable: false %>
-            </div>
-            <button type="submit" class="btn text-nowrap"><%= render "layouts/admins/icon", name: :search %>查看当天</button>
-          <% end %>
-          <div class="d-flex gap-2 align-items-center flex-wrap mb-2">
-            <h3 class="card-title mb-0"><%= @date %> <%= TakerSchedule::DAYS[@date.cwday - 1] %></h3>
-            <span class="badge <%= @exception ? "bg-primary-lt" : "bg-secondary-lt" %>"><%= @exception ? "已调整" : "沿用每周排班" %></span>
-          </div>
-          <p>保存将替换当天全部时段。全天休息只影响这一天。</p>
-        <% else %>
-          <div class="nav nav-pills flex-nowrap gap-1 mb-3" aria-label="选择星期">
-            <% TakerSchedule::DAYS.each_with_index do |label, index| %>
-              <%= link_to label, schedule_admins_taker_path(@taker, @context.merge(day: index + 1, month: @month.iso8601)),
-                    class: class_names("nav-link justify-content-center flex-fill px-1 text-nowrap", active: @day == (index + 1).to_s) %>
-            <% end %>
-          </div>
-          <p>仅更新<%= TakerSchedule.label(@day) %>，已单独调整的日期不受影响。</p>
-        <% end %>
-        <p class="text-secondary">改班不取消原有预约，也不覆盖请假。尚未接入订单，请先核对未完预约及时间。</p>
-      </div>
       <% if @taker.status.in?([1, 4]) %>
-        <%= form_with url: update_schedule_admins_taker_path(@taker, @context.merge(month: @month.iso8601)), method: :patch, scope: :shift, data: { admin_form: true } do |f| %>
+        <%= form_with url: update_schedule_admins_taker_path(@taker, @context.merge(month: @month.iso8601)), method: :patch,
+              scope: :shift, data: { admin_form: true, schedule: @editor }, html: { novalidate: true } do |f| %>
           <%= f.hidden_field :day, value: @day %><%= f.hidden_field :token, value: @token %>
-          <div class="modal-body pt-0 pb-3">
-            <%= render "admins/shared/segments", form: f, field: :mode, label: "排班方式",
-                  choices: { "work" => "设置时段", "rest" => "全天休息" }.merge(@exception ? { "restore" => "恢复每周排班" } : {}), value: @mode %>
-            <% if @error %><div class="text-danger mt-2" role="alert"><%= @error %></div><% end %>
-          </div>
-          <div data-groups="时段" class="modal-body pt-0">
-            <div class="list-group mb-3" data-summaries></div>
-            <button type="button" class="btn btn-sm" data-add-group><%= render "layouts/admins/icon", name: :plus %>新增时段</button>
-            <div data-group-fields>
-              <% @rows.each_with_index do |row, i| %><%= render "shift", index: i, row: row %><% end %>
+          <%= f.hidden_field :changes %><%= f.hidden_field :focus %>
+          <div class="modal-body">
+            <% if dates %>
+              <div class="d-flex gap-2 mb-3">
+                <div class="flex-fill min-w-0">
+                  <%= render "admins/shared/date_field", id: "schedule-dates", label: "加入调班日期", selection_mode: "multiple",
+                        placeholder: "选择更多日期，可多选", clearable: false %>
+                </div>
+                <button type="button" class="btn text-nowrap" data-add-days>加入日期</button>
+              </div>
+            <% end %>
+            <div class="row g-1 mb-3" data-days-list aria-label="选择要编辑的<%= dates ? "日期" : "星期" %>"></div>
+            <div class="d-flex align-items-center flex-wrap gap-2 mb-3">
+              <h3 class="card-title mb-0" data-current-day></h3>
+              <span class="badge bg-secondary-lt" data-origin hidden></span>
+              <button type="button" class="btn btn-sm ms-auto" data-copy aria-expanded="false" aria-controls="schedule-copy">复制到其他<%= dates ? "日期" : "星期" %></button>
             </div>
-            <template><%= render "shift", index: "NEW_ROW", row: {} %></template>
-            <%= render "admins/shared/group_editor", save_label: "保存时段" %>
+            <div id="schedule-copy" class="border rounded p-3 mb-3" hidden>
+              <p class="mb-2" data-copy-notice></p>
+              <div class="d-flex flex-wrap gap-3 mb-3" data-targets></div>
+              <div class="d-flex gap-2 align-items-center">
+                <button type="button" class="btn btn-link btn-sm me-auto" data-all-days>全选</button>
+                <button type="button" class="btn btn-sm" data-cancel-copy>取消</button>
+                <button type="button" class="btn btn-primary btn-sm" data-apply-copy>应用到所选天</button>
+              </div>
+            </div>
+            <%= render "admins/shared/segments", form: f, field: :mode, label: "排班方式", value: "work",
+                  choices: { "work" => "设置时段", "rest" => "全天休息" }.merge(dates ? { "restore" => "恢复每周排班" } : {}) %>
+            <div class="text-secondary mt-3" data-mode-info hidden></div>
+            <div data-groups="时段" class="mt-3">
+              <div class="list-group mb-3" data-summaries></div>
+              <button type="button" class="btn btn-sm" data-add-group><%= render "layouts/admins/icon", name: :plus %>新增时段</button>
+              <div data-group-fields></div>
+              <template><%= render "shift", index: "NEW_ROW", row: {} %></template>
+              <%= render "admins/shared/group_editor", save_label: "应用时段" %>
+            </div>
+            <div class="mt-3 small text-secondary d-flex gap-1 align-items-start">
+              <%= render "layouts/admins/icon", name: :info, icon_class: "icon-sm flex-shrink-0" %>
+              改班不取消预约，也不覆盖请假。订单尚未接入，请先核对已有安排。
+            </div>
+            <div class="text-danger mt-2" role="alert" data-schedule-error><%= @error %></div>
           </div>
           <% content_for :head do %><%= javascript_include_tag "admins/taker_schedule", defer: true %><% end %>
           <div class="modal-footer">
-            <div class="<%= admin_form_actions_class("w-100") %>">
+            <div class="<%= admin_form_actions_class("w-100") %>" data-save-actions>
               <button type="button" class="btn" data-bs-dismiss="modal"><%= render "layouts/admins/icon", name: :close %>取消</button>
-              <%= render "admins/shared/submit_button", label: @date ? "保存日期调整" : "保存每周排班", icon: :save %>
+              <%= render "admins/shared/submit_button", label: tag.span(dates ? "保存日期调整" : "保存每周排班", data: { save_label: true }), icon: :save %>
+            </div>
+            <div class="text-center w-100" data-discard-days hidden>
+              <p role="alert">排班修改还未保存，确定放弃吗？</p>
+              <button type="button" class="btn me-2" data-continue>继续编辑</button>
+              <button type="button" class="btn btn-danger" data-abandon-days>放弃修改</button>
             </div>
           </div>
         <% end %>

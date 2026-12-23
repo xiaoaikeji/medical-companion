@@ -43,6 +43,24 @@ module Admins::TakersHelper
     nil
   end
 
+  def project_requirements(service)
+    groups = @review.groups.fetch(service.id, [])
+    rules = groups.map do |ids|
+      ids.map { |id| @review.skills[id].name + (@review.skills[id].enabled? ? "" : "（已停用）") }.join("或")
+    end
+    rules << "无需额外技能" if service.rules["no_skill_required"]
+    rules << (@taker.approved?(service.id) ? "已专项授权" : "需平台单独授权") if service.rules["manual_approval_required"]
+    rules.join("，并且").presence || "未设置能力要求"
+  end
+
+  def weekly_summary(weekly)
+    weekly.sort.slice_when { |(day, slots), (other, following)| other.to_i != day.to_i + 1 || slots != following }.map do |group|
+      first, last = group.first.first, group.last.first
+      label = [ first, last ].uniq.map { |key| TakerSchedule::DAYS[key.to_i - 1] }.join("至")
+      [ label, first, group.first.last ]
+    end
+  end
+
   def taker_badge(record)
     tone = %w[warning success danger secondary info].fetch(record.status)
     tag.span(record.status_label, class: "badge bg-#{tone}-lt")

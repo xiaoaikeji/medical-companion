@@ -290,19 +290,31 @@ window.adminCatalog = (() => {
         }
       });
     }
-    add.onclick = event => {
-      event.preventDefault();
+    function buildRow() {
       const row = root.querySelector("template").content.firstElementChild.cloneNode(true);
       counter++;
       for (const el of all(row, "[name],[id],[for]")) for (const attr of ["name", "id", "for"]) {
         if (el.hasAttribute(attr)) el.setAttribute(attr, el.getAttribute(attr).replaceAll("NEW_ROW", String(counter)));
       }
       list.append(row);
+      return row;
+    }
+    add.onclick = event => {
+      event.preventDefault();
+      const row = buildRow();
       window.initializeAdminSelects(row);
       open(row, true);
     };
     render();
-    return { render, rows, confirmRemoval, clear() { rows().forEach(remove); render(); notify(); } };
+    return {
+      render, rows, confirmRemoval,
+      clear() { rows().forEach(remove); render(); notify(); },
+      replace(items, fill) {
+        rows().forEach(remove);
+        for (const item of items) fill(buildRow(), item);
+        render();
+      }
+    };
   }
 
   function range(root) {

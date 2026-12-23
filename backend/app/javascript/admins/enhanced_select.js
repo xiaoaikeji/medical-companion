@@ -8,6 +8,24 @@ window.initializeAdminSelects = (root = document) => {
     if (select.dataset.areaOptions) Object.assign(options, window.adminLookupOptions(select.dataset.areaOptions, "地区"));
     const users = select.dataset.userOptions || select.dataset.estimateUsers;
     if (users) Object.assign(options, window.adminLookupOptions(users, "用户", true));
+    if (select.multiple && select.hasAttribute("data-removable")) {
+      options.render = { item(data) {
+        const item = document.createElement("div");
+        item.className = "d-inline-flex align-items-center gap-2";
+        item.textContent = data.text;
+        const remove = document.createElement("button");
+        remove.type = "button";
+        remove.className = "btn-close p-0";
+        remove.setAttribute("aria-label", "移除" + data.text);
+        remove.onmousedown = event => { event.preventDefault(); event.stopPropagation(); };
+        remove.onclick = event => {
+          event.stopPropagation();
+          select.tomselect.removeItem(data.value);
+        };
+        item.append(remove);
+        return item;
+      } };
+    }
     const submitOnChange = select.hasAttribute("data-submit-on-change");
     if (select.dataset.enhancedSelect === "single") options.controlInput = null;
     if (options.controlInput === null || submitOnChange) {

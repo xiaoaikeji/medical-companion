@@ -8,6 +8,14 @@ document.addEventListener("DOMContentLoaded", () => {
     el.textContent = text;
     return el;
   };
+  function status(text, tone) {
+    const row = line("", "d-block mt-1");
+    const badge = line("", "badge badge-sm lh-sm border-0 px-md-2 py-md-1 bg-" + tone + "-lt");
+    badge.append(line(text, "fs-6 d-md-none"), line(text, "fs-5 d-none d-md-inline"));
+    row.dataset.label = text;
+    row.append(badge);
+    return row;
+  }
   const weekdays = ["周日", "周一", "周二", "周三", "周四", "周五", "周六"];
   const calendar = new FullCalendar.Calendar(root, {
     initialView: "dayGridMonth", initialDate: root.dataset.initialDate, now: root.dataset.today,
@@ -17,9 +25,9 @@ document.addEventListener("DOMContentLoaded", () => {
       const day = days[date.toISOString().slice(0, 10)];
       if (!day) return { domNodes: [] };
       const rows = [line(date.getUTCDate(), "d-block text-end fw-medium")];
-      if (day.adjusted) rows.push(line("已调整", "badge badge-sm bg-primary-lt px-1"));
+      if (day.adjusted) rows.push(status("已调整", "primary"));
       if (!day.periods) rows.push(line("未排班", "d-block text-secondary"));
-      else if (!day.periods.length) rows.push(line("休息", "badge badge-sm bg-danger-lt d-table px-1"));
+      else if (!day.periods.length) rows.push(status("休息", "danger"));
       else {
         for (const [start, stop, limited] of day.periods) {
           const row = line(start + "–" + stop, "d-none d-md-block text-body mt-1");
@@ -39,7 +47,7 @@ document.addEventListener("DOMContentLoaded", () => {
       link.dataset.scheduleDate = day;
       link.classList.add("stretched-link", "text-decoration-none", "w-100", "text-start");
       link.setAttribute("aria-haspopup", "dialog");
-      link.setAttribute("aria-label", day + "，" + Array.from(link.children).slice(1).map(n => n.textContent).join("，"));
+      link.setAttribute("aria-label", day + "，" + Array.from(link.children).slice(1).map(n => n.dataset.label || n.textContent).join("，"));
       if (isToday) link.setAttribute("aria-current", "date");
       el.addEventListener("pointerenter", () => el.classList.add("bg-surface-secondary"));
       el.addEventListener("pointerleave", () => el.classList.remove("bg-surface-secondary"));
@@ -50,13 +58,6 @@ document.addEventListener("DOMContentLoaded", () => {
   const editor = document.querySelector("#schedule-editor");
   if (!editor) return;
   const modal = window.tabler.Modal.getOrCreateInstance(editor);
-  const date = editor.querySelector("#day");
-  const form = editor.querySelector("form[data-admin-form]");
-  if (date && form) {
-    const sync = () => { form.hidden = date.value !== form.elements["shift[day]"].value; };
-    date.addEventListener("input", sync);
-    date.addEventListener("change", sync);
-  }
   editor.addEventListener("hidden.bs.modal", () => history.replaceState(null, "", root.dataset.url));
   modal.show();
 });

@@ -29,6 +29,10 @@ class TakerAvailability
       account: taker.user, at: now)
     @issues = @eligibility.identity_issues(buyer_id: buyer_id)
     @issues.concat(@eligibility.restrictions(service, groups: @groups, selected: selected))
+    if @issues.delete("未满足指定能力")
+      missing = selected - @eligibility.effective_ids
+      @issues << "未满足指定能力（#{Skill.where(id: missing).order(:id).pluck(:name).join("、")}）"
+    end
     area = Area.find_by(id: area_id)
     @issues << "地点超出服务范围" unless area && Taker.covering(area).exists?(taker.id)
     @calendar = TakerSchedule.new(taker.schedule)
