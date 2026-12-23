@@ -123,7 +123,7 @@ class TakerSchedulingTest < ActionDispatch::IntegrationTest
     assert_nil on(@day)
   end
 
-  test "support sees only scoped results, source navigation works and the buyer is excluded" do
+  test "support sees only scoped results, source navigation works and staff availability is independent of any buyer" do
     grant = project("grant")
     assert_select "[data-match=limited] .badge", text: "待授权"
     submit_project(grant)
@@ -134,7 +134,8 @@ class TakerSchedulingTest < ActionDispatch::IntegrationTest
     get admins_availability_path(args.merge(person: @taker.id, back: { q: "韩", page: "2" }))
     assert_response :ok
     assert_select "a[href=?]", admins_taker_path(@taker, q: "韩", page: "2")
-    assert_select "#available-starts", text: /未选下单用户/
+    assert_select "#availability-query [name=buyer_no]", count: 0
+    refute_includes response.body, "下单用户"
     assert_includes response.body, "09:00 – 11:00"
     sign_in @support
     get admins_availability_path(args.merge(person: @taker.id))
@@ -142,7 +143,9 @@ class TakerSchedulingTest < ActionDispatch::IntegrationTest
     get admins_availability_path(args.merge(from_service: @service.id, person_id: @taker.id))
     assert_includes response.body, "09:00 – 11:00"
     get admins_availability_path(args.merge(from_user: @user.id, buyer_no: @user.user_no))
-    assert_includes response.body, "下单用户与服务人员是同一人，无法接单。"
+    assert_select "#available-starts", text: /09:00 – 11:00/
+    refute_includes response.body, "buyer_no"
+    refute_includes response.body, "本人回避"
     get admins_availability_path(args.merge(from_user: @user.id))
     assert_includes response.body, "已授权"
     [ @taker.name, @taker.phone, @taker.note, "proofs", "操作原因", "/admins/takers" ].each { |secret| refute_includes response.body, secret }
@@ -159,38 +162,6 @@ class TakerSchedulingTest < ActionDispatch::IntegrationTest
     assert_response :not_found
     get admins_availability_path(args.merge(from_user: @user.id))
     assert_response :not_found
-  end
-
-  test "buyer search and selection recheck the source, active status and current support scope" do
-    other = User.create!(platform: "wechat", nickname: "松声客")
-    disabled = User.create!(platform: "wechat", nickname: "松声旧号", status: "disabled")
-    option = { "value" => @user.user_no, "text" => "松声 · #{@user.user_no}" }
-    get admins_availability_buyers_path(person: @taker.id, q: @user.user_no)
-    assert_equal [ option ], response.parsed_body
-    sign_in @support
-    get admins_availability_buyers_path(person: @taker.id)
-    assert_response :forbidden
-    get admins_availability_buyers_path(from_service: @service.id, q: "松声")
-    assert_equal [ other.user_no, @user.user_no ], response.parsed_body.pluck("value")
-    args = { from_user: @user.id, service_id: @service.id, place: @area.id, day: @day.iso8601, lookup: "1" }
-    get admins_availability_path(args.merge(buyer_no: other.user_no))
-    assert_select "select#buyer_no[data-user-options] option[selected]", text: "松声客 · #{other.user_no}"
-    assert_select "button[aria-label='查看下单用户说明'][title*='自己下的订单']"
-    grant = Setting.find_by!(key: "admin_user_access:#{@support.id}")
-    grant.update!(settings: grant.settings.merge("user_ids" => [ @user.id, disabled.id ]))
-    get admins_availability_buyers_path(from_user: @user.id, q: "松声")
-    assert_equal [ option ], response.parsed_body
-    [ other.user_no, disabled.user_no, "bad" ].each do |number|
-      get admins_availability_path(args.merge(buyer_no: number))
-      assert_select "#available-starts [role=alert]", text: /所选下单用户不可用/
-      refute_includes response.body, "松声客"
-      refute_includes response.body, "松声旧号"
-    end
-    grant.update!(settings: {})
-    get admins_availability_buyers_path(from_user: @user.id)
-    assert_response :not_found
-    get admins_availability_buyers_path(from_service: @service.id)
-    assert_response :forbidden
   end
 
   test "one weekly submission changes several days, groups equal shifts and resists repeat and stale writes" do
