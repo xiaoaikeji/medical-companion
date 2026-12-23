@@ -33,7 +33,7 @@
   <div class="card-body">
     <%= render "admins/shared/field_rows", spacious: true, columns: 3, fields: {
           "项目售价" => order_amount(item["price"]), "应付金额" => order_amount(order.amount_due), "支付状态" => order_badge(order.payment_status, Order::PAYMENTS),
-          "实付金额" => order_amount(order.paid), "已退金额" => order_amount(order.refunded), "退款状态" => Order::REFUNDS.fetch(order.refund_status) },
+          "实付金额" => order_amount(order.paid), "已退金额" => order_amount(order.refunded), "退款状态" => order_badge(order.refund_status, Order::REFUNDS) },
           hints: { "应付金额" => "待客服协调时只保留项目售价，确认安排后再计算应付金额。是否结清请看支付状态。" } %>
   </div>
 </section>

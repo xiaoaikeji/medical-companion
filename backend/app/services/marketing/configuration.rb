@@ -56,7 +56,7 @@ module Marketing
       terms = offer.terms
       fields = offer.attributes.merge(terms).merge("version" => offer.lock_version, "enabled" => offer.enabled ? "1" : "0",
         "points" => terms["points"] ? "1" : "0", "gift" => terms["gift"] ? "1" : "0")
-      %w[discount minimum price].each { |key| fields[key] = (terms[key].to_d / 100).to_s("F") if terms[key] }
+      %w[discount minimum price].each { |key| fields[key] = Yuan.format(terms[key], unit: false) if terms[key] }
       %w[unequal reward_enabled redeem].each { |key| fields[key] = terms[key] ? "1" : "0" }
       if offer.kind == "coupon"
         fields["channels"] ||= %w[admin claim]
@@ -71,11 +71,11 @@ module Marketing
         fields["retained_days"] = inactive["activate_days"] if inactive.key?("activate_days")
         fields["retained_gift"] = "1" if inactive["gift"]
         fields["groups"] = terms["groups"].each_with_index.to_h { |(title, group), i| [ i.to_s, group.merge("key" => title, "title" => group["title"] || title,
-          "reference" => ((group["reference_cents"].to_d / 100).to_s("F") if group["reference_cents"])) ] }
+          "reference" => Yuan.format(group["reference_cents"], unit: false)) ] }
         fields["unequal"] = "1" if fields.dig("groups", "0", "reference")
         fields["groups"].each_value do |group|
           reference = inactive.dig("references", group["key"])
-          group["retained_reference"] = (reference.to_d / 100).to_s("F") if reference
+          group["retained_reference"] = Yuan.format(reference, unit: false) if reference
         end
       end
       fields

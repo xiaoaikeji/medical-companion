@@ -44,7 +44,7 @@ module Admins::MembershipsHelper
   end
 
   def member_yuan(value)
-    number_with_precision(value.to_d / 100, precision: 2, strip_insignificant_zeros: true)
+    financial_amount(value, unit: false, fallback: nil)
   end
 
   def member_source(source)

@@ -63,7 +63,7 @@ module Marketing
       end
       return { error: "不在适用范围内" } if subtotal.zero?
       if Marketing.coupons == PeizhenMarketing && subtotal < rule.fetch("minimum")
-        return { error: "符合范围的售价还差 #{format('%.2f', (rule['minimum'] - subtotal) / 100.0)} 元" }
+        return { error: "符合范围的售价还差 #{Yuan.format(rule['minimum'] - subtotal)}" }
       end
       return { error: "符合范围的实际售价未达门槛" } if subtotal < rule.fetch("minimum")
 

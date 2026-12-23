@@ -8,6 +8,8 @@ class AppointmentIntakeTest < ActiveSupport::TestCase
 
   test "verified identity origin, retry, isolation, snapshots and opaque logging" do
     one = record
+    assert_match(/\A[0-9]{12}\z/, one.order_no)
+    assert_equal one.created_at.in_time_zone("Asia/Shanghai").strftime("%y%m%d"), one.order_no.first(6)
     assert_equal one, record(@b)
     assert_equal @apps.first.id, one.app_id
     assert_equal @apps.first.appid, one.source["appid"]
@@ -40,6 +42,36 @@ class AppointmentIntakeTest < ActiveSupport::TestCase
     assert_equal one.order_no, Log.find_by!(action: "appointment.record", target_id: one.id).details["order_no"]
     @apps.first.update!(status: "disabled")
     assert_raises(Patients::Denied) { record }
+  end
+
+  test "business numbers use the Beijing creation day and six digits even at midnight" do
+    original = SecureRandom.method(:random_number)
+    SecureRandom.define_singleton_method(:random_number) { |limit| limit == 1_000_000 ? 42 : original.call(limit) }
+    assert_equal "261222000042", BusinessNumber.generate(Time.utc(2026, 12, 22, 15, 59, 59))
+    assert_equal "261223000042", BusinessNumber.generate(Time.utc(2026, 12, 22, 16))
+    %w[PZ32E9436F820865B99A 20261223103045000042 26122300004].each do |value|
+      invalid = Order.new(order_no: value)
+      invalid.valid?
+      assert invalid.errors[:order_no].any?
+    end
+  ensure
+    SecureRandom.define_singleton_method(:random_number, original)
+  end
+
+  test "a number collision retries only the insert and repeated collisions leave no partial order" do
+    original = BusinessNumber.method(:generate)
+    first = record
+    alternate = first.order_no.first(6) + (first.order_no.last(6) == "000042" ? "000043" : "000042")
+    numbers = [ first.order_no, alternate ]
+    BusinessNumber.define_singleton_method(:generate) { |_| numbers.shift || first.order_no }
+    second = record(@b, "retry")
+    assert_equal alternate, second.order_no
+    assert_equal second, record(@a, "retry")
+    assert_raises(ActiveRecord::RecordNotUnique) { record(@b, "blocked") }
+    assert_equal 2, Order.count
+    assert_equal [ first.order_no, alternate ], Log.where(action: "appointment.record").order(:id).map { |log| log.details["order_no"] }
+  ensure
+    BusinessNumber.define_singleton_method(:generate, original)
   end
 
   test "the original source and ordinary contact cannot be rewritten by material updates" do

@@ -36,6 +36,26 @@ class PeizhenCheckoutTest < ActionDispatch::IntegrationTest
     @key = @plan.terms["groups"].keys.first
   end
 
+  test "prices share exact yuan rendering across the catalog, offer fields and checkout" do
+    assert_nil Yuan.format(nil)
+    assert_equal "0 元", Yuan.format(0)
+    assert_equal "-0.01 元", Yuan.format(-1)
+    assert_equal "99999999.99 元", Yuan.format(9_999_999_999)
+    assert_equal "360", Marketing::Configuration.edit_fields(@plan)["price"]
+    terms = Marketing::Configuration.edit_fields(issue("display").marketing_offer)
+    assert_equal %w[200 20], terms.values_at("minimum", "discount")
+    @regular.update!(price: 19_950, original_price: 24_000)
+    assert_equal "199.5", @regular.yuan
+    get admins_services_path
+    assert_select "td[data-label='售价']", text: "199.5 元"
+    get admins_service_path(@regular)
+    assert_includes response.body, "199.5 元"
+    get edit_admins_service_path(@regular)
+    assert_select "input[name='service[price]'][value='199.5']"
+    assert_select "input[name='service[original_price]'][value='240']"
+    assert_equal 19_950, @regular.reload.price
+  end
+
   test "eligibility is resolved at issue and current prices and explicit exceptions govern each path" do
     assert_equal [ @regular.code, @special.code ], Catalog.options.search(category_id: @parent.id).map(&:id)
     coupon = issue("first")
@@ -56,7 +76,7 @@ class PeizhenCheckoutTest < ActionDispatch::IntegrationTest
     refute_includes @plan.terms["groups"][@key]["items"], added.code
     old = preview
     @regular.update!(price: 19_900, original_price: 23_900)
-    assert_match(/1.00/, preview(coupon: coupon)["error"])
+    assert_equal "符合范围的售价还差 1 元", preview(coupon: coupon)["error"]
     assert_raises(Marketing::Error) { confirm("stale", old) }
     assert_equal [ 3000, 0, 3000 ], balance
     @regular.update!(price: 20_000)
@@ -222,6 +242,8 @@ class PeizhenCheckoutTest < ActionDispatch::IntegrationTest
       location_type: "hospital", requires_presence: "1", no_skill_required: "1", lock_version: @regular.lock_version.to_s }
     patch admins_service_path(@regular), params: { service: input, forecast_preview: "1" }
     assert_response :unprocessable_content
+    assert_select "[data-forecast] tbody td", text: "160"
+    assert_select "[data-forecast] tbody td", text: /\.00\z/, count: 0
     token = css_select("input[name=subsidy_confirmation]").sole["value"]
     assert_no_difference("Log.where(action: 'service.save').count") do
       patch admins_service_path(@regular), params: { service: input.merge(price: "199"), subsidy_confirmation: token }
@@ -699,7 +721,7 @@ class PeizhenCheckoutTest < ActionDispatch::IntegrationTest
     get edit_admins_offer_path("plan", @plan)
     assert_select "#offer_gift[checked]"
     assert_select "#offer_activate_days[value='15']"
-    assert_select "#reference-0[value='180.0']"
+    assert_select "#reference-0[value='180']"
     assert_equal 18_000, @plan.reload.terms.dig("inactive", "references", @key)
   end
 

@@ -2,7 +2,7 @@ module Admins::OrdersHelper
   def order_badge(key, labels)
     color = case key
     when "paid", "covered", "completed" then "success"
-    when "pending_payment", "pending_confirmation", "coordinating", "pending_completion", "paying" then "warning"
+    when "pending_payment", "pending_confirmation", "coordinating", "pending_completion", "paying", "processing" then "warning"
     when "scheduled", "in_service" then "blue"
     else "secondary"
     end
@@ -14,7 +14,7 @@ module Admins::OrdersHelper
   end
 
   def order_amount(value)
-    value.nil? ? "待确定" : "¥#{value / 100}.#{format('%02d', value % 100)}"
+    financial_amount(value, fallback: "待确定")
   end
 
   def order_name(name)

@@ -53,6 +53,44 @@ class OrdersFlowTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "order columns, business numbers and amounts use shared admin conventions in every scope" do
+    [ {}, { owner: @buyer.id }, { owner: @buyer.id, patient: @patient.id } ].each do |scope|
+      get admins_orders_path(scope)
+      assert_response :ok
+      assert_equal %w[履约状态 支付状态 应付金额 预约时间 操作], css_select("thead th").map(&:text).last(5)
+      assert_select 'td[data-label="订单编号"]', text: @first.order_no
+      assert_select 'td[data-label="应付金额"]', text: "188 元"
+      assert_select 'td[data-label="应付金额"]', text: "待确定"
+      assert_no_match(/¥|￥|\.00 元/, response.body)
+    end
+
+    [ [ 1000, "10 元" ], [ 1001, "10.01 元" ], [ 1050, "10.5 元" ] ].each do |price, label|
+      @service.update!(price: price)
+      row = record(@a, "price-#{price}", accept_coordination: true, service_version: @service.lock_version)
+      get admins_order_path(row)
+      assert_response :ok
+      assert_includes response.body, label
+      assert_includes response.body, row.order_no
+      assert_select ".badge", text: "无退款"
+      assert_includes response.body, "待确定"
+      assert_includes response.body, "0 元"
+      assert_no_match(/¥|￥|\.00 元/, response.body)
+    end
+  end
+
+  test "refund progress accompanies fulfillment without reclassifying paid or unpaid orders" do
+    @first.update!(status: "cancelled", payment_status: "paid", paid_at: Time.current, paid: @first.payable, refund_status: "processing")
+    get admins_orders_path(q: @first.order_no)
+    assert_select "td.marketing-status .badge", text: "已取消"
+    assert_select "td.marketing-status .badge", text: "退款中"
+    assert_select "td[data-label='支付状态'] .badge", text: "已支付"
+    get admins_order_path(@first)
+    assert_select ".badge", text: "退款中"
+    get admins_orders_path(q: @waiting.order_no)
+    assert_select "td.marketing-status .badge", count: 1
+    assert_select "td[data-label='应付金额']", text: "待确定"
+  end
+
   test "the actual originating app and buyer determine access even for bookmarked links" do
     grant = Setting.find_by!(key: "admin_user_access:#{@desk.id}")
     grant.update!(settings: grant.settings.merge("app_ids" => [ @apps.first.id ], "user_ids" => [ @buyer.id ]))

@@ -17,7 +17,7 @@ class Order < ApplicationRecord
   self.filter_attributes += %i[snapshot details idempotency_key request_digest]
   scope :unfinished, -> { where.not(status: %w[completed cancelled]) }
 
-  validates :order_no, format: { with: /\A[A-Z0-9]{1,40}\z/ }
+  validates :order_no, format: { with: BusinessNumber::FORMAT }, on: :create
   validates :idempotency_key, format: { with: /\A[a-zA-Z0-9_-]{1,64}\z/ }
   validates :status, inclusion: { in: STATES.keys }
   validates :payment_status, inclusion: { in: PAYMENTS.keys }

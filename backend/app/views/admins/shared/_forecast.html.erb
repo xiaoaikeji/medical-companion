@@ -13,7 +13,7 @@
               <td><%= row[:label] %></td>
               <% %i[paid fee difference remaining gap subsidy income hourly].each do |key| %>
                 <td class="<%= "text-danger" if (key == :hourly && row[:low]) || (key.in?(%i[gap subsidy]) && row[key].to_i.positive?) %>">
-                  <%= row[key] ? format("%.2f", BigDecimal(row[key].to_s) / 100) : "—" %>
+                  <%= financial_amount(row[key], unit: false) %>
                   <% if key == :hourly && row[:low] %>低于预期<% end %>
                 </td>
               <% end %>
@@ -24,7 +24,7 @@
     </div>
     <div class="card-body">
       <% if (row = @forecast.rows.find { |item| item.key?(:obligation) }) %>
-        <p>已售卡剩余履约成本（含占用）<%= row[:obligation] ? "#{format('%.2f', BigDecimal(row[:obligation].to_s) / 100)} 元" : "尚未估算" %>。按每组可选项目的最高佣金测算。</p>
+        <p>已售卡剩余履约成本（含占用）<%= financial_amount(row[:obligation], fallback: "尚未估算") %>。按每组可选项目的最高佣金测算。</p>
       <% end %>
       <% if @forecast.rows.empty? %>暂无可测算项目<% else %>金额单位为元，横线表示尚未估算或不适用。<% end %>
       <% if @forecast.token %>

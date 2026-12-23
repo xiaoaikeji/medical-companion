@@ -40,7 +40,7 @@ module Appointments
         # V1.11 keeps payable non-null. For an unpriced request the placeholder
         # carries no settlement meaning. Only platform-price cases enter here.
         priced = state == "pending_payment"
-        row = Order.create!(order_no: "PZ#{SecureRandom.hex(9).upcase}", idempotency_key: key, request_digest: digest,
+        row = insert_order!(idempotency_key: key, request_digest: digest,
           user: buyer, app: identity.app, service: service, patient: patient, area_id: slot[:area_id], hospital_id: slot[:hospital_id],
           scheduled_at: values[:at], status: state, payment_status: "unpaid", refund_status: "none", priced: priced,
           payable: priced ? service.price : 0, snapshot: snapshot, details: details)
@@ -51,6 +51,24 @@ module Appointments
     end
 
     private
+
+    # A savepoint lets a number collision retry without restarting the locked
+    # assessment. Never retry a different unique constraint (e.g. the request key).
+    def insert_order!(**attributes)
+      created_at = Time.current
+      attempts = 0
+      begin
+        attempts += 1
+        Order.transaction(requires_new: true) do
+          Order.create!(**attributes, created_at: created_at, order_no: BusinessNumber.generate(created_at))
+        end
+      rescue ActiveRecord::RecordNotUnique => error
+        constraint = error.cause.result.error_field(PG::Result::PG_DIAG_CONSTRAINT_NAME) if error.cause.is_a?(PG::UniqueViolation)
+        raise unless constraint == "index_orders_on_order_no" && attempts < 5
+
+        retry
+      end
+    end
 
     def fingerprint(values)
       sorted = values.deep_stringify_keys.sort.to_h.transform_values do |v|

@@ -43,7 +43,7 @@
         <% unless @owner %><th class="px-1 text-nowrap">下单用户</th><% end %>
         <th class="px-1 w-1 text-nowrap">服务对象</th>
         <th class="px-1 text-nowrap">来源应用</th>
-        <% %w[预约时间 履约状态 支付状态 应付金额].each do |label| %><th class="px-1 w-1 text-nowrap"><%= label %></th><% end %>
+        <% %w[履约状态 支付状态 应付金额 预约时间].each do |label| %><th class="px-1 w-1 text-nowrap"><%= label %></th><% end %>
         <th class="w-1 px-1">操作</th>
       </tr></thead>
       <tbody>
@@ -59,11 +59,16 @@
               </td>
             <% end %>
             <td class="px-1 text-nowrap" data-label="服务对象"><%= order_name(order.snapshot.dig("patient", "name")) %></td>
-            <td class="px-1" data-label="来源应用"><div class="flex-fill w-0 min-w-100"><%= order_source(order) %></div></td>
-            <td class="px-1 text-nowrap marketing-summary" data-label="预约时间"><%= admin_list_time(order.scheduled_at, fallback: "待确定") %></td>
-            <td class="px-1 marketing-status" data-label="履约状态"><%= order_badge(order.status, Order::STATES) %></td>
+            <td class="px-1" data-label="来源应用"><div class="flex-fill"><div class="w-0 min-w-100"><%= order_source(order) %></div></div></td>
+            <td class="px-1 marketing-status" data-label="履约状态">
+              <div class="d-flex flex-column gap-1 align-items-start">
+                <%= order_badge(order.status, Order::STATES) %>
+                <% unless order.refund_status == "none" %><%= order_badge(order.refund_status, Order::REFUNDS) %><% end %>
+              </div>
+            </td>
             <td class="px-1" data-label="支付状态"><%= order_badge(order.payment_status, Order::PAYMENTS) %></td>
             <td class="px-1 text-nowrap" data-label="应付金额"><%= order_amount(order.amount_due) %></td>
+            <td class="px-1 text-nowrap marketing-summary" data-label="预约时间"><%= admin_list_time(order.scheduled_at, fallback: "待确定") %></td>
             <td class="px-1 marketing-actions"><%= admin_action_link "详情", path, icon: :eye, classes: "btn-sm btn-info" %></td>
             <%= render "admins/shared/record_toggle" %>
           </tr>

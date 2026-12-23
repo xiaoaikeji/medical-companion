@@ -30,7 +30,7 @@ class Service < ApplicationRecord
     rules["sale_closed"] ? "closed" : "selling"
   end
 
-  def yuan(value = price) = value && format("%.2f", BigDecimal(value.to_s) / 100)
+  def yuan(value = price) = Yuan.format(value, unit: false)
   def points_rule = Points::Settings.current.effective.merge(rules.fetch("points", {}))
 
   def bookable!(redemption: false)
