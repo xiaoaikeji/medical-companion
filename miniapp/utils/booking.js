@@ -17,7 +17,17 @@ export const terminal = (o) => ['已完成', '已取消'].includes(o.status)
 const overlaps = (a, b, c, d) => a < d && b > c
 export const finish = (o) => (o.started || o.start) + (o.item.minutes + (o.extended || 0)) * minute
 export const clock = (d) => (d.clockAt ?? now) + (d.offset || 0) * minute
-export const windowFor = (d) => bookingWindow(d.item, d.region, d.days, clock(d))
+// 停售项目只给旧卡排期，结算与提交仍逐次检查卡及所选时间。
+export const windowFor = (d) => bookingWindow(
+  d.item?.offSale && d.plan ? { ...d.item, offSale: false } : d.item, d.region, d.days, clock(d)
+)
+export function redemptionChoices(a, item, region, days, at) {
+  if (!a || !item?.offSale || item.stopped) return []
+  const limit = bookingWindow({ ...item, offSale: false }, region, days, at)
+  if (limit.reason) return []
+  const d = { item, price: Math.round(item.price * 100), start: limit.earliest }
+  return passOffers(a, d, Math.max(at, when(a))).filter(p => !p.reason)
+}
 
 // 服务地属于本单，换城不写首页偏好，也不沿用上个地区的排班与授权。
 export function changeBookingRegion(d, region) {
@@ -142,6 +152,10 @@ export function checkSlot(a, d, extra = 0, live = false) {
 // 所有成交价及抵扣额均为整数分。试算不改余额。
 export function offers(a, d) {
   const price = d.price
+  if (!d.kind && d.item.offSale) {
+    const closed = { id: 'cash', label: '单次付费', reason: '已停售，仅限有效旧卡兑换' }
+    return [closed, ...passOffers(a, d, Math.max(clock(d), when(a)))]
+  }
   const plans = [{ id: 'cash', label: d.kind ? '按套餐价' : '单次付费', off: 0, combine: true }]
   const member = memberOffer(a, d)
   if (member) plans.push(member)

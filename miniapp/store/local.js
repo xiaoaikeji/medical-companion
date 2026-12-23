@@ -2,7 +2,7 @@ import { wallet, reconcile } from '../utils/income.js'
 import { score } from '../utils/reviews.js'
 import { createMarket } from '../mock/benefits.js'
 import { initBenefits, refreshAccount, transfer } from '../utils/benefits.js'
-import { createTeam, qualified, copy } from '../utils/schedule.js'
+import { createTeam, copy } from '../utils/schedule.js'
 import { now } from '../mock/booking.js'
 import { synchronize } from '../utils/staff.js'
 import { services } from '../mock/services.js'
@@ -15,7 +15,7 @@ import { configurationStatus, onAppDisabled } from '@/store/app-configuration.js
 import { catalog, preview, region } from '@/store/catalog.js'
 import { orders } from '@/mock/orders.js'
 import { localAccount, switchable } from '@/utils/family.js'
-import { availability } from '@/utils/catalog.js'
+import { bookableDates, publicPeople, workerOptions } from '@/utils/people.js'
 
 const accounts = reactive({})
 export const market = reactive(createMarket())
@@ -361,36 +361,42 @@ export function toggleSave(key) {
 export function saved(key) {
   return !!owner.value && user.value.saved.includes(key)
 }
-export const people = computed(() =>
-  (catalog.value?.people || []).flatMap((person) => {
-    const p = team.find((x) => x.id === person.id)
-    if (!p || p.user === active.value) return []
-    const items = catalog.value.items.filter(
-      (item) =>
-        !availability(item, region.value, catalog.value.days) &&
-        qualified(
-          p,
-          { item, region: region.value, district: p.districts?.[region.value] || p.district },
-          businessTime(),
-        ),
-    )
-    return items.length
-      ? [
-          {
-            ...person,
-            score: score(records(), person.id),
-            projects: items.map((s) => s.id),
-            price: Math.min(...items.map((s) => s.price)),
-          },
-        ]
-      : []
-  }),
-)
+// 演示指定人员不可选时的入口，不改动工作台的实际排班。
+export const bookingTeam = computed(() => {
+  const scene = catalog.value?.scene
+  if (scene === '无可指定人员') return []
+  if (scene === '人员休息') return team.map(w => w.id === 'chen' ? { ...w, rest: true } : w)
+  if (scene === '长姓名与项目') return team.map(w => {
+    const profile = catalog.value.people.find(p => p.id === w.id)
+    return profile ? { ...w, name: profile.name, title: profile.title } : w
+  })
+  return team
+})
+
+const checkedAt = ref(businessTime())
+export function refreshPeople() {
+  checkedAt.value = businessTime()
+}
+function audience(rows) {
+  return { id: active.value, team: bookingTeam.value, orders: rows.map(r => r.order) }
+}
+export function selectableWorkers(draft, account = audience(records())) {
+  return workerOptions(account, draft, bookingTeam.value)
+}
+export const people = computed(() => {
+  const rows = records()
+  return publicPeople(catalog.value, audience(rows), checkedAt.value)
+    .map(person => ({ ...person, score: score(rows, person.id) }))
+})
 export function personItems(id) {
-  const person = people.value.find((p) => p.id === id)
-  return (
-    catalog.value?.items.filter(
-      (s) => person?.projects.includes(s.id) && !availability(s, region.value, catalog.value.days),
-    ) || []
-  )
+  const person = people.value.find(p => p.id === id)
+  if (!person) return []
+  const account = audience(records())
+  const worker = account.team.find(p => p.id === id)
+  return catalog.value.items.filter(item => person.projects.includes(item.id)).map(item => ({
+    ...item,
+    dates: bookableDates(account, worker, {
+      item, region: region.value, days: catalog.value.days, clockAt: checkedAt.value,
+    }, true),
+  }))
 }

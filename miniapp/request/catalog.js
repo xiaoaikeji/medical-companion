@@ -11,5 +11,5 @@ export async function loadCatalog(region, scene) {
     const prices = items.filter(item => person.projects.includes(item.id) && !availability(item, region, days))
     return prices.length ? [{ ...person, price: Math.min(...prices.map(item => item.price)) }] : []
   }) : []
-  return { region, days, categories, items, people, home: home ? { ...home, people } : {} }
+  return { region, days, categories, items, people, scene, home: home ? { ...home, people } : {} }
 }

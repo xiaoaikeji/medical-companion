@@ -114,8 +114,8 @@ const emit = defineEmits(['primary', 'secondary'])
 @media (prefers-reduced-motion: reduce) { .status-symbol.loading { animation: none; } }
 /* #ifdef PEIZHEN_PREVIEW */
 .page-status.care-state {
-  --status-ink: #217259;
-  --status-tint: #e2f1e9;
+  --status-ink: var(--care-status-ink, #217259);
+  --status-tint: var(--care-tint, #e2f1e9);
   min-height: 0;
   padding: clamp(38px, 12vh, 126px) 16px 32px;
   background: transparent;

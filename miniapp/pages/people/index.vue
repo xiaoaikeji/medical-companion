@@ -1,33 +1,43 @@
 <script setup>
 import { computed, ref } from 'vue'
+import { onShow } from '@dcloudio/uni-app'
+import { secondAppearance } from '@/store/appearance.js'
 import { openOrders } from '@/store/orders.js'
-import { people, go, consume } from '@/store/local.js'
-import { region, regions, sheet, error, refreshCatalog } from '@/store/catalog.js'
-const tags = ['全部', '老年陪诊', '手术陪护', '检查陪诊', '代问诊', '代取报告', '上门助浴']
+import { people, go, consume, refreshPeople } from '@/store/local.js'
+import { catalog, region, regions, sheet, error, refreshCatalog } from '@/store/catalog.js'
+const failedImages = ref({})
+onShow(refreshPeople)
+const tags = computed(() => ['全部', ...new Set(people.value.flatMap(p => p.tags))])
 const selected = ref('全部')
 const failed = ref(consume('列表失败'))
 const filtered = computed(() =>
   people.value.filter((p) => selected.value === '全部' || p.tags.includes(selected.value))
 )
+function browse() {
+  uni.switchTab({ url: '/pages/service/index' })
+}
 function open(p) {
   go('people/profile', { id: p.id })
 }
 </script>
 <template>
   <page-meta :page-style="sheet ? 'overflow:hidden' : ''" />
-  <view class="care-page">
+  <view class="care-page" :class="{ 'care-second': secondAppearance }">
     <view class="care-header"
-      ><custom-page-header title="优选服务人员" inverse back />
+      ><custom-page-header title="优选服务人员" :inverse="!secondAppearance" back />
+      <view v-if="secondAppearance" class="area-band">
+        <view class="city"><custom-region second /></view><text>按服务地区选人</text>
+      </view>
       <scroll-view
         scroll-x
         :scroll-into-view="'filter-' + Math.max(0, tags.indexOf(selected) - 2)"
         enhanced
         :show-scrollbar="false"
-        ><view class="cfilters">
+        ><view class="cfilters" :class="{ rail: secondAppearance }">
           <view
             v-for="(tag, i) in tags"
             :id="'filter-' + i"
-            :key="tag"
+            :key="tag" aria-role="button" :aria-selected="selected === tag"
             class="cf"
             :class="{ on: selected === tag }"
             @tap="selected = tag"
@@ -49,6 +59,11 @@ function open(p) {
       description="已提交的预约仍可在我的订单查看" primary="查看我的订单" @primary="openOrders('全部')" />
     <custom-page-status v-else-if="!region" kind="empty" theme-class="care-state" title="请选择服务地区"
       primary="选择地区" @primary="sheet = regions.length > 1" />
+    <custom-page-status v-else-if="!catalog" theme-class="care-state" kind="loading" title="正在查找服务人员…" />
+    <custom-page-status v-else-if="!people.length" kind="empty" theme-class="care-state"
+      title="当前地区暂无可指定人员" description="可浏览服务，由平台按实际地点和时间匹配"
+      primary="浏览服务" :secondary="regions.length > 1 ? '切换地区' : ''"
+      @primary="browse" @secondary="sheet = regions.length > 1" />
     <custom-page-status v-else-if="!filtered.length"
       theme-class="care-state"
       kind="empty"
@@ -57,9 +72,31 @@ function open(p) {
       primary="查看全部"
       @primary="selected = '全部'"
     />
+    <view v-else-if="secondAppearance" class="results">
+      <view v-for="p in filtered" :key="p.id" class="person-card" hover-class="bc-press" @tap="open(p)">
+        <view class="portrait-box">
+          <image v-if="p.avatar && !failedImages[p.id]" class="portrait" mode="aspectFill"
+            :src="'/static/care/' + p.avatar + '.png'" @error="failedImages[p.id] = true" />
+          <view v-else class="portrait initial">{{ p.name.slice(0, 1) }}</view>
+          <view class="rating-line">{{ p.score ? '★ ' + p.score : '暂无评价' }}</view>
+        </view>
+        <view class="bio">
+          <view class="person-name">{{ p.name }}<text class="verified">平台认证</text></view>
+          <view class="career">{{ p.title }} · {{ p.exp }}</view>
+          <view class="intro">{{ p.intro }}</view>
+          <view class="skills"><text v-for="t in p.tags" :key="t">{{ t }}</text></view>
+        </view>
+        <view class="actions">
+          <view class="from">¥{{ p.price.toFixed(2) }}<text>/次起</text></view>
+          <view @tap.stop><custom-consultation><view class="ask">咨询</view></custom-consultation></view>
+          <view class="choose" aria-role="button" hover-class="bc-press" @tap.stop="open(p)">选服务</view>
+        </view>
+      </view>
+    </view>
     <view v-else v-for="p in filtered" :key="p.id" class="cc2" @tap="open(p)">
       <view class="ct2"
-        ><image class="av2" mode="aspectFill" :src="'/static/care/' + p.avatar + '.png'" /><view class="bs">
+        ><image v-if="p.avatar && !failedImages[p.id]" class="av2" mode="aspectFill" :src="'/static/care/' + p.avatar + '.png'" @error="failedImages[p.id] = true" />
+          <view v-else class="av2 bc-empty-photo">{{ p.name.slice(0,1) }}</view><view class="bs">
           <view class="nr"
             ><text class="nm">{{ p.name }}</text
             ><text class="ti">{{ p.title }}</text></view
@@ -84,8 +121,8 @@ function open(p) {
         ></view
       >
     </view>
-    <view v-if="regions.length > 1 && region" class="care-message" @tap="sheet = true">{{ region || '选择地区' }} · 切换服务地区 ›</view>
-    <custom-region v-if="regions.length > 1" panel />
+    <view v-if="!secondAppearance && regions.length > 1 && region" class="care-message" @tap="sheet = true">{{ region || '选择地区' }} · 切换服务地区 ›</view>
+    <custom-region v-if="regions.length > 1" :second="secondAppearance" panel />
   </view>
 </template>
 <style scoped>
@@ -223,4 +260,31 @@ function open(p) {
   background: var(--care-action);
   color: #fff;
 }
+.area-band { background:var(--care-hero); color:white; display:flex; align-items:center; justify-content:space-between; padding:0 24rpx; font-size:24rpx; }
+.city { max-width:58%; }
+.cfilters.rail { padding:0 var(--care-gutter); gap:24rpx; background:white; }
+.rail .cf { min-width:44px; text-align:center; color:var(--care-muted); padding:0 4rpx; line-height:44px; font-size:27rpx; background:none; border-radius:0; position:relative; }
+.rail .cf.on { background:white; color:var(--care-link); font-weight:650; }
+.rail .cf.on::after { content:''; height:5rpx; width:36rpx; position:absolute; bottom:5rpx; left:50%; transform:translateX(-50%); background:var(--care-brand); border-radius:6rpx; }
+.results { padding:0 var(--care-gutter) calc(28rpx + env(safe-area-inset-bottom)); }
+.person-card { display:flex; flex-wrap:wrap; align-items:flex-start; padding:24rpx; margin-top:18rpx; border-radius:var(--care-radius); background:white; gap:20rpx; }
+.portrait-box { width:176rpx; flex:none; }
+.portrait { display:block; width:176rpx; height:176rpx; border-radius:10rpx; }
+.initial { display:flex; align-items:center; justify-content:center; background:var(--care-tint); color:var(--care-link); font-size:60rpx; }
+.rating-line { font-size:23rpx; color:var(--care-muted); text-align:center; padding-top:10rpx; }
+.bio { flex:1; min-width:0; overflow-wrap:anywhere; }
+.person-name { display:flex; align-items:center; flex-wrap:wrap; gap:12rpx; font-size:32rpx; line-height:1.35; font-weight:650; }
+.verified { font-size:20rpx; color:var(--care-link); border:1px solid #efbc9b; border-radius:6rpx; padding:2rpx 7rpx; font-weight:400; }
+.career,.intro { font-size:23rpx; line-height:1.5; margin-top:8rpx; color:var(--care-muted); }
+.intro { font-size:25rpx; color:var(--care-text); }
+.skills,.actions { display:flex; align-items:center; gap:12rpx; }
+.skills { margin-top:12rpx; flex-wrap:wrap; }
+.skills text { padding:5rpx 12rpx; font-size:22rpx; color:var(--care-link); border-radius:6rpx; background:var(--care-tint); }
+.actions { flex-basis:100%; border-top:1px solid var(--care-border); padding-top:16rpx; }
+.from { margin-right:auto; color:var(--care-price); font-size:36rpx; font-weight:650; white-space:nowrap; }
+.from text { color:var(--care-muted); font-size:22rpx; font-weight:400; margin-left:4rpx; }
+.ask,.choose { text-align:center; line-height:40px; border-radius:9rpx; font-size:26rpx; }
+.ask { width:126rpx; color:var(--care-link); box-shadow:inset 0 0 0 1px #efbc9b; }
+.choose { color:white; width:168rpx; background:var(--care-action); }
+@media (max-width:340px) { .intro,.rail .cf,.choose,.ask { font-size:12px; } .career,.rating-line { font-size:11px; } }
 </style>

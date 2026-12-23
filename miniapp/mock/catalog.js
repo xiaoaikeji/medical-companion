@@ -1,7 +1,7 @@
 import { services, packages } from './services.js'
 import { banner, channels, regions, staff } from './home.js'
 
-export const scenarios = ['标准', '零地区', '单地区', '无默认', '长地名', '空分类', '停售', '停止履约', '未设天数', '缺图', '慢响应', '加载失败', '无推荐', '零天数', '未设时长', '分钟预约', '无需提前', '提前量超出范围', '无效提前量']
+export const scenarios = ['标准', '零地区', '单地区', '无默认', '长地名', '空分类', '停售', '停止履约', '未设天数', '缺图', '慢响应', '加载失败', '无推荐', '零天数', '未设时长', '分钟预约', '无需提前', '提前量超出范围', '无效提前量', '长姓名与项目', '无可指定人员', '人员休息']
 export function regionOptions(scene) {
   switch (scene) {
     case '零地区': return []
@@ -22,6 +22,7 @@ export function catalogSample(region, scene) {
   }
   const items = services.map(item => ({
     ...item, ...overrides[scene],
+    name: scene === '长姓名与项目' && item.id === 'halfday' ? '半天陪诊（院内多科室检查与就医流程引导）' : item.name,
     feedbackRequired: ['sc-nursing','halfday'].includes(item.id),
     extra: item.id === 'halfday' ? 50 : 0,
     extraUnitMinutes: 60,
@@ -38,6 +39,11 @@ export function catalogSample(region, scene) {
   })
   const home = scene === '无推荐' ? null : { banner, channels, packages }
   const candidates = staff.filter(person =>
-    person.avatar !== 'wang' || region === '北京' || region === '上海')
+    person.avatar !== 'wang' || region === '北京' || region === '上海').map(person => ({
+      ...person,
+      ...(scene === '缺图' ? { avatar: '' } : {}),
+      ...(scene === '长姓名与项目' && person.id === 'chen'
+        ? { name: '阿依古丽·阿卜杜热合曼', title: '老年人多科室就医陪同服务专员' } : {}),
+    }))
   return { days, items, categories, home, candidates }
 }

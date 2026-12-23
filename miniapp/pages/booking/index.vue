@@ -4,16 +4,15 @@ import { addPoints, claim, refreshAccount } from '@/utils/benefits.js'
 import { careIcons } from '@/config/care-icons.js'
 import { ref, computed, reactive, watch } from 'vue'
 import { onLoad, onShow, onUnload } from '@dcloudio/uni-app'
-import { privatePage, user, go, selection, toast } from '@/store/local.js'
+import { privatePage, user, go, selection, toast, lab, businessTime, bookingTeam, selectableWorkers } from '@/store/local.js'
 import { binding, needsMobile, verifyPhone } from '@/store/account.js'
-import { lab, businessTime } from '@/store/local.js'
 import { catalog, region, regions } from '@/store/catalog.js'
 import { place } from '@/store/booking.js'
 import { serviceDuration } from '@/utils/catalog.js'
 import { familyHint } from '@/utils/family.js'
 import { cardLabel, pointsUnavailable } from '@/utils/benefit-display.js'
 import { settle } from '@/utils/settlement.js'
-import { changeBookingRegion, available, checkSlot, windowFor, pickPatient, draftIssues, needsEmergency, previewPlan, confirmPlan, quote, submit } from '@/utils/booking.js'
+import { changeBookingRegion, checkSlot, windowFor, pickPatient, draftIssues, needsEmergency, previewPlan, confirmPlan, quote, submit } from '@/utils/booking.js'
 import { bookingDays, bookingPeriods } from '@/utils/booking-time.js'
 import { simulation } from '@/mock/booking.js'
 import { localTime, formatTime, day, money } from '@/utils/format.js'
@@ -56,7 +55,7 @@ watch(
 const previous = ref(''),
   suggested = ref('')
 const patient = computed(() => user.value?.family?.find((p) => p.id === d.patientId))
-const person = computed(() => user.value?.team.find((p) => p.id === d.requested))
+const person = computed(() => bookingTeam.value.find(p => p.id === d.requested))
 const agency = computed(() => d.item.category === 'agency')
 const elder = computed(() => d.item.category === 'sharedchild')
 const home = computed(() => elder.value || d.item.category === 'nursing' || d.item.id === 'chronic')
@@ -111,7 +110,7 @@ function togglePoints() {
 }
 function serviceChanged() {
   const live = catalog.value?.items.find(x => x.id === d.item.id)
-  return !live || live.stopped || live.offSale || catalog.value.days !== d.days ||
+  return !live || live.stopped || !!live.offSale !== !!baseItem.offSale || catalog.value.days !== d.days ||
     live.price !== baseItem.price || live.minutes !== baseItem.minutes
 }
 function savePlan() {
@@ -129,10 +128,7 @@ function savePlan() {
 const limit = computed(() => windowFor(d))
 const constraints = computed(() => checkSlot(user.value, d))
 const preferences = { language: '沟通语言', mobility: '行动情况', needs: '照护需求' }
-const otherWorkers = computed(() =>
-  user.value.team.filter((p) => secondAppearance.value ? available(user.value, d, p) :
-    !p.rest && !p.disabled && !p.excluded.includes(d.item.id) && p.user!==user.value.id && p.projects.includes(d.item.id) && (!p.cities || p.cities.includes(d.region)))
-)
+const otherWorkers = computed(() => valid.value && d.item ? selectableWorkers(d, user.value) : [])
 onLoad((q) => {
   const item = catalog.value?.items.find((i) => i.id === q.id)
   if (!valid.value || !item) return
@@ -169,11 +165,12 @@ onShow(() => {
   if (place.key === d.key && place.result) {
     switchCity(place.result.region)
     Object.assign(d, place.result)
-    if (secondAppearance.value && d.requested && !otherWorkers.value.some(p => p.id === d.requested)) {
-      d.requested = ''
-      message.value = '原指定人员不适用于本次地点，已改为平台安排'
-    }
     place.result = null
+  }
+  if (d.requested && !otherWorkers.value.some(p => p.id === d.requested)) {
+    d.requested = ''
+    reviewed.value = false
+    message.value = '原指定人员当前不可约，已改为平台安排，请重新核对'
   }
 })
 onUnload(() => {

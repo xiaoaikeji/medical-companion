@@ -48,7 +48,7 @@ function openPlan(name) {
 
 function shortcut(item) {
   if (item.icon === 'advisor') return go('people/index')
-  if (item.icon === 'family' && !item.category) return go('people/shared')
+  if (item.icon === 'family' && (showSecond.value || !item.category)) return go('people/shared')
   if (!item.category) return pending(item.name)
   serviceFocus.value = showSecond.value ? { title: item.name, project: item.project || '' } : null
   serviceCategory.value = item.category

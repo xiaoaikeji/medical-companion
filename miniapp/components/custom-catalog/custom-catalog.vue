@@ -37,8 +37,8 @@ const visibleCards = computed(() => {
         <view v-else class="photo bc-empty-photo">{{ item.name }}</view>
         <view class="description">
           <view class="name">{{ item.name }}<text v-if="home" class="duration">{{ item.duration }}</text></view>
-          <view class="summary">{{ item.reason || item.summary }}</view>
-          <view class="price">¥{{ item.price.toFixed(2) }}<text v-if="!home">元/{{ item.unit }}</text><text v-if="!home" class="unit">{{ item.perVisit ? '按次服务' : item.duration }}</text></view>
+          <view class="summary" :class="{ reason: item.reason }">{{ item.reason || item.summary }}</view>
+          <view class="price">¥{{ item.price.toFixed(2) }}<text v-if="!home">/{{ item.unit }}</text><text v-if="!home" class="unit">{{ item.duration }}</text></view>
         </view>
         <view class="reserve">{{ item.reason ? '查看说明' : home ? '立即预约' : '预约' }}</view>
       </view>
@@ -126,7 +126,12 @@ const visibleCards = computed(() => {
 .compact .price { font-size:32rpx; line-height:42rpx; }
 .compact .price text { font-size:22rpx; }
 .compact .unit { font-size:22rpx; color:var(--care-muted); margin-left:8rpx; font-weight:400; white-space:nowrap; }
-.compact .name { line-height:1.35; }
+.compact .name { line-height:1.35; overflow-wrap:anywhere; }
+.compact .summary.reason { white-space:normal; }
+.compact .bc-empty-photo { text-align:center; font-size:23rpx; overflow:hidden; }
+.second-list .price { display:flex; align-items:baseline; flex-wrap:wrap; }
+.second-list:not(.compact) .price { padding-right:184rpx; }
+.second-list:not(.compact) .name { flex-wrap:wrap; }
 @media (max-width:340px) {
   .duration,.summary { font-size:11px; }
   .compact .name { flex-wrap:wrap; }

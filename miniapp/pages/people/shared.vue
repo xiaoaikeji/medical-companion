@@ -1,17 +1,51 @@
 <script setup>
-import { computed } from 'vue'
-import { catalog, openService, region } from '@/store/catalog.js'
-import { serviceDuration, availability } from '@/utils/catalog.js'
-const items = computed(
-  () =>
-    catalog.value?.items
-      .filter((s) => s.category === 'sharedchild')
-      .map((s) => ({ ...s, reason: availability(s, region.value, catalog.value.days) })) || []
-)
+import { computed, ref, watch } from 'vue'
+import { secondAppearance } from '@/store/appearance.js'
+import { catalog, openService, region, regions, sheet, error, refreshCatalog } from '@/store/catalog.js'
+import { serviceDuration, serviceCards } from '@/utils/catalog.js'
+import { openOrders } from '@/store/orders.js'
+const choosing = ref(false)
+const failed = ref(false)
+const items = computed(() => serviceCards(catalog.value, 'sharedchild', region.value))
+watch(region, () => { choosing.value = false })
+function book(item) {
+  choosing.value = false
+  openService(item.id)
+}
 </script>
 <template>
-  <view class="care-page bc">
-    <view class="care-header"><custom-page-header inverse back title="共享儿女" /></view>
+  <page-meta :page-style="sheet || choosing ? 'overflow:hidden' : ''" />
+  <view class="care-page bc" :class="{ 'care-second': secondAppearance }">
+    <view class="care-header"><custom-page-header :inverse="!secondAppearance" back :title="secondAppearance ? '长者陪伴' : '共享儿女'" /></view>
+    <template v-if="secondAppearance">
+      <view class="warm-cover">
+        <image v-if="!failed" class="cover-art" mode="aspectFill" src="/static/care/shared.png" @error="failed = true" />
+        <view class="cover-text">为家中的长者<view>预约陪伴</view><text>聊天 · 兴趣陪练 · 探访</text></view>
+      </view>
+      <view class="bc-card intro">
+        <view class="bc-between"><view class="heading">长者所在地</view>
+          <view class="city"><custom-region dark /></view></view>
+        <view class="bc-note">在外地也能代订，按长者的实际地址安排上门。可留家人电话，普通陪伴无需医疗资料。</view>
+      </view>
+      <view class="service-list">
+        <view class="heading">选择陪伴服务</view>
+        <custom-catalog second :focus="{}" category="sharedchild" @service="openService"
+          @retry="refreshCatalog" @orders="openOrders('全部')" />
+      </view>
+      <view class="bc-bar" v-if="items.length && region && !error">
+        <view class="ask"><custom-consultation><view class="bc-line">咨询客服</view></custom-consultation></view>
+        <view class="bc-primary bc-grow reserve" hover-class="bc-press"
+          @tap="items.length === 1 ? book(items[0]) : choosing = true">选择服务</view>
+      </view>
+      <custom-panel v-if="choosing" second title="选择陪伴服务" @close="choosing = false">
+        <view v-for="item in items" :key="item.id" class="bc-row choice" hover-class="bc-press" @tap="book(item)">
+          <view class="bc-grow">{{ item.name }}<view class="bc-note">{{ item.reason || item.duration }}</view></view>
+          <text class="bc-money">¥{{ item.price }} ›</text>
+        </view>
+      </custom-panel>
+      <custom-region v-if="regions.length > 1" second panel />
+    </template>
+    <template v-else>
     <view class="shhero"
       ><image class="banner" src="/static/care/shared.png" mode="aspectFill" /><view class="shm" /><view
         class="shc"
@@ -51,19 +85,20 @@ const items = computed(
         </view>
       </view>
     </view>
-    <view class="bc-bar" v-if="items.length"
+    <view class="bc-bar first-bar" v-if="items.length"
       ><view style="width: 88px; flex: none"
         ><custom-consultation><view class="bc-line">咨询客服</view></custom-consultation></view
       ><view class="bc-primary bc-grow" hover-class="bc-press" @tap="openService(items[0].id)"
         >¥{{ items[0].price }} {{ items[0].reason ? '查看说明' : '立即下单' }}</view
       ></view
     >
+    </template>
   </view>
 </template>
 <style scoped>
 .bc-bar{padding:8px 12px calc(12px + env(safe-area-inset-bottom));gap:9px}
-.bc-bar .bc-line{border-color:#91b6a8;color:#176b51;font-size:12px;min-height:44px;padding:7px 10px;border-radius:18px}
-.bc-bar .bc-primary{min-height:44px;background:linear-gradient(135deg,#19785a,#145e49);font-size:13px;font-weight:700}
+.first-bar .bc-line{border-color:#91b6a8;color:#176b51;font-size:12px;min-height:44px;padding:7px 10px;border-radius:18px}
+.first-bar .bc-primary{min-height:44px;background:linear-gradient(135deg,#19785a,#145e49);font-size:13px;font-weight:700}
 
 .bold {
   font-weight: 650;
@@ -230,4 +265,17 @@ const items = computed(
   padding: 3px 7px;
   margin: 8px 7px 0 0;
 }
+.warm-cover { position:relative; height:294rpx; background:linear-gradient(120deg,#fff5e0,#f4ae61); overflow:hidden; }
+.cover-art { width:100%; height:100%; }
+.cover-text { position:absolute; inset:0; padding:52rpx 34rpx; background:linear-gradient(90deg,#fff2db 0%,#fff2dbec 27%,#fff2db00 76%); color:#82350d; font-size:40rpx; line-height:1.35; font-weight:650; }
+.cover-text text { display:block; margin-top:18rpx; font-size:24rpx; font-weight:400; }
+.intro { position:relative; margin-top:-24rpx; padding:6rpx 24rpx 24rpx; }
+.city { max-width:58%; }
+.heading { color:var(--care-text); font-size:30rpx; font-weight:650; }
+.intro .bc-note { font-size:25rpx; line-height:1.6; }
+.service-list { background:white; padding-bottom:26rpx; }
+.service-list .heading { padding:28rpx var(--care-gutter) 8rpx; }
+.ask { width:210rpx; min-width:96px; flex:none; }
+.ask .bc-line { white-space:nowrap; padding-inline:6px; }
+.reserve { white-space:nowrap; }
 </style>

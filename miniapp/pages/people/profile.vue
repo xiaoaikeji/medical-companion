@@ -1,44 +1,96 @@
 <script setup>
-import { ref, computed } from 'vue'
-import { onLoad } from '@dcloudio/uni-app'
-import {ratings} from '@/utils/reviews.js'
-import { active, team, go, records, saved, toggleSave, people, personItems } from '@/store/local.js'
+import { ref, computed, watch, nextTick } from 'vue'
+import { onLoad, onShow, onUnload } from '@dcloudio/uni-app'
+import { secondAppearance } from '@/store/appearance.js'
+import { ratings } from '@/utils/reviews.js'
+import { active, bookingTeam, go, records, saved, toggleSave, people, personItems, refreshPeople, back, toast } from '@/store/local.js'
 import { openOrders } from '@/store/orders.js'
-import { catalog, region, regions, sheet, openService } from '@/store/catalog.js'
-import { bookingWindow, serviceDuration } from '@/utils/catalog.js'
-import { now } from '@/mock/booking.js'
+import { catalog, region, regions, sheet, openService, error, refreshCatalog } from '@/store/catalog.js'
+import { serviceDuration } from '@/utils/catalog.js'
 import { formatTime } from '@/utils/format.js'
 const id = ref('')
-onLoad((q) => {
-  id.value = q.id
-})
-const person = computed(() => people.value.find((p) => p.id === id.value))
+onLoad(q => { id.value = q.id })
+onShow(refreshPeople)
+const person = computed(() => people.value.find(p => p.id === id.value))
 const choosing = ref(false)
 const resting = computed(() => {
-  const worker = team.find((p) => p.id === id.value)
-  return catalog.value?.people.some((p) => p.id === id.value) && worker?.rest &&
+  const worker = bookingTeam.value.find(p => p.id === id.value)
+  return catalog.value?.people.some(p => p.id === id.value) && worker?.rest &&
     worker.user !== active.value && !worker.disabled && !worker.accountDisabled && !worker.deleted
 })
+const reviews = computed(() => ratings(records(), id.value))
+const failed = ref({})
+const day = ref('')
+const dateKey = t => formatTime(t).slice(0, 5).replace('-', '/')
+const projects = computed(() => personItems(id.value))
+const dates = computed(() => ['', ...new Set(projects.value.flatMap(s => s.dates).sort((a, b) => a - b).map(dateKey))])
+const shown = computed(() => projects.value.map(s => ({
+  ...s, first: s.dates.find(t => !day.value || dateKey(t) === day.value),
+})).filter(s => s.first))
+watch(region, () => { day.value = ''; choosing.value = false })
+let viewed = false
+let closed = false
+onUnload(() => { closed = true })
+watch([person, error], async () => {
+  if (!person.value || error.value) return
+  await nextTick()
+  if (!closed && !viewed && person.value && !error.value) {
+    viewed = true
+    console.info('本地人员主页浏览', id.value)
+  }
+})
+function others() {
+  const stack = getCurrentPages()
+  if (stack[stack.length - 2]?.route === 'pages/people/index') return back()
+  go('people/index', {}, true)
+}
 function book(item) {
   choosing.value = false
+  refreshPeople()
+  if (!shown.value.some(s => s.id === item.id)) return toast('可约时间已变化，请重新选择')
   openService(item.id, id.value)
 }
-const reviews=computed(()=>ratings(records(),id.value))
-const projects = computed(() =>
-  personItems(id.value).map((item) => ({
-    ...item,
-    first: bookingWindow(item, region.value, catalog.value.days, now).earliest,
-  }))
-)
 </script>
 <template>
   <page-meta :page-style="sheet || (person && choosing) ? 'overflow:hidden' : ''" />
-  <view class="care-page bc">
-    <view class="care-header"><custom-page-header inverse back title="人员主页" /></view>
-    <view v-if="person">
+  <view class="care-page bc" :class="{ 'care-second': secondAppearance }">
+    <view class="care-header"><custom-page-header :inverse="!secondAppearance" back title="人员主页" /></view>
+    <custom-page-status v-if="error" theme-class="care-state" kind="error" title="人员资料加载失败" primary="重试" @primary="refreshCatalog" />
+    <custom-page-status v-else-if="!catalog" theme-class="care-state" kind="loading" title="正在核对可约项目…" />
+    <view v-else-if="person">
+      <template v-if="secondAppearance">
+        <view class="sunrise">
+          <view class="identity">
+            <image v-if="person.avatar && !failed.face" class="photo" mode="aspectFill"
+              :src="'/static/care/' + person.avatar + '.png'" @error="failed.face = true" />
+            <view v-else class="photo bc-empty-photo">{{ person.name.slice(0,1) }}</view>
+            <view class="bc-grow">
+              <view class="full-name">{{ person.name }}</view>
+              <view class="career">{{ person.title }}</view>
+              <view class="career">{{ person.exp }}</view>
+            </view>
+            <view class="save" aria-role="button" hover-class="bc-press" @tap="toggleSave('p:' + id)">
+              <text class="bc-star" :class="{ filled: saved('p:' + id) }" />{{ saved('p:' + id) ? '已收藏' : '收藏' }}
+            </view>
+          </view>
+          <view class="profile-copy">{{ person.intro }}</view>
+          <view class="skills"><text v-for="t in person.tags" :key="t">{{ t }}</text></view>
+        </view>
+        <view class="bc-card calendar">
+          <view class="bc-between"><view class="heading">可约日期</view>
+            <view class="area bc-link" @tap="sheet = regions.length > 1">{{ region }}{{ person.district }} {{ regions.length > 1 ? '▾' : '' }}</view>
+          </view>
+          <scroll-view scroll-x enhanced :show-scrollbar="false">
+            <view class="date-list"><view v-for="date in dates" :key="date" class="day" :class="{ picked: date === day }"
+              aria-role="button" @tap="day = date">{{ date || '全部' }}</view></view>
+          </scroll-view>
+          <view class="bc-note">按日期查看项目，预约时再选具体时段</view>
+        </view>
+      </template>
+      <template v-else>
       <view class="bc-hero">
         <view class="bc-between"
-          ><image :src="'/static/care/' + person.avatar + '.png'" class="face" />
+          ><view v-if="!person.avatar || failed.face" class="face bc-empty-photo">{{ person.name.slice(0,1) }}</view><image v-else @error="failed.face = true" :src="'/static/care/' + person.avatar + '.png'" class="face" />
           <view class="bc-grow"
             ><view class="bc-head">{{ person.name }}</view
             ><view class="bc-sub">{{ person.title }} · {{ person.score || '暂无评价' }}</view
@@ -60,11 +112,12 @@ const projects = computed(() =>
         >
         <view class="bc-note">可约日 · 今天及未来 {{ catalog.days }} 天内按项目查看可选时段</view>
       </view>
-      <view class="bc-card"
-        ><view class="bc-title">可预约项目</view>
-        <view class="project bc-row" hover-class="bc-press" v-for="item in projects" :key="item.id" @tap="book(item)">
-          <image v-if="item.photo" class="bc-icon" :src="item.photo" mode="aspectFill" />
-          <view v-else class="bc-icon bc-empty-photo">暂无图片</view><view
+      </template>
+      <view class="bc-card projects"><view class="bc-title">可预约项目</view>
+        <view v-if="!shown.length" class="bc-link area" @tap="day = ''">当日暂无可约项目，查看其他日期 ›</view>
+        <view class="project bc-row" hover-class="bc-press" v-for="item in shown" :key="item.id" @tap="book(item)">
+          <image v-if="item.photo && !failed[item.id]" @error="failed[item.id] = true" class="bc-icon" :src="item.photo" mode="aspectFill" />
+          <view v-else class="bc-icon bc-empty-photo fallback">{{ item.name.slice(0,1) }}</view><view
             class="bc-grow"
             >{{ item.name
             }}<view class="bc-note">{{ serviceDuration(item) }} · 最早 {{ formatTime(item.first) }}</view></view
@@ -74,7 +127,7 @@ const projects = computed(() =>
         </view>
       </view>
       <view class="bc-card"
-        ><view class="bc-title">公开评价</view>
+        ><view class="bc-title">公开评价{{ secondAppearance && person.score ? ' · ' + person.score : '' }}</view>
         <view v-for="r in reviews" :key="r.id" class="bc-case public-review">
           <view class="bc-between">{{r.name}}<text><text class="bc-star filled rating" />{{r.stars}} 星</text></view>
           <view v-if="r.text" class="bc-note">{{r.text}}</view>
@@ -84,12 +137,12 @@ const projects = computed(() =>
         <view class="support">
           <custom-consultation><view class="bc-line consult">咨询客服</view></custom-consultation>
         </view>
-        <view class="bc-link others" hover-class="bc-press" @tap="go('people/index')">换人</view>
+        <view class="bc-link others" hover-class="bc-press" @tap="others">换人</view>
         <view class="bc-primary bc-grow reserve" hover-class="bc-press"
-          @tap="projects.length === 1 ? book(projects[0]) : choosing = true">预约服务</view>
+          @tap="!shown.length ? day = '' : shown.length === 1 ? book(shown[0]) : choosing = true">{{ shown.length ? '预约服务' : '查看其他日期' }}</view>
       </view>
-      <custom-panel v-if="choosing" title="选择预约项目" @close="choosing = false">
-        <view class="bc-row book" hover-class="bc-press" v-for="item in projects" :key="item.id" @tap="book(item)">
+      <custom-panel v-if="choosing" :second="secondAppearance" title="选择预约项目" @close="choosing = false">
+        <view class="bc-row book" hover-class="bc-press" v-for="item in shown" :key="item.id" @tap="book(item)">
           <view class="bc-grow">{{ item.name }}<view class="bc-note">{{ person.name }} · {{ serviceDuration(item) }}</view></view>
           <text class="bc-link">¥{{ item.price }} ›</text>
         </view>
@@ -104,10 +157,10 @@ const projects = computed(() =>
       :description="resting ? '可选择其他服务人员，或稍后再来查看' : regions.length > 1 ? '请更换地区或重新选择服务人员' : '请重新选择服务人员'"
       primary="重新选人"
       :secondary="!resting && regions.length > 1 ? '切换地区' : ''"
-      @primary="go('people/index', {}, true)"
+      @primary="others"
       @secondary="sheet = regions.length > 1"
     />
-    <custom-region v-if="regions.length > 1" panel />
+    <custom-region v-if="regions.length > 1" :second="secondAppearance" panel />
   </view>
 </template>
 <style scoped>
@@ -131,5 +184,34 @@ const projects = computed(() =>
 }
 .area {
   padding: 8px;
+}
+.sunrise { background:linear-gradient(155deg,#fff5e7,white 80%); padding:32rpx 28rpx 24rpx; border-top:8rpx solid var(--care-brand); }
+.identity,.skills,.date-list { display:flex; align-items:center; gap:20rpx; }
+.photo { width:150rpx; height:150rpx; border-radius:50%; border:5rpx solid white; flex:none; font-size:48rpx; }
+.full-name { font-size:36rpx; font-weight:650; overflow-wrap:anywhere; }
+.career,.profile-copy { font-size:24rpx; color:var(--care-muted); line-height:1.55; margin-top:6rpx; }
+.profile-copy { margin-top:20rpx; color:var(--care-text); font-size:26rpx; }
+.sunrise .save { display:flex; flex-direction:column; color:var(--care-link); font-size:22rpx; min-width:44px; flex:none; }
+.sunrise .bc-star { font-size:20px; }
+.skills { gap:14rpx; margin-top:16rpx; flex-wrap:wrap; }
+.skills text { font-size:23rpx; background:var(--care-tint); color:var(--care-link); border-radius:6rpx; padding:6rpx 14rpx; }
+.calendar { padding-top:8rpx; }
+.heading { font-size:30rpx; font-weight:650; flex:none; }
+.calendar .area { text-align:right; padding-right:0; min-height:44px; line-height:28px; }
+.date-list { gap:12rpx; padding:4rpx 0 16rpx; }
+.day { background:var(--care-background); font-size:24rpx; line-height:40px; text-align:center; width:114rpx; flex:none; border-radius:9rpx; }
+.picked { color:white; background:var(--care-action); font-weight:600; }
+.care-second .project .bc-icon { width:114rpx; height:114rpx; flex:none; border-radius:8rpx; }
+.care-second .project .fallback { font-size:36rpx; }
+.care-second .project { gap:14rpx; padding:18rpx 0; font-size:28rpx; }
+.care-second .project .bc-note { font-size:23rpx; }
+.care-second .project .bc-money { flex:none; font-size:30rpx; }
+.care-second .project .bc-link { white-space:nowrap; }
+.care-second .others { min-width:44px; text-align:center; }
+@media (max-width:340px) {
+  .care-second .project .bc-icon { width:92rpx; height:100rpx; }
+  .career,.day,.care-second .project .bc-note { font-size:11px; }
+  .care-second .support { width:94px; }
+  .care-second .consult { padding-inline:6px; white-space:nowrap; }
 }
 </style>
