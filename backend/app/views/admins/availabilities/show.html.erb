@@ -1,5 +1,5 @@
 <% content_for :title, "可约时段" %>
-<% content_for :head do %><%= javascript_include_tag "admins/availability", defer: true %><% end %>
+<% content_for :head do %><%= javascript_include_tag "admins/schedule_help", "admins/availability", defer: true %><% end %>
 <%= render "admins/shared/enhanced_select_assets" %>
 <%= render layout: "admins/shared/list_page_header", locals: { title: "可约时段", icon: :clock } do %>
   <%= admin_action_link(*@back, icon: :arrow_left) %>
@@ -67,10 +67,13 @@
   <% available = @result&.ranges&.any? %>
   <section class="card mt-3" id="available-starts" aria-live="polite">
     <div class="card-header gap-2 flex-wrap">
-      <h2 class="card-title mb-0">可开始时间</h2>
-      <%= render "admins/shared/field_help", label: "查看可开始时间说明",
-            text: "每段末尾是最晚可以开始的时间，已扣除完整服务时长。跨日会核对次日排班。仅确认同院区时使用较短的赶路间隔。" %>
+      <div class="d-flex align-items-center gap-1">
+        <h2 class="card-title mb-0">可开始时间</h2>
+        <%= render "admins/shared/field_help", label: "查看可开始时间说明",
+              text: "预查不占用时段，请另行核对已有订单、邀请和请假。每段末尾是最晚开始时间，已扣除服务时长。跨日会核对次日排班，只有确认同一院区才缩短赶路间隔。" %>
+      </div>
       <% if @result %>
+        <span class="badge bg-secondary-lt">仅供预查</span>
         <span class="badge ms-auto <%= available ? "bg-success-lt" : "bg-danger-lt" %>"><%= available ? "当天可约" : "当天不可约" %></span>
       <% end %>
     </div>
@@ -108,10 +111,6 @@
           <% if @result %><span>· 最远可约至 <%= @result.latest %></span><% end %>
         </div>
       <% end %>
-    </div>
-    <div class="card-footer d-flex align-items-start gap-2 text-secondary small">
-      <%= render "layouts/admins/icon", name: :info, icon_class: "icon-sm flex-shrink-0" %>
-      <span>仅供预查，请另行核对已有订单、邀请和请假安排。</span>
     </div>
   </section>
 <% end %>

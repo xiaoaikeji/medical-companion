@@ -58,11 +58,19 @@ class TakerSchedulingTest < ActionDispatch::IntegrationTest
     assert_not @taker.reload.approved?(@service.id)
   end
 
+  test "shift guidance is available from the heading in both editors without a permanent note" do
+    { @weekly => "切换星期", @day.iso8601 => "恢复每周排班" }.each do |day, mode|
+      form(day)
+      assert_select "#schedule-editor .modal-header button[aria-label='查看排班说明'][data-bs-toggle=tooltip][data-bs-trigger='hover focus click']" do |buttons|
+        text = buttons.sole["title"]
+        [ mode, "保存前请核对已有预约", "不会取消预约", "已生效的请假" ].each { |hint| assert_includes text, hint }
+      end
+      refute_includes css_select("#schedule-editor").sole.text, "保存前请核对已有预约"
+    end
+  end
+
   test "weekly, adjacent periods, whole day rest and restoration preserve all unrelated data" do
     old = form(@weekly)
-    assert_select "#schedule-editor button[aria-label='查看排班说明'][title*='不会取消已有预约']"
-    assert_select "#schedule-editor", text: /保存前请核对已有预约/
-    refute_includes response.body, "订单尚未接入"
     assert_difference("Log.count") { save(old, [ @slot, @slot.merge("start" => "12:00", "end" => "24:00", "scope" => "all") ]) }
     assert_response :see_other
     assert_equal [ @service.id ], on(@day).first["service_ids"]
@@ -240,17 +248,27 @@ class TakerSchedulingTest < ActionDispatch::IntegrationTest
     args = { person: @taker.id, service_id: @service.id, place: @area.id, day: @day.iso8601, lookup: "1" }
     get admins_availability_path(args)
     assert_select "input[name='skills[]'][type=checkbox]"
-    assert_includes response.body, "当天可约"
+    assert_select "#available-starts .badge", text: "当天可约"
+    assert_preview_help
     refute_includes response.body, "排班无法连续覆盖"
     ServiceSkill.replace!(@service, [ [ a.id, b.id ] ])
     get admins_availability_path(args.merge(skills: [ b.id ]))
     assert_select "select[multiple][name='skills[]']"
-    assert_includes response.body, "当天不可约"
-    assert_includes response.body, "未满足指定能力（日语）"
+    assert_select "#available-starts .badge", text: "当天不可约"
+    assert_preview_help
+    assert_select "#available-starts [role=alert]", text: /未满足指定能力（日语）/
     refute_includes response.body, "专项授权 ·"
   end
 
   private
+
+  def assert_preview_help
+    assert_select "#available-starts .card-header .badge", text: "仅供预查"
+    assert_select "#available-starts button[aria-label='查看可开始时间说明'][data-bs-toggle=tooltip][data-bs-trigger='hover focus click']" do |buttons|
+      assert_includes buttons.sole["title"], "请另行核对已有订单、邀请和请假"
+    end
+    refute_includes css_select("#available-starts").sole.text, "请另行核对"
+  end
 
   def batch(data, days)
     patch update_schedule_admins_taker_path(@taker), params: { shift: data.merge(changes: days.to_json) }

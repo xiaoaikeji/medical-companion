@@ -1,12 +1,13 @@
+<% content_for :head do %><%= javascript_include_tag "admins/schedule_help", "admins/taker_schedule", defer: true %><% end %>
 <% dates = @date.present? %>
 <div class="modal modal-blur fade" id="schedule-editor" tabindex="-1" aria-labelledby="editor-title" aria-hidden="true">
   <div class="modal-dialog modal-lg modal-dialog-centered">
     <div class="modal-content">
       <div class="modal-header gap-1">
         <h2 class="modal-title" id="editor-title"><%= dates ? "指定日期调班" : "每周排班" %> · <%= @taker.name %></h2>
-        <% help = dates ? "逐日编辑或复制后一起保存。调班会替换当天全部时段，恢复每周排班才会移除当天调整。" :
-                          "切换星期会保留修改，可复制到其他星期。已单独调班的日期不受影响。" %>
-        <%= render "admins/shared/field_help", label: "查看排班说明", text: "#{help}调整排班不会取消已有预约，也不会解除已生效的请假。" %>
+        <% help = dates ? "可一次保存多天。调班替换当天所有时段，选“恢复每周排班”可撤销当天调整。" :
+                          "切换星期会保留修改，可复制到其他星期。已调班的日期不受影响。" %>
+        <%= render "admins/shared/field_help", label: "查看排班说明", placement: "bottom", text: "#{help}保存前请核对已有预约。改班不会取消预约，也不会解除已生效的请假。" %>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
       </div>
       <% if @taker.status.in?([1, 4]) %>
@@ -49,13 +50,8 @@
               <template><%= render "shift", index: "NEW_ROW", row: {} %></template>
               <%= render "admins/shared/group_editor", save_label: "应用时段" %>
             </div>
-            <div class="mt-3 small text-secondary d-flex gap-1 align-items-start">
-              <%= render "layouts/admins/icon", name: :info, icon_class: "icon-sm flex-shrink-0" %>
-              保存前请核对已有预约，避免时间冲突。
-            </div>
             <div class="text-danger mt-2" role="alert" data-schedule-error><%= @error %></div>
           </div>
-          <% content_for :head do %><%= javascript_include_tag "admins/taker_schedule", defer: true %><% end %>
           <div class="modal-footer">
             <div class="<%= admin_form_actions_class("w-100") %>" data-save-actions>
               <button type="button" class="btn" data-bs-dismiss="modal"><%= render "layouts/admins/icon", name: :close %>取消</button>
