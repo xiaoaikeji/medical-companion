@@ -1,6 +1,6 @@
 <script setup>
 import { secondAppearance } from '@/store/appearance.js'
-import {addPoints,claim,groupFor,refreshAccount} from '@/utils/benefits.js'
+import { addPoints, claim, refreshAccount } from '@/utils/benefits.js'
 import { careIcons } from '@/config/care-icons.js'
 import { ref, computed, reactive, watch } from 'vue'
 import { onLoad, onShow, onUnload } from '@dcloudio/uni-app'
@@ -13,7 +13,7 @@ import { serviceDuration } from '@/utils/catalog.js'
 import { familyHint } from '@/utils/family.js'
 import { cardLabel, pointsUnavailable } from '@/utils/benefit-display.js'
 import { settle } from '@/utils/settlement.js'
-import { changeBookingRegion, available, checkSlot, windowFor, pickPatient, draftIssues, needsEmergency, offers, quote, submit } from '@/utils/booking.js'
+import { changeBookingRegion, available, checkSlot, windowFor, pickPatient, draftIssues, needsEmergency, previewPlan, confirmPlan, quote, submit } from '@/utils/booking.js'
 import { bookingDays, bookingPeriods } from '@/utils/booking-time.js'
 import { simulation } from '@/mock/booking.js'
 import { localTime, formatTime, day, money } from '@/utils/format.js'
@@ -80,13 +80,14 @@ const careLabel = computed(() => {
   if (d.care.confirmed || (urgent.value && !emergencyError.value)) return '已确认'
   return '照护偏好与能力'
 })
-const choices = computed(() => offers(user.value, d))
+let baseItem
+const trial = ref(null)
 const total = computed(() => quote(user.value, d))
 // 勾选只针对当前显示的费用和方案，变价或重选权益需要再次核对。
 watch(() => valid.value && d.item && [total.value.id, total.value.amount, total.value.reason].join('|'), () => {
   reviewed.value = false
 })
-const pointReason = computed(() => pointsUnavailable(total.value, d.item, user.value.points))
+const pointReason = computed(() => trial.value && pointsUnavailable(trial.value.total, d.item, user.value.points))
 function choiceInfo(plan) {
   if (plan.pass) {
     const pass = user.value.passes.find((c) => c.id === plan.pass)
@@ -95,18 +96,36 @@ function choiceInfo(plan) {
   return plan.reason || pointsUnavailable(plan, d.item, user.value.points) ||
     (plan.points ? '用 ' + plan.points + ' 分抵 ¥' + money(plan.credit) : '保留积分')
 }
-function togglePoints() {
-  if (pointReason.value) return
-  // 仅切换这一方案的积分，避免重新排序后跳到不可叠加的券。
-  d.plan = total.value.id
-  d.usePoints = !d.usePoints
+function openPlans() {
+  trial.value = previewPlan(user.value, d, baseItem)
+  panel.value = '结算方式'
 }
-watch(()=>[d.plan,d.item?.id],()=>{
-  if (!valid.value || !d.item) return
-  const plan=choices.value.find(p=>p.id===d.plan)
-  const g=groupFor(user.value.passes.find(c=>c.id===plan?.pass),plan?.group)
-  if (d.item) d.item.minutes=g?.minutes||catalog.value?.items.find(i=>i.id===d.item.id)?.minutes||d.item.minutes
-})
+function choosePlan(plan) {
+  if (dismiss.value || plan.reason) return
+  trial.value = previewPlan(user.value, d, baseItem, plan.id, trial.value.usePoints)
+}
+function togglePoints() {
+  if (dismiss.value || pointReason.value) return
+  // 锁定试选方案，避免关闭积分后排序变化导致自动换券。
+  trial.value = previewPlan(user.value, d, baseItem, trial.value.plan, !trial.value.usePoints)
+}
+function serviceChanged() {
+  const live = catalog.value?.items.find(x => x.id === d.item.id)
+  return !live || live.stopped || live.offSale || catalog.value.days !== d.days ||
+    live.price !== baseItem.price || live.minutes !== baseItem.minutes
+}
+function savePlan() {
+  if (!valid.value || dismiss.value || !trial.value) return
+  if (trial.value.total.reason) return closePanel()
+  if (serviceChanged()) return warn('项目或开放条件已变更，请返回项目重新核对')
+  const result = confirmPlan(user.value, d, baseItem, trial.value, businessTime())
+  if (result.error) {
+    trial.value = previewPlan(user.value, d, baseItem, trial.value.plan, trial.value.usePoints)
+    return toast(result.error)
+  }
+  if (result.changed) reviewed.value = false
+  dismiss.value = true
+}
 const limit = computed(() => windowFor(d))
 const constraints = computed(() => checkSlot(user.value, d))
 const preferences = { language: '沟通语言', mobility: '行动情况', needs: '照护需求' }
@@ -118,16 +137,15 @@ onLoad((q) => {
   const item = catalog.value?.items.find((i) => i.id === q.id)
   if (!valid.value || !item) return
   const old = user.value.orders.find((o) => o.no === q.again)
+  baseItem = { ...item }
   d.item = { ...item }
-  if(q.pass){
-
-
-    d.plan=q.group?q.pass+'-'+q.group:q.pass
-
-  }
   d.region = old?.region || region.value
   d.price = Math.round(item.price * 100)
   d.days = catalog.value.days
+  if (q.pass) {
+    d.plan = q.group ? q.pass + '-' + q.group : q.pass
+    d.item.minutes = previewPlan(user.value, d, baseItem).minutes
+  }
   d.requested = old?.assigned || old?.requested || q.person || ''
   if (old) {
     suggested.value = user.value.family.find((p) => p.id === old.patientId)?.name || '原档案已失效'
@@ -138,9 +156,14 @@ onShow(() => {
   if (!valid.value) return
   d.clockAt = businessTime()
   refreshAccount(user.value)
-  if (selection.key === d.key && selection.patientId) {
-    if (selection.patientId !== d.patientId) checkedCare.value = reviewed.value = false
-    pickPatient(d, selection.patientId)
+  // 从领券页回来时更新可选权益，保留弹层里的试选，不写入预约。
+  if (panel.value === '结算方式' && trial.value)
+    trial.value = previewPlan(user.value, d, baseItem, trial.value.plan, trial.value.usePoints)
+  if (selection.key === d.key) {
+    if (pickPatient(d, selection.patientId)) {
+      checkedCare.value = reviewed.value = false
+      for (const key in fields) delete fields[key]
+    }
     selection.key = selection.patientId = ''
   }
   if (place.key === d.key && place.result) {
@@ -186,6 +209,7 @@ function care() {
   panel.value = '本次照护'
 }
 function closePanel() {
+  trial.value = null
   dismiss.value = false
   panel.value = ''
 }
@@ -245,6 +269,7 @@ function simulate(e) {
     d.plan = user.value.coupons[0].id
     user.value.coupons[0].expires = 0
   }
+  if (index === 7 || index === 8) d.item.minutes = previewPlan(user.value, d, baseItem).minutes
   if (index === 11) d.offset = (d.offset || 0) + 1
   if (index === 12 && user.value.passes[0]) user.value.passes[0].expires = 0
   if (index === 16) error.value = true
@@ -289,8 +314,7 @@ async function send(coordinate = false, confirming = false) {
     mode.value = ''
     return warn('网络不可用，已保留草稿，请重试')
   }
-  const live = catalog.value?.items.find((x) => x.id === d.item.id)
-  if (!live || live.stopped || live.offSale || catalog.value.days !== d.days)
+  if (serviceChanged())
     return warn('项目或开放条件已变更，请返回项目重新核对')
   if (needsMobile.value) return warn('请先验证账号手机')
   const r = submit(user.value, d, shown, { coordinate, duplicate })
@@ -409,7 +433,7 @@ function again() {
           <view v-if="d.start && (constraints.error || constraints.empty)" class="bc-alert">{{
             constraints.error || '当前时段暂时无人可接，可改时间或提交客服协调' }}</view>
           <view class="bc-between base-price">服务基础费用<text>{{ currency(d.price) }}</text></view>
-          <view class="bc-between plan" hover-class="bc-press" @tap="panel = '结算方式'">
+          <view class="bc-between plan" hover-class="bc-press" @tap="openPlans">
             会员 / 次卡<text class="bc-val">{{ total.reason || total.label }} ›</text>
           </view>
           <view class="bc-between bill" hover-class="bc-press" @tap="panel = '费用明细'">
@@ -511,7 +535,7 @@ function again() {
         <view class="bc-row"
           >服务费用<text>¥{{ money(d.price) }}</text></view
         >
-        <view class="bc-row plan" hover-class="bc-press" @tap="panel = '结算方式'"
+        <view class="bc-row plan" hover-class="bc-press" @tap="openPlans"
           >结算与优惠<text class="bc-val">{{ total.reason || total.label }} ›</text></view
         >
         <view class="bc-row" v-if="total.off"
@@ -608,7 +632,7 @@ function again() {
           </template>
           <view class="bc-note">{{ notice }}</view>
           <view class="bc-between">
-            <view class="bc-line bc-grow" @tap="panel = '结算方式'">选择结算方式</view>
+            <view class="bc-line bc-grow" @tap="openPlans">选择结算方式</view>
             <view class="bc-primary done bc-grow" @tap="dismiss = true">返回填写</view>
           </view>
         </template>
@@ -721,13 +745,13 @@ function again() {
           </template>
           <view class="bc-primary done" hover-class="bc-press" @tap="saveCare">保存已确认内容</view>
         </template>
-        <template v-if="panel === '结算方式'">
+        <template v-if="panel === '结算方式' && trial">
           <view class="bc-note">仅试算，不扣权益。会员优惠与优惠券二选一。</view>
-          <view v-for="p in choices" :key="p.id" class="bc-row choice"
-            :class="{ selected: !p.reason && total.id === p.id, unavailable: p.reason }"
-            :hover-class="p.reason ? 'none' : 'bc-press'" @tap="!p.reason && (d.plan = p.id)">
+          <view v-for="p in trial.choices" :key="p.id" class="bc-row choice"
+            :class="{ selected: !p.reason && trial.total.id === p.id, unavailable: p.reason }"
+            :hover-class="p.reason ? 'none' : 'bc-press'" @tap="choosePlan(p)">
             <view class="bc-grow">
-              <text v-if="!p.reason && total.id === p.id" class="selected-label">✓ 已选</text>
+              <text v-if="!p.reason && trial.total.id === p.id" class="selected-label">✓ 已选</text>
               {{ p.label }}
               <view class="bc-note">{{ choiceInfo(p) }}</view>
             </view>
@@ -742,16 +766,16 @@ function again() {
               <view class="bc-note">{{ pointReason ||
                 (d.item.pointsRate ?? 100) + ' 分抵 1 元，最多抵 ' + (d.item.pointsCap ?? 10) + '%' }}</view>
             </view>
-            <text v-if="!pointReason" class="toggle" :class="{ enabled: d.usePoints }">
-              {{ d.usePoints ? '✓ 已启用' : '使用积分' }}
+            <text v-if="!pointReason" class="toggle" :class="{ enabled: trial.usePoints }">
+              {{ trial.usePoints ? '✓ 已启用' : '使用积分' }}
             </text>
           </view>
-          <view class="bc-between payable" v-if="!total.reason">
-            <text>本次用 {{ total.points }} 分，抵 ¥{{ money(total.credit) }}</text>
-            <text class="due">应付 ¥{{ money(total.amount) }}</text>
+          <view class="bc-between payable" v-if="!trial.total.reason">
+            <text>本次用 {{ trial.total.points }} 分，抵 ¥{{ money(trial.total.credit) }}</text>
+            <text class="due">应付 ¥{{ money(trial.total.amount) }}</text>
           </view>
-          <view v-else class="bc-alert">{{ total.reason }}，请重新选择</view>
-          <view class="bc-primary done" hover-class="bc-press" @tap="dismiss = true">{{ total.reason ? '返回' : '确认选择' }}</view>
+          <view v-else class="bc-alert">{{ trial.total.reason }}，请重新选择</view>
+          <view class="bc-primary done" hover-class="bc-press" @tap="savePlan">{{ trial.total.reason ? '返回' : '确认选择' }}</view>
         </template>
         <template v-if="panel === '请核对预约'"
           ><view class="bc-alert">{{ message || firstIssue }}</view

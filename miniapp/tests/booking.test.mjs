@@ -1,6 +1,11 @@
 import { test } from 'node:test'
+import { readFileSync } from 'node:fs'
+import { runInNewContext } from 'node:vm'
+import { pointsUnavailable } from '../utils/benefit-display.js'
 import assert from 'node:assert/strict'
-import { localAccount, setDocument } from '../utils/family.js'
+import { localAccount, saveFamily, setDocument } from '../utils/family.js'
+import { addPoints, initBenefits } from '../utils/benefits.js'
+import { createMarket } from '../mock/benefits.js'
 import { services } from '../mock/services.js'
 import { now, benefits, workers } from '../mock/booking.js'
 import { minute, day } from '../utils/format.js'
@@ -12,6 +17,8 @@ import {
   draftError,
   pickPatient,
   quote,
+  previewPlan,
+  confirmPlan,
   offers,
   finish,
   windowFor,
@@ -422,4 +429,185 @@ test('C01 an account cannot submit another family’s patient or reuse an unconf
   pickPatient(d, 'p2')
   assert.equal(d.reuse, false)
   assert.deepEqual(d.grants, {})
+})
+
+test('C01 first selection, reselect, cancel and region change keep the caller’s entries', () => {
+  const { d } = sample()
+  Object.assign(d, { patientId: '', remark: '请带轮椅', task: '取检验报告', ability: '日语' })
+  const initial = { ...d }
+  assert.equal(pickPatient(d, 'p1'), false)
+  assert.equal(pickPatient(d, 'p1'), false)
+  assert.equal(pickPatient(d, ''), false)
+  assert.deepEqual(d, { ...initial, patientId: 'p1' })
+  changeBookingRegion(d, '北京')
+  assert.deepEqual([d.patientId, d.contact, d.phone, d.remark, d.task],
+    ['p1', initial.contact, initial.phone, initial.remark, initial.task])
+})
+
+for (const service of ['halfday', 'report']) {
+  test('C01 a different patient cannot inherit service requests in the submitted ' + service + ' order', () => {
+    const { a, d } = sample(service)
+    const { id } = saveFamily(a, { name: '体验乙', relation: '家人' })
+    Object.assign(d, { remark: '甲要轮椅', task: service === 'report' ? '代取甲的报告' : '',
+      emergency: '甲家属', emergencyPhone: d.phone, care: { confirmed: true, needs: '甲的照护' },
+      ability: '日语', grants: { medical: '甲' } })
+    assert.equal(pickPatient(d, id), true)
+    assert.equal(d.patientId, id)
+    if (service === 'report') {
+      assert.match(submit(a, d, quote(a, d)).error, /办理事项/)
+      assert.equal(a.orders.length, 0)
+      d.task = '代取乙的报告'
+    } else d.plan = 'heart'
+    const order = create(a, d)
+    assert.equal(order.patient, '体验乙')
+    assert.equal(order.remark, '')
+    assert.equal(order.task, service === 'report' ? '代取乙的报告' : '')
+    assert.equal(order.emergency + order.emergencyPhone + order.ability, '')
+    assert.equal(order.reuse, false)
+    assert.deepEqual(order.grants, {})
+    assert.deepEqual(order.care, {})
+    assert.equal(JSON.stringify(order).includes('甲'), false)
+    if (service === 'halfday') assert.equal(order.quote.pass, 'heart')
+  })
+}
+
+function trialBooking() {
+  const { a, d } = sample('halfday')
+  const card = a.passes.find(c => c.id === 'first')
+  Object.assign(card, { ids: ['halfday'], minutes: 120 })
+  Object.assign(d, { plan: '', usePoints: true })
+  return { a, d, card, base: { ...d.item } }
+}
+
+test('C06 preview and dismiss are read-only, even after a points toggle or a pass preview', () => {
+  const { a, d, card, base } = trialBooking()
+  const initial = structuredClone(d)
+  const trial = previewPlan(a, d, base, 'first', true)
+  assert.deepEqual([trial.total.amount, trial.minutes], [0, 120])
+  assert.deepEqual(d, initial)
+  assert.equal(card.count, 1)
+  assert.equal(quote(a, d).amount, 29800)
+  benefits(a)
+  a.level = { rank: 1 }
+  const member = previewPlan(a, d, base, 'member', true)
+  assert.equal(member.total.amount, 25920)
+  const pointsOff = previewPlan(a, d, base, member.plan, false)
+  assert.equal(pointsOff.total.amount, 28800)
+  assert.deepEqual(d, initial)
+  assert.equal(a.points, 3000)
+  assert.equal(a.coupons[0].held, undefined)
+})
+
+test('C06 confirm applies one choice and rechecks duration, points, coupons and order snapshot', () => {
+  const { a, d, card, base } = trialBooking()
+  const apply = (id, points = true) => confirmPlan(a, d, base, previewPlan(a, d, base, id, points), now)
+  assert.equal(apply('cash').changed, false)
+  assert.equal(apply('first').changed, true)
+  assert.deepEqual([d.plan, d.item.minutes, quote(a, d).amount], ['first', 120, 0])
+  assert.equal(card.count, 1)
+  assert.equal(apply('cash').changed, true)
+  assert.equal(d.item.minutes, 240)
+  benefits(a)
+  a.level = { rank: 1 }
+  assert.equal(apply('c30').changed, true)
+  assert.equal(quote(a, d).points, 0)
+  assert.equal(apply('member', false).changed, true)
+  assert.equal(quote(a, d).amount, 28800)
+  assert.equal(apply('member').changed, true)
+  assert.equal(a.points, 3000)
+  assert.equal(a.coupons[0].held, undefined)
+  const order = create(a, d)
+  assert.deepEqual([order.quote.id, order.item.minutes, order.quote.points, order.amount], ['member', 240, 2880, 25920])
+})
+
+test('C06 stale card, coupon, price or slot cannot overwrite the confirmed booking', () => {
+  for (const reason of ['card', 'coupon', 'price', 'slot', 'points']) {
+    const { a, d, card, base } = trialBooking()
+    benefits(a)
+    const id = reason === 'coupon' ? 'c30' : reason === 'points' ? 'cash' : 'first'
+    const trial = previewPlan(a, d, base, id, true)
+    if (reason === 'card') card.expires = 0
+    if (reason === 'coupon') a.coupons[0].expires = 0
+    if (reason === 'price') d.price += 1000
+    if (reason === 'points') a.points = 0
+    const before = structuredClone(d)
+    const result = confirmPlan(a, d, base, trial, reason === 'slot' ? now + minute : now)
+    assert.ok(result.error, reason)
+    assert.deepEqual(d, before)
+    assert.equal(card.count, 1)
+  }
+})
+
+test('C06 returning from a two-hour card to four-hour cash checks the full service interval', () => {
+  const { a, d, base } = trialBooking()
+  d.start = now + 480 * minute
+  const card = previewPlan(a, d, base, 'first')
+  assert.equal(confirmPlan(a, d, base, card, now).changed, true)
+  assert.equal(checkSlot(a, d).empty, false)
+  const before = structuredClone(d)
+  const cash = previewPlan(a, d, base, 'cash')
+  assert.match(confirmPlan(a, d, base, cash, now).error, /时段/)
+  assert.deepEqual(d, before)
+  const order = create(a, d)
+  assert.deepEqual([order.start, order.item.minutes, order.amount], [before.start, 120, 0])
+})
+
+test('C06 points expiring while the sheet is open require a new confirmation', () => {
+  const { a, d, base } = trialBooking()
+  initBenefits(a, createMarket())
+  addPoints(a, 3000, '体验积分', '活动赠分', now + minute)
+  const before = structuredClone(d)
+  const trial = previewPlan(a, d, base)
+  assert.equal(trial.total.points, 2980)
+  a.time = () => now + minute
+  assert.match(confirmPlan(a, d, base, trial, now + minute).error, /费用/)
+  assert.deepEqual(d, before)
+  assert.equal(a.points, 0)
+  assert.equal(a.batches[0].locked, 0)
+  assert.equal(a.pointLog[0].type, '到期')
+})
+
+test('C06 the shared sheet keeps the reviewed draft intact until the confirm action', () => {
+  const { a, d, base } = trialBooking()
+  const source = readFileSync(new URL('../pages/booking/index.vue', import.meta.url), 'utf8')
+  const script = source.split('<script setup>')[1].split('</script>')[0].replace(/^import .*$/gm, '')
+  const ref = value => ({ value })
+  const page = runInNewContext(script + `
+    ;({ d, openPlans, choosePlan, togglePoints, savePlan, closePanel, reviewed, trial, panel })
+  `, {
+    ref, reactive: value => value, computed: read => ({ get value() { return read() } }),
+    onLoad: load => load({ id: base.id }), onShow() {}, onUnload() {}, watch() {},
+    privatePage: () => ref(true), user: ref(a), region: ref(d.region), businessTime: () => now,
+    catalog: ref({ items: [base], days: d.days }), previewPlan, confirmPlan, pointsUnavailable, quote,
+  })
+  Object.assign(page.d, d)
+  page.reviewed.value = true
+  const before = structuredClone(page.d)
+  page.openPlans()
+  page.choosePlan(page.trial.value.choices.find(p => p.id === 'first'))
+  assert.equal(page.trial.value.total.amount, 0)
+  page.closePanel()
+  assert.equal(page.trial.value, null)
+  assert.deepEqual(structuredClone(page.d), before)
+  assert.equal(page.reviewed.value, true)
+
+  benefits(a)
+  a.level = { rank: 1 }
+  page.panel.value = '费用明细'
+  page.openPlans()
+  page.togglePoints()
+  assert.equal(page.trial.value.total.amount, 28800)
+  page.closePanel()
+  assert.deepEqual(structuredClone(page.d), before)
+  assert.equal(page.reviewed.value, true)
+  page.openPlans()
+  assert.equal(page.trial.value.total.amount, 25920)
+  page.savePlan()
+  page.closePanel()
+  assert.equal(page.reviewed.value, true)
+  page.openPlans()
+  page.togglePoints()
+  page.savePlan()
+  assert.equal(quote(a, page.d).amount, 28800)
+  assert.equal(page.reviewed.value, false)
 })

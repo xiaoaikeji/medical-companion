@@ -29,10 +29,15 @@ export function changeBookingRegion(d, region) {
   return true
 }
 
+// 只在替换已有对象时返回 true，页面据此同步清掉该对象的临时填写和核对状态。
 export function pickPatient(d, id) {
-  if (id === d.patientId) return
+  if (!id || id === d.patientId) return false
+  const replacing = !!d.patientId
+  d.patientId = id
+  if (!replacing) return false
   Object.assign(d, {
-    patientId: id,
+    remark: '',
+    task: '',
     care: {},
     emergency: '',
     emergencyPhone: '',
@@ -40,6 +45,7 @@ export function pickPatient(d, id) {
     grants: {},
     ability: '',
   })
+  return true
 }
 export const needsEmergency = (item) => item.category === 'nursing' || item.id === 'surgery'
 
@@ -172,10 +178,10 @@ export function offers(a, d) {
   if (!d.kind) result.push(...passOffers(a, d, Math.max(clock(d), when(a))))
   return result
 }
-export const quote = (a, d) => {
-  const list = offers(a, d)
-  return d.plan ? list.find((x) => x.id === d.plan) || { reason: '权益已变更，请重新选择' } : list[0]
+function selectedPlan(list, id) {
+  return id ? list.find((x) => x.id === id) || { reason: '权益已变更，请重新选择' } : list[0]
 }
+export const quote = (a, d) => selectedPlan(offers(a, d), d.plan)
 export const samePrice = (x, y) =>
   x &&
   y &&
@@ -194,6 +200,37 @@ export const samePrice = (x, y) =>
     'off',
     'reason',
   ].every((k) => x[k] === y[k])
+
+// 弹层只持有试算快照。单次时长来自原项目，不能沿用上一张卡的时长。
+export function previewPlan(a, d, base, plan = d.plan, usePoints = d.usePoints) {
+  const trial = { ...d, plan, usePoints }
+  const choices = offers(a, trial)
+  const total = selectedPlan(choices, plan)
+  const group = groupFor(a.passes.find(c => c.id === total.pass), total.group)
+  return { choices, total, plan: total.id || plan, usePoints, minutes: group?.minutes || base.minutes }
+}
+
+export function confirmPlan(a, d, base, trial, clockAt) {
+  const { plan, usePoints } = trial
+  if (a.market) expirePoints(a)
+  const current = previewPlan(a, { ...d, clockAt }, base, plan, usePoints)
+  const { total, minutes } = current
+  if (total.reason) return { error: total.reason }
+  if (!samePrice(total, trial.total) || minutes !== trial.minutes)
+    return { error: '费用或服务时长已变化，请重新核对' }
+
+  if (d.start) {
+    const slot = checkSlot(a, { ...d, clockAt, item: { ...d.item, minutes } })
+    if (slot.error) return { error: slot.error }
+    if (slot.empty && minutes !== d.item.minutes)
+      return { error: '该时段无法安排此服务时长，请先改选时间' }
+  }
+  const changed = !samePrice(quote(a, d), total) || d.usePoints !== usePoints || d.item.minutes !== minutes
+  Object.assign(d, { plan, usePoints, clockAt })
+  d.item.minutes = minutes
+  return { changed }
+}
+
 export function occupy(a, o, q) {
   const pass = groupFor(
     a.passes.find((p) => p.id === q.pass),
