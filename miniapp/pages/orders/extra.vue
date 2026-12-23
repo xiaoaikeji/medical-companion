@@ -1,5 +1,6 @@
 <script setup>
 import { ref, computed } from 'vue'
+import { secondAppearance } from '@/store/appearance.js'
 import { currentOrder } from '@/store/booking.js'
 import { user } from '@/store/local.js'
 import { localTime, money, minute } from '@/utils/format.js'
@@ -10,9 +11,13 @@ const unit=computed(()=>o.value?.item.extraUnitMinutes??60)
 const units = ref(1),
   mode = ref(0),
   message = ref('')
+const queryChoice = ref(0)
+const queryEvents = ['仍在核实', '确认补款到账', '确认未付并关单']
+const querying = computed(() => o.value?.extra?.status === '核实中')
 const events = ['正常补款', '排班冲突', '补款核实中', '确认未付并关单', '到账时冲突']
 function simulate({ detail }) {
-  mode.value = +detail.value
+  if (querying.value) queryChoice.value = +detail.value
+  else mode.value = +detail.value
 }
 function submit() {
   const d = o.value
@@ -22,22 +27,23 @@ function submit() {
   try {
     if (!d.extra) message.value = requestExtra(a, d, Number(units.value), '下单人')
     else if (d.extra.status === '待双方确认') message.value = approveExtra(a, d, '下单人')
+    else if (querying.value)
+      message.value = payExtra(a, d, ['核实中', '成功', '关单'][queryChoice.value], true)
     else
       message.value = payExtra(
         a,
         d,
-        mode.value === 2 ? '核实中' : mode.value === 3 ? '关单' : '成功',
-        d.extra.status === '核实中'
+        mode.value === 2 ? '核实中' : mode.value === 3 ? '关单' : '成功'
       )
   } finally {
     d.scenario = ''
-    mode.value = 0
+    mode.value = queryChoice.value = 0
   }
 }
 </script>
 <template>
-  <view v-if="o && o.item.extra" class="care-page bc">
-    <view class="care-header"><custom-page-header inverse back title="加时与补款" /></view>
+  <view v-if="o && o.item.extra" class="care-page bc" :class="{ 'care-second': secondAppearance }">
+    <view class="care-header"><custom-page-header :inverse="!secondAppearance" back title="加时与补款" /></view>
     <view class="bc-card">
       <view class="bc-title">{{ o.name }} · {{ o.person }}</view>
       <view class="bc-row"
@@ -89,8 +95,8 @@ function submit() {
         ><view class="bc-note">{{ x.no }} · {{ x.paymentNo }}</view></view
       >
     </view>
-    <picker :range="events" @change="simulate"
-      ><view class="bc-note bc-spaced">开发预览 · {{ events[mode] }} ›</view></picker
+    <picker :range="querying ? queryEvents : events" :value="querying ? queryChoice : mode" @change="simulate"
+      ><view class="bc-note bc-spaced">开发预览 · {{ querying ? queryEvents[queryChoice] : events[mode] }} ›</view></picker
     >
     <view class="bc-bar" v-if="o.status === '服务中'">
       <view v-if="o.extra && o.extra.by === '下单人' && o.extra.status === '待双方确认'" class="bc-note"

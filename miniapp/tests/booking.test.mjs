@@ -10,6 +10,8 @@ import { services } from '../mock/services.js'
 import { now, benefits, workers } from '../mock/booking.js'
 import { minute, day } from '../utils/format.js'
 import {
+  applyBookingPlace,
+  draftIssues,
   changeBookingRegion,
   checkSlot,
   available,
@@ -23,10 +25,16 @@ import {
   finish,
   windowFor,
 } from '../utils/booking.js'
-import { accept, dispatch, settle, checkout, updateStatus } from '../utils/settlement.js'
+import { homeAddress } from '../utils/native.js'
+import { workerOptions } from '../utils/people.js'
+import { bookingDays, bookingPeriods } from '../utils/booking-time.js'
+import { createTeam, heldBy } from '../utils/schedule.js'
+import { accept, dispatch, settle, checkout, queryOriginal, updateStatus } from '../utils/settlement.js'
 import {
   grant,
   propose,
+  previewOffer,
+  chooseOfferPlan,
   confirmOffer,
   amend,
   changeRequest,
@@ -399,7 +407,7 @@ test('C01 switching booking city preserves the patient and caller but resets loc
   assert.deepEqual(d, before)
   assert.equal(changeBookingRegion(d, '北京'), true)
   assert.deepEqual(d, { ...before, region: '北京', location: '', campus: '', district: '', start: 0,
-    requested: '', emergency: '', emergencyPhone: '', reuse: false, undecided: false, grants: {} })
+    requested: '', staffRequired: true, emergency: '', emergencyPhone: '', reuse: false, undecided: false, grants: {} })
   assert.match(draftError(a, d), /地点/)
   assert.match(draftError(a, { ...d, location: '北京东院' }), /时间/)
 })
@@ -610,4 +618,285 @@ test('C06 the shared sheet keeps the reviewed draft intact until the confirm act
   page.savePlan()
   assert.equal(quote(a, page.d).amount, 28800)
   assert.equal(page.reviewed.value, false)
+})
+
+function bookingReturn(second, person) {
+  const { a, d } = sample('halfday')
+  a.team = createTeam()
+  const place = {}, selection = {}, routes = [], waits = []
+  const ref = value => ({ value })
+  let show
+  const source = readFileSync(new URL('../pages/booking/index.vue', import.meta.url), 'utf8')
+  const script = source.split('<script setup>')[1].split('</script>')[0].replace(/^import .*$/gm, '')
+  const page = runInNewContext(script + `
+    ;({ d, selectWorker, staffWarning, reviewed, send, mode, busy, closePanel, switchCity, calendar, selectTime, dayIndex, chooseDay })
+  `, {
+    ref, reactive: value => value, computed: read => ({ get value() { return read() } }),
+    onLoad: load => load({ id: d.item.id, person }), onShow: cb => { show = cb }, onUnload() {}, watch() {},
+    privatePage: () => ref(true), secondAppearance: ref(second), user: ref(a), businessTime: () => now,
+    region: ref(d.region), regions: ref([d.region, '北京']), catalog: ref({ items: [d.item], days: d.days }),
+    bookingTeam: ref(a.team), selectableWorkers: (draft, account) => workerOptions(account, draft),
+    refreshAccount() {}, selection, place, pickPatient, changeBookingRegion, applyBookingPlace, checkSlot,
+    windowFor, bookingDays, day, previewPlan, quote, toast: assert.fail,
+    draftIssues, submit, needsMobile: ref(false), go: (path, query) => routes.push([path, query.no]),
+    setTimeout: resolve => waits.push(resolve),
+  })
+  assert.equal(page.d.patientId, '')
+  Object.assign(page.d, d, { requested: person, district: '浦东新区', grants: { medical: person } })
+  page.reviewed.value = true
+  return { a, d: page.d, page, show, place, selection, routes, waits }
+}
+
+for (const second of [false, true]) {
+  const style = second ? 'B' : 'A'
+  test(style + ' C07 repeated submit while waiting goes to one order and rechecks the requested worker', async () => {
+    for (const lost of [true, false]) {
+      const { a, d, page, routes, waits } = bookingReturn(second, 'chen')
+      page.mode.value = '慢响应'
+      const first = page.send(false, true)
+      await page.send(false, true)
+      assert.equal(page.busy.value, true)
+      assert.equal(waits.length, 1)
+      if (lost) Object.assign(d, { scenario: '指定人员临时无空', unavailableId: 'chen' })
+      waits[0]()
+      await first
+      assert.equal(a.orders.length, lost ? 0 : 1)
+      assert.equal(d.requested, 'chen')
+      assert.deepEqual(routes, lost ? [] : [['booking/pay', a.orders[0].no]])
+      if (!lost) assert.equal(a.orders[0].amount, 29800)
+    }
+  })
+
+  test(style + ' C01/03 returning from a campus cannot silently opt into platform dispatch', () => {
+    const { a, d, page, show, place } = bookingReturn(second, 'zhao')
+    const start = d.start
+    Object.assign(place, { key: d.key, result: { ...d } })
+    show()
+    assert.equal(d.start, start)
+    assert.equal(page.reviewed.value, true)
+    place.result = { region: d.region, location: '体验医院西院', campus: '西', district: '徐汇区' }
+    show()
+    assert.equal(d.requested, 'zhao')
+    assert.equal(d.start, 0)
+    assert.equal(page.reviewed.value, false)
+    assert.deepEqual(Object.keys(d.grants), [])
+    assert.match(page.staffWarning.value, /换人/)
+    d.start = start
+    assert.match(submit(a, d, quote(a, d)).error, /换人/)
+    show()
+    assert.equal(d.requested, 'zhao')
+    page.selectWorker('')
+    assert.equal(page.staffWarning.value, '')
+    const o = create(a, d)
+    assert.equal(o.requested, '')
+    assert.equal(o.hold, '')
+    assert.equal(o.location, '体验医院西院')
+  })
+
+  test(style + ' C01/05 selected worker is rechecked after return, city and calendar changes', () => {
+    const { a, d, page, show } = bookingReturn(second, 'chen')
+    const start = d.start
+    page.calendar()
+    const original = page.dayIndex.value
+    page.chooseDay({ i: original + 1 })
+    page.closePanel()
+    page.calendar()
+    assert.equal(page.dayIndex.value, original)
+    assert.equal(d.start, start)
+    page.closePanel()
+    Object.assign(d, { scenario: '指定人员临时无空', unavailableId: d.requested })
+    show()
+    assert.equal(d.requested, 'chen')
+    assert.match(page.staffWarning.value, /换人/)
+    assert.ok(checkSlot(a, { ...d, requested: '' }).person)
+    assert.ok(submit(a, d, quote(a, d)).error)
+    page.switchCity('北京')
+    assert.equal(d.patientId, 'p1')
+    assert.equal(d.phone, '10000000000')
+    assert.equal(d.requested, '')
+    assert.equal(d.start, 0)
+    Object.assign(d, { scenario: '', start, location: '北京手填医院' })
+    assert.match(draftError(a, d), /指定|安排/)
+    page.closePanel()
+    page.selectWorker('chen')
+    assert.equal(create(a, d).hold, 'chen')
+  })
+}
+
+test('C05/07 only genuinely unstaffed slots allow coordination, not conflicts or recovered supply', () => {
+  const { a, d } = sample('halfday')
+  const slots = () => bookingPeriods(a, d, bookingDays(d)[0], windowFor(d).earliest).flatMap(p => p.slots)
+  const slot = () => slots().find(x => x.start === d.start)
+  d.scenario = '无人可接'
+  assert.equal(slot().unstaffed, true)
+  assert.equal(slot().disabled, true)
+  d.scenario = ''
+  assert.match(submit(a, d, quote(a, d), { coordinate: true }).error, /重新核对/)
+  assert.equal(a.orders.length, 0)
+  assert.equal(slot().disabled, false)
+  create(a, d)
+  assert.equal(slot().disabled, true)
+  assert.equal(slot().unstaffed, false)
+  assert.match(submit(a, { ...d, key: 'other' }, quote(a, d), { coordinate: true }).error, /到场/)
+})
+
+test('C08 changing a proposal is reversible, time and pass are held only on final acceptance', () => {
+  const { a, d, card, base } = trialBooking()
+  d.scenario = '无人可接'
+  const o = create(a, d, { coordinate: true, standardMinutes: base.minutes })
+  propose(a, o)
+  const before = structuredClone(o)
+  const count = card.count
+  const trial = previewOffer(a, o, 'first')
+  assert.equal(trial.minutes, 120)
+  assert.equal(trial.total.amount, 0)
+  assert.deepEqual(o, before)
+  assert.equal(chooseOfferPlan(a, o, o.offer.version, trial), undefined)
+  assert.equal(o.offer.minutes, 120)
+  assert.equal(o.estimate, 29800)
+  assert.equal(o.item.minutes, 240)
+  assert.equal(o.deadline || o.hold, undefined)
+  assert.equal(card.count, count)
+  assert.match(confirmOffer(a, o, before.offer.version), /更新/)
+  assert.equal(previewOffer(a, o, 'cash').minutes, 240)
+  assert.equal(confirmOffer(a, o, o.offer.version), undefined)
+  assert.equal(o.item.minutes, 120)
+  assert.equal(o.payment, '权益结清')
+  assert.equal(o.deadline, 0)
+  assert.equal(card.count, count - 1)
+  assert.equal(o.no, before.no)
+  assert.equal(a.orders.length, 1)
+  assert.ok(confirmOffer(a, o, before.offer.version))
+  assert.equal(card.count, count - 1)
+})
+
+test('C08 stale choices cannot consume a pass or accept a changed proposal', () => {
+  const { a, d, card } = trialBooking()
+  const o = create(a, { ...d, scenario: '无人可接' }, { coordinate: true })
+  propose(a, o)
+  const trial = previewOffer(a, o, 'first')
+  card.expires = 0
+  assert.ok(chooseOfferPlan(a, o, o.offer.version, trial))
+  assert.equal(o.offer.price.amount, 29800)
+  o.offer.invalid = true
+  assert.ok(chooseOfferPlan(a, o, o.offer.version, previewOffer(a, o, 'cash')))
+  assert.ok(confirmOffer(a, o, o.offer.version))
+  assert.equal(o.status, '待客服协调')
+  assert.equal(o.occupied, undefined)
+})
+
+test('C09/10 queries retain payment identity and schedule until the original transaction is resolved', async () => {
+  for (const result of [1, 3]) {
+    const { a, d } = sample()
+    const o = create(a, d)
+    await Promise.all([checkout(a, o, 4), checkout(a, o, 0)])
+    const id = o.paymentNo
+    assert.ok(id)
+    o.deadline = Date.now() - 100
+    const deadline = o.deadline
+    await queryOriginal(a, o)
+    assert.equal(o.payment, '核实中')
+    assert.ok(heldBy(o, 'lin'))
+    await queryOriginal(a, o, 2)
+    assert.equal(o.payment, '未付')
+    await checkout(a, o, 0)
+    assert.equal(o.payment, '核实中')
+    assert.equal(o.deadline, deadline)
+    assert.equal(o.paymentNo, id)
+    await queryOriginal(a, o, result)
+    assert.equal(o.payment, result === 1 ? '已付款' : '已关闭')
+    assert.equal(o.paymentNo, id)
+    assert.equal(!!heldBy(o, 'lin'), result === 1)
+    assert.equal(a.orders.length, 1)
+  }
+})
+
+test('C09 an expired order without a cashier attempt cannot gain a payment number or be marked paid', async () => {
+  const { a, d } = sample()
+  const o = create(a, d)
+  o.deadline = Date.now() - 1
+  await queryOriginal(a, o, 1)
+  assert.equal(o.payment, '已关闭')
+  assert.equal(o.paymentNo, undefined)
+  assert.equal(heldBy(o, 'lin'), false)
+})
+test('C09/10 only the signed-in owner can resolve an existing payment attempt', async () => {
+  const { a, d } = sample()
+  const o = create(a, d)
+  await checkout(a, o, 0, true)
+  assert.equal(o.payment, '未付')
+  await checkout(a, o, 4)
+  await queryOriginal(localAccount('other'), o, 1)
+  await queryOriginal({ ...a, orders: [] }, o, 1)
+  assert.equal(o.payment, '核实中')
+  await queryOriginal(a, o, 1)
+  assert.equal(o.payment, '已付款')
+})
+
+test('C10 querying an uncertain extension twice cannot settle or extend the original order', () => {
+  const { a, o } = paidCard()
+  arrive(a, o)
+  startService(a, o, o.version, o.code)
+  const end = finish(o)
+  requestExtra(a, o, 1, '人员')
+  approveExtra(a, o, '下单人')
+  const id = o.extra.paymentNo
+  const source = readFileSync(new URL('../pages/orders/extra.vue', import.meta.url), 'utf8')
+  const script = source.split('<script setup>')[1].split('</script>')[0].replace(/^import .*$/gm, '')
+  const load = () => runInNewContext(script + ';({ submit, simulate })', {
+    ref: value => ({ value }), computed: read => ({ get value() { return read() } }),
+    currentOrder: () => ({ order: { value: o } }), user: { value: a }, payExtra,
+  })
+  let page = load()
+  page.simulate({ detail: { value: 2 } })
+  page.submit()
+  page.submit()
+  page = load()
+  page.submit()
+  assert.equal(o.extra.status, '核实中')
+  assert.equal(o.extra.paymentNo, id)
+  assert.equal(finish(o), end)
+  page.simulate({ detail: { value: 1 } })
+  page.submit()
+  assert.equal(o.segments.at(-1).paymentNo, id)
+  assert.equal(finish(o), end + 60 * minute)
+})
+
+test('C03 refusing an address or receiving an unsupported city keeps the typed address and return key', async () => {
+  const source = readFileSync(new URL('../pages/booking/place.vue', import.meta.url), 'utf8')
+  const script = source.split('<script setup>')[1].split('</script>')[0].replace(/^import .*$/gm, '')
+  const place = { key: 'owner-booking' }
+  let returns = 0
+  const uni = { chooseAddress: async () => { throw { errMsg: 'cancel' } } }
+  const page = runInNewContext(script + ';({ value, message, chooseHome, choose })', {
+    ref: value => ({ value }), computed: read => ({ get value() { return read() } }),
+    onLoad: cb => cb({ region: '北京', home: '1' }), privatePage: () => ({ value: true }),
+    place, uni, homeAddress, regions: { value: ['北京'] }, back() { returns++ },
+  })
+  page.value.value = '模拟路 5 号'
+  await page.chooseHome()
+  assert.match(page.message.value, /手动/)
+  uni.chooseAddress = async () => ({ cityName: '未开通市', detailInfo: '其他地址' })
+  await page.chooseHome()
+  assert.match(page.message.value, /未开通/)
+  assert.equal(page.value.value, '模拟路 5 号')
+  page.choose()
+  page.choose()
+  assert.equal(returns, 1)
+  assert.equal(place.key, 'owner-booking')
+  assert.equal(place.result.location, '北京 · 模拟路 5 号')
+})
+
+test('C08 rejecting a proposal after a schedule change leaves the application unpaid', () => {
+  const { a, d } = sample()
+  let at = now
+  a.time = () => at
+  const o = create(a, { ...d, scenario: '无人可接' }, { coordinate: true })
+  propose(a, o)
+  at = o.offer.start
+  assert.match(confirmOffer(a, o, o.offer.version), /失效/)
+  assert.equal(o.status, '待客服协调')
+  assert.equal(o.offer, null)
+  assert.equal(o.hold || o.deadline || o.occupied, undefined)
+  assert.match(propose(a, o), /不可用/)
 })

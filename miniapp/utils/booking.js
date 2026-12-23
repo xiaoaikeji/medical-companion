@@ -32,10 +32,20 @@ export function redemptionChoices(a, item, region, days, at) {
 // 服务地属于本单，换城不写首页偏好，也不沿用上个地区的排班与授权。
 export function changeBookingRegion(d, region) {
   if (!region || d.region === region) return false
+  // 换城清掉原地区的人选，但指定意向不能默认为同意平台安排。
+  if (d.requested) d.staffRequired = true
   Object.assign(d, {
     region, location: '', campus: '', district: '', requested: '',
     start: 0, undecided: false, grants: {}, reuse: false, emergency: '', emergencyPhone: '',
   })
+  return true
+}
+
+export function applyBookingPlace(d, next) {
+  const moved = changeBookingRegion(d, next.region)
+  if (!moved && d.location === next.location && d.campus === next.campus && d.district === next.district) return false
+  Object.assign(d, { start: 0, undecided: false, grants: {} })
+  Object.assign(d, { location: next.location, campus: next.campus, district: next.district })
   return true
 }
 
@@ -75,6 +85,7 @@ export function draftIssues(a, d) {
     if (!/^1\d{10}$/.test(d.emergencyPhone)) issues.emergencyPhone = '请填写有效的 11 位紧急电话'
   }
   if (!d.start && !(agency && d.undecided)) issues.time = '请选择服务时间'
+  if (d.staffRequired) issues.staff = '请重新指定服务人员或选择平台安排'
   return issues
 }
 
@@ -92,7 +103,7 @@ export function available(a, d, person, extra = 0, existing = false) {
     return false
   if (
     ['无人可接', '仅有下单人本人', '资质提前到期'].includes(scenario) ||
-    (scenario === '指定人员临时无空' && person.id === d.requested)
+    (scenario === '指定人员临时无空' && person.id === (d.unavailableId || d.requested))
   )
     return false
   if (!d.start) return true
@@ -145,7 +156,7 @@ export function checkSlot(a, d, extra = 0, live = false) {
   const pool = roster(a).filter((p) => available(a, d, p, extra, live && p.id === d.assigned))
   const id = d.assigned || d.requested
   const person = id ? pool.find((p) => p.id === id) : pool[0]
-  if (!person && (pool.length || !start)) return { error: '人员暂不可用，请换人、改期或补全时间' }
+  if (!person && (pool.length || !start)) return { staffConflict: true, error: '人员暂不可用，请换人、改期或补全时间' }
   return { person, duplicate, empty: !person, pool }
 }
 
@@ -295,6 +306,7 @@ export function submit(a, d, shown, opts = {}) {
   const s = checkSlot(a, d)
   if (s.error) return s
   if (s.duplicate && !opts.duplicate) return { duplicate: s.duplicate }
+  if (opts.coordinate && !s.empty) return { error: '已有可用人选，请重新核对后提交预约' }
   if (s.empty && !opts.coordinate) return { empty: true }
   const q = quote(a, d)
   if (q.reason || !samePrice(shown, q)) return { error: q.reason || '金额已变化，请重新确认' }
@@ -320,9 +332,11 @@ export function submit(a, d, shown, opts = {}) {
     payment: '未付',
     location: d.location || d.region + ' · 待核实',
     scenario: '',
+    standardMinutes: opts.standardMinutes ?? d.item.minutes,
     status: '待客服协调',
     estimate: q.amount,
   }
+  delete o.unavailableId
   if (!s.empty) occupy(a, o, q)
   a.orders.unshift(o)
   return { order: a.orders[0] }

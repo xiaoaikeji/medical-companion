@@ -119,14 +119,26 @@ export const channels = [
   '已确认关单',
   '取消返回但查到已付',
 ]
+// 只查原交易。默认没有新结果，必须有明确的本地查款结果才能变成已付。
+export const queryChannels = ['仍在核实', '确认已付', '查到未付', '确认未付并关单']
+export function queryOriginal(a, o, choice = 0) {
+  const result = [4, 0, 2, 5][choice] ?? 4
+  // 从未打开过收银台就不存在可查的微信交易，超时仅关闭本地未付单。
+  if (!o?.amount || (!o.paymentNo && Date.now() < o.deadline)) return
+  return checkout(a, o, o.paymentNo ? result : 5, true)
+}
 export async function checkout(a, o, i, isQuery = false) {
   if (!o || o.owner !== a.id || o.status !== '待付款' || o.busy) return
+  if (!o.kind && !a.orders.includes(o)) return
+  if (isQuery && !o.paymentNo && (i !== 5 || Date.now() < o.deadline)) return
   if (o.payment === '核实中' && !isQuery) return
   if (!o.amount) {
+    if (!o.kind && !checkSlot(a, o).person) return
     settle(a, o)
     return
   }
   if (o.kind && !mine(a).includes(o)) return
+  if (!isQuery && Date.now() >= o.deadline) return queryOriginal(a, o)
   if (!isQuery && o.kind === 'fee' && !samePrice(feeQuote(a, o.item.rank), o.quote)) {
     o.review = '资格已变化，请核对原单后重新选择'
     return
@@ -135,11 +147,11 @@ export async function checkout(a, o, i, isQuery = false) {
     o.review = '人员或时段已失效，请返回订单重新安排'
     return
   }
-  if (!isQuery && Date.now() >= o.deadline) i = 5
   o.busy = true
-  o.paymentNo ||= paymentId(a)
+  if (!isQuery) o.paymentNo ||= paymentId(a)
   try {
     const { payment, cashier } = await queryAfterCashier(
+      // 收银台回调只描述操作，支付状态取模拟查单结果。
       [1, 6].includes(i) ? 'cancelled' : i === 3 ? 'failed' : 'returned',
       o.paymentNo,
       async (id) =>

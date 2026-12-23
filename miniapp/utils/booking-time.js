@@ -36,6 +36,7 @@ export function bookingPeriods(account, d, date, earliest) {
       start,
       label: formatTime(start).slice(-5),
       disabled: !!(error || empty),
+      unstaffed: !!empty && !error,
     })
   }
   return groups.filter((group) => group.slots.length)

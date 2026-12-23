@@ -16,6 +16,7 @@ const from = ref(''),
   message = ref(''),
   panel = ref('')
 const key = place.key
+const saving = ref(false)
 const nativeDistrict=ref('')
 onLoad((q) => {
   from.value = city.value = decodeURIComponent(q.region)
@@ -25,13 +26,14 @@ const list = computed(() =>
   hospitalList(city.value).filter((x) => (x.name + x.address).includes(search.value.trim()))
 )
 function choose(h, confirmed = false) {
-  if (!valid.value || key !== place.key) return
+  if (!valid.value || key !== place.key || saving.value) return
   if (!regions.value.includes(city.value)) return toast('该地区未开通')
   if (!h && !value.value.trim()) return toast(home.value ? '请填写详细地址' : '请填写医院和院区')
   if (!confirmed && from.value !== city.value) {
     panel.value = '切换服务地区'
     return
   }
+  saving.value = true
   place.result = {
     region: city.value,
     campus: h?.id || '',
@@ -41,16 +43,23 @@ function choose(h, confirmed = false) {
   back()
 }
 async function chooseHome() {
+  let address
   try {
-    const address = await uni.chooseAddress()
+    address = await uni.chooseAddress()
+  } catch {
+    if (valid.value && key === place.key && !saving.value)
+      message.value = '未取得微信地址，请手动填写。已保留原有内容。'
+    return
+  }
+  if (!valid.value || key !== place.key || saving.value) return
+  try {
     const selected = homeAddress(address, regions.value)
-    if (!valid.value || key !== place.key) return
-    nativeDistrict.value=address.countyName || ''
+    nativeDistrict.value = address.countyName || ''
     city.value = selected.region
     value.value = selected.detail
     message.value = ''
   } catch (error) {
-    message.value = error.message || '未取得微信地址，已保留手填内容'
+    message.value = error.message
   }
 }
 </script>
@@ -69,7 +78,10 @@ async function chooseHome() {
           >服务城市<text class="bc-val">{{ city }} ▾</text></view
         ></picker
       >
-      <input
+      <view v-if="secondAppearance" class="address-label">本次详细地址</view>
+      <textarea v-if="secondAppearance" class="bc-input manual long-entry" :cursor-spacing="130" auto-height
+        v-model="value" @input="nativeDistrict=''" placeholder="区县、街道及详细地址" />
+      <input v-else
         @input="nativeDistrict=''"
         class="bc-input manual"
         :cursor-spacing="120"
@@ -81,7 +93,7 @@ async function chooseHome() {
     <template v-else>
       <view class="bc-card">
         <view class="bc-title">{{ city }} · 院区查询</view>
-        <input class="bc-input search" v-model="search" placeholder="搜索医院、院区或地址" />
+        <input class="bc-input search" :cursor-spacing="120" v-model="search" placeholder="搜索医院、院区或地址" />
         <view v-for="h in list" :key="h.id" class="bc-row site" @tap="choose(h)"
           ><view class="bc-grow"
             >{{ h.name }}<view class="bc-note">{{ h.address }}</view></view
@@ -91,7 +103,8 @@ async function chooseHome() {
       </view>
       <view class="bc-card"
         ><view class="bc-title">其他医院</view>
-        <input class="bc-input manual" :cursor-spacing="120" v-model="value" placeholder="填写医院全名及院区" />
+        <textarea v-if="secondAppearance" class="bc-input manual long-entry" :cursor-spacing="130" auto-height maxlength="140" v-model="value" placeholder="填写医院全名及院区" />
+        <input v-else class="bc-input manual" :cursor-spacing="120" v-model="value" placeholder="填写医院全名及院区" />
         <view class="bc-note">仅用于本单，不加入医院库。未明确区县时只匹配全市人员。</view>
       </view>
     </template>
@@ -108,3 +121,10 @@ async function chooseHome() {
     </custom-panel>
   </view>
 </template>
+<style scoped>
+.care-second .address-label { margin:18rpx 0 12rpx; font-size:27rpx; }
+.care-second .bc-input { box-sizing:border-box; min-height:44px; width:100%; }
+.care-second .long-entry { min-height:68px; line-height:1.6; padding:12px; overflow-wrap:anywhere; }
+.care-second .site { min-height:126rpx; }
+.care-second .bc-note { line-height:1.6; }
+</style>

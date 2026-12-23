@@ -1,4 +1,6 @@
 <script setup>
+import { secondAppearance } from '@/store/appearance.js'
+import { pointsUnavailable } from '@/utils/benefit-display.js'
 import { computed, ref } from 'vue'
 import { onLoad, onShow, onHide, onUnload } from '@dcloudio/uni-app'
 import { handoverCandidates, coordinateHandover } from '@/utils/staff.js'
@@ -9,9 +11,9 @@ import { openOrders } from '@/store/orders.js'
 import { user, go, notice, accountSlot, team, businessTime } from '@/store/local.js'
 import { documents } from '@/mock/booking.js'
 import { localTime, money } from '@/utils/format.js'
-import { finish, offers, terminal, checkSlot } from '@/utils/booking.js'
+import { finish, terminal, checkSlot } from '@/utils/booking.js'
 import { settled, dispatch, expireInvitation, withdraw, updateStatus, invite, closeOrder } from '@/utils/settlement.js'
-import { propose, confirmOffer, grant, reviewChange, lookupNotice } from '@/utils/arrangements.js'
+import { propose, previewOffer, chooseOfferPlan, confirmOffer, grant, reviewChange, lookupNotice } from '@/utils/arrangements.js'
 import {score} from '@/utils/reviews.js'
 import {commission,verifyPayee} from '@/utils/income.js'
 import {payments} from '@/utils/refunds.js'
@@ -33,13 +35,48 @@ const editable = computed(
     order.value.status !== '待用户确认完成'
 )
 const patient = computed(() => user.value?.family?.find((p) => p.id === order.value?.patientId))
-const options = computed(() =>
-  offers(user.value, {
-    ...order.value,
-    start: order.value.offer?.start,
-    usePoints: order.value.offer?.usePoints ?? order.value.usePoints,
-  })
-)
+const secondOrder = computed(() => secondAppearance.value &&
+  (card.value?.coordinating || card.value?.canPay || order.value?.withdrawn || order.value?.coordinated ||
+    order.value?.status === '待确认' || order.value?.payment === '已关闭'))
+const trial = ref(null)
+const difference = computed(() => {
+  const o = order.value
+  if (!o?.offer || o.offer.price.reason) return ''
+  const diff = o.offer.price.amount - o.estimate
+  return diff ? (diff > 0 ? '多付' : '少付') + ' ¥' + money(Math.abs(diff)) : '金额不变'
+})
+const offerNote = computed(() => {
+  const o = order.value
+  const price = o.offer.price
+  if (price.reason) return '原优惠不可用，请重选结算方式。'
+  if (o.quote.coupon && o.quote.coupon !== price.coupon) {
+    const old = user.value.coupons.find(c => c.id === o.quote.coupon)
+    if (!old || old.expires <= businessTime()) return '原券已失效，按新选择核算。'
+  }
+  if (price.id !== o.quote.id) return '已改选结算方式，按新方案核算。'
+  if (price.points !== o.quote.points) return '积分抵扣有变化，请核对实付。'
+  return price.amount === o.estimate ? '保留申请时的售价。' : '当前可用优惠已变化，请核对实付。'
+})
+const pointReason = computed(() => trial.value && pointsUnavailable(trial.value.total, order.value.item, user.value.points))
+function editOffer() {
+  const o = order.value
+  if (!o?.offer) return
+  seen.value = o.offer.version
+  trial.value = previewOffer(user.value, o)
+  panel.value = '重选结算方式'
+}
+function chooseOffer(p, points) {
+  if (!order.value?.offer || p.reason) return
+  trial.value = previewOffer(user.value, order.value, p.id, points)
+}
+function saveOffer() {
+  const o = order.value
+  if (!o?.offer || !trial.value) return
+  const error = chooseOfferPlan(user.value, o, seen.value, trial.value)
+  trial.value = null
+  panel.value = ''
+  info(error || '已更新试算，请核对后再同意方案')
+}
 const events = [
   '客服提出新方案',
   '原券已失效',
@@ -92,7 +129,11 @@ function tick() {
   stamp.value = Date.now()
   if(o)expireInvitation(o,stamp.value)
   if (o?.completeAt && stamp.value >= o.completeAt) confirmCompletion(o)
-  if (o?.offer && o.offer.until <= stamp.value) closeOrder(user.value, o)
+  if (o?.status === '待客服协调' && o.offer && o.offer.until <= stamp.value) {
+    panel.value = ''
+    closeOrder(user.value, o)
+    info('答复期限已过，协调申请已关闭，未收费')
+  }
 }
 onShow(() => {
   clearInterval(timer)
@@ -118,7 +159,7 @@ function run(e) {
   if (i === 1 && o.status === '待客服协调') {
     const c = a.coupons.find((x) => x.id === o.quote.coupon)
     if (c) c.expires = 0
-    if (o.offer) {
+    if (c && o.offer && o.offer.price.coupon === c.id) {
       o.offer.price = { reason: '原券已失效' }
       result = '原券已失效，请重选优惠'
     }
@@ -179,12 +220,6 @@ function confirmPlan() {
   const error = confirmOffer(user.value, o, o.offer.version)
   if (error) return info(error)
   open(o.payment === '未付' ? 'booking/pay' : 'booking/result')
-}
-function chooseOffer(p) {
-  if (p.reason || !order.value.offer) return
-  Object.assign(order.value.offer, { plan: p.id, price: p })
-  panel.value = ''
-  info()
 }
 async function subscribe() {
   const o = order.value
@@ -269,8 +304,8 @@ function again() {
 </script>
 <template>
   <page-meta :page-style="panel ? 'overflow:hidden' : ''" />
-  <view class="care-page bc" v-if="order">
-    <view class="care-header"><custom-page-header inverse back title="订单详情" /></view>
+  <view class="care-page bc" :class="{ 'care-second': secondOrder }" v-if="order">
+    <view class="care-header"><custom-page-header :inverse="!secondOrder" back title="订单详情" /></view>
     <view class="bc-hero">
       <view class="bc-between"
         ><view class="bc-head status">{{ order.status }}</view
@@ -287,11 +322,11 @@ function again() {
               ? '剩余付款时间 ' + Math.floor(remaining / 60) + ':' + String(remaining % 60).padStart(2, '0')
               : '时间已到，请查询原单'
         }}
-        <view v-if="order.start && order.hold">该时段为你保留至付款截止时间</view>
+        <view v-if="order.start && order.hold">{{ order.payment === '核实中' || !remaining ? '核实期间保留原时段' : '该时段为你保留至付款截止时间' }}</view>
       </view>
     </view>
     <view v-if="message || order.review" class="bc-alert bc-spaced">{{ message || order.review }}</view>
-    <view v-if="card.coordinating" class="bc-card">
+    <view v-if="card.coordinating" class="bc-card coordination">
       <view class="bc-title">{{ order.offer ? '请确认客服方案' : '客服正在协调' }}</view>
       <view class="bc-note"
         >预估 ¥{{ card.amountLabel }} · 暂不收费，不占人和权益。保留申请时服务售价 ¥{{
@@ -302,7 +337,8 @@ function again() {
         <view class="bc-row"
           >{{ order.offer.requestedPerson }}<text>{{ localTime(order.offer.start) }}</text></view
         >
-        <view class="bc-row choose-offer" @tap="panel = '重选结算方式'"
+        <view class="bc-row">原方案<text class="bc-val">{{ order.quote.label || '申请时预估' }} · ¥{{ money(order.estimate) }}</text></view>
+        <view class="bc-row choose-offer" hover-class="bc-press" @tap="editOffer"
           >最新方案<text class="bc-val"
             >{{
               order.offer.price.reason || order.offer.price.label + ' · ¥' + money(order.offer.price.amount)
@@ -310,6 +346,11 @@ function again() {
             ›</text
           ></view
         >
+        <view v-if="difference" class="delta">
+          <text>{{ order.offer.minutes }} 分钟 · 用 {{ order.offer.price.points }} 分抵 ¥{{ money(order.offer.price.credit) }}</text>
+          <text>{{ difference }}</text>
+        </view>
+        <view class="bc-note">{{ offerNote }}</view>
         <view class="bc-note"
           >{{ localDeadline(order.offer.until) }} 前答复，逾期关闭申请。确认前会再核人选和价格。</view
         >
@@ -318,7 +359,7 @@ function again() {
             class="bc-line revise"
             @tap="order.offer = null; message = '已请求重新协调'"
             >重新协调</view
-          ><view class="bc-primary agree" @tap="confirmPlan">同意方案</view></view
+          ><view class="bc-primary agree" @tap="order.offer.price.reason ? editOffer() : confirmPlan()">{{ order.offer.price.reason ? '重选优惠' : '同意方案' }}</view></view
         >
       </template>
     </view>
@@ -502,7 +543,7 @@ function again() {
       <view v-else-if="editable" class="bc-primary modify" @tap="open('orders/change')">修改预约</view>
       <view v-else-if="terminal(order)" class="bc-primary reorder" @tap="again">再次预约</view>
     </view>
-    <custom-panel v-if="panel" :title="panel" @close="panel = ''">
+    <custom-panel v-if="panel" :second="!!secondOrder" :title="panel" @close="panel = ''; trial = null">
       <template v-if="panel==='客服核实交接 · 本地预览'">
         <view class="bc-note">仅在客服已核实新旧人员与下单人同意后确认交接。原人员立即失权，费用由客服逐段核实。</view>
         <view v-for="w in candidates" :key="w.id" class="bc-row successor" @tap="acceptTransfer(w.id)">{{w.name}}<text class="bc-link">已核实，确认交接 ›</text></view>
@@ -536,18 +577,21 @@ function again() {
         <input class="bc-input cancel-note" placeholder="补充说明（选填）" v-model="cancelText" :cursor-spacing="90"/>
         <view class="bc-primary end" @tap="endOrder">{{ order.started ? '提交核实' : '确认取消' }}</view>
       </template>
-      <template v-if="panel === '重选结算方式'">
-        <view
-          v-if="order.offer"
-          class="bc-row points"
-          @tap="order.offer.usePoints = !(order.offer.usePoints ?? order.usePoints ?? true)"
-          >积分抵扣<text>{{
-            (order.offer.usePoints ?? order.usePoints ?? true) ? '已启用' : '未启用'
-          }}</text></view
-        >
-        <view v-for="p in options" :key="p.id" class="bc-row opt" @tap="chooseOffer(p)"
-          >{{ p.label }}<text>{{ p.reason || '¥' + money(p.amount) }}</text></view
-        >
+      <template v-if="panel === '重选结算方式' && trial && order.offer">
+        <view class="bc-note">仅试算。同意客服方案时再核对并占用权益。</view>
+        <view v-for="p in trial.choices" :key="p.id" class="bc-row opt" :class="{ 'bc-on': !p.reason && trial.plan === p.id }"
+          @tap="chooseOffer(p, trial.usePoints)">
+          <view class="bc-grow">{{ !p.reason && trial.plan === p.id ? '✓ 已选 ' : '' }}{{ p.label }}
+            <view v-if="p.reason || p.info" class="bc-note">{{ p.reason || p.info }}</view>
+          </view>
+          <text v-if="!p.reason">¥{{ money(p.amount) }}</text>
+        </view>
+        <view class="bc-row points" @tap="!pointReason && chooseOffer(trial.total, !trial.usePoints)">
+          <view class="bc-grow">可用 {{ Math.max(user.points,0) }} 积分<view class="bc-note">{{ pointReason || '本次用 ' + trial.total.points + ' 分抵 ¥' + money(trial.total.credit) }}</view></view>
+          <text v-if="!pointReason">{{ trial.usePoints ? '✓ 已启用' : '使用积分' }}</text>
+        </view>
+        <view v-if="trial.total.reason" class="bc-alert">{{ trial.total.reason }}</view>
+        <view v-else class="bc-primary save-offer" @tap="saveOffer">确认选择 · {{ trial.minutes }} 分钟 · ¥{{ money(trial.total.amount) }}</view>
       </template>
       <template v-if="panel === '确认人员已到场'">
         <view class="bc-note">请核对本次安排。仅在准备开始服务时将验证码告知当前承接人。</view>
@@ -577,6 +621,17 @@ function again() {
   />
 </template>
 <style scoped>
+.care-second .bc-hero { border-radius:0; background:var(--care-hero); padding:32rpx 36rpx 58rpx; }
+.care-second .coordination { position:relative; margin-top:-26rpx; }
+.care-second .coordination .bc-note { line-height:1.65; margin:12rpx 0; }
+.care-second .coordination .bc-between { gap:20rpx; margin-top:24rpx; }
+.care-second .coordination .bc-between view { flex:1; }
+.care-second .choose-offer,.delta { background:var(--care-tint); padding:14rpx; color:var(--care-link); }
+.delta { display:flex; justify-content:space-between; gap:16rpx; flex-wrap:wrap; font-size:25rpx; }
+.care-second .opt { padding:18rpx; margin:10rpx 0; border-radius:9rpx; }
+.care-second .save-offer { margin-top:16rpx; }
+.care-second .bc-val { overflow-wrap:anywhere; }
+
 .remind {
   font-size: 12px;
   border-radius: 20px;
@@ -588,6 +643,7 @@ function again() {
   padding: 9px 14px;
   font-size: 13px;
 }
+.care-second .bc-bar .cancel { border-color:var(--care-brand); color:var(--care-link); }
 .bc-bar .cancel { min-width:80px; flex:none; border-color:#c0d1c8; color:#465e53; }
 .bc-bar .bc-primary { flex:1; max-width:48%; }
 .bc-bar .list {

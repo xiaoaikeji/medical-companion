@@ -111,8 +111,8 @@ export function heldBy(o, id, at = Date.now()) {
     o.start &&
     !o.ended &&
     !['已取消', '已完成', '待用户确认完成'].includes(o.status) &&
-    (!o.invitation || o.invitation.until > at) &&
-    (o.status !== '待付款' || o.payment === '核实中' || !o.deadline || o.deadline > at)
+    // 付款倒计时归零不代表关单成功。由确认关单的 release 清除占位。
+    (!o.invitation || o.invitation.until > at)
   )
 }
 export function impacts(p, orders, start, end) {

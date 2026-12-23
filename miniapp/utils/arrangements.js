@@ -1,44 +1,75 @@
-import { limitOf } from './benefits.js'
+import { expirePoints, limitOf } from './benefits.js'
 import { workers } from '../mock/booking.js'
 import { localTime, day } from './format.js'
-import { checkSlot, quote, occupy, samePrice, terminal } from './booking.js'
+import { checkSlot, quote, occupy, samePrice, terminal, previewPlan, confirmPlan } from './booking.js'
 import { settle, settled, updateStatus, closeOrder, invite, retire } from './settlement.js'
 
+// 协调沿用申请时售价和基础时长。结算试选只在副本上复核，答复前不锁定资源。
+function proposalDraft(a, o) {
+  const p = o.offer
+  return {
+    ...o, item: { ...o.item }, start: p.start, requested: p.requested,
+    clockAt: a.time?.() ?? o.clockAt, plan: p.plan || o.quote.id,
+    usePoints: p.usePoints ?? o.usePoints,
+  }
+}
+const baseService = o => ({ ...o.item, minutes: o.standardMinutes ?? o.item.minutes })
+export function previewOffer(a, o, plan, usePoints) {
+  return previewPlan(a, proposalDraft(a, o), baseService(o), plan, usePoints)
+}
+
+function offerError(a, o, version) {
+  if (o.owner !== a.id || !a.orders.includes(o) || !o.offer ||
+    o.status !== '待客服协调' || version !== o.offer.version) return '方案已经更新，请重新查看'
+  if (o.offer.until <= Date.now()) {
+    closeOrder(a, o)
+    return '答复已过期，协调申请已关闭'
+  }
+}
+export function chooseOfferPlan(a, o, version, trial) {
+  const error = offerError(a, o, version)
+  if (error) return error
+  const draft = proposalDraft(a, o)
+  const result = confirmPlan(a, draft, baseService(o), trial, draft.clockAt)
+  if (result.error) return result.error
+  if (o.offer.invalid || !checkSlot(a, draft).person) return '人选或时段已失效，请重新协调'
+  Object.assign(o.offer, {
+    plan: draft.plan, usePoints: draft.usePoints, minutes: draft.item.minutes,
+    price: quote(a, draft), version: ++o.version,
+  })
+}
+
 export function propose(a, o) {
-  if (o.status !== '待客服协调') return
-  const start = checkSlot(a, { ...o, start: o.start + day, requested: '' }).person ? o.start + day : o.start
-  const s = checkSlot(a, { ...o, start, requested: '' })
+  if (o.owner !== a.id || !a.orders.includes(o) || o.status !== '待客服协调') return
+  const draft = { ...o, clockAt: a.time?.() ?? o.clockAt, requested: '' }
+  const start = checkSlot(a, { ...draft, start: o.start + day }).person ? o.start + day : o.start
+  const s = checkSlot(a, { ...draft, start })
   if (!s.person) return '此方案不可用，需重新协调'
   const plan = { start, requested: s.person.id, requestedPerson: s.person.name }
   o.offer = {
-    ...plan,
+    ...plan, minutes: o.item.minutes,
     until: Date.now() + 1800000,
-    price: quote(a, { ...o, ...plan, plan: o.quote.id }),
+    price: quote(a, { ...draft, ...plan, plan: o.quote.id }),
     version: ++o.version,
   }
   o.review = ''
 }
 export function confirmOffer(a, o, version) {
+  const error = offerError(a, o, version)
+  if (error) return error
+  if (a.market) expirePoints(a)
   const p = o.offer
-  if (!p || o.status !== '待客服协调' || version !== p.version) return '方案已经更新，请重新查看'
-  if (p.until <= Date.now()) {
-    closeOrder(a, o)
-    return '答复已过期，协调申请已关闭'
-  }
-  const next = {
-    ...o,
-    start: p.start,
-    requested: p.requested,
-    plan: p.plan || o.quote.id,
-    usePoints: p.usePoints ?? o.usePoints,
-  }
+  const next = proposalDraft(a, o)
+  const fresh = previewOffer(a, o)
+  next.item.minutes = fresh.minutes
   const s = checkSlot(a, next)
   if (!s.person || p.invalid) {
     o.offer = null
     return '该时段或人选已失效，请重新协调'
   }
-  const price = quote(a, next)
-  if (!samePrice(p.price, price) || price.reason) {
+  const price = fresh.total
+  if (!samePrice(p.price, price) || price.reason || p.minutes !== fresh.minutes) {
+    p.minutes = fresh.minutes
     p.price = price
     return price.reason ? '原优惠' + price.reason + '，请重新选择' : '优惠或金额已变化，请重新确认'
   }
@@ -48,6 +79,10 @@ export function confirmOffer(a, o, version) {
     requested: p.requested,
     requestedPerson: p.requestedPerson,
     plan: price.id,
+    item: next.item,
+    usePoints: next.usePoints,
+    clockAt: next.clockAt,
+    coordinated: true,
     offer: null,
     review: '',
   })

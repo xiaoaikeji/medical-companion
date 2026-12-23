@@ -1,4 +1,5 @@
 <script setup>
+import { secondAppearance } from '@/store/appearance.js'
 import { reactive, ref, computed } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import { privatePage, user, selection, back, go } from '@/store/local.js'
@@ -65,16 +66,16 @@ function remove() {
 </script>
 <template>
   <page-meta :page-style="panel ? 'overflow:hidden' : ''" />
-  <view class="care-page bc" v-if="valid">
+  <view class="care-page bc" :class="{ 'care-second': secondAppearance && pick }" v-if="valid">
     <view class="care-header"
-      ><custom-page-header inverse back :title="form.id ? '编辑档案' : '新建档案'"
+      ><custom-page-header :inverse="!secondAppearance || !pick" back :title="form.id ? '编辑档案' : '新建档案'"
     /></view>
     <view class="bc-card">
       <view class="bc-title">基础信息</view>
       <view class="bc-row"
-        >姓名 *<input class="name" v-model="form.name" maxlength="40" placeholder="服务对象姓名"
+        >姓名 *<input :cursor-spacing="120" class="name" v-model="form.name" maxlength="40" placeholder="服务对象姓名"
       /></view>
-      <view class="bc-row">与我的关系<input v-model="form.relation" placeholder="选填，也可点下方标签" /></view>
+      <view class="bc-row">与我的关系<input :cursor-spacing="120" v-model="form.relation" placeholder="选填，也可点下方标签" /></view>
       <view class="bc-options"
         ><view
           v-for="r in ['本人', '母亲', '父亲', '家人', '朋友']"
@@ -91,7 +92,7 @@ function remove() {
         ></picker
       >
       <view class="bc-row"
-        >联系电话<input password v-model="form.phone" type="number" placeholder="选填，可不留手机"
+        >联系电话<input :cursor-spacing="120" password v-model="form.phone" type="number" placeholder="选填，可不留手机"
       /></view>
     </view>
     <view class="bc-card">
@@ -99,11 +100,11 @@ function remove() {
         >照护与紧急联系人<text class="bc-link">{{ expand ? '收起' : '展开' }}</text></view
       >
       <template v-if="expand"
-        ><view class="bc-row">语言偏好<input v-model="form.language" placeholder="选填" /></view
-        ><view class="bc-row">行动能力<input v-model="form.mobility" placeholder="选填" /></view
-        ><view class="bc-row">照护需求<input v-model="form.needs" placeholder="选填" /></view>
-        <view class="bc-row">紧急联系人<input v-model="form.emergency" placeholder="选填" /></view
-        ><view class="bc-row">紧急电话<input password v-model="form.emergencyPhone" placeholder="选填" /></view
+        ><view class="bc-row">语言偏好<input :cursor-spacing="120" v-model="form.language" placeholder="选填" /></view
+        ><view class="bc-row">行动能力<input :cursor-spacing="120" v-model="form.mobility" placeholder="选填" /></view
+        ><view class="bc-row">照护需求<input :cursor-spacing="120" v-model="form.needs" placeholder="选填" /></view>
+        <view class="bc-row">紧急联系人<input :cursor-spacing="120" v-model="form.emergency" placeholder="选填" /></view
+        ><view class="bc-row">紧急电话<input :cursor-spacing="120" password v-model="form.emergencyPhone" placeholder="选填" /></view
       ></template>
     </view>
     <view v-if="form.id" class="bc-card"
@@ -114,7 +115,7 @@ function remove() {
     <view class="bc-bar"
       ><view class="bc-primary bc-grow save" @tap="save()">{{ pick ? '保存并选择' : '保存档案' }}</view></view
     >
-    <custom-panel v-if="panel" :title="panel === '重名' ? '已有同名档案' : panel + '档案'" @close="panel = ''">
+    <custom-panel v-if="panel" :second="secondAppearance && !!pick" :title="panel === '重名' ? '已有同名档案' : panel + '档案'" @close="panel = ''">
       <view
         v-if="(panel === '重名'||panel==='同名并更换本人') && matching"
         class="bc-row existing"
