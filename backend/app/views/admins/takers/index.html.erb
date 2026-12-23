@@ -60,6 +60,7 @@
             <td class="px-2 text-nowrap" data-label="建档时间"><%= admin_list_time(row.created_at) %></td>
             <td class="px-2 marketing-actions"><div class="d-flex flex-wrap flex-xl-nowrap gap-1">
               <%= admin_action_link "详情", detail, icon: :eye, classes: "btn-sm px-1 px-xxl-2 btn-info" %>
+              <%= admin_action_link "排班", schedule_admins_taker_path(row, @context), icon: :clock, classes: "btn-sm px-1 px-xxl-2" %>
               <%= admin_action_link "编辑", edit_admins_taker_path(row, @context), icon: :edit, classes: "btn-sm px-1 px-xxl-2 btn-outline-primary" %>
             </div></td>
             <%= render "admins/shared/record_toggle" %>

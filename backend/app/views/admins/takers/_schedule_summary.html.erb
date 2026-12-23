@@ -1,0 +1,28 @@
+<% weekly = @taker.schedule.fetch("weekly", {}) %>
+<% today = Date.current %>
+<% exceptions = @taker.schedule.fetch("dates", {}).select { |day, _| day.between?(today.iso8601, (today + 29).iso8601) } %>
+<% names = @review.projects.to_h { |service| [service.id, service.name] } %>
+<section class="card mt-3">
+  <div class="card-header gap-2 flex-wrap">
+    <h2 class="card-title mb-0">人员排班</h2>
+    <%= admin_action_link "查看月历", schedule_admins_taker_path(@taker, @context), icon: :calendar, classes: "btn-sm ms-auto" %>
+  </div>
+  <div class="card-body">
+    <h3 class="subheader mb-2">每周排班</h3>
+    <% if weekly.empty? %><div class="text-secondary">未排班</div><% end %>
+    <% weekly.sort.each do |day, slots| %>
+      <div class="d-flex gap-2 mb-1">
+        <%= link_to TakerSchedule::DAYS[day.to_i - 1], schedule_admins_taker_path(@taker, @context.merge(day: day)), class: "text-nowrap" %>
+        <span class="text-break"><%= TakerSchedule.describe(slots, names) %></span>
+      </div>
+    <% end %>
+    <h3 class="subheader mt-3 mb-2">近 30 天调班</h3>
+    <% if exceptions.empty? %><div class="text-secondary">无</div><% end %>
+    <% exceptions.sort.each do |day, slots| %>
+      <div class="d-flex gap-2 mb-1">
+        <%= link_to day.last(5), schedule_admins_taker_path(@taker, @context.merge(day: day)), class: "text-nowrap" %>
+        <span class="text-break"><%= TakerSchedule.describe(slots, names) %></span>
+      </div>
+    <% end %>
+  </div>
+</section>

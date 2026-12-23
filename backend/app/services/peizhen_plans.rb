@@ -125,6 +125,10 @@ module PeizhenPlans
     return if !staff && service.rules["no_skill_required"] && selected.empty? &&
       !service.rules["manual_approval_required"] && !slot["staff"]
 
+    if slot.dig("staff", "taker_id")
+      raise Catalog::Error, "请核对实际承接人" unless staff.is_a?(Hash) && Directory.id(staff[:taker_id]) == Directory.id(slot.dig("staff", "taker_id"))
+    end
+    staff = staff.merge(buyer_id: hold.user_id) if staff.is_a?(Hash) && staff.key?(:taker_id)
     ServiceBooking.check_staff!(service, staff, selected, at, hold.result.fetch("extra_minutes", 0))
   end
 

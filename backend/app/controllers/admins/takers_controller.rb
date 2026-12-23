@@ -1,6 +1,7 @@
 module Admins
   class TakersController < BaseController
     include TakerOperations
+    include TakerScheduling
     before_action :authorize_and_load
     rescue_from TakerChange::Denied do
       render file: Rails.public_path.join("403.html"), layout: false, status: :forbidden
@@ -32,12 +33,27 @@ module Admins
 
     def show
       @review = TakerReview.new(@taker, user_access)
+      @project_change = TakerProjectChange.new(current_admin, @taker)
       @decision = TakerDecision.new(current_admin, @taker)
       @items = @review.items
       @choices = Skill.available.where.not(id: @items.map(&:skill_id)).group_by(&:kind)
       @areas = @review.areas
       @account = @review.account
       @reviewer = Admin.select(:id, :name, :username).find_by(id: @taker.audit["reviewer_id"]) if @taker.audit["reviewer_id"]
+    end
+
+    def change_project
+      input = params.expect(project_change: %i[token operation service_id reason])
+      TakerProjectChange.new(current_admin, @taker).apply!(input)
+      label = TakerChange::PROJECT_ACTIONS.fetch("taker.#{input[:operation]}")
+      redirect_to project_path, notice: "已完成#{label}，请核对当前项目条件。", status: :see_other
+    rescue TakerProjectChange::Invalid => e
+      @project_error, @project_input = e.message, input
+      show
+      render :show, status: :unprocessable_content
+    rescue TakerChange::Conflict, ActiveRecord::ActiveRecordError => e
+      message = e.is_a?(TakerChange::Conflict) ? e.message : "项目变更未保存，请重新核对。"
+      redirect_to project_path, alert: message, status: :see_other
     end
 
     def decide
@@ -87,6 +103,8 @@ module Admins
     end
 
     private
+
+    def project_path = admins_taker_path(@taker, @context.merge(anchor: "projects"))
 
     def render_form(status = :ok)
       @areas = selected_areas(@taker.area_ids)

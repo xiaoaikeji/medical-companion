@@ -1,0 +1,91 @@
+<% content_for :title, "可约时段" %>
+<%= render "admins/shared/enhanced_select_assets" %>
+<%= render layout: "admins/shared/list_page_header", locals: { title: "可约时段", icon: :clock } do %>
+  <%= admin_action_link(*@back, icon: :arrow_left) %>
+<% end %>
+<section class="card">
+  <%= form_with url: admins_availability_path, method: :get, html: { novalidate: true } do |f| %>
+    <% URI.decode_www_form(@origin.compact.to_query).each do |key, value| %><%= hidden_field_tag key, value, id: nil %><% end %>
+    <%= render layout: "admins/shared/form_section", locals: { title: @people ? "查询条件" : @person.nickname, first: true,
+          help: "各小程序共用排班。开始到结束须连续有班，每段都要允许本项目，资质也要全程有效。" } do %>
+      <% if @people %>
+        <div class="col-12 col-md-6">
+          <%= f.label :person_id, "服务人员", class: "form-label required" %>
+          <%= f.select :person_id, @people.map { |name, id| ["#{name} · ##{id}", id] },
+                { selected: @person&.id, include_blank: true }, required: true, class: "form-select", placeholder: "选择服务人员", data: { enhanced_select: "search" } %>
+        </div>
+      <% end %>
+      <div class="col-12 col-md-6">
+        <%= f.label :service_id, "服务项目", class: "form-label required" %>
+        <%= f.select :service_id, @services.map { |s| ["#{s.name} · #{s.duration || '未设'} 分钟#{'（' + Service::STATES[s.state] + '）' unless s.state == 'selling'}", s.id] },
+              { selected: @service&.id, include_blank: true }, required: true, class: "form-select", placeholder: "选择服务项目", data: { enhanced_select: "search", submit_on_change: true } %>
+      </div>
+      <div class="col-12 col-md-6">
+        <%= f.label :day, "预约日期", class: "form-label required" %>
+        <%= render "admins/shared/date_field", name: "day", id: "day", label: "预约日期", value: @day, required: true, clearable: false %>
+      </div>
+      <% if @service %>
+        <div class="col-12 col-md-6">
+          <% if @hospital %>
+            <%= f.label :campus, "到院地点", class: "form-label required" %>
+            <%= f.select :campus, @campuses.map { |h| ["#{h.name} · #{h.area.full_path}#{'（停用）' unless h.enabled?}", h.id] },
+                  { selected: params[:campus], include_blank: true }, required: true, class: "form-select", placeholder: "选择具体院区", data: { enhanced_select: "search" } %>
+          <% else %>
+            <%= f.label :place, "上门地区", class: "form-label required" %>
+            <%= render "admins/shared/area_select", name: "place", id: "place", label: "上门地区", area: @area, required: true,
+                  lookup_path: admins_area_options_path(from_user: @origin[:from_user]), placeholder: "搜索实际服务地区" %>
+          <% end %>
+        </div>
+      <% end %>
+      <div class="col-12 col-md-6">
+        <%= f.label :buyer_no, "下单用户编号", class: "form-label" %>
+        <%= f.text_field :buyer_no, value: @buyer_no, class: "form-control", inputmode: "numeric", autocomplete: "off", placeholder: "选填，核对本人回避" %>
+      </div>
+      <% if @skills&.any? %>
+        <div class="col-12">
+          <div class="form-label">用户指定能力（所选项必须全部满足）</div>
+          <div class="d-flex flex-wrap gap-3">
+            <% @skills.each do |skill| %>
+              <label class="form-check mb-0">
+                <%= check_box_tag "skills[]", skill.id, Array(@selected).include?(skill.id), id: nil, class: "form-check-input" %>
+                <span class="form-check-label"><%= skill.name %></span>
+              </label>
+            <% end %>
+          </div>
+        </div>
+      <% end %>
+      <% if @approval %><div class="col-12">专项授权 · <%= @approval %></div><% end %>
+    <% end %>
+    <div class="<%= admin_form_actions_class("card-footer bg-transparent") %>">
+      <button type="submit" name="lookup" value="1" class="btn btn-primary"><%= render "layouts/admins/icon", name: :search %>查询时段</button>
+    </div>
+  <% end %>
+</section>
+<section class="card mt-3" aria-live="polite">
+  <div class="card-header"><h2 class="card-title">预计可开始时间</h2></div>
+  <div class="card-body">
+    <p class="text-secondary">仅按当前资料和排班预查。尚未接入真实订单、邀请和请假流程，不能据此确认预约。<%= "未填写下单用户，尚未核对本人回避。" if @buyer_no.blank? %></p>
+    <% if @earliest %>
+      <p>按提前量最早可约 <%= @earliest.strftime("%Y-%m-%d %H:%M") %>
+        <% if @result %> · 最远可约至 <%= @result.latest %> · 全程 <%= @result.duration %> 分钟<% end %>
+      </p>
+    <% end %>
+    <% if @issue %>
+      <div role="alert" class="text-danger"><%= @issue %></div>
+    <% elsif @result %>
+      <% if @result.ranges.any? %>
+        <div class="d-flex flex-wrap gap-2 mb-2">
+          <% @result.ranges.each do |range| %>
+            <span class="badge bg-success-lt fs-4"><%= range.uniq.map { |n| format("%02d:%02d", n / 60, n % 60) }.join(" – ") %></span>
+          <% end %>
+        </div>
+        <div class="text-secondary">每段末尾是最晚开始时间。跨日时会一并核对次日排班。</div>
+      <% else %>
+        <div class="text-warning">当天没有符合条件的开始时间。</div>
+      <% end %>
+      <% if @result.reasons.any? %><div class="mt-2">受限原因 · <%= @result.reasons.join("、") %></div><% end %>
+    <% else %>
+      <div class="text-secondary">请选择项目、日期和地点后查询。</div>
+    <% end %>
+  </div>
+</section>

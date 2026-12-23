@@ -115,8 +115,14 @@ module Marketing
     end
 
     def hold!(card:, user:, number:, bucket:, item:, beneficiary: user, slot: nil)
+      # Other appointments belong to the transient conflict check, never to the pass ledger.
+      facts = slot
+      if Marketing.plans == PeizhenMarketing && slot.is_a?(Hash) && slot[:staff].is_a?(Hash) && slot[:staff].key?(:taker_id)
+        facts = slot.merge(staff: slot[:staff].slice(:taker_id))
+        slot = slot.merge(staff: slot[:staff].merge(buyer_id: user.id))
+      end
       Marketing.run("plan", "hold", user: user, number: number, card: card.id, bucket: bucket, item: item,
-        others: [ beneficiary.id ], beneficiary: beneficiary.id, slot: slot) do
+        others: [ beneficiary.id ], beneficiary: beneficiary.id, slot: facts) do
         locked = PassCard.lock.find(card.id)
         if Marketing.plans == PeizhenMarketing
           raise Error, "请核对预约条件" unless slot.is_a?(Hash) && (slot.keys & %i[redemption now service]).empty?

@@ -11,7 +11,7 @@ class TakerDecisionsTest < ActionDispatch::IntegrationTest
     @area = Area.create!(name: "厦门", fullname: "厦门市", src: "fj", src_id: 1)
     @row = Taker.create!(area: @area, user: @user, name: "张琴", nickname: "阿琴陪诊", phone: "13800000011",
       profile: { preferences: { excluded_service_ids: [ 17 ] }, schedule: { dates: {} } },
-      audit: { blocked_service_ids: [ 23 ], approved_service_ids: [ 42 ] }, note: "内部约访计划")
+      audit: { blocked_service_ids: [ 23 ], approved_service_ids: [ 9_000_000_042 ] }, note: "内部约访计划")
     @skill = Skill.create!(name: "门诊陪同", kind: 1, enabled: true)
     @item = @row.taker_skills.create!(skill: @skill, status: 1)
     sign_in @operator

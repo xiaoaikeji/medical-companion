@@ -1,5 +1,8 @@
+document.addEventListener("DOMContentLoaded", () => window.initializeAdminTimes(document));
 // Keep a single HH:mm form value. Closing the menu without applying discards its draft.
-document.querySelectorAll("[data-admin-time-field]").forEach((field) => {
+window.initializeAdminTimes = (root) => root.querySelectorAll("[data-admin-time-field]").forEach((field) => {
+  if (field.dataset.initialized) return;
+  field.dataset.initialized = "true";
   const input = field.querySelector("input");
   const columns = [...field.querySelectorAll("[data-time-column]")];
   const apply = field.querySelector("[data-time-apply]");
@@ -14,6 +17,9 @@ document.querySelectorAll("[data-admin-time-field]").forEach((field) => {
       button.tabIndex = button === (selected || options[0]) ? 0 : -1;
     }
     column.dataset.value = selected?.value || "";
+    const midnight = columns[0].dataset.value === "24";
+    for (const minute of columns[1].children) minute.disabled = midnight && minute.value !== "00";
+    if (midnight && columns[1].dataset.value !== "00") select(columns[1], "00");
     apply.disabled = columns.some((part) => !part.dataset.value);
   }
 

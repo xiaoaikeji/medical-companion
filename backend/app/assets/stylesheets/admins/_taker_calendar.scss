@@ -1,0 +1,24 @@
+// Match Booking's Tabler month grid. FullCalendar positions the number only.
+// Keep the whole cell clickable, including the space below the last shift.
+#taker-calendar {
+  --fc-border-color: var(--tblr-border-color);
+  --fc-today-bg-color: var(--tblr-primary-lt);
+
+  .fc-daygrid-day { position: relative; }
+  .fc-daygrid-day-frame { position: static; }
+  .fc-daygrid-day-number {
+    position: static;
+    min-height: 5rem;
+    padding: .375rem .5rem;
+    font-size: var(--tblr-font-size-h5);
+    line-height: 1.35;
+    overflow-wrap: anywhere;
+  }
+  .fc-daygrid-day-number:focus-visible::after {
+    outline: 2px solid var(--tblr-primary);
+    outline-offset: -2px;
+  }
+  @media (max-width: 767.98px) {
+    .fc-daygrid-day-number { padding-inline: .1875rem; }
+  }
+}

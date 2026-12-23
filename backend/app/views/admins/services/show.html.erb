@@ -7,6 +7,9 @@
   <% else %>
     <%= admin_action_link "返回列表", admins_services_path(@context), icon: :arrow_left %>
   <% end %>
+  <% if !s.deleted_at && (@manage || current_admin.role == "customer_service") %>
+    <%= admin_action_link "查可约时段", admins_availability_path(from_service: s.id, back: @context.merge(params.permit(:skill_id, :kind, :related).to_h)), icon: :clock %>
+  <% end %>
   <% if @manage %><%= admin_action_link "编辑服务", edit_admins_service_path(s, @context), icon: :edit, classes: "btn-primary" %><% end %>
 <% end %>
 <section class="card mb-3">
@@ -34,7 +37,7 @@
         </div>
       <% end %>
     <% end %>
-    <% if r["manual_approval_required"] %><div class="col-12">接单需专项授权</div><% end %>
+    <% if r["manual_approval_required"] %><div class="col-12">接单需专项授权，不能替代技能与资质</div><% end %>
   <% end %>
   <%= render "benefits", service: s %>
 </section>

@@ -1,0 +1,64 @@
+<div class="modal modal-blur fade" id="schedule-editor" tabindex="-1" aria-labelledby="editor-title" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 class="modal-title" id="editor-title"><%= @date ? "指定日期调班" : "每周排班" %> · <%= @taker.name %></h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
+      </div>
+      <div class="modal-body pb-0">
+        <% if @date %>
+          <%= form_with url: schedule_admins_taker_path(@taker), method: :get, class: "d-flex align-items-end gap-2 mb-3", id: "schedule-lookup" do %>
+            <% URI.decode_www_form(@context.to_query).each do |key, value| %><%= hidden_field_tag key, value, id: nil %><% end %>
+            <div class="min-w-0">
+              <%= label_tag :day, "日期", class: "form-label required" %>
+              <%= render "admins/shared/date_field", id: "day", name: "day", label: "单日日期", value: @date.iso8601, required: true, clearable: false %>
+            </div>
+            <button type="submit" class="btn text-nowrap"><%= render "layouts/admins/icon", name: :search %>查看当天</button>
+          <% end %>
+          <div class="d-flex gap-2 align-items-center flex-wrap mb-2">
+            <h3 class="card-title mb-0"><%= @date %> <%= TakerSchedule::DAYS[@date.cwday - 1] %></h3>
+            <span class="badge <%= @exception ? "bg-primary-lt" : "bg-secondary-lt" %>"><%= @exception ? "已调整" : "沿用每周排班" %></span>
+          </div>
+          <p>保存将替换当天全部时段。全天休息只影响这一天。</p>
+        <% else %>
+          <div class="nav nav-pills flex-nowrap gap-1 mb-3" aria-label="选择星期">
+            <% TakerSchedule::DAYS.each_with_index do |label, index| %>
+              <%= link_to label, schedule_admins_taker_path(@taker, @context.merge(day: index + 1, month: @month.iso8601)),
+                    class: class_names("nav-link justify-content-center flex-fill px-1 text-nowrap", active: @day == (index + 1).to_s) %>
+            <% end %>
+          </div>
+          <p>仅更新<%= TakerSchedule.label(@day) %>，已单独调整的日期不受影响。</p>
+        <% end %>
+        <p class="text-secondary">改班不取消原有预约，也不覆盖请假。尚未接入订单，请先核对未完预约及时间。</p>
+      </div>
+      <% if @taker.status.in?([1, 4]) %>
+        <%= form_with url: update_schedule_admins_taker_path(@taker, @context.merge(month: @month.iso8601)), method: :patch, scope: :shift, data: { admin_form: true } do |f| %>
+          <%= f.hidden_field :day, value: @day %><%= f.hidden_field :token, value: @token %>
+          <div class="modal-body pt-0 pb-3">
+            <%= render "admins/shared/segments", form: f, field: :mode, label: "排班方式",
+                  choices: { "work" => "设置时段", "rest" => "全天休息" }.merge(@exception ? { "restore" => "恢复每周排班" } : {}), value: @mode %>
+            <% if @error %><div class="text-danger mt-2" role="alert"><%= @error %></div><% end %>
+          </div>
+          <div data-groups="时段" class="modal-body pt-0">
+            <div class="list-group mb-3" data-summaries></div>
+            <button type="button" class="btn btn-sm" data-add-group><%= render "layouts/admins/icon", name: :plus %>新增时段</button>
+            <div data-group-fields>
+              <% @rows.each_with_index do |row, i| %><%= render "shift", index: i, row: row %><% end %>
+            </div>
+            <template><%= render "shift", index: "NEW_ROW", row: {} %></template>
+            <%= render "admins/shared/group_editor", save_label: "保存时段" %>
+          </div>
+          <% content_for :head do %><%= javascript_include_tag "admins/taker_schedule", defer: true %><% end %>
+          <div class="modal-footer">
+            <div class="<%= admin_form_actions_class("w-100") %>">
+              <button type="button" class="btn" data-bs-dismiss="modal"><%= render "layouts/admins/icon", name: :close %>取消</button>
+              <%= render "admins/shared/submit_button", label: @date ? "保存日期调整" : "保存每周排班", icon: :save %>
+            </div>
+          </div>
+        <% end %>
+      <% else %>
+        <div class="modal-body text-warning">入驻通过且未停用时可调整排班。</div>
+      <% end %>
+    </div>
+  </div>
+</div>

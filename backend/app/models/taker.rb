@@ -32,6 +32,10 @@ class Taker < ApplicationRecord
   end
 
   def area_ids = profile.fetch("area_ids", [])
+  def approved?(id) = Array(audit["approved_service_ids"]).include?(id)
+  def blocked?(id) = Array(audit["blocked_service_ids"]).include?(id)
+  def excluded?(id) = Array(profile.dig("preferences", "excluded_service_ids")).include?(id)
+  def schedule = profile.fetch("schedule", {})
   def status_label = STATUSES.fetch(status)
   # Recovery uses a recorded transition, never the text of a historical note.
   def suspended_from

@@ -1,0 +1,25 @@
+<%# locals: (row:, index:) %>
+<% prefix = "shift[slots][#{index}]"; limited = row["scope"] ? row["scope"] == "only" : row.key?("service_ids") %>
+<div data-group>
+  <div class="row g-3 mb-3">
+    <% { "start" => "开始时间", "end" => "结束时间" }.each do |key, label| %>
+      <div class="col-12 col-sm-6">
+        <% id = "shift-#{index}-#{key}" %>
+        <%= label_tag id, label, class: "form-label required" %>
+        <%= render "admins/shared/time_field", id: id, name: "#{prefix}[#{key}]", label: label, value: row[key], allow_end: key == "end" %>
+      </div>
+    <% end %>
+    <div class="col-12">
+      <div class="form-hint mb-2">跨日请拆成两段，例如当天 22:00–24:00、次日 00:00–02:00。</div>
+      <div class="nav nav-segmented" role="radiogroup" aria-label="项目范围">
+        <% { "all" => "全部可接项目", "only" => "仅指定项目" }.each do |choice, label| %>
+          <% id = "scope-#{index}-#{choice}" %>
+          <%= radio_button_tag "#{prefix}[scope]", choice, limited == (choice == "only"), id: id, class: "nav-link-input visually-hidden d-block" %>
+          <%= label_tag id, label, class: "nav-link" %>
+        <% end %>
+      </div>
+    </div>
+  </div>
+  <%= render "admins/shared/catalog", options: @options, selected: Array(row["service_ids"]).map(&:to_i),
+        field: "#{prefix}[service_ids][]", grouped: true %>
+</div>

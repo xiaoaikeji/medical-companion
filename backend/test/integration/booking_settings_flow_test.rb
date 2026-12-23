@@ -191,6 +191,21 @@ class BookingSettingsFlowTest < ActionDispatch::IntegrationTest
     assert_equal @city.id, settings["default_area_id"]
   end
 
+  test "travel buffers are versioned independently and invalid submissions roll back" do
+    original = form(@writer)
+    assert_equal %w[10 30], original[:values].values_at("same_site_minutes", "other_site_minutes")
+    submit(original, "same_site_minutes" => "12", "other_site_minutes" => "-1")
+    assert_response :unprocessable_content
+    assert_nil settings["same_site_minutes"]
+    submit(original, "same_site_minutes" => "12", "other_site_minutes" => "25")
+    assert_response :see_other
+    assert_equal [ 12, 25 ], settings.values_at("same_site_minutes", "other_site_minutes")
+    assert_equal [ [ 10, 12, 1 ] ], values("same_site_minutes")
+    submit(original, "same_site_minutes" => "9")
+    assert_response :unprocessable_content
+    assert_equal 12, settings["same_site_minutes"]
+  end
+
   private
 
   def place(code, text, parent: nil, enabled: true)
@@ -203,7 +218,9 @@ class BookingSettingsFlowTest < ActionDispatch::IntegrationTest
     assert_response :ok
     html = Nokogiri::HTML(response.body)
     { tokens: Directory::Change::SETTING_KEYS.to_h { |k| [ k, html.at_css("input[name='setting_token[#{k}]']")["value"] ] },
-      values: { "max_days" => html.at_css("#booking_settings_max_days")["value"].to_s,
+      values: { "same_site_minutes" => html.at_css("#booking_settings_same_site_minutes")["value"],
+                "other_site_minutes" => html.at_css("#booking_settings_other_site_minutes")["value"],
+                "max_days" => html.at_css("#booking_settings_max_days")["value"].to_s,
                 "default_area_id" => html.at_css("#booking_settings_default_area_id option[selected]")&.[]("value").to_s,
                 "hospital_enabled" => html.at_css("#booking_settings_hospital_enabled_1[checked]") ? "1" : "0" } }
   end

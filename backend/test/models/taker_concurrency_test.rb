@@ -123,6 +123,42 @@ class TakerConcurrencyTest < ActiveSupport::TestCase
     skill&.destroy!
   end
 
+  test "a project decision racing with a restriction must be reviewed again" do
+    row = Taker.create!(area: @area, status: 4, **@input.slice(:name, :nickname, :phone))
+    category = Category.create!(name: "门诊#{SecureRandom.hex}", kind: "service")
+    service = Service.create!(category: category, name: "陪同", duration: 60, price: 5000, location_type: "hospital",
+      enabled: true, rules: { requires_presence: true, no_skill_required: true, manual_approval_required: true })
+    left = TakerProjectChange.new(@one, row)
+    right = TakerProjectChange.new(@two, Taker.find(row.id))
+    review = TakerReview.new(row, Admins::UserAccess.new(@one))
+    grant = { operation: "grant", service_id: service.id, reason: "复核通过", token: right.token("grant", service, review) }
+    block = { operation: "block", service_id: service.id, reason: "暂停", token: left.token("block", service, review) }
+    assert_difference("Log.count") do
+      race(-> { left.apply!(block) }) do
+        assert_raises(TakerChange::Conflict) { right.apply!(grant) }
+      end
+    end
+    assert row.reload.blocked?(service.id)
+    refute row.approved?(service.id)
+  ensure
+    Service.where(id: service.id).delete_all if service
+    Category.where(id: category.id).delete_all if category
+  end
+
+  test "two editors of the same day cannot overwrite a committed shift" do
+    row = Taker.create!(area: @area, status: 4, **@input.slice(:name, :nickname, :phone))
+    first = TakerScheduleChange.new(@one, row)
+    second = TakerScheduleChange.new(@two, Taker.find(row.id))
+    ticket = second.token("2")
+    assert_difference("Log.count") do
+      race(-> { first.apply!(key: "2", token: first.token("2"), mode: "rest", rows: []) }) do
+        assert_raises(TakerChange::Conflict) { second.apply!(key: "2", token: ticket, mode: "rest", rows: []) }
+      end
+    end
+    assert_equal [], row.reload.schedule.dig("weekly", "2")
+    assert_equal 4, row.status
+  end
+
   private
 
   def race(first, &second)

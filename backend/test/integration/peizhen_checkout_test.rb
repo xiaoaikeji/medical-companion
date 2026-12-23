@@ -392,6 +392,36 @@ class PeizhenCheckoutTest < ActionDispatch::IntegrationTest
     assert_equal @other, card.holder
   end
 
+  test "a named taker uses live service ids for hold and redemption, with no other appointments in the ledger" do
+    @regular.update!(rules: @regular.rules.merge("manual_approval_required" => true))
+    area = Hospital.find(@slot[:hospital_id]).area
+    weekly = (1..7).to_h { |n| [ n.to_s, [ { start: "00:00", end: "24:00" } ] ] }
+    person = Taker.create!(area: area, user: @other, status: 1, nickname: "小严", name: "严森",
+      phone: "13900001234", profile: { schedule: { weekly: weekly } })
+    card = buy
+    staff = { taker_id: person.id, orders: [], approved: [ @regular.code ], available: true }
+    reserve = -> { Marketing::Passes.hold!(card: card, user: @user, bucket: @key, item: @regular.code,
+      number: "named", slot: @slot.merge(staff: staff)) }
+    assert_raises(Catalog::Error) { reserve.call }
+    person.update!(audit: { approved_service_ids: [ @regular.id ] })
+    entry = reserve.call
+    event = MarketingEvent.find_by!(pass_entry: entry, action: "hold")
+    assert_equal({ "taker_id" => person.id }, event.facts.dig("slot", "staff"))
+    travel_to(@slot[:at]) do
+      start = -> { Marketing::Passes.use!(entry: entry, outcome: "confirmed", at: Time.current, staff: staff) }
+      assert_raises(Catalog::Error) do
+        Marketing::Passes.use!(entry: entry, outcome: "confirmed", at: Time.current, staff: staff.merge(taker_id: person.id + 1))
+      end
+      person.update!(audit: { blocked_service_ids: [ @regular.id ] })
+      assert_raises(Catalog::Error) { start.call }
+      assert_equal "held", entry.reload.state
+      person.update!(status: 4, profile: { preferences: { excluded_service_ids: [ @regular.id ] } },
+        audit: { approved_service_ids: [ @regular.id ] })
+      start.call
+      assert_equal "confirmed", entry.reload.state
+    end
+  end
+
   test "start requires current staff matching the selected skill through the entire appointment" do
     first = Skill.create!(kind: 2, name: "资质甲", rules: { "expiry_required" => true })
     alt = Skill.create!(kind: 2, name: "资质乙")

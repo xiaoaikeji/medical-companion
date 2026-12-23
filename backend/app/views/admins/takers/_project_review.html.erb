@@ -2,7 +2,7 @@
   <span class="text-secondary">当前没有未归档的服务项目。</span>
 <% else %>
   <div class="row g-2 small text-secondary d-none d-md-flex mb-1">
-    <div class="col-md-4">服务项目</div><div class="col-md-5">能力要求</div><div class="col-md-3">当前限制</div>
+    <div class="col-md-4">服务项目</div><div class="col-md-5">能力要求</div><div class="col-md-3">项目条件</div>
   </div>
   <div class="list-group list-group-flush">
     <% @review.projects.each do |service| %>
@@ -17,12 +17,37 @@
               <% groups = @review.groups.fetch(service.id, []) %>
               <% if groups.empty? %>尚未设置能力要求<% end %>
               <% groups.each_with_index do |group, index| %>
-                <div class="d-inline d-md-block"><%= "第#{index + 1}组 · " if groups.size > 1 %><%= group.map { |id| @review.skills[id].name }.join(" 或 ") %></div>
+                <div class="d-inline d-md-block"><%= "第#{index + 1}组 · " if groups.size > 1 %><%= group.map { |id| @review.skills[id].name + (@review.skills[id].enabled? ? "" : "（已停用）") }.join(" 或 ") %></div>
               <% end %>
             <% end %>
-            <% if service.rules["manual_approval_required"] %><div>需专项授权</div><% end %>
+            <% if @taker.approved?(service.id) %><div>已专项授权</div>
+            <% elsif service.rules["manual_approval_required"] %><div>需专项授权</div><% end %>
           </div>
-          <div class="col-12 col-md-3 text-warning text-break"><%= @review.restrictions(service).join("、").presence || tag.span("—", class: "text-secondary d-none d-md-block") %></div>
+          <div class="col-12 col-md-3 text-warning text-break"><%= @review.restrictions(service).join("、").presence || tag.span("具备项目条件", class: "badge bg-success-lt") %></div>
+          <div class="col-12 d-flex flex-wrap gap-2">
+            <%= admin_action_link "查时段", admins_availability_path(person: @taker.id, service_id: service.id, back: @context), icon: :clock, classes: "btn-sm" %>
+            <% @project_change.actions(service).each do |action| %>
+              <% label = TakerChange::PROJECT_ACTIONS.fetch("taker.#{action}") %>
+              <% dialog = "project-#{action}-#{service.id}"; danger = action.in?(%w[block revoke]) %>
+              <% failed = @project_input && @project_input[:operation] == action && @project_input[:service_id] == service.id.to_s %>
+              <button type="button" class="btn btn-sm <%= danger ? "btn-outline-danger" : "btn-outline-primary" %>" data-bs-toggle="modal" data-bs-target="#<%= dialog %>">
+                <%= render "layouts/admins/icon", name: danger ? :close : :check %><%= label %>
+              </button>
+              <%= render layout: "admins/shared/action_dialog", locals: {
+                    modal_id: dialog, title: label, url: change_project_admins_taker_path(@taker, @context), scope: :project_change,
+                    submit_label: "确认#{label}", icon: :check, danger: danger, reopen: failed,
+                    fields: { "服务人员" => "#{@taker.name} · ##{@taker.id}", "服务项目" => "#{service.name} · ##{service.id}" } } do |f| %>
+                <%= f.hidden_field :service_id, value: service.id, id: nil %>
+                <%= f.hidden_field :operation, value: action, id: nil %>
+                <%= f.hidden_field :token, value: @project_change.token(action, service, @review), id: nil %>
+                <p class="text-secondary"><%= danger ? "请逐笔复核未完成预约，受限服务不得开始或继续。系统尚未接入订单，不会自动改派。" : "仍须满足技能资质、平台限制和本人意愿。不会替本人开启接单。" %></p>
+                <%= f.label :reason, "操作原因", for: "#{dialog}-reason", class: "form-label required" %>
+                <%= f.text_area :reason, id: "#{dialog}-reason", value: (failed ? @project_input[:reason] : nil),
+                      required: true, rows: 2, class: "form-control", placeholder: "请勿填写联系方式、证件号码或附件地址" %>
+                <% if failed %><div class="text-danger mt-1" role="alert"><%= @project_error %></div><% end %>
+              <% end %>
+            <% end %>
+          </div>
         </div>
       </div>
     <% end %>

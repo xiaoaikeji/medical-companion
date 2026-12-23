@@ -12,7 +12,7 @@
     </div>
   </div>
 </template>
-<%= render "admins/shared/draft_dialog", label: "保存本组" %>
+<%= render "admins/shared/draft_dialog", label: local_assigns.fetch(:save_label, "保存本组") %>
 <%= render "admins/shared/confirmation_modal", modal_id: "remove-group", title: "移除分组", color: "danger",
       description: "保存整页后才会生效。", confirm_label: "确认移除", confirm_icon: :trash, preview_note: false,
       confirm_data: { remove_confirm: true } %>

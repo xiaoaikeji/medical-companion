@@ -111,7 +111,9 @@ module AdminsHelper
   end
 
   def management_navigation_groups
-    groups = [ [ "用户管理", :users, [ [ "用户列表", admins_users_path, [ "admins/users", (controller_path if personal_benefit?) ].compact ] ] ] ]
+    availability = controller_path == "admins/availabilities"
+    user_page = personal_benefit? || (availability && params[:from_user].present?)
+    groups = [ [ "用户管理", :users, [ [ "用户列表", admins_users_path, [ "admins/users", (controller_path if user_page) ].compact ] ] ] ]
     if current_admin.view_financial_records?
       kind = request.path_parameters[:kind]
       groups << [ "财务管理", :wallet, [
@@ -132,11 +134,11 @@ module AdminsHelper
       business << [ "分类管理", admins_categories_path, "admins/categories" ]
     end
     business << [ "技能资质", admins_skills_path, "admins/skills" ] if Catalog.access(current_admin, "service", user_access).include?(:read)
-    business << [ "服务项目", admins_services_path, "admins/services" ] if Catalog.access(current_admin, "service", user_access).include?(:read)
+    business << [ "服务项目", admins_services_path, [ "admins/services", (controller_path if availability && @origin&.key?(:from_service)) ].compact ] if Catalog.access(current_admin, "service", user_access).include?(:read)
     business << [ "预约设置", admins_booking_settings_path, [ "admins/booking_settings", (history if Directory::Change::SETTING_KEYS.include?(kind)) ].compact ] if directory_readable?
     groups << [ "业务管理", :settings, business ] if business.any?
     if Taker.manage?(current_admin, user_access)
-      groups << [ "人员管理", :user, [ [ "服务人员", admins_takers_path, "admins/takers" ] ] ]
+      groups << [ "人员管理", :user, [ [ "服务人员", admins_takers_path, [ "admins/takers", (controller_path if availability && @origin&.key?(:person)) ].compact ] ] ]
     end
     items = []
     rights = Points.access(current_admin, user_access)

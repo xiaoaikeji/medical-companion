@@ -4,10 +4,12 @@ class TakerChange
 
   DECISIONS = { "taker.admit" => "通过入驻审核", "taker.decline" => "驳回入驻申请",
     "taker.reapply" => "重新提交入驻审核", "taker.suspend" => "停用服务人员", "taker.restore" => "恢复服务人员" }.freeze
+  PROJECT_ACTIONS = { "taker.grant" => "专项授权", "taker.revoke" => "撤销授权",
+    "taker.block" => "限制项目", "taker.unblock" => "解除限制" }.freeze
   ACTIONS = { "taker.create" => "新增服务人员", "taker.update" => "修改服务人员",
     "taker.bind" => "首次绑定本人账号", "taker.submit" => "登记技能资质", "taker.renew" => "提交续证",
     "taker.resubmit" => "补交技能资质", "taker.approve" => "通过技能资质", "taker.reject" => "驳回技能资质",
-    "taker.preview" => "预览人员证明", "taker.download" => "下载人员证明" }.merge(DECISIONS).freeze
+    "taker.preview" => "预览人员证明", "taker.download" => "下载人员证明" }.merge(DECISIONS, PROJECT_ACTIONS, "taker.schedule" => "调整人员排班").freeze
   FIELDS = { "name" => "姓名", "nickname" => "展示名称", "phone" => "联系电话", "gender" => "性别",
     "area_id" => "主地区", "area_ids" => "服务范围", "title" => "头衔", "years" => "从业年数",
     "tags" => "个人标签", "intro" => "个人介绍", "note" => "内部备注" }.freeze

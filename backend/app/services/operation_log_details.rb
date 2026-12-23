@@ -110,6 +110,21 @@ class OperationLogDetails
       return Projection.new(rows.merge(subsidy(log)), false)
     end
     if log.category == "personnel" && TakerChange::ACTIONS.key?(log.action)
+      if log.action == "taker.schedule"
+        day = log.details.fetch("day")
+        before, after = log.details.values_at("before", "after")
+        ids = [ before, after ].compact.flatten.flat_map { |slot| slot.fetch("service_ids", []) }
+        names = Service.where(id: ids).pluck(:id, :name).to_h
+        display = ->(slots) { !slots && day.size > 1 ? "沿用每周排班" : TakerSchedule.describe(slots, names) }
+        return Projection.new({ "调整日期" => TakerSchedule.label(day),
+          "变更前" => display.call(before), "变更后" => display.call(after) }, false)
+      end
+      if TakerChange::PROJECT_ACTIONS.key?(log.action)
+        states = log.action.in?(%w[taker.grant taker.revoke]) ? %w[未授权 已授权] : %w[未限制 已限制]
+        rows = { "服务项目" => "#{log.details['service_name']} · ##{log.details['service_id']}", "操作原因" => log.details["reason"],
+          "变更前" => log.details["before"] ? states.last : states.first, "变更后" => log.details["after"] ? states.last : states.first }
+        return Projection.new(rows, false)
+      end
       if TakerChange::DECISIONS.key?(log.action)
         rows = { "变更前" => Taker::STATUSES[log.details["before_status"]],
           "变更后" => Taker::STATUSES[log.details["after_status"]] }
@@ -286,6 +301,12 @@ class OperationLogDetails
     rows["配置版本"] = version if version.is_a?(Integer) && ID.cover?(version)
     before, after = details.values_at("before", "after")
     if before.is_a?(Hash) && after.is_a?(Hash)
+      Directory::TRAVEL.each_key do |key|
+        if before[key].is_a?(Integer) && after[key].is_a?(Integer) && before[key] != after[key]
+          rows["变更前"] = "#{before[key]} 分钟"
+          rows["变更后"] = "#{after[key]} 分钟"
+        end
+      end
       labels = Directory::Change::LABELS.filter_map { |key, label| label if before[key] != after[key] }
       rows["变更字段"] = labels.join("、") if labels.any?
     end

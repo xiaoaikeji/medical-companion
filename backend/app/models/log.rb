@@ -49,6 +49,8 @@ class Log < ApplicationRecord
     [ "security", "admin.password" ] => "修改本人密码",
     [ "security", "storage_settings.update" ] => "修改存储配置",
     [ "security", "storage_settings.refresh" ] => "刷新存储客户端",
+    [ "settings", "directory.same_site_minutes" ] => "修改同一院区间隔",
+    [ "settings", "directory.other_site_minutes" ] => "修改不同地点间隔",
     [ "settings", "directory.max_days" ] => "修改最远可约天数",
     [ "settings", "directory.area" ] => "修改地区",
     [ "settings", "directory.hospital" ] => "维护院区",
@@ -64,6 +66,7 @@ class Log < ApplicationRecord
 
   DIRECTORY_TARGETS = {
     "directory.area" => "Area", "directory.hospital" => "Hospital",
+    "directory.same_site_minutes" => "Setting", "directory.other_site_minutes" => "Setting",
     "directory.max_days" => "Setting", "directory.default_area_id" => "Setting", "directory.hospital_enabled" => "Setting"
   }.freeze
 

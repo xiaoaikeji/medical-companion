@@ -9,6 +9,7 @@
 @use "admins/posters";
 @use "admins/job_monitor";
 @use "admins/settings";
+@use "admins/taker_calendar";
 
 // Tom Select reserves 7rem for the search input on focus, wrapping it below
 // the selection. Keep a single line and show only the query while typing.

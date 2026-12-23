@@ -1,7 +1,7 @@
 # The confirmation must describe the same evidence the administrator saw.
 # Use only a digest in the signed form, never personal details or attachment IDs.
 class TakerReview
-  attr_reader :account, :items, :areas, :projects, :skills, :groups, :previous, :at
+  attr_reader :account, :items, :areas, :projects, :skills, :groups, :previous, :at, :eligibility
 
   def initialize(taker, access, lock: false)
     @taker = taker
@@ -15,10 +15,11 @@ class TakerReview
     @previous = taker.suspended_from if taker.status == 3
     @projects = []
     @groups = {}
-    load_projects if @previous
+    load_projects if @previous || @taker.status.in?([ 1, 4 ])
     @skills = Skill.where(id: @items.map(&:skill_id) + @groups.values.flatten).order(:id).index_by(&:id)
     @items.each { |item| item.skill = @skills.fetch(item.skill_id) }
     @at = Time.current
+    @eligibility = TakerEligibility.new(taker, items: items, account: account, at: @at)
   end
 
   def transitions
@@ -36,7 +37,7 @@ class TakerReview
 
   def fingerprint
     location = @areas.values.flat_map(&:lineage).uniq.sort_by(&:id)
-    Digest::SHA256.hexdigest([
+    @fingerprint ||= Digest::SHA256.hexdigest([
       @taker.attributes.except("updated_at", "created_at"), @previous,
       @account && [ @account.id, @account.status, @account.updated_at.iso8601(6) ],
       location.map { |area| [ area.id, area.parent_id, area.updated_at.iso8601(6) ] },
@@ -48,17 +49,11 @@ class TakerReview
   end
 
   def restrictions(service)
-    result = []
-    result << "平台已限制" if Array(@taker.audit["blocked_service_ids"]).include?(service.id)
-    result << "本人已关闭" if Array(@taker.profile.dig("preferences", "excluded_service_ids")).include?(service.id)
-    if service.rules["manual_approval_required"] && !Array(@taker.audit["approved_service_ids"]).include?(service.id)
-      result << "缺少专项授权"
-    end
-    unless service.rules["no_skill_required"]
-      groups = @groups.fetch(service.id, [])
-      result << "能力条件未满足" if groups.empty? || groups.any? { |group| !group.intersect?(effective_ids) }
-    end
-    result
+    reasons = @eligibility.restrictions(service, groups: @groups.fetch(service.id, []))
+    reasons << "服务已暂停" unless service.enabled? && service.duration
+    reasons << "已停售，仅限已购套餐" if service.state == "closed"
+    reasons << "分类已停用" unless @tree.ancestors(service.category_id).all?(&:active?)
+    reasons
   end
 
   def effective_ids
@@ -74,7 +69,8 @@ class TakerReview
   end
 
   def load_projects
-    @projects = Service.where(deleted_at: nil).select(:id, :name, :enabled, :deleted_at, :rules, :lock_version).order(:sort, :id).to_a
+    @tree = Catalog.tree("service")
+    @projects = Service.where(deleted_at: nil).select(:id, :name, :category_id, :duration, :enabled, :deleted_at, :rules, :lock_version).order(:sort, :id).to_a
     @groups = ServiceSkill.where(service_id: @projects.map(&:id)).order(:group_no, :skill_id)
       .group_by(&:service_id).transform_values { |rows| rows.group_by(&:group_no).values.map { |group| group.map(&:skill_id) } }
   end

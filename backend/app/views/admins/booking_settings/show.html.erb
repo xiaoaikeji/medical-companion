@@ -27,6 +27,15 @@
           <span class="input-group-text col-3 col-sm-2 px-1 justify-content-center">天</span>
         </div>
       <% end %>
+      <% Directory::Change::TRAVEL_LABELS.each do |key, label| %>
+        <% hint = key == "same_site_minutes" ? "相邻两单均已确认是同一院区才使用，前后分别核对。" : "不同院区、上门或未确认院区时使用。赶路不计入服务时长。" %>
+        <%= render layout: "admins/shared/settings_row", locals: { form: form, field: key.to_sym, label: label, help: hint, help_trigger: "hover focus click" } do %>
+          <div class="input-group flex-nowrap">
+            <%= form.number_field key, min: 0, step: 1, required: true, class: "form-control" %>
+            <span class="input-group-text col-3 col-sm-2 px-1 justify-content-center">分钟</span>
+          </div>
+        <% end %>
+      <% end %>
       <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :hospital_enabled, label: "小程序医院列表",
             help: "关闭后各小程序不再展示可选院区，后台仍能维护；院区资料及各自状态不变。", help_trigger: "hover focus click" } do %>
       <%= render "admins/shared/segments", form: form, field: :hospital_enabled, label: "小程序医院列表", choices: { "1" => "显示", "0" => "隐藏" }, value: @form.hospital_enabled? ? "1" : "0" %>
@@ -45,6 +54,11 @@
     <div class="card-body">
       <%= render layout: "admins/shared/settings_row", locals: { label: "最远可约" } do %>
         <%= @booking.settings["max_days"] ? "今天起再加 #{@booking.settings['max_days']} 天" : "未开放预约" %>
+      <% end %>
+      <% Directory::Change::TRAVEL_LABELS.each do |key, label| %>
+        <%= render layout: "admins/shared/settings_row", locals: { label: label } do %>
+          <%= @booking.settings.fetch(key, Directory::TRAVEL.fetch(key)) %> 分钟
+        <% end %>
       <% end %>
       <%= render layout: "admins/shared/settings_row", locals: { label: "默认地区" } do %>
         <span class="text-break"><%= @effective_default&.full_path || "未设置" %></span>

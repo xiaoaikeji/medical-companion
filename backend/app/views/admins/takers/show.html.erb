@@ -1,6 +1,7 @@
 <% row = @taker; content_for :title, "服务人员详情" %>
 <%= render layout: "admins/shared/list_page_header", locals: { title: "服务人员详情", icon: :user } do %>
   <%= admin_action_link(*@back, icon: :arrow_left) %>
+  <%= admin_action_link "查可约时段", admins_availability_path(person: row.id, back: @context), icon: :search %>
   <%= admin_action_link "编辑", edit_admins_taker_path(row, @context.merge(via: "detail")), icon: :edit, classes: "btn-primary" %>
 <% end %>
 <div class="row g-3">
@@ -30,10 +31,18 @@
             }, hints: { "服务范围" => "包含所选地区及其下级。地区入口是否开放、人员能否接单需另行核对。" } %>
       <% end %>
       <%= render "qualifications" %>
-      <% if @review.previous %>
-        <%= render layout: "admins/shared/form_section", locals: { title: "服务项目复核", help: "每组至少满足一项，所有组都要满足。实际接单还需核对地区、时段等条件。" } do %>
-          <div class="col-12"><%= render "project_review" %></div>
-        <% end %>
+      <% if @review.previous || row.status.in?([1, 4]) %>
+        <div id="projects">
+          <%= render layout: "admins/shared/form_section", locals: { title: @review.previous ? "服务项目复核" : "可接项目",
+                help: "每组至少满足一项，所有组都要满足。授权不能替代能力。本人关闭的项目只能由本人恢复，平台限制优先。" } do %>
+            <div class="col-12">
+              <div class="text-secondary mb-2">按当前能力和项目权限判断。实际接单还需核对账号、本人意愿、地点和完整时段。</div>
+              <% issues = @review.eligibility.identity_issues %>
+              <% if issues.any? %><div class="text-warning mb-2"><%= issues.join("、") %>，暂不能接新单。</div><% end %>
+              <%= render "project_review" %>
+            </div>
+          <% end %>
+        </div>
       <% end %>
       <%= render layout: "admins/shared/form_section", locals: { title: "个人资料" } do %>
         <%= render "admins/shared/field_rows", spacious: true, fields: {
@@ -45,6 +54,7 @@
   </div>
   <aside class="col-12 col-xl-4">
     <section class="card"><%= render "admission" %></section>
+    <%= render "schedule_summary" %>
   </aside>
 </div>
 <% @review.transitions.each do |action, destination| %>

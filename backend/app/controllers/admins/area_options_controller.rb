@@ -1,6 +1,12 @@
 module Admins
   class AreaOptionsController < BaseController
     def index
+      if !directory_readable? && params[:from_user].present? && !params.key?(:below) && current_admin.role == "customer_service"
+        user = user_access.users.find(Directory.id(params[:from_user]))
+        person = Taker.live.find_by!(user_id: user.id)
+        roots = person.area_ids.presence || [ person.area_id ]
+        return options(Area.where(id: Area.where(id: roots).flat_map { |root| Area.subtree_ids(root) }))
+      end
       return head :forbidden unless directory_readable?
 
       return options(Area.all) unless params.key?(:below)

@@ -1,5 +1,5 @@
 <%= render "admins/shared/enhanced_select_assets" %>
-<%= render layout: "admins/shared/form_section", locals: { title: "技能与资质", help: "可先登记，再绑定账号。每项单独认定，不改变入驻状态和接单资格。" } do %>
+<%= render layout: "admins/shared/form_section", locals: { title: "技能与资质", help: "可先登记，再绑定账号。每项单独认定，结果会影响可接项目，不改变入驻状态。" } do %>
   <% if @choices.any? %>
     <%= form_with url: qualification_admins_taker_path(@taker), method: :get, class: "col-12 col-lg-8 col-xxl-6" do |f| %>
       <% URI.decode_www_form(@context.to_query).each do |key, value| %>

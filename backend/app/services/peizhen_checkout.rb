@@ -22,6 +22,9 @@ module PeizhenCheckout
     row = Service.find_by!(code: item)
     raise Marketing::Error, "服务价格已变化，请重新试算" if cents != row.price
     raise Marketing::Denied if slot.key?(:redemption) || slot.key?(:now) || slot.key?(:service)
+    if slot[:staff].is_a?(Hash) && slot[:staff].key?(:taker_id)
+      slot = slot.merge(staff: slot[:staff].merge(buyer_id: user.id))
+    end
     booking = ServiceBooking.check!(service: row, **slot)
     policy = Setting.find_by(key: "commission")&.settings || {}
     booking["commission"] = PeizhenMarketing.commission(row, policy)

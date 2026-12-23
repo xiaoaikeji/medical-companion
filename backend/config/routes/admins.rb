@@ -13,11 +13,15 @@ namespace :admins do
     end
     resource :marketing_settings, only: %i[show update]
   end
+  resource :availability, only: :show
   resources :takers, except: :destroy do
     member do
       match :account, via: %i[get post]
       post :bind_account
       post :decide
+      post :change_project
+      get :schedule
+      patch :update_schedule
       get :qualification
       post :submit_skill
       post :review_skill

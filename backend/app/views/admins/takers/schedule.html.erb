@@ -1,0 +1,40 @@
+<% title = "#{@taker.name} · 排班" %>
+<% content_for :title, title %>
+<% content_for :head do %>
+  <%= javascript_include_tag "tabler/libs/fullcalendar/index.global.min", "admins/taker_calendar", defer: true %>
+<% end %>
+<% calendar_path = ->(day) { schedule_admins_taker_path(@taker, @context.merge(month: day.beginning_of_month.iso8601)) } %>
+<%= render layout: "admins/shared/list_page_header", locals: { title: title, icon: :calendar } do %>
+  <%= admin_action_link "返回人员详情", admins_taker_path(@taker, @context), icon: :arrow_left %>
+  <%= admin_action_link "每周排班", schedule_admins_taker_path(@taker, @context.merge(day: Date.current.cwday, month: @month.iso8601)), icon: :clock %>
+  <%= admin_action_link "指定日期调班", schedule_admins_taker_path(@taker, @context.merge(day: (@month == Date.current.beginning_of_month ? Date.current : @month).iso8601)), icon: :calendar, classes: "btn-primary" %>
+<% end %>
+<section class="card">
+  <div class="card-body p-0">
+    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 p-3 p-md-4">
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <h2 class="card-title mb-0" id="schedule-month"><%= @month.strftime("%Y年%-m月") %></h2>
+        <%= taker_badge(@taker) %>
+        <%= render "admins/shared/field_help", label: "查看排班说明", text: "点日期调整当天。排班只表示计划工作时间，限定项目不能放宽资格。请到人员详情按项目和地点核对可约时段。" %>
+      </div>
+      <div class="btn-group btn-group-sm" role="group" aria-label="切换月份">
+        <%= link_to calendar_path.call(@month.prev_month), class: "btn px-2 px-md-3", aria: { label: "上月" } do %>
+          <%= render "layouts/admins/icon", name: :chevron_left %><span class="d-none d-sm-inline">上月</span>
+        <% end %>
+        <%= link_to "本月", calendar_path.call(Date.current), class: "btn px-2 px-md-3" %>
+        <%= link_to calendar_path.call(@month.next_month), class: "btn px-2 px-md-3", aria: { label: "下月" } do %>
+          <span class="d-none d-sm-inline">下月</span><%= render "layouts/admins/icon", name: :chevron_right, icon_class: "icon-end" %>
+        <% end %>
+      </div>
+    </div>
+    <% if @taker.status == 4 %><div class="px-3 px-md-4 pb-2 text-warning">本人处于休息中，排班不会开启接单。</div><% end %>
+    <div class="px-md-4 pb-md-4">
+      <%= tag.div id: "taker-calendar", role: "region", aria: { labelledby: "schedule-month" },
+            data: { initial_date: @month.iso8601, today: Date.current.iso8601, days: @days, url: calendar_path.call(@month) } %>
+    </div>
+  </div>
+</section>
+<% if @rows %>
+  <%= render "admins/shared/enhanced_select_assets" %>
+  <%= render "schedule_dialog" %>
+<% end %>

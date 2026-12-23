@@ -14,7 +14,7 @@
     <% fields["内部备注"] = row.note if @manage && row.note.present? %>
     <%= render "admins/shared/field_rows", columns: 3, fields: fields, full: ["内部备注"], spacious: true %>
   <% end %>
-  <%= render layout: "admins/shared/form_section", locals: { title: "认定要求", help: "个人材料和审核结果在服务人员档案内维护。停用后保留历史，本项不再计为有效。" } do %>
+  <%= render layout: "admins/shared/form_section", locals: { title: "认定要求", help: "个人材料和审核结果在服务人员档案内维护。停用后保留历史，本项不再计为有效。同组仍有其他有效能力时，未指定本项的预约可继续匹配。" } do %>
     <% Skill::CHECKS.each do |key, label| %>
       <div class="col-12 col-md-4 d-flex align-items-center gap-2">
         <span class="status-dot bg-<%= row.rules[key] ? "success" : "secondary" %>"></span><%= label %>

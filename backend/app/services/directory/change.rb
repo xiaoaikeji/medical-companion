@@ -5,12 +5,13 @@ module Directory
     class Denied < StandardError; end
     class Conflict < StandardError; end
 
-    ACTIONS = { "area" => "地区", "hospital" => "院区", "default_area_id" => "默认地区", "hospital_enabled" => "医院列表", "max_days" => "最远可约天数" }.freeze
-    LABELS = { "enabled" => "启用", "is_hot" => "热门", "sort" => "排序", "note" => "内部备注", "area_id" => "实际地区",
+    TRAVEL_LABELS = { "same_site_minutes" => "同一院区间隔", "other_site_minutes" => "不同地点间隔" }.freeze
+    ACTIONS = TRAVEL_LABELS.merge("area" => "地区", "hospital" => "院区", "default_area_id" => "默认地区", "hospital_enabled" => "医院列表", "max_days" => "最远可约天数").freeze
+    LABELS = TRAVEL_LABELS.merge("enabled" => "启用", "is_hot" => "热门", "sort" => "排序", "note" => "内部备注", "area_id" => "实际地区",
       "campus" => "院区名称", "address" => "地址", "latitude" => "纬度", "longitude" => "经度", "deleted_at" => "归档时间",
-      "default_area_id" => "默认地区", "hospital_enabled" => "医院列表", "max_days" => "最远可约天数" }.freeze
+      "default_area_id" => "默认地区", "hospital_enabled" => "医院列表", "max_days" => "最远可约天数").freeze
     INVALID = "此配置已变化，请刷新后重新核对".freeze
-    SETTING_KEYS = %w[default_area_id hospital_enabled max_days].freeze
+    SETTING_KEYS = (%w[default_area_id hospital_enabled max_days] + Directory::TRAVEL.keys).freeze
 
     def self.manage?(access, admin)
       access.global? && admin.enabled? && admin.role.in?(%w[super_admin operator])
@@ -44,6 +45,7 @@ module Directory
       when "area" then record.slice("enabled", "is_hot", "sort", "note")
       when "hospital"
         record.slice("area_id", "address", "latitude", "longitude", "enabled", "sort", "note", "deleted_at").merge("campus" => record.name)
+      when *Directory::TRAVEL.keys then { kind => record.settings.fetch(kind, Directory::TRAVEL.fetch(kind)) }
       when "max_days", "default_area_id" then { kind => record.settings[kind] }
       when "hospital_enabled" then { kind => record.settings[kind] == true }
       else raise ArgumentError
@@ -138,6 +140,12 @@ module Directory
     end
 
     def setting_value(kind, value)
+      if Directory::TRAVEL.key?(kind)
+        unless value.to_s.match?(/\A\d{1,10}\z/) && value.to_i < 2**31
+          raise Conflict, "#{ACTIONS.fetch(kind)}必须是非负整数"
+        end
+        return value.to_i
+      end
       if kind == "max_days"
         raise Conflict, "最远可约天数必须是正整数" unless value.match?(/\A[1-9]\d{0,4}\z/)
         return value.to_i
