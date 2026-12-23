@@ -1,0 +1,33 @@
+<%# locals: (id:, name:, label:, value: nil, required: false) %>
+<% unless content_for?(:admin_time_field_loaded) %>
+  <% content_for :admin_time_field_loaded, "true" %>
+  <% content_for :head do %><%= javascript_include_tag "admins/time_field", defer: true %><% end %>
+<% end %>
+<div class="dropdown input-icon" data-admin-time-field>
+  <%= tag.input type: "text", id: id, name: name, class: "form-control", value: value,
+        required: required, inputmode: "numeric", maxlength: 5, pattern: "([01][0-9]|2[0-3]):[0-5][0-9]",
+        autocomplete: "off", placeholder: "例如 09:00", title: "请按 24 小时制填写，例如 09:00",
+        aria: { label: label, expanded: false, haspopup: "dialog", controls: "#{id}_picker" },
+        data: { bs_toggle: "dropdown", bs_auto_close: "outside" } %>
+  <div class="dropdown-menu dropdown-menu-end p-2" id="<%= id %>_picker" role="dialog" aria-label="选择<%= label %>">
+    <div class="d-flex text-center">
+      <% { "小时" => 24, "分钟" => 60 }.each do |unit, count| %>
+        <div class="w-50 min-w-0">
+          <div class="text-secondary small fw-medium py-2"><%= unit %></div>
+          <div class="dropdown-menu-scrollable px-1" role="group" aria-label="<%= unit %>" data-time-column>
+            <% count.times do |n| %>
+              <% number = format("%02d", n) %>
+              <button type="button" class="dropdown-item min-w-0 w-100 h-6 justify-content-center rounded font-monospace"
+                      tabindex="-1" aria-pressed="false" value="<%= number %>"><%= number %></button>
+            <% end %>
+          </div>
+        </div>
+      <% end %>
+    </div>
+    <div class="border-top mt-2 pt-2 d-flex gap-2">
+      <button type="button" class="btn btn-sm flex-fill" data-time-clear>清空</button>
+      <button type="button" class="btn btn-sm btn-primary flex-fill" data-time-apply disabled>确定</button>
+    </div>
+  </div>
+  <span class="input-icon-addon"><%= render "layouts/admins/icon", name: :clock %></span>
+</div>

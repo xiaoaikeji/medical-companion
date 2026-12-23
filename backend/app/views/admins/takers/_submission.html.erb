@@ -37,7 +37,8 @@
                   value: @expiry_date, label: "到期日期", placeholder: "选择到期日期", required: @item.needs_expiry?, clearable: false %>
           </div>
           <div class="col-5">
-            <%= f.time_field :expiry_time, value: @expiry_time, required: @item.needs_expiry?, class: "form-control", aria: { label: "到期时刻" } %>
+            <%= render "admins/shared/time_field", id: f.field_id(:expiry_time), name: f.field_name(:expiry_time),
+                  label: "到期时刻", value: @expiry_time, required: @item.needs_expiry? %>
           </div>
         </div>
         <div class="form-label mt-3">认定方式</div>

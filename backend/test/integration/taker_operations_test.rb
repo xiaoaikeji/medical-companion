@@ -305,6 +305,25 @@ class TakerOperationsTest < ActionDispatch::IntegrationTest
     assert_equal @user.id, @other.reload.user_id
   end
 
+  test "the time field uses the themed picker and round-trips exact minutes including midnight" do
+    get qualification_admins_taker_path(@row, skill_id: @cert.id)
+    assert_select "#qualification_expiry_time[type=text][data-bs-toggle=dropdown][required]"
+    assert_select "#qualification_expiry_time_picker [data-time-column]", count: 2
+    assert_select "#qualification_expiry_time_picker [data-time-column] button", count: 84
+    assert_select "input[type=time]", count: 0
+    day = 3.days.from_now.to_date.iso8601
+    submit(@cert, expires_at: "#{day}T24:00", proofs: [ photo ])
+    assert_response :unprocessable_content
+    assert_select "#qualification_expiry_date[value=?]", day
+    assert_select "#qualification_expiry_time[value=?]", "24:00"
+    assert_empty @row.taker_skills
+    submit(@cert, expires_at: "#{day}T00:00", proofs: [ photo ])
+    assert_response :see_other
+    assert_equal Time.zone.parse(day), @row.taker_skills.sole.expires_at
+    get qualification_admins_taker_path(@row, skill_id: @skill.id)
+    assert_select "#qualification_expiry_time:not([required])"
+  end
+
   private
 
   def lookup(value, row = @row)
