@@ -5,6 +5,7 @@ import { services } from '../mock/services.js'
 import { now, benefits, workers } from '../mock/booking.js'
 import { minute, day } from '../utils/format.js'
 import {
+  changeBookingRegion,
   checkSlot,
   available,
   submit,
@@ -371,4 +372,54 @@ test('C15 charge still being checked and payment conflict never extend duration'
   assert.equal(o.segments[0].status, '款项待客服核实')
   assert.ok(requestExtra(a, o, 1, '人员'))
   assert.equal(a.passes[0].used, 3)
+})
+
+test('C01 time window uses the live booking clock and still supports preview advance', () => {
+  const { d } = sample('halfday')
+  const baseline = windowFor(d).earliest
+  d.clockAt = now + day
+  assert.equal(windowFor(d).earliest, baseline + day)
+  d.offset = 1
+  assert.equal(windowFor(d).earliest, baseline + day + minute)
+})
+
+test('C01 switching booking city preserves the patient and caller but resets local selections', () => {
+  const { d, a } = sample('halfday')
+  Object.assign(d, { district: '浦东新区', requested: 'zhao', emergency: '家属', emergencyPhone: d.phone,
+    grants: { medical: 'zhao' }, plan: 'heart', remark: '行动缓慢' })
+  const before = { ...d }
+  assert.equal(changeBookingRegion(d, d.region), false)
+  assert.deepEqual(d, before)
+  assert.equal(changeBookingRegion(d, '北京'), true)
+  assert.deepEqual(d, { ...before, region: '北京', location: '', campus: '', district: '', start: 0,
+    requested: '', emergency: '', emergencyPhone: '', reuse: false, undecided: false, grants: {} })
+  assert.match(draftError(a, d), /地点/)
+  assert.match(draftError(a, { ...d, location: '北京东院' }), /时间/)
+})
+
+test('C01 retrying a confirmed draft never holds a second pass use or creates a second order', () => {
+  const { a, d } = sample('halfday')
+  benefits(a)
+  d.plan = 'heart'
+  const before = a.passes.find(p => p.id === 'heart').count
+  const shown = quote(a, d)
+  assert.equal(shown.amount, 0)
+  const original = submit(a, d, shown).order
+  assert.ok(original)
+  assert.equal(submit(a, { ...d }, shown).order, original)
+  assert.equal(a.orders.filter(o => o.key === d.key).length, 1)
+  assert.equal(a.passes.find(p => p.id === 'heart').count, before - 1)
+})
+
+test('C01 an account cannot submit another family’s patient or reuse an unconfirmed emergency contact', () => {
+  const { a, d } = sample('elder-care')
+  d.patientId = 'other-family'
+  assert.match(submit(a, d, quote(a, d)).error, /服务对象/)
+  pickPatient(d, 'p1')
+  assert.match(draftError(a, d), /紧急联系人/)
+  d.reuse = true
+  assert.equal(draftError(a, d), '')
+  pickPatient(d, 'p2')
+  assert.equal(d.reuse, false)
+  assert.deepEqual(d.grants, {})
 })

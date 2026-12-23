@@ -30,7 +30,8 @@ test('tourist A registers four matching tabs with normal and selected icons', ()
     for (const image of files) assert.equal(image.subarray(1, 4).toString(), 'PNG')
     assert.notDeepEqual(...files)
   }
-  for (const appearance of ['B','C']) assert.deepEqual(normalizePresentation({ appearance }, true).tab_bar, nativeTabs)
+  assert.deepEqual(normalizePresentation({ appearance: 'B', tab_bar: nativeTabs }, true).tab_bar, presentation.tab_bar)
+  assert.deepEqual(normalizePresentation({ appearance: 'C' }, true).tab_bar, nativeTabs)
   assert.deepEqual(normalizePresentation().tab_bar, nativeTabs)
 })
 

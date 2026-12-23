@@ -1,20 +1,21 @@
 <script setup>
+import { secondAppearance } from '@/store/appearance.js'
 import {addPoints,claim,groupFor,refreshAccount} from '@/utils/benefits.js'
 import { careIcons } from '@/config/care-icons.js'
 import { ref, computed, reactive, watch } from 'vue'
 import { onLoad, onShow, onUnload } from '@dcloudio/uni-app'
 import { privatePage, user, go, selection, toast } from '@/store/local.js'
 import { binding, needsMobile, verifyPhone } from '@/store/account.js'
-import { lab } from '@/store/local.js'
+import { lab, businessTime } from '@/store/local.js'
 import { catalog, region, regions } from '@/store/catalog.js'
 import { place } from '@/store/booking.js'
 import { serviceDuration } from '@/utils/catalog.js'
 import { familyHint } from '@/utils/family.js'
 import { cardLabel, pointsUnavailable } from '@/utils/benefit-display.js'
 import { settle } from '@/utils/settlement.js'
-import { checkSlot, windowFor, pickPatient, draftIssues, needsEmergency, offers, quote, submit } from '@/utils/booking.js'
+import { changeBookingRegion, available, checkSlot, windowFor, pickPatient, draftIssues, needsEmergency, offers, quote, submit } from '@/utils/booking.js'
 import { bookingDays, bookingPeriods } from '@/utils/booking-time.js'
-import { workers, simulation } from '@/mock/booking.js'
+import { simulation } from '@/mock/booking.js'
 import { localTime, formatTime, day, money } from '@/utils/format.js'
 const valid = privatePage()
 const d = reactive({
@@ -55,7 +56,7 @@ watch(
 const previous = ref(''),
   suggested = ref('')
 const patient = computed(() => user.value?.family?.find((p) => p.id === d.patientId))
-const person = computed(() => workers.find((p) => p.id === d.requested))
+const person = computed(() => user.value?.team.find((p) => p.id === d.requested))
 const agency = computed(() => d.item.category === 'agency')
 const elder = computed(() => d.item.category === 'sharedchild')
 const home = computed(() => elder.value || d.item.category === 'nursing' || d.item.id === 'chronic')
@@ -63,6 +64,12 @@ const urgent = computed(() => needsEmergency(d.item))
 const attempted = ref(false)
 const checkedPhone = ref(false)
 const checkedCare = ref(false)
+const reviewed = ref(false)
+const nextRegion = ref('')
+const currency = (cents) => '¥' + (cents / 100).toFixed(2)
+const addTime = computed(() => d.item.extra ? '加时每小时 ¥' + d.item.extra + '，需双方确认后另付' : '本项目不支持付费加时')
+const notice = computed(() => addTime.value + '。' +
+  (elder.value ? '代购、门票、交通' : '挂号、检查、药品、停车和寄送') + '等费用请直接付给收费方，平台及人员不垫付。')
 const issues = computed(() => valid.value && d.item ? draftIssues(user.value, d) : {})
 const firstIssue = computed(() => Object.values(issues.value)[0])
 const errors = computed(() => attempted.value ? issues.value : {})
@@ -75,6 +82,10 @@ const careLabel = computed(() => {
 })
 const choices = computed(() => offers(user.value, d))
 const total = computed(() => quote(user.value, d))
+// 勾选只针对当前显示的费用和方案，变价或重选权益需要再次核对。
+watch(() => valid.value && d.item && [total.value.id, total.value.amount, total.value.reason].join('|'), () => {
+  reviewed.value = false
+})
 const pointReason = computed(() => pointsUnavailable(total.value, d.item, user.value.points))
 function choiceInfo(plan) {
   if (plan.pass) {
@@ -91,6 +102,7 @@ function togglePoints() {
   d.usePoints = !d.usePoints
 }
 watch(()=>[d.plan,d.item?.id],()=>{
+  if (!valid.value || !d.item) return
   const plan=choices.value.find(p=>p.id===d.plan)
   const g=groupFor(user.value.passes.find(c=>c.id===plan?.pass),plan?.group)
   if (d.item) d.item.minutes=g?.minutes||catalog.value?.items.find(i=>i.id===d.item.id)?.minutes||d.item.minutes
@@ -99,7 +111,8 @@ const limit = computed(() => windowFor(d))
 const constraints = computed(() => checkSlot(user.value, d))
 const preferences = { language: '沟通语言', mobility: '行动情况', needs: '照护需求' }
 const otherWorkers = computed(() =>
-  user.value.team.filter((p) => !p.rest && !p.disabled && !p.excluded.includes(d.item.id) && p.user!==user.value.id && p.projects.includes(d.item.id) && (!p.cities || p.cities.includes(d.region)))
+  user.value.team.filter((p) => secondAppearance.value ? available(user.value, d, p) :
+    !p.rest && !p.disabled && !p.excluded.includes(d.item.id) && p.user!==user.value.id && p.projects.includes(d.item.id) && (!p.cities || p.cities.includes(d.region)))
 )
 onLoad((q) => {
   const item = catalog.value?.items.find((i) => i.id === q.id)
@@ -123,20 +136,19 @@ onLoad((q) => {
 })
 onShow(() => {
   if (!valid.value) return
+  d.clockAt = businessTime()
   refreshAccount(user.value)
   if (selection.key === d.key && selection.patientId) {
-    if (selection.patientId !== d.patientId) checkedCare.value = false
+    if (selection.patientId !== d.patientId) checkedCare.value = reviewed.value = false
     pickPatient(d, selection.patientId)
     selection.key = selection.patientId = ''
   }
   if (place.key === d.key && place.result) {
-    const changed = place.result.region !== d.region
+    switchCity(place.result.region)
     Object.assign(d, place.result)
-    if (changed) {
-      d.start = 0
-      d.reuse = false
-      d.emergency = d.emergencyPhone = ''
-      message.value = '已切换服务地，保留对象与联系人，请重新核对人员、时间和必需资料'
+    if (secondAppearance.value && d.requested && !otherWorkers.value.some(p => p.id === d.requested)) {
+      d.requested = ''
+      message.value = '原指定人员不适用于本次地点，已改为平台安排'
     }
     place.result = null
   }
@@ -147,6 +159,16 @@ onUnload(() => {
     place.result = null
   }
 })
+function switchCity(city) {
+  if (!regions.value.includes(city) || !changeBookingRegion(d, city)) return
+  checkedCare.value = reviewed.value = false
+  message.value = '已切换服务地，保留对象与联系人，请重新核对地点、人员和时间'
+}
+function chooseRegion(city) {
+  if (city === d.region) return closePanel()
+  nextRegion.value = city
+  panel.value = '切换服务地区'
+}
 function family() {
   selection.key = d.key
   selection.patientId = ''
@@ -192,6 +214,7 @@ const periods = computed(() =>
 )
 const dayFull = computed(() => periods.value.every((group) => group.slots.every((slot) => slot.disabled)))
 function calendar() {
+  d.clockAt = businessTime()
   dayIndex.value = Math.max(
     0,
     dates.value.findIndex((x) => (d.start ? x.start <= d.start && x.start + day > d.start : !x.disabled))
@@ -231,8 +254,8 @@ function warn(s) {
   panel.value = '请核对预约'
 }
 let duplicate = false
-async function send(coordinate = false) {
-  if (!valid.value || busy.value) return
+async function send(coordinate = false, confirming = false) {
+  if (!valid.value || busy.value || dismiss.value) return
   panel.value = ''
   if (previous.value) return showOrder(user.value.orders.find((x) => x.no === previous.value))
   attempted.value = true
@@ -244,8 +267,15 @@ async function send(coordinate = false) {
   if (!regions.value.includes(d.region)) return warn('服务地区未开通')
   if (needsMobile.value) return warn('请先验证账号手机')
   if (total.value.reason) return warn(total.value.reason + '，请重新选择结算方式')
+  if (secondAppearance.value && !reviewed.value) return warn('请阅读并确认服务内容和费用说明')
+  if (secondAppearance.value && !coordinate && !duplicate && !confirming) {
+    panel.value = '确认预约信息'
+    return
+  }
   const shown = total.value
+  d.clockAt = businessTime()
   if (mode.value === '提交时变价') {
+    reviewed.value = false
     d.price += 1000
     d.item.price = d.price / 100
     mode.value = ''
@@ -299,8 +329,8 @@ function again() {
 </script>
 <template>
   <page-meta :page-style="panel ? 'overflow:hidden' : ''" />
-  <view v-if="valid" class="care-page bc checkout">
-    <view class="care-header"><custom-page-header title="确认订单" inverse back /></view>
+  <view v-if="valid" class="care-page bc checkout" :class="{ 'care-second': secondAppearance }">
+    <view class="care-header"><custom-page-header :title="secondAppearance ? '填写服务订单' : '确认订单'" :inverse="!secondAppearance" back /></view>
     <custom-page-status
       v-if="error || !d.item"
       theme-class="care-state"
@@ -312,6 +342,98 @@ function again() {
     />
     <template v-else>
       <view v-if="busy" class="sending" @touchmove.stop.prevent>正在核对预约，请稍候</view>
+      <template v-if="secondAppearance">
+        <view class="steps">
+          <view class="progress" />
+          <view class="step-names"><text>填写订单</text><text>{{ total.pass ? '确认权益' : '在线支付' }}</text><text>专人服务</text><text>服务完成</text></view>
+        </view>
+        <view class="bc-card service-card bc-between" hover-class="bc-press" @tap="panel = '服务内容'">
+          <view class="bc-grow"><text class="mark">小艾</text>{{ d.item.name }}</view>
+          <text class="info">ⓘ  服务内容</text>
+        </view>
+        <view v-if="message" class="bc-alert bc-spaced">{{ message }}</view>
+        <view class="bc-card contacts">
+          <view class="bc-row patient" hover-class="bc-press" @tap="family">
+            <text class="required">服务对象</text>
+            <text class="bc-val" :class="{ placeholder: !patient }">{{
+              patient ? patient.name + ' · ' + familyHint(patient, user.family) :
+                suggested ? '原对象 ' + suggested + ' · 去确认' : '请选择服务对象'
+            }} ›</text>
+          </view>
+          <view v-if="errors.patient" class="field-error">{{ errors.patient }}</view>
+          <view class="bc-row contact-pair">
+            <text class="required">联系人</text>
+            <input class="contact" aria-label="本单联系人" v-model="d.contact" :cursor-spacing="126" placeholder="姓名" />
+            <text class="required">联系电话</text>
+            <input class="phone" aria-label="联系电话" v-model="d.phone" type="number" maxlength="11" :cursor-spacing="126"
+              placeholder="请填写联系电话" @blur="checkedPhone = true" />
+          </view>
+          <view v-if="errors.contact" class="field-error">{{ errors.contact }}</view>
+          <view v-if="issues.phone && (attempted || checkedPhone)" class="field-error">{{ issues.phone }}</view>
+        </view>
+        <view class="bc-card booking-info">
+          <view class="bc-title">{{ agency ? '代办信息' : home ? '上门信息' : '预约信息' }}</view>
+          <template v-if="agency">
+            <view class="bc-row"><text class="required">办理事项</text>
+              <input class="task" v-model="d.task" :cursor-spacing="126" placeholder="如代取检查报告" />
+            </view>
+            <view v-if="errors.task" class="field-error">{{ errors.task }}</view>
+            <view class="bc-row delivery" @tap="panel = '交接方式'">
+              <text class="required">交接方式</text><text class="bc-val">{{ d.delivery || '请选择' }} ›</text>
+            </view>
+            <view v-if="errors.delivery" class="field-error">{{ errors.delivery }}</view>
+          </template>
+          <view class="bc-row compact-row">
+            <view class="required region" aria-role="button" hover-class="bc-press" @tap="panel = '服务地区'">{{ d.region }} ▾</view>
+            <view class="location bc-between bc-grow" hover-class="bc-press" @tap="location">
+              <text :class="{ required: !agency }">{{ elder ? '长者所在地' : home ? '服务地址' : '就诊医院' }}</text>
+              <text class="bc-val" :class="{ placeholder: !d.location }">{{ d.location || (agency ? '可后补' : home ? '请填写地址' : '请选择院区') }} ›</text>
+            </view>
+          </view>
+          <view class="hint" :class="{ invalid: errors.location }">{{ errors.location ||
+            (agency ? '医院、证件可后补。时间未定可选择稍后补时间。' : elder ? '按长者所在地安排，可留家属电话，无需长者手机。' :
+              home ? '请填写本次上门的详细地址。' : '按实际院区安排，可手动填写未收录的医院。') }}</view>
+          <view class="bc-row compact-row date" hover-class="bc-press" @tap="calendar">
+            <text class="required">服务时间</text>
+            <text class="bc-val" :class="{ placeholder: !d.start }">{{ d.start ? formatTime(d.start) : d.undecided ? '待补时间' : '请选择时间' }} ›</text>
+          </view>
+          <view class="hint" :class="{ invalid: errors.time || limit.reason }">{{ errors.time || limit.reason ||
+            ('最早可约 ' + formatTime(limit.earliest) + '，' + serviceDuration(d.item) + (d.item.perVisit ? '，按次计费。' : '服务。')) }}</view>
+          <view class="bc-row staff" aria-role="button" hover-class="bc-press" @tap="panel = '服务人员'">
+            <text>指定服务人员（{{ person ? person.name : '默认由平台安排' }}）</text><view class="switch" :class="{ assigned: person }" />
+          </view>
+          <view v-if="urgent" class="bc-row care" @tap="care">
+            <text class="required">照护与紧急联系</text><text class="bc-val">{{ careLabel }} ›</text>
+          </view>
+          <view v-if="attempted && emergencyError" class="field-error">{{ emergencyError }}</view>
+          <view v-if="d.start && (constraints.error || constraints.empty)" class="bc-alert">{{
+            constraints.error || '当前时段暂时无人可接，可改时间或提交客服协调' }}</view>
+          <view class="bc-between base-price">服务基础费用<text>{{ currency(d.price) }}</text></view>
+          <view class="bc-between plan" hover-class="bc-press" @tap="panel = '结算方式'">
+            会员 / 次卡<text class="bc-val">{{ total.reason || total.label }} ›</text>
+          </view>
+          <view class="bc-between bill" hover-class="bc-press" @tap="panel = '费用明细'">
+            <text>{{ constraints.empty ? '预估金额' : '应付金额' }} ⓘ</text>
+            <text>{{ total.reason ? '请重选' : currency(total.amount) }}</text>
+          </view>
+        </view>
+        <view v-if="!agency" class="bc-card preference">
+          <view class="bc-between care-link" @tap="care">
+            <view class="bc-title">服务人员能力</view><text class="bc-link">{{ urgent ? '照护与紧急联系' : '本次照护' }} ›</text>
+          </view>
+          <view class="bc-options">
+            <view v-for="v in ['', '英语', '日语']" :key="v" class="bc-chip"
+              :class="{ 'bc-on': v === d.ability }" @tap="d.ability = v">{{ v === d.ability ? '●' : '○' }} {{ v || '不指定' }}</view>
+          </view>
+          <view class="hint">指定能力后，仅匹配具备该能力的服务人员。</view>
+        </view>
+        <view class="bc-card requirements">
+          <view class="bc-title">服务需求</view>
+          <textarea class="remark" v-model="d.remark" :cursor-spacing="126" maxlength="140" placeholder="请简要描述您的服务需求…" />
+        </view>
+        <view class="hint terms"><text>预约须知　</text>{{ d.item.extra ? '' : d.item.notice }} {{ notice }}</view>
+      </template>
+      <template v-else>
       <view class="bc-card">
         <view class="bc-title">服务信息</view>
         <view class="bc-between"
@@ -410,11 +532,18 @@ function again() {
           }}。挂号、检查、药品、停车等现场自付，平台及人员不垫付。</view
         >
       </view>
+      </template>
       <picker class="simulate" :range="simulation" @change="simulate"
         ><view class="bc-note bc-spaced">开发预览 · {{ mode || '切换预约样例' }} ›</view></picker
       >
-      <view class="bc-bar"
-        ><view class="bc-small"
+      <view class="bc-bar">
+        <view v-if="secondAppearance" class="review">
+          <view class="ack" aria-role="checkbox" :aria-checked="reviewed" @tap="reviewed = !reviewed">
+            <text class="check" :class="{ checked: reviewed }">{{ reviewed ? '✓' : '' }}</text>我已阅读并确认
+          </view>
+          <text class="bc-link" @tap="panel = '服务内容'">《服务内容》</text>和<text class="bc-link" @tap="panel = '费用明细'">《费用说明》</text>
+        </view>
+        <view v-else class="bc-small"
           >{{ constraints.empty ? '预估' : '合计' }}
           <text class="bc-money amount">{{ total.reason ? '请重选' : '¥' + money(total.amount) }}</text></view
         >
@@ -422,17 +551,67 @@ function again() {
           @authorized="verifyPhone" @denied="refuse" @failed="toast('验证失败，预约草稿已保留')">
           <view class="bc-primary verify">{{ binding ? '正在验证…' : '验证账号手机' }}</view>
         </custom-phone-authorization>
-        <view v-else class="bc-primary submit" hover-class="bc-press" @tap="send()">{{
+        <view v-else class="bc-primary submit" :class="{ waiting: secondAppearance && !reviewed && !previous }" hover-class="bc-press" @tap="send()">{{
           busy
             ? '正在提交…'
             : previous
               ? '重试查询'
               : !total.amount && !total.reason
                 ? '确认使用权益'
-                : '提交订单'
+                : secondAppearance ? (total.reason ? '重新核对费用' : '确认订单（' + (constraints.empty ? '预估 ' : '应付 ') + currency(total.amount) + '）') : '提交订单'
         }}</view>
       </view>
-      <custom-panel v-if="panel" :title="panel === '服务时间' ? '选择服务时间' : panel" :dismiss="dismiss" @close="closePanel">
+      <custom-panel v-if="panel" :second="secondAppearance" :title="panel === '服务时间' ? '选择服务时间' : panel === '服务内容' ? d.item.name + panel : panel" :dismiss="dismiss" @close="closePanel">
+        <template v-if="panel === '服务内容'">
+          <view class="explanation">{{ d.item.name }}{{ d.item.perVisit ? '按次收费，' : '含' }}{{ serviceDuration(d.item) }}。{{ d.item.includes.join('、') }}。{{ addTime }}。</view>
+          <view class="bc-primary understood" hover-class="bc-press" @tap="dismiss = true">我知道了，开始预约</view>
+        </template>
+        <template v-if="panel === '服务地区'">
+          <view class="bc-options">
+            <view v-for="city in regions" :key="city" class="bc-chip region-choice" :class="{ 'bc-on': d.region === city }"
+              @tap="chooseRegion(city)">{{ city }}</view>
+          </view>
+          <view v-if="!regions.length" class="bc-note">暂无可预约地区，请返回服务列表查看。</view>
+        </template>
+        <template v-if="panel === '切换服务地区'">
+          <view class="explanation">从{{ d.region }}切换至{{ nextRegion }}，保留服务对象和本单联系人。请重新确认地点、时间、指定人员与紧急联系。</view>
+          <view class="bc-between">
+            <view class="bc-line bc-grow" @tap="panel = '服务地区'">返回</view>
+            <view class="bc-primary bc-grow confirm-region" @tap="switchCity(nextRegion); dismiss = true">确认切换</view>
+          </view>
+        </template>
+        <template v-if="panel === '确认预约信息'">
+          <view class="bc-row">服务对象<text class="bc-val">{{ patient?.name }}</text></view>
+          <view class="bc-row">本单联系人<text class="bc-val">{{ d.contact }} · {{ d.phone.slice(0, 3) }}****{{ d.phone.slice(-4) }}</text></view>
+          <view class="bc-row">服务地点<text class="bc-val">{{ d.region }} · {{ d.location || '待核实' }}</text></view>
+          <view class="bc-row">服务时间<text class="bc-val">{{ d.start ? localTime(d.start) : '下单后补时间' }}</text></view>
+          <view class="bc-row">服务人员<text class="bc-val">{{ person ? person.name : '平台安排' }}</text></view>
+          <template v-if="agency">
+            <view class="bc-row">办理事项<text class="bc-val">{{ d.task }}</text></view>
+            <view class="bc-row">交接方式<text class="bc-val">{{ d.delivery }}</text></view>
+          </template>
+          <view class="bc-row">{{ d.item.name }} · {{ serviceDuration(d.item) }}<text class="bc-val">{{ total.label }}</text></view>
+          <view class="bc-between bill">{{ constraints.empty ? '预估金额' : '应付金额' }}<text>{{ total.reason || currency(total.amount) }}</text></view>
+          <view class="bc-note">{{ constraints.empty ? '暂时无人可接，客服协调前不收费。' : total.pass ? '确认后占用 1 次卡次，不发起支付。' : notice }}</view>
+          <view class="bc-between">
+            <view class="bc-line bc-grow" @tap="dismiss = true">返回修改</view>
+            <view class="bc-primary bc-grow confirm-order" @tap="send(false, true)">{{ busy ? '正在提交…' : '确认提交' }}</view>
+          </view>
+        </template>
+        <template v-if="panel === '费用明细'">
+          <view class="bc-row">{{ d.item.name }} · {{ serviceDuration(d.item) }}<text>{{ currency(d.price) }}</text></view>
+          <view v-if="total.reason" class="bc-alert">{{ total.reason }}，请重新选择</view>
+          <template v-else>
+            <view class="bc-row">{{ total.label }}{{ total.pass ? ' · 占用1次' : '' }}<text>{{ total.off ? '−' + currency(total.off) : '无抵扣' }}</text></view>
+            <view v-if="total.points" class="bc-row">使用 {{ total.points }} 积分<text>−{{ currency(total.credit) }}</text></view>
+            <view class="bc-between bill">{{ constraints.empty ? '预估金额' : '应付金额' }}<text>{{ currency(total.amount) }}</text></view>
+          </template>
+          <view class="bc-note">{{ notice }}</view>
+          <view class="bc-between">
+            <view class="bc-line bc-grow" @tap="panel = '结算方式'">选择结算方式</view>
+            <view class="bc-primary done bc-grow" @tap="dismiss = true">返回填写</view>
+          </view>
+        </template>
         <template v-if="panel === '服务时间'">
           <view v-if="limit.reason" class="bc-alert">{{ limit.reason }}</view>
           <view v-else class="calendar">
@@ -488,6 +667,7 @@ function again() {
           ></template
         >
         <template v-if="panel === '服务人员'">
+          <view v-if="secondAppearance && !otherWorkers.length" class="bc-note">暂时没有可指定的人员，请改选时间或由平台安排。</view>
           <view
             class="bc-row platform"
             @tap="d.requested = ''; dismiss = true"
@@ -595,6 +775,7 @@ function again() {
     </template>
   </view>
 </template>
+<style scoped src="./checkout-second.css"></style>
 <style scoped>
 .sending {
   position: fixed;

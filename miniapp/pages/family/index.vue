@@ -1,4 +1,5 @@
 <script setup>
+import { secondAppearance } from '@/store/appearance.js'
 import { ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import { privatePage, user, go, selection, back, toast } from '@/store/local.js'
@@ -16,9 +17,9 @@ function choose(id) {
 }
 </script>
 <template>
-  <view class="care-page bc" v-if="valid">
+  <view class="care-page bc" :class="{ 'care-second': secondAppearance && pick }" v-if="valid">
     <view class="care-header"
-      ><custom-page-header inverse back :title="pick ? '选择服务对象' : '家庭档案'"
+      ><custom-page-header :inverse="!secondAppearance || !pick" back :title="pick ? '选择服务对象' : '家庭档案'"
     /></view>
     <view class="bc-note bc-spaced"
       >{{ pick ? '本次请选择一位服务对象' : '仅自己可见，已提交的订单保留原资料' }} ·

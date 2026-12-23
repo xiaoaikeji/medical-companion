@@ -1,4 +1,5 @@
 <script setup>
+import { secondAppearance } from '@/store/appearance.js'
 import { computed, ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import { homeAddress } from '@/utils/native.js'
@@ -55,9 +56,9 @@ async function chooseHome() {
 </script>
 <template>
   <page-meta :page-style="panel ? 'overflow:hidden' : ''" />
-  <view class="care-page bc" v-if="valid">
+  <view class="care-page bc" :class="{ 'care-second': secondAppearance }" v-if="valid">
     <view class="care-header"
-      ><custom-page-header inverse back :title="home ? '本次上门地址' : '选择医院和院区'"
+      ><custom-page-header :inverse="!secondAppearance" back :title="home ? '本次上门地址' : '选择医院和院区'"
     /></view>
     <view class="bc-card" v-if="home">
       <view class="bc-title">服务所在地</view>
@@ -99,7 +100,7 @@ async function chooseHome() {
         home ? '使用这个地址' : '使用手填医院'
       }}</view></view
     >
-    <custom-panel v-if="panel" :title="panel" @close="panel = ''">
+    <custom-panel v-if="panel" :second="secondAppearance" :title="panel" @close="panel = ''">
       <template v-if="panel === '切换服务地区'"
         ><view class="bc-note">本次地址在{{ city }}，将从{{ from }}切换至{{ city }}，重新核对人员和时段。</view
         ><view class="bc-primary confirm" @tap="choose(null, true)">确认切换</view></template

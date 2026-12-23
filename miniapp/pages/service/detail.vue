@@ -1,4 +1,5 @@
 <script setup>
+import { secondAppearance } from '@/store/appearance.js'
 import { careIcons } from '@/config/care-icons.js'
 import { computed, ref, watch, nextTick } from 'vue'
 import { onLoad, onPullDownRefresh, onUnload } from '@dcloudio/uni-app'
@@ -6,13 +7,12 @@ import { catalog, region, refreshCatalog, preview, startPreview, error } from '@
 import { configurationStatus } from '@/store/app-configuration.js'
 import { bookingWindow, serviceDuration } from '@/utils/catalog.js'
 
-import { go, requireUser, saved, toggleSave, people } from '@/store/local.js'
-import { now as sampleTime } from '@/mock/booking.js'
+import { go, requireUser, saved, toggleSave, people, businessTime } from '@/store/local.js'
 const person = ref('')
 const selected = computed(() => people.value.find(p => p.id === person.value && p.projects.includes(id.value)))
 const id = ref('')
 const item = computed(() => preview.value && catalog.value?.items.find(row => row.id === id.value))
-const booking = computed(() => bookingWindow(item.value, region.value, catalog.value?.days, sampleTime))
+const booking = computed(() => bookingWindow(item.value, region.value, catalog.value?.days, businessTime()))
 const reason = computed(() => booking.value.reason)
 const duration = computed(() => item.value && serviceDuration(item.value))
 function browse() {
@@ -41,8 +41,8 @@ onPullDownRefresh(async () => {
 </script>
 
 <template>
-  <view class="care-page">
-    <view class="care-header"><custom-page-header title="服务详情" inverse back /></view>
+  <view class="care-page" :class="{ 'care-second': secondAppearance }">
+    <view class="care-header"><custom-page-header title="服务详情" :inverse="!secondAppearance" back /></view>
     <custom-page-status v-if="error" theme-class="care-state" kind="error" title="服务加载失败"
       description="暂时无法获取项目详情，请稍后重试" primary="重新加载" @primary="refreshCatalog" />
     <custom-page-status v-else-if="!item && catalog" theme-class="care-state" kind="empty" title="项目已下架"
@@ -50,7 +50,7 @@ onPullDownRefresh(async () => {
     <view v-else-if="!item" class="care-message">正在加载服务…</view>
     <view v-else>
       <view class="dhero">
-        <image class="dlogo" src="/static/care/watermark.png" />
+        <image v-if="!secondAppearance" class="dlogo" src="/static/care/watermark.png" />
         <view class="detail-top">
           <image v-if="item.photo" class="cover" :src="item.photo" mode="aspectFill" />
           <view v-else class="cover bc-empty-photo">暂无图片</view>
@@ -127,4 +127,15 @@ onPullDownRefresh(async () => {
 .title-copy { min-width:0; }
 .conditions { position:relative; font-size:12px; color:#ffebc8; margin-top:15px; }
 .dstep:not(:last-child)::after { content:""; position:absolute; height:14px; width:1px; left:11px; top:100%; background:#cfe6d9; }
+.care-second .dhero { margin:20rpx; border-radius:var(--care-radius); color:var(--care-text); background:white; padding:24rpx; }
+.care-second .dname { color:var(--care-text); font-size:34rpx; }
+.care-second .conditions,.care-second .ddesc,.care-second .dnotice,.care-second .dps { color:var(--care-muted); }
+.care-second .dtag,.care-second .dcall { background:var(--care-tint); color:var(--care-link); border-radius:8rpx; }
+.care-second .dt,.care-second .dinc,.care-second .dstep,.care-second .favorite { color:var(--care-text); }
+.care-second .dn,.care-second .dbtn { background:var(--care-action); border-radius:9rpx; }
+.care-second .art { filter:brightness(0) saturate(100%) invert(53%) sepia(91%) saturate(1600%) hue-rotate(344deg); }
+.care-second .dp,.care-second .b { color:var(--care-price); }
+.care-second .disabled { background:#aaa; }
+.care-second .dstep .dn { color:white; }
+.care-second .dhero .dtag { color:var(--care-link); background:var(--care-tint); }
 </style>

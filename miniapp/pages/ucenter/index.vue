@@ -16,7 +16,7 @@ import {
 } from '@/store/account.js'
 import { preview, startPreview } from '@/store/catalog.js'
 import { appName, configurationStatus } from '@/store/app-configuration.js'
-import { applyPresentation, firstAppearance } from '@/store/appearance.js'
+import { applyPresentation, careAppearance } from '@/store/appearance.js'
 import { shortcuts, openOrders, owner } from '@/store/orders.js'
 import {
   checkpoint, market, refreshBenefits, businessTime, team, go, user, notice, allowed, changeRole,
@@ -30,14 +30,14 @@ import { pauseApp } from '@/utils/app-access.js'
 import { cards as originals } from '@/mock/orders.js'
 import { profileScenarios, longNickname, sampleApplication } from '@/mock/profile.js'
 
-const showFirst = computed(() => preview.value && firstAppearance.value)
+const showCare = computed(() => preview.value && careAppearance.value)
 watch(configurationStatus, startPreview, { immediate: true })
 onShow(() => { if (preview.value) refreshBenefits() })
 
 const rolePanel = ref(false)
 const longName = ref(false)
 watch(() => lab.epoch, () => { longName.value = false }, { flush: 'sync' })
-watch([() => lab.epoch, allowed, showFirst], closeRolePanel, { flush: 'sync' })
+watch([() => lab.epoch, allowed, showCare], closeRolePanel, { flush: 'sync' })
 onHide(closeRolePanel)
 function closeRolePanel() {
   rolePanel.value = false
@@ -258,7 +258,7 @@ function confirmLogout() {
 <template>
   <!-- #ifdef PEIZHEN_PREVIEW -->
   <page-meta :page-style="rolePanel ? 'overflow:hidden' : ''" />
-  <mine-first v-if="showFirst" :account="account" :epoch="lab.epoch" :app-name="appName"
+  <mine-first v-if="showCare" class="care-profile" :account="account" :epoch="lab.epoch" :app-name="appName"
     :cards="cards" :shortcuts="shortcuts" :links="serviceLinks" :scenarios="scenarios"
     :saving="previewSaving" :binding="previewBinding" :role-panel="rolePanel"
     @roles="openRolePanel" @dismiss="closeRolePanel" @staff="enterStaff"

@@ -6,6 +6,7 @@ import { openPageLink } from '@/utils/page-link.js'
 
 let previewBar = false
 // #ifdef PEIZHEN_PREVIEW
+import { secondAppearance } from '@/store/appearance.js'
 previewBar = true
 // #endif
 const emit=defineEmits(['select'])
@@ -22,6 +23,12 @@ const tabs=computed(()=>{
   // #endif
   return appearanceTabBar.value
 })
+const barClass = computed(() => {
+  // #ifdef PEIZHEN_PREVIEW
+  if (secondAppearance.value) return props.staffIndex >= 0 ? '' : 'care-second'
+  // #endif
+  return appearanceClass.value
+})
 function activeTab(item){return props.staffIndex>=0 ? item.index===props.staffIndex : item.url===props.current}
 function open(item) {
   if(props.staffIndex>=0)return emit('select',item.index)
@@ -30,13 +37,16 @@ function open(item) {
     return
   }
   if (item.url !== props.current) return openPageLink(item)
+  // #ifdef PEIZHEN_PREVIEW
+  if (secondAppearance.value) return
+  // #endif
   if ((!previewBar || appearanceClass.value) && item.url !== '/pages/index/index') requestTabLogin(item.url)
 }
 
 function icon(item) {
   const active = activeTab(item)
   // #ifdef PEIZHEN_PREVIEW
-  if (props.staffIndex >= 0 || !appearanceClass.value) return '/static/care/tabbar/' + item.icon + (active ? '-active' : '') + '.png'
+  if (props.staffIndex >= 0 || !appearanceClass.value || secondAppearance.value) return '/static/care/tabbar/' + item.icon + (active ? '-active' : '') + '.png'
   // #endif
   if (active && thirdAppearance.value) return '/static/tabbar/third/' + item.icon + '.png'
   return '/static/tabbar/' + item.icon + (active ? '-active' : '') + '.png'
@@ -44,8 +54,8 @@ function icon(item) {
 </script>
 
 <template>
-  <view class="tab-bar-space" :class="appearanceClass" />
-  <view class="tab-bar" :class="appearanceClass">
+  <view class="tab-bar-space" :class="barClass" />
+  <view class="tab-bar" :class="barClass">
     <button v-for="item in tabs" :key="item.url" class="tab-item"
       :class="{ 'tab-selected': activeTab(item) }" :aria-label="item.label"
       :aria-current="activeTab(item) ? 'page' : undefined" hover-class="tab-pressed" @tap="open(item)">
@@ -101,5 +111,11 @@ function icon(item) {
 .tab-bar:not(.appearance-themed) .tab-selected { color: #176b51; font-weight: 600; }
 .tab-bar:not(.appearance-themed) .tab-icon { width: 24px; height: 24px; }
 
+.tab-bar.care-second, .tab-bar-space.care-second { height:calc(96rpx + env(safe-area-inset-bottom)); min-height:calc(47px + env(safe-area-inset-bottom)); }
+.tab-bar.care-second .tab-item { color:#333; gap:2rpx; font-size:21rpx; line-height:26rpx; }
+.tab-bar.care-second .tab-selected { color:var(--care-brand); }
+.tab-bar.care-second .tab-icon { width:44rpx; height:44rpx; filter:brightness(0) opacity(.78); }
+.tab-bar.care-second .tab-selected .tab-icon { filter:brightness(0) saturate(100%) invert(49%) sepia(91%) saturate(1564%) hue-rotate(343deg) brightness(103%); }
+.tab-bar.care-second .tab-pressed { background:#fff5ec; }
 /* #endif */
 </style>

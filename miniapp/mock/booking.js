@@ -1,8 +1,10 @@
 import { day } from '../utils/format.js'
 import { staff } from './home.js'
 
-// 联合验收使用固定业务时钟。支付倒计时只使用实际经过的秒数。
-export const now = Date.parse('2026-12-17T09:00:00+08:00')
+// 预览会话从本机时间起算，排班、权益与订单共用起点。离线单测沿用可复现的基准。
+export const now = typeof __PEIZHEN_PREVIEW__ !== 'undefined' && __PEIZHEN_PREVIEW__
+  ? Date.now()
+  : Date.parse('2026-12-17T09:00:00+08:00')
 const districtFor = (region, index) => ({
   上海: ['浦东新区','徐汇区'],
   北京: ['朝阳区','海淀区'],

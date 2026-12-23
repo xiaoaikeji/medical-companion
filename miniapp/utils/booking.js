@@ -16,8 +16,18 @@ import { day, minute, localTime } from './format.js'
 export const terminal = (o) => ['已完成', '已取消'].includes(o.status)
 const overlaps = (a, b, c, d) => a < d && b > c
 export const finish = (o) => (o.started || o.start) + (o.item.minutes + (o.extended || 0)) * minute
-export const clock = (d) => now + (d.offset || 0) * minute
+export const clock = (d) => (d.clockAt ?? now) + (d.offset || 0) * minute
 export const windowFor = (d) => bookingWindow(d.item, d.region, d.days, clock(d))
+
+// 服务地属于本单，换城不写首页偏好，也不沿用上个地区的排班与授权。
+export function changeBookingRegion(d, region) {
+  if (!region || d.region === region) return false
+  Object.assign(d, {
+    region, location: '', campus: '', district: '', requested: '',
+    start: 0, undecided: false, grants: {}, reuse: false, emergency: '', emergencyPhone: '',
+  })
+  return true
+}
 
 export function pickPatient(d, id) {
   if (id === d.patientId) return

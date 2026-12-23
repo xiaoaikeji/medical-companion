@@ -19,7 +19,7 @@ export const userTabs = [
 export function normalizePresentation(config, preview = false) {
   const appearance = ['B', 'C'].includes(config?.appearance) ? config.appearance : 'A'
   // #ifdef PEIZHEN_PREVIEW
-  if (preview && appearance === 'A') return { appearance, tab_bar: userTabs }
+  if (preview && (appearance === 'A' || appearance === 'B')) return { appearance, tab_bar: userTabs }
   // #endif
   const tabs = []
   if (Array.isArray(config?.tab_bar)) {

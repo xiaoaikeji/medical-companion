@@ -1,14 +1,30 @@
 <script setup>
 import { careIcons } from '@/config/care-icons.js'
 import { region, regions, selectRegion, sheet } from '@/store/catalog.js'
-defineProps({ panel: Boolean })
+import { ref, computed, watch } from 'vue'
+defineProps({ panel: Boolean, second: Boolean, dark: Boolean })
+const search = ref('')
+const matches = computed(() => regions.value.filter(city => city.includes(search.value.trim())))
+watch(sheet, visible => { if (visible) search.value = '' })
 </script>
 
 <template>
-  <view v-if="!panel" class="city" :aria-label="region || (regions.length ? '选择服务地区' : '暂无可预约地区')" :aria-role="regions.length > 1 ? 'button' : 'text'" @tap="sheet = regions.length > 1">
-    <image class="art" :src="careIcons.pin" /><text class="name">{{ region ? region + (region.length === 2 ? '市' : '') : regions.length ? '选地区' : '未开放' }}</text>
+  <view v-if="!panel" class="city" :class="{ dark }" :aria-label="region || (regions.length ? '选择服务地区' : '暂无可预约地区')" :aria-role="regions.length > 1 ? 'button' : 'text'" @tap="sheet = regions.length > 1">
+    <image v-if="!dark" class="art" :src="careIcons.pin" /><text class="name">{{ region ? region + (region.length === 2 ? '市' : '') : regions.length ? '选地区' : '未开放' }}</text>
     <text v-if="regions.length > 1" class="i">▾</text>
   </view>
+  <template v-else-if="second">
+    <custom-panel v-if="sheet" second title="选择服务地区" @close="sheet = false">
+      <input v-model="search" class="bc-input" placeholder="搜索已开放的地区" />
+      <view class="cp-grid second-grid">
+        <view v-for="city in matches" :key="city" class="cp-i" hover-class="pressed"
+          :class="{ act: city === region }" aria-role="button" @tap="selectRegion(city)">{{ city }}</view>
+      </view>
+      <view v-if="!matches.length" class="care-message">未找到已开放地区</view>
+      <view class="bc-note">请按实际服务地点选择地区</view>
+      <view class="bc-primary" @tap="sheet = false">取消</view>
+    </custom-panel>
+  </template>
   <view v-else class="overlay" :class="{ visible: sheet }" :aria-hidden="!sheet">
     <view class="mask" @touchmove.stop.prevent @tap="sheet = false" />
     <view class="cp-panel">
@@ -25,6 +41,7 @@ defineProps({ panel: Boolean })
 
 <style scoped>
 .city { position:relative; display:flex; align-items:center; color:#fff; font-size:13px; font-weight:500; white-space:nowrap; }
+.city.dark { color:var(--care-muted); font-size:24rpx; }
 .city .art { width:15px; height:15px; margin-right:3px; filter:brightness(0) invert(1); flex:none; }
 .city .i { font-style:normal; font-size:11px; margin-left:2px; opacity:.85 }
 .cp-panel .cp-h { display:flex; align-items:center; justify-content:center; position:relative; margin-bottom:6px }
@@ -36,7 +53,7 @@ defineProps({ panel: Boolean })
 .cp-grid .cp-i.act { color:#fff; font-weight:700; background:var(--care-action); border-color:var(--care-gold) }
 .city { height:44px; max-width:100%; }
 .region-scroll { max-height:58vh; }
-.name { overflow:hidden; text-overflow:ellipsis; }
+.name { min-width:0; overflow:hidden; text-overflow:ellipsis; }
 .overlay,.mask { position:fixed; inset:0; z-index:20; }
 .overlay { visibility:hidden; transition:visibility 0s .18s; }
 .visible { visibility:visible; transition-delay:0s; }
@@ -50,4 +67,6 @@ defineProps({ panel: Boolean })
 @media (prefers-reduced-motion: reduce) { .overlay,.mask,.cp-panel { transition:none; } }
 .pressed { opacity:.68; }
 .grip { width:32px; height:4px; border-radius:4px; background:#dce7df; margin:-6px auto 16px; }
+.second-grid .cp-i { width:calc(33.333% - 6px); border-radius:10rpx; color:var(--care-text); }
+.second-grid .cp-i.act { background:var(--care-tint); color:var(--care-link); border-color:#f6bf96; }
 </style>

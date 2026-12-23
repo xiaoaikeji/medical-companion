@@ -16,6 +16,8 @@ export const catalog = shallowRef(null)
 export const homeData = computed(() => catalog.value?.home ?? {})
 export const error = ref(false)
 export const serviceCategory = ref('accompany')
+// 首页快捷入口在现有服务页内展示指定分组，详情返回后保留范围。
+export const serviceFocus = ref(null)
 export const sheet = ref(false)
 const loadLatest = latestRequest()
 let initialized = false
@@ -31,6 +33,7 @@ function cancelCatalogLoad() {
 onAppDisabled(() => {
   cancelCatalogLoad()
   initialized = false
+  serviceFocus.value = null
   error.value = false
   catalog.value = null
   sheet.value = false

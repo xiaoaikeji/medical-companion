@@ -125,12 +125,12 @@ const emit = defineEmits(['primary', 'secondary'])
 .care-state.compact .status-title { font-size: 16px; }
 .care-state.compact .status-actions { margin-top: 15px; }
 .care-state .status-card { padding: 0; border: none; background: transparent; }
-.care-state .status-title { font-size: 18px; color: #183e31; }
-.care-state .status-description { font-size: 13px; color: #60786d; max-width: 265px; }
+.care-state .status-title { font-size: 18px; color: var(--care-status-ink, #183e31); }
+.care-state .status-description { font-size: 13px; color: var(--care-status-muted, #60786d); max-width: 265px; }
 .care-state .status-actions { margin-top: 24px; width: 156px; max-width: 100%; }
 .care-state .status-primary {
   border-radius: 24px;
-  background: linear-gradient(115deg, #308869, #185840);
+  background: var(--care-status-action, linear-gradient(115deg, #308869, #185840));
   line-height: 44px;
   min-height: 44px;
   box-shadow: 0 5px 13px rgba(26, 90, 71, .13);
@@ -138,6 +138,7 @@ const emit = defineEmits(['primary', 'secondary'])
 }
 .care-state .status-primary:active { opacity: .82; }
 .illustration {
+  filter:var(--care-status-illustration, none);
   position: relative;
   width: 148px;
   height: 112px;

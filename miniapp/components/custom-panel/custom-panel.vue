@@ -1,6 +1,6 @@
 <script setup>
 import { onUnmounted, ref, watch } from 'vue'
-const props = defineProps({ title: String, sensitive: Boolean, dismiss: Boolean })
+const props = defineProps({ title: String, sensitive: Boolean, dismiss: Boolean, second: Boolean })
 const emit = defineEmits(['close'])
 const closing = ref(false)
 let timer
@@ -21,8 +21,8 @@ watch(() => props.title, reset)
 onUnmounted(() => clearTimeout(timer))
 </script>
 <template>
-  <view class="shade" :class="{ closing }" @touchmove.stop.prevent @tap="close" />
-  <view class="sheet" :class="{ closing }">
+  <view class="shade" :class="{ closing, second }" @touchmove.stop.prevent @tap="close" />
+  <view class="sheet" :class="{ closing, second }">
     <view class="grip" />
     <view class="top">
       {{ title }}
@@ -103,4 +103,12 @@ onUnmounted(() => clearTimeout(timer))
     animation: none;
   }
 }
+/* #ifdef PEIZHEN_PREVIEW */
+.shade.second { background:rgba(0,0,0,.48); }
+.sheet.second { padding:0 38rpx calc(28rpx + env(safe-area-inset-bottom)); border-radius:22rpx 22rpx 0 0; }
+.second .grip { display:none; }
+.second .top { padding:36rpx 70rpx; line-height:48rpx; font-size:30rpx; color:var(--care-text); }
+.second .close { left:-30rpx; right:auto; top:50%; transform:translateY(-50%); color:#333; }
+.second .content { max-height:66vh; }
+/* #endif */
 </style>

@@ -50,3 +50,24 @@ test('startup reuses only the last confirmed presentation for this backend and A
   assert.equal(app.thirdAppearance.value, false)
   assert.equal(open('one').customTabBar.value, false)
 })
+
+test('only preview A and B share the four user routes and care identity flow', () => {
+  const source = readFileSync(new URL('../store/appearance.js', import.meta.url), 'utf8')
+    .replace(/^import .*$/gm, '').replace(/^export /gm, '')
+  for (const preview of [false, true]) {
+    const app = runInNewContext(source + '\n;({ applyPresentation, firstAppearance, secondAppearance, careAppearance, thirdAppearance, appearanceTabBar })', {
+      __PEIZHEN_PREVIEW__: preview, API_ORIGIN: '', wechatAppId: () => 'demo',
+      normalizePresentation, needsCustomTabBar,
+      shallowRef: value => ({ value }), computed: read => ({ get value() { return read() } }),
+    })
+    for (const appearance of ['A', 'B', 'C', 'B', 'A']) {
+      app.applyPresentation({ appearance, tab_bar: [feedback] })
+      assert.equal(app.firstAppearance.value, appearance === 'A')
+      assert.equal(app.secondAppearance.value, preview && appearance === 'B')
+      assert.equal(app.thirdAppearance.value, appearance === 'C')
+      assert.equal(app.careAppearance.value, appearance === 'A' || (preview && appearance === 'B'))
+      assert.deepEqual(app.appearanceTabBar.value.map(t => t.icon),
+        preview && appearance !== 'C' ? ['home', 'service', 'order', 'profile'] : ['feedback'])
+    }
+  }
+})

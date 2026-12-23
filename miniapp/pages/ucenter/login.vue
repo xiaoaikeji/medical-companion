@@ -2,9 +2,9 @@
 // #ifdef PEIZHEN_PREVIEW
 import { lab, consume, restoreLogin } from '@/store/local.js'
 import { preview } from '@/store/catalog.js'
-import { firstAppearance } from '@/store/appearance.js'
+import { careAppearance } from '@/store/appearance.js'
 const register = ref(false)
-const careLogin = computed(() => preview.value && firstAppearance.value)
+const careLogin = computed(() => preview.value && careAppearance.value)
 // #endif
 // #ifndef PEIZHEN_PREVIEW
 const careLogin = false

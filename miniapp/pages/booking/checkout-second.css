@@ -1,0 +1,71 @@
+/* B 沿用预约页的草稿、操作栏与弹层，尺寸按 375 视口换算。 */
+.checkout.care-second { padding-bottom:calc(115px + env(safe-area-inset-bottom)); background:#f0f0f0; }
+.steps { height:222rpx; padding:60rpx 40rpx 0; background:var(--care-hero); color:white; }
+.progress { height:26rpx; background:linear-gradient(90deg,transparent,white 13%); border:1px solid white; border-radius:32rpx; }
+.step-names { display:flex; text-align:center; font-size:24rpx; margin-top:37rpx; font-weight:550; }
+.step-names text { flex:1; }
+.step-names text:first-child { font-weight:700; }
+.care-second .bc-card { padding:0 24rpx; margin:20rpx var(--care-gutter); overflow-wrap:anywhere; }
+.care-second .service-card { position:relative; margin-top:-30rpx; min-height:114rpx; font-size:28rpx; font-weight:600; }
+.mark { font-size:25rpx; color:var(--care-price); margin-right:12rpx; }
+.info,.base-price,.plan,.hint { color:#696560; font-weight:400; font-size:24rpx; }
+.info { white-space:pre; }
+.care-second .contacts { padding:0 20rpx; }
+.care-second.checkout .contacts .bc-row { min-height:115rpx; }
+.care-second .required::after { content:none; }
+.care-second .required { position:relative; }
+.care-second .required::before { content:'*'; color:#c33219; position:absolute; left:-13rpx; }
+.care-second.checkout .bc-row { font-size:27rpx; min-height:44px; gap:14rpx; }
+.care-second .bc-val { font-weight:400; color:var(--care-text); }
+.care-second .bc-val.placeholder { color:var(--care-muted); }
+.care-second.checkout .contact-pair input { text-align:left; font-size:27rpx; min-height:44px; }
+.care-second .contact-pair .contact { flex:.55; margin-right:10rpx; }
+.care-second .contact-pair .phone { flex:1; }
+.care-second .booking-info { padding-top:22rpx; padding-bottom:4rpx; }
+.care-second.checkout .bc-title { margin:0; line-height:42rpx; font-size:29rpx; color:#474440; }
+.care-second.checkout .compact-row { padding:0; border:0; min-height:80rpx; }
+.region,.location { display:flex; align-items:center; min-height:44px; }
+.region { color:var(--care-link); max-width:30%; margin-right:10rpx; overflow-wrap:anywhere; }
+.hint { line-height:1.5; padding-bottom:8rpx; }
+.hint.invalid { color:#ae3c2c; }
+.booking-info .hint { border-bottom:1px solid var(--care-border); }
+.care-second.checkout .staff { padding:0; min-height:80rpx; }
+.switch { display:flex; align-items:center; padding:3rpx; flex:none; border-radius:40rpx; width:92rpx; height:56rpx; border:1px solid var(--care-accent); }
+.switch.assigned { justify-content:flex-end; background:var(--care-brand); }
+.switch::before { content:''; width:46rpx; height:46rpx; border-radius:50%; background:white; box-shadow:1px 1px 5px #0003; }
+.base-price { min-height:64rpx; }
+.plan { padding:8rpx 16rpx; border-radius:9rpx; min-height:80rpx; background:#fcf7ee; }
+.plan,.plan .bc-val { color:#8c400f; }
+.bill { min-height:80rpx; font-size:30rpx; font-weight:650; color:var(--care-price); font-variant-numeric:tabular-nums; }
+.bill text:last-child { font-size:32rpx; }
+.care-second .preference { padding:8rpx 24rpx 16rpx; }
+.care-link { min-height:44px; font-size:25rpx; }
+.preference .bc-options { margin:0 0 12rpx; gap:12rpx; }
+.preference .bc-chip { min-height:42px; padding:6rpx 14rpx; font-size:25rpx; background:white; border:1px solid var(--care-border); }
+.preference .bc-on { background:var(--care-tint); }
+.care-second .requirements { padding:22rpx 24rpx; }
+.remark { font-size:27rpx; line-height:1.5; width:100%; height:140rpx; padding-top:24rpx; }
+.terms { padding:0 32rpx; }
+.terms text { font-weight:600; }
+.care-second .bc-bar { display:block; padding:0 20rpx calc(10rpx + env(safe-area-inset-bottom)); box-shadow:none; }
+.review,.ack { display:flex; align-items:center; justify-content:center; min-height:44px; font-size:26rpx; }
+.review { flex-wrap:wrap; }
+.review .bc-link { line-height:44px; }
+.check { box-sizing:border-box; margin-right:7rpx; width:28rpx; height:28rpx; border:1px solid #848484; border-radius:50%; text-align:center; line-height:24rpx; font-size:21rpx; }
+.checked { background:var(--care-brand); border-color:var(--care-brand); color:white; }
+.care-second .bc-bar .bc-primary { font-size:30rpx; padding:9px; }
+.care-second .submit.waiting { background:#f6f6f6; color:#6c6c6c; }
+.region-choice { width:calc(33.333% - 6px); overflow-wrap:anywhere; min-height:44px; }
+.explanation { font-size:28rpx; line-height:1.75; padding:26rpx; background:#fff6e9; border:1px solid #f7c590; color:#a44210; border-radius:9rpx; margin-bottom:28rpx; }
+.care-second .calendar .time,.care-second .calendar .day,.care-second .choice { color:var(--care-text); background:#faf9f7; border-color:#f2e6dc; }
+.care-second .calendar .bc-on,.care-second .toggle.enabled { color:white; background:var(--care-action); }
+.care-second .calendar .bc-muted,.care-second .choice.unavailable { color:#948e89; background:#f6f6f6; border-color:transparent; }
+.care-second .choice.selected,.care-second .toggle { color:var(--care-link); background:var(--care-tint); border-color:#efac7c; }
+.care-second .calendar-heading,.care-second .period-label,.care-second .earliest,.care-second .payable,.care-second .duration { color:var(--care-muted); }
+.care-second .selected-label,.care-second .due { color:var(--care-link); }
+.care-second .sending { background:#241205aa; }
+@media(max-width:359px){
+  .care-second.checkout .contact-pair input,.care-second.checkout .bc-row,.review,.ack { font-size:12px; }
+  .care-second .contact-pair .contact { flex:.47; }
+  .preference .bc-chip { padding:6rpx 12rpx; }
+}

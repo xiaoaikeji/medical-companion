@@ -10,15 +10,28 @@ import { locationPoint, openLocation } from '@/utils/location.js'
 
 // #ifdef PEIZHEN_PREVIEW
 import { ref } from 'vue'
+import HomeSecond from './components/home_second.vue'
+import { money } from '@/utils/format.js'
 import HomeFirst from './components/home_first.vue'
-import { firstAppearance } from '@/store/appearance.js'
+import { firstAppearance, secondAppearance } from '@/store/appearance.js'
 import {
-  preview, startPreview, refreshCatalog, sheet, homeData, pending, openService, serviceCategory, chooseScenario,
+  preview, startPreview, refreshCatalog, sheet, homeData, pending, openService, serviceCategory, serviceFocus, chooseScenario,
 } from '@/store/catalog.js'
 import { market, go, people, lab, user, requireUser } from '@/store/local.js'
 import { openOrders } from '@/store/orders.js'
 import { scenarios } from '@/mock/catalog.js'
 
+const showSecond = computed(() => preview.value && secondAppearance.value)
+const secondCategory = ref('')
+const packages = computed(() => {
+  if (!homeData.value.packages) return []
+  return market.plans.filter(plan => plan.enabled && homeData.value.packages.some(p => p.name === plan.name))
+    .map(p => {
+      const count = p.groups.reduce((sum, group) => sum + group.total, 0)
+      return { name: p.name, photo: p.photo, price: money(p.price), count,
+        hint: count > 1 ? '约¥' + (p.price / 100 / count).toFixed(2) + '/次' : p.tag }
+    }).sort((a,b) => Number(a.count === 1) - Number(b.count === 1))
+})
 const showFirst = computed(() => preview.value && firstAppearance.value)
 watch(configurationStatus, startPreview, { immediate: true })
 const category = ref('accompany')
@@ -35,8 +48,9 @@ function openPlan(name) {
 
 function shortcut(item) {
   if (item.icon === 'advisor') return go('people/index')
-  if (item.icon === 'family') return go('people/shared')
+  if (item.icon === 'family' && !item.category) return go('people/shared')
   if (!item.category) return pending(item.name)
+  serviceFocus.value = showSecond.value ? { title: item.name, project: item.project || '' } : null
   serviceCategory.value = item.category
   uni.switchTab({ url: '/pages/service/index' })
 }
@@ -52,7 +66,7 @@ const title = computed(() => organization.value.company_name || appName.value)
 onShow(() => handleTabShow(home))
 onPullDownRefresh(async () => {
   // #ifdef PEIZHEN_PREVIEW
-  if (showFirst.value) {
+  if (showFirst.value || showSecond.value) {
     try { if (!sheet.value) await refreshCatalog() } finally { uni.stopPullDownRefresh() }
     return
   }
@@ -63,7 +77,7 @@ onPullDownRefresh(async () => {
 
 <template>
   <!-- #ifdef PEIZHEN_PREVIEW -->
-  <page-meta :page-style="showFirst && sheet ? 'overflow:hidden' : ''" />
+  <page-meta :page-style="(showFirst || showSecond) && sheet ? 'overflow:hidden' : ''" />
   <home-first v-if="showFirst" :app-name="appName" :home-data="homeData" :people="people"
     :category="category" :show-recruitment="showRecruitment" :applied="!!application" :scenarios="scenarios"
     @select="category = $event" @service="openService" @retry="refreshCatalog" @orders="openOrders('全部')"
@@ -72,6 +86,12 @@ onPullDownRefresh(async () => {
     @people="go('people/index')" @person="go('people/profile', { id: $event })"
     @shared="go('people/shared')" @join="requireUser() && go('join/index')"
     @pending="pending" @scenario="chooseScenario" />
+  <home-second v-else-if="showSecond" class="second-home" :app-name="appName" :banner="homeData.banner" :packages="packages"
+    :category="secondCategory" :scenarios="scenarios" :show-recruitment="showRecruitment" :applied="!!application"
+    @select="secondCategory = $event" @service="openService" @retry="refreshCatalog" @orders="openOrders('全部')"
+    @shortcut="shortcut" @plans="go('benefits/cards')" @plan="openPlan"
+    @gift="requireUser() && go('benefits/cards', { tab: 'gift' })" @shared="go('people/shared')"
+    @join="requireUser() && go('join/index')" @scenario="chooseScenario" />
   <template v-else>
   <!-- #endif -->
   <view class="home" :class="[appearanceClass, { grid: customAppearance && !thirdAppearance }]">
