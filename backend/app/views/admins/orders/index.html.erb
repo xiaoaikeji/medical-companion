@@ -46,8 +46,7 @@
         <th class="px-1 w-1 text-nowrap">服务对象</th>
         <th class="px-1 text-nowrap">来源应用</th>
         <th class="px-1 w-1 text-nowrap">履约状态</th>
-        <th class="px-1 w-1 text-nowrap">协调进度</th>
-        <th class="px-1 w-1 text-nowrap">材料进度</th>
+        <th class="px-1 w-1 text-nowrap">办理进度</th>
         <% %w[支付状态 应付金额 预约时间].each do |label| %><th class="px-1 w-1 text-nowrap"><%= label %></th><% end %>
         <th class="w-1 px-1">操作</th>
       </tr></thead>
@@ -65,13 +64,11 @@
             <% end %>
             <td class="px-1 text-nowrap" data-label="服务对象"><%= order_name(order.snapshot.dig("patient", "name")) %></td>
             <td class="px-1" data-label="来源应用"><div class="flex-fill"><div class="w-0 min-w-100"><%= order_source(order) %></div></div></td>
-            <% progress = (coordination_status(order) if order.coordination.present? || order.status == "coordinating") %>
             <td class="px-1 marketing-status" data-label="履约状态">
               <%= order_badge(order.fulfillment_key, Admins::OrderList::STATES) %>
             </td>
-            <td class="px-1 text-nowrap" data-label="协调进度"><%= progress || "—" %></td>
-            <td class="px-1 material-progress" data-label="材料进度">
-              <span class="text-nowrap"><%= Appointments::Materials::LABELS.fetch(order.material_key, "—") %></span>
+            <td class="px-1 order-progress" data-label="办理进度">
+              <span class="text-nowrap"><%= order_list_progress(order) %></span>
               <% if order.material_overdue %><span class="badge bg-red-lt">补交超时</span><% end %>
             </td>
             <td class="px-1" data-label="支付状态">

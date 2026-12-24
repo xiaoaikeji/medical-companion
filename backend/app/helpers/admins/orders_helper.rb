@@ -27,6 +27,15 @@ module Admins::OrdersHelper
     end
   end
 
+  def order_list_progress(order)
+    # A confirmed plan stays on the order after settlement. Show the current
+    # checklist here and retain that earlier decision in the detail history.
+    return Appointments::Materials::LABELS.fetch(order.material_key, "—") if order.material_key
+    return coordination_status(order) if order.status == "coordinating" || order.coordination.present?
+
+    "—"
+  end
+
   def coordination_status(order)
     deadline = Appointments::Coordination.deadline(order)
     return "已到期待复核" if deadline && deadline <= Time.current

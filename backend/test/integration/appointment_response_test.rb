@@ -181,7 +181,7 @@ class AppointmentResponseTest < ActionDispatch::IntegrationTest
     travel_to(due + 1.second) do
       get admins_orders_path(status: "overdue")
       assert_select 'nav[aria-label="材料进度"] a.active', text: "补交超时"
-      assert_select 'td[data-label="材料进度"]', text: /待补材料.*补交超时/m
+      assert_select 'td[data-label="办理进度"]', text: /待补材料.*补交超时/m
       assert_select "td.marketing-status", text: "人员已接单"
       get admins_orders_path(status: "accepted", material: "overdue")
       assert_select "tbody tr", count: 1
@@ -250,7 +250,7 @@ class AppointmentResponseTest < ActionDispatch::IntegrationTest
       get admins_orders_path(filters.merge(status: "accepted"))
       assert_select "tbody tr", count: 1, text: /#{pending.order_no}/
       assert_select "td.marketing-status", text: "人员已接单"
-      assert_select 'td[data-label="材料进度"]', text: "待逐项授权"
+      assert_select 'td[data-label="办理进度"]', text: "待逐项授权"
       combination = filters.merge(status: "accepted", material: "consent")
       assert_select "nav a[href=?]", admins_orders_path(combination), text: "待逐项授权"
       get admins_orders_path(combination)

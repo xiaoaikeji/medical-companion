@@ -300,16 +300,25 @@ class AppointmentPaymentsTest < ActionDispatch::IntegrationTest
     order = flow.propose!(desk, order.id, version: 0, ticket: item.ticket)
     proposal = flow.receive!(@b, order.id, version: order.lock_version)
     order = flow.respond!(@b, order.id, version: proposal.version, decision: :agree)
+    sign_in desk
+    get admins_orders_path(q: order.order_no)
+    assert_select 'td[data-label="办理进度"]', text: "已选安排，待核价"
     @service.update!(price: 22200)
     travel_to(20.minutes.from_now) do
       quote = user.preview(order.id, version: order.lock_version)
       order = user.confirm!(order.id, version: order.lock_version, ticket: quote.ticket)
       assert_equal 18800, order.payable
       assert_equal 15.minutes.from_now, order.expires_at
+      get admins_orders_path(q: order.order_no)
+      assert_select 'td[data-label="办理进度"]', text: "已确认方案"
       start(order)
       notify(order, data(order))
       assert_response :success
       assert_equal "notify", order.reload.details.dig("assignment", "handoff")
+      get admins_orders_path(q: order.order_no, material: "unconfirmed")
+      assert_select 'td[data-label="办理进度"]', text: "待核清单"
+      get admins_order_path(order)
+      assert_select "#coordination", text: /已确认方案/
       assert_equal @taker.id, order.coordination["taker_id"]
       Appointments::Dispatch.direct!(order.id)
       assert_equal @taker.id, order.reload.taker_id

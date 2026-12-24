@@ -59,14 +59,16 @@ class OrdersFlowTest < ActionDispatch::IntegrationTest
     [ {}, { owner: @buyer.id }, { owner: @buyer.id, patient: @patient.id } ].each do |scope|
       get admins_orders_path(scope)
       assert_response :ok
-      assert_equal %w[履约状态 协调进度 材料进度 支付状态 应付金额 预约时间 操作], css_select("thead th").map(&:text).last(7)
+      assert_equal %w[履约状态 办理进度 支付状态 应付金额 预约时间 操作], css_select("thead th").map(&:text).last(6)
       %w[履约状态 材料进度 支付状态 来源应用].each do |label|
         assert_select "nav[aria-label=?] a.active", label, text: "全部"
       end
       assert_select "td.marketing-status", count: css_select("tbody tr").size do |cells|
         cells.each { |cell| assert_equal cell.at_css(".badge").text, cell.text.strip }
       end
-      assert_select 'td[data-label="材料进度"]', text: "—"
+      assert_select 'td[data-label="办理进度"]', text: "—"
+      assert_select 'td[data-label="办理进度"]', text: "待提出方案", count: 1
+      assert_select 'td[data-label="材料进度"], td[data-label="协调进度"]', count: 0
       assert_select 'td[data-label="订单编号"]', text: @first.order_no
       assert_select 'td[data-label="应付金额"]', text: "188 元"
       assert_select 'td[data-label="应付金额"]', text: "待确定"
