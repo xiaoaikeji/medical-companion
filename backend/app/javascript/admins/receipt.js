@@ -17,6 +17,7 @@ document.querySelectorAll("[data-receipt-feedback]").forEach(feedback => {
     });
     button.addEventListener("error.bs.clipboard", () => {
       clear();
+      window.tabler.Clipboard.getInstance(button)?.reset();
       feedback.classList.add("text-danger");
       feedback.textContent = "复制失败，请手动复制";
       window.getSelection()?.selectAllChildren(modal.querySelector(button.dataset.bsTarget));

@@ -12,11 +12,14 @@
           <% if row[key].present? %>
             <% target = "receipt-#{row.id}-#{key}" %>
             <span id="<%= target %>" class="text-break user-select-all"><%= row[key] %></span>
-            <span class="d-inline-flex flex-shrink-0" data-bs-toggle="tooltip" data-bs-custom-class="pe-none" title="复制<%= label %>">
-              <button type="button" class="btn btn-icon btn-sm btn-ghost-secondary" aria-label="复制<%= label %>"
-                      data-bs-toggle="clipboard" data-bs-target="#<%= target %>">
-                <%= render "layouts/admins/icon", name: :copy %>
-              </button>
+            <span class="code-block d-contents">
+              <span class="d-inline-flex flex-shrink-0" data-bs-toggle="tooltip" data-bs-custom-class="pe-none" title="复制<%= label %>">
+                <button type="button" class="code-block-copy" aria-label="复制<%= label %>"
+                        data-bs-toggle="clipboard" data-bs-target="#<%= target %>">
+                  <span class="clipboard-label"><%= render "layouts/admins/icon", name: :copy %></span>
+                  <span class="clipboard-feedback" hidden><%= render "layouts/admins/icon", name: :check %></span>
+                </button>
+              </span>
             </span>
           <% else %>
             —

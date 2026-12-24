@@ -32,7 +32,9 @@ class FinancialRecordsTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "tbody tr", count: 1
     assert_record_amounts
-    assert_select ".modal [data-bs-toggle='clipboard']", count: 3
+    assert_select ".modal .code-block button.code-block-copy[data-bs-toggle='clipboard']", count: 3 do
+      assert_select ".clipboard-feedback[hidden]", count: 3
+    end
     assert_select ".modal a", count: 0
     get admins_refund_records_path(q: "REF-12", status: "processing")
     assert_response :success
