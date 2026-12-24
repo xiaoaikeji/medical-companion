@@ -46,7 +46,9 @@ function open(item) {
 function icon(item) {
   const active = activeTab(item)
   // #ifdef PEIZHEN_PREVIEW
-  if (props.staffIndex >= 0 || !appearanceClass.value || secondAppearance.value) return '/static/care/tabbar/' + item.icon + (active ? '-active' : '') + '.png'
+  if (props.staffIndex < 0 && secondAppearance.value)
+    return '/static/care/tabbar/b-' + item.icon + (active ? '-active' : '') + '.svg'
+  if (props.staffIndex >= 0 || !appearanceClass.value) return '/static/care/tabbar/' + item.icon + (active ? '-active' : '') + '.png'
   // #endif
   if (active && thirdAppearance.value) return '/static/tabbar/third/' + item.icon + '.png'
   return '/static/tabbar/' + item.icon + (active ? '-active' : '') + '.png'
@@ -114,8 +116,7 @@ function icon(item) {
 .tab-bar.care-second, .tab-bar-space.care-second { height:calc(96rpx + env(safe-area-inset-bottom)); min-height:calc(47px + env(safe-area-inset-bottom)); }
 .tab-bar.care-second .tab-item { color:#333; gap:2rpx; font-size:21rpx; line-height:26rpx; }
 .tab-bar.care-second .tab-selected { color:var(--care-brand); }
-.tab-bar.care-second .tab-icon { width:44rpx; height:44rpx; filter:brightness(0) opacity(.78); }
-.tab-bar.care-second .tab-selected .tab-icon { filter:brightness(0) saturate(100%) invert(49%) sepia(91%) saturate(1564%) hue-rotate(343deg) brightness(103%); }
+.tab-bar.care-second .tab-icon { width:max(20px,44rpx); height:max(20px,44rpx); }
 .tab-bar.care-second .tab-pressed { background:#fff5ec; }
 /* #endif */
 </style>
