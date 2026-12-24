@@ -3,7 +3,8 @@ class ServiceBooking
 
   # A server-verified slot can carry the staffing checks. Back-office estimates
   # without a specific attendant are never evidence of staff availability.
-  def self.conditions!(service:, at:, now:, hospital_id:, area_id:, redemption:, selected_skill_ids:, manual_hospital: nil, time_pending: false)
+  def self.conditions!(service:, at:, now:, hospital_id:, area_id:, redemption:, selected_skill_ids:,
+                       manual_hospital: nil, time_pending: false, dispatch_order: nil)
     begin
       service.bookable!(redemption: redemption)
     rescue Catalog::Error => error
@@ -12,7 +13,14 @@ class ServiceBooking
     settings = Directory.booking.settings
     days = settings["max_days"]
     raise Catalog::Error, "请先在预约设置发布最远可约天数" unless days.is_a?(Integer) && days.positive?
-    unless time_pending && at.nil? && service.location_type == "hospital"
+    # The booking window governs choosing a time, not staffing an already settled slot.
+    if dispatch_order
+      unless dispatch_order.is_a?(Order) && dispatch_order.persisted? && !dispatch_order.changed? &&
+          Appointments::Dispatch.settled?(dispatch_order) && dispatch_order.service_id == service.id &&
+          dispatch_order.scheduled_at == at && at > now
+        raise Unavailable, "请重新核实原单及预约时间"
+      end
+    elsif !(time_pending && at.nil? && service.location_type == "hospital")
       earliest = now + service.rules.fetch("advance_booking", 0).minutes
       raise Unavailable, "预约时间过早，请重新选择" unless at.respond_to?(:in_time_zone) && at >= earliest
       raise Unavailable, "超过最远可约日期" if at.in_time_zone.to_date > now.in_time_zone.to_date + days
@@ -44,10 +52,10 @@ class ServiceBooking
 
   def self.check!(service:, at:, hospital_id: nil, area_id: nil, address: nil, redemption: false,
                   now: Time.current, staff: nil, overtime_units: 0, selected_skill_ids: [],
-                  manual_hospital: nil, time_pending: false)
+                  manual_hospital: nil, time_pending: false, dispatch_order: nil)
     area, hospital, days, groups = conditions!(service: service, at: at, now: now, hospital_id: hospital_id,
       area_id: area_id, redemption: redemption, selected_skill_ids: selected_skill_ids,
-      manual_hospital: manual_hospital, time_pending: time_pending && !staff)
+      manual_hospital: manual_hospital, time_pending: time_pending && !staff, dispatch_order: dispatch_order)
     if service.location_type == "home" && address.blank?
       raise Catalog::Error, "请填写开放地区内的上门地址"
     end

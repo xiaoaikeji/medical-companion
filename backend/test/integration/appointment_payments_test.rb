@@ -445,6 +445,21 @@ class AppointmentPaymentsTest < ActionDispatch::IntegrationTest
     assert_equal 18800, order.paid
   end
 
+  test "a new lead time after confirmed cash payment does not interrupt the original invitation" do
+    order = submit
+    start(order)
+    notify(order, data(order))
+    assert_response :success
+    assert_equal "paid", order.reload.payment_status
+    original = order.attributes.slice("payment", "paid", "paid_at", "checkout", "snapshot", "scheduled_at")
+    @service.update!(rules: @service.rules.merge("advance_booking" => 3.days.in_minutes.to_i))
+    AppointmentDispatchWorker.new.perform(order.id)
+    assert_equal "invited", order.reload.assignment["status"]
+    assert_equal @taker.id, order.taker_id
+    assert_equal original, order.attributes.slice(*original.keys)
+    assert_equal 1, MarketingEvent.where(action: "settle").count
+  end
+
   test "receipt discrepancy between payment and dispatch preserves money without inviting" do
     order = submit
     start(order)

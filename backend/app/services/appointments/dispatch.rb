@@ -179,7 +179,7 @@ module Appointments
       end
       raise Review, "预约时间已过" unless @order.scheduled_at > Time.current
       Matching.for_order(@order, @order.scheduled_at, requested: id, exclusive: id.present?,
-        redemption: @order.checkout["choice"] == "card", explain: true)
+        redemption: @order.checkout["choice"] == "card", explain: true, dispatch: true)
     end
 
     def verifier = Rails.application.message_verifier("appointment-invitation")
@@ -189,6 +189,7 @@ module Appointments
     def issue!(person, kind)
       minutes = Directory.accept_minutes
       now = Time.current.floor(6)
+      raise Review, "预约时间已过" unless @order.scheduled_at > now
       @data.except!("direct_pending", "reason", "ended_at", "review_reason")
       @data.merge!("kind" => kind, "status" => "invited", "attempt_no" => BusinessNumber.generate(now),
         "invited_at" => now.iso8601(6), "deadline" => (now + minutes.minutes).iso8601(6),

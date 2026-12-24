@@ -13,21 +13,28 @@
     <% if order.payment_review? %>
       <div class="text-danger">待核账，暂停安排</div>
     <% elsif state == "invited" || state == "expired" %>
-      <%= render "admins/shared/field_rows", columns: 2, spacious: true, fields: {
-            "当前被邀人" => "#{@invited_name} · ##{order.taker_id}", "邀请方式" => Appointments::Dispatch::KINDS[data["kind"]],
-            "派单编号" => data["attempt_no"], "接单截止" => order.invitation_due.strftime("%Y-%m-%d %H:%M:%S") } %>
-      <% if state == "expired" %>
-        <div class="text-danger mt-2">接单已超时，本轮邀请失效，待系统撤回。</div>
-      <% else %>
-        <div class="d-flex gap-2 mt-3 align-items-center flex-wrap">
+      <% invitee = capture do %>
+        <div class="d-flex align-items-center flex-wrap column-gap-3 row-gap-2">
+          <span><%= @invited_name %> · <span class="text-nowrap">#<%= order.taker_id %></span></span>
           <% if @can_withdraw %>
-            <button type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#withdraw-invitation">
-              <%= render "layouts/admins/icon", name: :close %>撤回邀请
+            <button type="button" class="btn btn-sm btn-outline-secondary text-nowrap" data-bs-toggle="modal" data-bs-target="#withdraw-invitation">
+              <%= render "layouts/admins/icon", name: :rotate %>撤回邀请
             </button>
           <% end %>
-          <span class="text-secondary">消息待通知</span>
-          <%= render "admins/shared/field_help", label: "查看通知说明", text: "邀请已生效，接单时限从发出邀请时起算。消息渠道尚未接入，请及时跟进。" %>
         </div>
+      <% end %>
+      <% invitation = { "当前被邀人" => invitee, "邀请方式" => Appointments::Dispatch::KINDS[data["kind"]],
+                        "派单编号" => data["attempt_no"], "接单截止" => order.invitation_due.strftime("%Y-%m-%d %H:%M:%S") } %>
+      <% if state == "invited" %>
+        <% invitation["通知状态"] = capture do %>
+          <span class="d-inline-flex align-items-center gap-1">待通知
+            <%= render "admins/shared/field_help", label: "查看通知说明", text: "邀请已生效，接单时限从发出邀请时起算。消息渠道尚未接入，请及时跟进。" %>
+          </span>
+        <% end %>
+      <% end %>
+      <%= render "admins/shared/field_rows", columns: 2, spacious: true, fields: invitation %>
+      <% if state == "expired" %>
+        <div class="text-danger mt-2">接单已超时，本轮邀请失效，待系统撤回。</div>
       <% end %>
     <% elsif state == "review" %>
       <div class="text-danger"><%= data["review_reason"].presence || "原安排已失效，请与下单人核实。" %></div>

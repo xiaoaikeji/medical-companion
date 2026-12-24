@@ -39,6 +39,14 @@ class AppointmentDispatchTest < ActionDispatch::IntegrationTest
     assert_select "#dispatch", text: /待人员接单/
     assert_select "dd", text: "已保留，待接单"
     assert_select "head script[src*='tom-select.base']", count: 1
+    assert_select "#dispatch dd", text: /#{@taker.nickname} · ##{@taker.id}/ do
+      assert_select "button.btn-sm[data-bs-target='#withdraw-invitation'] svg"
+    end
+    assert_select "#dispatch dt", text: "通知状态"
+    assert_select "#dispatch dd", text: /待通知/ do
+      assert_select "button[aria-label='查看通知说明']"
+      assert_select "button[data-bs-target='#withdraw-invitation']", count: 0
+    end
     assert_select "#withdraw-invitation select[data-enhanced-select=single]"
     assert_select "#invite-person", count: 0
     assert_select "a[href=?]", admins_orders_path(context)
@@ -133,6 +141,9 @@ class AppointmentDispatchTest < ActionDispatch::IntegrationTest
     travel_to(order.invitation_due) do
       first = order.assignment["attempt_no"]
       assert_not order.active_invitation?(first)
+      get admins_order_path(order)
+      assert_select "#dispatch", text: /接单已超时/
+      assert_select "#withdraw-invitation, [data-bs-target='#withdraw-invitation'], [aria-label='查看通知说明']", count: 0
       assert_raises(Catalog::Error) { withdraw(order) }
       assert_empty Appointments::Calendar.for(taker_ids: [ @taker.id ])
       get admins_orders_path(status: "invited")
@@ -151,11 +162,16 @@ class AppointmentDispatchTest < ActionDispatch::IntegrationTest
 
   test "direct failure keeps the original, and an accepted or cancelled round cannot be timed out" do
     order = covered(person: @taker.id)
+    hold = order.assignment.fetch("hold")
     @taker.update!(status: 4)
     Flow.direct!(order.id)
     assert_equal "review", order.reload.assignment["handoff"]
     assert_equal "covered", order.payment_status
     assert_nil order.taker_id
+    assert_equal @taker.id, order.assignment["requested_taker_id"]
+    assert_equal hold, order.assignment["hold"]
+    assert_raises(Marketing::Pending) { Appointments::Reservation.sync!(order.id) }
+    assert_raises(Catalog::Error) { choices(order) }
     @taker.update!(status: 1)
     AppointmentDispatchWorker.new.perform
     assert_nil order.reload.taker_id
@@ -203,6 +219,20 @@ class AppointmentDispatchTest < ActionDispatch::IntegrationTest
     assert_response :forbidden
     assert_raises(ActiveRecord::RecordNotFound, Patients::Denied) { invite(order, ticket) }
     assert_nil order.reload.taker_id
+  end
+
+  test "revoking order access prevents viewing or withdrawing an active invitation" do
+    order = covered
+    invite(order)
+    attempt = order.reload.assignment.fetch("attempt_no")
+    Setting.find_by!(key: "admin_user_access:#{@desk.id}").delete
+    get admins_order_path(order)
+    assert_response :forbidden
+    assert_select "#withdraw-invitation, [data-bs-target='#withdraw-invitation']", count: 0
+    post invitation_admins_order_path(order), params: { operation: "withdraw", version: order.lock_version,
+      attempt: attempt, reason: "verify" }
+    assert_response :forbidden
+    assert order.reload.active_invitation?(attempt)
   end
 
   test "a different current person, a new time limit or wrong selection never reuses old permission" do
@@ -321,7 +351,107 @@ class AppointmentDispatchTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a settled platform appointment can still query and invite inside the new booking cut-off" do
+    set_lead_time
+    order = covered
+    travel_to(@at - 119.minutes)
+    assert_raises(ServiceBooking::Unavailable) { Appointments::Matching.for_order(order, @at - 30.minutes) }
+    assert_raises(ServiceBooking::Unavailable) { Appointments::Matching.for_order(order, @at - 30.minutes, dispatch: true) }
+    assert_raises(ServiceBooking::Unavailable) do
+      ServiceBooking.check!(service: @service, at: @at, hospital_id: @hospital.id, dispatch_order: order.attributes)
+    end
+    get admins_order_path(order, candidates: 1)
+    assert_response :ok
+    assert_select "#invite-person"
+    invite(order)
+    assert_equal @taker.id, order.reload.taker_id
+    assert_equal @at, order.scheduled_at
+    assert_equal "invited", order.assignment["status"]
+  end
+
+  test "delayed direct work converts the same hold after the lead-time cut-off" do
+    set_lead_time
+    order = covered(person: @taker.id)
+    hold = order.assignment.fetch("hold")
+    travel_to(@at - 119.minutes)
+    2.times { AppointmentDispatchWorker.new.perform(order.id) }
+    assert_equal @taker.id, order.reload.taker_id
+    assert_equal hold.merge("status" => "converted"), order.assignment["hold"]
+    assert_equal :invited, Appointments::Calendar.for(taker_ids: [ @taker.id ]).sole[:state]
+    assert_equal 1, Log.where(action: "appointment.invited").count
+    assert_empty Log.where(action: "appointment.dispatch_review")
+  end
+
+  test "a timed out platform invitation can be offered to a different person at the original time" do
+    set_lead_time
+    order = covered
+    invite(order)
+    first = order.reload.assignment.fetch("attempt_no")
+    travel_to(order.invitation_due + 1.second)
+    Flow.expire!(order.id, first)
+    alternate = Taker.create!(name: "林静", nickname: "小静", phone: "13900000291", status: 1, user: @other, area: @area, profile: @taker.profile)
+    ticket = choices(order.reload).find { |choice| choice.id == alternate.id }.ticket
+    invite(order, ticket)
+    assert_equal alternate.id, order.reload.taker_id
+    assert_not_equal first, order.assignment.fetch("attempt_no")
+    assert_equal @at, order.scheduled_at
+    assert_empty Appointments::Calendar.for(taker_ids: [ @taker.id ])
+  end
+
+  test "shortening the horizon affects new bookings and first scheduling but not a settled original" do
+    future = @at + 7.days
+    order = covered(at: future)
+    untimed = covered(at: nil, key: "untimed")
+    @settings.update!(settings: @settings.settings.merge("max_days" => 2))
+    assert_raises(ServiceBooking::Unavailable) { record(@c, "new", at: future, patient_id: @foreign.id) }
+    assert_raises(ServiceBooking::Unavailable) do
+      Appointments::Scheduling.preview(@desk, untimed.id, version: untimed.lock_version, at: future)
+    end
+    invite(order)
+    assert_equal future, order.reload.scheduled_at
+    assert_equal @taker.id, order.taker_id
+  end
+
+  test "new requests, settlement and choosing another time still enforce lead time" do
+    set_lead_time
+    intake = Appointments::Intake.new(@b)
+    args = { key: "awaiting", values: @values }
+    ticket = intake.preview(**args, choice: "coupon", coupon_id: voucher(@service.price).id).ticket
+    order = intake.record!(**args, ticket: ticket)
+    travel_to(@at - 119.minutes)
+    assert_raises(ServiceBooking::Unavailable) { record(@c, "new", patient_id: @foreign.id) }
+    assert_raises(ServiceBooking::Unavailable) { Appointments::Payment.new(@a).cover!(order.id, ticket: ticket) }
+    assert_equal "pending_settlement", order.reload.status
+    assert_raises(Catalog::Error) { choices(order) }
+    assert_raises(ServiceBooking::Unavailable) { Appointments::Matching.for_order(order, @at, dispatch: true) }
+  end
+
+  test "inside the lead time dispatch still checks location, leave and the actual start" do
+    set_lead_time
+    order = covered
+    ticket = choices(order).sole.ticket
+    travel_to(@at - 119.minutes)
+    @hospital.update!(enabled: false)
+    assert_raises(ServiceBooking::Unavailable) { invite(order, ticket) }
+    @hospital.update!(enabled: true)
+    profile = @taker.profile
+    leave = { status: "approved", start_at: @at.iso8601, end_at: (@at + 1.hour).iso8601 }
+    @taker.update!(profile: profile.merge("schedule" => profile.fetch("schedule").merge("leaves" => [ leave ])))
+    assert_raises(Appointments::Matching::Conflict) { invite(order, ticket) }
+    @taker.update!(profile: profile)
+    travel_to(@at)
+    assert_raises(Flow::Review) { invite(order, ticket) }
+    assert_nil order.reload.taker_id
+    assert_empty Log.where(action: "appointment.invited")
+  end
+
   private
+
+  def set_lead_time
+    travel_to(@at - 121.minutes)
+    @service.update!(rules: @service.rules.merge("advance_booking" => 120))
+    @values[:service_version] = @service.lock_version
+  end
 
   def covered(person: nil, key: "original", at: @at, card: nil)
     intake = Appointments::Intake.new(@b)
