@@ -89,10 +89,13 @@ export function confirmOffer(a, o, version) {
   occupy(a, o, price)
   if (!price.amount) settle(a, o)
 }
+const ownService = (a, o) => !!a && !a.closed && !a.accountDisabled && o?.owner === a.id && a.orders.includes(o)
+export const mayAmend = (a, o) => ownService(a, o) && settled(o) && !o.started && !o.ended &&
+  !o.cancelReview && ['待确认', '待服务'].includes(o.status)
 export function grant(a, o, k, version) {
   if (
+    !ownService(a, o) ||
     !o.assigned ||
-    o.owner !== a.id ||
     o.ended ||
     terminal(o) ||
     version !== o.version ||
@@ -106,29 +109,41 @@ export function grant(a, o, k, version) {
   updateStatus(a, o)
 }
 export function amend(a, o, values) {
-  if (!settled(o) || terminal(o) || o.started) return '服务开始后请联系客服'
+  if (!ownService(a, o)) return '请返回本人订单'
+  if (!mayAmend(a, o)) return '本单当前无法修改，请联系客服'
   if (!values.contact?.trim() || !/^1\d{10}$/.test(values.phone)) return '请填写有效联系人和电话'
+  // 只在本人原单中保留变更前的本单资料，不送往人员、提醒或订单列表。
+  o.originalContact ??= { contact:o.contact, phone:o.phone, remark:o.remark }
   Object.assign(o, { contact: values.contact.trim(), phone: values.phone, remark: values.remark })
   o.changes.push('本单联系人及备注已更新' + (o.assigned ? ' · 已模拟提醒接单人' : ''))
 }
 export function changeRequest(a, o, kind, patch, reason) {
-  if (!settled(o) || o.started || terminal(o) || o.change) return '当前不可申请变更'
+  if (!ownService(a, o)) return '请返回本人订单'
+  const fields = { 改期: ['start'], 换人: ['requested'], 换对象: ['patientId', 'task'], 变更地点: ['region','location','campus','district'] }
+  if (!Object.prototype.hasOwnProperty.call(fields, kind)) return '服务项目不可直接变更'
+  patch = Object.fromEntries([...fields[kind], 'summary'].filter(k => k in patch).map(k => [k, patch[k]]))
+  if (!mayAmend(a, o) || o.change) return '当前不可申请变更'
   if (!reason?.trim()) return '请填写申请原因'
   if (kind === '改期' && (!patch.start || patch.start === o.start)) return '请选择新的服务时间'
   if (kind === '换人' && (!patch.requested || patch.requested === (o.assigned || o.requested)))
     return '请先选择其他人员'
   if (kind === '换对象' && (!patch.patientId || patch.patientId === o.patientId)) return '请选择另一份档案'
+  if (kind === '换对象' && o.item.category === 'agency' && !patch.task?.trim()) return '请为新对象填写办理事项'
   if (kind === '变更地点' && (!patch.location?.trim() || patch.location === o.location))
     return '请填写新的地点'
   o.change = { kind, patch: { ...patch }, reason, version: o.version }
   o.review = '申请待客服复核，原安排保留'
 }
 export function reviewChange(a, o, conflict = false, confirmed = false) {
+  if (!ownService(a, o)) return '请返回本人订单'
   const c = o.change
-  if (!c || o.started || terminal(o) || o.version !== c.version) return '申请失效，请查看原单'
-  const d = { ...o, ...c.patch }
+  if (!c || !mayAmend(a, o) || o.version !== c.version) return '申请失效，请查看原单'
+  const d = { ...o, ...c.patch, clockAt: a.time?.() ?? o.clockAt }
   if (c.kind === '换人') d.assigned = ''
-  if (c.kind === '换对象') d.ability = ''
+  if (c.kind === '换对象') {
+    if (o.item.category === 'agency' && !c.patch.task?.trim()) return '请撤回后为新对象填写办理事项'
+    d.ability = ''
+  }
   const s = checkSlot(a, d)
   const family = a.family.find((p) => p.id === d.patientId)
   const card = a.passes.find((p) => p.id === o.quote.pass)
@@ -176,6 +191,8 @@ export function reviewChange(a, o, conflict = false, confirmed = false) {
   if (c.kind === '换对象') {
     o.patient = family.name
     o.care = {}
+    o.remark = ''
+    o.task = o.item.category === 'agency' ? c.patch.task.trim() : ''
     o.ability = o.emergency = o.emergencyPhone = ''
     o.reuse = false
   }

@@ -76,6 +76,10 @@ export function closeOrder(a, o) {
   retire(o, '已取消')
   o.cancelledAt = a.time?.() || Date.now()
   o.status = '已取消'
+  if (o.change) {
+    o.change = null
+    o.review = ''
+  }
   o.checkin = null
   o.grants = {}
   o.arrived = o.code = ''

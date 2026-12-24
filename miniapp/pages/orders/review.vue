@@ -1,4 +1,5 @@
 <script setup>
+import { secondAppearance } from '@/store/appearance.js'
 import { ref, computed, reactive } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import { records, user, owner, lab, active, allowed, go, toast, consume } from '@/store/local.js'
@@ -61,7 +62,7 @@ function begin() {
   edit.value = true
 }
 function submit() {
-  if (!o.value || !edit.value) return
+  if (!o.value || !can.value || !edit.value) return
   error.value = consume('提交失败')
     ? '网络异常，请重试'
     : rate(row.value.account, o.value, actor.value, model) || ''
@@ -95,8 +96,8 @@ function send() {
 </script>
 <template>
   <page-meta :page-style="selected ? 'overflow:hidden' : ''" />
-  <view class="care-page bc care-equity">
-    <view class="care-header"><custom-page-header inverse back :title="no ? '服务评价' : '我的评价'" /></view>
+  <view class="care-page bc care-equity" :class="{ 'care-second': secondAppearance }">
+    <view class="care-header"><custom-page-header :inverse="!secondAppearance" back :title="no ? '服务评价' : '我的评价'" /></view>
     <template v-if="staff && !no && actor">
       <view class="bc-hero"
         ><view class="bc-head">{{ avg || '暂无评价' }}</view
@@ -129,7 +130,7 @@ function send() {
         >
       </view>
       <view v-if="!list.length" class="bc-card">还没有收到公开评价</view>
-      <custom-panel v-if="selected" title="评价申诉" @close="selected = null">
+      <custom-panel :second="secondAppearance" v-if="selected" title="评价申诉" @close="selected = null">
         <view class="bc-note"
           >申诉针对收到的第 {{ selected.version }} 版，仅平台核实。不会变更订单、结算或资料权限。</view
         >
@@ -169,11 +170,12 @@ function send() {
       </view>
       <view v-if="edit && can" class="bc-card">
         <view class="bc-title">{{ staff ? '本次配合情况' : '本次服务体验' }}</view>
+        <view v-if="secondAppearance" class="rating-label">{{ model.stars ? model.stars + ' 星' : '请选择星级' }}</view>
         <view class="rating-row"
           ><view
             v-for="n in 5"
             :key="n"
-            class="star"
+            class="star" :id="'star-' + n" :aria-pressed="model.stars === n"
             :aria-label="n + '星'"
             aria-role="button"
             @tap="model.stars = n"
@@ -215,6 +217,8 @@ function send() {
 </template>
 <style scoped lang="scss">
 @import "./case.scss";
+.rating-label { text-align:center; margin-top:16rpx; font-size:26rpx; color:var(--care-link); }
+.care-second .star { color:var(--care-brand); }
 .rating-row {
   display: flex;
   justify-content: center;

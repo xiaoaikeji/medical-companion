@@ -1,22 +1,30 @@
 <script setup>
 import { careIcons } from '@/config/care-icons.js'
-import { computed, watch } from 'vue'
-import { onShow, onPullDownRefresh } from '@dcloudio/uni-app'
+import { secondAppearance } from '@/store/appearance.js'
+import ListSecond from './components/list_second.vue'
+import { computed, watch, ref } from 'vue'
+import { onShow, onHide, onUnload, onPullDownRefresh } from '@dcloudio/uni-app'
 import { filters, orderCard } from '@/utils/orders.js'
 import { configurationStatus } from '@/store/app-configuration.js'
 import { handleTabShow, requestTabLogin } from '@/utils/guest-tab.js'
 import { startPreview, preview } from '@/store/catalog.js'
-import { filter, owner, orderState, visibleOrders, fetchOrders } from '@/store/orders.js'
+import { filter, owner, orderEntry, orderState, visibleOrders, fetchOrders } from '@/store/orders.js'
 
-import { go, synchronizeOrders } from '@/store/local.js'
+import { go, synchronizeOrders, lab } from '@/store/local.js'
 function visit(o,action='') {
+  if (!owner.value || !visibleOrders.value.some(row => row.no === o.no)) return
   go(action==='pay' && o.status==='待付款' ? 'booking/pay' : 'orders/detail',{no:o.no,action})
 }
 const url = '/pages/orders/index'
 const focusTab = computed(() => 'tab-' + Math.max(0, filters.indexOf(filter.value) - 2))
 const rows = computed(() => visibleOrders.value.map(orderCard))
 watch(configurationStatus, startPreview, { immediate: true })
-watch(owner, user => { if (user) fetchOrders() }, { immediate: true })
+const now = ref(Date.now())
+let timer, lastEntry
+function stopClock() { clearInterval(timer) }
+onHide(stopClock)
+onUnload(stopClock)
+watch([owner, () => lab.epoch], () => { if (owner.value) fetchOrders() }, { flush: 'post' })
 function showMore() {
   if (filter.value === '全部') uni.switchTab({ url: '/pages/service/index' })
   else select('全部')
@@ -28,7 +36,14 @@ function select(name) {
 onShow(() => {
   synchronizeOrders()
   handleTabShow(url)
-  select(filter.value)
+  stopClock()
+  now.value = Date.now()
+  timer = setInterval(() => { now.value = Date.now() }, 1000)
+  if (owner.value && (orderState.value === 'idle' || lab.fault === '列表失败')) fetchOrders()
+  if (lastEntry !== orderEntry.value) {
+    lastEntry = orderEntry.value
+    select(filter.value)
+  }
 })
 onPullDownRefresh(async () => {
   try { await fetchOrders() } finally { uni.stopPullDownRefresh() }
@@ -36,9 +51,9 @@ onPullDownRefresh(async () => {
 </script>
 
 <template>
-  <view v-if="preview" class="care-page">
+  <view v-if="preview" class="care-page" :class="{ 'care-second': secondAppearance }">
     <view class="care-header">
-      <custom-page-header title="我的订单" inverse />
+      <custom-page-header title="我的订单" :inverse="!secondAppearance" />
       <view v-if="owner" class="filter-strip">
         <scroll-view scroll-x enhanced :show-scrollbar="false" :scroll-into-view="focusTab">
           <view class="tabs">
@@ -49,6 +64,8 @@ onPullDownRefresh(async () => {
     </view>
     <custom-page-status v-if="!owner" theme-class="care-state" kind="lock" title="登录后查看订单"
       description="登录后可查看本人的预约和服务进度" primary="去登录" @primary="requestTabLogin(url)" />
+    <list-second v-else-if="secondAppearance" :rows="rows" :state="orderState" :filter="filter" :now="now"
+      @visit="visit" @retry="fetchOrders()" @more="showMore" />
     <custom-page-status v-else-if="orderState === 'error'" theme-class="care-state" kind="error"
       title="订单加载失败" description="请稍后重试，当前筛选会保留" primary="重新加载" @primary="fetchOrders()" />
     <custom-page-status v-else-if="orderState === 'loading'" theme-class="care-state" kind="loading" title="正在加载订单…" />
@@ -73,7 +90,7 @@ onPullDownRefresh(async () => {
           <view class="oact" @tap.stop>
             <template v-if="order.canPay">
               <view class="obtn-g" hover-class="pressed" aria-role="button" @tap.stop="visit(order,'cancel')">取消</view>
-              <view class="obtn-s" hover-class="pressed" aria-role="button" @tap.stop="visit(order,'pay')">{{order.payment==='核实中'?'查款':'去支付'}}</view>
+              <view class="obtn-s" hover-class="pressed" aria-role="button" @tap.stop="visit(order,'pay')">{{order.payment==='核实中'||order.deadline<=now?'查款':'去支付'}}</view>
             </template>
             <view v-else-if="order.coordinating" class="obtn-g" hover-class="pressed" aria-role="button" @tap.stop="visit(order,'cancel')">取消申请</view>
             <custom-consultation v-else-if="order.status === '待服务'"><view class="obtn-g" hover-class="pressed" aria-role="button">联系客服</view></custom-consultation>
@@ -117,4 +134,9 @@ onPullDownRefresh(async () => {
 .simulate { text-align:center; font-size:11px; padding:15px; color:#72877c; }
 @media (max-width:340px) { .obtn-g,.obtn-s { padding:0 12px; } }
 @media (prefers-reduced-motion:reduce) { .obtn-g,.obtn-s { transition:none; } }
+.care-second .filter-strip::after { content:none; }
+.care-second .tabs { padding:0; }
+.care-second .filter { box-sizing:border-box; flex:none; min-width:20vw; padding:0 14rpx; height:max(44px,98rpx); line-height:max(44px,98rpx); font-size:max(13px,29rpx); white-space:nowrap; color:#736f6c; }
+.care-second .act { color:#343331; }
+.care-second .act::after { width:100%; height:3rpx; bottom:0; border-radius:0; background:#393939; }
 </style>

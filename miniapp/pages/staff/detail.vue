@@ -1,4 +1,6 @@
 <script setup>
+import { orderMoney } from '@/utils/orders.js'
+import { secondAppearance } from '@/store/appearance.js'
 import OrderFields from './components/order_fields.vue'
 import { ref, computed } from 'vue'
 import { demoMode } from '@/store/session.js'
@@ -16,6 +18,7 @@ const panel = ref(''),
   date = ref(''),
   departure = ref(''),
   journey = ref('')
+const secondCompensation = computed(() => secondAppearance.value && (!r.value || r.value.stage === 'compensation'))
 const invitation = computed(() => r.value?.stage === 'invite')
 const deadline = computed(() => invitation.value && invitationTime(r.value.until, at.value))
 const live = computed(() => r.value?.stage === 'active')
@@ -52,12 +55,19 @@ function accept() {
 </script>
 <template>
   <page-meta :page-style="panel || fields.length ? 'overflow:hidden' : ''" />
-  <view class="care-page bc care-work">
+  <view class="care-page bc care-work" :class="{ 'care-second': secondCompensation }">
     <view class="care-header"
-      ><custom-page-header inverse back :title="invitation ? '邀请详情' : '服务单详情'"
+      ><custom-page-header :inverse="!secondCompensation" back :title="invitation ? '邀请详情' : '服务单详情'"
     /></view>
     <template v-if="r && p">
-      <view class="bc-hero">
+      <view v-if="secondCompensation" class="bc-hero">
+        <view class="bc-between">
+          <text class="bc-head">{{ r.name }}</text><text class="bc-tag">已取消</text>
+        </view>
+        <view class="bc-sub">原服务单 {{ r.no }}</view>
+        <view class="bc-sub">{{ r.time }} · {{ r.area }}</view>
+      </view>
+      <view v-else class="bc-hero">
         <view class="bc-between"
           ><view class="bc-head">{{ r.title }}</view>
           <text v-if="deadline" class="deadline" :class="{ urgent: deadline.urgent }">{{ deadline.label }}</text></view
@@ -83,7 +93,7 @@ function accept() {
         class="bc-alert bc-spaced"
         >{{ message || r.restricted || r.warning || '休息中，请先在工作台恢复接单' }}</view
       >
-      <view class="bc-card">
+      <view v-if="!secondCompensation" class="bc-card">
         <view class="bc-between"
           ><view class="field-title">{{ r.name }}</view
           ><text class="bc-tag">{{ r.type }}</text></view
@@ -144,10 +154,11 @@ function accept() {
       </view>
       <view v-if="r.stage === 'compensation'" class="bc-card">
         <view class="bc-title">出发与到场补偿</view>
+        <view v-if="secondCompensation" class="bc-note">核准后计入本人平台余额，不抵扣用户退款。外部转账须另行申请提现。</view>
         <view v-if="r.compensation" class="bc-alert result"
           >{{ r.compensation }} {{ r.result || '' }}
           <view v-if="r.compensationAmount"
-            >{{ staffMoney(r.compensationAmount) }} · 流水 {{ r.compensationFund }}</view
+            >{{ secondCompensation ? '¥' + orderMoney(r.compensationAmount) : staffMoney(r.compensationAmount) }} · 流水 {{ r.compensationFund }}</view
           >
         </view>
         <template v-else>
@@ -237,7 +248,12 @@ function accept() {
     >
   </view>
 </template>
-<style scoped>
+<style scoped lang="scss">
+@import "../orders/case.scss";
 .care-work .decline { background:#ac412b; }
 .care-work .reject { border-color:#e3b8ab; color:#a63e28; }
+.care-second .bc-tag { background:var(--care-tint); color:var(--care-link); }
+.care-second .result { color:var(--care-link); font-size:27rpx; }
+.care-second .bc-input { min-height:44px; background:#faf8f6; padding:0 20rpx; margin-top:14rpx; }
+.care-second .compensation { margin-top:20rpx; }
 </style>

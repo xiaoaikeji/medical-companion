@@ -13,7 +13,7 @@ import { onShow } from '@dcloudio/uni-app'
 import { signedIn, profile, signIn, signOut, demoMode } from '@/store/session.js'
 import { configurationStatus, onAppDisabled } from '@/store/app-configuration.js'
 import { catalog, preview, region } from '@/store/catalog.js'
-import { orders } from '@/mock/orders.js'
+import { badgeSamples, orders } from '@/mock/orders.js'
 import { localAccount, switchable } from '@/utils/family.js'
 import { bookableDates, publicPeople, workerOptions } from '@/utils/people.js'
 
@@ -105,7 +105,7 @@ watch(
   (id) => {
     invalidate()
     if (id && !accounts[id]) {
-      const account = attach(localAccount(id, orders))
+      const account = attach(localAccount(id, demoMode && id === 'order-badges' ? badgeSamples() : orders))
       if (id === lab.successor) account.identity = lab.original
       if (demoMode) {
         const saved = uni.getStorageSync(cacheKey(id))

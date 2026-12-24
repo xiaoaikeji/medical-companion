@@ -9,6 +9,7 @@ import { organizationProfile, pageLinks } from '@/store/app-configuration.js'
 import { appearanceClass, customTabBar, homeTabHidden, thirdAppearance } from '@/store/appearance.js'
 
 // #ifdef PEIZHEN_PREVIEW
+import MineSecond from './components/mine_second.vue'
 import MineFirst from './components/mine_first.vue'
 import {
   avatar as previewAvatar, nickname as previewNickname, saveAccount, chooseAvatar as choosePreviewAvatar,
@@ -16,8 +17,8 @@ import {
 } from '@/store/account.js'
 import { preview, startPreview } from '@/store/catalog.js'
 import { appName, configurationStatus } from '@/store/app-configuration.js'
-import { applyPresentation, careAppearance } from '@/store/appearance.js'
-import { shortcuts, openOrders, owner } from '@/store/orders.js'
+import { applyPresentation, careAppearance, secondAppearance } from '@/store/appearance.js'
+import { shortcuts, openOrders, owner, orderCount } from '@/store/orders.js'
 import {
   checkpoint, market, refreshBenefits, businessTime, team, go, user, notice, allowed, changeRole,
   lab, accountSlot, resetPreview, exitPreview, toast,
@@ -62,7 +63,7 @@ const account = computed(() => {
     avatar: previewAvatar.value, hasMobile: !!mobile.value, identity, allowed: allowed.value,
     level: market.levels[current.level?.rank || 0].name,
     hasIncome: !!(identity.income || wallet?.log.length || wallet?.commission.length || wallet?.requests.length),
-    coupons: couponCount(current, businessTime()), points: current.points, orders: current.orders.length,
+    coupons: couponCount(current, businessTime()), points: current.points, orders: orderCount.value,
   }
 })
 const cards = computed(() => {
@@ -78,6 +79,7 @@ const scenarios = options.map(option => option.label)
 function changeScenario(index) {
   const option = options[index]
   if (!option) return
+  if (option.orderSlot) return accountSlot(option.orderSlot)
   if (option.account) return accountSlot(option.account, true)
   const choice = option.label
   if (choice.includes('虚构样例')) return checkpoint(choice.startsWith('继续'))
@@ -258,7 +260,18 @@ function confirmLogout() {
 <template>
   <!-- #ifdef PEIZHEN_PREVIEW -->
   <page-meta :page-style="rolePanel ? 'overflow:hidden' : ''" />
-  <mine-first v-if="showCare" class="care-profile" :account="account" :epoch="lab.epoch" :app-name="appName"
+  <mine-second v-if="showCare && secondAppearance" class="care-profile" :account="account" :epoch="lab.epoch" :app-name="appName"
+    :cards="cards" :shortcuts="shortcuts" :links="serviceLinks" :scenarios="scenarios"
+    :saving="previewSaving" :binding="previewBinding" :role-panel="rolePanel"
+    @roles="openRolePanel" @dismiss="closeRolePanel" @staff="enterStaff"
+    @login="requestTabLogin(myPage)" @logout="confirmLogout" @edit="go('ucenter/account')"
+    @avatar="owner && choosePreviewAvatar($event)" @phone="verifyPhone"
+    @denied="toast('未授权，原资料已保留')" @failed="toast('未能获取手机号，请重试')"
+    @member="go('benefits/index', { tab: $event })" @cards="go('benefits/cards', { tab: 'mine' })"
+    @card="go('benefits/cards', { card: $event })" @orders="openOrders" @family="go('family/index')"
+    @saved="go('ucenter/saved')" @join="go('join/index')" @income="go('staff/income')"
+    @shop="go('benefits/cards')" @scenario="changeScenario" />
+  <mine-first v-else-if="showCare" class="care-profile" :account="account" :epoch="lab.epoch" :app-name="appName"
     :cards="cards" :shortcuts="shortcuts" :links="serviceLinks" :scenarios="scenarios"
     :saving="previewSaving" :binding="previewBinding" :role-panel="rolePanel"
     @roles="openRolePanel" @dismiss="closeRolePanel" @staff="enterStaff"

@@ -210,6 +210,74 @@ test('C09–11 ambiguous payment retains time and transaction until queried', as
   assert.equal(z.payment, '已关闭')
   assert.equal(z.status, '已取消')
 })
+test('C12–14 变更仅接收对应字段，客服通过不等于已改，更换对象清空旧资料且不可重放', () => {
+  const { a, d } = sample()
+  const o = create(a, d)
+  settle(a, o)
+  if (!o.invitation) dispatch(a, o, checkSlot(a, o).person?.id)
+  accept(a, o, o.invitation.staff, o.invitation.id)
+  const prev = o.version
+  a.family.push({ id: 'p2', name: '另一位家人', documents: {} })
+  setDocument(a, 'p1', 'identity', 'DEMO')
+  assert.equal(grant(a, o, 'identity', prev), undefined)
+  Object.assign(o, { remark: '旧需求', emergency: '旧紧急联系人', emergencyPhone: '10000000001', care: { language: '日语' } })
+  assert.match(changeRequest(a, o, '换项目', {}, '测试'), /项目/)
+  assert.match(changeRequest(a, o, '换对象', { patientId: 'p2' }, '测试'), /办理事项/)
+  const patch = { patientId:'p2', task:'取新报告', owner:'other', amount:0, contact:'不能注入', grants:{ identity:'lin' } }
+  assert.equal(changeRequest(a, o, '换对象', patch, '改由家人办理'), undefined)
+  const original = o.amount
+  assert.ok(reviewChange(a, o, false, true))
+  assert.ok(changeRequest(a, o, '换对象', patch, '重复'))
+  assert.equal(reviewChange(a, o), undefined)
+  assert.equal(o.patientId, d.patientId)
+  assert.equal(o.task, d.task)
+  assert.ok(o.grants.identity)
+  assert.equal(reviewChange(a, o, false, true), undefined)
+  assert.equal(o.patient, '另一位家人')
+  assert.equal(o.task, '取新报告')
+  assert.equal(o.owner, a.id)
+  assert.equal(o.amount, original)
+  assert.equal(o.contact, d.contact)
+  assert.deepEqual(o.care, {})
+  assert.deepEqual(o.grants, {})
+  assert.equal(o.emergency + o.emergencyPhone + o.remark, '')
+  assert.equal(o.status, '待确认')
+  assert.ok(grant(a, o, 'identity', prev))
+  assert.ok(reviewChange(a, o, false, true))
+})
+test('C12 / E12 已取消的订单不再提示确认旧变更，拒绝迟到的客服复核', () => {
+  const { a, o } = paidCard()
+  assert.equal(changeRequest(a, o, '改期', { start:o.start + day }, '改期'), undefined)
+  assert.equal(reviewChange(a, o), undefined)
+  assert.equal(o.change.approved, true)
+  cancel(a, o, '不再需要')
+  assert.equal(o.status, '已取消')
+  assert.ok(!o.change)
+  assert.ok(!o.review)
+  assert.ok(reviewChange(a, o, false, true))
+})
+
+test('C12–14 非本人、退出账号及同号副本不可修改或授权', () => {
+  const { a, o } = paidCard()
+  const other = localAccount('other')
+  const form = { contact: '家属', phone:'10000000001', remark:'只更新本单' }
+  for (const [viewer, order] of [[other,o],[{ ...a, closed:true },o],[a,{ ...o }]]) {
+    assert.ok(amend(viewer, order, form))
+    assert.ok(changeRequest(viewer, order, '改期', {start:o.start+day}, '测试'))
+    assert.ok(reviewChange(viewer, order))
+    assert.ok(grant(viewer, order, 'identity', o.version))
+  }
+  assert.notEqual(o.contact, form.contact)
+  assert.ok(!o.change)
+  const { contact, phone, remark } = o
+  assert.equal(amend(a, o, form), undefined)
+  assert.deepEqual(o.originalContact, { contact, phone, remark })
+  o.cancelReview = true
+  assert.ok(amend(a, o, form))
+  assert.ok(changeRequest(a, o, '改期', { start:o.start+day }, '改期'))
+  assert.ok(!o.change)
+})
+
 test('C12–14 and C17 acceptance, per person grant, change conflict, stale authorization and reminders', () => {
   const { a, d } = sample()
   const o = create(a, d)
@@ -839,15 +907,21 @@ test('C10 querying an uncertain extension twice cannot settle or extend the orig
   startService(a, o, o.version, o.code)
   const end = finish(o)
   requestExtra(a, o, 1, '人员')
-  approveExtra(a, o, '下单人')
-  const id = o.extra.paymentNo
   const source = readFileSync(new URL('../pages/orders/extra.vue', import.meta.url), 'utf8')
   const script = source.split('<script setup>')[1].split('</script>')[0].replace(/^import .*$/gm, '')
   const load = () => runInNewContext(script + ';({ submit, simulate })', {
     ref: value => ({ value }), computed: read => ({ get value() { return read() } }),
-    currentOrder: () => ({ order: { value: o } }), user: { value: a }, payExtra,
+    currentOrder: () => ({ order: { value: o } }), user: { value: a }, payExtra, approveExtra,
   })
   let page = load()
+  const consent = { currentTarget:{ dataset:{ phase:'待双方确认' } }, timeStamp:1 }
+  page.submit(consent)
+  const id = o.extra.paymentNo
+  assert.ok(id)
+  page.submit({ currentTarget:{ dataset:{ phase:'待补款' } }, timeStamp:100 })
+  page.submit({ ...consent, timeStamp:600 })
+  assert.equal(o.extra.status, '待补款')
+  assert.equal(finish(o), end)
   page.simulate({ detail: { value: 2 } })
   page.submit()
   page.submit()

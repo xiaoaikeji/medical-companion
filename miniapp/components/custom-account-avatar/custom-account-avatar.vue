@@ -51,7 +51,7 @@ function chosen(event) {
   flex: none;
   border-radius: 50%;
   overflow: hidden;
-  background: #e5f1eb;
+  background: var(--avatar-bg, #e5f1eb);
   box-shadow: 0 0 0 2px #ffffff6b;
 }
 .photo,
@@ -75,7 +75,7 @@ function chosen(event) {
 }
 .head,
 .shoulders {
-  background: #287259;
+  background: var(--avatar-ink, #287259);
 }
 .head {
   width: 30%;

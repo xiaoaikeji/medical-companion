@@ -1,11 +1,12 @@
 <script setup>
 import { computed, ref, reactive } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
-import { user, back, go, selection } from '@/store/local.js'
+import { user, back, go, selection, businessTime, selectableWorkers } from '@/store/local.js'
 import { currentOrder, place } from '@/store/booking.js'
-import { now } from '@/mock/booking.js'
+import { secondAppearance } from '@/store/appearance.js'
+import { midnight } from '@/utils/schedule.js'
 import { day, localTime, minute } from '@/utils/format.js'
-import { amend, changeRequest } from '@/utils/arrangements.js'
+import { mayAmend, amend, changeRequest } from '@/utils/arrangements.js'
 import { checkSlot } from '@/utils/booking.js'
 const { order: o } = currentOrder()
 const kind = ref('联系信息'),
@@ -14,21 +15,28 @@ const kind = ref('联系信息'),
   key = 'change' + Date.now()
 const form = reactive({}),
   patch = ref({})
+const version = ref()
+const canEdit = computed(() => mayAmend(user.value, o.value) && version.value === o.value.version)
+const at = ref(businessTime())
 const dates = computed(() =>
   Array.from(
     { length: o.value.days + 1 },
-    (_, i) => now + i * day + (o.value.item.nightWindow ? 780 : 120) * minute
+    (_, i) => midnight(at.value) + i * day + (o.value.item.nightWindow ? 1320 : 660) * minute
   )
 )
 const people = computed(() =>
-  user.value.team.filter((p) => p.user!==user.value.id && p.projects.includes(o.value.item.id) && p.id !== (o.value.assigned || o.value.requested))
+  selectableWorkers({ ...o.value, clockAt: at.value, requested: '', assigned: '' }, user.value)
+    .filter(p => p.id !== (o.value.assigned || o.value.requested))
 )
 onLoad(() => {
-  if (!o.value) return
+  if (!mayAmend(user.value, o.value)) return
+  version.value = o.value.version
   const { contact, phone, remark } = o.value
   Object.assign(form, { contact, phone, remark })
 })
 onShow(() => {
+  if (!canEdit.value) return
+  at.value = businessTime()
   if (selection.key === key && selection.patientId) {
     patch.value = {
       patientId: selection.patientId,
@@ -48,8 +56,9 @@ function switchTo(s) {
   message.value = ''
 }
 function selectTime(start) {
-  const s = checkSlot(user.value, { ...o.value, start })
+  const s = checkSlot(user.value, { ...o.value, start, clockAt: businessTime() })
   if (s.error || s.empty) {
+    patch.value = {}
     message.value = s.error || '时段已满，请重选'
     return
   }
@@ -61,6 +70,9 @@ function timeChange(e) {
   const midnight = Math.floor(((patch.value.start || dates.value[0]) + 480 * minute) / day) * day - 480 * minute
   selectTime(midnight + (h * 60 + m) * minute)
 }
+function browse() {
+  uni.switchTab({ url: '/pages/service/index' })
+}
 function family() {
   selection.key = key
   selection.patientId = ''
@@ -71,28 +83,32 @@ function address() {
   place.result = null
   go('booking/place', {
     region: o.value.region,
-    home: ['nursing', 'sharedchild'].includes(o.value.item.category) ? 1 : 0,
+    home: ['nursing', 'sharedchild'].includes(o.value.item.category) || o.value.item.id === 'chronic' ? 1 : 0,
   })
 }
+const saved = ref(false)
 function save() {
-  if (!o.value) return
+  if (saved.value || !canEdit.value) return
   message.value =
     kind.value === '联系信息'
       ? amend(user.value, o.value, form)
       : changeRequest(user.value, o.value, kind.value, patch.value, reason.value)
-  if (!message.value) back()
+  if (!message.value) {
+    saved.value = true
+    back()
+  }
 }
 </script>
 <template>
-  <view v-if="o" class="care-page bc">
-    <view class="care-header"><custom-page-header inverse back title="修改预约" /></view>
-    <view class="bc-card">
+  <view v-if="canEdit" class="care-page bc" :class="{ 'care-second': secondAppearance }">
+    <view class="care-header"><custom-page-header :inverse="!secondAppearance" back title="修改预约" /></view>
+    <view class="bc-card change-summary">
       <view class="bc-title">{{ o.name }} · {{ o.patient }}</view>
       <view class="bc-note">{{ o.time }} · {{ o.person || o.requestedPerson || '平台安排' }}</view>
       <view class="bc-options"
         ><view
-          class="bc-chip kind"
-          v-for="s in ['联系信息', '改期', '换人', '换对象', '变更地点', '换项目']"
+          :id="'kind-' + i" class="bc-chip kind"
+          v-for="(s,i) in ['联系信息', '改期', '换人', '换对象', '变更地点', '换项目']"
           :key="s"
           :class="{ 'bc-on': kind === s }"
           @tap="switchTo(s)"
@@ -117,7 +133,7 @@ function save() {
       <view class="bc-note"
         >新项目按当前价格及可约时间重新确认，不能直接补差。开始前取消原单全退，已占用权益按退款规则处理。</view
       >
-      <view class="bc-line" @tap="go('people/index')">查看可预约项目</view>
+      <view class="bc-line" @tap="browse">查看可预约项目</view>
     </view>
     <view class="bc-card" v-else>
       <view class="bc-title">申请{{ kind }}</view>
@@ -148,6 +164,8 @@ function save() {
         <view class="bc-note" v-if="!people.length">暂无其他人员，可先联系平台</view>
       </view>
       <view class="bc-row patient" v-if="kind === '换对象'" @tap="family">选择服务对象 ›</view>
+      <textarea v-if="kind === '换对象' && patch.patientId && o.item.category === 'agency'" class="case-text new-task"
+        v-model="patch.task" :cursor-spacing="120" placeholder="重新填写新对象的办理事项" />
       <view class="bc-row address" v-if="kind === '变更地点'" @tap="address">重新选择地点 ›</view>
       <view class="bc-alert" v-if="patch.summary">新安排 · {{ patch.summary }}</view>
       <input class="bc-input reason" v-model="reason" placeholder="请说明变更原因" :cursor-spacing="125" />
@@ -159,4 +177,14 @@ function save() {
       }}</view></view
     >
   </view>
+  <view v-else class="care-page" :class="{ 'care-second': secondAppearance }">
+    <view class="care-header"><custom-page-header :inverse="!secondAppearance" back title="修改预约" /></view>
+    <view class="bc-card">当前订单不可修改，请返回查看最新状态。</view>
+  </view>
 </template>
+<style scoped lang="scss">
+@import "./case.scss";
+.care-second .change-summary { margin:0; border-radius:0; padding:30rpx 28rpx; }
+.care-second .change-summary .bc-options { margin-top:24rpx; }
+.care-second .kind { flex:1 0 26%; text-align:center; }
+</style>

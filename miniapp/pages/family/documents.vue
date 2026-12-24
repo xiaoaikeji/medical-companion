@@ -1,4 +1,5 @@
 <script setup>
+import { secondAppearance } from '@/store/appearance.js'
 import { computed, ref } from 'vue'
 import { onLoad, onHide, onUnload } from '@dcloudio/uni-app'
 import { privatePage, user, consume, toast } from '@/store/local.js'
@@ -43,8 +44,8 @@ function update() {
 </script>
 <template>
   <page-meta :page-style="edit ? 'overflow:hidden' : ''" />
-  <view class="care-page bc" v-if="person">
-    <view class="care-header"><custom-page-header inverse back title="证件管理" /></view>
+  <view class="care-page bc" :class="{ 'care-second': secondAppearance }" v-if="person">
+    <view class="care-header"><custom-page-header :inverse="!secondAppearance" back title="证件管理" /></view>
     <view class="bc-hero"
       ><view class="bc-head">{{ person.name }}</view
       ><view class="bc-sub">证件按项保存 · 仅限虚构样例</view></view
@@ -71,7 +72,7 @@ function update() {
     </view>
     <view class="bc-note bc-spaced">保存不等于授权。更正或清空后，相关未完成订单的该项授权将失效。</view>
     <view class="bc-alert bc-spaced" v-if="message">{{ message }}</view>
-    <custom-panel sensitive v-if="edit" :title="person.name + ' · ' + labels[edit]" @close="clear">
+    <custom-panel :second="secondAppearance" sensitive v-if="edit" :title="person.name + ' · ' + labels[edit]" @close="clear">
       <input
         class="bc-input number"
         v-model="value"
@@ -86,4 +87,11 @@ function update() {
       <view class="bc-primary save" @tap="update">{{ value ? '确认保存' : '确认清空' }}</view>
     </custom-panel>
   </view>
+  <view v-else class="care-page bc" :class="{ 'care-second': secondAppearance }">
+    <view class="care-header"><custom-page-header :inverse="!secondAppearance" back title="证件管理" /></view>
+    <view class="bc-card">当前档案不可用，请返回原单核实。</view>
+  </view>
 </template>
+<style scoped lang="scss">
+@import "../orders/case.scss";
+</style>

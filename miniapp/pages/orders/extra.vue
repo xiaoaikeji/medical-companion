@@ -3,7 +3,8 @@ import { ref, computed } from 'vue'
 import { secondAppearance } from '@/store/appearance.js'
 import { currentOrder } from '@/store/booking.js'
 import { user } from '@/store/local.js'
-import { localTime, money, minute } from '@/utils/format.js'
+import { orderMoney as money } from '@/utils/orders.js'
+import { localTime, minute } from '@/utils/format.js'
 import { requestExtra, approveExtra, payExtra } from '@/utils/fulfillment.js'
 import { finish } from '@/utils/booking.js'
 const { order: o } = currentOrder()
@@ -19,9 +20,17 @@ function simulate({ detail }) {
   if (querying.value) queryChoice.value = +detail.value
   else mode.value = +detail.value
 }
-function submit() {
+let lastTap = -Infinity
+function submit(event) {
   const d = o.value
   if (!d || d.status !== '服务中') return
+  // 同一位置的按钮会从同意加时变成补款。旧事件和连续点按不可跨步。
+  const shown = event?.currentTarget?.dataset?.phase
+  if (shown && shown !== (d.extra?.status || '申请加时')) return
+  if (Number.isFinite(event?.timeStamp)) {
+    if (event.timeStamp - lastTap < 400) return
+    lastTap = event.timeStamp
+  }
   const a = user.value
   if (mode.value === 1 || mode.value === 4) d.scenario = '下一单占用'
   try {
@@ -42,10 +51,14 @@ function submit() {
 }
 </script>
 <template>
-  <view v-if="o && o.item.extra" class="care-page bc" :class="{ 'care-second': secondAppearance }">
+  <view v-if="o && o.item.extra && (o.status === '服务中' || o.segments.length)" class="care-page bc" :class="{ 'care-second': secondAppearance }">
     <view class="care-header"><custom-page-header :inverse="!secondAppearance" back title="加时与补款" /></view>
+    <view v-if="secondAppearance" class="bc-hero">
+      <view class="bc-head">{{ o.extra ? o.extra.status : '加时与补款' }}</view>
+      <view class="bc-sub">{{ o.name }} · {{ o.person }}</view>
+    </view>
     <view class="bc-card">
-      <view class="bc-title">{{ o.name }} · {{ o.person }}</view>
+      <view v-if="!secondAppearance" class="bc-title">{{ o.name }} · {{ o.person }}</view>
       <view class="bc-row"
         >原单<text>{{ o.no }}</text></view
       >
@@ -102,7 +115,7 @@ function submit() {
       <view v-if="o.extra && o.extra.by === '下单人' && o.extra.status === '待双方确认'" class="bc-note"
         >等待服务人员同意</view
       >
-      <view v-else class="bc-primary bc-grow submit" @tap="submit">{{
+      <view v-else class="bc-primary bc-grow submit" :data-phase="o.extra ? o.extra.status : '申请加时'" @tap="submit">{{
         !o.extra
           ? '申请加时'
           : o.extra.status === '待双方确认'
@@ -113,4 +126,11 @@ function submit() {
       }}</view>
     </view>
   </view>
+  <view v-else class="care-page" :class="{ 'care-second': secondAppearance }">
+    <view class="care-header"><custom-page-header :inverse="!secondAppearance" back title="加时与补款" /></view>
+    <view class="bc-card">当前无法查看加时，请返回原单核实。</view>
+  </view>
 </template>
+<style scoped lang="scss">
+@import "./case.scss";
+</style>

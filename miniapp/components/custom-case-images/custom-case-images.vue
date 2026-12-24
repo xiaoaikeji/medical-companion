@@ -67,13 +67,13 @@ image {
   align-items: center;
   justify-content: center;
   font-size: 12px;
-  color: #1a5a47;
+  color: var(--case-accent, #1a5a47);
 }
 .add {
-  border: 1px dashed #9bb6a8;
+  border: 1px dashed var(--case-edge, #9bb6a8);
   border-radius: 10px;
   height: 76px;
-  background: #f5f9f6;
+  background: var(--case-paper, #f5f9f6);
 }
 .remove {
   min-height: 44px;

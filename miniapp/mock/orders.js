@@ -20,3 +20,11 @@ export const cards = [
   { name: '体验卡', balance: '1张可用', icon: 'ticket' },
   { name: '孝心6次卡', balance: '剩余4次', icon: 'pass' },
 ]
+// 专用预览账号，使用真实的分组和计数逻辑验证四格角标与长列表。
+export function badgeSamples() {
+  const samples = [orders[2], ...Array(99).fill(orders[0]), ...Array(100).fill(orders[1])]
+  return samples.map((o, i) => ({
+    ...o, no: 'BD' + (20261210000 + i), owner: 'order-badges',
+    location: i === 1 ? '市立联合大学附属诊疗示范医院国际门诊中心西院区综合门诊三号楼' : o.location,
+  }))
+}

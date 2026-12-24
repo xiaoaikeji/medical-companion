@@ -1,7 +1,7 @@
 <script setup>
 import { secondAppearance } from '@/store/appearance.js'
 import { pointsUnavailable } from '@/utils/benefit-display.js'
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { onLoad, onShow, onHide, onUnload } from '@dcloudio/uni-app'
 import { handoverCandidates, coordinateHandover } from '@/utils/staff.js'
 import { requestReminder } from '@/utils/native.js'
@@ -10,10 +10,11 @@ import { currentOrder } from '@/store/booking.js'
 import { openOrders } from '@/store/orders.js'
 import { user, go, notice, accountSlot, team, businessTime } from '@/store/local.js'
 import { documents } from '@/mock/booking.js'
-import { localTime, money } from '@/utils/format.js'
+import { orderMoney as money } from '@/utils/orders.js'
+import { localTime, day, minute } from '@/utils/format.js'
 import { finish, terminal, checkSlot } from '@/utils/booking.js'
 import { settled, dispatch, expireInvitation, withdraw, updateStatus, invite, closeOrder } from '@/utils/settlement.js'
-import { propose, previewOffer, chooseOfferPlan, confirmOffer, grant, reviewChange, lookupNotice } from '@/utils/arrangements.js'
+import { mayAmend, propose, previewOffer, chooseOfferPlan, confirmOffer, grant, reviewChange, lookupNotice } from '@/utils/arrangements.js'
 import {score} from '@/utils/reviews.js'
 import {commission,verifyPayee} from '@/utils/income.js'
 import {payments} from '@/utils/refunds.js'
@@ -27,17 +28,45 @@ const panel = ref(''),
   seen = ref(0),
   stamp = ref(Date.now()),
   revealed = ref(false)
-const editable = computed(
-  () =>
-    settled(order.value) &&
-    !order.value.started &&
-    !terminal(order.value) &&
-    order.value.status !== '待用户确认完成'
-)
+const editable = computed(() => mayAmend(user.value, order.value))
 const patient = computed(() => user.value?.family?.find((p) => p.id === order.value?.patientId))
-const secondOrder = computed(() => secondAppearance.value &&
-  (card.value?.coordinating || card.value?.canPay || order.value?.withdrawn || order.value?.coordinated ||
-    order.value?.status === '待确认' || order.value?.payment === '已关闭'))
+const secondOrder = secondAppearance
+const canCancel = computed(() => {
+  const o = order.value
+  return o && !terminal(o) && !o.ended && !o.cancelReview &&
+    o.status !== '待用户确认完成' && o.payment !== '核实中'
+})
+const hint = computed(() => {
+  const o = order.value
+  if (!o) return ''
+  if (o.cancelReview) return '取消申请待客服核实'
+  if (card.value.coordinating && o.offer) return '请在期限内答复客服方案'
+  if (o.status === '待用户确认完成') return o.issues.length ? '有待核实事项，自动确认已暂停' : '查看服务反馈后确认，或提交异议'
+  if (card.value.progress) return card.value.progress
+  if (o.status === '已完成') return '本次服务已结束'
+  if (o.change) return o.change.approved ? '请核对并确认新安排' : '变更审核中，原安排保留'
+  if (o.status === '待服务') return o.arrived ? '已签到，请核对到场人员' : '请按预约时间与服务人员会合'
+  if (o.status === '服务中') return o.extra ? '加时 · ' + o.extra.status : '预计结束 ' + localTime(finish(o))
+  return card.value.arrangement
+})
+const stage = computed(() => {
+  const o = order.value
+  if (!o || terminal(o) && o.status !== '已完成' || o.status === '待客服协调') return []
+  return ['已提交', o.quote.pass ? '权益确认' : '付款', '开始服务', '确认完成']
+})
+const reached = computed(() => {
+  const o = order.value
+  return o.status === '已完成' ? 3 : o.started || o.status === '待用户确认完成' ? 2 : settled(o) ? 1 : 0
+})
+function returnToOrders() {
+  const pages = getCurrentPages()
+  const index = pages.findIndex(page => page.route === 'pages/orders/index')
+  if (index < 0) return openOrders('全部')
+  uni.navigateBack({ delta: pages.length - 1 - index })
+}
+watch(() => [order.value?.version, order.value?.code, order.value?.status], () => {
+  revealed.value = false
+})
 const trial = ref(null)
 const difference = computed(() => {
   const o = order.value
@@ -122,7 +151,7 @@ function hide() {
 onHide(hide)
 onUnload(hide)
 onLoad((q) => {
-  if (q.action === 'cancel') order.value?.started?open('orders/after'):panel.value = '取消预约'
+  if (q.action === 'cancel' && canCancel.value) order.value?.started?open('orders/after'):panel.value = '取消预约'
 })
 function tick() {
   const o = order.value
@@ -200,7 +229,7 @@ function run(e) {
     if (r.order && r.order.no !== o.no) go('orders/detail', { no: r.order.no })
   }
   if (i === 22 && !o.start && editable.value) {
-    const start = Date.parse('2026-12-18T11:00:00+08:00')
+    const start = Math.floor((businessTime() + 480 * minute) / day) * day + day + 180 * minute
     const s = checkSlot(a, { ...o, start })
     if (s.person) {
       o.start = start
@@ -221,16 +250,22 @@ function confirmPlan() {
   if (error) return info(error)
   open(o.payment === '未付' ? 'booking/pay' : 'booking/result')
 }
+const reminding = ref(false)
 async function subscribe() {
   const o = order.value
-  if (!o) return
+  if (!o || reminding.value) return
+  reminding.value = true
   const result = await requestReminder(uni, reminderTemplate.value)
+  reminding.value = false
   if (o === order.value) info(result)
 }
 function revokeOrGrant() {
   const o = order.value
+  if (!o || !['授权当前承接人','撤销本项授权'].includes(panel.value)) return
+  const wasGranted = panel.value === '撤销本项授权'
   panel.value = ''
-  if (o) info(grant(user.value, o, currentKey.value, seen.value))
+  if (!!o.grants[currentKey.value] !== wasGranted) return info('授权状态已变化，请重新核对')
+  info(grant(user.value, o, currentKey.value, seen.value))
 }
 const currentKey = ref('')
 function grantPanel(k) {
@@ -239,8 +274,8 @@ function grantPanel(k) {
   panel.value = order.value.grants[k] ? '撤销本项授权' : '授权当前承接人'
 }
 function endOrder() {
-  if(!order.value)return
-  if(!reason.value)return info('请选择取消原因')
+  if (!canCancel.value || panel.value !== '取消预约') return
+  if (!reason.value) return uni.showToast({ title:'请选择取消原因', icon:'none' })
   if(order.value.started)return info('服务已开始，请从售后申请')
   order.value.cancelText=cancelText.value.trim()
   panel.value = ''
@@ -251,7 +286,8 @@ function dispute(s) {
   panel.value = ''
 }
 function confirmStart() {
-  revealed.value = seen.value === order.value.version && !!order.value.arrived
+  const o = order.value
+  revealed.value = !!o && seen.value === o.version && !!o.arrived && !o.cancelReview && o.status === '待服务' && !!o.code
   panel.value = ''
 }
 const worker=computed(()=>team.find(w=>w.id===(order.value?.assigned||order.value?.invitation?.staff)))
@@ -306,14 +342,18 @@ function again() {
   <page-meta :page-style="panel ? 'overflow:hidden' : ''" />
   <view class="care-page bc" :class="{ 'care-second': secondOrder }" v-if="order">
     <view class="care-header"><custom-page-header :inverse="!secondOrder" back title="订单详情" /></view>
-    <view class="bc-hero">
+    <view :class="secondOrder ? 'timeline' : 'bc-hero'">
       <view class="bc-between"
         ><view class="bc-head status">{{ order.status }}</view
-        ><text class="remind" @tap="subscribe">{{
+        ><text class="remind" @tap="secondOrder ? panel = '订阅提醒' : subscribe()">{{
           order.subscribed ? '已订阅' : '订阅提醒'
         }}</text></view
       >
-      <view class="bc-sub">{{ card.arrangement }}</view>
+      <view v-if="!secondOrder" class="bc-sub">{{ card.arrangement }}</view>
+      <view v-else class="hint">{{ hint }}</view>
+      <view v-if="secondOrder && stage.length" class="progress">
+        <view v-for="(label,i) in stage" :key="label" :class="{ reached:i <= reached }"><view class="dot" />{{ label }}</view>
+      </view>
       <view v-if="card.canPay" class="bc-sub">
         {{
           order.payment === '核实中'
@@ -323,6 +363,30 @@ function again() {
               : '时间已到，请查询原单'
         }}
         <view v-if="order.start && order.hold">{{ order.payment === '核实中' || !remaining ? '核实期间保留原时段' : '该时段为你保留至付款截止时间' }}</view>
+      </view>
+    </view>
+    <view v-if="secondOrder" class="bc-card itinerary">
+      <view class="bc-between service-line">
+        <view>{{ order.name }}<text class="region">{{ order.region }}</text></view>
+        <text v-if="order.patient" class="subject">{{ order.patient }}</text>
+      </view>
+      <view class="stop"><image src="/static/care/order-watch.svg" />{{ order.time || '待补时间' }}</view>
+      <view class="stop"><image src="/static/care/order-visit.svg" />{{ order.location || '待确认地点' }}</view>
+      <view class="assigned">{{ order.person ? '服务人员' : order.requestedPerson ? '指定意向' : '安排方式' }}<text>{{ order.person || order.requestedPerson || '平台安排' }}</text></view>
+      <view v-if="order.task" class="case-note">{{ order.task }} · {{ order.delivery }}</view>
+    </view>
+    <view v-if="secondOrder && !card.coordinating" class="bc-card summary">
+      <view class="summary-cell">
+        <text>支付</text>
+        <view>{{ order.payment }}<text v-if="order.amount && order.payment !== '已关闭'" class="summary-money"> ¥{{ card.amountLabel }}</text></view>
+      </view>
+      <view v-if="card.progress || order.cancelReview" class="summary-cell refund-state">
+        <text>{{ order.cancelReview ? '取消申请' : '退款与权益' }}</text>
+        <view>{{ order.cancelReview ? '待客服核实' : card.progress }}</view>
+      </view>
+      <view v-else class="summary-cell">
+        <text>结算方式</text>
+        <view>{{ order.quote.label || (order.quote.pass ? '使用次卡' : '单次付费') }}</view>
       </view>
     </view>
     <view v-if="message || order.review" class="bc-alert bc-spaced">{{ message || order.review }}</view>
@@ -392,9 +456,10 @@ function again() {
         <view v-if="patient && patient.documents[k]" class="bc-chip grant" @tap="grantPanel(k)">{{
           order.grants[k] ? '撤销' : '授权'
         }}</view>
-        <view v-else class="bc-chip add-doc" @tap="go('family/documents', { id: order.patientId })">去补充</view>
+        <view v-else-if="patient" class="bc-chip add-doc" @tap="go('family/documents', { id: order.patientId })">去补充</view>
       </view>
-      <view class="bc-note bc-link docs" @tap="go('family/documents', { id: order.patientId })"
+      <view v-if="!patient" class="bc-note">原档案已失效，请联系客服核实</view>
+      <view v-else class="bc-note bc-link docs" @tap="go('family/documents', { id: order.patientId })"
         >到原档案核对尾号或更正 ›</view
       >
     </view>
@@ -404,9 +469,9 @@ function again() {
       }}</view>
       <template v-if="!order.started">
         <view class="bc-note">签到不计时、不核销。确认人员已到场再提供验证码，无法给码请联系客服核实。</view>
-        <view v-if="revealed" class="bc-row hide" @tap="revealed = false">{{ order.code }}<text>隐藏</text></view>
+        <view v-if="revealed && order.status === '待服务' && !order.cancelReview" class="bc-row hide" @tap="revealed = false">{{ order.code }}<text>隐藏</text></view>
         <view
-          v-else-if="order.status === '待服务'"
+          v-else-if="order.status === '待服务' && !order.cancelReview"
           class="bc-line code"
           @tap="seen = order.version; panel = '确认人员已到场'"
           >查看验证码</view
@@ -433,7 +498,7 @@ function again() {
       <view class="bc-title">{{
         order.early ? (order.issues.length ? '提前中断，平台核实中' : '提前结束，已处理') : '本次反馈'
       }}</view>
-      <view class="bc-note">{{ order.feedback || '暂无获授权的反馈' }}</view>
+      <view class="bc-note">{{ order.feedbackGrant && order.report?.authorized ? order.report.text || '查看本次图片反馈' : '暂无获授权的反馈' }}</view>
       <view v-if="order.feedbackGrant && order.report?.authorized" class="bc-options">
         <image v-for="src in order.report.images" :key="src" :src="src" mode="aspectFill" style="width:80px;height:80px;border-radius:8px" @tap="previewFeedback(src)" />
       </view>
@@ -452,7 +517,8 @@ function again() {
         >
       </template>
     </view>
-    <view class="bc-card">
+    <view class="bc-card" v-if="!secondOrder || (order.contact && !terminal(order) && !order.ended) || order.remark || order.changes?.length">
+      <template v-if="!secondOrder">
       <view class="bc-between"
         ><view class="bc-title">{{ order.name }}</view
         ><text class="bc-tag">{{ order.region }}</text></view
@@ -469,6 +535,7 @@ function again() {
       <view class="bc-row" v-if="order.task"
         >办理事项<text class="bc-val">{{ order.task }} · {{ order.delivery }}</text></view
       >
+      </template>
       <view v-if="order.contact && !terminal(order) && !order.ended" class="bc-row"
         >本单联系人<text>已填写 · 仅本单有效</text></view
       >
@@ -501,8 +568,8 @@ function again() {
       <view v-for="x in order.segments" :key="x.no" class="bc-row"
         >加时 {{ x.minutes }} 分钟<text>{{ x.status }} · ¥{{ money(x.amount) }}</text></view
       >
-      <view class="bc-row" v-if="order.refund"
-        >退款进度<text class="bc-link">{{ order.refund }}</text></view
+      <view class="bc-row" v-if="card.progress"
+        >售后进度<text class="bc-link">{{ card.progress }}</text></view
       >
       <view class="bc-row"
         >订单号<text class="no">{{ order.no }}</text></view
@@ -512,7 +579,7 @@ function again() {
       >
       <view class="bc-note">{{ order.created }} 下单 · {{ order.app }}</view>
       <view class="bc-note">{{ order.item.notice }}</view>
-      <custom-consultation><view class="bc-line">联系客服</view></custom-consultation>
+      <custom-consultation><view :class="secondOrder ? 'contact-support' : 'bc-line'">联系客服</view></custom-consultation>
     </view>
     <view class="bc-card" v-if="!order.legacy">
       <view v-if="order.status==='已完成'&&order.finishedBy" class="bc-row review" @tap="open('orders/review')">服务评价<text class="bc-link">{{order.rating?'查看评价':'去评价'}} ›</text></view>
@@ -533,17 +600,23 @@ function again() {
       ><view class="bc-note bc-spaced">开发预览 · 模拟客服、接单或渠道事件 ›</view></picker
     >
     <view class="bc-bar">
-      <view class="bc-link list" @tap="openOrders('全部')">我的订单</view>
-      <view v-if="!terminal(order) && !order.ended" class="bc-line cancel" @tap="order.started?open('orders/after'):panel='取消预约'">{{
+      <view class="bc-link list" @tap="returnToOrders">我的订单</view>
+      <view v-if="canCancel" class="bc-line cancel" @tap="order.started?open('orders/after'):panel='取消预约'">{{
         card.coordinating ? '撤回' : order.started ? '申请退款' : '取消'
       }}</view>
       <view v-if="card.canPay" class="bc-primary pay" @tap="open('booking/pay')">{{
         order.payment === '核实中' || !remaining ? '查款' : '去支付'
       }}</view>
-      <view v-else-if="editable" class="bc-primary modify" @tap="open('orders/change')">修改预约</view>
+      <view v-else-if="editable && !order.cancelReview" class="bc-primary modify" @tap="open('orders/change')">修改预约</view>
       <view v-else-if="terminal(order)" class="bc-primary reorder" @tap="again">再次预约</view>
     </view>
     <custom-panel v-if="panel" :second="!!secondOrder" :title="panel" @close="panel = ''; trial = null">
+      <template v-if="panel === '订阅提醒'">
+        <view class="bc-note">{{ order.name }} · {{ order.no }}</view>
+        <view class="bc-note">{{ reminderTemplate ? '是否允许接收预约进度提醒由微信授权结果决定。' : '预约提醒模板尚未配置，当前无法订阅。' }}可随时从我的订单查看进度。</view>
+        <view v-if="reminderTemplate" class="bc-primary subscribe" @tap="panel = ''; subscribe()">去微信授权</view>
+        <view v-else class="bc-primary acknowledge" @tap="panel = ''">我知道了</view>
+      </template>
       <template v-if="panel==='客服核实交接 · 本地预览'">
         <view class="bc-note">仅在客服已核实新旧人员与下单人同意后确认交接。原人员立即失权，费用由客服逐段核实。</view>
         <view v-for="w in candidates" :key="w.id" class="bc-row successor" @tap="acceptTransfer(w.id)">{{w.name}}<text class="bc-link">已核实，确认交接 ›</text></view>
@@ -564,6 +637,7 @@ function again() {
                   ? '确认未付且关单后才释放相关占用'
                   : order.quote.pass?'取消后释放本次占用，不退购卡款':'未开始将按原支付全退，退清后核对抵扣积分和优惠券'
         }}</view>
+        <view v-if="order.quote.pass && !card.coordinating" class="bc-note">未开始只释放本次占用，不退购卡款。</view>
         <view class="bc-options"
           ><view
             v-for="s in titles"
@@ -611,18 +685,42 @@ function again() {
       </template>
     </custom-panel>
   </view>
-  <custom-page-status
-    v-else
-    kind="lock"
-    theme-class="care-state"
-    title="当前订单不可访问"
-    primary="我的订单"
-    @primary="openOrders('全部')"
-  />
+  <view v-else :class="secondAppearance ? 'care-page care-second' : ''">
+    <view v-if="secondAppearance" class="care-header"><custom-page-header back title="订单详情" /></view>
+    <custom-page-status kind="lock" theme-class="care-state" title="当前订单不可访问"
+      primary="我的订单" @primary="openOrders('全部')" />
+  </view>
 </template>
-<style scoped>
-.care-second .bc-hero { border-radius:0; background:var(--care-hero); padding:32rpx 36rpx 58rpx; }
-.care-second .coordination { position:relative; margin-top:-26rpx; }
+<style scoped lang="scss">
+@import "./case.scss";
+.timeline { background:linear-gradient(white,#fff2e7); padding:2rpx 32rpx 60rpx; }
+.timeline .status { color:var(--care-text); font-size:42rpx; }
+.timeline .remind { border:0; color:var(--care-link); padding:12px 0 12px 12px; }
+.timeline .bc-sub,.timeline .hint { color:var(--care-link); font-size:max(13px,25rpx); line-height:1.55; }
+.progress { display:flex; margin:34rpx -8rpx 0; }
+.progress>view { position:relative; flex:1; text-align:center; color:#796e67; font-size:max(11px,23rpx); }
+.progress>view:not(:first-child)::before { content:''; position:absolute; top:9rpx; height:3rpx; width:100%; right:50%; background:#d9ccc0; }
+.progress .dot { position:relative; z-index:1; width:20rpx; height:20rpx; border-radius:50%; background:#d9ccc0; box-shadow:0 0 0 6rpx #fff7ef; margin:0 auto 14rpx; }
+.progress .reached { color:var(--care-link); font-weight:600; }
+.progress .reached .dot,.progress>view.reached::before { background:var(--care-brand); }
+.care-second .itinerary { position:relative; margin-top:-30rpx; margin-bottom:0; border-radius:18rpx 18rpx 0 0; padding-bottom:20rpx; }
+.service-line { font-size:max(16px,32rpx); line-height:1.5; font-weight:650; margin-bottom:24rpx; }
+.region { font-size:23rpx; margin-left:16rpx; color:var(--care-link); background:var(--care-tint); padding:5rpx 12rpx; border-radius:6rpx; font-weight:400; }
+.subject { max-width:40%; font-weight:500; font-size:27rpx; }
+.stop,.assigned { display:flex; gap:16rpx; align-items:flex-start; font-size:max(13px,27rpx); line-height:1.5; margin-top:15rpx; }
+.stop image { width:33rpx; height:33rpx; flex:none; margin-top:4rpx; }
+.assigned { color:var(--care-muted); margin-top:24rpx; }
+.assigned text { color:var(--care-text); }
+.contact-support { margin-top:18rpx; color:var(--care-link); line-height:44px; text-align:right; }
+.care-second .summary { margin-top:0; display:flex; border-radius:0 0 18rpx 18rpx; border-top:1px dashed #f0e3d6; }
+.summary-cell { flex:1; min-width:0; font-size:24rpx; color:var(--care-muted); padding:0 10rpx; }
+.summary-cell + .summary-cell { border-left:1px solid var(--care-border); padding-left:24rpx; }
+.summary-cell view { color:var(--care-text); font-size:26rpx; margin-top:10rpx; font-weight:600; }
+.summary-money,.refund-state view { color:var(--care-link); }
+.care-second .bc-bar .bc-primary { min-width:0; }
+.care-second .grant,.care-second .add-doc { flex:none; }
+.care-second .bc-tag { flex:none; color:var(--care-link); background:var(--care-tint); }
+.care-second .coordination { position:relative; margin-top:0; border-radius:0 0 18rpx 18rpx; border-top:1px dashed #f0e3d6; }
 .care-second .coordination .bc-note { line-height:1.65; margin:12rpx 0; }
 .care-second .coordination .bc-between { gap:20rpx; margin-top:24rpx; }
 .care-second .coordination .bc-between view { flex:1; }

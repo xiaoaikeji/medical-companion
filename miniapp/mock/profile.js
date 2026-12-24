@@ -11,6 +11,7 @@ export function profileScenarios(team, demoMode) {
   if (demoMode) {
     for (const label of ['保存本轮虚构样例到本机', '继续上轮虚构样例', '清结测试账号']) options.push({ label })
   }
+  if (demoMode) options.push({ label: '订单角标与长列表', orderSlot: 'order-badges' }, { label: '无订单账号', orderSlot: 'order-empty' })
   return options
 }
 

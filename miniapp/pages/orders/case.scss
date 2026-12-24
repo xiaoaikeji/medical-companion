@@ -1,1 +1,41 @@
 .care-equity .case-text {background:#f3f8f5;border-radius:12px;width:100%;box-sizing:border-box;height:98px;line-height:1.6;padding:12px;margin:10px 0}
+
+// 外观 B 的订单与售后共用预约页的分区、控件和底部操作，原交易以票据摘要呈现。
+.care-second {
+  &.bc {
+    overflow-wrap:anywhere;
+    --case-accent:var(--care-link);
+    --case-edge:#dbb796;
+    --case-paper:#fffbf7;
+  }
+  .bc-hero { border-radius:0; background:linear-gradient(white,#fff0df); color:var(--care-text); padding:18rpx 34rpx 56rpx; }
+  .bc-head { font-weight:650; line-height:1.4; font-size:38rpx; }
+  .bc-sub { color:var(--care-muted); font-size:max(12px,24rpx); line-height:1.55; }
+  .bc-card { padding:26rpx 28rpx; margin:20rpx 24rpx; border-radius:18rpx; }
+  .bc-hero + .bc-card { position:relative; margin-top:-24rpx; }
+  .bc-note { color:var(--care-muted); font-size:max(12px,24rpx); line-height:1.65; }
+  .bc-title { line-height:1.5; font-size:max(15px,30rpx); }
+  .bc-row { min-height:44px; font-size:max(13px,27rpx); line-height:1.5; }
+  .bc-line,.bc-primary,.dev,.bc-chip { box-sizing:border-box; min-height:44px; }
+  .bc-line,.bc-primary { display:flex; align-items:center; justify-content:center; }
+  .bc-money,.ledger,.no,.status { font-variant-numeric:tabular-nums; }
+  .bc-money { color:var(--care-price); }
+  .ledger { border-top:1px dashed #ebd1b8; font-weight:600; padding-top:24rpx; color:var(--care-link); }
+  .ledger text,.gold { color:var(--care-muted); font-weight:400; border-color:#eacfae; }
+  .bc-row,.bc-row input { color:var(--care-text); border-color:var(--care-border); }
+  .bc-title { border:0; padding:0; color:var(--care-text); }
+  .bc-line { color:var(--care-link); border-color:var(--care-brand); }
+  .bc-chip { color:var(--care-muted); border-radius:10rpx; }
+  .bc-on { color:var(--care-link); background:var(--care-tint); box-shadow:inset 0 0 0 1px var(--care-brand); }
+  .gold,.status { flex:none; }
+  .bc-link,.stars { color:var(--care-link); }
+  .case-text,.bc-input { background:#faf8f6; border-radius:10rpx; color:var(--care-text); box-sizing:border-box; }
+  .case-text { width:100%; min-height:104px; padding:22rpx; line-height:1.55; }
+  .bc-input { min-height:44px; margin-top:14rpx; padding-inline:16rpx; }
+  .bc-chip:not(.bc-on) { background:#f8f6f4; }
+  .bc-case { border-color:var(--care-border); }
+  .bc-case .bc-between { flex-wrap:wrap; }
+  .dev { color:var(--care-muted); }
+  .case-note { background:var(--care-tint); color:var(--care-link); font-size:max(12px,24rpx); padding:18rpx; margin-top:18rpx; border-radius:10rpx; line-height:1.55; }
+  .bc-bar .bc-primary,.bc-bar .bc-line { padding:0 24rpx; }
+}

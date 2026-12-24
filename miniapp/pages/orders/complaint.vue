@@ -1,4 +1,5 @@
 <script setup>
+import { secondAppearance } from '@/store/appearance.js'
 import { ref } from 'vue'
 import { currentOrder } from '@/store/booking.js'
 import { user as a, consume, toast } from '@/store/local.js'
@@ -14,7 +15,7 @@ const { order: o } = currentOrder(),
   more = ref(false)
 const events = ['响应', '进度', '结案']
 function send() {
-  if (!o.value) return
+  if (!o.value || o.value.legacy || (o.value.complaints?.length && !more.value)) return
   error.value = consume('提交失败')
     ? '提交失败，输入已保留'
     : complain(a.value, o.value, {
@@ -40,8 +41,8 @@ function change(no, event) {
 </script>
 <template>
   <page-meta :page-style="withdraw ? 'overflow:hidden' : ''" />
-  <view class="care-page bc care-equity">
-    <view class="care-header"><custom-page-header inverse back title="订单投诉" /></view>
+  <view class="care-page bc care-equity" :class="{ 'care-second': secondAppearance }">
+    <view class="care-header"><custom-page-header :inverse="!secondAppearance" back title="订单投诉" /></view>
     <template v-if="o && !o.legacy"
       ><view class="bc-hero"
         ><view class="bc-head">{{ o.name }}</view
@@ -49,6 +50,7 @@ function change(no, event) {
       >
       <view v-if="!o.complaints?.length || more" class="bc-card">
         <view class="bc-title">需要解决的问题</view>
+        <view v-if="secondAppearance" class="bc-note">私密反馈 · 仅供有权限的平台人员核实</view>
         <view class="bc-options"
           ><view
             v-for="s in ['服务过程', '收费问题', '隐私安全', '其他']"
@@ -72,8 +74,9 @@ function change(no, event) {
         <view class="bc-bar"><view class="bc-primary bc-grow send" @tap="send">提交投诉</view></view></view
       >
       <view v-for="c in o.complaints" :key="c.no" class="bc-card">
+        <view v-if="secondAppearance" class="bc-note">投诉编号 {{ c.no }}</view>
         <view class="bc-between"
-          ><view class="bc-title">{{ c.type }} · {{ c.no }}</view
+          ><view class="bc-title">{{ c.type }}{{ secondAppearance ? '' : ' · ' + c.no }}</view
           ><text class="bc-link">{{ c.status }}</text></view
         >
         <view class="bc-note">{{ localTime(c.at) }} 提交 · {{ c.text }}</view
@@ -94,7 +97,7 @@ function change(no, event) {
       <view v-if="o.complaints?.[0]?.closed && !more" class="bc-card bc-line" @tap="more = true"
         >提交其他问题</view
       >
-      <custom-panel v-if="withdraw" title="撤销投诉" @close="withdraw = ''"
+      <custom-panel :second="secondAppearance" v-if="withdraw" title="撤销投诉" @close="withdraw = ''"
         ><view class="bc-note">将保留处理记录，其他未决售后仍会继续。确认撤销本次投诉吗？</view
         ><view class="bc-primary confirm" @tap="change(withdraw, '撤销')">确认撤销</view></custom-panel
       > </template
