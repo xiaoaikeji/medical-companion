@@ -119,7 +119,7 @@ class AppointmentIntakeTest < ActiveSupport::TestCase
     order = record(requested_taker_id: @taker.id)
     assert_nil order.taker_id
     assert_equal @taker.id, order.details.dig("assignment", "requested_taker_id")
-    assert_nil order.details.dig("assignment", "hold")
+    assert_equal "held", order.details.dig("assignment", "hold", "status")
     assert_raises(Catalog::Error) { record(@a, "late", at: @at + 2.hours, requested_taker_id: @taker.id) }
   end
 

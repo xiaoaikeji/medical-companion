@@ -84,6 +84,7 @@ module Marketing
     def settle!(coupon:, user:, number:, outcome:)
       raise Pending, "支付未明，保留占用" unless outcome.in?(%w[paid closed])
       Marketing.run("coupon", "settle", user: user, number: number, id: coupon.id, outcome: outcome, active: false) do
+        Appointments::Reservation.verify!(number, user.id, outcome) if Marketing.coupons == PeizhenMarketing
         row = original!(coupon, user, number, "held")
         row.update!(state: outcome == "paid" ? "used" : available_state(row))
         { coupon: row }

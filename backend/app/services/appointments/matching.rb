@@ -3,7 +3,7 @@ module Appointments
     Result = Data.define(:terms, :area, :campus, :people, :duplicates)
     class Conflict < Catalog::Error; end
 
-    def self.for_order(order, at, requested: nil)
+    def self.for_order(order, at, requested: nil, exclusive: false, redemption: false)
       service = Service.lock("FOR SHARE").find(order.service_id)
       unless service.duration == order.item["duration"] && service.location_type == order.location["type"] &&
           service.rules["requires_presence"] == order.snapshot["requires_presence"]
@@ -11,14 +11,15 @@ module Appointments
       end
       new(buyer_id: order.user_id, patient_id: order.patient_id, service: service, except: order.id).call(
         at: at, area_id: order.area_id, hospital_id: order.hospital_id, address: order.details["address"],
-        manual: order.details["hospital_name"], selected: order.snapshot.fetch("selected_skill_ids"), requested: requested)
+        manual: order.details["hospital_name"], selected: order.snapshot.fetch("selected_skill_ids"), requested: requested,
+        exclusive: exclusive, redemption: redemption)
     end
 
     def initialize(buyer_id:, patient_id:, service:, except: nil)
       @buyer_id, @patient_id, @service, @except = buyer_id, patient_id, service, except
     end
 
-    def call(at:, area_id:, hospital_id:, address:, manual:, selected:, requested: nil)
+    def call(at:, area_id:, hospital_id:, address:, manual:, selected:, requested: nil, exclusive: false, redemption: false)
       Setting.lock("FOR SHARE").find_by!(key: "booking")
       campus = Hospital.lock("FOR SHARE").find(hospital_id) if hospital_id
       area = Area.lock("FOR SHARE").find(campus&.area_id || area_id)
@@ -27,7 +28,7 @@ module Appointments
       scope = Taker.covering(area).where(status: 1).where.not(user_id: @buyer_id)
       scope = scope.where(id: requested) if requested
       people = if at || requested
-        scope.order(:id).lock("FOR SHARE").preload(taker_skills: [ :skill, :proofs_attachments ]).to_a
+        scope.order(:id).lock(exclusive && requested ? "FOR UPDATE" : "FOR SHARE").preload(taker_skills: [ :skill, :proofs_attachments ]).to_a
       else
         []
       end
@@ -36,7 +37,7 @@ module Appointments
       people.each { |worker| worker.user = accounts[worker.user_id] }
       facts = Calendar.for(taker_ids: people.map(&:id), patient_id: @patient_id, except: @except)
       terms = ServiceBooking.check!(service: @service, at: at, area_id: area_id, hospital_id: hospital_id,
-        address: address, selected_skill_ids: selected, manual_hospital: manual, time_pending: at.nil?)
+        address: address, selected_skill_ids: selected, manual_hospital: manual, redemption: redemption, time_pending: at.nil?)
       duplicates = at ? overlaps(facts, at) : []
       calendars = facts.group_by { |fact| fact[:taker_id] }
       people.select! do |worker|

@@ -4,6 +4,11 @@ module PeizhenPoints
   def self.unit = "分"
   def self.source_name(source) = { "service" => "陪诊服务", "checkout" => "服务订单", "pass" => "购买套餐" }.fetch(source, source)
   def self.titles = { "grant" => "消费赠分", "revoke" => "退款追回", "return" => "退款退分" }
+  def self.covered_hold?(user, order_id, number, amount)
+    order = Order.find_by(id: order_id, user: user, order_no: number, status: "pending_settlement", priced: true, payable: 0)
+    order&.checkout&.fetch("points", nil) == amount
+  end
+
   def self.default_days = 365
   def self.allow_debt? = true
 

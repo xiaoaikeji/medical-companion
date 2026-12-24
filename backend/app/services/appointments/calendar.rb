@@ -4,7 +4,9 @@ module Appointments
   class Calendar
     def self.for(taker_ids:, patient_id: nil, except: nil)
       ids = taker_ids.map(&:to_s)
-      rows = Order.unfinished.where.not(status: "pending_completion")
+      unresolved = Order.where(status: "cancelled", payment_status: %w[unpaid paying])
+        .where("details#>>'{assignment,hold,status}' = 'held'")
+      rows = Order.unfinished.where.not(status: "pending_completion").or(unresolved)
       rows = rows.where.not(id: except) if except
       people = rows.where(taker_id: taker_ids).or(rows.where(<<~SQL.squish, ids))
         COALESCE(details#>>'{assignment,coordination,taker_id}',
@@ -34,7 +36,7 @@ module Appointments
       state, person = assignment
       hold = @assignment["hold"]
       if hold && hold.fetch("status") == "held"
-        invalid! unless state == :coordinating && @row.status == "pending_payment" &&
+        invalid! unless state == :coordinating && @row.status.in?(%w[pending_payment cancelled pending_confirmation]) &&
           time(hold.fetch("start_at")) == start && time(hold.fetch("end_at")) == finish
         person = @assignment.dig("coordination", "taker_id") || @assignment["requested_taker_id"]
         state = @row.payment_status == "paying" ? :payment_unknown : :held

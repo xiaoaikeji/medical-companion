@@ -1,16 +1,27 @@
 require "test_helper"
 require "timeout"
 require_relative "../support/appointment_setup"
+require_relative "../support/appointment_benefits"
 
 class OrderConcurrencyTest < ActiveSupport::TestCase
   self.use_transactional_tests = false
   include AppointmentSetup
+  include AppointmentBenefits
 
   setup { prepare_appointments }
 
   teardown do
     accounts = [ @buyer, @other, @worker ].map(&:id)
     Log.where(category: "appointment", actor_type: "User", actor_id: accounts).delete_all
+    MarketingEvent.where(user_id: accounts).delete_all
+    offers = Coupon.where(user_id: accounts).pluck(:marketing_offer_id) + PassPurchase.where(user_id: accounts).pluck(:marketing_offer_id)
+    Coupon.where(user_id: accounts).delete_all
+    PassEntry.where(user_id: accounts).delete_all
+    PassCard.where(holder_id: accounts).delete_all
+    PassPurchase.where(user_id: accounts).delete_all
+    MarketingOffer.where(id: offers).delete_all
+    PointEntry.where(user_id: accounts).delete_all
+    PointOperation.where(user_id: accounts).delete_all
     Order.where(user_id: accounts).delete_all
     Taker.where(id: @taker.id).delete_all
     Patient.where(user_id: accounts).delete_all
@@ -58,7 +69,50 @@ class OrderConcurrencyTest < ActiveSupport::TestCase
     end
   end
 
+  test "two different buyers and apps compete for the same worker and the second sees the committed window" do
+    first = Appointments::Intake.new(@b)
+    second = Appointments::Intake.new(@c)
+    a = { key: "one", values: @values.merge(requested_taker_id: @taker.id) }
+    b = { key: "two", values: a[:values].merge(patient_id: @foreign.id) }
+    a[:ticket] = first.preview(**a).ticket
+    b[:ticket] = second.preview(**b).ticket
+    race(-> { first.record!(**a) }) do
+      assert_raises(Appointments::Matching::Conflict) { second.record!(**b) }
+    end
+    assert_equal 1, Appointments::Calendar.for(taker_ids: [ @taker.id ]).count
+  end
+
+  test "the last card unit cannot be held twice for two family members across apps" do
+    card = pass_card
+    compete(choice: "card", bucket: "office", card_id: card.id)
+    assert_equal 1, card.pass_entries.where(state: "held").count
+  end
+
+  test "one coupon across two apps can only be held by one order" do
+    coupon = voucher
+    compete(choice: "coupon", coupon_id: coupon.id)
+    assert_equal Order.find_by!(user_id: @buyer.id).order_no, coupon.reload.order_number
+  end
+
+  test "a signed point allocation across apps cannot be spent twice" do
+    grant_points(1000)
+    compete(use_points: true)
+    assert_equal 1000, Points::Book.read(@buyer).held
+  end
+
   private
+
+  def compete(**choice)
+    a = { key: "one", values: @values }
+    b = { key: "two", values: @values.merge(patient_id: @same.id) }
+    first, second = [ @a, @b ].map { |session| Appointments::Intake.new(session) }
+    a[:ticket] = first.preview(**a, **choice).ticket
+    b[:ticket] = second.preview(**b, **choice).ticket
+    race(-> { first.record!(**a) }) do
+      assert_raises(Marketing::Error) { second.record!(**b) }
+    end
+    assert_equal 1, Order.where(user_id: @buyer.id).count
+  end
 
   def race(first, &second)
     ready = Queue.new

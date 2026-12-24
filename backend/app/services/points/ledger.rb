@@ -19,7 +19,12 @@ module Points
       write("hold", key, source: source, number: number, amount: amount, deadline: deadline,
         appid: app&.appid, order_id: order_id, remark: "待确认") do
         raise Denied if app && (!app.persisted? || !UserApp.for_app(app).exists?(user_id: @user_id))
-        raise Error, "冻结期限无效" unless deadline.is_a?(Time) && deadline.after?(@book.now)
+        unless deadline.is_a?(Time) && deadline.after?(@book.now)
+          unless deadline.nil? && source == "checkout" && order_id && Points.policy.respond_to?(:covered_hold?) &&
+              Points.policy.covered_hold?(@user, order_id, number, amount)
+            raise Error, "冻结期限无效"
+          end
+        end
 
         record(allocation: @book.allocate(amount))
       end
@@ -31,9 +36,12 @@ module Points
       kind = outcome == :paid ? "spend" : "release"
       related(kind, key, hold, hold.number, hold.amount, outcome == :paid ? "确认抵扣" : "确认未付关单",
         paid_at: paid_at) do |original|
+        if original.order_id && original.source == "checkout" && Points.policy == PeizhenPoints
+          Appointments::Reservation.verify!(original.number, @user.id, outcome)
+        end
         raise Conflict, "该笔冻结#{Points.label}已处理" unless @book.holds.key?(original.id)
         if outcome == :paid
-          unless paid_at.is_a?(Time) && paid_at.between?(original.created_at, [ original.deadline, @book.now ].min)
+          unless paid_at.is_a?(Time) && paid_at.between?(original.created_at, [ original.deadline, @book.now ].compact.min)
             raise Pending, "请核对实际付款时间"
           end
         elsif paid_at

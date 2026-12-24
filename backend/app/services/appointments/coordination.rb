@@ -4,13 +4,13 @@ module Appointments
   class Coordination
     class Stale < Catalog::Error; end
     STATES = { "waiting" => "待提出方案", "proposed" => "待通知下单人", "notified" => "待下单人答复",
-      "reselect" => "待重新安排", "agreed" => "已选安排，待核价", "cancelled" => "用户取消",
+      "reselect" => "待重新安排", "agreed" => "已选安排，待核价", "checkout" => "已确认方案", "cancelled" => "用户取消",
       "declined" => "用户拒绝", "unable" => "无法安排", "expired" => "超时关闭" }.freeze
     CLOSED = %w[cancelled declined unable expired].freeze
     ACTIONS = STATES.except("waiting").transform_keys { |s| "appointment.#{s}" }.merge(
       "appointment.proposed" => "提出协调方案", "appointment.notified" => "下单人查看方案",
       "appointment.reselect" => "申请重新安排", "appointment.agreed" => "选择协调安排",
-      "appointment.record" => "提交预约").freeze
+      "appointment.checkout" => "确认预约费用与权益", "appointment.record" => "提交预约").freeze
     Choice = Data.define(:label, :ticket)
     Offer = Data.define(:version, :taker_id, :nickname, :start_at, :price, :difference, :amount_due, :reply_due_at, :duplicates)
 
@@ -136,7 +136,7 @@ module Appointments
           raise Matching::Conflict, "已有重叠预约，请查看原单后重新确认"
         end
         stale! if due?
-        save!("agreed", buyer, { "confirmed_at" => Time.current.iso8601(6) })
+        save!("agreed", buyer, { "confirmed_at" => Time.current.iso8601(6), "confirmed_duplicates" => current })
       else raise Patients::Denied
       end
     end

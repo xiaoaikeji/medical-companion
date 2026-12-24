@@ -116,9 +116,9 @@ module Marketing
 
     def hold!(card:, user:, number:, bucket:, item:, beneficiary: user, slot: nil)
       # Other appointments belong to the transient conflict check, never to the pass ledger.
-      facts = slot
+      facts = slot.is_a?(Hash) ? slot.except(:address, :manual_hospital) : slot
       if Marketing.plans == PeizhenMarketing && slot.is_a?(Hash) && slot[:staff].is_a?(Hash) && slot[:staff].key?(:taker_id)
-        facts = slot.merge(staff: slot[:staff].slice(:taker_id))
+        facts = facts.merge(staff: slot[:staff].slice(:taker_id))
         slot = slot.merge(staff: slot[:staff].merge(buyer_id: user.id))
       end
       Marketing.run("plan", "hold", user: user, number: number, card: card.id, bucket: bucket, item: item,
@@ -145,6 +145,10 @@ module Marketing
       raise Pending unless outcome.in?(%w[confirmed closed])
       change_entry(entry, "use", outcome, actor: actor, permission: :redeem, at: at, reason: reason) do |card, row|
         result = {}
+        if Marketing.plans == PeizhenMarketing
+          order = Appointments::Reservation.verify!(row.number, row.user_id, outcome == "closed" ? :closed : :paid)
+          raise Pending, "尚未开始服务，不能核销" if order && outcome == "confirmed" && order.status != "in_service"
+        end
         if outcome == "confirmed"
           raise Error, "核销时间无效" unless at&.between?(row.created_at, Time.current) && (!(card.expires_at || card.activate_by) || at < (card.expires_at || card.activate_by))
           PeizhenPlans.check_start!(row, at, staff) if Marketing.plans == PeizhenMarketing

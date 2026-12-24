@@ -99,6 +99,7 @@ class OperationLogDetails
       rows = {}
       number = data["order_no"]
       rows["订单编号"] = number if number.is_a?(String) && BusinessNumber::FORMAT.match?(number)
+      rows["应付金额"] = Yuan.format(data["payable"]) if data["payable"].is_a?(Integer) && data["payable"] >= 0
       rows["变更前"] = Appointments::Coordination::STATES[data["before"]]
       rows["变更后"] = Appointments::Coordination::STATES[data["after"]]
       id = Directory.id(data["taker_id"])
@@ -334,7 +335,7 @@ class OperationLogDetails
         rows["变更前"] = before["reply_minutes"].is_a?(Integer) ? "#{before["reply_minutes"]} 分钟" : "未设置"
         rows["变更后"] = "#{after["reply_minutes"]} 分钟"
       end
-      Directory::TRAVEL.each_key do |key|
+      (Directory::TRAVEL.keys + [ "payment_minutes" ]).each do |key|
         if before[key].is_a?(Integer) && after[key].is_a?(Integer) && before[key] != after[key]
           rows["变更前"] = "#{before[key]} 分钟"
           rows["变更后"] = "#{after[key]} 分钟"

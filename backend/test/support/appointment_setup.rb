@@ -30,6 +30,14 @@ module AppointmentSetup
   end
 
   def record(session = @a, key = "request1", **changes)
-    Appointments::Intake.new(session).record!(key: key, values: @values.merge(changes))
+    intake = Appointments::Intake.new(session)
+    values = @values.merge(changes)
+    @tickets ||= {}
+    ticket = @tickets[key] unless session == @c
+    unless ticket || values[:accept_coordination]
+      ticket = intake.preview(key: key, values: values).ticket
+      @tickets[key] = ticket unless session == @c
+    end
+    intake.record!(key: key, values: values, ticket: ticket)
   end
 end

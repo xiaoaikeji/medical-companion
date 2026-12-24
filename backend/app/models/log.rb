@@ -52,6 +52,7 @@ class Log < ApplicationRecord
     [ "settings", "directory.same_site_minutes" ] => "修改同一院区间隔",
     [ "settings", "directory.other_site_minutes" ] => "修改不同地点间隔",
     [ "settings", "directory.verify_mobile" ] => "修改下单手机号验证要求",
+    [ "settings", "directory.payment_minutes" ] => "修改付款时限",
     [ "settings", "directory.reply_minutes" ] => "修改协调答复时限",
     [ "settings", "directory.patient_limit" ] => "修改家庭档案上限",
     [ "settings", "directory.max_days" ] => "修改最远可约天数",
@@ -70,7 +71,7 @@ class Log < ApplicationRecord
   DIRECTORY_TARGETS = {
     "directory.area" => "Area", "directory.hospital" => "Hospital",
     "directory.same_site_minutes" => "Setting", "directory.other_site_minutes" => "Setting",
-    "directory.verify_mobile" => "Setting", "directory.reply_minutes" => "Setting", "directory.patient_limit" => "Setting", "directory.max_days" => "Setting", "directory.default_area_id" => "Setting", "directory.hospital_enabled" => "Setting"
+    "directory.verify_mobile" => "Setting", "directory.payment_minutes" => "Setting", "directory.reply_minutes" => "Setting", "directory.patient_limit" => "Setting", "directory.max_days" => "Setting", "directory.default_area_id" => "Setting", "directory.hospital_enabled" => "Setting"
   }.freeze
 
   def self.directory_changes

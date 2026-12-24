@@ -4,7 +4,7 @@
     <h2 class="card-title mb-0">客服协调</h2>
     <span class="badge bg-blue-lt"><%= coordination_status(order) %></span>
     <% if @editable %>
-      <button class="btn btn-sm btn-outline-danger ms-auto" type="button" data-bs-toggle="modal" data-bs-target="#close-coordination">无法安排</button>
+      <button class="btn btn-sm btn-outline-danger ms-auto" type="button" data-bs-toggle="modal" data-bs-target="#close-coordination"><%= render "layouts/admins/icon", name: :alert %>无法安排</button>
     <% end %>
   </div>
   <div class="card-body">
@@ -23,7 +23,7 @@
     <% elsif state == "proposed" %>
       <div class="mt-3">尚未通知下单人，答复未计时。最晚可答复到计划开始时间。</div>
     <% elsif state == "agreed" %>
-      <div class="mt-3">下单人已选定安排，须另行核对优惠和最终金额。暂不开放付款。</div>
+      <div class="mt-3">下单人已选定安排，请由下单人在原单核对优惠和应付金额。确认前不开放付款。</div>
     <% end %>
     <% if order.status == "coordinating" %>
       <div class="text-secondary mt-2">协调期间不收款，不占用人员时段或用户权益。</div>
@@ -51,22 +51,35 @@
       <div class="d-flex align-items-center flex-wrap gap-2 mt-3">
         <span><%= admin_list_time(@start) %> · <%= @choices.empty? ? "无人可接，请换个时间" : "#{@choices.size} 人可接" %></span>
         <% if @choices.any? %>
-          <button type="button" class="btn btn-success" data-bs-toggle="modal" data-bs-target="#offer-coordination"><%= plan["taker_id"] ? "提出新方案" : "提出方案" %></button>
+          <button type="button" class="btn btn-success" data-bs-toggle="modal" data-bs-target="#offer-coordination"><%= render "layouts/admins/icon", name: :edit %><%= plan["taker_id"] ? "提出新方案" : "提出方案" %></button>
         <% end %>
       </div>
     <% end %>
     <% if @history.any? %>
       <details class="mt-3">
         <summary class="text-secondary">协调记录（<%= @history.size %>）</summary>
-        <% @history.each do |event| %>
-          <div class="mt-2 d-flex gap-2 flex-wrap">
-            <span class="text-secondary"><%= admin_list_time(event.created_at) %></span>
-            <%= Appointments::Coordination::ACTIONS.fetch(event.action) %>
-            <% if event.details["start_at"] %>
-              <span>服务人员 #<%= event.details["taker_id"] %> · <%= admin_list_time(Time.zone.iso8601(event.details["start_at"])) %></span>
-            <% end %>
-          </div>
-        <% end %>
+        <ol class="timeline mt-3 mb-0">
+          <% @history.each do |event| %>
+            <% icon, color = coordination_event(event) %>
+            <li class="timeline-event">
+              <div class="timeline-event-icon rounded-circle bg-<%= color %>-lt" aria-hidden="true">
+                <%= render "layouts/admins/icon", name: icon %>
+              </div>
+              <div class="timeline-event-card">
+                <div class="d-flex flex-wrap align-items-center justify-content-between gap-1">
+                  <strong class="fw-semibold"><%= Appointments::Coordination::ACTIONS.fetch(event.action) %></strong>
+                  <time class="text-secondary small text-nowrap">记录时间　<%= admin_list_time(event.created_at) %></time>
+                </div>
+                <% if event.details["start_at"] %>
+                  <div class="d-flex flex-wrap gap-2 text-secondary mt-1">
+                    <span>服务人员 #<%= event.details["taker_id"] %></span>
+                    <span>计划开始　<%= admin_list_time(Time.zone.iso8601(event.details["start_at"])) %></span>
+                  </div>
+                <% end %>
+              </div>
+            </li>
+          <% end %>
+        </ol>
       </details>
     <% end %>
   </div>

@@ -1,5 +1,5 @@
 class Order < ApplicationRecord
-  STATES = { "coordinating" => "待客服协调", "pending_payment" => "待支付", "pending_confirmation" => "待确认",
+  STATES = { "coordinating" => "待客服协调", "pending_payment" => "待支付", "pending_settlement" => "待权益结清", "pending_confirmation" => "待确认",
     "scheduled" => "待服务", "in_service" => "服务中", "pending_completion" => "待用户确认完成",
     "completed" => "已完成", "cancelled" => "已取消" }.freeze
   PAYMENTS = { "unpaid" => "未支付", "paying" => "支付中", "paid" => "已支付",
@@ -14,7 +14,7 @@ class Order < ApplicationRecord
   belongs_to :hospital, optional: true
   belongs_to :taker, optional: true
   attr_readonly :app_id, :user_id, :order_no, :service_id, :snapshot, :idempotency_key, :request_digest
-  self.filter_attributes += %i[snapshot details idempotency_key request_digest]
+  self.filter_attributes += %i[checkout snapshot details idempotency_key request_digest]
   scope :unfinished, -> { where.not(status: %w[completed cancelled]) }
 
   validates :order_no, format: { with: BusinessNumber::FORMAT }, on: :create
@@ -23,6 +23,7 @@ class Order < ApplicationRecord
   validates :payment_status, inclusion: { in: PAYMENTS.keys }
   validates :refund_status, inclusion: { in: REFUNDS.keys }
   validate :check_origin
+  validate :preserve_checkout, on: :update
   validate :check_people
   before_destroy { throw :abort }
 
@@ -37,7 +38,18 @@ class Order < ApplicationRecord
   def coordination = details.dig("assignment", "coordination") || {}
   def amount_due = priced? ? payable : nil
 
+  def payment_open?(now = Time.current)
+    !!(checkout && status == "pending_payment" && payment_status == "unpaid" && payable.positive? && expires_at && now < expires_at)
+  end
+
   private
+
+  def preserve_checkout
+    return unless checkout_in_database
+    if will_save_change_to_checkout? || will_save_change_to_expires_at? || will_save_change_to_payable? || will_save_change_to_priced?
+      errors.add(:base, "请保留已确认的价格、权益及付款截止时间")
+    end
+  end
 
   def check_origin
     if new_record?

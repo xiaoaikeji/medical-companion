@@ -37,6 +37,20 @@ module PeizhenCheckout
     terms
   end
 
+  def appointment_price(user:, service:, price:, choice:, coupon:, use_points:)
+    raise Marketing::Denied unless Marketing.checkout == PeizhenMarketing
+    terms = { "choice" => choice, "discount" => 0, "points" => 0, "offset" => 0, "use_points" => use_points }
+    if Points.enabled?
+      terms["point_rules"] = service.points_rule
+      terms["point_version"] = Points::Settings.current.revision
+      terms["available"] = Points::Book.read(user).available
+      terms["note"] = "该服务未开启积分抵扣" if use_points && !terms.dig("point_rules", "redeem")
+    end
+    terms["commission"] = PeizhenMarketing.commission(service, Setting.find_by(key: "commission")&.settings || {})
+    Marketing::Checkout.calculate(user: user, item: service.code, cents: price, choice: choice,
+      coupon: coupon, use_points: use_points, result: terms)
+  end
+
   def choices(user:, app:, service:, slot:)
     base = { user: user, app: app, service: service, slot: slot }
     paths = [ [ "原价", "none", nil, false ] ]

@@ -57,7 +57,7 @@ class OrdersFlowTest < ActionDispatch::IntegrationTest
     [ {}, { owner: @buyer.id }, { owner: @buyer.id, patient: @patient.id } ].each do |scope|
       get admins_orders_path(scope)
       assert_response :ok
-      assert_equal %w[履约状态 支付状态 应付金额 预约时间 操作], css_select("thead th").map(&:text).last(5)
+      assert_equal %w[履约状态 协调进度 支付状态 应付金额 预约时间 操作], css_select("thead th").map(&:text).last(6)
       assert_select 'td[data-label="订单编号"]', text: @first.order_no
       assert_select 'td[data-label="应付金额"]', text: "188 元"
       assert_select 'td[data-label="应付金额"]', text: "待确定"
@@ -193,6 +193,7 @@ class OrdersFlowTest < ActionDispatch::IntegrationTest
     get admins_order_path(@waiting, filters.merge(plan_date: @at.to_date.iso8601, plan_time: "11:00"))
     assert_response :ok
     assert_select "#offer-coordination .modal-title", text: "提出协调方案"
+    assert_select "#coordination button[data-bs-target] svg", count: 2
     assert_select "#close-coordination form"
     assert_select "input[name=page][value='2']"
     assert_safe
@@ -212,6 +213,8 @@ class OrdersFlowTest < ActionDispatch::IntegrationTest
     follow_redirect!
     assert_select "#coordination", text: /待通知下单人/
     assert_select "#coordination", text: /小林/
+    assert_select "#coordination details summary", text: /协调记录（1）/
+    assert_select "#coordination .timeline-event", text: /提出协调方案.*记录时间.*计划开始/m
     assert_safe
     assert_equal @taker.id, @waiting.reload.coordination["taker_id"]
     assert_equal @at + 1.hour, Time.zone.iso8601(@waiting.coordination["start_at"])

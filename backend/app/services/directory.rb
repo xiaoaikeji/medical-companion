@@ -4,6 +4,13 @@ module Directory
     n.to_i if /\A[1-9]\d{0,18}\z/.match?(n) && n.to_i < 2**63
   end
 
+  def self.payment_minutes(record = booking)
+    value = record.settings.fetch("payment_minutes", 15)
+    return value if value.is_a?(Integer) && value.between?(1, 2**31 - 1)
+
+    raise Catalog::Error, "请核对预约设置中的付款时限"
+  end
+
   PATIENT_LIMIT = 10
 
   def self.patient_limit(record = booking)

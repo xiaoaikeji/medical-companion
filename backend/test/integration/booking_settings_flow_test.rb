@@ -206,6 +206,26 @@ class BookingSettingsFlowTest < ActionDispatch::IntegrationTest
     assert_equal 12, settings["same_site_minutes"]
   end
 
+  test "payment deadline starts at fifteen minutes and has independent validation, versioning and access" do
+    state = form(@writer)
+    assert_equal "15", state[:values]["payment_minutes"]
+    submit(state, "payment_minutes" => "0")
+    assert_response :unprocessable_content
+    assert_nil settings["payment_minutes"]
+    submit(state, "payment_minutes" => "25")
+    assert_redirected_to admins_booking_settings_path
+    submit(state, "payment_minutes" => "14")
+    assert_response :unprocessable_content
+    assert_equal [ [ 15, 25, 1 ] ], values("payment_minutes")
+    assert_nil settings["reply_minutes"]
+    sign_in @desk
+    get admins_booking_settings_path
+    assert_select "#booking-settings-readonly", text: /付款时限.*25 分钟/m
+    submit(state, "payment_minutes" => "9")
+    assert_response :forbidden
+    assert_equal 25, Directory.payment_minutes
+  end
+
   test "family limit is positive, shared, versioned, audited and read only for desk" do
     state = form(@writer)
     assert_equal "10", state[:values]["patient_limit"]
@@ -271,7 +291,8 @@ class BookingSettingsFlowTest < ActionDispatch::IntegrationTest
     assert_response :ok
     html = Nokogiri::HTML(response.body)
     { tokens: Directory::Change::SETTING_KEYS.to_h { |k| [ k, html.at_css("input[name='setting_token[#{k}]']")["value"] ] },
-      values: { "verify_mobile" => html.at_css("#booking_settings_verify_mobile input[checked]")&.[]("value"),
+      values: { "payment_minutes" => html.at_css("#booking_settings_payment_minutes")["value"].to_s,
+                "verify_mobile" => html.at_css("#booking_settings_verify_mobile input[checked]")&.[]("value"),
                 "reply_minutes" => html.at_css("#booking_settings_reply_minutes")["value"].to_s,
                 "same_site_minutes" => html.at_css("#booking_settings_same_site_minutes")["value"],
                 "other_site_minutes" => html.at_css("#booking_settings_other_site_minutes")["value"],

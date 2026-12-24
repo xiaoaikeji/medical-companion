@@ -314,3 +314,11 @@
     .directory-sort, .directory-time { grid-column: 1 / -1; }
   }
 }
+
+.appointment-list { container: appointment-list / inline-size; }
+@container appointment-list (width < 68rem) {
+  .appointment-list .marketing-table .coordination-column { display: none; }
+}
+@container appointment-list (width >= 68rem) {
+  .coordination-inline { display: none; }
+}

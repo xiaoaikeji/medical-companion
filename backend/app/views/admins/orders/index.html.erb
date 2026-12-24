@@ -10,7 +10,7 @@
 ] %>
 <%= render "admins/shared/list_filters", id: "order-filters", label: "预约订单筛选", rows: rows,
       filter_url: ->(changes) { admins_orders_path(@base.merge(changes).compact) } %>
-<section class="<%= class_names("card", "flex-fill" => @orders&.empty?) %>">
+<section class="<%= class_names("card appointment-list", "flex-fill" => @orders&.empty?) %>">
   <% if @owner %>
     <div class="card-header gap-2 flex-wrap">
       <h2 class="card-title text-break mb-0"><%= @owner.display_name %></h2>
@@ -43,7 +43,9 @@
         <% unless @owner %><th class="px-1 text-nowrap">下单用户</th><% end %>
         <th class="px-1 w-1 text-nowrap">服务对象</th>
         <th class="px-1 text-nowrap">来源应用</th>
-        <% %w[履约状态 支付状态 应付金额 预约时间].each do |label| %><th class="px-1 w-1 text-nowrap"><%= label %></th><% end %>
+        <th class="px-1 w-1 text-nowrap">履约状态</th>
+        <th class="px-1 w-1 text-nowrap coordination-column">协调进度</th>
+        <% %w[支付状态 应付金额 预约时间].each do |label| %><th class="px-1 w-1 text-nowrap"><%= label %></th><% end %>
         <th class="w-1 px-1">操作</th>
       </tr></thead>
       <tbody>
@@ -60,15 +62,17 @@
             <% end %>
             <td class="px-1 text-nowrap" data-label="服务对象"><%= order_name(order.snapshot.dig("patient", "name")) %></td>
             <td class="px-1" data-label="来源应用"><div class="flex-fill"><div class="w-0 min-w-100"><%= order_source(order) %></div></div></td>
+            <% progress = (coordination_status(order) if order.coordination.present? || order.status == "coordinating") %>
             <td class="px-1 marketing-status" data-label="履约状态">
               <div class="d-flex flex-column gap-1 align-items-start">
                 <%= order_badge(order.status, Order::STATES) %>
-                <% if order.status == "coordinating" %>
-                  <span class="small text-nowrap text-secondary"><%= coordination_status(order) %></span>
+                <% if progress %>
+                  <span class="small text-nowrap text-secondary coordination-inline"><%= progress %></span>
                 <% end %>
                 <% unless order.refund_status == "none" %><%= order_badge(order.refund_status, Order::REFUNDS) %><% end %>
               </div>
             </td>
+            <td class="px-1 w-1 text-nowrap coordination-column" data-label="协调进度"><%= progress || "—" %></td>
             <td class="px-1" data-label="支付状态"><%= order_badge(order.payment_status, Order::PAYMENTS) %></td>
             <td class="px-1 text-nowrap" data-label="应付金额"><%= order_amount(order.amount_due) %></td>
             <td class="px-1 text-nowrap marketing-summary" data-label="预约时间"><%= admin_list_time(order.scheduled_at, fallback: "待确定") %></td>

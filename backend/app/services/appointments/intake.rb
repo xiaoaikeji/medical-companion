@@ -21,7 +21,27 @@ module Appointments
       @session = session
     end
 
-    def record!(key:, values:, duplicate_ticket: nil)
+    def options(key:, values:, duplicate_ticket: nil)
+      process(key, values, duplicate_ticket, selection: :options)
+    end
+
+    def preview(key:, values:, duplicate_ticket: nil, **choice)
+      process(key, values, duplicate_ticket, selection: Pricing.select(**choice))
+    end
+
+    def record!(key:, values:, duplicate_ticket: nil, ticket: nil)
+      process(key, values, duplicate_ticket, ticket: ticket)
+    end
+
+    def self.verify_mobile!(buyer)
+      required = Setting.lock("FOR SHARE").find_by(key: "booking")&.settings&.fetch("verify_mobile", nil)
+      raise Invalid, "请先核对预约设置中的手机号验证要求" unless [ true, false ].include?(required)
+      raise Invalid, "请先验证下单账号的手机号" if required && buyer.verified_mobile.blank?
+    end
+
+    private
+
+    def process(key, values, duplicate_ticket, selection: nil, ticket: nil)
       raise Invalid unless key.is_a?(String) && key.match?(/\A[a-zA-Z0-9_-]{1,64}\z/)
       raise Invalid unless values.is_a?(Hash) && (values.keys - FIELDS).empty?
 
@@ -30,12 +50,18 @@ module Appointments
         prior = Order.lock.find_by(user_id: buyer.id, idempotency_key: key)
         if prior
           raise Invalid, "提交内容已变化" unless prior.request_digest == digest
+          raise Invalid, "该次预约已提交，请查看原单" if selection
+          if ticket && (!ticket.is_a?(String) || prior.checkout&.fetch("fingerprint") != Checkout.fingerprint(ticket))
+            raise Invalid, "该提交编号已用于其他选择"
+          end
           next prior
         end
+        context = [ "intake", Digest::SHA256.hexdigest(key), digest ]
+        preview = selection.present?
+        selection ||= Pricing.decode(ticket, buyer, context) if ticket
+        Pricing.lock_rules!
 
-        required = Setting.lock("FOR SHARE").find_by(key: "booking")&.settings&.fetch("verify_mobile", nil)
-        raise Invalid, "请先核对预约设置中的手机号验证要求" unless [ true, false ].include?(required)
-        raise Invalid, "请先验证下单账号的手机号" if required && buyer.verified_mobile.blank?
+        self.class.verify_mobile!(buyer)
 
         patient = Patient.active.lock.find_by!(user_id: buyer.id, id: Directory.id(values[:patient_id]))
         service = Service.lock("FOR SHARE").find(Directory.id(values[:service_id]))
@@ -44,7 +70,8 @@ module Appointments
         end
 
         details = ordinary_details(values, service, identity.app)
-        slot = checked_slot(values, buyer, patient, service)
+        redemption = selection == :options || selection&.card? || false
+        slot = checked_slot(values, buyer, patient, service, redemption: redemption, exclusive: !preview)
         duplicates = slot.fetch(:duplicates)
         if duplicates.any?
           proof = [ buyer.id, digest, duplicates.map { |d| d.values_at(:order_id, :version) } ]
@@ -60,20 +87,29 @@ module Appointments
           details["assignment"]["coordination"] = { "state" => "waiting", "note" => "原时段无人可接，下单人同意协调" }
         end
         reject_document_copies!(patient, [ key, details, snapshot ])
-        # V1.11 keeps payable non-null. For an unpriced request the placeholder
-        # carries no settlement meaning. Only platform-price cases enter here.
-        priced = state == "pending_payment"
+        if state == "coordinating"
+          raise Invalid, "可接情况已变化，请重新确认协调申请" if ticket
+          next :coordinating if preview
+          attributes = { status: state, payable: 0, priced: false, scheduled_at: values[:at], details: details }
+        else
+          raise Invalid, "请先试算并确认本单费用与权益" unless selection
+          pricing = Pricing.new(buyer, service, service.price, values[:at], context, worker: slot[:worker])
+          next pricing.options if selection == :options
+          quote = pricing.quote(selection, expected: ticket)
+          next quote if preview
+
+          checkout = Checkout.new(quote, values[:at], values[:requested_taker_id])
+          attributes = checkout.attributes(details, service.duration)
+        end
         row = insert_order!(idempotency_key: key, request_digest: digest,
           user: buyer, app: identity.app, service: service, patient: patient, area_id: slot[:area_id], hospital_id: slot[:hospital_id],
-          scheduled_at: values[:at], status: state, payment_status: "unpaid", refund_status: "none", priced: priced,
-          payable: priced ? service.price : 0, snapshot: snapshot, details: details)
+          payment_status: "unpaid", refund_status: "none", snapshot: snapshot, **attributes)
+        checkout&.reserve!(row)
         Log.record!(source: "user", category: "appointment", action: "appointment.record", actor: buyer, target: row,
-          details: { order_no: row.order_no, app_id: row.app_id, status: row.status })
+          details: { order_no: row.order_no, app_id: row.app_id, status: row.status, payable: row.amount_due })
         row
       end
     end
-
-    private
 
     # A savepoint lets a number collision retry without restarting the locked
     # assessment. Never retry a different unique constraint (e.g. the request key).
@@ -105,7 +141,7 @@ module Appointments
       OpenSSL::HMAC.hexdigest("SHA256", secret, sorted.to_json)
     end
 
-    def checked_slot(values, buyer, patient, service)
+    def checked_slot(values, buyer, patient, service, redemption:, exclusive:)
       at = values[:at]
       pending = at.nil? && values.key?(:at) && service.location_type == "hospital"
       unless pending || (at.is_a?(Time) && at.sec.zero? && at.subsec.zero?)
@@ -114,7 +150,7 @@ module Appointments
       requested = values[:requested_taker_id]
       unless requested.nil?
         raise Invalid unless requested.is_a?(Integer) && Directory.id(requested)
-        person = Taker.live.lock("FOR SHARE").find_by(id: requested)
+        person = Taker.live.lock(exclusive ? "FOR UPDATE" : "FOR SHARE").find_by(id: requested)
         raise Invalid, "请重新选择服务人员" unless person
         raise Invalid, "下单人不能承接自己的订单" if person.user_id == buyer.id
       end
@@ -134,7 +170,7 @@ module Appointments
       check_all = requested && at && values[:accept_coordination] == true
       matches = Matching.new(buyer_id: buyer.id, patient_id: patient.id, service: service).call(
         at: at, area_id: area_id, hospital_id: hospital_id, manual: manual, address: values[:address],
-        requested: (requested unless check_all), selected: selected)
+        requested: (requested unless check_all), selected: selected, exclusive: exclusive, redemption: redemption)
       if check_all && matches.people.any? && matches.people.none? { |person| person.id == requested }
         raise Matching::Conflict, "指定的服务人员不可约，请换人或改期"
       end
@@ -154,7 +190,8 @@ module Appointments
         "requires_presence" => service.rules["requires_presence"], "overtime" => result["overtime"]&.slice("unit_minutes", "unit_cents"),
         "discounts" => []
       }
-      { state: state, duplicates: matches.duplicates, snapshot: snapshot, area_id: result.fetch("area_id"), hospital_id: campus&.id }
+      { state: state, worker: (matches.people.first if requested), duplicates: matches.duplicates,
+        snapshot: snapshot, area_id: result.fetch("area_id"), hospital_id: campus&.id }
     end
 
     def ordinary_details(values, service, app)

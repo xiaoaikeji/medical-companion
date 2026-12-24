@@ -167,8 +167,9 @@ class AppointmentCoordinationTest < ActiveSupport::TestCase
     assert_equal [ first.order_no ], warning.orders.pluck(:number)
     intake = Appointments::Intake.new(@a)
     assert_raises(Appointments::Intake::Duplicate) { intake.record!(key: "warning", values: @values, duplicate_ticket: warning.ticket) }
-    second = intake.record!(key: "another", values: @values, duplicate_ticket: warning.ticket)
-    assert_equal second, record(@b, "another")
+    quote = intake.preview(key: "another", values: @values, duplicate_ticket: warning.ticket)
+    second = intake.record!(key: "another", values: @values, duplicate_ticket: warning.ticket, ticket: quote.ticket)
+    assert_equal second, Appointments::Intake.new(@b).record!(key: "another", values: @values, ticket: quote.ticket)
     assert_raises(Appointments::Intake::Duplicate) { intake.record!(key: "third", values: @values, duplicate_ticket: warning.ticket) }
   end
 

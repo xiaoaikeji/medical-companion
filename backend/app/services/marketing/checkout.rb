@@ -14,6 +14,12 @@ module Marketing
         result["use_points"] = use_points
         result["note"] = "该服务未开启积分抵扣" if use_points && !result.dig("point_rules", "redeem")
       end
+      calculate(user: user, item: item, cents: cents, choice: choice, coupon: coupon, use_points: use_points, result: result)
+    end
+
+    # Also used after the appointment workflow has checked the complete slot
+    # and resolved the original service price. No writes in either quote path.
+    def calculate(user:, item:, cents:, choice:, coupon:, use_points:, result:)
       points_allowed = true
       case choice
       when "member"
@@ -72,6 +78,11 @@ module Marketing
       Marketing.run("checkout", "settle", user: user, number: number, outcome: outcome, cents: cents, paid_at: paid_at, active: false) do
         confirmation = MarketingEvent.find_by!(kind: "checkout", action: "confirm", user: user, number: number)
         result = confirmation.result
+        if confirmation.facts["order_id"]
+          order = Appointments::Reservation.verify!(number, user.id, outcome)
+          raise Pending unless order&.id == confirmation.facts["order_id"]
+          raise Pending if outcome == "paid" && order.payment_status == "paid" && order.paid_at != paid_at
+        end
         raise Error, "实付金额不匹配" unless cents.is_a?(Integer) && cents == (outcome == "paid" ? result["payable"] : 0)
         if outcome == "paid"
           raise Error, "请核实结清时间" unless paid_at.is_a?(Time) && paid_at.between?(confirmation.created_at, Time.current)
