@@ -92,13 +92,20 @@ export function localAccount(id, orders = []) {
   }
 }
 
-export function canApply(account, open) {
+export function canApply(account, open, source) {
+  if (!account?.id || account.closed || account.disabled || account.accountDisabled) return false
   const current = account.application
-  return current ? current.status === '已驳回' : open
+  // 新申请也要绑定进入时的空记录，不能在另一份申请出现后变成补交。
+  if (source && (source.account !== account || source.owner !== account.id ||
+    source.record !== current || source.id !== current?.id)) return false
+  if (!current) return !!open
+  return !!current.id && current.status === '已驳回' && !current.disabled && !current.deleted &&
+    !current.accountDisabled && current.bound !== false &&
+    (current.user === undefined ? !current.week : current.user === account.id)
 }
 
-export function submitApplication(account, data, open, at = now) {
-  if (!canApply(account, open)) return '暂不接受新的申请'
+export function submitApplication(account, data, open, at = now, source) {
+  if (!canApply(account, open, source)) return '暂不接受新的申请'
   if (!data.name?.trim() || !data.region || !data.scope || !data.skill || !data.material || !data.agreed)
     return '请补全资料、证明并确认申请说明'
   if (!(Date.parse(data.expiry) >= Date.parse(localTime(at).slice(0,10)))) return '请核对证明有效期'

@@ -10,6 +10,8 @@ import { localTime } from '@/utils/format.js'
 const REGIONS = ['上海', '北京']
 const SKILLS = ['就医陪诊', '代取报告', '长者陪伴']
 const scopes = { 上海: ['全市', '徐汇区', '浦东新区'], 北京: ['全市', '海淀区', '朝阳区'] }
+const REVIEW_OPTIONS = ['退回补交', '通过待绑定', '通过已绑定', '休息中', '人员停用']
+const SECOND_REVIEW_OPTIONS = [...REVIEW_OPTIONS, '审核中']
 
 const requirements = [
   { title: '个人信息', desc: '请填写本人资料，完成身份核验。' },
@@ -28,6 +30,13 @@ const application = computed(() => user.value?.application)
 const step = ref(application.value ? '进度' : '说明')
 const secondIntro = computed(() => secondAppearance.value && step.value === '说明' && lab.open)
 const secondApply = computed(() => secondAppearance.value && step.value === '申请')
+const secondProgress = computed(
+  () =>
+    secondAppearance.value &&
+    Boolean(application.value) &&
+    !(step.value === '说明' && lab.open) &&
+    step.value !== '申请',
+)
 const isResubmit = computed(() => application.value?.status === '已驳回')
 const closedForNew = computed(() => !application.value && !lab.open)
 const pageTitle = computed(() =>
@@ -40,7 +49,7 @@ const pageTitle = computed(() =>
       : '申请进度',
 )
 
-const form = reactive({
+const emptyForm = () => ({
   name: '',
   region: '上海',
   scope: '全市',
@@ -49,27 +58,190 @@ const form = reactive({
   material: false,
   agreed: false,
 })
+const form = reactive(emptyForm())
+let source = null
 const message = ref('')
 const errorField = ref('')
 const focused = ref('')
 const submitting = ref(false)
+const switching = ref(false)
 const proofFailed = ref(false)
 const panel = ref(false)
 let proofSeq = 0
+
+const regionSummary = computed(() => {
+  const a = application.value
+  if (!a) return ''
+  return [a.region, a.scope].filter(Boolean).join(' · ') || '未填写'
+})
+
+const progressState = computed(() => {
+  const a = application.value
+  if (!a) return null
+  if (a.deleted) {
+    return {
+      key: 'deleted',
+      tone: 'stopped',
+      title: '人员档案不可用',
+      reason: '当前人员档案已不可用，暂不能切换至服务人员身份。',
+      rejectNote: '',
+      next: '暂不可进入工作台或重新提交；如有疑问请联系平台核实。',
+      canRevise: false,
+      canEnter: false,
+      hasAction: false,
+    }
+  }
+  if (a.disabled) {
+    return {
+      key: 'disabled',
+      tone: 'stopped',
+      title: '人员已停用',
+      reason: '服务人员资格已停用，暂不能进入工作台。',
+      rejectNote: '',
+      next: '不可切换身份，也无需重复申请；恢复资格需由平台核实。',
+      canRevise: false,
+      canEnter: false,
+      hasAction: false,
+    }
+  }
+  if (a.status === '已驳回' && canApply(user.value, lab.open)) {
+    return {
+      key: 'rejected',
+      tone: 'reject',
+      title: '入驻申请已驳回',
+      reason: '本次申请未通过审核，请按下方原因修改资料。',
+      rejectNote: a.note || '请按审核意见修改资料后重新提交。',
+      next: lab.open
+        ? '点击「修改并补交」，沿原申请重提。'
+        : '已关闭新入驻，仍可沿原申请修改并补交。',
+      canRevise: true,
+      canEnter: false,
+      hasAction: true,
+    }
+  }
+  if (a.status === '审核中') {
+    return {
+      key: 'pending',
+      tone: 'pending',
+      title: '入驻审核中',
+      reason: '已提交资料，平台正在核实，结果将在此页更新。',
+      rejectNote: '',
+      next: lab.open
+        ? '请等待平台审核，期间无需重复提交。'
+        : '已关闭新入驻，原申请照常审核，无需重提。',
+      canRevise: false,
+      canEnter: false,
+      hasAction: false,
+    }
+  }
+  if (a.status === '已通过' && !a.bound) {
+    return {
+      key: 'unbound',
+      tone: 'binding',
+      title: '已通过 · 待绑定账号',
+      reason: '审核已通过，尚未完成本人账号核实绑定。',
+      rejectNote: '',
+      next: '等待平台核实绑定本人账号后，即可进入工作台。',
+      canRevise: false,
+      canEnter: false,
+      hasAction: false,
+    }
+  }
+  if (a.status === '已通过' && allowed.value && a.rest) {
+    return {
+      key: 'rest',
+      tone: 'rest',
+      title: '已通过 · 休息中',
+      reason: '已完成审核与绑定，当前休息中，不会自动接单。',
+      rejectNote: '',
+      next: '可进工作台看排班或旧单，需手动开启接单。',
+      canRevise: false,
+      canEnter: true,
+      hasAction: true,
+    }
+  }
+  if (a.status === '已通过' && allowed.value) {
+    return {
+      key: 'ready',
+      tone: 'ready',
+      title: '入驻审核已通过',
+      reason: '已完成审核与账号绑定，可切换至服务人员端。',
+      rejectNote: '',
+      next: '点击「进入工作台」即可切换至服务人员端。',
+      canRevise: false,
+      canEnter: true,
+      hasAction: true,
+    }
+  }
+  return {
+    key: 'ineligible',
+    tone: 'stopped',
+    title: '暂不可进入工作台',
+    reason: '当前账号暂不符合服务人员身份切换条件，无法进入工作台。',
+    rejectNote: '',
+    next: '请核实当前账号状态后再查看，或联系平台核实。',
+    canRevise: false,
+    canEnter: false,
+    hasAction: false,
+  }
+})
+
+const reviewIndex = computed(() => {
+  const a = application.value
+  if (!a) return 5
+  if (a.disabled) return 4
+  if (a.status === '已驳回') return 0
+  if (a.status === '审核中') return 5
+  if (!a.bound) return 1
+  if (a.rest) return 3
+  return 2
+})
+
+const currentPreviewLabel = computed(() => {
+  const a = application.value
+  if (!a) return ''
+  if (a.deleted) return '档案不可用'
+  if (!a.disabled && a.status === '已通过' && a.bound && !allowed.value) return '切换状态'
+  return SECOND_REVIEW_OPTIONS[reviewIndex.value] || '审核中'
+})
 
 const today = () => localTime(businessTime()).slice(0, 10)
 const expiryExpired = computed(() => Boolean(form.expiry) && !(Date.parse(form.expiry) >= Date.parse(today())))
 const hasProofImage = computed(() => typeof form.material === 'string' && form.material.length > 0 && !proofFailed.value)
 
+function clearDraft() {
+  source = null
+  proofSeq++
+  panel.value = false
+  Object.assign(form, emptyForm())
+  focused.value = ''
+  proofFailed.value = false
+  message.value = errorField.value = ''
+}
+
+function currentDraft() {
+  if (!valid.value || !source || step.value !== '申请') return false
+  // 招募开关单独校验。关停时保留本人输入，原申请仍可补交。
+  if (canApply(user.value, true, source)) return true
+  clearDraft()
+  step.value = application.value ? '进度' : '说明'
+  toast('申请已变化，请核对最新进度')
+  return false
+}
+
+watch(
+  () => [user.value, user.value?.id, application.value, application.value?.id, canApply(user.value, true)],
+  () => { if (source && !submitting.value) currentDraft() },
+  { flush: 'sync' },
+)
+
 watch(
   valid,
   (ok) => {
     if (!ok) {
-      panel.value = false
-      proofSeq++
-      message.value = ''
-      errorField.value = ''
+      clearDraft()
       submitting.value = false
+      switching.value = false
     }
   },
   { flush: 'sync' },
@@ -106,17 +278,16 @@ function selectSkill(s) {
 
 async function proof() {
   if (!valid.value || submitting.value || step.value !== '申请') return
+  if (!currentDraft() || panel.value || closedForNew.value) return
   const token = ++proofSeq
   const skill = form.skill
-  const appId = application.value?.id || ''
   const path = await selectPhoto()
   if (
     token === proofSeq &&
     valid.value &&
     path &&
     skill === form.skill &&
-    step.value === '申请' &&
-    (application.value?.id || '') === appId
+    currentDraft() && !panel.value && !closedForNew.value
   ) {
     proofFailed.value = false
     form.material = path
@@ -148,18 +319,16 @@ function openProgress() {
 }
 
 function edit() {
-  if (!valid.value) return
+  if (!valid.value || step.value === '申请') return
   if (!application.value && !lab.open) return toast('暂未开放入驻')
-  if (application.value && application.value.status !== '已驳回') {
-    step.value = '进度'
+  if (!canApply(user.value, lab.open)) {
+    step.value = application.value ? '进度' : '说明'
+    toast('请核对最新进度')
     uni.pageScrollTo({ scrollTop: 0, duration: 0 })
     return
   }
-  proofSeq++
-  panel.value = false
-  message.value = ''
-  errorField.value = ''
-  proofFailed.value = false
+  clearDraft()
+  source = { account: user.value, owner: user.value.id, record: application.value, id: application.value?.id }
   if (application.value) {
     const a = application.value
     form.name = a.name || ''
@@ -193,6 +362,7 @@ function validateForm() {
 
 function openPreview() {
   if (!valid.value || submitting.value || step.value !== '申请') return
+  if (!currentDraft()) return
   uni.hideKeyboard?.()
   const issue = validateForm()
   if (issue) {
@@ -203,6 +373,7 @@ function openPreview() {
   }
   message.value = ''
   errorField.value = ''
+  proofSeq++
   panel.value = true
 }
 
@@ -211,7 +382,7 @@ function closePanel() {
 }
 
 function submit() {
-  if (!panel.value || !valid.value || submitting.value) return
+  if (!panel.value || submitting.value || !currentDraft()) return
   submitting.value = true
   try {
     panel.value = false
@@ -221,15 +392,10 @@ function submit() {
       uni.pageScrollTo({ scrollTop: 0, duration: 0 })
       return
     }
-    if (!canApply(user.value, lab.open)) {
-      message.value = '暂不接受新的申请'
-      errorField.value = 'closed'
-      uni.pageScrollTo({ scrollTop: 0, duration: 0 })
-      return
-    }
-    if (!scopes[form.region]?.includes(form.scope)) {
-      message.value = '请选择当前主地区下的服务范围'
-      errorField.value = 'scope'
+    const issue = validateForm()
+    if (issue) {
+      message.value = issue.text
+      errorField.value = issue.field
       uni.pageScrollTo({ scrollTop: 0, duration: 0 })
       return
     }
@@ -242,11 +408,10 @@ function submit() {
       material: form.material,
       agreed: form.agreed,
     }
-    const error = submitApplication(user.value, payload, lab.open, businessTime())
+    const error = submitApplication(user.value, payload, lab.open, businessTime(), source)
     message.value = error
     if (!error) {
-      proofSeq++
-      errorField.value = ''
+      clearDraft()
       step.value = '进度'
     } else if (error === '暂不接受新的申请') {
       errorField.value = 'closed'
@@ -257,18 +422,40 @@ function submit() {
   }
 }
 
+function enterWorkbench() {
+  if (!valid.value || switching.value) return
+  if (!allowed.value) return toast('当前不具备服务人员资格')
+  switching.value = true
+  try {
+    changeRole(true)
+  } catch (err) {
+    switching.value = false
+    throw err
+  }
+}
+
 function review(e) {
-  const i = Number(e.detail.value)
+  const i = Number(e?.detail?.value)
   const a = application.value
-  if (!valid.value || !a) return
+  if (!valid.value || !a || Number.isNaN(i)) return
   if (i === 0) {
     a.status = '已驳回'
     a.note = '材料不清晰，请重新提交技能证明'
-  } else {
+    a.bound = true
+    a.disabled = false
+    a.rest = false
+  } else if (i === 5) {
+    a.status = '审核中'
+    a.bound = true
+    a.disabled = false
+    a.rest = false
+    delete a.note
+  } else if (i >= 1 && i <= 4) {
     a.status = '已通过'
     a.bound = i !== 1
     a.disabled = i === 4
     a.rest = i === 3
+    delete a.note
   }
 }
 </script>
@@ -277,15 +464,17 @@ function review(e) {
   <view
     class="care-page bc"
     :class="{
-      'care-second': secondIntro || secondApply,
+      'care-second': secondIntro || secondApply || secondProgress,
       'b-join-page': secondIntro,
       'b-apply-page': secondApply,
+      'b-progress-page': secondProgress,
+      'b-progress-has-dock': secondProgress && progressState.hasAction,
     }"
     v-if="valid"
   >
     <view class="care-header"
       ><custom-page-header
-        :inverse="!(secondIntro || secondApply)"
+        :inverse="!(secondIntro || secondApply || secondProgress)"
         back
         :title="pageTitle"
     /></view>
@@ -729,31 +918,125 @@ function review(e) {
       </template>
     </template>
     <template v-else-if="application">
-      <view class="bc-hero"
-        ><view class="bc-head">{{ application.disabled ? '人员已停用' : application.status }}</view
-        ><view class="bc-sub">入驻申请 · {{ application.id }}</view></view
-      >
-      <view class="bc-card"
-        ><view class="bc-title">申请进度</view
-        ><view class="bc-row"
-          >{{ application.name }}<text>{{ application.region }} · {{ application.scope }}</text></view
-        ><view class="bc-row"
-          >{{ application.skill }}<text>{{ application.status }}</text></view
+      <template v-if="secondProgress">
+        <view class="b-prog-stage" :class="'b-prog-tone-' + progressState.tone">
+          <view class="b-prog-head">
+            <view class="b-prog-mark" :class="'b-prog-mark-' + progressState.tone" aria-hidden="true" />
+            <view class="b-prog-title-wrap">
+              <view class="b-prog-title">{{ progressState.title }}</view>
+              <view class="b-prog-why">{{ progressState.reason }}</view>
+            </view>
+          </view>
+
+          <view v-if="progressState.rejectNote" class="b-prog-reason" role="alert">
+            <view class="b-prog-reason-label">驳回原因</view>
+            <view class="b-prog-reason-text">{{ progressState.rejectNote }}</view>
+          </view>
+
+          <view class="b-prog-next">
+            <text class="b-prog-next-tag" :class="'b-prog-tag-' + progressState.tone">下一步</text>
+            <text class="b-prog-next-text">{{ progressState.next }}</text>
+          </view>
+        </view>
+
+        <view class="b-prog-body">
+          <view class="b-prog-card">
+            <view class="b-prog-card-head">申请信息</view>
+            <view class="b-prog-list">
+              <view class="b-prog-row">
+                <text class="b-prog-key">申请编号</text>
+                <text class="b-prog-val b-prog-num">{{ application.id }}</text>
+              </view>
+              <view class="b-prog-row">
+                <text class="b-prog-key">申请人</text>
+                <text class="b-prog-val">{{ application.name || '未填写' }}</text>
+              </view>
+              <view class="b-prog-row">
+                <text class="b-prog-key">服务地区</text>
+                <text class="b-prog-val">{{ regionSummary }}</text>
+              </view>
+              <view v-if="application.skill" class="b-prog-row">
+                <text class="b-prog-key">申请技能</text>
+                <text class="b-prog-val">{{ application.skill }}</text>
+              </view>
+              <view v-if="application.expiry" class="b-prog-row">
+                <text class="b-prog-key">证明有效期至</text>
+                <text class="b-prog-val b-prog-num">{{ application.expiry }}</text>
+              </view>
+            </view>
+          </view>
+
+          <picker
+            class="b-prog-picker"
+            :range="SECOND_REVIEW_OPTIONS"
+            :value="reviewIndex"
+            @change="review"
+          >
+            <view
+              class="b-prog-preview"
+              hover-class="b-apply-row-press"
+              :hover-start-time="0"
+              :hover-stay-time="90"
+              aria-role="button"
+            >
+              <view class="b-prog-preview-copy">
+                <view class="b-prog-preview-title">开发预览 · 模拟审核结果</view>
+                <view class="b-prog-preview-desc">仅用于静态预览切换状态，非正式操作</view>
+              </view>
+              <view class="b-prog-preview-val b-apply-arrow">{{ currentPreviewLabel }}</view>
+            </view>
+          </picker>
+        </view>
+
+        <view v-if="progressState.hasAction" class="b-prog-dock">
+          <view
+            v-if="progressState.canRevise"
+            class="b-prog-cta revise"
+            hover-class="b-cta-press"
+            :hover-start-time="0"
+            :hover-stay-time="90"
+            aria-role="button"
+            @tap="edit"
+          >修改并补交</view>
+          <view
+            v-else-if="progressState.canEnter && allowed"
+            class="b-prog-cta switch"
+            :class="{ 'b-apply-cta-disabled': switching }"
+            :hover-class="switching ? 'none' : 'b-cta-press'"
+            :hover-start-time="0"
+            :hover-stay-time="90"
+            aria-role="button"
+            @tap="enterWorkbench"
+          >进入工作台</view>
+        </view>
+      </template>
+      <template v-else>
+        <view class="bc-hero"
+          ><view class="bc-head">{{ application.disabled ? '人员已停用' : application.status }}</view
+          ><view class="bc-sub">入驻申请 · {{ application.id }}</view></view
         >
-        <view class="bc-alert" v-if="application.status === '已驳回'">{{ application.note }}</view>
-        <view class="bc-note" v-else>{{
-          !application.bound
-            ? '等待平台核实账号绑定，暂不能切换身份。'
-            : allowed
-              ? '已完成账号绑定，可切换身份。'
-              : '请等待平台核实。'
-        }}</view>
-        <view class="bc-primary revise" v-if="application.status === '已驳回'" @tap="edit">修改并补交</view>
-        <view class="bc-primary switch" v-if="allowed" @tap="valid && changeRole(true)">进入工作台</view>
-      </view>
-      <picker :range="['退回补交', '通过待绑定', '通过已绑定', '休息中', '人员停用']" @change="review"
-        ><view class="bc-note bc-spaced">开发预览 · 模拟审核结果 ›</view></picker
-      >
+        <view class="bc-card"
+          ><view class="bc-title">申请进度</view
+          ><view class="bc-row"
+            >{{ application.name }}<text>{{ application.region }} · {{ application.scope }}</text></view
+          ><view class="bc-row"
+            >{{ application.skill }}<text>{{ application.status }}</text></view
+          >
+          <view class="bc-alert" v-if="application.status === '已驳回'">{{ application.note }}</view>
+          <view class="bc-note" v-else>{{
+            !application.bound
+              ? '等待平台核实账号绑定，暂不能切换身份。'
+              : allowed
+                ? '已完成账号绑定，可切换身份。'
+                : '请等待平台核实。'
+          }}</view>
+          <view class="bc-primary revise" v-if="application.status === '已驳回'" @tap="edit">修改并补交</view>
+          <view class="bc-primary switch" v-if="allowed" @tap="valid && changeRole(true)">进入工作台</view>
+        </view>
+        <picker :range="REVIEW_OPTIONS" @change="review"
+          ><view class="bc-note bc-spaced">开发预览 · 模拟审核结果 ›</view></picker
+        >
+      </template>
     </template>
     <custom-page-status v-else theme-class="care-state" kind="empty" title="暂未开放入驻" />
   </view>
@@ -1815,6 +2098,444 @@ function review(e) {
   .b-apply-check,
   .b-apply-cta,
   .b-panel-confirm {
+    transition: none;
+  }
+  .b-cta-press {
+    transform: none;
+  }
+}
+
+/* 外观 B · B12 申请进度（延续 B10 / B11 温暖商业质感与 orders/detail.vue 状态头部语言） */
+.b-progress-page {
+  --prog-px: 30rpx;
+  --prog-ink: #1f1e1c;
+  --prog-copy: #4c453e;
+  --prog-sep: #eae7e2;
+  --prog-err-border: #efc0a8;
+  --prog-err-ink: #a93212;
+  background: var(--care-background);
+  padding-bottom: calc(56rpx + constant(safe-area-inset-bottom));
+  padding-bottom: calc(56rpx + env(safe-area-inset-bottom, 0px));
+}
+.b-progress-has-dock {
+  padding-bottom: calc(172rpx + constant(safe-area-inset-bottom));
+  padding-bottom: calc(172rpx + env(safe-area-inset-bottom, 0px));
+}
+.b-prog-stage {
+  padding: 28rpx 32rpx 62rpx;
+  background: linear-gradient(180deg, #fff5e6 0%, #fffbf4 76%, var(--care-background) 100%);
+}
+.b-prog-tone-reject {
+  background: linear-gradient(180deg, #fff0ea 0%, #fff7f3 76%, var(--care-background) 100%);
+}
+.b-prog-tone-binding {
+  background: linear-gradient(180deg, #fff6e6 0%, #fffbf3 76%, var(--care-background) 100%);
+}
+.b-prog-tone-ready {
+  background: linear-gradient(180deg, #eef7f2 0%, #f6faf7 76%, var(--care-background) 100%);
+}
+.b-prog-tone-rest {
+  background: linear-gradient(180deg, #ffffff 0%, #faf5ee 76%, var(--care-background) 100%);
+}
+.b-prog-tone-stopped {
+  background: linear-gradient(180deg, #f1f0ee 0%, #f5f4f2 76%, var(--care-background) 100%);
+}
+.b-prog-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 20rpx;
+}
+.b-prog-mark {
+  position: relative;
+  flex: none;
+  flex-shrink: 0;
+  width: 52rpx;
+  height: 52rpx;
+  margin-top: 2rpx;
+  border-radius: 50%;
+  background: #e9832d;
+}
+.b-prog-mark-pending {
+  background: #e8842c;
+}
+.b-prog-mark-pending::before,
+.b-prog-mark-pending::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  border-radius: 999rpx;
+  background: #fff;
+}
+.b-prog-mark-pending::before {
+  width: 4rpx;
+  height: 15rpx;
+  transform: translate(-50%, -88%);
+}
+.b-prog-mark-pending::after {
+  width: 12rpx;
+  height: 4rpx;
+  transform: translate(-18%, -20%);
+}
+.b-prog-mark-reject {
+  background: #c9401a;
+}
+.b-prog-mark-reject::before,
+.b-prog-mark-reject::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #fff;
+  border-radius: 999rpx;
+}
+.b-prog-mark-reject::before {
+  top: 12rpx;
+  width: 5rpx;
+  height: 17rpx;
+}
+.b-prog-mark-reject::after {
+  bottom: 11rpx;
+  width: 6rpx;
+  height: 6rpx;
+}
+.b-prog-mark-binding {
+  background: #cf7222;
+}
+.b-prog-mark-binding::before,
+.b-prog-mark-binding::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  width: 16rpx;
+  height: 16rpx;
+  border: 3.5rpx solid #fff;
+  border-radius: 50%;
+  box-sizing: border-box;
+  transform: translateY(-50%);
+}
+.b-prog-mark-binding::before {
+  left: 11rpx;
+}
+.b-prog-mark-binding::after {
+  right: 11rpx;
+}
+.b-prog-mark-ready {
+  background: #1d7d59;
+}
+.b-prog-mark-ready::after {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 13rpx;
+  height: 22rpx;
+  border: solid #fff;
+  border-width: 0 4.5rpx 4.5rpx 0;
+  transform: translate(-50%, -60%) rotate(45deg);
+}
+.b-prog-mark-rest {
+  background: #a46831;
+}
+.b-prog-mark-rest::before,
+.b-prog-mark-rest::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  width: 5rpx;
+  height: 19rpx;
+  border-radius: 999rpx;
+  background: #fff;
+  transform: translateY(-50%);
+}
+.b-prog-mark-rest::before {
+  left: 18rpx;
+}
+.b-prog-mark-rest::after {
+  right: 18rpx;
+}
+.b-prog-mark-stopped {
+  background: #6a655e;
+}
+.b-prog-mark-stopped::before {
+  content: '';
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 20rpx;
+  height: 4.5rpx;
+  border-radius: 999rpx;
+  background: #fff;
+  transform: translate(-50%, -50%);
+}
+.b-prog-title-wrap {
+  flex: 1;
+  min-width: 0;
+}
+.b-prog-title {
+  font-size: max(20px, 40rpx);
+  font-weight: 700;
+  line-height: 1.28;
+  letter-spacing: -0.01em;
+  color: var(--prog-ink);
+  overflow-wrap: anywhere;
+}
+.b-prog-why {
+  margin-top: 8rpx;
+  font-size: max(13px, 26rpx);
+  line-height: 1.56;
+  color: var(--prog-copy);
+  overflow-wrap: anywhere;
+}
+.b-prog-reason {
+  margin-top: 22rpx;
+  padding: 20rpx 22rpx;
+  border-radius: 14rpx;
+  background: var(--care-card);
+  border: 1rpx solid var(--prog-err-border);
+}
+.b-prog-reason-label {
+  font-size: max(12px, 24rpx);
+  font-weight: 650;
+  line-height: 1.35;
+  color: var(--prog-err-ink);
+}
+.b-prog-reason-text {
+  margin-top: 8rpx;
+  font-size: max(14px, 27rpx);
+  font-weight: 500;
+  line-height: 1.55;
+  color: #4a2515;
+  overflow-wrap: anywhere;
+}
+.b-prog-next {
+  display: flex;
+  align-items: flex-start;
+  gap: 14rpx;
+  margin-top: 20rpx;
+  padding: 18rpx 20rpx;
+  border-radius: 14rpx;
+  background: rgba(255, 255, 255, 0.88);
+  border: 1rpx solid rgba(112, 86, 62, 0.14);
+}
+.b-prog-next-tag {
+  flex: none;
+  flex-shrink: 0;
+  margin-top: 2rpx;
+  padding: 3rpx 12rpx;
+  border-radius: 8rpx;
+  font-size: max(11px, 22rpx);
+  font-weight: 650;
+  line-height: 1.35;
+  white-space: nowrap;
+}
+.b-prog-tag-pending,
+.b-prog-tag-binding {
+  background: #fdecd8;
+  color: #8f4314;
+}
+.b-prog-tag-reject {
+  background: #fde6dc;
+  color: #a93212;
+}
+.b-prog-tag-ready {
+  background: #e2f2ea;
+  color: #15684b;
+}
+.b-prog-tag-rest {
+  background: #f5ebe0;
+  color: #7c491d;
+}
+.b-prog-tag-stopped {
+  background: #e8e5e0;
+  color: #4c4741;
+}
+.b-prog-next-text {
+  flex: 1;
+  min-width: 0;
+  font-size: max(13px, 26rpx);
+  line-height: 1.52;
+  color: var(--prog-ink);
+  overflow-wrap: anywhere;
+}
+.b-prog-body {
+  position: relative;
+  z-index: 2;
+  margin-top: -30rpx;
+  padding: 0 var(--care-gutter) 12rpx;
+}
+.b-prog-card {
+  border-radius: 16rpx;
+  background: var(--care-card);
+  box-shadow: 0 8rpx 24rpx rgba(78, 44, 18, 0.055);
+  overflow: hidden;
+}
+.b-prog-card-head {
+  position: relative;
+  padding: 24rpx var(--prog-px) 18rpx;
+  font-size: max(15px, 30rpx);
+  font-weight: 650;
+  line-height: 1.35;
+  color: var(--prog-ink);
+}
+.b-prog-card-head::after {
+  content: '';
+  position: absolute;
+  inset: auto var(--prog-px) 0;
+  height: 1px;
+  background: var(--prog-sep);
+  transform: scaleY(0.5);
+  transform-origin: 0 100%;
+  pointer-events: none;
+}
+.b-prog-row {
+  position: relative;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 24rpx;
+  min-height: max(48px, 92rpx);
+  padding: 24rpx var(--prog-px);
+}
+.b-prog-row:not(:last-child)::after {
+  content: '';
+  position: absolute;
+  inset: auto var(--prog-px) 0;
+  height: 1px;
+  background: var(--prog-sep);
+  transform: scaleY(0.5);
+  transform-origin: 0 100%;
+  pointer-events: none;
+}
+.b-prog-key {
+  flex: none;
+  flex-shrink: 0;
+  font-size: max(14px, 28rpx);
+  line-height: 1.48;
+  color: var(--care-muted);
+  white-space: nowrap;
+}
+.b-prog-val {
+  flex: 1;
+  min-width: 0;
+  text-align: right;
+  font-size: max(14px, 28rpx);
+  font-weight: 550;
+  line-height: 1.48;
+  color: var(--prog-ink);
+  overflow-wrap: anywhere;
+}
+.b-prog-num {
+  font-variant-numeric: tabular-nums;
+}
+.b-prog-picker {
+  display: block;
+  margin-top: 24rpx;
+}
+.b-prog-preview {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  min-height: 52px;
+  padding: 20rpx 24rpx;
+  border-radius: 14rpx;
+  border: 1px dashed #d5cdc4;
+  background: #faf9f7;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: background-color 140ms ease-out;
+}
+.b-prog-preview-copy {
+  flex: 1;
+  min-width: 0;
+}
+.b-prog-preview-title {
+  font-size: max(13px, 25rpx);
+  font-weight: 600;
+  line-height: 1.4;
+  color: var(--prog-copy);
+  overflow-wrap: anywhere;
+}
+.b-prog-preview-desc {
+  margin-top: 4rpx;
+  font-size: max(11px, 22rpx);
+  line-height: 1.45;
+  color: #635d56;
+  overflow-wrap: anywhere;
+}
+.b-prog-preview-val {
+  flex: none;
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  font-size: max(12px, 24rpx);
+  font-weight: 600;
+  color: var(--care-link);
+  white-space: nowrap;
+}
+.b-prog-dock {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 8;
+  padding: 18rpx 30rpx calc(18rpx + constant(safe-area-inset-bottom));
+  padding: 18rpx 30rpx calc(18rpx + env(safe-area-inset-bottom, 0px));
+  background: var(--care-card);
+  border-radius: 28rpx 28rpx 0 0;
+  box-shadow: 0 -8rpx 26rpx rgba(78, 44, 18, 0.07);
+}
+.b-prog-cta {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 44px;
+  height: 92rpx;
+  border-radius: 999rpx;
+  background: linear-gradient(100deg, #f07930 0%, #de5616 100%);
+  box-shadow: 0 10rpx 22rpx rgba(222, 86, 22, 0.24);
+  color: #fff;
+  font-size: max(15px, 32rpx);
+  font-weight: 650;
+  letter-spacing: 1rpx;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: transform 120ms ease-out, opacity 120ms ease-out;
+}
+@media (max-width: 340px) {
+  .b-progress-page {
+    --prog-px: 22rpx;
+  }
+  .b-prog-stage {
+    padding: 22rpx 22rpx 56rpx;
+  }
+  .b-prog-head {
+    gap: 14rpx;
+  }
+  .b-prog-title {
+    font-size: 19px;
+  }
+  .b-prog-row {
+    gap: 14rpx;
+    padding: 20rpx var(--prog-px);
+  }
+  .b-prog-key,
+  .b-prog-val {
+    font-size: 13.5px;
+  }
+  .b-prog-preview {
+    padding: 18rpx 18rpx;
+    gap: 12rpx;
+  }
+  .b-prog-dock {
+    padding-left: 20rpx;
+    padding-right: 20rpx;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .b-prog-preview,
+  .b-prog-cta {
     transition: none;
   }
   .b-cta-press {
