@@ -14,11 +14,10 @@ module Appointments
         AND details#>>'{assignment,hold,status}' = 'held'
       SQL
       people = people.or(rows.where(patient_id: patient_id)) if patient_id
-      orders = people.where("details->>'kind' IS DISTINCT FROM 'overtime'").order(:id).to_a
+      orders = people.appointments.order(:id).to_a
       return [] if orders.empty?
 
-      extras = Order.where("details->>'kind' = 'overtime' AND details->>'parent_order_id' IN (?)",
-        orders.map { |row| row.id.to_s }).where.not(status: "cancelled").group_by { |row| row.details["parent_order_id"].to_s }
+      extras = Order.for_parents(orders.map(&:id)).where.not(status: "cancelled").group_by { |row| row.details["parent_order_id"].to_s }
       orders.filter_map do |row|
         fact = new(row).fact(extras.fetch(row.id.to_s, []))
         fact if fact[:taker_id] || fact[:patient_id] == patient_id
@@ -80,18 +79,7 @@ module Appointments
     def extension(finish, extras)
       return if extras.empty?
       invalid! unless finish
-      paid = extras.select { |r| r.payment_status.in?(%w[paid covered]) }.sum do |r|
-        minutes = r.details.fetch("extra_minutes")
-        invalid! unless minutes.is_a?(Integer) && minutes.positive?
-        minutes
-      end
-      ends = extras.filter_map do |r|
-        next unless r.payment_status.in?(%w[unpaid paying]) && (hold = r.details["extra_hold"])
-        from, to = %w[start_at end_at].map { |key| time(hold.fetch(key)) }
-        invalid! unless from && to && from < to
-        to
-      end
-      [ finish + paid.minutes, *ends ].max
+      OvertimeLedger.new(@row, extras).reserved_until(finish)
     end
 
     def time(value) = value && Time.zone.iso8601(value)

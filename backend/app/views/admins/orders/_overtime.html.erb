@@ -1,0 +1,59 @@
+<% events = order.details.fetch("overtime_events", [])
+   offer = order.details["overtime_offer"]
+   base = order.fulfillment["started_at"]
+   receipts = ledger.received
+   totals = { "已购加时" => "#{ledger.minutes} 分钟", "补款实收" => financial_amount(receipts, fallback: "待核实"),
+     "合计实收" => financial_amount((order.paid + receipts if receipts && order.reported_paid), fallback: "待核实") }
+   if base
+     totals["原定结束"] = admin_list_time(ledger.base_end)
+     totals["预计结束"] = admin_list_time(ledger.expected_end)
+     totals["临时保留至"] = admin_list_time(ledger.reserved_until) if ledger.pending
+   end %>
+<section class="card mb-3" id="overtime">
+  <div class="card-header flex-wrap gap-2">
+    <h2 class="card-title mb-0">加时与补款</h2>
+    <%= render "admins/shared/field_help", label: "查看加时计时规则",
+          text: "按原单约定单价逐段补款。待付时段仅临时保留。预计结束从实际开始起算，只加有效的已付时长。合计实收含原单及已核实收款，未扣退款。" %>
+    <% if (rule = order.snapshot["overtime"]) %>
+      <span class="text-secondary">每 <%= rule["unit_minutes"] %> 分钟 <%= order_amount(rule["unit_cents"]) %></span>
+    <% end %>
+  </div>
+  <div class="card-body">
+    <%= render "admins/shared/field_rows", fields: totals, columns: 3, spacious: true %>
+    <% if order.details["overtime_problem"] %><div class="text-danger mt-2"><%= order.details["overtime_problem"] %></div><% end %>
+    <% if offer %>
+      <div class="alert alert-info mt-3 mb-0">
+        <%= offer["from"] == "buyer" ? "下单人" : "服务人员" %>提出加时 <%= offer.dig("plan", "minutes") %> 分钟，
+        补款 <%= order_amount(offer.dig("plan", "payable")) %>，预计至 <%= admin_list_time(Time.zone.iso8601(offer.dig("plan", "end_at"))) %>。
+        <%= offer["buyer"] && offer["worker"] ? "双方已同意，待下单人确认补款" : "待对方同意" %>，尚未占位。
+      </div>
+    <% end %>
+  </div>
+  <% ledger.rows.each_with_index do |row, index| %>
+    <%= render "overtime_segment", order: order, row: row, index: index, later: ledger.rows.drop(index + 1).any? { |item| item.status != "cancelled" } %>
+  <% end %>
+  <% if events.any? %>
+    <details class="card-body border-top">
+      <summary class="text-secondary">加时记录（<%= events.size %>）</summary>
+      <ol class="timeline mt-3 mb-0">
+        <% events.reverse_each do |item| %>
+          <li class="timeline-event">
+            <div class="timeline-event-icon rounded-circle bg-blue-lt"><%= render "layouts/admins/icon", name: :history %></div>
+            <div class="timeline-event-card text-break">
+              <div class="d-flex flex-wrap gap-2 justify-content-between">
+                <strong><%= Appointments::Overtime::ACTIONS["appointment.#{item['action']}"] %></strong>
+                <span class="text-secondary"><%= admin_list_time(Time.zone.iso8601(item["at"])) %></span>
+              </div>
+              <% if item["minutes"] %><%= item["minutes"] %> 分钟 · <%= order_amount(item["cents"]) %><% end %>
+              <% if item["number"] %> · 补款单 <%= item["number"] %><% end %>
+              <% if item["actor_id"] %>
+                · <%= item["actor"] == "Admin" ? "经办人" : (item["actor_id"] == order.user_id ? "下单人" : "服务人员") %> #<%= item["actor_id"] %>
+              <% end %>
+              <% if user_access.coordinate_orders? && item["note"] %><div><%= item["note"] %></div><% end %>
+            </div>
+          </li>
+        <% end %>
+      </ol>
+    </details>
+  <% end %>
+</section>

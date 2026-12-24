@@ -58,6 +58,9 @@
             <%= admin_list_id(row.id) %>
             <td class="px-2">
               <%= render "admins/shared/list_text", text: row[:order_no] %>
+              <% if row.has_attribute?(:original_number) && row[:original_number] %>
+                <div class="text-secondary text-nowrap">加时 <%= row[:extra_minutes] %> 分钟</div>
+              <% end %>
               <div class="d-lg-none small text-secondary"><%= render "admins/shared/list_text", text: time %></div>
               <% if !@refunds && row.has_attribute?(:payment_issue) && row[:payment_issue] %><span class="badge bg-warning-lt">待核账</span><% end %>
               <% if @refunds %><div class="d-xl-none small"><%= state %></div><% end %>

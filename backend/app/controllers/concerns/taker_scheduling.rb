@@ -62,6 +62,14 @@ module TakerScheduling
     TakerSchedule.period(@day)
     @date = TakerSchedule.date(@day)
     @month = (@date || TakerSchedule.date(params[:month]) || Date.current).beginning_of_month
+    if user_access.read_orders?
+      scope = user_access.orders
+      @overtime_slots = scope.for_parents(scope.appointments.where(taker_id: @taker.id, status: "in_service").ids)
+        .where(status: %w[pending_payment scheduled in_service pending_completion])
+        .where("details->>'extension_state' IS DISTINCT FROM 'review'")
+        .where("scheduled_at < ? AND scheduled_at + (details->>'extra_minutes')::bigint * interval '1 minute' > ?",
+          @month.next_month.in_time_zone, @month.in_time_zone).order(:scheduled_at)
+    end
     @data = @taker.schedule
     calendar = TakerSchedule.new(@data)
     @days = (@month..@month.end_of_month).to_h do |day|

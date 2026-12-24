@@ -20,8 +20,8 @@ module Appointments
       number = PaymentReceiver.locked(Order.where(id: id)) do |order|
         next unless order.status == "pending_payment" && order.checkout && order.expires_at
         next if PaymentReceiver::MANUAL.include?(order.payment["issue"])
-        if !order.payment_no && order.expires_at <= Time.current
-          Settlement.new(order).close!({}) if order.payment_status == "unpaid" && order.payment.empty?
+        if !order.payment_no && (order.expires_at <= Time.current || order.payment["closing"])
+          Settlement.for(order).close!({}) if order.payment_status == "unpaid" && order.payment.except("closing").empty?
           next
         end
         order.payment_no
@@ -37,7 +37,7 @@ module Appointments
           if order.expires_at > Time.current && !payment["closing"]
             next :query unless absent
           elsif absent
-            Settlement.new(order).close!(payment) if order.payment_status == "unpaid" && !payment["issue"]
+            Settlement.for(order).close!(payment) if order.payment_status == "unpaid" && !payment["issue"]
             next
           else
             order.update!(payment: payment.merge("closing" => true))

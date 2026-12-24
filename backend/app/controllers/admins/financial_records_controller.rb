@@ -24,6 +24,7 @@ module Admins
       if @filters[:q]
         term = "%#{ApplicationRecord.sanitize_sql_like(@filters[:q].strip)}%"
         columns = %w[order_no payment_no] + [ @refunds ? "refund_no" : "transaction_no" ]
+        columns << "original_number" if !@refunds && provider == Appointments::PaymentReceiver
         rows = rows.where(columns.map { |column| "#{table}.#{column} LIKE :term" }.join(" OR "), term: term)
       end
       rows = rows.where("recorded_at >= ?", days.begin.in_time_zone.utc) if days.begin
@@ -32,7 +33,7 @@ module Admins
       @pagy, @records = pagy(:offset, rows, limit: 20)
       # Only this receiver projects the actual appointment primary key as the row id.
       if !@refunds && provider == Appointments::PaymentReceiver
-        @appointment_ids = user_access.orders.where(id: @records.map(&:id)).ids
+        @appointment_ids = user_access.orders.appointments.where(id: @records.map { |r| r[:original_id] || r.id }).ids
       end
       if @pagy.page > @pagy.last
         filters = @filters.merge(page: @pagy.last)

@@ -17,6 +17,9 @@ class Order < ApplicationRecord
   belongs_to :taker, optional: true
   attr_readonly :app_id, :user_id, :order_no, :service_id, :snapshot, :idempotency_key, :request_digest
   self.filter_attributes += [ /\Apayment\z/ ] + %i[checkout snapshot details idempotency_key request_digest]
+  scope :appointments, -> { where("details->>'kind' IS DISTINCT FROM 'overtime'") }
+  scope :supplements, -> { where("details->>'kind' = 'overtime'") }
+  scope :for_parents, ->(ids) { supplements.where("details->>'parent_order_id' IN (?)", Array(ids).map(&:to_s)) }
   scope :unfinished, -> { where.not(status: %w[completed cancelled]) }
 
   validates :order_no, format: { with: BusinessNumber::FORMAT }, on: :create
@@ -28,6 +31,7 @@ class Order < ApplicationRecord
   validate :preserve_checkout, on: :update
   validate :preserve_payment, on: :update
   validate :check_people
+  validate :preserve_supplement, on: :update
   validate :preserve_start, on: :update
   before_destroy { throw :abort }
 
@@ -36,6 +40,8 @@ class Order < ApplicationRecord
   end
 
   def serializable_hash(*) = { "id" => id, "order_no" => order_no }
+  def supplement? = details["kind"] == "overtime"
+  def parent_order_id = details["parent_order_id"]
   def item = snapshot.fetch("item")
   def source = details.fetch("source")
   def location = snapshot.fetch("location")
@@ -96,6 +102,14 @@ class Order < ApplicationRecord
   end
 
   private
+
+  def preserve_supplement
+    return unless details_in_database["kind"] == "overtime"
+    keys = %w[kind parent_order_id extra_minutes]
+    if details.slice(*keys) != details_in_database.slice(*keys) || will_save_change_to_scheduled_at? || taker_id
+      errors.add(:base, "请保留原补款单、时段和承接依据")
+    end
+  end
 
   def preserve_start
     previous = details_in_database.dig("fulfillment", "started_at")

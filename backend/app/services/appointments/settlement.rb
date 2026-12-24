@@ -5,6 +5,8 @@ module Appointments
     HANDOFFS = { "notify" => "待通知指定人员", "dispatch" => "待平台派单", "time" => "待补服务时间",
       "review" => "安排有变，待客服核实" }.freeze
 
+    def self.for(order) = order.supplement? ? OvertimePayment.new(order) : new(order)
+
     def initialize(order)
       @order, @terms = order, order.checkout
       @assignment = order.details.fetch("assignment")
@@ -62,7 +64,7 @@ module Appointments
     end
 
     # A read under the original locks. No charge, hold or redemption here.
-    def verify_settled!(at: @at, releasing: false)
+    def verify_settled!(at: @at, releasing: false, redeemed: false)
       order = @order
       unless Reservation.verify!(order.order_no, order.user_id, :paid) && order.checkout["payable"] == order.payable &&
           order.checkout["price"] == order.item["price"] && order.checkout["item"] == order.item["code"]
@@ -76,6 +78,11 @@ module Appointments
       end
       raise Marketing::Pending unless settled
       return Redemption.held!(order) if card? && releasing
+      if card? && redeemed
+        entry = PassEntry.lock.find_by!(id: order.fulfillment.fetch("pass_entry_id"), user_id: order.user_id,
+          kind: "use", state: "confirmed", number: order.order_no)
+        return Redemption.verify_use!(order, entry, "confirmed", Time.zone.iso8601(order.fulfillment.fetch("started_at")))
+      end
       return card!(at) if card?
 
       events = MarketingEvent.where(kind: "checkout", user_id: order.user_id, number: order.order_no)

@@ -12,6 +12,10 @@ module Appointments
     MANUAL = %w[conflict cash time state late].freeze
 
     def self.audit!(order, event)
+      if order.supplement? && event == "review"
+        parent = Order.appointments.lock.find_by!(id: order.parent_order_id, user_id: order.user_id)
+        return Overtime.record!(parent, "extra_review", row: order, note: ISSUES.fetch(order.payment["issue"]))
+      end
       Log.record!(source: "system", category: "appointment", action: "appointment.#{event}", target: order,
         details: { order_no: order.order_no, payable: order.payable, paid: (order.paid unless order.payment["issue"]),
           result: order.payment_status, issue: order.payment["issue"], handoff: order.details.dig("assignment", "handoff") }.compact)
@@ -27,7 +31,10 @@ module Appointments
       scope.where.not(payment_no: nil).where("payment->>'transaction_no' IS NOT NULL").select(<<~SQL.squish)
         id, order_no, payment_no, payment->>'transaction_no' AS transaction_no, payable AS amount_cents,
         (payment->>'paid_cents')::bigint AS cash_cents, (payment->>'paid_at')::timestamptz AS recorded_at,
-        payment->>'issue' AS payment_issue
+        payment->>'issue' AS payment_issue, details->>'parent_order_id' AS original_id,
+        details->>'extra_minutes' AS extra_minutes,
+        (SELECT parent.order_no FROM orders parent WHERE parent.id::text = orders.details->>'parent_order_id'
+          AND parent.user_id = orders.user_id AND parent.app_id = orders.app_id) AS original_number
       SQL
     end
 
@@ -95,7 +102,7 @@ module Appointments
     def save_checkout!(attributes)
       raise Payments::InvalidResult unless @checkout && @order.status == "pending_payment"
       if attributes["prepay_attempt"]
-        Settlement.new(@order).check!
+        Settlement.for(@order).check!
         raise Payments::Unavailable unless @order.payment_open?
         PaymentReceiver.audit!(@order, "prepay")
       end
@@ -137,7 +144,7 @@ module Appointments
       case state
       when "SUCCESS" then receive_cash!(result)
       when "CLOSED"
-        Settlement.new(@order).close!(@payment.except("issue", "closing"))
+        Settlement.for(@order).close!(@payment.except("issue", "closing"))
       when "NOTPAY"
         if @payment["closing"]
           review!("closing")
@@ -172,7 +179,7 @@ module Appointments
       unless time.between?(Time.iso8601(@order.checkout.fetch("confirmed_at")).floor, [ @order.expires_at, Time.current ].min)
         return review!("time")
       end
-      Settlement.new(@order).paid!(@payment, time)
+      Settlement.for(@order).paid!(@payment, time)
     end
   end
 end

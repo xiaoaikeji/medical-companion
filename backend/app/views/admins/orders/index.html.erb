@@ -13,6 +13,7 @@
   { label: "材料进度", key: :material, options: Admins::OrderList::MATERIALS, selected: @filters[:material],
     option_hints: { "materials" => "包括待核清单、待补材料和待逐项授权，含补交超时的订单" } },
   { label: "到场跟进", key: :arrival, options: Admins::OrderList::ARRIVAL, selected: @filters[:arrival] },
+  { label: "加时补款", key: :extra, options: Admins::OrderList::EXTRAS, selected: @filters[:extra] },
   { label: "变更跟进", key: :follow_up, options: Admins::OrderList::FOLLOW_UP, selected: @filters[:follow_up] },
   { label: "支付状态", key: :payment_status, options: Order::PAYMENT_LABELS, selected: @filters[:payment_status] },
   { label: "来源应用", key: :app_id, options: @apps, selected: @filters[:app_id] }
@@ -34,7 +35,7 @@
       <% @base.except(:q, :date_range, :back).each do |key, value| %><%= f.hidden_field key, value: value %><% end %>
       <% @origin[:back]&.each do |key, value| %><%= hidden_field_tag "back[#{key}]", value %><% end %>
       <div class="list-keyword">
-        <%= f.search_field :q, value: @filters[:q], size: nil, maxlength: 100, class: "form-control", placeholder: "订单编号 / 下单用户", aria: { label: "订单编号、用户昵称或用户编号" } %>
+        <%= f.search_field :q, value: @filters[:q], size: nil, maxlength: 100, class: "form-control", placeholder: "订单 / 补款单 / 用户", aria: { label: "订单编号、补款单号、用户昵称或用户编号" } %>
       </div>
       <%= render "admins/shared/list_date_range", id: "order-range", name: :date_range, label: "下单日期", value: @filters[:date_range], error: @date_errors[:date_range] %>
       <%= render "admins/shared/list_search_actions", reset_url: (admins_orders_path(@origin) if @filters.any?) %>
@@ -75,7 +76,12 @@
               <%= fulfillment_badge(order) %>
             </td>
             <td class="px-1 order-progress" data-label="办理进度">
-              <span class="text-nowrap"><%= order_list_progress(order) %></span><% if order.material_overdue %><span class="text-danger text-nowrap">（补交超时）</span><% end %>
+              <% progress = order_list_progress(order)
+                 extra = extra_progress(order, @segments[order.id]) %>
+              <% unless extra && progress == "—" %>
+                <span class="text-nowrap"><%= progress %></span><% if order.material_overdue %><span class="text-danger text-nowrap">（补交超时）</span><% end %>
+              <% end %>
+              <% if extra %><div class="text-primary text-nowrap"><%= extra %></div><% end %>
             </td>
             <td class="px-1" data-label="支付状态">
               <%= order_badge(order.payment_label_key, Order::PAYMENT_LABELS) %>

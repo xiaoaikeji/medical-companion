@@ -37,6 +37,31 @@ module Admins::OrdersHelper
     "—"
   end
 
+  def segment_status(row)
+    return "待核账" if row.payment_review?
+    return "未使用，待全退" if row.details.dig("extra_review", "decision") == "unused"
+    return "部分履行，待定额" if row.details["extra_review"]
+    return "收款待核实" if row.details["extension_state"] == "review"
+    return "部分履行待核实" if row.details["partial"]
+    { "scheduled" => "已付待履行", "in_service" => "加时中", "pending_payment" => "待补款",
+      "pending_completion" => "本段已结束", "completed" => "已完成", "cancelled" => "已关闭" }.fetch(row.status, "待核实")
+  end
+
+  def extra_progress(order, rows)
+    return "原服务待核实" if order.details["overtime_problem"]
+    if (offer = order.details["overtime_offer"])
+      return offer["buyer"] && offer["worker"] ? "待确认补款" : "加时待确认"
+    end
+    return if rows.blank?
+    states = rows.map { |row| segment_status(row) }
+    return "加时待核实" if states.any? { |s| s.match?(/待核/) }
+    return "加时待退费" if rows.any? { |r| r.details["extra_review"] }
+    return "加时待补款" if states.include?("待补款")
+    return "加时中" if states.include?("加时中")
+    minutes = Appointments::OvertimeLedger.new(order, rows).minutes
+    minutes.positive? ? "加时 #{minutes} 分钟" : "补款已关闭"
+  end
+
   def coordination_status(order)
     deadline = Appointments::Coordination.deadline(order)
     return "已到期待复核" if deadline && deadline <= Time.current

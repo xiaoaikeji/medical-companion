@@ -6,23 +6,32 @@ module Admins
       days = list_filter_days(@filters[:date_range])
       return render :index, status: :unprocessable_content unless days
 
-      rows = OrderList.follow_up(@scope, @filters[:follow_up])
+      rows = OrderList.follow_up(@scope.appointments, @filters[:follow_up])
       rows = OrderList.arrival(rows, @filters[:arrival])
+      rows = OrderList.overtime(rows, @scope, @filters[:extra])
       if (q = @filters[:q])
         buyers = user_access.users.matching_identity(q).select(:id)
-        rows = rows.where(user_id: buyers).or(rows.where("orders.order_no ILIKE ?", "%#{Order.sanitize_sql_like(q)}%"))
+        supplements = @scope.supplements.where("order_no ILIKE ?", "%#{Order.sanitize_sql_like(q)}%")
+        matching = OrderList.by_segment(rows, supplements)
+        rows = rows.where(user_id: buyers).or(rows.where("orders.order_no ILIKE ?", "%#{Order.sanitize_sql_like(q)}%")).or(matching)
       end
       rows = rows.where(@filters.slice(:app_id)).by_payment(@filters[:payment_status])
       rows = OrderList.filter(rows, status: @filters[:status], material: @filters[:material])
       rows = rows.where(created_at: days.begin.in_time_zone..) if days.begin
       rows = rows.where(created_at: ...days.end.tomorrow.in_time_zone) if days.end
       @pagy, @orders = pagy(rows.order(id: :desc))
+      @segments = @scope.for_parents(@orders.map(&:id)).order(:id).group_by(&:parent_order_id)
       @buyers = buyers_for(@orders.map(&:user_id)).index_by(&:id)
       @context = @base.merge(page: (@pagy.page if @pagy.page > 1)).compact
     end
 
     def show
       @order = OrderList.filter(@scope.where(id: Directory.id(params[:id])), status: nil, material: nil).take!
+      if @order.supplement?
+        original = @scope.appointments.find_by!(id: @order.parent_order_id, user_id: @order.user_id, app_id: @order.app_id)
+        return redirect_to admins_order_path(original, @base.merge(list_page_params, anchor: "extra-#{@order.id}"))
+      end
+      @ledger = Appointments::OvertimeLedger.new(@order, @scope.for_parents(@order.id).order(:id).to_a)
       @buyer = buyers_for(@order.user_id).first!
       if (quote = @order.checkout) && quote["choice"] == "card"
         @redemption = PassEntry.where(kind: "use", number: @order.order_no, user_id: @order.user_id,
@@ -44,6 +53,19 @@ module Admins
       if user_access.coordinate_orders? && Appointments::Scheduling.waiting(@scope).exists?(id: @order.id)
         prepare_time
       end
+    end
+
+    def overtime_review
+      return head :forbidden unless user_access.coordinate_orders?
+      row = @scope.appointments.find(Directory.id(params[:id]))
+      Appointments::OvertimeReview.record!(current_admin, row.id, version: arrival_version, segment: Directory.id(params[:segment]),
+        decision: params[:decision], checks: params[:checks], note: params[:review_note])
+      redirect_to admins_order_path(row, @base.merge(list_page_params, anchor: "overtime")),
+        notice: "已登记本段核实结果，退款另行办理", status: :see_other
+    rescue Patients::Denied
+      head :forbidden
+    rescue Catalog::Error => error
+      redirect_to admins_order_path(row, @base.merge(list_page_params, anchor: "overtime")), alert: error.message, status: :see_other
     end
 
     def fulfillment
@@ -293,6 +315,7 @@ module Admins
 
       @filters = { q: params.permit(:q)[:q]&.strip&.first(100).presence,
         status: params[:status].presence_in(OrderList::STATES.keys), material: params[:material].presence_in(OrderList::MATERIALS.keys),
+        extra: params[:extra].presence_in(OrderList::EXTRAS.keys),
         arrival: params[:arrival].presence_in(OrderList::ARRIVAL.keys),
         follow_up: params[:follow_up].presence_in(OrderList::FOLLOW_UP.keys),
         payment_status: params[:payment_status].presence_in(Order::PAYMENT_LABELS.keys),

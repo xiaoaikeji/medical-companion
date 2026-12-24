@@ -1,4 +1,8 @@
+<% original = row[:original_number] if row.has_attribute?(:original_number) %>
 <div class="modal-body">
+  <% if original %>
+    <div class="mb-3 fw-medium">加时补款 · <%= row[:extra_minutes] %> 分钟 · 原订单 <%= original %></div>
+  <% end %>
   <% if row.has_attribute?(:payment_issue) && row[:payment_issue] %>
     <div class="alert alert-warning mb-3" role="alert">
       <strong class="me-2">待核账</strong><%= Appointments::PaymentReceiver::ISSUES.fetch(row[:payment_issue]) %>
@@ -36,8 +40,8 @@
 </div>
 <div class="modal-footer">
   <span class="small me-auto" role="status" data-receipt-feedback></span>
-  <% if @appointment_ids&.include?(row.id) %>
-    <%= link_to admins_order_path(row.id), target: "_blank", rel: "noopener noreferrer", class: "btn btn-primary" do %>
+  <% if @appointment_ids&.include?(original ? row[:original_id].to_i : row.id) %>
+    <%= link_to (original ? admins_order_path(row[:original_id], anchor: "extra-#{row.id}") : admins_order_path(row.id)), target: "_blank", rel: "noopener noreferrer", class: "btn btn-primary" do %>
       <%= render "layouts/admins/icon", name: :eye %>查看原订单<span class="visually-hidden">（新标签页打开）</span>
     <% end %>
   <% else %>

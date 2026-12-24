@@ -94,6 +94,16 @@ class OperationLogDetails
   end
 
   def self.for(log)
+    if log.category == "appointment" && Appointments::Overtime::ACTIONS.key?(log.action)
+      data = log.details
+      fields = { "办理结果" => Appointments::Overtime::ACTIONS.fetch(log.action) }
+      { "order_no" => "原订单编号", "number" => "补款单号" }.each do |key, label|
+        fields[label] = data[key] if data[key].is_a?(String) && BusinessNumber::FORMAT.match?(data[key])
+      end
+      fields["加时时长"] = "#{data['minutes']} 分钟" if data["minutes"].is_a?(Integer)
+      fields["本段应付"] = Yuan.format(data["cents"]) if data["cents"].is_a?(Integer) && data["cents"] >= 0
+      return Projection.new(fields, false)
+    end
     if log.category == "appointment" && Appointments::Fulfillment::ACTIONS.key?(log.action)
       data = log.details
       rows = {}

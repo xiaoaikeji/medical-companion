@@ -345,6 +345,27 @@ class OrderConcurrencyTest < ActiveSupport::TestCase
     clear_desk
   end
 
+  test "two buyer applications purchasing one agreement create a single temporary slot" do
+    arrival_setup
+    @service.update!(rules: @service.rules.merge("overtime" => { unit_minutes: 30, unit_cents: 3000 }))
+    row = booked
+    travel_to @at
+    confirmed(row)
+    handle(row, "assist")
+    owner = Appointments::Overtime.new(@a)
+    args = { version: row.reload.lock_version, minutes: 30 }
+    quote = owner.preview(row.id, **args)
+    proposed = owner.propose!(row.id, **args, ticket: quote["ticket"])
+    ok = as_worker { Appointments::Overtime.new(@session).agree!(row.id, version: proposed) }
+    race(-> { owner.purchase!(row.id, version: ok) }) do
+      assert_raises(Catalog::Error) { Appointments::Overtime.new(@b).purchase!(row.id, version: ok) }
+    end
+    assert_equal "pending_payment", Order.for_parents(row.id).sole.status
+    assert_equal @at + 270.minutes, Appointments::Calendar.for(taker_ids: [ @taker.id ]).sole[:extended_until]
+  ensure
+    clear_desk
+  end
+
   private
 
   def clear_desk

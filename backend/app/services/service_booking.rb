@@ -83,11 +83,11 @@ class ServiceBooking
       "skill_requirements" => groups, "selected_skill_ids" => selected_skill_ids }
   end
 
-  def self.check_staff!(service, staff, selected_skill_ids, at, extra_minutes)
+  def self.check_staff!(service, staff, selected_skill_ids, at, extra_minutes, duration: service.duration)
     raise Catalog::Error, "请重新核对本次服务人员" unless staff.is_a?(Hash)
 
     groups = service.requirements
-    finish = at + (service.duration + extra_minutes).minutes
+    finish = at + (duration + extra_minutes).minutes
     if staff.key?(:taker_id)
       taker = Taker.live.lock("FOR SHARE").find_by(id: Directory.id(staff[:taker_id]))
       raise Catalog::Error, "请核对人员和下单账号" unless taker && Directory.id(staff[:buyer_id])

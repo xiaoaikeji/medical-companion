@@ -13,7 +13,11 @@
    fields = {}
    { "submitted_at" => "签到提交", "arrived_at" => "实际到场", "checked_in_at" => "签到生效",
      "started_at" => "实际开始", "expected_end_at" => "预计结束" }.each do |key, label|
-     fields[label] = admin_list_time(Time.zone.iso8601(data[key])) if data[key]
+     if key == "expected_end_at" && data["started_at"]
+       fields[label] = admin_list_time(@ledger.expected_end)
+     elsif data[key]
+       fields[label] = admin_list_time(Time.zone.iso8601(data[key]))
+     end
    end
    if data["late_minutes"]
      fields["到场情况"] = data["late_minutes"].positive? ? "迟到 #{data['late_minutes']} 分钟" : "按时到场"

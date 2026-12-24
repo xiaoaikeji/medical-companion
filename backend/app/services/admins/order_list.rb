@@ -26,6 +26,35 @@ module Admins
       end
     end
 
+    EXTRAS = { "offer" => "待确认", "pending" => "待补款", "scheduled" => "已付待履行",
+      "active" => "加时中", "ended" => "本段已结束", "review" => "待核实", "refund" => "待退费", "closed" => "已关闭" }.freeze
+
+    def self.by_segment(scope, children)
+      scope.where("orders.id::text IN (?)", children.select("details->>'parent_order_id'"))
+    end
+
+    def self.overtime(scope, children, key)
+      return scope unless key
+      return scope.where("details->'overtime_offer' IS NOT NULL") if key == "offer"
+
+      subset = children.supplements
+      rows = if key == "review"
+        subset.by_payment("review").or(subset.where("details->>'extension_state' = 'review' OR
+          (details->>'partial' = 'true' AND details->'extra_review' IS NULL)"))
+      elsif key == "refund"
+        subset.where("details->'extra_review' IS NOT NULL")
+      else
+        state = { "pending" => "pending_payment", "active" => "in_service", "closed" => "cancelled",
+          "scheduled" => "scheduled", "ended" => "pending_completion" }.fetch(key)
+        subset.where(status: state).where("details->>'extension_state' IS DISTINCT FROM 'review' AND details->'extra_review' IS NULL
+          AND details->>'partial' IS DISTINCT FROM 'true' AND (payment->>'issue' IS NULL OR payment->>'issue' = 'processing')")
+      end
+      result = by_segment(scope, rows)
+      return result unless key == "review"
+
+      result.or(scope.where("details->>'overtime_problem' IS NOT NULL"))
+    end
+
     FOLLOW_UP = { "change" => "待核定方案", "reply" => "待下单人确认", "exit" => "退出待审",
       "refund" => "待核实全退", "manual" => "人工交接" }.freeze
 

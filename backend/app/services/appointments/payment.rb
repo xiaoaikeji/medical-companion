@@ -8,13 +8,16 @@ module Appointments
     end
 
     def cover!(id, ticket:)
-      owned(id) { |order| Settlement.new(order).cover!(ticket) }
+      owned(id) do |order|
+        raise Patients::Denied if order.supplement?
+        Settlement.new(order).cover!(ticket)
+      end
     end
 
     def checkout!(id, client_ip: nil)
-      number, identity = prepare!(id)
+      number, identity, description = prepare!(id)
       result = Payments.new(receiver: self).checkout(number, app: identity.app, identity: identity,
-        description: "陪诊服务预约", client_ip: client_ip)
+        description: description, client_ip: client_ip)
       owned(id) do |order, current|
         verify_identity!(order, current)
         verify_checkout!(order)
@@ -74,7 +77,7 @@ module Appointments
               "identity_id" => identity.id, "app_id" => identity.app.id)
             order.update!(payment_no: number, payment: payment)
           end
-          [ order.payment_no, identity ]
+          [ order.payment_no, identity, order.supplement? ? "陪诊服务加时" : "陪诊服务预约" ]
         end
       rescue ActiveRecord::RecordNotUnique => error
         attempts += 1
@@ -85,7 +88,7 @@ module Appointments
 
     def verify_checkout!(order)
       raise Payments::Error, "请核实原单付款状态和时限" unless order.payment_open?
-      Settlement.new(order).check!
+      Settlement.for(order).check!
     end
 
     def verify_identity!(order, identity)

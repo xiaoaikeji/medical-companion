@@ -276,9 +276,9 @@ module Appointments
       checked = check_start(event)
       return checked unless checked.is_a?(Array)
 
-      now, finish, entry = checked
+      now, _finish, entry = checked
       @data.except!("verification", "code_tag", "blocked", "pass_review")
-      @data.merge!("state" => "started", "started_at" => now.iso8601(6), "expected_end_at" => finish.iso8601(6))
+      @data.merge!("state" => "started", "started_at" => now.iso8601(6))
       @data["pass_entry_id"] = entry.id if entry
       if Change::OPEN.include?(@order.details.dig("change", "state"))
         @order.details["change"] = @order.details["change"].except("due").merge("state" => "kept")

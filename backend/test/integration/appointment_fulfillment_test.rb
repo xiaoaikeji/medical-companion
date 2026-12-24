@@ -383,7 +383,7 @@ class AppointmentFulfillmentTest < ActionDispatch::IntegrationTest
     assert_equal :started, handle(row, "assist")
     assert_equal first, card.reload.activated_at
     assert_equal @at + 30.minutes, card.expires_at
-    assert_equal @at + 250.minutes, Time.zone.iso8601(row.reload.fulfillment["expected_end_at"])
+    assert_equal @at + 250.minutes, Appointments::OvertimeLedger.new(row.reload).expected_end
   end
 
   test "failed check-in audit rolls back the link, blob, code and history together" do
