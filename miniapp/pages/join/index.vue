@@ -6,12 +6,25 @@ async function proof() {
   if (valid.value && path && skill === form.skill && step.value === '申请') form.material = path
 }
 import { careIcons } from '@/config/care-icons.js'
+import { secondAppearance } from '@/store/appearance.js'
 import { ref, computed, reactive } from 'vue'
 import { privatePage, user, lab, consume, changeRole, allowed, toast } from '@/store/local.js'
 import { submitApplication } from '@/utils/family.js'
+const requirements = [
+  { title: '个人信息', desc: '请填写本人资料，完成身份核验。' },
+  { title: '服务范围', desc: '选择一个主服务地区，确认可接单的下级范围。' },
+  {
+    title: '技能与证明',
+    desc: '按实际服务选择能力，提交相应证明和有效期，审核通过后才能承接对应项目。',
+    tipTitle: '申请前请准备好相应材料',
+    tipDesc: '陪诊培训、相关从业或资格证明。请确保材料清晰且在有效期内。',
+  },
+  { title: '平台审核', desc: '提交后查看进度。若被退回，请按原因在原申请补交。' },
+]
 const valid = privatePage()
 const application = computed(() => user.value?.application)
 const step = ref(application.value ? '进度' : '说明')
+const secondIntro = computed(() => secondAppearance.value && step.value === '说明' && lab.open)
 const form = reactive({
   name: '',
   region: '上海',
@@ -24,7 +37,18 @@ const form = reactive({
 const scopes = { 上海: ['全市', '徐汇区', '浦东新区'], 北京: ['全市', '海淀区', '朝阳区'] }
 const message = ref(''),
   panel = ref(false)
+function openProgress() {
+  if (!valid.value) return
+  if (application.value) {
+    step.value = '进度'
+    uni.pageScrollTo({ scrollTop: 0, duration: 0 })
+    return
+  }
+  toast('尚未提交申请')
+}
 function edit() {
+  if (!valid.value) return
+  if (!application.value && !lab.open) return toast('暂未开放入驻')
   if (application.value) Object.assign(form, application.value, { material: false, agreed: false })
   step.value = '申请'
   uni.pageScrollTo({ scrollTop: 0, duration: 0 })
@@ -55,46 +79,94 @@ function review(e) {
 </script>
 <template>
   <page-meta :page-style="panel ? 'overflow:hidden' : ''" />
-  <view class="care-page bc" v-if="valid">
+  <view
+    class="care-page bc"
+    :class="{ 'care-second': secondIntro, 'b-join-page': secondIntro }"
+    v-if="valid"
+  >
     <view class="care-header"
       ><custom-page-header
-        inverse
+        :inverse="!secondIntro"
         back
         :title="step === '说明' ? '服务人员入驻' : step === '申请' ? '入驻申请' : '申请进度'"
     /></view>
     <template v-if="step === '说明' && lab.open">
-      <view class="hero"
-        ><image src="/static/care/recruit.jpg" mode="aspectFill" class="bg" /><view class="overlay"
-          ><text class="brand">小艾陪诊</text><view class="slogan">灵活接单<view>用心陪伴</view></view
-          ><view class="perks">身份核验　技能审核　平台派单</view></view
-        ></view
-      >
-      <view class="bc-card"
-        ><view class="title">加入要求</view>
-        <view class="point" v-for="(s, i) in ['个人信息', '服务范围', '技能与证明', '平台审核']" :key="s"
-          ><text class="num">{{ i + 1 }}</text
-          ><view class="bc-grow"
-            ><view class="bold">{{ s }}</view>
-            <view class="bc-note">{{
-              [
-                '请填写本人资料，完成身份核验。',
-                '选择一个主服务地区，确认可接单的下级范围。',
-                '按实际服务选择能力，提交相应证明和有效期，审核通过后才能承接对应项目。',
-                '提交后查看进度。若被退回，请按原因在原申请补交。',
-              ][i]
-            }}</view>
-            <view v-if="i === 2" class="bc-alert"
-              >申请前请准备好相应材料<view class="bc-small"
-                >陪诊培训、相关从业或资格证明。请确保材料清晰且在有效期内。</view
-              ></view
+      <template v-if="secondIntro">
+        <view class="b-hero">
+          <image class="b-hero-art" src="/static/care/recruit-second.jpg" mode="aspectFill" />
+          <view class="b-hero-fade" aria-hidden="true" />
+          <view class="b-hero-copy">
+            <view class="b-slogan">
+              <view class="b-slogan-top">灵活接单</view>
+              <view class="b-slogan-bottom">用心陪伴</view>
+            </view>
+            <view class="b-perks">
+              <text>身份核验</text>
+              <text class="b-perk-sep" aria-hidden="true">|</text>
+              <text>技能审核</text>
+              <text class="b-perk-sep" aria-hidden="true">|</text>
+              <text>平台派单</text>
+            </view>
+          </view>
+        </view>
+        <view class="b-sheet">
+          <view class="b-sheet-title">
+            <view class="b-bars b-bars-left" aria-hidden="true"><view class="b-bar-s" /><view class="b-bar-l" /></view>
+            <text>加入要求</text>
+            <view class="b-bars b-bars-right" aria-hidden="true"><view class="b-bar-l" /><view class="b-bar-s" /></view>
+          </view>
+          <view class="b-req-list">
+            <view
+              class="b-req-item"
+              :class="{ 'b-req-item-last': i === requirements.length - 1 }"
+              v-for="(item, i) in requirements"
+              :key="item.title"
             >
-          </view></view
+              <text class="b-num">{{ i + 1 }}</text>
+              <view class="b-req-body">
+                <view class="b-req-title">{{ item.title }}</view>
+                <view class="b-req-desc">{{ item.desc }}</view>
+                <view v-if="item.tipTitle" class="b-req-tip">
+                  <view class="b-req-tip-title">{{ item.tipTitle }}</view>
+                  <view class="b-req-tip-desc">{{ item.tipDesc }}</view>
+                </view>
+              </view>
+            </view>
+          </view>
+        </view>
+        <view class="b-dock">
+          <view class="b-progress-btn" hover-class="b-press" hover-start-time="0" hover-stay-time="70" aria-role="button" @tap="openProgress">
+            <image class="b-progress-icon" src="/static/care/join-progress.svg" mode="aspectFit" aria-hidden="true" />
+            <text class="b-progress-label">查看入驻进度</text>
+          </view>
+          <view class="b-join-btn" hover-class="b-cta-press" hover-start-time="0" hover-stay-time="70" aria-role="button" @tap="edit">立即加入</view>
+        </view>
+      </template>
+      <template v-else>
+        <view class="hero"
+          ><image src="/static/care/recruit.jpg" mode="aspectFill" class="bg" /><view class="overlay"
+            ><text class="brand">小艾陪诊</text><view class="slogan">灵活接单<view>用心陪伴</view></view
+            ><view class="perks">身份核验　技能审核　平台派单</view></view
+          ></view
         >
-      </view>
-      <view class="bc-bar"
-        ><view class="progress-link" hover-class="bc-press" @tap="toast('尚未提交申请')" ><image :src="careIcons.document" mode="aspectFit"/>查看入驻进度</view
-        ><view class="bc-primary bc-grow orange join" hover-class="bc-press" @tap="edit">立即加入</view></view
-      >
+        <view class="bc-card"
+          ><view class="title">加入要求</view>
+          <view class="point" v-for="(item, i) in requirements" :key="item.title"
+            ><text class="num">{{ i + 1 }}</text
+            ><view class="bc-grow"
+              ><view class="bold">{{ item.title }}</view>
+              <view class="bc-note">{{ item.desc }}</view>
+              <view v-if="item.tipTitle" class="bc-alert"
+                >{{ item.tipTitle }}<view class="bc-small">{{ item.tipDesc }}</view></view
+              >
+            </view></view
+          >
+        </view>
+        <view class="bc-bar"
+          ><view class="progress-link" hover-class="bc-press" @tap="openProgress" ><image :src="careIcons.document" mode="aspectFit"/>查看入驻进度</view
+          ><view class="bc-primary bc-grow orange join" hover-class="bc-press" @tap="edit">立即加入</view></view
+        >
+      </template>
     </template>
     <template v-else-if="step === '申请'">
       <view v-if="message" class="bc-alert bc-spaced">{{ message }}</view>
@@ -258,5 +330,320 @@ function review(e) {
 .orange {
   color: #482704;
   background: linear-gradient(120deg, #f7aa22, #f08a18);
+}
+
+/* 外观 B · B10 入驻说明（阶段二：沿参考图 18 / 19 构图精修） */
+.b-join-page {
+  --join-canvas: #f8f3ed;
+  --join-ink: #211a16;
+  --join-copy: #575049;
+  --join-accent-deep: #d95212;
+  --join-pill-bg: rgba(176, 76, 16, 0.86);
+  --join-tip-border: #f1d3b6;
+  --join-tip-ink: #8c3f14;
+  --join-tip-copy: #5a4536;
+  background: var(--join-canvas);
+  padding-bottom: calc(136rpx + constant(safe-area-inset-bottom));
+  padding-bottom: calc(136rpx + env(safe-area-inset-bottom, 0px));
+}
+.b-hero {
+  position: relative;
+  width: 100%;
+  height: 572rpx;
+  overflow: hidden;
+  background: #f5b47c;
+}
+.b-hero-art {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+.b-hero-fade {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 136rpx;
+  background: linear-gradient(180deg, rgba(248, 243, 237, 0) 0%, var(--join-canvas) 100%);
+  pointer-events: none;
+}
+.b-hero-copy {
+  position: absolute;
+  left: 34rpx;
+  top: 138rpx;
+  max-width: 392rpx;
+  z-index: 2;
+}
+.b-slogan {
+  font-size: 62rpx;
+  font-weight: 800;
+  line-height: 1.18;
+  letter-spacing: 0.5rpx;
+}
+.b-slogan-top {
+  color: var(--join-accent-deep);
+  text-shadow:
+    -3rpx 0 0 #fff,
+    3rpx 0 0 #fff,
+    0 -3rpx 0 #fff,
+    0 3rpx 0 #fff,
+    -2.5rpx -2.5rpx 0 #fff,
+    2.5rpx -2.5rpx 0 #fff,
+    -2.5rpx 2.5rpx 0 #fff,
+    2.5rpx 2.5rpx 0 #fff,
+    0 6rpx 14rpx rgba(154, 62, 16, 0.22);
+}
+.b-slogan-bottom {
+  color: var(--join-ink);
+  margin-top: 4rpx;
+  text-shadow:
+    -3rpx 0 0 #fff,
+    3rpx 0 0 #fff,
+    0 -3rpx 0 #fff,
+    0 3rpx 0 #fff,
+    -2.5rpx -2.5rpx 0 #fff,
+    2.5rpx -2.5rpx 0 #fff,
+    -2.5rpx 2.5rpx 0 #fff,
+    2.5rpx 2.5rpx 0 #fff,
+    0 6rpx 14rpx rgba(120, 56, 18, 0.16);
+}
+.b-perks {
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: nowrap;
+  gap: 8rpx;
+  margin-top: 20rpx;
+  padding: 7rpx 18rpx;
+  border-radius: 999rpx;
+  border: 2rpx solid rgba(255, 255, 255, 0.92);
+  background: var(--join-pill-bg);
+  box-shadow: 0 4rpx 12rpx rgba(145, 62, 14, 0.18);
+  color: #fff;
+  font-size: 21rpx;
+  line-height: 1.3;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.b-perk-sep {
+  opacity: 0.72;
+}
+.b-sheet {
+  position: relative;
+  z-index: 3;
+  margin: -54rpx 24rpx 20rpx;
+  padding: 52rpx 30rpx 44rpx;
+  border-radius: 32rpx;
+  background: var(--care-card);
+  box-shadow: 0 10rpx 30rpx rgba(130, 72, 26, 0.07);
+}
+.b-sheet-title {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 20rpx;
+  font-size: 36rpx;
+  font-weight: 700;
+  line-height: 1.25;
+  color: var(--join-ink);
+  margin-bottom: 44rpx;
+}
+.b-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 7rpx;
+  height: 30rpx;
+}
+.b-bar-s,
+.b-bar-l {
+  width: 7rpx;
+  border-radius: 999rpx;
+}
+.b-bar-s {
+  height: 18rpx;
+  background: #f2c49e;
+}
+.b-bar-l {
+  height: 28rpx;
+  background: #ea9154;
+}
+.b-req-list {
+  display: flex;
+  flex-direction: column;
+  gap: 42rpx;
+}
+.b-req-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 16rpx;
+}
+.b-num {
+  flex: none;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40rpx;
+  height: 40rpx;
+  line-height: 1;
+  border-radius: 50%;
+  background: linear-gradient(180deg, #f3863b 0%, #e15c1b 100%);
+  box-shadow: 0 4rpx 10rpx rgba(225, 92, 27, 0.22);
+  color: #fff;
+  font-size: 24rpx;
+  font-weight: 650;
+  margin-top: 2rpx;
+  font-variant-numeric: tabular-nums;
+}
+.b-req-body {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.b-req-title {
+  font-size: 31rpx;
+  font-weight: 650;
+  line-height: 1.38;
+  color: var(--join-ink);
+}
+.b-req-desc {
+  margin-top: 8rpx;
+  font-size: 24rpx;
+  line-height: 1.62;
+  color: var(--join-copy);
+}
+.b-req-tip {
+  margin-top: 18rpx;
+  padding: 20rpx 22rpx;
+  border-radius: 16rpx;
+  background: var(--care-tint);
+  border: 1rpx solid var(--join-tip-border);
+}
+.b-req-tip-title {
+  font-size: 25rpx;
+  font-weight: 650;
+  line-height: 1.4;
+  color: var(--join-tip-ink);
+}
+.b-req-tip-desc {
+  margin-top: 6rpx;
+  font-size: 23rpx;
+  line-height: 1.58;
+  color: var(--join-tip-copy);
+}
+.b-dock {
+  position: fixed;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  gap: 24rpx;
+  padding: 18rpx 30rpx calc(18rpx + constant(safe-area-inset-bottom));
+  padding: 18rpx 30rpx calc(18rpx + env(safe-area-inset-bottom, 0px));
+  background: var(--care-card);
+  border-radius: 28rpx 28rpx 0 0;
+  box-shadow: 0 -8rpx 26rpx rgba(78, 44, 18, 0.07);
+}
+.b-progress-btn {
+  flex: none;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6rpx;
+  min-width: 148rpx;
+  min-height: 44px;
+  color: var(--care-text);
+  user-select: none;
+  -webkit-user-select: none;
+  transition: opacity 120ms ease-out;
+}
+.b-progress-icon {
+  width: 44rpx;
+  height: 44rpx;
+  flex: none;
+  flex-shrink: 0;
+}
+.b-progress-label {
+  font-size: 21rpx;
+  line-height: 1.25;
+  white-space: nowrap;
+}
+.b-join-btn {
+  flex: 1;
+  min-width: 0;
+  min-height: 44px;
+  height: 92rpx;
+  border-radius: 999rpx;
+  background: linear-gradient(100deg, #f07930 0%, #de5616 100%);
+  box-shadow: 0 10rpx 22rpx rgba(222, 86, 22, 0.26);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 32rpx;
+  font-weight: 650;
+  letter-spacing: 2rpx;
+  user-select: none;
+  -webkit-user-select: none;
+  transition: transform 120ms ease-out, opacity 120ms ease-out;
+}
+.b-press {
+  opacity: 0.7;
+}
+.b-cta-press {
+  opacity: 0.9;
+  transform: scale(0.985);
+}
+@media (max-width: 340px) {
+  .b-hero-copy {
+    left: 24rpx;
+    top: 126rpx;
+    max-width: 360rpx;
+  }
+  .b-slogan {
+    font-size: 54rpx;
+  }
+  .b-perks {
+    margin-top: 16rpx;
+    padding: 6rpx 14rpx;
+    font-size: 19rpx;
+    gap: 6rpx;
+  }
+  .b-sheet {
+    margin: -48rpx 18rpx 22rpx;
+    padding: 36rpx 24rpx 34rpx;
+  }
+  .b-sheet-title {
+    margin-bottom: 34rpx;
+  }
+  .b-req-list {
+    gap: 28rpx;
+  }
+  .b-dock {
+    padding-left: 20rpx;
+    padding-right: 20rpx;
+    gap: 16rpx;
+  }
+  .b-progress-btn {
+    min-width: 138rpx;
+  }
+  .b-progress-label {
+    font-size: 20rpx;
+  }
+  .b-join-btn {
+    font-size: 30rpx;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .b-progress-btn,
+  .b-join-btn {
+    transition: none;
+  }
+  .b-cta-press {
+    transform: none;
+  }
 }
 </style>
