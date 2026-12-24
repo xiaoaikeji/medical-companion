@@ -2,6 +2,10 @@
 <section class="card mb-3" id="coordination">
   <div class="card-header gap-2 flex-wrap">
     <h2 class="card-title mb-0">客服协调</h2>
+    <% if order.status == "coordinating" %>
+      <%= render "admins/shared/field_help", label: "查看客服协调说明",
+            text: "协调期间不收款，也不占用人员时段或用户权益。下单人选定安排后，还需在原单确认费用。" %>
+    <% end %>
     <span class="badge bg-blue-lt"><%= coordination_status(order) %></span>
     <% if @editable %>
       <button class="btn btn-sm btn-outline-danger ms-auto" type="button" data-bs-toggle="modal" data-bs-target="#close-coordination"><%= render "layouts/admins/icon", name: :alert %>无法安排</button>
@@ -12,21 +16,15 @@
       <%= render "admins/shared/field_rows", spacious: true, columns: 3, fields: {
             "方案人员" => @proposed_person, "计划开始" => admin_list_time(Time.zone.iso8601(plan["start_at"])),
             "答复截止" => (@due ? admin_list_time(@due) : (state == "proposed" ? "收到后 #{plan['reply_minutes']} 分钟内" : "已结束")),
-            "原项目售价" => order_amount(order.item["price"]), "售价变化" => order_amount(0), "最终应付" => order_amount(order.amount_due) },
+            "原项目售价" => order_amount(order.item["price"]), "售价变化" => order_amount(0), "最终应付" => order_amount(order.amount_due),
+            "下一步" => { "agreed" => "下单人确认费用", "proposed" => "通知下单人查看方案" }[state] }.compact,
             hints: { "答复截止" => "从下单人收到方案起算，最晚到计划开始时间。未答复将关闭本次未付申请，不会自动同意。",
-                     "售价变化" => "换人或改期保留原项目售价。优惠和实际应付还需另行核对。" } %>
+                     "售价变化" => "换人或改期保留申请时的项目售价，优惠按下单人确认费用时的可用权益计算。" } %>
     <% elsif order.status == "coordinating" %>
-      <div class="fw-medium">原时段无人可接，请查询其他时段或重新核对原时段。</div>
+      <%= render "admins/shared/field_rows", fields: { "协调原因" => "原时段无人可接" } %>
     <% end %>
-    <% if @due %>
-      <div class="mt-3 text-danger"><%= @due <= Time.current ? "答复已到期，等待系统复核。" : "到期未答复将关闭本次申请。" %></div>
-    <% elsif state == "proposed" %>
-      <div class="mt-3">尚未通知下单人，答复未计时。最晚可答复到计划开始时间。</div>
-    <% elsif state == "agreed" %>
-      <div class="mt-3">下单人已选定安排，请由下单人在原单核对优惠和应付金额。确认前不开放付款。</div>
-    <% end %>
-    <% if order.status == "coordinating" %>
-      <div class="text-secondary mt-2">协调期间不收款，不占用人员时段或用户权益。</div>
+    <% if @due && @due <= Time.current %>
+      <div class="mt-3 text-danger">答复已到期，等待系统复核。</div>
     <% end %>
     <% if @editable && @minutes %>
       <%= form_with url: admins_order_path(order, anchor: "coordination"), method: :get, class: "row g-2 mt-2 align-items-end" do %>

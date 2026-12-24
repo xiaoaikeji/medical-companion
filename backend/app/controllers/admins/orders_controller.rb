@@ -22,6 +22,11 @@ module Admins
     def show
       @order = @scope.find(Directory.id(params[:id]))
       @buyer = buyers_for(@order.user_id).first!
+      if (quote = @order.checkout) && quote["choice"] == "card"
+        @redemption = PassEntry.where(kind: "use", number: @order.order_no, user_id: @order.user_id,
+          pass_card_id: quote.fetch("card_id"), bucket: quote.fetch("bucket"), item: quote.fetch("item"),
+          units: quote.fetch("units")).pick(:state)
+      end
       @context = @base.merge(list_page_params)
       if @order.status == "coordinating" || @order.coordination.present?
         @history = Log.where(category: "appointment", target_type: "Order", target_id: @order.id,

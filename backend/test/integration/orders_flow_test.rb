@@ -1,9 +1,11 @@
 require "test_helper"
 require_relative "../support/appointment_setup"
+require_relative "../support/appointment_benefits"
 
 class OrdersFlowTest < ActionDispatch::IntegrationTest
   include Devise::Test::IntegrationHelpers
   include AppointmentSetup
+  include AppointmentBenefits
 
   setup do
     prepare_appointments
@@ -76,6 +78,58 @@ class OrdersFlowTest < ActionDispatch::IntegrationTest
       assert_includes response.body, "0 元"
       assert_no_match(/¥|￥|\.00 元/, response.body)
     end
+  end
+
+  test "card order shows the actual redemption for this buyer and order separately from payment" do
+    card = pass_card
+    intake = Appointments::Intake.new(@b)
+    input = { key: "card", values: @values.merge(at: @at + 1.hour) }
+    quote = intake.preview(**input, choice: "card", card_id: card.id, bucket: "office")
+    row = intake.record!(**input, ticket: quote.ticket)
+    get admins_order_path(row, owner: @buyer.id, patient: @patient.id)
+    assert_response :ok
+    assert_select "#amount", text: /结算方式.*次卡抵扣.*使用次卡.*门诊关怀卡.*使用次数.*1 次/m
+    assert_select "#amount .badge.bg-warning-lt", text: "待核销"
+    assert_select "#amount [aria-label='查看核销状态说明'][data-bs-trigger='hover focus click'][title*='正式开始服务']"
+    assert_select "#amount [aria-label='查看付款截止说明']", count: 0
+    assert_no_match(/无需发起微信支付|已占用 1 次|权益用量/, response.body)
+    assert_safe
+
+    entry = card.pass_entries.sole
+    { "confirmed" => "已核销", "returned" => "已退次", "closed" => "已释放" }.each do |state, label|
+      entry.update!(state: state)
+      get admins_order_path(row)
+      assert_select "#amount .badge", text: label
+    end
+    row.update_column(:checkout, row.checkout.merge("card_id" => pass_card.id))
+    get admins_order_path(row)
+    assert_select "#amount .badge", text: "待核实"
+    assert_select "#amount .badge", text: "已释放", count: 0
+  end
+
+  test "checkout facts and coordination rules stay in their own fields" do
+    get admins_order_path(@first)
+    assert_select "#amount", text: /单次付费.*付款截止.*付款剩余/m
+    assert_select "#amount [aria-label='查看核销状态说明']", count: 0
+    get admins_order_path(@waiting)
+    assert_select "#coordination [aria-label='查看客服协调说明'][title*='不收款']"
+    assert_select "#coordination", text: /协调原因.*原时段无人可接/m
+    assert_no_match(/协调期间不收款/, css_select("#coordination").first.text)
+    assert_select "#amount", text: /应付金额.*待确定/m
+
+    intake = Appointments::Intake.new(@a)
+    input = { key: "covered", values: @values.merge(at: @at + 1.hour) }
+    quote = intake.preview(**input, choice: "coupon", coupon_id: voucher(@service.price).id)
+    row = intake.record!(**input, ticket: quote.ticket)
+    get admins_order_path(row)
+    assert_select "#amount", text: /优惠全额抵扣.*陪诊关怀券/m
+    assert_select "#amount [aria-label='查看结算方式说明'][title*='无需另付现金']"
+    assert_no_match(/核销状态|付款截止|无需发起微信支付/, css_select("#amount").first.text)
+
+    @first.update_columns(checkout: nil, expires_at: nil)
+    get admins_order_path(@first)
+    assert_select "#amount", text: /计价状态.*待核价.*付款时限.*未开始/m
+    assert_select "#amount [aria-label='查看计价状态说明']"
   end
 
   test "refund progress accompanies fulfillment without reclassifying paid or unpaid orders" do
@@ -212,6 +266,7 @@ class OrdersFlowTest < ActionDispatch::IntegrationTest
     assert_redirected_to admins_order_path(@waiting, filters)
     follow_redirect!
     assert_select "#coordination", text: /待通知下单人/
+    assert_select "#coordination", text: /下一步.*通知下单人查看方案/m
     assert_select "#coordination", text: /小林/
     assert_select "#coordination details summary", text: /协调记录（1）/
     assert_select "#coordination .timeline-event", text: /提出协调方案.*记录时间.*计划开始/m

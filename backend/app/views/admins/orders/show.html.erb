@@ -36,17 +36,15 @@
           "项目售价" => order_amount(item["price"]), "应付金额" => order_amount(order.amount_due), "支付状态" => order_badge(order.payment_status, Order::PAYMENTS),
           "实付金额" => order_amount(order.paid), "已退金额" => order_amount(order.refunded), "退款状态" => order_badge(order.refund_status, Order::REFUNDS) },
           hints: { "应付金额" => "待客服协调时只保留项目售价，确认安排后再计算应付金额。是否结清请看支付状态。" } %>
-    <% if order.checkout %>
+    <% if order.checkout || order.status == "pending_payment" %>
       <div class="border-top mt-3 pt-3">
         <%= render "admins/shared/field_rows", spacious: true, columns: 3, fields: checkout_fields(order),
-              hints: { "付款截止" => "从开放付款开始计时。超时后先查付款结果，确认未付并关单才能释放占用。",
+              hints: { "核销状态" => "待核销表示已为本单保留次数，其他预约暂时不能用。正式开始服务时才核销，之前取消会释放次数。",
+                       "结算方式" => ("本单无需另付现金。是否已结清请看支付状态。" if order.checkout && order.payable.zero?),
+                       "计价状态" => "本单还没有确认最终费用，付款时限从开放付款起算。",
+                       "付款截止" => "从开放付款开始计时。超时后先查付款结果，确认未付并关单才能释放占用。",
                        "人员时段" => "仅指定人员且已确定时间才保留。付款结果未明时继续保留，不代表已接单。" } %>
       </div>
-      <% if order.status == "pending_settlement" %>
-        <div class="mt-3 text-secondary"><%= order.checkout["choice"] == "card" ? "已占用 1 次，尚未核销。" : "已保留所选优惠，尚未结清。" %>无需发起微信支付。</div>
-      <% end %>
-    <% elsif order.status == "pending_payment" %>
-      <div class="text-secondary mt-3">尚无最终计价记录，付款时限未开始。</div>
     <% end %>
   </div>
 </section>

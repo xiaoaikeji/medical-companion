@@ -1,8 +1,13 @@
 module Admins::OrdersHelper
+  REDEMPTIONS = { "held" => "待核销", "confirmed" => "已核销", "closed" => "已释放",
+    "returned" => "已退次", nil => "待核实" }.freeze
+
   def order_badge(key, labels)
     color = case key
-    when "paid", "covered", "completed" then "success"
+    when "paid", "covered", "completed", "confirmed" then "success"
     when "pending_payment", "pending_settlement", "pending_confirmation", "coordinating", "pending_completion", "paying", "processing" then "warning"
+    when "held" then "warning"
+    when nil then "danger"
     when "scheduled", "in_service" then "blue"
     else "secondary"
     end
@@ -36,19 +41,23 @@ module Admins::OrdersHelper
 
   def checkout_fields(order)
     quote = order.checkout
-    fields = { "确认时间" => admin_list_time(Time.zone.iso8601(quote.fetch("confirmed_at"))) }
+    return { "计价状态" => "待核价", "付款时限" => "未开始" } unless quote
+
+    fields = {}
     if quote["choice"] == "card"
-      fields.merge!("使用次卡" => quote.fetch("name"), "项目组" => quote.fetch("group"), "权益用量" => "1 次")
+      fields.merge!("结算方式" => "次卡抵扣", "使用次卡" => quote.fetch("name"), "项目组" => quote.fetch("group"),
+        "使用次数" => "#{quote.fetch("units")} 次", "核销状态" => order_badge(@redemption.presence_in(REDEMPTIONS.keys), REDEMPTIONS))
     else
+      fields["结算方式"] = order.payable.zero? ? "优惠全额抵扣" : "单次付费"
       fields["会员减免"] = order_amount(quote["discount"]) if quote["choice"] == "member"
       if quote["choice"] == "coupon"
         fields["优惠券"] = "#{quote["coupon_name"]} · 1 张"
         fields["用券减免"] = order_amount(quote["discount"])
       end
       fields["积分抵扣"] = "#{quote["points"]} 积分抵 #{order_amount(quote["offset"])}" if quote["points"].positive?
-      fields["计价方式"] = "单次付费" if quote.fetch("discounts").empty?
     end
-    fields["付款截止"] = admin_list_time(order.expires_at, fallback: "无需现金支付")
+    fields["确认时间"] = admin_list_time(Time.zone.iso8601(quote.fetch("confirmed_at")))
+    fields["付款截止"] = admin_list_time(order.expires_at) if order.expires_at
     if order.status == "pending_payment"
       fields["付款剩余"] = order_time_left(order)
       fields["人员时段"] = order.details.dig("assignment", "hold", "status") == "held" ? "已保留" : "未占用"
