@@ -50,9 +50,22 @@ module Admins::OrdersHelper
       "约定结算日" => (admin_list_time(Time.zone.iso8601(commission["settle_at"])) if commission["settle_at"]) }.compact
   end
 
+  def appointment_refund_label(order)
+    return "全退已核准" if order.cancellation_request&.dig("status") == "approved"
+    return "全退待办理" if order.cash_refund_pending?
+    return "待核实全退" if order.details.dig("change", "state") == "refund" && order.refund_status == "none"
+
+    order_badge(order.refund_status, Order::REFUNDS)
+  end
+
   def order_list_progress(order)
     progress = completion_progress(order)
     return progress if progress
+    return "取消待核账" if order.cancellation.present? && order.payment["issue"]
+    case order.cancellation_request&.dig("status")
+    when "approved" then return "已核准待出款"
+    when "requested" then return "退款待审核" unless order.fulfillment["started_at"]
+    end
     return "待核实全退" if order.details.dig("change", "state") == "refund"
     if order.cancellation.present?
       return "取消待核账" if order.status == "pending_payment" || order.payment["issue"]

@@ -6,6 +6,7 @@ class AppointmentPaymentWorker
 
   def perform
     failures = Appointments::PaymentSweep.run
-    raise Payments::Unavailable, "有 #{failures.size} 笔预约收款待复查" if failures.any?
+    failures.concat(Appointments::RefundReview.sweep)
+    raise Payments::Unavailable, "有 #{failures.size} 笔预约收款或取消退款待复查" if failures.any?
   end
 end

@@ -51,10 +51,36 @@ module Admins
       end
       prepare_dispatch if @order.assignment["status"] || @order.assignment["handoff"].in?(%w[dispatch review notify])
       prepare_change if user_access.coordinate_orders?
+      prepare_refund if user_access.coordinate_orders? && @order.cancellation_request&.dig("status") == "requested"
       prepare_coordination if Appointments::Coordination.open?(@order) && user_access.coordinate_orders?
       if user_access.coordinate_orders? && Appointments::Scheduling.waiting(@scope).exists?(id: @order.id)
         prepare_time
       end
+    end
+
+    def refund_review
+      return head :forbidden unless user_access.coordinate_orders?
+      row = @scope.appointments.find(Directory.id(params[:id]))
+      location = admins_order_path(row, @base.merge(list_page_params, anchor: "cancellation"))
+      input = params.require(:refund)
+      return head :bad_request unless input.is_a?(ActionController::Parameters) &&
+        (input.keys - %w[ticket return_points coupon_action review_note]).empty? && input.values.all? { |value| value.is_a?(String) }
+      @refund_edits = input.permit(:return_points, :coupon_action).to_h.stringify_keys
+      @refund_note = input[:review_note]
+      unless params[:recalculate] == "1"
+        Appointments::RefundReview.approve!(current_admin, row.id, ticket: input[:ticket], changes: @refund_edits, note: @refund_note)
+        return redirect_to location, notice: "退款已核准，待原渠道办理", status: :see_other
+      end
+      show
+      render :show
+    rescue Patients::Denied
+      head :forbidden
+    rescue Catalog::Error => error
+      flash.now[:alert] = error.message
+      show
+      render :show, status: :unprocessable_content
+    rescue ActiveRecord::StaleObjectError, ActiveRecord::LockWaitTimeout
+      redirect_to location, alert: "本单办理进度已变化，请核实最新申请", status: :see_other
     end
 
     def cancellation_review
@@ -235,6 +261,17 @@ module Admins
 
     def arrival_version
       params[:version].to_i if params[:version].is_a?(String) && params[:version].match?(/\A\d+\z/)
+    end
+
+    def prepare_refund
+      @refund_quote = Appointments::RefundReview.preview(current_admin, @order.id, changes: @refund_edits || {})
+    rescue Catalog::Error => error
+      if @refund_edits.present?
+        flash.now[:alert] = error.message
+        @refund_edits = {}
+        retry
+      end
+      @refund_blocked = error.message
     end
 
     def prepare_change

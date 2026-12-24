@@ -8,7 +8,7 @@ module Appointments
       "not_started" => "误触开始，核实未履约", "unable" => "协调未能安排").freeze
     PARTIES = { "unknown" => "待核实", "user" => "用户原因", "platform" => "平台原因", "taker" => "服务人员原因" }.freeze
     ACTIONS = { "appointment.cancel_requested" => "提交取消预约", "appointment.cancel_confirmed" => "取消预约成立",
-      "appointment.refund_reserved" => "复核取消退款额度",
+      "appointment.refund_approved" => "核准取消退款", "appointment.refund_reserved" => "复核取消退款额度",
       "appointment.cancel_reviewed" => "核实取消责任", "appointment.manual_refund" => "退款转人工复核" }.freeze
 
     def self.request!(session, id, version:, reason:, note: nil, coordination: false)

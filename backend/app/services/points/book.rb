@@ -50,6 +50,34 @@ module Points
         balance, available, settings.revision, settings.valid_days ].to_json)
     end
 
+    # Shared by the read-only estimate and the actual ledger operation.
+    def return_plan(original, amount, responsibility)
+      remaining = amount
+      credits, skipped, extensions = {}, {}, {}
+      original.entries.each do |entry|
+        break if remaining.zero?
+        take = [ remaining, -entry.points - returned[entry.id] ].min
+        next if take.zero?
+
+        batch = batches.fetch(entry.source_id)
+        expiry = batch.entry.expires_at
+        if batch.expired?(now)
+          root = batch.root_id.to_s
+          expiry, remember = Points.policy.return_expiry(now, responsibility, self.extensions[root])
+          extensions[root] = expiry.iso8601(6) if remember
+        end
+        if expiry && expiry <= now
+          skipped[entry.id] = take
+        else
+          credits[entry.id] = [ take, expiry ]
+        end
+        remaining -= take
+      end
+      raise Error, "超过原抵扣可返份额" unless remaining.zero?
+
+      [ credits, skipped, extensions ]
+    end
+
     def allocate(amount, first: nil, recovery: false)
       preferred = batches.fetch(first) if first
       choices = ordered

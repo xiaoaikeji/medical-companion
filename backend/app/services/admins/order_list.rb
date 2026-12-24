@@ -27,6 +27,7 @@ module Admins
     end
 
     CANCELLATIONS = { "checking" => "取消待核账", "party" => "责任待核实", "refund" => "退款待办理",
+      "requested" => "退款待审核", "approved" => "已核准待出款",
       "benefits" => "权益待返还", "closed" => "未付关闭" }.freeze
 
     def self.cancellation(scope, key)
@@ -34,6 +35,8 @@ module Admins
       rows = scope.where("details->'cancellation' IS NOT NULL")
       case key
       when "checking" then rows.where("status = 'pending_payment' OR payment->>'issue' IS NOT NULL")
+      when "requested", "approved"
+        rows.where(status: "cancelled").where("refund->'items' @> ?::jsonb", [ { kind: "cancellation", status: key } ].to_json)
       when "party" then rows.where(status: "cancelled").where("details#>>'{cancellation,party}' = 'unknown'")
       when "refund" then rows.where(status: "cancelled").where("paid > refunded")
       when "benefits" then rows.where("details#>>'{unfulfilled,benefits_pending}' = 'true'")

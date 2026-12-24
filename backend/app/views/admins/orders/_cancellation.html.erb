@@ -25,9 +25,9 @@
        "其他在途" => (order_amount(facts["reserved_elsewhere"]) if facts["reserved_elsewhere"]))
      if request
        fields["退款单号"] = request["refund_no"]
-       fields["本次申请"] = order_amount(request["amount_cents"])
+       fields["申请时占用"] = order_amount(request.dig("suggestion", "basis", "applied_cents") || request["amount_cents"])
        fields["办理方式"] = request["decision"] == "auto_service" ? "自动全退，执行前复核" : "人工审核"
-       fields["核实事项"] = reasons[request["review_reason"]]
+       fields["核实事项"] = reasons[request["review_reason"]] unless request["approval"]
      else
        fields["剩余额度"] = order_amount(facts["available_cents"]) if facts["available_cents"]
        fields["退款跟进"] = reasons[facts["route"]]
@@ -45,17 +45,27 @@
     <% elsif order.payment_status == "closed" %>
       <span class="text-secondary">未付关闭</span>
     <% end %>
+    <% if review || @refund_quote %><span class="ms-auto"></span><% end %>
     <% if review %>
-      <button type="button" class="btn ms-auto" data-bs-toggle="modal" data-bs-target="#cancel-review">
+      <button type="button" class="btn" data-bs-toggle="modal" data-bs-target="#cancel-review">
         <%= render "layouts/admins/icon", name: :check %>核实责任
+      </button>
+    <% end %>
+    <% if @refund_quote %>
+      <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#refund-review">
+        <%= render "layouts/admins/icon", name: :check %>审核退款
       </button>
     <% end %>
   </div>
   <div class="card-body">
+    <% if @refund_blocked %><div class="alert alert-warning" role="alert"><%= @refund_blocked %></div><% end %>
     <% unless facts["closed_at"] %>
       <div class="alert alert-warning mb-3">已停止付款，保留时段和冻结权益。核实未付并关单后释放，已付则按实付办理。</div>
     <% end %>
     <%= render "admins/shared/field_rows", spacious: true, columns: 3, fields: fields.compact, full: %w[补充说明 核实依据] %>
+    <% if request && request["approval"] %>
+      <%= render "refund_approval", item: request, order: order %>
+    <% end %>
     <% if request && current_admin.view_financial_records? %>
       <div class="mt-3">
         <%= link_to admins_refund_records_path(q: request["refund_no"]), class: "btn btn-sm", target: "_blank", rel: "noopener" do %>
@@ -65,6 +75,7 @@
     <% end %>
   </div>
 </section>
+<%= render "refund_review", order: order, quote: @refund_quote if @refund_quote %>
 <% if review %>
   <%= render "admins/shared/enhanced_select_assets" %>
   <%= render layout: "admins/shared/action_dialog", locals: { modal_id: "cancel-review", title: "核实取消责任", icon: :check,

@@ -116,6 +116,10 @@ class OperationLogDetails
         "取消原因" => Appointments::Cancellation::LABELS[data["reason"]],
         "责任" => Appointments::Cancellation::PARTIES[data["party"]],
         "退款跟进" => Appointments::CancellationRefund::REASONS[data["route"]] }
+      if log.action == "appointment.refund_approved"
+        fields["核准金额"] = Yuan.format(data["cents"]) if data["cents"].is_a?(Integer) && data["cents"].positive?
+        fields["核准方式"] = data["adjusted"] ? "调整后确认" : "按建议确认"
+      end
       fields["订单编号"] = data["order_no"] if data["order_no"].is_a?(String) && BusinessNumber::FORMAT.match?(data["order_no"])
       return Projection.new(fields.compact, false)
     end

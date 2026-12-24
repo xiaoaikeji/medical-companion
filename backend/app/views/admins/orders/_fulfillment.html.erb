@@ -42,7 +42,9 @@
      fields["实付待退"] = "#{order_amount(closed['refund_due'])}，待办理" if order.cash_refund_pending?
      fields["现金退款"] = "无需退款" if order.paid.zero?
      fields["次卡次数"] = "已释放 1 次" if closed["pass_entry_id"] && @redemption == "closed"
-     fields["抵扣权益"] = "待核实返还" if closed["benefits_pending"]
+     if closed["benefits_pending"]
+       fields["抵扣权益"] = order.cancellation_request&.dig("status") == "approved" ? "退款成功后按核准结果处理" : "待核实返还"
+     end
      fields["到场补偿"] = "另行核实" if order.details["arrival_history"].present? && !data["termination"]
    end %>
 <section class="card mb-3" id="fulfillment">

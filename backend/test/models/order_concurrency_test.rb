@@ -4,9 +4,11 @@ require_relative "../support/appointment_setup"
 require_relative "../support/appointment_benefits"
 
 require_relative "../support/appointment_arrival"
+require_relative "../support/appointment_refund"
 
 class OrderConcurrencyTest < ActiveSupport::TestCase
   include AppointmentArrival
+  include AppointmentRefund
   self.use_transactional_tests = false
   include AppointmentSetup
   include AppointmentBenefits
@@ -324,6 +326,28 @@ class OrderConcurrencyTest < ActiveSupport::TestCase
       end
     ensure
       clear_desk
+    end
+  end
+
+  test "two authorized reviewers serialize on the same original refund" do
+    @desk = create_authorized_admin!(username: "refund_help", role: "customer_service")
+    second = create_authorized_admin!(username: "refund_ops", role: "operator")
+    row = received(record)
+    row = Appointments::Cancellation.request!(@a, row.id, version: row.lock_version, reason: "time")
+    service = Appointments::RefundReview
+    first = service.preview(@desk, row.id)
+    later = service.preview(second, row.id)
+    race(-> { service.approve!(@desk, row.id, ticket: first.ticket) }) do
+      assert_raises(Catalog::Error) { service.approve!(second, row.id, ticket: later.ticket) }
+    end
+    assert_equal @desk.id, row.reload.cancellation_request["reviewer_id"]
+    assert_equal 1, Log.where(target_id: row.id, action: "appointment.refund_approved").count
+    assert_equal 0, row.refunded
+  ensure
+    clear_desk
+    if second
+      Setting.where(key: "admin_user_access:#{second.id}").delete_all
+      second.delete
     end
   end
 

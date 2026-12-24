@@ -1,0 +1,20 @@
+<% decision = item.fetch("approval")
+   basis = item.dig("suggestion", "basis")
+   defaults = item.dig("suggestion", "actions")
+   actions = decision.fetch("actions")
+   choices = Appointments::RefundReview::COUPONS
+   fields = { "核准金额" => order_amount(actions["amount_cents"]), "核准时间" => admin_list_time(Time.zone.iso8601(decision["approved_at"])),
+     "经办人" => (item["reviewer_id"] ? "管理员 ##{item['reviewer_id']}" : "系统自动审核"),
+     "核准时上限" => order_amount(basis["ceiling_cents"]), "现金建议" => order_amount(defaults["amount_cents"]),
+     "核准方式" => (decision["adjusted"] ? "调整后核准" : "按建议核准") }
+   if basis["points"]
+     fields["返还积分"] = "建议 #{defaults['return_points']} 分，核准 #{actions['return_points']} 分"
+   end
+   if basis["coupon"]
+     fields["优惠券"] = "建议#{choices[defaults['coupon_action']]}，核准#{choices[actions['coupon_action']]}"
+   end
+   fields["核准理由"] = Appointments::RefundReview.note_for(order) %>
+<div class="mt-3 pt-3 border-top" id="refund-approval">
+  <h3>退款核准记录<% if item["status"] == "approved" %><span class="badge bg-warning-lt ms-2">待出款</span><% end %></h3>
+  <%= render "admins/shared/field_rows", fields: fields, columns: 3, full: %w[核准理由] %>
+</div>

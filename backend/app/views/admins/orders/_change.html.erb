@@ -2,7 +2,9 @@
    url = change_arrangement_admins_order_path(order, @context)
    requested = @plan["requested_start_at"]
    exit_data = order.assignment["exit"]
+   approved = order.cancellation_request&.dig("status") == "approved"
    heading = @exit_pending ? "退出待审核" : flow::STATES[@plan["state"]]
+   heading = "全退已核准" if approved && @plan["state"] == "refund"
    fields = { "订单编号" => order.order_no, "原预约时间" => admin_list_time(order.scheduled_at), "原人员" => (@invited_name if order.taker_id) }.compact
    actions = {} %>
 <section class="card mb-3" id="change">
@@ -17,7 +19,11 @@
       <div class="text-warning">服务已开始，请人工核实实际服务时间、交接和费用。登记不改变履约或结算状态。</div>
       <% actions["handover"] = [ "登记人工交接", "请记录各人已服务的时段、待核实事项和交接意见。", :edit ] %>
     <% elsif @plan["state"] == "refund" %>
-      <div class="text-danger">原单已取消，待核实全额退款及权益处理。<%= flow::REASONS[@plan["responsibility"]] %>。</div>
+      <% if approved %>
+        <div>原单已取消，退款已核准，待原渠道办理。<%= flow::REASONS[@plan["responsibility"]] %>。</div>
+      <% else %>
+        <div class="text-danger">原单已取消，待核实全额退款及权益处理。<%= flow::REASONS[@plan["responsibility"]] %>。</div>
+      <% end %>
     <% elsif @exit_pending %>
       <%= render "admins/shared/field_rows", fields: { "申请退出" => @invited_name, "退出原因" => exit_data["reason"] } %>
       <div class="mt-2">审核期间保留原安排，服务人员仍需履约。</div>

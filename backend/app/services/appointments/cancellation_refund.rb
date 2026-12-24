@@ -64,18 +64,35 @@ module Appointments
     # never authorizes a different transaction or sends a channel instruction.
     def self.recheck!(id, refund_no)
       PaymentReceiver.locked(Order.appointments.where(id: id)) do |order|
-        item = order.refund_items.find { |r| r["refund_no"] == refund_no }
+        item = order.refund_items.find { |r| r.is_a?(Hash) && r["refund_no"] == refund_no }
         raise Catalog::Error, "请核对原退款申请" unless item && item["kind"] == "cancellation" &&
-          order.status == "cancelled" && item["status"] == "requested" && !item["attempted"]
+          order.status == "cancelled" && item["status"].in?(%w[requested approved]) && !item["attempted"]
         next :manual unless item["decision"] == "auto_service"
+        next :manual if item["status"] == "approved" && item.dig("approval", "method") != "auto_service"
 
         reason = new(order).execution_block(item)
         next :auto_service unless reason
+        # An approved plan is immutable. The channel handoff must pause if
+        # its final check fails, rather than replacing the approved terms.
+        next :manual if item["status"] == "approved"
         item.merge!("decision" => "manual", "review_reason" => reason)
         order.save!
         Cancellation.audit!(order, nil, "manual_refund")
         :manual
       end
+    end
+
+    def review_basis!(item)
+      issue = reconcile(item)
+      raise Catalog::Error, REASONS.fetch(issue) if issue
+      unless @order.refund_status == "processing" && @order.refund_items.count { |entry| entry["kind"] == "cancellation" } == 1 &&
+          item["transaction_no"] == @order.payment["transaction_no"] && item["requested_at"].present? &&
+          (!item.key?("requested_cents") || (item["requested_cents"].is_a?(Integer) && item["requested_cents"].positive?)) &&
+          unique_number?(item)
+        raise Catalog::Error, REASONS.fetch("records")
+      end
+      { "paid_cents" => @order.paid, "refunded_cents" => @order.refunded, "reserved_cents" => @reserved,
+        "applied_cents" => item["amount_cents"], "requested_cents" => item["requested_cents"], "ceiling_cents" => @available }
     end
 
     def execution_block(item)
@@ -85,7 +102,7 @@ module Appointments
         @case["party"] == "user" && @case["basis"].present? && item["responsibility"] == "user" &&
         item["amount_cents"] == @available && item["payment_no"] == @order.payment_no &&
         item["transaction_no"] == @order.payment["transaction_no"] && @order.refund_status == "processing" &&
-        Order.where("refund->'items' @> ?::jsonb", [ { refund_no: item["refund_no"] } ].to_json).count == 1
+        unique_number?(item)
 
       Settlement.new(@order).verify_settled!
       manual_reason(item)
@@ -153,6 +170,11 @@ module Appointments
         history.any? { |row| !row.is_a?(Hash) || row["departed_at"].blank? || row.except("departed_at", "archived_at").present? } ||
         Array(facts["fulfillment_events"]).any? { |event| !event.is_a?(Hash) || event["action"] != "departed" } ||
         %w[checkin arrived_at checked_in_at sign_in].any? { |k| facts[k] || @order.assignment[k] }
+    end
+
+    def unique_number?(item)
+      Order.where("refund->'items' @> :key::jsonb OR details#>'{refund,items}' @> :key::jsonb",
+        key: [ { refund_no: item["refund_no"] } ].to_json).count == 1
     end
 
     def number!

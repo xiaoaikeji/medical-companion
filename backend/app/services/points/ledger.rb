@@ -68,29 +68,7 @@ module Points
       related("return", key, spend, number, amount, remark, responsibility: responsibility) do |original|
         raise Error, "须关联原抵扣" unless original.kind == "spend"
 
-        remaining = amount
-        credits, skipped, extensions = {}, {}, {}
-        original.entries.each do |entry|
-          break if remaining.zero?
-          take = [ remaining, -entry.points - @book.returned[entry.id] ].min
-          next if take.zero?
-
-          batch = @book.batches.fetch(entry.source_id)
-          expiry = batch.entry.expires_at
-          if batch.expired?(@book.now)
-            root = batch.root_id.to_s
-            expiry, remember = Points.policy.return_expiry(@book.now, responsibility, @book.extensions[root])
-            extensions[root] = expiry.iso8601(6) if remember
-          end
-          if expiry && expiry <= @book.now
-            skipped[entry.id] = take
-          else
-            credits[entry.id] = [ take, expiry ]
-          end
-          remaining -= take
-        end
-        raise Error, "超过原抵扣可返份额" unless remaining.zero?
-
+        credits, skipped, extensions = @book.return_plan(original, amount, responsibility)
         record(discarded: skipped, extensions: extensions)
         credits.each { |id, (n, expiry)| append(n, id, expiry) }
       end

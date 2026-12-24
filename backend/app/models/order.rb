@@ -31,6 +31,7 @@ class Order < ApplicationRecord
   validate :check_origin
   validate :preserve_checkout, on: :update
   validate :preserve_payment, on: :update
+  validate :preserve_refund_approval, on: :update, if: -> { has_attribute?(:refund) && will_save_change_to_refund? }
   validate :check_people
   validate :preserve_supplement, on: :update
   validate :preserve_start, on: :update
@@ -127,6 +128,17 @@ class Order < ApplicationRecord
     previous = details_in_database.dig("fulfillment", "started_at")
     if previous && (fulfillment["started_at"] != previous || (status == "cancelled" && !details_in_database.dig("fulfillment", "ended_at")))
       errors.add(:base, "已开始服务，请保留起点并转人工核实")
+    end
+  end
+
+  def preserve_refund_approval
+    refund_in_database.fetch("items", []).each do |entry|
+      next unless entry.is_a?(Hash) && entry["approval"] && entry["kind"] == "cancellation"
+      matches = refund_items.select { |row| row.is_a?(Hash) && row["refund_no"] == entry["refund_no"] }
+      saved = entry.except("status")
+      unless matches.one? && matches.first.slice(*saved.keys) == saved && matches.first["status"].in?(%w[approved processing unknown succeeded failed])
+        errors.add(:base, "已核准的退款方案不能覆盖")
+      end
     end
   end
 

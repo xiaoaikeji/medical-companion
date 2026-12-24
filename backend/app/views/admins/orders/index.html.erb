@@ -88,12 +88,14 @@ primary, more = rows.partition { |row| row[:key].in?(%i[status material]) || row
               <% if extra %><div class="text-primary text-nowrap"><%= extra %></div><% end %>
             </td>
             <td data-label="支付状态">
-              <%= order_badge(order.payment_label_key, Order::PAYMENT_LABELS) %>
-              <% if order.cash_refund_pending? %>
-                <span class="badge bg-warning-lt">全退待办理</span>
-              <% elsif order.refund_status != "none" %>
-                <%= order_badge(order.refund_status, Order::REFUNDS) %>
-              <% end %>
+              <span class="d-inline-flex flex-wrap flex-xxl-nowrap gap-1 align-items-center">
+                <%= order_badge(order.payment_label_key, Order::PAYMENT_LABELS) %>
+                <% if order.cash_refund_pending? || order.cancellation_request&.dig("status") == "approved" %>
+                  <span class="badge bg-warning-lt"><%= appointment_refund_label(order) %></span>
+                <% elsif order.refund_status != "none" %>
+                  <%= order_badge(order.refund_status, Order::REFUNDS) %>
+                <% end %>
+              </span>
             </td>
             <td class="text-nowrap" data-label="应付金额"><%= order_amount(order.amount_due) %></td>
             <td class="text-nowrap marketing-summary" data-label="预约时间">

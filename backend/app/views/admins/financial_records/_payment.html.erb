@@ -39,6 +39,10 @@
      if refund
        amounts = { "退款类型" => row[:refund_kind], "状态" => Admins::FinancialRecordsController::REFUND_LABELS[row[:status]],
          "申请金额" => financial_amount(row[:amount_cents]), "实退现金" => financial_amount(row[:cash_cents]), "发起时间" => time }
+       if row.has_attribute?(:approved_cents) && row[:approved_cents]
+         amounts["核准金额"] = financial_amount(row[:approved_cents])
+         amounts["核准时间"] = admin_list_time(row[:approved_at]&.in_time_zone)
+       end
      else
        amounts = { "应付金额" => financial_amount(row[:amount_cents]), "实付现金" => financial_amount(row[:cash_cents]), "付款时间" => time }
        amounts["取消后退款"] = Appointments::CancellationRefund::REASONS[row[:cancel_route]] if row.has_attribute?(:cancel_route) && row[:cancel_route]

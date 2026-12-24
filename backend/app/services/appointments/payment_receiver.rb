@@ -32,7 +32,8 @@ module Appointments
         return scope.appointments.joins("CROSS JOIN LATERAL jsonb_array_elements(orders.refund->'items') AS requests(item)")
           .where("item->>'kind' = 'cancellation' AND item->>'payment_no' = orders.payment_no").select(<<~SQL.squish)
             id, order_no, payment_no, payment->>'transaction_no' AS transaction_no, item->>'refund_no' AS refund_no,
-            item->>'status' AS status, '预约取消' AS refund_kind, (item->>'amount_cents')::bigint AS amount_cents,
+            item->>'status' AS status, '预约取消' AS refund_kind, COALESCE(item#>>'{suggestion,basis,applied_cents}', item->>'amount_cents')::bigint AS amount_cents,
+            (item#>>'{approval,actions,amount_cents}')::bigint AS approved_cents, (item#>>'{approval,approved_at}')::timestamptz AS approved_at,
             CASE WHEN item->>'status' = 'succeeded' THEN (item->>'payer_refund_cents')::bigint END AS cash_cents,
             (item->>'requested_at')::timestamptz AS recorded_at, item->>'decision' AS decision
           SQL
