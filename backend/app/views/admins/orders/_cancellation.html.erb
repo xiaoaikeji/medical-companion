@@ -66,13 +66,17 @@
   </div>
 </section>
 <% if review %>
+  <%= render "admins/shared/enhanced_select_assets" %>
   <%= render layout: "admins/shared/action_dialog", locals: { modal_id: "cancel-review", title: "核实取消责任", icon: :check,
         submit_label: "确认核实结果", url: cancellation_review_admins_order_path(order, @context),
         fields: { "订单编号" => order.order_no, "取消原因" => fields["取消原因"] } } do %>
     <%= hidden_field_tag :version, order.lock_version %>
     <p>请核对原安排和双方沟通记录。下单人提出取消不代表用户有责。核实结果可能影响过期权益的返还。</p>
-    <%= label_tag :party, "核定责任", class: "form-label required" %>
-    <%= select_tag :party, options_for_select(flow::PARTIES.except("unknown").invert), prompt: "请选择核实结果", required: true, class: "form-select mb-3" %>
+    <div class="mb-3">
+      <%= label_tag :party, "核定责任", class: "form-label required" %>
+      <%= select_tag :party, options_for_select(flow::PARTIES.except("unknown").invert), include_blank: true, required: true,
+            class: "form-select", placeholder: "请选择核实结果", data: { enhanced_select: "single", inline_dropdown: true } %>
+    </div>
     <%= label_tag :cancel_basis, "核实依据", class: "form-label required" %>
     <%= text_area_tag :review_note, nil, id: "cancel_basis", class: "form-control", rows: 3, maxlength: 300, required: true,
           placeholder: "简述核实过程和结论，请勿填写电话或证件号码" %>

@@ -172,7 +172,8 @@ class AppointmentCancellationTest < ActionDispatch::IntegrationTest
       assert_select "td[data-label=支付状态]", text: /全退待办理/
       get admins_order_path(row, scope.merge(cancellation: "refund"))
       assert_select "#cancellation", text: /#{item['refund_no']}/
-      assert_select "#cancel-review form"
+      assert_select "#cancel-review form select[name=party][required][data-enhanced-select=single][data-inline-dropdown]"
+      assert_select "script[src*='admins/enhanced_select']", count: 1
       assert_select "#cancellation a", text: /查看退款记录/, count: 0
     end
     get admins_refund_records_path

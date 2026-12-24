@@ -4,7 +4,7 @@
 <% search_placeholder = @refunds ? "业务号/支付号/退款号" : "业务号/支付号/交易号" %>
 <% empty = @date_errors.empty? && @records.empty? %>
 <% content_for :title, title %>
-<% if !@refunds && @records.present? %>
+<% if @records.present? %>
   <% content_for :head do %><%= javascript_include_tag "admins/receipt", defer: true %><% end %>
 <% end %>
 <% content_for :fill_content, "true" if empty %>
@@ -113,24 +113,7 @@
       <div class="modal-header"><h2 class="modal-title"><%= title %>详情</h2>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
       </div>
-      <% if @refunds %>
-        <div class="modal-body">
-          <%= render "admins/shared/field_rows", fields: {
-                "业务单号" => row[:order_no], "支付单号" => row[:payment_no], "微信交易号" => row[:transaction_no],
-                "退款单号" => row[:refund_no], "退款类型" => row[:refund_kind], "状态" => Admins::FinancialRecordsController::REFUND_LABELS[row[:status]],
-                "申请金额" => financial_amount(row[:amount_cents]), "实退现金" => financial_amount(row[:cash_cents]),
-                date_label => admin_list_time(row[:recorded_at]&.in_time_zone) } %>
-        </div>
-        <% if @appointment_ids&.include?(row.id) %>
-          <div class="modal-footer">
-            <%= link_to admins_order_path(row.id, anchor: "cancellation"), target: "_blank", rel: "noopener", class: "btn btn-primary" do %>
-              <%= render "layouts/admins/icon", name: :eye %>查看原订单
-            <% end %>
-          </div>
-        <% end %>
-      <% else %>
-        <%= render "payment", row: row %>
-      <% end %>
+      <%= render "payment", row: row, refund: @refunds %>
     </div></div>
   </div>
 <% end %>

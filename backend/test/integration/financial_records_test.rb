@@ -46,7 +46,11 @@ class FinancialRecordsTest < ActionDispatch::IntegrationTest
     assert_select ".receipt-table, .receipt-duration, .receipt-issue", count: 0
     assert_select "tbody td:nth-child(2)", text: /ORDER-001.*退款中/m
     assert_select ".modal-body", text: /部分退款/
-    assert_select ".modal [data-bs-toggle='clipboard'], .modal a", count: 0
+    assert_select ".modal a", count: 0
+    assert_select ".modal [data-bs-toggle='clipboard']", count: 4
+    assert_select ".modal #refund-REF-12-refund_no", text: "REF-12"
+    assert_select ".modal .border-top .admin-detail-field.g-col-12", count: 5
+    assert_select ".modal .g-col-md-6", count: 0
     assert_record_amounts
     get admins_refund_records_path(status: "failed")
     assert_select "tbody tr", count: 0
