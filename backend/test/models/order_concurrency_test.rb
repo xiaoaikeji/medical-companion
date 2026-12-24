@@ -70,6 +70,43 @@ class OrderConcurrencyTest < ActiveSupport::TestCase
     end
   end
 
+  test "two agents setting the first time serialize on the original order and only one handoff commits" do
+    agents = %w[time_a time_b].map { |name| create_authorized_admin!(username: name, role: "customer_service") }
+    order = untimed_order
+    flow = Appointments::Scheduling
+    slots = agents.map.with_index { |actor, i| flow.preview(actor, order.id, version: order.lock_version, at: @at + i.hours) }
+    race(-> { flow.confirm!(agents.first, order.id, version: order.lock_version, ticket: slots.first.ticket) }) do
+      assert_raises(Catalog::Error) { flow.confirm!(agents.last, order.id, version: order.lock_version, ticket: slots.last.ticket) }
+    end
+    assert_equal @at, order.reload.scheduled_at
+    assert_equal [ agents.first.id ], Log.where(action: "appointment.time_set", target_id: order.id).pluck(:actor_id)
+    assert_equal 1, Appointments::Calendar.for(taker_ids: [ @taker.id ]).size
+  ensure
+    Array(agents).each do |actor|
+      Setting.where(key: "admin_user_access:#{actor.id}").delete_all
+      actor.delete
+    end
+  end
+
+  test "a competing booking in another app wins the worker before an agent can commit the preview" do
+    agent = create_authorized_admin!(username: "time_c", role: "operator")
+    order = untimed_order
+    flow = Appointments::Scheduling
+    slot = flow.preview(agent, order.id, version: order.lock_version, at: @at)
+    race(-> { record(@c, "other", patient_id: @foreign.id, requested_taker_id: @taker.id) }) do
+      assert_raises(Appointments::Matching::Conflict) { flow.confirm!(agent, order.id, version: order.lock_version, ticket: slot.ticket) }
+    end
+    assert_nil order.reload.scheduled_at
+    assert_equal "time", order.details.dig("assignment", "handoff")
+    assert_equal 1, Appointments::Calendar.for(taker_ids: [ @taker.id ]).size
+    assert_empty Log.where(action: "appointment.time_set", target_id: order.id)
+  ensure
+    if agent
+      Setting.where(key: "admin_user_access:#{agent.id}").delete_all
+      agent.delete
+    end
+  end
+
   test "two different buyers and apps compete for the same worker and the second sees the committed window" do
     first = Appointments::Intake.new(@b)
     second = Appointments::Intake.new(@c)
@@ -133,6 +170,14 @@ class OrderConcurrencyTest < ActiveSupport::TestCase
   end
 
   private
+
+  def untimed_order
+    intake = Appointments::Intake.new(@b)
+    args = { key: "settime", values: @values.merge(at: nil, requested_taker_id: @taker.id) }
+    ticket = intake.preview(**args, choice: "coupon", coupon_id: voucher(@service.price).id).ticket
+    original = intake.record!(**args, ticket: ticket)
+    Appointments::Payment.new(@a).cover!(original.id, ticket: ticket)
+  end
 
   def compete(**choice)
     a = { key: "one", values: @values }

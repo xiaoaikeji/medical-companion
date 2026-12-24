@@ -126,8 +126,7 @@ module Appointments
       assignment = data.fetch("assignment")
       assignment["handoff"] = handoff
       if status == "covered" && handoff == "notify"
-        assignment["hold"] = { "status" => "held", "start_at" => @at.iso8601,
-          "end_at" => (@at + @order.item.fetch("duration").minutes).iso8601 }
+        assignment["hold"] = Reservation.hold(@at, @order.item.fetch("duration"))
       end
       @order.update!(status: "pending_confirmation", payment_status: status, payment: payment,
         paid: @order.payable, paid_at: (time if status == "paid"), details: data)

@@ -4,6 +4,10 @@ module Appointments
   module Reservation
     module_function
 
+    def hold(start, minutes)
+      { "status" => "held", "start_at" => start.iso8601, "end_at" => (start + minutes.minutes).iso8601 }
+    end
+
     def verify!(number, user_id, outcome)
       order = Order.where.not(checkout: nil).lock.find_by(order_no: number, user_id: user_id)
       return unless order

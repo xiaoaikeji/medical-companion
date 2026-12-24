@@ -94,7 +94,7 @@ class Log < ApplicationRecord
     Marketing::KINDS.each_key { |kind| business = business.or(Marketing.log_scope(kind, admin, access)) } if include_memberships
     if access.read_orders?
       appointments = where(category: "appointment", target_type: "Order", target_id: access.orders.select(:id),
-        action: Appointments::Coordination::ACTIONS.keys + Appointments::PaymentReceiver::ACTIONS.keys)
+        action: Appointments::Coordination::ACTIONS.keys + Appointments::PaymentReceiver::ACTIONS.keys + Appointments::Scheduling::ACTIONS.keys)
       appointments = appointments.where(source: "admin", actor_type: "Admin", actor_id: admin.id) unless access.global_admin?
       business = business.or(appointments)
     end

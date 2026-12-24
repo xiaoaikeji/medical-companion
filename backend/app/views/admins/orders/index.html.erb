@@ -4,7 +4,7 @@
   <% if @return %><%= admin_action_link(*@return, icon: :arrow_left) %><% end %>
 <% end %>
 <% rows = [
-  { label: "履约状态", key: :status, options: Order::STATES, selected: @filters[:status] },
+  { label: "履约状态", key: :status, options: Admins::OrdersController::STATES, selected: @filters[:status] },
   { label: "支付状态", key: :payment_status, options: Order::PAYMENT_LABELS, selected: @filters[:payment_status] },
   { label: "来源应用", key: :app_id, options: @apps, selected: @filters[:app_id] }
 ] %>
@@ -75,7 +75,13 @@
             <td class="px-1 w-1 text-nowrap coordination-column" data-label="协调进度"><%= progress || "—" %></td>
             <td class="px-1" data-label="支付状态"><%= order_badge(order.payment_label_key, Order::PAYMENT_LABELS) %></td>
             <td class="px-1 text-nowrap" data-label="应付金额"><%= order_amount(order.amount_due) %></td>
-            <td class="px-1 text-nowrap marketing-summary" data-label="预约时间"><%= admin_list_time(order.scheduled_at, fallback: "待确定") %></td>
+            <td class="px-1 text-nowrap marketing-summary" data-label="预约时间">
+              <% if @waiting_ids.include?(order.id) %>
+                <span class="badge bg-orange-lt">待补时间</span>
+              <% else %>
+                <%= admin_list_time(order.scheduled_at, fallback: "待确定") %>
+              <% end %>
+            </td>
             <td class="px-1 marketing-actions"><%= admin_action_link "详情", path, icon: :eye, classes: "btn-sm btn-info" %></td>
             <%= render "admins/shared/record_toggle" %>
           </tr>

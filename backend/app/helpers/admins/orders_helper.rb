@@ -91,6 +91,7 @@ module Admins::OrdersHelper
     return "服务人员 ##{order.taker_id}" if order.taker_id
 
     if order.status == "pending_confirmation" && (handoff = order.details.dig("assignment", "handoff"))
+      return "待核账，暂停安排" if order.payment_review?
       return Appointments::Settlement::HANDOFFS.fetch(handoff)
     end
     return "已取消" if order.status == "cancelled"

@@ -45,6 +45,19 @@ module Admins
         (@app_ids == :all || apps.wechat_mini_programs.exists?)
     end
 
+    def self.with_order_handler(admin)
+      raise Patients::Denied unless admin.is_a?(Admin) && admin.persisted?
+      Order.uncached do
+        Order.transaction(requires_new: true) do
+          actor = Admin.lock("FOR SHARE").find(admin.id)
+          Setting.lock("FOR SHARE").find_by!(key: "admin_user_access:#{actor.id}")
+          access = Admins::UserAccess.new(actor)
+          raise Patients::Denied unless access.coordinate_orders?
+          yield access.orders, actor
+        end
+      end
+    end
+
     def coordinate_orders? = @order_handler && read_orders?
 
     def orders

@@ -3,6 +3,7 @@
 <% error_id = local_assigns[:error_id] %>
 <% picker_id = inline ? "#{id}-calendar" : id %>
 <% picker_data = { bs_locale: "zh-CN", bs_date_format: "iso", bs_selection_mode: local_assigns.fetch(:selection_mode, "single"), bs_vcp_options: { displayDatesOutside: false } } %>
+<% picker_data[:bs_vcp_options].merge!({ dateMin: local_assigns[:min_date], dateMax: local_assigns[:max_date] }.compact) %>
 <% popup_data = picker_data.merge(admin_date_input: true, bs_placement: "auto", bs_vcp_options: picker_data[:bs_vcp_options].merge(openOnFocus: false)) %>
 <% if picker_data[:bs_selection_mode] == "multiple-ranged"
      picker_data[:bs_vcp_options][:enableEdgeDatesOnly] = true

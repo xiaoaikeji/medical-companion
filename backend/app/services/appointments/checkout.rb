@@ -16,8 +16,7 @@ module Appointments
       deadline = now + terms.fetch("payment_minutes").minutes if cash
       assignment = details.fetch("assignment")
       if cash && @at && @person_id
-        assignment["hold"] = { "status" => "held", "start_at" => @at.iso8601,
-          "end_at" => (@at + duration.minutes).iso8601 }
+        assignment["hold"] = Reservation.hold(@at, duration)
       end
       discounts = []
       if terms.fetch("discount").positive?

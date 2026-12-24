@@ -1,6 +1,7 @@
 module Admins
   class OrdersController < BaseController
     before_action :authorize_orders
+    STATES = Order::STATES.merge("awaiting_time" => "待补时间").freeze
 
     def index
       days = list_filter_days(@filters[:date_range])
@@ -11,11 +12,17 @@ module Admins
         buyers = user_access.users.matching_identity(q).select(:id)
         rows = rows.where(user_id: buyers).or(rows.where("orders.order_no ILIKE ?", "%#{Order.sanitize_sql_like(q)}%"))
       end
-      rows = rows.where(@filters.slice(:status, :app_id)).by_payment(@filters[:payment_status])
+      rows = rows.where(@filters.slice(:app_id)).by_payment(@filters[:payment_status])
+      rows = if @filters[:status] == "awaiting_time"
+        Appointments::Scheduling.waiting(rows)
+      else
+        rows.where(@filters.slice(:status))
+      end
       rows = rows.where(created_at: days.begin.in_time_zone..) if days.begin
       rows = rows.where(created_at: ...days.end.tomorrow.in_time_zone) if days.end
       @pagy, @orders = pagy(rows.order(id: :desc))
       @buyers = buyers_for(@orders.map(&:user_id)).index_by(&:id)
+      @waiting_ids = Appointments::Scheduling.waiting(@scope).where(id: @orders.map(&:id)).ids
       @context = @base.merge(page: (@pagy.page if @pagy.page > 1)).compact
     end
 
@@ -37,6 +44,23 @@ module Admins
         end
       end
       prepare_coordination if Appointments::Coordination.open?(@order) && user_access.coordinate_orders?
+      if user_access.coordinate_orders? && Appointments::Scheduling.waiting(@scope).exists?(id: @order.id)
+        prepare_time
+      end
+    end
+
+    def schedule
+      return head :forbidden unless user_access.coordinate_orders?
+      row = @scope.find(Directory.id(params[:id]))
+      version = params[:version].to_i if params[:version].is_a?(String) && params[:version].match?(/\A\d+\z/)
+      updated = Appointments::Scheduling.confirm!(current_admin, row.id, version: version, ticket: params[:ticket])
+      handoff = Appointments::Settlement::HANDOFFS.fetch(updated.details.dig("assignment", "handoff"))
+      redirect_to admins_order_path(row, @base.merge(list_page_params)), notice: "服务时间已确定，#{handoff}", status: :see_other
+    rescue Patients::Denied
+      head :forbidden
+    rescue Catalog::Error => error
+      redirect_to admins_order_path(row, @base.merge(list_page_params, anchor: "schedule")),
+        alert: error.message, status: :see_other
     end
 
     def coordinate
@@ -61,6 +85,34 @@ module Admins
     end
 
     private
+
+    def prepare_time
+      @time_needed = true
+      days = Directory.booking.settings["max_days"]
+      raise Catalog::Error, "请先在预约设置发布最远可约天数" unless days.is_a?(Integer) && days.positive?
+      now = Time.current
+      @earliest = Time.zone.at(((now + @order.service.rules.fetch("advance_booking", 0).minutes).to_f / 60).ceil * 60)
+      @latest = now.to_date + days
+      raise Catalog::Error, "最少提前时间已超出开放日期，请核对预约条件" if @earliest.to_date > @latest
+      return unless params.key?(:slot_date) || params.key?(:slot_time)
+
+      date, time = params.values_at(:slot_date, :slot_time)
+      unless TakerSchedule.date(date) && time.is_a?(String) && TakerSchedule::TIME.match?(time)
+        raise Catalog::Error, "请选择有效日期和开始时间"
+      end
+      @slot_date, @slot_time = date, time
+      return if params[:edit_time] == "1"
+
+      @slot = Appointments::Scheduling.preview(current_admin, @order.id, version: @order.lock_version,
+        at: Time.zone.iso8601("#{date}T#{time}:00"))
+    rescue Patients::Denied
+      head :forbidden
+    rescue Appointments::Scheduling::Duplicate => error
+      @duplicates = @scope.where(id: error.ids).pluck(:id, :order_no)
+      @time_error = error.message
+    rescue Catalog::Error => error
+      @time_error = error.message
+    end
 
     def prepare_coordination
       plan = @order.coordination
@@ -98,7 +150,7 @@ module Admins
       raise ActiveRecord::RecordNotFound if source && !@apps.key?(source)
 
       @filters = { q: params.permit(:q)[:q]&.strip&.first(100).presence,
-        status: params[:status].presence_in(Order::STATES.keys), payment_status: params[:payment_status].presence_in(Order::PAYMENT_LABELS.keys),
+        status: params[:status].presence_in(STATES.keys), payment_status: params[:payment_status].presence_in(Order::PAYMENT_LABELS.keys),
         app_id: source, date_range: params.permit(:date_range)[:date_range].presence }.compact
       @base = @origin.merge(@filters)
     end

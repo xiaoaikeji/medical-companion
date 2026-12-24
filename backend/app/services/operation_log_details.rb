@@ -94,6 +94,22 @@ class OperationLogDetails
   end
 
   def self.for(log)
+    if log.category == "appointment" && Appointments::Scheduling::ACTIONS.key?(log.action)
+      data = log.details
+      rows = {}
+      number = data["order_no"]
+      rows["订单编号"] = number if number.is_a?(String) && BusinessNumber::FORMAT.match?(number)
+      rows["变更前"] = Appointments::Settlement::HANDOFFS[data["before"]]
+      rows["变更后"] = Appointments::Settlement::HANDOFFS[data["after"]]
+      id = Directory.id(data["taker_id"])
+      rows["指定人员"] = "##{id}" if id
+      { "start_at" => "计划开始", "end_at" => "预计结束" }.each do |key, label|
+        rows[label] = Time.zone.iso8601(data[key]).strftime("%Y-%m-%d %H:%M") if data[key].is_a?(String)
+      rescue ArgumentError
+        next
+      end
+      return Projection.new(rows.compact, false)
+    end
     if log.category == "appointment" && Appointments::PaymentReceiver::ACTIONS.key?(log.action)
       data = log.details
       rows = { "支付状态" => Order::PAYMENTS[data["result"]], "核实原因" => Appointments::PaymentReceiver::ISSUES[data["issue"]],

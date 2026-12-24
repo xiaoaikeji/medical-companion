@@ -15,6 +15,7 @@ namespace :admins do
   end
   resources :orders, only: %i[index show] do
     post :coordinate, on: :member
+    post :schedule, on: :member
   end
   resource :availability, only: :show
   resources :takers, except: :destroy do

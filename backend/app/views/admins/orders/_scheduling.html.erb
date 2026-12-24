@@ -1,0 +1,67 @@
+<% requested = order.details.dig("assignment", "requested_taker_id") %>
+<section id="schedule" class="card mb-3">
+  <div class="card-header gap-2 flex-wrap">
+    <h2 class="card-title">补定服务时间</h2>
+    <%= render "admins/shared/field_help", label: "查看补定时间说明",
+          text: "仅用于首次确定时间。保存前会再查整段排班、资质和前后赶路时间。不会改价或再次扣款。" %>
+    <span class="badge bg-orange-lt ms-auto">待补时间</span>
+  </div>
+  <div class="card-body">
+    <% if @slot %>
+      <% person = requested ? "#{@slot.person} · ##{requested}" : "平台安排" %>
+      <% fields = { "计划开始" => admin_list_time(@slot.start_at), "预计结束" => admin_list_time(@slot.end_at),
+                    "人员安排" => person, "保存后" => (requested ? "保留时段，待通知指定人员" : "待平台派单，暂不占用人员") } %>
+      <div class="d-flex flex-wrap gap-2 align-items-center mb-3">
+        <span class="badge bg-green-lt"><%= requested ? "指定人员可接" : "#{@slot.count} 人可接" %></span>
+        <span class="text-secondary">当前查询不占用时段</span>
+      </div>
+      <%= render "admins/shared/field_rows", fields: fields %>
+      <div class="d-flex flex-wrap gap-2 mt-3">
+        <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#confirm-time">
+          <%= render "layouts/admins/icon", name: :calendar %>确定服务时间
+        </button>
+        <%= admin_action_link "重新选择", admins_order_path(order, @context.merge(slot_date: @slot_date, slot_time: @slot_time,
+              edit_time: 1, anchor: "schedule")), icon: :edit %>
+      </div>
+    <% elsif @earliest && @earliest.to_date <= @latest %>
+      <div class="d-flex flex-wrap gap-2 column-gap-4 text-secondary">
+        <span><%= requested ? "指定服务人员 ##{requested}" : "平台安排" %> · <%= order.item.fetch("duration") %> 分钟</span>
+        <span>最早可约 <%= admin_list_time(@earliest) %></span>
+        <span>最远可约 <%= @latest.iso8601 %></span>
+      </div>
+      <%= form_with url: admins_order_path(order, anchor: "schedule"), method: :get, class: "row g-2 mt-2 align-items-end" do %>
+        <% @context.except(:back).each do |key, value| %><%= hidden_field_tag key, value %><% end %>
+        <% @context[:back]&.each do |key, value| %><%= hidden_field_tag "back[#{key}]", value %><% end %>
+        <div class="col-12 col-sm-5 col-lg-3">
+          <%= label_tag :slot_date, "服务日期", class: "form-label required" %>
+          <%= render "admins/shared/date_field", id: "slot_date", name: "slot_date", label: "服务日期", value: @slot_date,
+                required: true, clearable: false, min_date: @earliest.to_date.iso8601, max_date: @latest.iso8601 %>
+        </div>
+        <div class="col-12 col-sm-4 col-lg-3">
+          <%= label_tag :slot_time, "开始时间", class: "form-label required" %>
+          <%= render "admins/shared/time_field", id: "slot_time", name: "slot_time", label: "开始时间", value: @slot_time, required: true %>
+        </div>
+        <div class="col-auto">
+          <button type="submit" class="btn btn-primary"><%= render "layouts/admins/icon", name: :search %>查询可约情况</button>
+        </div>
+      <% end %>
+    <% end %>
+    <% if @time_error %>
+      <div class="text-danger mt-3" role="alert"><%= @time_error %></div>
+      <% @duplicates&.each do |id, number| %>
+        <%= link_to admins_order_path(id), target: "_blank", rel: "noopener noreferrer", class: "btn btn-sm mt-2" do %>
+          <%= render "layouts/admins/icon", name: :eye %>查看原单 <%= number %>
+        <% end %>
+      <% end %>
+    <% end %>
+  </div>
+</section>
+<% if @slot %>
+  <%= render layout: "admins/shared/action_dialog", locals: { modal_id: "confirm-time", title: "确定服务时间",
+        url: schedule_admins_order_path(order, @context), submit_label: "确认保存", icon: :check,
+        fields: { "订单编号" => order.order_no, "服务项目" => order.item["name"], "服务地点" => (order.hospital_id ? order.location["hospital"] : "#{order.location["area"]} · 手填医院") }.merge(fields) } do %>
+    <%= hidden_field_tag :version, order.lock_version %>
+    <%= hidden_field_tag :ticket, @slot.ticket %>
+    <p class="mb-0">请核对与下单人约定的时间。保存后不能在这里改期。</p>
+  <% end %>
+<% end %>

@@ -17,6 +17,7 @@
           "服务须知" => item["notice"] } %>
   </div>
 </section>
+<%= render "scheduling", order: order if @time_needed %>
 <%= render "coordination", order: order if @history %>
 <section class="card mb-3">
   <div class="card-header"><h2 class="card-title">本单人员</h2></div>

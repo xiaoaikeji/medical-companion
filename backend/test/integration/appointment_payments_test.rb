@@ -402,6 +402,51 @@ class AppointmentPaymentsTest < ActionDispatch::IntegrationTest
     assert_review_views(order, "188 元", "已支付")
   end
 
+  test "real payment result on an untimed order hands off without a second collection or notification" do
+    agent = create_authorized_admin!(username: "afterpay", role: "operator")
+    order = submit(at: nil)
+    start(order)
+    receipt = data(order)
+    notify(order, receipt)
+    assert_response :success
+    assert_equal "time", order.reload.details.dig("assignment", "handoff")
+    original = order.attributes.slice("paid", "paid_at", "payment", "checkout", "snapshot", "expires_at")
+    flow = Appointments::Scheduling
+    slot = flow.preview(agent, order.id, version: order.lock_version, at: @at)
+    flow.confirm!(agent, order.id, version: order.lock_version, ticket: slot.ticket)
+    notify(order, receipt)
+    assert_response :success
+    assert_equal original, order.reload.attributes.slice(*original.keys)
+    assert_equal @at, order.scheduled_at
+    assert_equal "notify", order.details.dig("assignment", "handoff")
+    assert_equal 1, MarketingEvent.where(kind: "checkout", action: "settle").count
+    assert_equal 1, Log.where(action: "appointment.time_set").count
+    assert_nil order.taker_id
+  end
+
+  test "payment discrepancy after preview blocks even a new lookup" do
+    agent = create_authorized_admin!(username: "checkdesk", role: "customer_service")
+    order = submit(at: nil, person: nil)
+    start(order)
+    notify(order, data(order))
+    assert_response :success
+    flow = Appointments::Scheduling
+    slot = flow.preview(agent, order.id, version: order.reload.lock_version, at: @at)
+    notify(order, data(order).merge("transaction_id" => "4200000000091"))
+    assert_response :bad_request
+    assert order.reload.payment_review?
+    sign_in agent
+    get admins_order_path(order)
+    assert_response :success
+    assert_select "#schedule", count: 0
+    assert_select "dd", text: "待核账，暂停安排"
+    get admins_orders_path(status: "awaiting_time")
+    assert_select "tbody tr", count: 0
+    assert_raises(Catalog::Error) { flow.confirm!(agent, order.id, version: order.lock_version, ticket: slot.ticket) }
+    assert_raises(Catalog::Error) { flow.preview(agent, order.id, version: order.lock_version, at: @at) }
+    assert_nil order.reload.scheduled_at
+  end
+
   test "an interrupted prepay and revoked session cannot launch another cashier" do
     order = submit
     generate_payment_keys

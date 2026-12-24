@@ -191,16 +191,8 @@ module Appointments
     private_class_method :new
 
     def self.staff(admin, id, version, &block)
-      raise Patients::Denied unless admin.is_a?(Admin) && admin.persisted?
-      Order.uncached do
-        Order.transaction(requires_new: true) do
-          actor = Admin.lock("FOR SHARE").find(admin.id)
-          Setting.lock("FOR SHARE").find_by!(key: "admin_user_access:#{actor.id}")
-          access = Admins::UserAccess.new(actor)
-          raise Patients::Denied unless access.coordinate_orders?
-          flow = new(access.orders, id, version)
-          block.call(flow, actor)
-        end
+      Admins::UserAccess.with_order_handler(admin) do |scope, actor|
+        block.call(new(scope, id, version), actor)
       end
     end
     private_class_method :staff

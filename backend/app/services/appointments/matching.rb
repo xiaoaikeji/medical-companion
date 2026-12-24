@@ -3,7 +3,7 @@ module Appointments
     Result = Data.define(:terms, :area, :campus, :people, :duplicates)
     class Conflict < Catalog::Error; end
 
-    def self.for_order(order, at, requested: nil, exclusive: false, redemption: false)
+    def self.for_order(order, at, requested: nil, exclusive: false, redemption: false, explain: false)
       service = Service.lock("FOR SHARE").find(order.service_id)
       unless service.duration == order.item["duration"] && service.location_type == order.location["type"] &&
           service.rules["requires_presence"] == order.snapshot["requires_presence"]
@@ -12,14 +12,14 @@ module Appointments
       new(buyer_id: order.user_id, patient_id: order.patient_id, service: service, except: order.id).call(
         at: at, area_id: order.area_id, hospital_id: order.hospital_id, address: order.details["address"],
         manual: order.details["hospital_name"], selected: order.snapshot.fetch("selected_skill_ids"), requested: requested,
-        exclusive: exclusive, redemption: redemption)
+        exclusive: exclusive, redemption: redemption, explain: explain)
     end
 
     def initialize(buyer_id:, patient_id:, service:, except: nil)
       @buyer_id, @patient_id, @service, @except = buyer_id, patient_id, service, except
     end
 
-    def call(at:, area_id:, hospital_id:, address:, manual:, selected:, requested: nil, exclusive: false, redemption: false)
+    def call(at:, area_id:, hospital_id:, address:, manual:, selected:, requested: nil, exclusive: false, redemption: false, explain: false)
       Setting.lock("FOR SHARE").find_by!(key: "booking")
       campus = Hospital.lock("FOR SHARE").find(hospital_id) if hospital_id
       area = Area.lock("FOR SHARE").find(campus&.area_id || area_id)
@@ -40,12 +40,17 @@ module Appointments
         address: address, selected_skill_ids: selected, manual_hospital: manual, redemption: redemption, time_pending: at.nil?)
       duplicates = at ? overlaps(facts, at) : []
       calendars = facts.group_by { |fact| fact[:taker_id] }
+      reason = nil
       people.select! do |worker|
         check = TakerAvailability.new(taker: worker, service: @service, area_id: area.id, hospital_id: hospital_id,
           selected: selected, buyer_id: @buyer_id, orders: calendars.fetch(worker.id, []))
-        check.unavailable_reason(at).nil?
+        reason = check.unavailable_reason(at)
+        reason.nil?
       end
       if requested && people.empty?
+        if explain
+          raise Conflict, "原指定人员不可约（#{reason || '请核实接单状态和服务地区，下单人不能接自己的单'}），请与下单人重新核对"
+        end
         raise Conflict, "指定的服务人员不可约，请换人或改期"
       end
       Result.new(terms, area, campus, people, duplicates)
