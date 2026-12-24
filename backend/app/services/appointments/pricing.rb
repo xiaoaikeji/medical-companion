@@ -132,6 +132,7 @@ module Appointments
         "name" => card.pass_purchase.snapshot.fetch("name"), "group" => card.groups.fetch(selection.bucket).fetch("title"),
         "remaining" => card.remaining.fetch(selection.bucket), "activated" => card.activated_at.present?,
         "expires_at" => (card.expires_at || card.activate_by)&.iso8601(6),
+        "commission" => PeizhenMarketing.commission(@service, Setting.find_by(key: "commission")&.settings || {}),
         "discount" => 0, "offset" => 0, "points" => 0, "payable" => 0 }
     rescue ActiveRecord::RecordNotFound
       raise Changed, "所选次卡不可用，请重新选择"

@@ -47,6 +47,13 @@
           <span class="input-group-text col-3 col-sm-2 px-1 justify-content-center">分钟</span>
         </div>
       <% end %>
+      <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :accept_minutes, label: "接单时限",
+            help: "从每次发出邀请起算。到期未接会自动撤回。修改只影响之后发出的邀请。", help_trigger: "hover focus click" } do %>
+        <div class="input-group flex-nowrap">
+          <%= form.number_field :accept_minutes, min: 1, max: 2147483647, step: 1, required: true, class: "form-control" %>
+          <span class="input-group-text col-3 col-sm-2 px-1 justify-content-center">分钟</span>
+        </div>
+      <% end %>
       <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :patient_limit, label: "家庭档案上限",
             help: "每个账号最多保存的有效档案数，含本人。新增和恢复共用额度。调低上限不会删除已有档案，低于新上限后才能再增加。" } do %>
         <div class="input-group flex-nowrap">
@@ -90,6 +97,9 @@
       <% end %>
       <%= render layout: "admins/shared/settings_row", locals: { label: "付款时限" } do %>
         <%= @booking.settings.fetch("payment_minutes", 15) %> 分钟
+      <% end %>
+      <%= render layout: "admins/shared/settings_row", locals: { label: "接单时限" } do %>
+        <%= @booking.settings.fetch("accept_minutes", 15) %> 分钟
       <% end %>
       <%= render layout: "admins/shared/settings_row", locals: { label: "家庭档案上限" } do %>
         每账号 <%= Directory.patient_limit(@booking) %> 份，含本人

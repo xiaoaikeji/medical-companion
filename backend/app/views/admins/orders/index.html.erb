@@ -65,7 +65,7 @@
             <% progress = (coordination_status(order) if order.coordination.present? || order.status == "coordinating") %>
             <td class="px-1 marketing-status" data-label="履约状态">
               <div class="d-flex flex-column gap-1 align-items-start">
-                <%= order_badge(order.status, Order::STATES) %>
+                <%= fulfillment_badge(order) %>
                 <% if progress %>
                   <span class="small text-nowrap text-secondary coordination-inline"><%= progress %></span>
                 <% end %>

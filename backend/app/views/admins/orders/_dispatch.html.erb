@@ -1,0 +1,125 @@
+<% data = order.assignment
+   state = arrangement_state(order)
+   url = invitation_admins_order_path(order, @context)
+   fields = { "订单编号" => order.order_no, "服务项目" => order.item["name"], "预约时间" => admin_list_time(order.scheduled_at) } %>
+<section id="dispatch" class="card mb-3">
+  <div class="card-header gap-2 flex-wrap">
+    <h2 class="card-title">派单与邀请</h2>
+    <%= render "admins/shared/field_help", label: "查看邀请规则",
+          text: "查询不占用人员，发出邀请时会再核对资格和排班。一次只邀请一人，需本人接单。撤回或超时会释放时段，原单付款和权益不变。" %>
+    <% if state %><span class="ms-auto"><%= fulfillment_badge(order) %></span><% end %>
+  </div>
+  <div class="card-body">
+    <% if order.payment_review? %>
+      <div class="text-danger">待核账，暂停安排</div>
+    <% elsif state == "invited" || state == "expired" %>
+      <%= render "admins/shared/field_rows", columns: 2, spacious: true, fields: {
+            "当前被邀人" => "#{@invited_name} · ##{order.taker_id}", "邀请方式" => Appointments::Dispatch::KINDS[data["kind"]],
+            "派单编号" => data["attempt_no"], "接单截止" => order.invitation_due.strftime("%Y-%m-%d %H:%M:%S") } %>
+      <% if state == "expired" %>
+        <div class="text-danger mt-2">接单已超时，本轮邀请失效，待系统撤回。</div>
+      <% else %>
+        <div class="d-flex gap-2 mt-3 align-items-center flex-wrap">
+          <% if @can_withdraw %>
+            <button type="button" class="btn btn-outline-danger" data-bs-toggle="modal" data-bs-target="#withdraw-invitation">
+              <%= render "layouts/admins/icon", name: :close %>撤回邀请
+            </button>
+          <% end %>
+          <span class="text-secondary">消息待通知</span>
+          <%= render "admins/shared/field_help", label: "查看通知说明", text: "邀请已生效，接单时限从发出邀请时起算。消息渠道尚未接入，请及时跟进。" %>
+        </div>
+      <% end %>
+    <% elsif state == "review" %>
+      <div class="text-danger"><%= data["review_reason"].presence || "原安排已失效，请与下单人核实。" %></div>
+      <div class="mt-1">换人或改期须先征得下单人同意。</div>
+    <% elsif @can_dispatch %>
+      <div class="d-flex flex-wrap gap-2 align-items-center">
+        <% if @candidates.present? %>
+          <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#invite-person">
+            <%= render "layouts/admins/icon", name: :user %>邀请人员
+          </button>
+        <% end %>
+        <%= admin_action_link (@candidates || @dispatch_error ? "重新查询" : "查询可接人员"),
+              admins_order_path(order, @context.merge(candidates: 1, anchor: "dispatch")), icon: :search,
+              classes: (@candidates.present? ? "" : "btn-primary") %>
+      </div>
+      <% if @dispatch_error || @candidates == [] %>
+        <div role="alert" class="mt-3 text-danger"><%= @dispatch_error || "当前没有合适人选，请与下单人协调安排。原单已保留。" %></div>
+      <% elsif @candidates.present? %>
+        <div class="table-responsive mt-3">
+          <table class="table table-vcenter table-mobile-sm mb-0">
+            <thead><tr><th>可接人员</th><th>地区匹配</th><th>公开评价</th><th>近期接单量</th></tr></thead>
+            <tbody>
+              <% @candidates.each do |person| %>
+                <tr>
+                  <td data-label="可接人员" class="text-break"><%= person.name %> · #<%= person.id %></td>
+                  <td data-label="地区匹配" class="text-break"><%= person.area %> · <%= person.exact ? "本地区" : "范围覆盖" %></td>
+                  <td data-label="公开评价" class="text-secondary text-nowrap">暂无评价</td>
+                  <td data-label="近期接单量" class="text-secondary text-nowrap">暂无数据</td>
+                </tr>
+              <% end %>
+            </tbody>
+          </table>
+        </div>
+      <% end %>
+    <% elsif data["handoff"] == "notify" %>
+      <%= data["direct_pending"] ? "系统待复核指定人员，复核通过后自动邀请。" : "原安排待核实，尚未发出邀请。" %>
+    <% else %>
+      <%= order_staff(order) %>
+    <% end %>
+    <% if @dispatch_events.any? %>
+      <details class="mt-3">
+        <summary class="text-secondary">安排记录（<%= @dispatch_events.size %>）</summary>
+        <ol class="timeline mt-3 mb-0">
+          <% @dispatch_events.each do |event| %>
+            <% detail = event.details; issued = event.action == "appointment.invited" %>
+            <li class="timeline-event">
+              <div class="timeline-event-icon rounded-circle bg-<%= issued ? "blue" : "orange" %>-lt" aria-hidden="true">
+                <%= render "layouts/admins/icon", name: issued ? :user : :history %>
+              </div>
+              <div class="timeline-event-card">
+                <div class="d-flex flex-wrap gap-2 justify-content-between">
+                  <strong class="fw-semibold"><%= Appointments::Dispatch::ACTIONS.fetch(event.action) %></strong>
+                  <time class="text-secondary small text-nowrap">记录时间　<%= event.created_at.strftime("%Y-%m-%d %H:%M:%S") %></time>
+                </div>
+                <div class="d-flex flex-wrap gap-2 mt-1 text-secondary">
+                  <% if detail["attempt_no"] %>
+                    <span>派单编号 <%= detail["attempt_no"] %></span>
+                    <span>被邀人员 #<%= detail["taker_id"] %></span>
+                    <% if issued %><span>接单截止 <%= Time.zone.iso8601(detail["deadline"]).strftime("%Y-%m-%d %H:%M:%S") %></span><% end %>
+                  <% end %>
+                  <span><%= event.actor_id ? "经办人 ##{event.actor_id}" : "系统处理" %></span>
+                  <% if detail["reason"] %><span><%= Appointments::Dispatch::RESULTS[detail["reason"]] %></span><% end %>
+                </div>
+              </div>
+            </li>
+          <% end %>
+        </ol>
+      </details>
+    <% end %>
+  </div>
+</section>
+<%= render "admins/shared/enhanced_select_assets" if @candidates.present? || @can_withdraw %>
+<% if @candidates.present? %>
+  <%= render layout: "admins/shared/action_dialog", locals: { modal_id: "invite-person", title: "邀请服务人员", url: url,
+        submit_label: "确认邀请", icon: :check, fields: fields } do |f| %>
+    <%= hidden_field_tag :operation, "invite" %>
+    <%= hidden_field_tag :version, order.lock_version %>
+    <%= f.label :ticket, "可接人员", class: "form-label required" %>
+    <%= f.select :ticket, @candidates.map { |person| ["#{person.name} · ##{person.id} · #{person.area}", person.ticket] }, { include_blank: true },
+          class: "form-select", required: true, placeholder: "请选择服务人员", data: { enhanced_select: "search", inline_dropdown: true } %>
+    <p class="mt-3 mb-0">发出后为该人员保留时段。当前接单时限为 <%= @candidates.first.minutes %> 分钟，到期未接单将自动撤回。</p>
+  <% end %>
+<% elsif @can_withdraw %>
+  <%= render layout: "admins/shared/action_dialog", locals: { modal_id: "withdraw-invitation", title: "撤回接单邀请", url: url,
+        submit_label: "确认撤回", icon: :close, danger: true,
+        fields: fields.merge("派单编号" => data["attempt_no"], "当前被邀人" => "#{@invited_name} · ##{order.taker_id}") } do |f| %>
+    <%= hidden_field_tag :operation, "withdraw" %>
+    <%= hidden_field_tag :attempt, data["attempt_no"] %>
+    <%= hidden_field_tag :version, order.lock_version %>
+    <%= f.label :reason, "撤回原因", class: "form-label required" %>
+    <%= f.select :reason, Appointments::Dispatch::REASONS.invert, { include_blank: true }, class: "form-select", required: true,
+          placeholder: "请选择撤回原因", data: { enhanced_select: "single", inline_dropdown: true } %>
+    <p class="mt-3 mb-0">撤回后立即释放时段。<%= data["kind"] == "direct" ? "换人或改期须先征得下单人同意。" : "可在原单重新选择人员。" %></p>
+  <% end %>
+<% end %>

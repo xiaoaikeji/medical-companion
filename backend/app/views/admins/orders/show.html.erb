@@ -18,6 +18,7 @@
   </div>
 </section>
 <%= render "scheduling", order: order if @time_needed %>
+<%= render "dispatch", order: order if @dispatch_events %>
 <%= render "coordination", order: order if @history %>
 <section class="card mb-3">
   <div class="card-header"><h2 class="card-title">本单人员</h2></div>
@@ -50,7 +51,7 @@
               hints: { "核销状态" => "待核销表示已为本单保留次数，其他预约暂时不能用。正式开始服务时才核销，之前取消会释放次数。",
                        "计价状态" => "本单还没有确认最终费用，付款时限从开放付款起算。",
                        "付款截止" => "从开放付款开始计时。超时后先查付款结果，确认未付并关单才能释放占用。",
-                       "人员时段" => "仅指定人员且已确定时间才保留。付款结果未明时继续保留，不代表已接单。" } %>
+                       "人员时段" => "指定人员且时间已定时按付款规则保留，平台安排从发出邀请起保留。邀请撤回或超时后释放。" } %>
       </div>
     <% end %>
   </div>

@@ -85,6 +85,7 @@ module Appointments
       assignment = data.fetch("assignment")
       assignment["handoff"] = @requested ? "notify" : "dispatch"
       assignment["hold"] = Reservation.hold(slot.start_at, @order.item.fetch("duration")) if @requested
+      Dispatch.queue(@order, assignment)
       @order.update!(scheduled_at: slot.start_at, details: data)
       Log.record!(source: "admin", actor: @actor, target: @order, category: "appointment", action: "appointment.time_set",
         details: { order_no: @order.order_no, before: "time", after: assignment["handoff"], taker_id: @requested,
@@ -101,24 +102,7 @@ module Appointments
       unless order.location["type"] == "hospital" && (order.hospital_id || order.details["hospital_name"].present?)
         raise Catalog::Error, "服务地点不明确，请先核实医院和实际服务地区"
       end
-      unless Reservation.verify!(order.order_no, order.user_id, :paid) && order.checkout["payable"] == order.payable &&
-          order.checkout["price"] == order.item["price"] && order.checkout["item"] == order.item["code"]
-        raise Marketing::Pending
-      end
-      settled = if order.payment_status == "paid"
-        order.payable.positive? && order.payment_no.present? && order.payment["transaction_no"].present? &&
-          order.payment["paid_cents"] == order.paid && order.payment["paid_at"] && Time.iso8601(order.payment["paid_at"]) == order.paid_at
-      else
-        !order.payment_no && order.paid.zero? && order.payment["covered_at"].present?
-      end
-      events = MarketingEvent.where(kind: "checkout", user_id: order.user_id, number: order.order_no)
-      original = events.find_by(action: "confirm")
-      unless settled && original&.facts&.dig("order_id") == order.id && original.result.slice(*order.checkout.keys) == order.checkout &&
-          events.find_by(action: "settle")&.result&.dig("paid") == true
-        raise Marketing::Pending
-      end
-    rescue Marketing::Pending, ArgumentError, TypeError
-      raise Catalog::Error, "请先核实本单的收款和权益结清记录"
+      Settlement.new(order).verify_settled!
     end
   end
 end

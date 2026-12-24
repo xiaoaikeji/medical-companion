@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_24_080400) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_24_090100) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -236,6 +236,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_24_080400) do
     t.bigint "target_id"
     t.string "target_type", limit: 100
     t.text "user_agent"
+    t.index "((details ->> 'attempt_no'::text))", name: "unique_appointment_invitation", unique: true, where: "(((category)::text = 'appointment'::text) AND ((action)::text = 'appointment.invited'::text))"
     t.index ["action"], name: "index_logs_on_action"
     t.index ["actor_type", "actor_id", "created_at", "id"], name: "index_logs_on_actor_history"
     t.index ["category"], name: "index_logs_on_category"
@@ -468,6 +469,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_24_080400) do
     t.index ["area_id", "scheduled_at"], name: "index_orders_on_area_id_and_scheduled_at"
     t.index ["expires_at", "id"], name: "appointment_payment_due", where: "((status)::text = 'pending_payment'::text)"
     t.index ["hospital_id"], name: "index_orders_on_hospital_id"
+    t.index ["id"], name: "pending_appointment_invitations", where: "(((status)::text = 'pending_confirmation'::text) AND (((details #>> '{assignment,direct_pending}'::text[]) = 'true'::text) OR ((details #>> '{assignment,status}'::text[]) = 'invited'::text)))"
     t.index ["order_no"], name: "index_orders_on_order_no", unique: true
     t.index ["patient_id", "id"], name: "index_orders_on_patient_id_and_id"
     t.index ["payment_no"], name: "index_orders_on_payment_no", unique: true, where: "(payment_no IS NOT NULL)"

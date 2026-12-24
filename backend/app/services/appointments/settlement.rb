@@ -61,6 +61,32 @@ module Appointments
       @order.reload
     end
 
+    # A read under the original locks. No charge, hold or redemption here.
+    def verify_settled!
+      order = @order
+      unless Reservation.verify!(order.order_no, order.user_id, :paid) && order.checkout["payable"] == order.payable &&
+          order.checkout["price"] == order.item["price"] && order.checkout["item"] == order.item["code"]
+        raise Marketing::Pending
+      end
+      settled = if order.payment_status == "paid"
+        order.payable.positive? && order.payment_no.present? && order.payment["transaction_no"].present? &&
+          order.payment["paid_cents"] == order.paid && order.payment["paid_at"] && Time.iso8601(order.payment["paid_at"]) == order.paid_at
+      else
+        !order.payment_no && order.paid.zero? && order.payment["covered_at"].present?
+      end
+      raise Marketing::Pending unless settled
+      return card! if card?
+
+      events = MarketingEvent.where(kind: "checkout", user_id: order.user_id, number: order.order_no)
+      original = events.find_by(action: "confirm")
+      unless original&.facts&.dig("order_id") == order.id && original.result.slice(*order.checkout.keys) == order.checkout &&
+          events.find_by(action: "settle")&.result&.dig("paid") == true
+        raise Marketing::Pending
+      end
+    rescue Marketing::Pending, ArgumentError, TypeError, ActiveRecord::RecordNotFound
+      raise Catalog::Error, "请先核实本单的收款和权益结清记录"
+    end
+
     private
 
     def card? = @terms.fetch("choice") == "card"
@@ -125,6 +151,7 @@ module Appointments
       data = @order.details.deep_dup
       assignment = data.fetch("assignment")
       assignment["handoff"] = handoff
+      Dispatch.queue(@order, assignment)
       if status == "covered" && handoff == "notify"
         assignment["hold"] = Reservation.hold(@at, @order.item.fetch("duration"))
       end

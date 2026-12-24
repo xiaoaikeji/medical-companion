@@ -1,7 +1,8 @@
 module Admins
   class OrdersController < BaseController
     before_action :authorize_orders
-    STATES = Order::STATES.merge("awaiting_time" => "待补时间").freeze
+    ARRANGEMENTS = { "dispatch" => "待平台派单", "invited" => "待人员接单", "review" => "待客服核实" }.freeze
+    STATES = Order::STATES.merge("awaiting_time" => "待补时间").merge(ARRANGEMENTS).freeze
 
     def index
       days = list_filter_days(@filters[:date_range])
@@ -15,6 +16,8 @@ module Admins
       rows = rows.where(@filters.slice(:app_id)).by_payment(@filters[:payment_status])
       rows = if @filters[:status] == "awaiting_time"
         Appointments::Scheduling.waiting(rows)
+      elsif ARRANGEMENTS.key?(@filters[:status])
+        Appointments::Dispatch.filter(rows, @filters[:status])
       else
         rows.where(@filters.slice(:status))
       end
@@ -43,10 +46,33 @@ module Admins
           @proposed_person = "#{name} · ##{id}"
         end
       end
+      prepare_dispatch if @order.assignment["status"] || @order.assignment["handoff"].in?(%w[dispatch review notify])
       prepare_coordination if Appointments::Coordination.open?(@order) && user_access.coordinate_orders?
       if user_access.coordinate_orders? && Appointments::Scheduling.waiting(@scope).exists?(id: @order.id)
         prepare_time
       end
+    end
+
+    def invitation
+      return head :forbidden unless user_access.coordinate_orders?
+      order = @scope.find(Directory.id(params[:id]))
+      version = params[:version].to_i if params[:version].is_a?(String) && params[:version].match?(/\A\d+\z/)
+      case params[:operation]
+      when "invite"
+        Appointments::Dispatch.invite!(current_admin, order.id, version: version, ticket: params[:ticket])
+        message = "邀请已建立，待人员接单"
+      when "withdraw"
+        updated = Appointments::Dispatch.withdraw!(current_admin, order.id, version: version,
+          attempt: params[:attempt], reason: params[:reason])
+        message = updated.assignment["handoff"] == "review" ? "邀请已撤回，请先与下单人核实安排" : "邀请已撤回，可重新选择人员"
+      else return head :bad_request
+      end
+      redirect_to admins_order_path(order, @base.merge(list_page_params, anchor: "dispatch")), notice: message, status: :see_other
+    rescue Patients::Denied
+      head :forbidden
+    rescue Catalog::Error, ActiveRecord::RecordNotUnique => error
+      redirect_to admins_order_path(order, @base.merge(list_page_params)),
+        alert: error.is_a?(Catalog::Error) ? error.message : "派单编号冲突，请重新查询", status: :see_other
     end
 
     def schedule
@@ -85,6 +111,23 @@ module Admins
     end
 
     private
+
+    def prepare_dispatch
+      @dispatch_events = Log.where(target_type: "Order", target_id: @order.id, category: "appointment",
+        action: Appointments::Dispatch::ACTIONS.keys).order(id: :desc).to_a
+      @invited_name = @order.taker&.nickname
+      return unless user_access.coordinate_orders?
+
+      @can_withdraw = Appointments::Dispatch.settled?(@order) && @order.active_invitation?(@order.assignment["attempt_no"])
+      @can_dispatch = Appointments::Dispatch.manual?(@order)
+      return unless @can_dispatch && params[:candidates] == "1"
+
+      @candidates = Appointments::Dispatch.candidates(current_admin, @order.id, version: @order.lock_version)
+    rescue Patients::Denied
+      head :forbidden
+    rescue Catalog::Error => error
+      @dispatch_error = error.message
+    end
 
     def prepare_time
       @time_needed = true

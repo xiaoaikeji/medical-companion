@@ -120,6 +120,50 @@ class OrderConcurrencyTest < ActiveSupport::TestCase
     assert_equal 1, Appointments::Calendar.for(taker_ids: [ @taker.id ]).count
   end
 
+  test "agents dispatching two app orders to the same worker serialize and only one reserves the slot" do
+    agents = %w[invite_one invite_two].map { |name| create_authorized_admin!(username: name, role: "customer_service") }
+    orders = [ [ @b, @buyer, @patient ], [ @c, @other, @foreign ] ].map do |session, buyer, patient|
+      intake = Appointments::Intake.new(session)
+      args = { key: "manual", values: @values.merge(patient_id: patient.id) }
+      card = pass_card(holder: buyer)
+      ticket = intake.preview(**args, choice: "card", card_id: card.id, bucket: "office").ticket
+      order = intake.record!(**args, ticket: ticket)
+      Appointments::Payment.new(session).cover!(order.id, ticket: ticket)
+    end
+    flow = Appointments::Dispatch
+    calls = orders.zip(agents).map do |order, agent|
+      selection = flow.candidates(agent, order.id, version: order.lock_version).sole
+      -> { flow.invite!(agent, order.id, version: order.lock_version, ticket: selection.ticket) }
+    end
+    race(calls.first) { assert_raises(Appointments::Matching::Conflict) { calls.last.call } }
+    assert_equal @taker.id, orders.first.reload.taker_id
+    assert_nil orders.last.reload.taker_id
+    assert_equal [ orders.first.id ], Appointments::Calendar.for(taker_ids: [ @taker.id ]).pluck(:order_id)
+    assert_equal 2, PassEntry.where(user_id: [ @buyer.id, @other.id ], state: "held").count
+  ensure
+    Array(agents).each do |actor|
+      Setting.where(key: "admin_user_access:#{actor.id}").delete_all
+      actor.delete
+    end
+  end
+
+  test "duplicate direct workers serialize on the same settled order and publish one event" do
+    order = untimed_order
+    actor = create_authorized_admin!(username: "queue_test", role: "operator")
+    schedule = Appointments::Scheduling
+    slot = schedule.preview(actor, order.id, version: order.lock_version, at: @at)
+    schedule.confirm!(actor, order.id, version: order.lock_version, ticket: slot.ticket)
+    race(-> { Appointments::Dispatch.direct!(order.id) }) { Appointments::Dispatch.direct!(order.id) }
+    assert_equal "converted", order.reload.assignment.dig("hold", "status")
+    assert_equal 1, Log.where(action: "appointment.invited", target_id: order.id).count
+    assert_equal 1, Appointments::Calendar.for(taker_ids: [ @taker.id ]).size
+  ensure
+    if actor
+      Setting.where(key: "admin_user_access:#{actor.id}").delete_all
+      actor.delete
+    end
+  end
+
   test "the last card unit cannot be held twice for two family members across apps" do
     card = pass_card
     compete(choice: "card", bucket: "office", card_id: card.id)

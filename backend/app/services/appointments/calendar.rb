@@ -19,7 +19,10 @@ module Appointments
 
       extras = Order.where("details->>'kind' = 'overtime' AND details->>'parent_order_id' IN (?)",
         orders.map { |row| row.id.to_s }).where.not(status: "cancelled").group_by { |row| row.details["parent_order_id"].to_s }
-      orders.map { |row| new(row).fact(extras.fetch(row.id.to_s, [])) }
+      orders.filter_map do |row|
+        fact = new(row).fact(extras.fetch(row.id.to_s, []))
+        fact if fact[:taker_id] || fact[:patient_id] == patient_id
+      end
     end
 
     def initialize(row)
@@ -59,7 +62,9 @@ module Appointments
     def assignment
       return [ :serving, @row.taker_id ] if @row.status == "in_service"
       case @assignment["status"]
-      when "invited" then [ :invited, @row.taker_id ]
+      when "invited"
+        return [ :coordinating, nil ] if @assignment["deadline"] && @row.invitation_due <= Time.current
+        [ :invited, @row.taker_id ]
       when "accepted" then [ :accepted, @row.taker_id ]
       when nil, "declined", "withdrawn"
         invalid! if @row.status == "scheduled" || (@row.taker_id && !@assignment["status"])

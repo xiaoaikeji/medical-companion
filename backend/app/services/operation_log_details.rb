@@ -94,6 +94,23 @@ class OperationLogDetails
   end
 
   def self.for(log)
+    if log.category == "appointment" && Appointments::Dispatch::ACTIONS.key?(log.action)
+      data = log.details
+      rows = {}
+      { "order_no" => "订单编号", "attempt_no" => "派单编号" }.each do |key, label|
+        rows[label] = data[key] if data[key].is_a?(String) && BusinessNumber::FORMAT.match?(data[key])
+      end
+      id = Directory.id(data["taker_id"])
+      rows["被邀人员"] = "##{id}" if id
+      rows["邀请方式"] = Appointments::Dispatch::KINDS[data["kind"]]
+      rows["原因"] = Appointments::Dispatch::RESULTS[data["reason"]]
+      { "invited_at" => "发出时间", "deadline" => "接单截止" }.each do |key, label|
+        rows[label] = Time.zone.iso8601(data[key]).strftime("%Y-%m-%d %H:%M:%S") if data[key].is_a?(String)
+      rescue ArgumentError
+        next
+      end
+      return Projection.new(rows.compact, false)
+    end
     if log.category == "appointment" && Appointments::Scheduling::ACTIONS.key?(log.action)
       data = log.details
       rows = {}
@@ -361,7 +378,7 @@ class OperationLogDetails
         rows["变更前"] = before["reply_minutes"].is_a?(Integer) ? "#{before["reply_minutes"]} 分钟" : "未设置"
         rows["变更后"] = "#{after["reply_minutes"]} 分钟"
       end
-      (Directory::TRAVEL.keys + [ "payment_minutes" ]).each do |key|
+      (Directory::TRAVEL.keys + %w[payment_minutes accept_minutes]).each do |key|
         if before[key].is_a?(Integer) && after[key].is_a?(Integer) && before[key] != after[key]
           rows["变更前"] = "#{before[key]} 分钟"
           rows["变更后"] = "#{after[key]} 分钟"

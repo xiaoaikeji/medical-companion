@@ -37,7 +37,20 @@ class Order < ApplicationRecord
   def item = snapshot.fetch("item")
   def source = details.fetch("source")
   def location = snapshot.fetch("location")
-  def coordination = details.dig("assignment", "coordination") || {}
+  def assignment = details.fetch("assignment", {})
+  def coordination = assignment["coordination"] || {}
+
+  def invited?(attempt)
+    status == "pending_confirmation" && taker_id.present? && assignment["status"] == "invited" &&
+      assignment["invited_taker_id"] == taker_id &&
+      attempt.is_a?(String) && attempt.present? && assignment["attempt_no"] == attempt
+  end
+
+  def invitation_due = Time.zone.iso8601(assignment.fetch("deadline"))
+
+  def active_invitation?(attempt)
+    invited?(attempt) && invitation_due > Time.current
+  end
   def amount_due = priced? ? payable : nil
 
   # A conflicting receipt can arrive after either settlement or closure.

@@ -240,8 +240,9 @@ module AdminsHelper
   def log_action_options
     actions = LOG_ACTIONS.merge(Memberships.log_actions(current_admin, user_access))
     if user_access.read_orders?
-      labels = Appointments::Coordination::ACTIONS.merge(Appointments::PaymentReceiver::ACTIONS, Appointments::Scheduling::ACTIONS)
-      actions.merge!(user_access.global_admin? ? labels : labels.slice("appointment.proposed", "appointment.unable", "appointment.time_set"))
+      labels = Appointments::Coordination::ACTIONS.merge(Appointments::PaymentReceiver::ACTIONS, Appointments::Scheduling::ACTIONS, Appointments::Dispatch::ACTIONS)
+      actions.merge!(user_access.global_admin? ? labels : labels.slice("appointment.proposed", "appointment.unable", "appointment.time_set",
+        "appointment.invited", "appointment.withdrawn"))
     end
     actions.merge!(Patients::Audit::ACTIONS) if user_access.global_admin?
     actions.merge!(TakerChange::ACTIONS) if Taker.manage?(current_admin, user_access)
@@ -272,6 +273,16 @@ module AdminsHelper
 
   def admin_list_time(time, fallback: "—")
     time ? l(time, format: "%Y-%m-%d %H:%M") : fallback
+  end
+
+  def operation_log_actor(log, actor)
+    return "系统" if log.source == "system" && log.actor_id.nil?
+
+    actor&.display_name || log_subject_label(log.actor_type, log.actor_id)
+  end
+
+  def operation_log_source(log)
+    { "user" => "用户操作", "system" => "系统自动处理", "admin" => "后台管理" }.fetch(log.source, "—")
   end
 
   def log_subject_label(type, id)

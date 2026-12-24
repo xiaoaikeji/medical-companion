@@ -311,6 +311,11 @@ class AppointmentPaymentsTest < ActionDispatch::IntegrationTest
       assert_response :success
       assert_equal "notify", order.reload.details.dig("assignment", "handoff")
       assert_equal @taker.id, order.coordination["taker_id"]
+      Appointments::Dispatch.direct!(order.id)
+      assert_equal @taker.id, order.reload.taker_id
+      assert_equal "direct", order.assignment["kind"]
+      assert_equal "converted", order.assignment.dig("hold", "status")
+      assert_equal 18800, order.paid
     end
   end
 
@@ -422,6 +427,37 @@ class AppointmentPaymentsTest < ActionDispatch::IntegrationTest
     assert_equal 1, MarketingEvent.where(kind: "checkout", action: "settle").count
     assert_equal 1, Log.where(action: "appointment.time_set").count
     assert_nil order.taker_id
+  end
+
+  test "duplicate receipts cannot issue twice" do
+    order = submit
+    start(order)
+    receipt = data(order)
+    2.times do
+      notify(order, receipt)
+      assert_response :success
+      Appointments::Dispatch.direct!(order.id)
+    end
+    assert_equal @taker.id, order.reload.taker_id
+    assert_equal "invited", order.assignment["status"]
+    assert_equal 1, Log.where(action: "appointment.invited").count
+    assert_equal 1, MarketingEvent.where(action: "settle").count
+    assert_equal 18800, order.paid
+  end
+
+  test "receipt discrepancy between payment and dispatch preserves money without inviting" do
+    order = submit
+    start(order)
+    receipt = data(order)
+    notify(order, receipt)
+    notify(order, receipt.merge("transaction_id" => "4200000000091"))
+    assert_response :bad_request
+    2.times { AppointmentDispatchWorker.new.perform }
+    assert order.reload.payment_review?
+    assert_nil order.taker_id
+    assert_equal 18800, order.paid
+    assert_equal "held", order.assignment.dig("hold", "status")
+    assert_empty Log.where(action: "appointment.invited")
   end
 
   test "payment discrepancy after preview blocks even a new lookup" do

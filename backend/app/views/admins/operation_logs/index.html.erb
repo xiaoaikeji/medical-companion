@@ -64,7 +64,7 @@
       <tbody>
         <% @logs.each do |log| %>
           <% actor = (@actors[log.actor_id] if log.actor_type == "Admin") %>
-          <% actor_label = actor&.display_name || log_subject_label(log.actor_type, log.actor_id) %>
+          <% actor_label = operation_log_actor(log, actor) %>
           <% target_label = operation_log_target(log) %>
           <tr>
             <%= admin_list_id(log.id) %>

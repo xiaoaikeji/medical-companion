@@ -6,7 +6,8 @@ module Admins::OrdersHelper
     color = case key
     when "paid", "covered", "completed", "confirmed" then "success"
     when "pending_payment", "pending_settlement", "pending_confirmation", "coordinating", "pending_completion", "paying", "processing" then "warning"
-    when "held", "settling", "review" then "warning"
+    when "held", "settling", "review", "dispatch", "invited", "expired" then "warning"
+    when "accepted" then "success"
     when nil then "danger"
     when "scheduled", "in_service" then "blue"
     else "secondary"
@@ -63,8 +64,12 @@ module Admins::OrdersHelper
     fields["结清时间"] = admin_list_time(Time.iso8601(order.payment["covered_at"])) if order.payment["covered_at"]
     fields["关单时间"] = admin_list_time(Time.iso8601(order.payment["closed_at"])) if order.payment["closed_at"]
     if order.status.in?(%w[pending_payment pending_confirmation]) || order.details.dig("assignment", "hold")
-      fields["人员时段"] = { "held" => "已保留", "converted" => "已转邀请", "released" => "已释放" }
-        .fetch(order.details.dig("assignment", "hold", "status"), "未占用")
+      fields["人员时段"] = case order.assignment["status"]
+      when "invited" then order.active_invitation?(order.assignment["attempt_no"]) ? "已保留，待接单" : "已释放"
+      when "withdrawn", "declined" then "已释放"
+      when "accepted" then "已接单占用"
+      else { "held" => "已保留", "released" => "已释放" }.fetch(order.assignment.dig("hold", "status"), "未占用")
+      end
     end
     fields
   end
@@ -87,11 +92,33 @@ module Admins::OrdersHelper
     [ order_name(contact["name"]), ("尾号 #{tail}" if tail) ].compact.join(" · ")
   end
 
+  def arrangement_state(order)
+    return unless order.status == "pending_confirmation"
+    return "accepted" if order.assignment["status"] == "accepted" && order.taker_id
+    return unless Appointments::Dispatch.settled?(order)
+    if order.invited?(order.assignment["attempt_no"])
+      return order.invitation_due > Time.current ? "invited" : "expired"
+    end
+    order.assignment["handoff"].presence_in(%w[dispatch review])
+  end
+
+  def fulfillment_badge(order)
+    key = arrangement_state(order)
+    return order_badge(order.status, Order::STATES) unless key
+
+    order_badge(key, Admins::OrdersController::ARRANGEMENTS.merge("accepted" => "人员已接单", "expired" => "接单已超时"))
+  end
+
   def order_staff(order)
+    case arrangement_state(order)
+    when "invited" then return "待人员接单 · ##{order.taker_id}"
+    when "expired" then return "已超时，待系统撤回"
+    when "accepted" then return "人员已接单 · ##{order.taker_id}"
+    end
+    return "待核账，暂停安排" if order.status == "pending_confirmation" && order.payment_review?
     return "服务人员 ##{order.taker_id}" if order.taker_id
 
     if order.status == "pending_confirmation" && (handoff = order.details.dig("assignment", "handoff"))
-      return "待核账，暂停安排" if order.payment_review?
       return Appointments::Settlement::HANDOFFS.fetch(handoff)
     end
     return "已取消" if order.status == "cancelled"

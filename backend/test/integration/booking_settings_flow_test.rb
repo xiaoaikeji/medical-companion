@@ -18,6 +18,25 @@ class BookingSettingsFlowTest < ActionDispatch::IntegrationTest
     })
   end
 
+  test "acceptance minutes are positive, separately versioned and only editable by operations" do
+    state = form(@writer)
+    assert_equal "15", state[:values]["accept_minutes"]
+    submit(state, "accept_minutes" => "0")
+    assert_response :unprocessable_content
+    submit(state, "accept_minutes" => "8")
+    assert_redirected_to admins_booking_settings_path
+    submit(state, "accept_minutes" => "18")
+    assert_response :unprocessable_content
+    assert_equal [ [ 15, 8, 1 ] ], values("accept_minutes")
+    assert_equal 15, Directory.payment_minutes
+    sign_in @desk
+    get admins_booking_settings_path
+    assert_select "#booking-settings-readonly", text: /接单时限.*8 分钟/m
+    submit(state, "accept_minutes" => "20")
+    assert_response :forbidden
+    assert_equal 8, Directory.accept_minutes
+  end
+
   test "only appointment settings edits global defaults and openings, clerk only sees effective values" do
     state = form(@writer)
     assert_select "#booking-settings-form [data-admin-submit]", count: 1
@@ -291,7 +310,8 @@ class BookingSettingsFlowTest < ActionDispatch::IntegrationTest
     assert_response :ok
     html = Nokogiri::HTML(response.body)
     { tokens: Directory::Change::SETTING_KEYS.to_h { |k| [ k, html.at_css("input[name='setting_token[#{k}]']")["value"] ] },
-      values: { "payment_minutes" => html.at_css("#booking_settings_payment_minutes")["value"].to_s,
+      values: { "accept_minutes" => html.at_css("#booking_settings_accept_minutes")["value"].to_s,
+                "payment_minutes" => html.at_css("#booking_settings_payment_minutes")["value"].to_s,
                 "verify_mobile" => html.at_css("#booking_settings_verify_mobile input[checked]")&.[]("value"),
                 "reply_minutes" => html.at_css("#booking_settings_reply_minutes")["value"].to_s,
                 "same_site_minutes" => html.at_css("#booking_settings_same_site_minutes")["value"],
