@@ -36,7 +36,7 @@ module Appointments
       # A worker can also be a buyer. Never wait on an inverted account lock.
       accounts = User.where(id: people.map(&:user_id)).order(:id).lock("FOR SHARE NOWAIT").index_by(&:id)
       people.each { |worker| worker.user = accounts[worker.user_id] }
-      facts = Calendar.for(taker_ids: people.map(&:id), patient_id: @patient_id, except: @except)
+      facts = Calendar.for_booking(taker_ids: people.map(&:id), patient_id: @patient_id, except: @except)
       terms = ServiceBooking.check!(service: @service, at: at, area_id: area_id, hospital_id: hospital_id,
         address: address, selected_skill_ids: selected, manual_hospital: manual, redemption: redemption,
         time_pending: at.nil?, dispatch_order: dispatch_order)

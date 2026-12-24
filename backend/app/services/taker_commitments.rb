@@ -15,6 +15,7 @@ class TakerCommitments
       raise Catalog::Error, "请核对请假起止时间" unless finish > start
       start...finish
     end
+    destinations, orders = orders.partition { |o| o.is_a?(Hash) && o[:state] == :ended }
     active = orders.reject do |order|
       raise Catalog::Error, "请核对预约状态" unless order.is_a?(Hash) && order[:order_id].present? &&
         (ACTIVE.include?(order[:state]) || RELEASED.include?(order[:state]) || order[:state] == :coordinating)
@@ -36,6 +37,12 @@ class TakerCommitments
       locations = parts.map { |o| Directory.id(o[:confirmed_hospital_id]) }.uniq
       Window.new(parts.map { |o| self.class.start_of(o) }.min, parts.map { |o| self.class.finish_of(o) }.max,
         locations.size == 1 ? locations.first : nil, parts.first[:state])
+    end
+    destinations.each do |o|
+      next if o[:taker_id] != taker.id || o[:order_id] == exclude_order_id
+      finish = o.fetch(:actual_end_at)
+      raise Catalog::Error, "请核实实际结束时间" unless finish.is_a?(Time)
+      @windows << Window.new(finish, finish, Directory.id(o[:confirmed_hospital_id]), :ended)
     end
   rescue ArgumentError, KeyError
     raise Catalog::Error, "请核对请假或预约时间"

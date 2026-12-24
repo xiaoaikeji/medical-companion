@@ -61,7 +61,9 @@ module TakerScheduling
 
   def load_overtime_slots
     scope = user_access.orders
-    rows = scope.for_parents(scope.appointments.where(taker_id: @taker.id, status: "in_service").ids)
+    parents = scope.appointments.where(taker_id: @taker.id)
+    rows = scope.for_parents(parents.where(status: "in_service").ids)
+      .or(scope.for_parents(parents.where(status: "pending_completion").ids).where(status: "pending_payment"))
       .where(status: %w[pending_payment scheduled in_service pending_completion])
       .where("details->>'extension_state' IS DISTINCT FROM 'review'")
       .where("scheduled_at < ? AND scheduled_at + (details->>'extra_minutes')::bigint * interval '1 minute' > ?",

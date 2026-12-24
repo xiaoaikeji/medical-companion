@@ -27,7 +27,7 @@ module Appointments
         raise Catalog::Error, "请核实原单项目、地点和服务范围"
       end
       verify_materials!
-      calendar = Calendar.for(taker_ids: [ @person.id ], patient_id: @order.patient_id, except: @order.id)
+      calendar = Calendar.for_booking(taker_ids: [ @person.id ], patient_id: @order.patient_id, except: @order.id)
       busy = TakerCommitments.new(@person, settings: Directory.booking.settings, campus: @order.hospital_id,
         orders: calendar, patient_id: @order.patient_id, presence: @order.snapshot["requires_presence"])
       now = extra_minutes ? Time.zone.iso8601(@order.fulfillment.fetch("started_at")) : yield

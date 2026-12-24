@@ -37,7 +37,7 @@ module Appointments
 
       { "minutes" => duration, "unit_minutes" => unit, "unit_cents" => cents, "units" => units,
         "payable" => payable, "start_at" => from.iso8601(6), "end_at" => (from + duration.minutes).iso8601(6),
-        "binding" => binding_key }
+        "binding" => self.class.binding_key(@order) }
     end
 
     def check_window!(addition = 0)
@@ -52,18 +52,20 @@ module Appointments
       raise error
     end
 
-    def binding_key
-      Checkout.fingerprint([ scope, @order.fulfillment["started_at"], @order.item["code"], @order.item["duration"] ].to_json)
+    def self.binding_key(order)
+      Checkout.fingerprint([ PatientOrders.fulfillment_scope(order), order.fulfillment["started_at"], order.item["code"], order.item["duration"] ].to_json)
     end
 
-    def verify!(row)
+    def verify!(row) = self.class.verify_segment!(@order, row)
+
+    def self.verify_segment!(order, row)
       agreement = row.checkout.fetch("agreement")
       plan = agreement.fetch("plan")
-      unless row.supplement? && row.parent_order_id == @order.id &&
-          %w[user_id app_id patient_id service_id area_id hospital_id].all? { |key| row[key] == @order[key] } &&
-          row.checkout["choice"] == "overtime" && row.checkout["parent_id"] == @order.id &&
-          row.checkout["worker_id"] == person.id && agreement.dig("buyer", "id") == @order.user_id &&
-          agreement.dig("worker", "id") == person.user_id && plan["binding"] == binding_key &&
+      unless row.supplement? && row.parent_order_id == order.id &&
+          %w[user_id app_id patient_id service_id area_id hospital_id].all? { |key| row[key] == order[key] } &&
+          row.checkout["choice"] == "overtime" && row.checkout["parent_id"] == order.id &&
+          row.checkout["worker_id"] == order.taker_id && agreement.dig("buyer", "id") == order.user_id &&
+          agreement.dig("worker", "id") == order.assignment["taker_user_id"] && plan["binding"] == binding_key(order) &&
           row.payable == plan["payable"] && row.details["extra_minutes"] == plan["minutes"] &&
           row.scheduled_at == Time.zone.iso8601(plan["start_at"]) && row.checkout["fingerprint"] == agreement["key"]
         raise Catalog::Error, "补款与原安排不一致，请核实"
@@ -79,7 +81,7 @@ module Appointments
     end
 
     def scope
-      [ *@fact.assignment_key, @order.details.fetch("arrangement_revision", 0), @order.scheduled_at.iso8601(6), @order.area_id ]
+      PatientOrders.fulfillment_scope(@order, @fact)
     end
   end
 end

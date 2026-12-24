@@ -1,0 +1,72 @@
+module Appointments
+  # Always read the underlying cases under the order locks. A cached list of
+  # reasons is for display only. Opening a form never creates a case.
+  class CompletionClock
+    LABELS = { "interruption" => "中断待核实", "complaints" => "投诉处理中", "risks" => "风险待处理",
+      "refund" => "退款处理中", "receipt" => "收款待核实", "extra" => "加时待核实",
+      "handover" => "交接待核实", "benefits" => "权益记录待核实" }.freeze
+
+    def initialize(order, rows)
+      @order, @rows, @data = order, rows, order.fulfillment
+    end
+
+    def start!(now)
+      hours = Setting.lock("FOR SHARE").find_by!(key: "booking").settings.fetch("complete_hours", 24)
+      raise Catalog::Error, "请核实自动完单时限" unless hours.is_a?(Integer) && hours.positive?
+      @data.merge!("completion_hours" => hours, "completion_due_at" => (now + hours.hours).iso8601(6))
+    end
+
+    def sync!(now)
+      return unless @order.status == "pending_completion"
+      reasons = blockers
+      old = @data.fetch("completion_blocks", [])
+      return if reasons == old
+
+      if reasons.any? && @data["completion_due_at"]
+        deadline = Time.zone.iso8601(@data.delete("completion_due_at"))
+        first = [ @first || now, Time.zone.iso8601(@data.fetch("ended_at")) ].max
+        @data["completion_remaining_seconds"] = [ (deadline - first).ceil, 0 ].max
+      elsif reasons.empty? && @data.key?("completion_remaining_seconds")
+        @data["completion_due_at"] = (now + @data.delete("completion_remaining_seconds").seconds).iso8601(6)
+      end
+      @data["completion_blocks"] = reasons
+      reasons.empty? ? "completion_resumed" : "completion_paused"
+    end
+
+    def blockers
+      reasons = cases(@order)
+      reasons << "interruption" if @data["termination"] && !@data.dig("termination", "result")
+      reasons << "handover" if @order.assignment.dig("handover", "status") == "manual"
+      @rows.each do |row|
+        reasons.concat(cases(row))
+        next if row.status == "cancelled"
+        unless row.status == "pending_completion" && row.payment_status == "paid" &&
+            row.details["extension_state"] != "review" && row.fulfillment["started_at"] && row.fulfillment["ended_at"] &&
+            (!row.details["partial"] || row.details.dig("extra_review", "commission_cents"))
+          reasons << "extra"
+        end
+      end
+      reasons.uniq.sort
+    end
+
+    def cases(row)
+      reasons = []
+      reasons << "receipt" if row.payment_review?
+      reasons << "refund" if row.refund_status == "processing"
+      %w[complaints risks refund].each do |kind|
+        records = kind == "refund" ? row.details.dig("refund", "items") : row.details[kind]
+        records = records.values if records.is_a?(Hash)
+        Array(records).each do |item|
+          next if item["closed_at"] || item["withdrawn_at"] || item["status"].in?(%w[withdrawn rejected success cancelled closed])
+          next unless item["submitted_at"] || (kind == "refund" && item["status"].in?(%w[requested approved processing pending]))
+          if item["submitted_at"]
+            at = Time.zone.iso8601(item["submitted_at"])
+            @first = [ @first, at, Time.current ].compact.min
+          end
+          reasons << kind
+        end
+      end
+      reasons
+    end
+  end
+end

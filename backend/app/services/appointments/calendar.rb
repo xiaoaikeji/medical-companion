@@ -2,11 +2,37 @@ module Appointments
   # The same calendar serves both mini programs. A request or proposal alone
   # never reserves a worker. Presence is checked separately, even without staff.
   class Calendar
+    # Finished service releases the patient and worker immediately. Only the
+    # most recent destination can affect travel to the next appointment.
+    def self.for_booking(taker_ids:, patient_id: nil, except: nil)
+      facts = self.for(taker_ids: taker_ids, patient_id: patient_id, except: except)
+      return facts if taker_ids.empty?
+
+      settings = Directory.booking.settings
+      margin = Directory::TRAVEL.keys.map { |key| Directory.travel(settings, key) }.max.minutes
+      return facts if margin.zero?
+
+      recent = Order.appointments.where(taker_id: taker_ids, status: %w[pending_completion completed])
+        .where("updated_at >= ? AND details#>>'{fulfillment,ended_at}' IS NOT NULL", Time.current - margin)
+      recent = recent.where.not(id: except) if except
+      recent = recent.select("DISTINCT ON (taker_id) id, taker_id, hospital_id, details#>>'{fulfillment,ended_at}' AS actual_end")
+        .order(Arel.sql("taker_id, (details#>>'{fulfillment,ended_at}')::timestamptz DESC, id DESC"))
+      recent.each do |order|
+        ended = Time.zone.iso8601(order.actual_end)
+        next unless ended + margin > Time.current
+        facts << { order_id: order.id, state: :ended, taker_id: order.taker_id,
+          confirmed_hospital_id: order.hospital_id, actual_end_at: ended }
+      end
+      facts
+    end
+
     def self.for(taker_ids:, patient_id: nil, except: nil)
       ids = taker_ids.map(&:to_s)
       unresolved = Order.where(status: "cancelled", payment_status: %w[unpaid paying])
         .where("details#>>'{assignment,hold,status}' = 'held'")
-      rows = Order.unfinished.where.not(status: "pending_completion").or(unresolved)
+      holds = Order.supplements.where(status: "pending_payment").where("details->'extra_hold' IS NOT NULL")
+      retained = Order.where(status: "pending_completion").where("orders.id::text IN (?)", holds.select("details->>'parent_order_id'"))
+      rows = Order.unfinished.where.not(status: "pending_completion").or(unresolved).or(retained)
       rows = rows.where.not(id: except) if except
       people = rows.where(taker_id: taker_ids).or(rows.where(<<~SQL.squish, ids))
         COALESCE(details#>>'{assignment,coordination,taker_id}',
@@ -30,6 +56,13 @@ module Appointments
     end
 
     def fact(extras)
+      if @row.status == "pending_completion"
+        hold = extras.select { |r| r.status == "pending_payment" }.sole.details.fetch("extra_hold")
+        return { order_id: @row.id, number: @row.order_no, version: @row.lock_version, service_id: @row.service_id,
+          patient_id: @row.patient_id, requires_presence: @row.snapshot.fetch("requires_presence"), state: :held,
+          taker_id: @row.taker_id, confirmed_hospital_id: @row.hospital_id, start_at: time(hold.fetch("start_at")),
+          end_at: time(hold.fetch("end_at")), actual_start_at: nil, actual_end_at: nil, extended_until: nil }
+      end
       start = @row.scheduled_at
       duration = @row.item.fetch("duration")
       presence = @row.snapshot.fetch("requires_presence")

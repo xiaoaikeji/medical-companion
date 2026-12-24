@@ -18,6 +18,7 @@ class AppointmentFulfillmentTest < ActionDispatch::IntegrationTest
   test "filter and detail read the same projection for all remaining states" do
     row = booked
     %w[scheduled pending_confirmation dispatch review in_service pending_completion completed cancelled].each do |key|
+      row = booked(key: "cancelled", at: @at + 1.day) if key == "cancelled"
       if key.in?(%w[pending_confirmation dispatch review])
         assignment = key == "pending_confirmation" ? {} : { "handoff" => key }
         row.update!(status: "pending_confirmation", taker: nil, details: row.details.merge("assignment" => assignment))

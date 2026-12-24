@@ -27,7 +27,32 @@ module Admins::OrdersHelper
     end
   end
 
+  def completion_progress(order)
+    data = order.fulfillment
+    return "提前结束，已处理" if data.dig("termination", "result") == "partial"
+    return "误触已更正" if data.dig("termination", "result") == "not_started"
+    return "中断待核实" if data["termination"]
+    return "确认已暂停" if data["completion_blocks"].present?
+    if data["completion_due_at"]
+      return Time.zone.iso8601(data["completion_due_at"]) <= Time.current ? "到期待复核" : "确认倒计时"
+    end
+    return "权益待复核" if order.details.dig("benefits", "state") == "pending"
+    return "待核佣金" if order.details.dig("commission", "status").in?(%w[paused review])
+    return "下单人已确认" if data["completion_method"] == "confirmed"
+    "到期自动完成" if data["completion_method"] == "auto_completed"
+  end
+
+  def commission_fields(row)
+    commission = row.details["commission"]
+    return {} unless commission && user_access.coordinate_orders?
+    status = { "pending" => "待结算", "review" => "缺少成交依据，待核实", "paused" => "暂停，待复核" }
+    { "佣金进度" => status[commission["status"]], "核定佣金" => (order_amount(commission["cents"]) if commission["cents"]),
+      "约定结算日" => (admin_list_time(Time.zone.iso8601(commission["settle_at"])) if commission["settle_at"]) }.compact
+  end
+
   def order_list_progress(order)
+    progress = completion_progress(order)
+    return progress if progress
     return "待核实全退" if order.details.dig("change", "state") == "refund"
     # A confirmed plan stays on the order after settlement. Show the current
     # checklist here and retain that earlier decision in the detail history.
@@ -39,6 +64,8 @@ module Admins::OrdersHelper
 
   def segment_status(row)
     return "待核账" if row.payment_review?
+    return "部分履行，已完单" if row.status == "completed" && row.details["partial"]
+    return "部分履行，已定额" if row.details.dig("extra_review", "commission_cents")
     return "未使用，待全退" if row.details.dig("extra_review", "decision") == "unused"
     return "部分履行，待定额" if row.details["extra_review"]
     return "收款待核实" if row.details["extension_state"] == "review"
@@ -55,7 +82,7 @@ module Admins::OrdersHelper
     return if rows.blank?
     states = rows.map { |row| segment_status(row) }
     return "加时待核实" if states.any? { |s| s.match?(/待核/) }
-    return "加时待退费" if rows.any? { |r| r.details["extra_review"] }
+    return "加时待退费" if rows.any? { |r| (review = r.details["extra_review"]) && (!review["refund_due"] || review["refund_due"] > r.refunded) }
     return "加时待补款" if states.include?("待补款")
     return "加时中" if states.include?("加时中")
     minutes = Appointments::OvertimeLedger.new(order, rows).minutes

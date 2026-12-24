@@ -52,6 +52,7 @@ class Log < ApplicationRecord
     [ "settings", "directory.same_site_minutes" ] => "修改同一院区间隔",
     [ "settings", "directory.other_site_minutes" ] => "修改不同地点间隔",
     [ "settings", "directory.verify_mobile" ] => "修改下单手机号验证要求",
+    [ "settings", "directory.complete_hours" ] => "修改自动完单时限",
     [ "settings", "directory.wait_minutes" ] => "修改失联等待时长",
     [ "settings", "directory.material_minutes" ] => "修改材料补交时限",
     [ "settings", "directory.material_lead" ] => "修改补交提醒提前量",
@@ -75,7 +76,7 @@ class Log < ApplicationRecord
   DIRECTORY_TARGETS = {
     "directory.area" => "Area", "directory.hospital" => "Hospital",
     "directory.same_site_minutes" => "Setting", "directory.other_site_minutes" => "Setting",
-    "directory.verify_mobile" => "Setting", "directory.payment_minutes" => "Setting", "directory.accept_minutes" => "Setting", "directory.wait_minutes" => "Setting", "directory.material_minutes" => "Setting", "directory.material_lead" => "Setting", "directory.reply_minutes" => "Setting", "directory.patient_limit" => "Setting", "directory.max_days" => "Setting", "directory.default_area_id" => "Setting", "directory.hospital_enabled" => "Setting"
+    "directory.verify_mobile" => "Setting", "directory.payment_minutes" => "Setting", "directory.accept_minutes" => "Setting", "directory.wait_minutes" => "Setting", "directory.complete_hours" => "Setting", "directory.material_minutes" => "Setting", "directory.material_lead" => "Setting", "directory.reply_minutes" => "Setting", "directory.patient_limit" => "Setting", "directory.max_days" => "Setting", "directory.default_area_id" => "Setting", "directory.hospital_enabled" => "Setting"
   }.freeze
 
   def self.directory_changes
@@ -103,7 +104,7 @@ class Log < ApplicationRecord
     end
     if access.read_orders?
       appointments = where(category: "appointment", target_type: "Order", target_id: access.orders.select(:id),
-        action: Appointments::Coordination::ACTIONS.keys + Appointments::PaymentReceiver::ACTIONS.keys + Appointments::Scheduling::ACTIONS.keys + Appointments::Dispatch::HISTORY.keys + Appointments::Change::ACTIONS.keys + Appointments::Fulfillment::ACTIONS.keys + Appointments::Overtime::ACTIONS.keys)
+        action: Appointments::Coordination::ACTIONS.keys + Appointments::PaymentReceiver::ACTIONS.keys + Appointments::Scheduling::ACTIONS.keys + Appointments::Dispatch::HISTORY.keys + Appointments::Change::ACTIONS.keys + Appointments::Fulfillment::ACTIONS.keys + Appointments::Overtime::ACTIONS.keys + Appointments::Completion::ACTIONS.keys)
       appointments = appointments.where(source: "admin", actor_type: "Admin", actor_id: admin.id) unless access.global_admin?
       business = business.or(appointments)
     end

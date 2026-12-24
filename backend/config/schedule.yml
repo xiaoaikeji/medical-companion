@@ -15,6 +15,10 @@ appointment_dispatch:
   cron: "* * * * *"
   class: "AppointmentDispatchWorker"
   description: "复查指定人员邀请与到期撤回"
+appointment_completion:
+  cron: "* * * * *"
+  class: "AppointmentCompletionWorker"
+  description: "复核预约完单与权益"
 appointment_payment:
   cron: "* * * * *"
   class: "AppointmentPaymentWorker"

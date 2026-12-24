@@ -14,13 +14,17 @@ module Appointments
     def lock_current!(id) = self.class.facts(Order.lock.find(id))
     def current_taker?(identity, taker) = InvitationAccess.verified?(identity, taker)
 
+    def self.fulfillment_scope(order, fact = facts(order))
+      [ *fact.assignment_key, order.details.fetch("arrangement_revision", 0), order.scheduled_at.iso8601(6), order.area_id ]
+    end
+
     def self.facts(order)
       data = order.assignment
       fact = Patients::OrderAccess::Facts.new(id: order.id, version: order.lock_version, user_id: order.user_id,
         patient_id: order.patient_id, service_id: order.service_id, hospital_id: order.hospital_id,
         campus_id: order.hospital_id, location_revision: order.details.fetch("location_revision", 0),
         taker_id: order.taker_id, taker_user_id: data["taker_user_id"], attempt_no: data["attempt_no"], assignment: data["status"],
-        status: order.status, ended_at: order.completed_at || order.details.dig("fulfillment", "ended_at"),
+        status: order.status, ended_at: order.details.dig("fulfillment", "ended_at") || order.completed_at,
         eligible: false, materials: order.details["materials"])
       return fact unless order.status.in?(%w[pending_confirmation scheduled in_service]) && order.scheduled_at &&
         Dispatch.cleared?(order) && data["status"] == "accepted" && data["accepted_at"] && order.taker_id &&

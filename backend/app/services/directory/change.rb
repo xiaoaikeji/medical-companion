@@ -6,12 +6,12 @@ module Directory
     class Conflict < StandardError; end
 
     TRAVEL_LABELS = { "same_site_minutes" => "同一院区间隔", "other_site_minutes" => "不同地点间隔" }.freeze
-    ACTIONS = TRAVEL_LABELS.merge("verify_mobile" => "下单时要求验证手机号", "reply_minutes" => "协调答复时限", "payment_minutes" => "付款时限", "accept_minutes" => "接单时限", "wait_minutes" => "失联等待时长", "material_minutes" => "材料补交时限", "material_lead" => "补交提醒提前量", "patient_limit" => "家庭档案上限", "area" => "地区", "hospital" => "院区", "default_area_id" => "默认地区", "hospital_enabled" => "医院列表", "max_days" => "最远可约天数").freeze
-    LABELS = TRAVEL_LABELS.merge("verify_mobile" => "下单时要求验证手机号", "reply_minutes" => "协调答复时限", "payment_minutes" => "付款时限", "accept_minutes" => "接单时限", "wait_minutes" => "失联等待时长", "material_minutes" => "材料补交时限", "material_lead" => "补交提醒提前量", "patient_limit" => "家庭档案上限", "enabled" => "启用", "is_hot" => "热门", "sort" => "排序", "note" => "内部备注", "area_id" => "实际地区",
+    ACTIONS = TRAVEL_LABELS.merge("verify_mobile" => "下单时要求验证手机号", "reply_minutes" => "协调答复时限", "payment_minutes" => "付款时限", "accept_minutes" => "接单时限", "wait_minutes" => "失联等待时长", "complete_hours" => "自动完单时限", "material_minutes" => "材料补交时限", "material_lead" => "补交提醒提前量", "patient_limit" => "家庭档案上限", "area" => "地区", "hospital" => "院区", "default_area_id" => "默认地区", "hospital_enabled" => "医院列表", "max_days" => "最远可约天数").freeze
+    LABELS = TRAVEL_LABELS.merge("verify_mobile" => "下单时要求验证手机号", "reply_minutes" => "协调答复时限", "payment_minutes" => "付款时限", "accept_minutes" => "接单时限", "wait_minutes" => "失联等待时长", "complete_hours" => "自动完单时限", "material_minutes" => "材料补交时限", "material_lead" => "补交提醒提前量", "patient_limit" => "家庭档案上限", "enabled" => "启用", "is_hot" => "热门", "sort" => "排序", "note" => "内部备注", "area_id" => "实际地区",
       "campus" => "院区名称", "address" => "地址", "latitude" => "纬度", "longitude" => "经度", "deleted_at" => "归档时间",
       "default_area_id" => "默认地区", "hospital_enabled" => "医院列表", "max_days" => "最远可约天数").freeze
     INVALID = "此配置已变化，请刷新后重新核对".freeze
-    SETTING_KEYS = (%w[default_area_id hospital_enabled verify_mobile max_days reply_minutes payment_minutes accept_minutes wait_minutes material_minutes material_lead patient_limit] + Directory::TRAVEL.keys).freeze
+    SETTING_KEYS = (%w[default_area_id hospital_enabled verify_mobile max_days reply_minutes payment_minutes accept_minutes wait_minutes complete_hours material_minutes material_lead patient_limit] + Directory::TRAVEL.keys).freeze
 
     def self.manage?(access, admin)
       access.global? && admin.enabled? && admin.role.in?(%w[super_admin operator])
@@ -47,6 +47,7 @@ module Directory
         record.slice("area_id", "address", "latitude", "longitude", "enabled", "sort", "note", "deleted_at").merge("campus" => record.name)
       when *Directory::TRAVEL.keys then { kind => record.settings.fetch(kind, Directory::TRAVEL.fetch(kind)) }
       when "payment_minutes", "accept_minutes" then { kind => record.settings.fetch(kind, 15) }
+      when "complete_hours" then { kind => record.settings.fetch(kind, 24) }
       when "wait_minutes" then { kind => record.settings.fetch(kind, 30) }
       when "patient_limit" then { kind => Directory.patient_limit(record) }
       when "material_lead" then { kind => record.settings.dig("events", Appointments::Materials::REMINDER, "lead_minutes") }
@@ -163,6 +164,10 @@ module Directory
         unless value.to_s.match?(/\A[1-9]\d{0,9}\z/) && value.to_i < 2**31
           raise Conflict, "#{ACTIONS.fetch(kind)}必须是正整数，最多 2147483647 分钟"
         end
+        return value.to_i
+      end
+      if kind == "complete_hours"
+        raise Conflict, "自动完单时限必须是正整数小时" unless value.to_s.match?(/\A[1-9]\d{0,4}\z/)
         return value.to_i
       end
       if kind == "patient_limit"

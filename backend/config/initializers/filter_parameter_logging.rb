@@ -4,6 +4,9 @@
 # Use this to limit dissemination of sensitive information.
 # See the ActiveSupport::ParameterFilter documentation for supported notations and behaviors.
 Rails.application.config.filter_parameters += [
+  # Redact the complete interruption form and feedback, including nested reasons.
+  :termination, :interruption, :completion_reason, :feedback, :evidence, :commission,
+  /\A(?:photos|review_note)(?:\z|\[|%5b)/i,
   # Filter the entire form payload, including newly added fields and query-string variants.
   /\A(?:app|map|notification_settings|storage_settings|wechat_pay|credentials)(?:\z|\[|%5b)/i,
   /\A(?:contact|organization|refund|group_notice)(?:\z|\[|%5b)/i,

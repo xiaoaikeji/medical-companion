@@ -16,6 +16,7 @@ module Appointments
         parent = Order.appointments.lock.find_by!(id: order.parent_order_id, user_id: order.user_id)
         return Overtime.record!(parent, "extra_review", row: order, note: ISSUES.fetch(order.payment["issue"]))
       end
+      Completion.recheck!(order.id) if !order.supplement? && order.status.in?(%w[pending_completion completed])
       Log.record!(source: "system", category: "appointment", action: "appointment.#{event}", target: order,
         details: { order_no: order.order_no, payable: order.payable, paid: (order.paid unless order.payment["issue"]),
           result: order.payment_status, issue: order.payment["issue"], handoff: order.details.dig("assignment", "handoff") }.compact)

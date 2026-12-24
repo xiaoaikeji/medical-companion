@@ -101,6 +101,11 @@ module PeizhenCheckout
       confirmed = events.find_by!(number: number, action: "confirm")
       terms = confirmed.result
       total = events.where(action: "refund").where("facts ->> 'original' = ?", number).sum("(result ->> 'refunded')::bigint").to_i
+      if (id = confirmed.facts["order_id"])
+        order = Order.appointments.lock.find_by!(id: id, user_id: user.id, order_no: number)
+        raise Marketing::Pending unless order.completed_at && order.status == "completed" && order.refunded == total &&
+          order.fulfillment["completion_method"] && order.fulfillment.dig("termination", "refund_target").to_i <= total
+      end
       net = terms.fetch("payable") - total
       rate = terms.dig("point_rules", "reward").to_i
       grant = PeizhenPoints.completed!(buyer: user, app: confirmed.app, number: number, net_cents: net, rate: rate) if rate.positive?

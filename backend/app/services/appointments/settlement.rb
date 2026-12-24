@@ -81,7 +81,11 @@ module Appointments
       if card? && redeemed
         entry = PassEntry.lock.find_by!(id: order.fulfillment.fetch("pass_entry_id"), user_id: order.user_id,
           kind: "use", state: "confirmed", number: order.order_no)
-        return Redemption.verify_use!(order, entry, "confirmed", Time.zone.iso8601(order.fulfillment.fetch("started_at")))
+        unless MarketingEvent.exists?(pass_entry: entry, pass_card_id: entry.pass_card_id, user_id: order.user_id,
+            number: order.order_no, kind: "plan", action: "use")
+          raise Marketing::Pending
+        end
+        return Redemption.verify_use!(order, entry, "confirmed", Time.zone.iso8601(order.fulfillment.fetch("started_at")), existing: true)
       end
       return card!(at) if card?
 

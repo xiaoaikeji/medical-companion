@@ -18,6 +18,24 @@ class BookingSettingsFlowTest < ActionDispatch::IntegrationTest
     })
   end
 
+  test "confirmation hours have their own permission, version and history" do
+    state = form(@writer)
+    assert_equal "24", state[:values]["complete_hours"]
+    submit(state, "complete_hours" => "0")
+    assert_response :unprocessable_content
+    submit(state, "complete_hours" => "12")
+    assert_redirected_to admins_booking_settings_path
+    assert_equal 12, settings["complete_hours"]
+    assert_equal "12 小时", OperationLogDetails.for(Log.find_by!(action: "directory.complete_hours")).rows["变更后"]
+    submit(state, "complete_hours" => "8")
+    assert_response :unprocessable_content
+    sign_in @desk
+    get admins_booking_settings_path
+    assert_select "#booking_settings_complete_hours", count: 0
+    submit(state, "complete_hours" => "4")
+    assert_response :forbidden
+  end
+
   test "material deadlines and reminder lead have separate storage, history and stale edit protection" do
     state = form(@writer)
     assert_equal [ "", "" ], state[:values].values_at("material_minutes", "material_lead")
@@ -352,6 +370,7 @@ class BookingSettingsFlowTest < ActionDispatch::IntegrationTest
     { tokens: Directory::Change::SETTING_KEYS.to_h { |k| [ k, html.at_css("input[name='setting_token[#{k}]']")["value"] ] },
       values: { "material_minutes" => html.at_css("#booking_settings_material_minutes")["value"].to_s,
                 "material_lead" => html.at_css("#booking_settings_material_lead")["value"].to_s,
+                "complete_hours" => html.at_css("#booking_settings_complete_hours")["value"].to_s,
                 "wait_minutes" => html.at_css("#booking_settings_wait_minutes")["value"].to_s,
                 "accept_minutes" => html.at_css("#booking_settings_accept_minutes")["value"].to_s,
                 "payment_minutes" => html.at_css("#booking_settings_payment_minutes")["value"].to_s,

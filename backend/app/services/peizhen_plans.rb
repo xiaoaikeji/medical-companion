@@ -134,6 +134,10 @@ module PeizhenPlans
 
   def complete!(entry:, app:)
     Marketing.run("plan", "complete", user: entry.user, app: app, number: entry.number, id: entry.id) do
+      if (order = Order.appointments.lock.find_by(order_no: entry.number, user_id: entry.user_id))
+        raise Marketing::Pending unless order.completed_at && order.status == "completed" && order.app_id == app.id &&
+          order.fulfillment["pass_entry_id"] == entry.id && order.fulfillment.dig("termination", "pass") != "return"
+      end
       row = PassEntry.lock.find(entry.id)
       raise Marketing::Denied unless row.kind == "use" && row.state == "confirmed" && row.user_id == entry.user_id
       if Memberships.enabled?

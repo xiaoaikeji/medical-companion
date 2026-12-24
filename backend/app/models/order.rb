@@ -8,6 +8,7 @@ class Order < ApplicationRecord
   REFUNDS = { "none" => "无退款", "processing" => "退款中", "partial" => "部分退款", "full" => "全部退款" }.freeze
 
   has_many_attached :arrival_photos
+  has_many_attached :feedback_photos
   belongs_to :user
   belongs_to :app
   belongs_to :patient
@@ -112,6 +113,12 @@ class Order < ApplicationRecord
   end
 
   def preserve_start
+    ended = details_in_database.dig("fulfillment", "ended_at")
+    if (ended && details_in_database.dig("fulfillment", "started_at") && (fulfillment["ended_at"] != ended || !status.in?(%w[pending_completion cancelled completed]))) ||
+        (completed_at_in_database && (will_save_change_to_completed_at? || will_save_change_to_status?)) ||
+        (status_in_database == "cancelled" && will_save_change_to_status?)
+      errors.add(:base, "请保留实际结束时间与最终结案结果")
+    end
     previous = details_in_database.dig("fulfillment", "started_at")
     if previous && (fulfillment["started_at"] != previous || (status == "cancelled" && !details_in_database.dig("fulfillment", "ended_at")))
       errors.add(:base, "已开始服务，请保留起点并转人工核实")

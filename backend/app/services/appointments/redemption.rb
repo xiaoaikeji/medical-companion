@@ -41,12 +41,13 @@ module Appointments
       entry
     end
 
-    def verify_use!(order, row, outcome, at)
+    def verify_use!(order, row, outcome, at, existing: false)
       terms = order.checkout
       raise Marketing::Pending unless terms["choice"] == "card" && terms["units"] == 1 &&
         [ row.pass_card_id, row.bucket, row.item, row.units ] == terms.values_at("card_id", "bucket", "item", "units")
       if outcome == "confirmed"
-        raise Marketing::Pending unless order.status == "in_service" && at && order.fulfillment["started_at"] == at.iso8601(6) &&
+        valid_state = order.status == "in_service" || (existing && order.status == "pending_completion" && order.fulfillment["ended_at"])
+        raise Marketing::Pending unless valid_state && at && order.fulfillment["started_at"] == at.iso8601(6) &&
           order.fulfillment["pass_entry_id"] == row.id
       else
         raise Marketing::Pending unless order.details.dig("unfulfilled", "pass_entry_id") == row.id

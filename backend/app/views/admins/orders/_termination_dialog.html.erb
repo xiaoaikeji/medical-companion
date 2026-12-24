@@ -1,0 +1,49 @@
+<% dialog = "termination-#{decision}-#{row.id}"
+   card = row.checkout["choice"] == "card"
+   message = { "interrupt" => "立即停止计时并收回履约资料权限，待核实后结案。按约做完且用户同意提前结束时，请由服务人员提交完成。",
+     "partial" => "本单将按已完成结案，保留评价和售后资格。分别核定退费与佣金，本次不执行资金划转。",
+     "not_started" => "仅限误触开始且确认未提供任何服务。将保留起点并取消原单，退回已核销次数，实付退款另行办理。",
+     "extra" => "只核定本笔补款。请分别确认未使用部分的退费和实际履行应得佣金，资金另行办理。" } %>
+<button class="btn btn-sm" type="button" data-bs-toggle="modal" data-bs-target="#<%= dialog %>">
+  <%= render "layouts/admins/icon", name: :edit %><%= title %>
+</button>
+<%= render layout: "admins/shared/action_dialog", locals: { modal_id: dialog, title: title, danger: decision == "not_started",
+      url: termination_admins_order_path(order, @context), icon: :check, submit_label: title,
+      fields: { (row.supplement? ? "补款单号" : "原订单号") => row.order_no, "本笔实付" => order_amount(row.paid) } } do %>
+  <%= hidden_field_tag :version, order.lock_version %>
+  <%= hidden_field_tag "termination[decision]", decision %>
+  <% if row.supplement? %><%= hidden_field_tag "termination[segment]", row.id %><% end %>
+  <p><%= message.fetch(decision) %></p>
+  <% if decision.in?(%w[partial extra]) %>
+    <div class="row g-2 mb-3">
+      <% { refund: "本笔核退金额", commission: "核定佣金" }.each do |key, text| %>
+        <div class="col-sm-6">
+          <%= label_tag "#{dialog}-#{key}", text, class: "form-label required" %>
+          <div class="input-group">
+            <%= number_field_tag "termination[#{key}]", (0 if key == :refund && row.paid.zero?), min: 0, step: "0.01", required: true,
+                  readonly: key == :refund && row.paid.zero?, id: "#{dialog}-#{key}", class: "form-control", inputmode: "decimal" %>
+            <span class="input-group-text">元</span>
+          </div>
+        </div>
+      <% end %>
+    </div>
+    <% if card %>
+      <%= label_tag "#{dialog}-pass", "本次核销", class: "form-label required" %>
+      <%= select_tag "termination[pass]", options_for_select([["保留核销", "keep"], ["退回一次", "return"]]), prompt: "请单独核定是否退次",
+            required: true, id: "#{dialog}-pass", class: "form-select mb-3" %>
+    <% end %>
+  <% elsif decision == "not_started" && !card && row.paid.zero? && (row.checkout["coupon_id"] || row.checkout["points"].to_i.positive?) %>
+    <%= label_tag "#{dialog}-responsibility", "抵扣权益退回责任", class: "form-label required" %>
+    <%= select_tag "termination[responsibility]", options_for_select([["平台责任", "platform"], ["用户责任", "user"]]), prompt: "请选择核实结果",
+          required: true, id: "#{dialog}-responsibility", class: "form-select mb-3" %>
+  <% end %>
+  <% { "parties" => "已核对双方身份和本次安排", "service" => (decision == "not_started" ? "已确认没有实际履行" : "已核对实际起止和履行情况") }.each do |key, label| %>
+    <label class="form-check">
+      <%= check_box_tag "termination[checks][]", key, false, required: true, class: "form-check-input", id: "#{dialog}-#{key}" %>
+      <span class="form-check-label"><%= label %></span>
+    </label>
+  <% end %>
+  <%= label_tag "#{dialog}-note", "核实依据与处理意见", class: "form-label required" %>
+  <%= text_area_tag "termination[review_note]", nil, id: "#{dialog}-note", class: "form-control", required: true, rows: 3,
+        maxlength: 300, placeholder: "请写明依据，勿填写病情、证件号或联系方式" %>
+<% end %>

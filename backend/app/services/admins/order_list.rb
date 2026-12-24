@@ -26,8 +26,24 @@ module Admins
       end
     end
 
+    COMPLETIONS = { "waiting" => "待确认计时", "paused" => "确认已暂停", "interrupt" => "中断待核实",
+      "partial" => "部分履约结案", "corrected" => "误触已更正", "benefits" => "权益待复核", "commission" => "待核佣金" }.freeze
+
+    def self.completion(scope, key)
+      case key
+      when "waiting" then scope.where(status: "pending_completion").where("details#>>'{fulfillment,completion_due_at}' IS NOT NULL")
+      when "paused" then scope.where(status: "pending_completion").where("details#>>'{fulfillment,completion_remaining_seconds}' IS NOT NULL")
+      when "interrupt" then scope.where(status: "pending_completion").where("details#>>'{fulfillment,state}' = 'interrupted'")
+      when "partial" then scope.where("details#>>'{fulfillment,termination,result}' = 'partial'")
+      when "corrected" then scope.where("details#>>'{fulfillment,termination,result}' = 'not_started'")
+      when "benefits" then scope.where("details#>>'{benefits,state}' = 'pending'")
+      when "commission" then scope.where("details#>>'{commission,status}' IN ('paused', 'review')")
+      else scope
+      end
+    end
+
     EXTRAS = { "offer" => "待确认", "pending" => "待补款", "scheduled" => "已付待履行",
-      "active" => "加时中", "ended" => "本段已结束", "review" => "待核实", "refund" => "待退费", "closed" => "已关闭" }.freeze
+      "active" => "加时中", "ended" => "本段已结束", "review" => "待核实", "refund" => "待退费", "completed" => "加时已完成", "closed" => "已关闭" }.freeze
 
     def self.by_segment(scope, children)
       scope.where("orders.id::text IN (?)", children.select("details->>'parent_order_id'"))
@@ -41,8 +57,11 @@ module Admins
       rows = if key == "review"
         subset.by_payment("review").or(subset.where("details->>'extension_state' = 'review' OR
           (details->>'partial' = 'true' AND details->'extra_review' IS NULL)"))
+      elsif key == "completed"
+        subset.where(status: "completed")
       elsif key == "refund"
-        subset.where("details->'extra_review' IS NOT NULL")
+        subset.where("details->'extra_review' IS NOT NULL AND (details#>>'{extra_review,refund_due}' IS NULL OR
+          (details#>>'{extra_review,refund_due}')::bigint > refunded)")
       else
         state = { "pending" => "pending_payment", "active" => "in_service", "closed" => "cancelled",
           "scheduled" => "scheduled", "ended" => "pending_completion" }.fetch(key)

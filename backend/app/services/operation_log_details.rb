@@ -94,6 +94,12 @@ class OperationLogDetails
   end
 
   def self.for(log)
+    if log.category == "appointment" && Appointments::Completion::ACTIONS.key?(log.action)
+      fields = { "办理结果" => Appointments::Completion::ACTIONS.fetch(log.action) }
+      number = log.details["order_no"]
+      fields["原订单编号"] = number if number.is_a?(String) && BusinessNumber::FORMAT.match?(number)
+      return Projection.new(fields, false)
+    end
     if log.category == "appointment" && Appointments::Overtime::ACTIONS.key?(log.action)
       data = log.details
       fields = { "办理结果" => Appointments::Overtime::ACTIONS.fetch(log.action) }
@@ -432,6 +438,10 @@ class OperationLogDetails
       if after["reply_minutes"].is_a?(Integer)
         rows["变更前"] = before["reply_minutes"].is_a?(Integer) ? "#{before["reply_minutes"]} 分钟" : "未设置"
         rows["变更后"] = "#{after["reply_minutes"]} 分钟"
+      end
+      if after["complete_hours"].is_a?(Integer)
+        rows["变更前"] = "#{before["complete_hours"]} 小时"
+        rows["变更后"] = "#{after["complete_hours"]} 小时"
       end
       (Directory::TRAVEL.keys + %w[payment_minutes accept_minutes wait_minutes]).each do |key|
         if before[key].is_a?(Integer) && after[key].is_a?(Integer) && before[key] != after[key]

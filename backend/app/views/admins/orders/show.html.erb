@@ -22,6 +22,7 @@
 <% if user_access.coordinate_orders? && (order.assignment["status"] == "accepted" || order.details["unfulfilled"] || order.details["fulfillment_events"]) %>
   <%= render "fulfillment", order: order %>
 <% end %>
+<%= render "completion", order: order if order.fulfillment["started_at"] %>
 <%= render "overtime", order: order, ledger: @ledger if @ledger.rows.any? || order.details["overtime_events"] %>
 <%= render "change", order: order if @change_visible %>
 <%= render "materials", order: order if Appointments::Materials.open?(order) && (Appointments::Materials.needed?(order) || order.assignment["status"] == "accepted") %>

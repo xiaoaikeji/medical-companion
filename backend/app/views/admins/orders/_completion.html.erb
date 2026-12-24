@@ -1,0 +1,88 @@
+<% data = order.fulfillment
+   term = data["termination"]
+   events = data.fetch("completion_events", [])
+   progress = completion_progress(order)
+   fields = { "实际开始" => admin_list_time(Time.zone.iso8601(data["started_at"])) }
+   { "ended_at" => "实际结束", "completion_due_at" => "自动完单时间", "review_due_at" => "评价截止" }.each do |key, label|
+     fields[label] = admin_list_time(Time.zone.iso8601(data[key])) if data[key]
+   end
+   if data["completion_submitted_at"]
+     summary = []
+     summary << "文字" if data["feedback"]
+     summary << "图片 #{data['feedback_photo_ids'].size} 张" if data["feedback_photo_ids"].present?
+     fields["服务反馈"] = summary.any? ? summary.join("、") : "选填，已跳过"
+     fields["履约资料"] = "已收回查看权限"
+     fields["提前结束"] = "下单人同意，按原价" if data["early_agreement"] && Time.zone.iso8601(data["ended_at"]) < @ledger.expected_end
+   end
+   fields["履约资料"] = "已收回查看权限" if term
+   if (remaining = data["completion_remaining_seconds"])
+     fields["确认剩余时间"] = "%d 小时 %d 分 %d 秒" % [remaining / 3600, remaining / 60 % 60, remaining % 60]
+   end
+   if order.completed_at
+     fields["正式完单"] = admin_list_time(order.completed_at)
+     fields["完单方式"] = Appointments::Completion::ACTIONS["appointment.#{data['completion_method']}"]
+   end
+   if user_access.coordinate_orders?
+     fields["确认提醒"] = "待通知" if data["reminder"] && !order.completed_at
+     if term
+       fields["中断原因"] = term["reason"]
+       fields["核实依据"] = term["evidence"]
+       fields["次卡处理"] = { "return" => "已退次", "keep" => "保留核销" }[term["pass"]]
+       fields["本单核退"] = "#{order_amount(term['refund_target'] - order.refunded)} 待办理" if term["refund_target"].to_i > order.refunded
+       fields["佣金处理"] = "未履约，不计佣" if term["result"] == "not_started"
+     end
+     if (benefits = order.details["benefits"])
+       fields["完单权益"] = { "pending" => "待复核净实付及权益", "checked" => "已按净实付核对",
+         "redemption" => "按保留核销核对", "returned" => "退次，不计进度" }[benefits["state"]]
+       fields["权益计算金额"] = order_amount(benefits["net"]) if benefits["net"]
+     end
+     fields.merge!(commission_fields(order))
+   end %>
+<section class="card mb-3" id="completion">
+  <div class="card-header flex-wrap gap-2">
+    <h2 class="card-title mb-0">服务反馈与完单</h2>
+    <%= render "admins/shared/field_help", label: "查看完单规则",
+          text: "提交完成后收回履约资料权限。下单人确认或无异议到期后正式完单，佣金另行结算。中断须先核实。" %>
+    <span class="fw-medium"><%= progress || "服务中" %></span>
+    <% if user_access.coordinate_orders? %>
+      <div class="d-flex ms-sm-auto flex-wrap gap-2">
+        <% if order.status == "in_service" %>
+          <%= render "termination_dialog", order: order, row: order, decision: "interrupt", title: "登记服务中断" %>
+        <% elsif order.status == "pending_completion" && term && !term["result"] && data["completion_blocks"] == ["interruption"] %>
+          <%= render "termination_dialog", order: order, row: order, decision: "partial", title: "核定部分履约" %>
+          <% unless @ledger.rows.any? { |r| r.fulfillment["started_at"] } %>
+            <%= render "termination_dialog", order: order, row: order, decision: "not_started", title: "更正误触开始" %>
+          <% end %>
+        <% end %>
+      </div>
+    <% end %>
+  </div>
+  <div class="card-body">
+    <% if data["completion_blocks"].present? %>
+      <div class="text-warning mb-3"><%= Appointments::CompletionClock::LABELS.values_at(*data["completion_blocks"]).join("、") %>，暂不完单</div>
+    <% end %>
+    <%= render "admins/shared/field_rows", spacious: true, columns: 3, fields: fields.compact %>
+  </div>
+  <% if events.any? %>
+    <details class="card-body border-top">
+      <summary class="text-secondary">完单记录（<%= events.size %>）</summary>
+      <ol class="timeline mt-3 mb-0">
+        <% events.reverse_each do |item| %>
+          <li class="timeline-event">
+            <div class="timeline-event-icon rounded-circle bg-blue-lt"><%= render "layouts/admins/icon", name: :history %></div>
+            <div class="timeline-event-card text-break">
+              <div class="d-flex flex-wrap gap-2 justify-content-between">
+                <strong><%= Appointments::Completion::ACTIONS["appointment.#{item['action']}"] %></strong>
+                <span class="text-secondary"><%= admin_list_time(Time.zone.iso8601(item["at"])) %></span>
+              </div>
+              <% if item["actor_id"] %>
+                <%= item["actor"] == "Admin" ? "经办人" : (item["actor_id"] == order.user_id ? "下单人" : "服务人员") %> #<%= item["actor_id"] %>
+              <% else %>系统复核<% end %>
+              <% if item["blocks"].present? %> · <%= Appointments::CompletionClock::LABELS.values_at(*item["blocks"]).join("、") %><% end %>
+            </div>
+          </li>
+        <% end %>
+      </ol>
+    </details>
+  <% end %>
+</section>

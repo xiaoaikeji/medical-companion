@@ -14,7 +14,7 @@ class TakerAvailability
 
     area, hospital, days = ServiceBooking.conditions!(service: service, at: first, now: now, area_id: area_id,
       hospital_id: hospital_id, selected_skill_ids: selected_skill_ids, redemption: false)
-    orders ||= Appointments::Calendar.for(taker_ids: [ taker.id ], except: exclude_order_id, patient_id: patient_id)
+    orders ||= Appointments::Calendar.for_booking(taker_ids: [ taker.id ], except: exclude_order_id, patient_id: patient_id)
     checker = new(taker: taker, service: service, buyer_id: buyer_id, now: now, orders: orders,
       area_id: area.id, hospital_id: hospital&.id, selected: selected_skill_ids,
       exclude_order_id: exclude_order_id, patient_id: patient_id)

@@ -247,7 +247,7 @@ module Appointments
     private
 
     def scope
-      [ *@fact.assignment_key, @order.details.fetch("arrangement_revision", 0), @order.scheduled_at.iso8601(6), @order.area_id ]
+      PatientOrders.fulfillment_scope(@order, @fact)
     end
 
     def stamp = Time.current.iso8601(6)

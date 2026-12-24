@@ -188,6 +188,7 @@ module Appointments
           "type" => service.location_type, "hospital" => campus&.name || manual&.strip },
         "required_documents" => service.rules.fetch("required_documents", []),
         "skill_requirements" => result.fetch("skill_requirements"), "selected_skill_ids" => selected,
+        "feedback_required" => service.rules.fetch("feedback_required", false),
         "requires_presence" => service.rules["requires_presence"], "overtime" => result["overtime"]&.slice("unit_minutes", "unit_cents"),
         "discounts" => []
       }

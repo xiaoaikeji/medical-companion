@@ -70,13 +70,13 @@ module Appointments
       fixed = terms["mode"] == "fixed"
       cents = if fixed
         terms["fixed_cents"]
-      elsif terms["rate_bps"]
+      elsif terms["rate_bps"].is_a?(Integer) && terms["rate_bps"].between?(0, 10000)
         Rational(order.item.fetch("price") * terms["rate_bps"], 10_000).round
       end
       return unless cents
       { cents: cents, mode: fixed ? "fixed" : "rate", rate_bps: (terms["rate_bps"] unless fixed),
         settle_days: terms["settle_days"] }.compact
     end
-    private_class_method :current_worker?, :estimate
+    private_class_method :current_worker?
   end
 end

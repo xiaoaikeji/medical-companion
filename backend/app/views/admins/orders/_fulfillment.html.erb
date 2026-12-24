@@ -12,9 +12,9 @@
    actions = {}
    fields = {}
    { "submitted_at" => "签到提交", "arrived_at" => "实际到场", "checked_in_at" => "签到生效",
-     "started_at" => "实际开始", "expected_end_at" => "预计结束" }.each do |key, label|
+     "started_at" => "实际开始", "ended_at" => "实际结束", "expected_end_at" => "预计结束" }.each do |key, label|
      if key == "expected_end_at" && data["started_at"]
-       fields[label] = admin_list_time(@ledger.expected_end)
+       fields[label] = admin_list_time(@ledger.expected_end) unless data["ended_at"]
      elsif data[key]
        fields[label] = admin_list_time(Time.zone.iso8601(data[key]))
      end
@@ -43,7 +43,7 @@
      fields["现金退款"] = "无需退款" if order.paid.zero?
      fields["次卡次数"] = "已释放 1 次" if closed["pass_entry_id"] && @redemption == "closed"
      fields["抵扣权益"] = "待核实返还" if closed["benefits_pending"]
-     fields["到场补偿"] = "另行核实"
+     fields["到场补偿"] = "另行核实" unless data["termination"]
    end %>
 <section class="card mb-3" id="fulfillment">
   <div class="card-header flex-wrap gap-2">

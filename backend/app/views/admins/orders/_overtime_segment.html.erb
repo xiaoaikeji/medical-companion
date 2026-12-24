@@ -7,7 +7,12 @@
    %w[started_at ended_at].zip(%w[实际开始 实际结束]).each do |key, label|
      fields[label] = admin_list_time(Time.zone.iso8601(row.fulfillment[key])) if row.fulfillment[key]
    end
-   fields["退款进度"] = review["refund_due"] ? "全退 #{order_amount(review['refund_due'])}，待办理" : "按实际履行协商定额，待办理" if review
+   fields["正式完单"] = admin_list_time(row.completed_at) if row.completed_at
+   fields.merge!(commission_fields(row))
+   if review
+     due = review["refund_due"]
+     fields["退款进度"] = due.nil? ? "按实际履行协商定额，待办理" : (due > row.refunded ? "待办理 #{order_amount(due - row.refunded)}" : "无待退金额")
+   end
    fields["核实意见"] = review["note"] if review && user_access.coordinate_orders?
    warning = Appointments::PaymentReceiver::ISSUES[row.payment["issue"]] || (row.details["reason"] unless review)
    if !warning && row.status == "pending_payment" && row.expires_at && row.expires_at <= Time.current
@@ -26,6 +31,9 @@
         <%= link_to admins_payment_records_path(q: row.order_no), target: "_blank", rel: "noopener", class: "btn btn-info btn-sm" do %>
           <%= render "layouts/admins/icon", name: :wallet %>收款记录
         <% end %>
+      <% end %>
+      <% if user_access.coordinate_orders? && order.status == "pending_completion" && review && review["decision"] == "partial" && !review.key?("commission_cents") %>
+        <%= render "termination_dialog", order: order, row: row, decision: "extra", title: "核定分段金额" %>
       <% end %>
       <% if available && ((unused && !later) || row.details["partial"]) %>
         <button class="btn btn-sm" type="button" data-bs-toggle="modal" data-bs-target="#usage-<%= row.id %>">

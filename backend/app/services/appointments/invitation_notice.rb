@@ -3,7 +3,8 @@ module Appointments
   # bound until we can verify a recipient and their current subscription.
   class InvitationNotice
     REMINDER = "appointment.invitation_reminder"
-    EVENTS = { "appointment.accepted" => "本人已接单", "appointment.declined" => "人员拒接",
+    SUBMITTED = "appointment.submitted"
+    EVENTS = { SUBMITTED => "服务已结束，请回到原订单核对并确认完成", "appointment.accepted" => "本人已接单", "appointment.declined" => "人员拒接",
       "appointment.material_needed" => "请回到订单补充资料或确认授权",
       Materials::REMINDER => "请及时回到订单补充资料或确认授权",
       "appointment.material_overdue" => "材料补交已超时，请跟进", REMINDER => "待接单提醒", "appointment.invited" => "新的接单邀请", "appointment.withdrawn" => "邀请已撤回",
@@ -44,9 +45,14 @@ module Appointments
         order = Order.lock.find(event.target_id)
         next change_notice(order, event) if Change::ACTIONS.key?(event.action)
         attempt = event.details["attempt_no"]
-        next unless Materials.open?(order)
+        next unless Materials.open?(order) || event.action == SUBMITTED
         request = event.details["request_id"]
-        if request
+        if event.action == SUBMITTED
+          next unless order.status == "pending_completion" && order.fulfillment["completion_submitted_at"] &&
+            order.fulfillment["reminder"] == "pending" && order.fulfillment["completion_blocks"].blank?
+          recipient = [ :buyer, order.user_id ]
+          text = EVENTS.fetch(SUBMITTED)
+        elsif request
           data = Materials.current(order)
           next unless data && data["request_id"] == request && data["progress"].in?(%w[missing consent])
           if event.action == "appointment.material_overdue"

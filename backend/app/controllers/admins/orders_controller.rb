@@ -7,6 +7,7 @@ module Admins
       return render :index, status: :unprocessable_content unless days
 
       rows = OrderList.follow_up(@scope.appointments, @filters[:follow_up])
+      rows = OrderList.completion(rows, @filters[:completion])
       rows = OrderList.arrival(rows, @filters[:arrival])
       rows = OrderList.overtime(rows, @scope, @filters[:extra])
       if (q = @filters[:q])
@@ -53,6 +54,21 @@ module Admins
       if user_access.coordinate_orders? && Appointments::Scheduling.waiting(@scope).exists?(id: @order.id)
         prepare_time
       end
+    end
+
+    def termination
+      return head :forbidden unless user_access.coordinate_orders?
+      row = @scope.appointments.find(Directory.id(params[:id]))
+      input = params.require(:termination).permit(:decision, :review_note, :segment, :commission, :refund, :pass, :responsibility, checks: [])
+      Appointments::Completion.handle!(current_admin, row.id, version: arrival_version, decision: input[:decision],
+        checks: input[:checks], note: input[:review_note], segment: Directory.id(input[:segment]),
+        commission: input[:commission], refund: input[:refund], pass: input[:pass], responsibility: input[:responsibility])
+      redirect_to admins_order_path(row, @base.merge(list_page_params, anchor: "completion")),
+        notice: "已登记履约结果，涉及实际退费或结算的请另行核实", status: :see_other
+    rescue Patients::Denied, Marketing::Denied
+      head :forbidden
+    rescue Catalog::Error, Marketing::Error => error
+      redirect_to admins_order_path(row, @base.merge(list_page_params, anchor: "completion")), alert: error.message, status: :see_other
     end
 
     def overtime_review
@@ -315,6 +331,7 @@ module Admins
 
       @filters = { q: params.permit(:q)[:q]&.strip&.first(100).presence,
         status: params[:status].presence_in(OrderList::STATES.keys), material: params[:material].presence_in(OrderList::MATERIALS.keys),
+        completion: params[:completion].presence_in(OrderList::COMPLETIONS.keys),
         extra: params[:extra].presence_in(OrderList::EXTRAS.keys),
         arrival: params[:arrival].presence_in(OrderList::ARRIVAL.keys),
         follow_up: params[:follow_up].presence_in(OrderList::FOLLOW_UP.keys),

@@ -366,6 +366,30 @@ class OrderConcurrencyTest < ActiveSupport::TestCase
     clear_desk
   end
 
+  test "worker completion competes with interruption and the due task competes with manual confirmation" do
+    arrival_setup
+    flow = Appointments::Completion
+    row = booked
+    travel_to @at
+    confirmed(row)
+    as_worker { verify(row, read_code(row)) }
+    travel_to @at + 5.hours
+    args = current(row.reload)
+    as_worker do
+      race(-> { flow.submit!(@session, row.id, **args) }) do
+        assert_raises(Catalog::Error) { flow.interrupt!(@session, row.id, **args, reason: "无法继续") }
+      end
+    end
+    version = row.reload.lock_version
+    travel 24.hours
+    race(-> { flow.confirm!(@a, row.id, version: version) }) { flow.recheck!(row.id, automatic: true) }
+    assert_equal "confirmed", row.reload.fulfillment["completion_method"]
+    assert_equal 1, MarketingEvent.where(action: "complete", number: row.order_no).count
+    assert_equal 1, Log.where(target_type: "Order", target_id: row.id, action: %w[appointment.confirmed appointment.auto_completed]).count
+  ensure
+    clear_desk
+  end
+
   private
 
   def clear_desk

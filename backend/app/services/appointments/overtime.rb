@@ -19,6 +19,7 @@ module Appointments
         "note" => note }.compact
       events = parent.details.fetch("overtime_events", []) + [ info ]
       parent.update!(details: parent.details.merge("overtime_events" => events))
+      Completion.recheck!(parent.id) if parent.status.in?(%w[pending_completion completed])
       Log.record!(actor: actor, source: actor ? (actor.is_a?(Admin) ? "admin" : "user") : "system",
         category: "appointment", action: "appointment.#{action}", target: parent,
         details: info.slice("number", "minutes", "cents").merge("order_no" => parent.order_no))
