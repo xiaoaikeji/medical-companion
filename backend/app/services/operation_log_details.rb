@@ -94,6 +94,16 @@ class OperationLogDetails
   end
 
   def self.for(log)
+    if log.category == "appointment" && Appointments::PaymentReceiver::ACTIONS.key?(log.action)
+      data = log.details
+      rows = { "支付状态" => Order::PAYMENTS[data["result"]], "核实原因" => Appointments::PaymentReceiver::ISSUES[data["issue"]],
+        "下一步" => Appointments::Settlement::HANDOFFS[data["handoff"]] }
+      rows["订单编号"] = data["order_no"] if data["order_no"].is_a?(String) && BusinessNumber::FORMAT.match?(data["order_no"])
+      { "payable" => "应付金额", "paid" => "实付金额" }.each do |key, label|
+        rows[label] = Yuan.format(data[key]) if data[key].is_a?(Integer) && data[key] >= 0
+      end
+      return Projection.new(rows.compact, false)
+    end
     if log.category == "appointment" && Appointments::Coordination::ACTIONS.key?(log.action)
       data = log.details
       rows = {}

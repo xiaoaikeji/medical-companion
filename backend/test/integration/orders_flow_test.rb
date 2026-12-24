@@ -123,7 +123,7 @@ class OrdersFlowTest < ActionDispatch::IntegrationTest
     row = intake.record!(**input, ticket: quote.ticket)
     get admins_order_path(row)
     assert_select "#amount", text: /优惠全额抵扣.*陪诊关怀券/m
-    assert_select "#amount [aria-label='查看结算方式说明'][title*='无需另付现金']"
+    assert_select "#amount [aria-label='查看支付状态说明'][title*='无需现金付款']"
     assert_no_match(/核销状态|付款截止|无需发起微信支付/, css_select("#amount").first.text)
 
     @first.update_columns(checkout: nil, expires_at: nil)
@@ -247,6 +247,9 @@ class OrdersFlowTest < ActionDispatch::IntegrationTest
     get admins_order_path(@waiting, filters.merge(plan_date: @at.to_date.iso8601, plan_time: "11:00"))
     assert_response :ok
     assert_select "#offer-coordination .modal-title", text: "提出协调方案"
+    assert_select "script[src*='enhanced_select']", count: 1
+    assert_select "link[href*='tom-select.bootstrap5']", count: 1
+    assert_select "#offer-coordination select[name=ticket][data-enhanced-select=search][data-inline-dropdown][required][placeholder='请选择服务人员']"
     assert_select "#coordination button[data-bs-target] svg", count: 2
     assert_select "#close-coordination form"
     assert_select "input[name=page][value='2']"

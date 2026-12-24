@@ -83,15 +83,17 @@
   </div>
 </section>
 <% if @choices.present? %>
+  <%= render "admins/shared/enhanced_select_assets" %>
   <%= render layout: "admins/shared/action_dialog", locals: { modal_id: "offer-coordination", title: "提出协调方案", url: url,
         submit_label: "保存方案", icon: :check, fields: { "订单编号" => order.order_no, "计划开始" => admin_list_time(@start),
-          "原项目售价" => order_amount(order.item["price"]), "售价变化" => order_amount(0), "最终应付" => "待确定" } } do |f| %>
+          "原项目售价" => order_amount(order.item["price"]), "售价变化" => order_amount(0), "最终应付" => "待确定",
+          "答复时限" => "收到后 #{@minutes} 分钟内，最晚到计划开始时间", "逾期未答复" => "关闭本次申请" } } do |f| %>
     <%= hidden_field_tag :operation, "propose" %>
     <%= hidden_field_tag :version, order.lock_version %>
+    <% if plan["taker_id"] %><div class="mb-2 text-danger">保存后原方案失效，需重新通知下单人。</div><% end %>
     <%= f.label :ticket, "可接人员", class: "form-label required" %>
-    <%= f.select :ticket, @choices.map { |choice| [choice.label, choice.ticket] }, { prompt: "请选择服务人员" }, class: "form-select", required: true %>
-    <div class="mt-3">下单人收到后须在 <%= @minutes %> 分钟内答复，最晚到计划开始时间。未答复将关闭申请。</div>
-    <% if plan["taker_id"] %><div class="mt-2 text-danger">保存后原方案失效，需重新通知下单人。</div><% end %>
+    <%= f.select :ticket, @choices.map { |choice| [choice.label, choice.ticket] }, { include_blank: true },
+          class: "form-select", required: true, placeholder: "请选择服务人员", data: { enhanced_select: "search", inline_dropdown: true } %>
   <% end %>
 <% end %>
 <% if @editable %>

@@ -37,11 +37,13 @@ module Points
       related(kind, key, hold, hold.number, hold.amount, outcome == :paid ? "确认抵扣" : "确认未付关单",
         paid_at: paid_at) do |original|
         if original.order_id && original.source == "checkout" && Points.policy == PeizhenPoints
-          Appointments::Reservation.verify!(original.number, @user.id, outcome)
+          order = Appointments::Reservation.verify!(original.number, @user.id, outcome)
+          raise Pending if order&.payment_no && outcome == :paid && paid_at != order.paid_at
         end
         raise Conflict, "该笔冻结#{Points.label}已处理" unless @book.holds.key?(original.id)
         if outcome == :paid
-          unless paid_at.is_a?(Time) && paid_at.between?(original.created_at, [ original.deadline, @book.now ].compact.min)
+          earliest = order&.payment_no ? original.created_at.floor : original.created_at
+          unless paid_at.is_a?(Time) && paid_at.between?(earliest, [ original.deadline, @book.now ].compact.min)
             raise Pending, "请核对实际付款时间"
           end
         elsif paid_at

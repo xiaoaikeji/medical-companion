@@ -84,6 +84,7 @@ module Appointments
       if expected && self.class.verifier.verified(expected) != identity
         raise Changed, "项目、人员、可用权益或金额已变化，请重新试算并确认"
       end
+      terms["worker_user_id"] = @worker.user_id if expected && @worker
       unless expected
         terms = terms.except("commission", "allocations", "point_version", "point_rules")
       end

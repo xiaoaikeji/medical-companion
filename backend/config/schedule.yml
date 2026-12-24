@@ -11,6 +11,10 @@ appointment_reply_expiry:
   cron: "* * * * *"
   class: "AppointmentReplyExpiryWorker"
   description: "核对协调方案答复期限"
+appointment_payment:
+  cron: "* * * * *"
+  class: "AppointmentPaymentWorker"
+  description: "核实预约收款与到期关单"
 <% if Points.enabled? %>
 point_expiry:
   cron: "*/10 * * * *"

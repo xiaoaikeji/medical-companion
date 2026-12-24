@@ -33,14 +33,17 @@
   <div class="card-header"><h2 class="card-title">订单金额</h2></div>
   <div class="card-body">
     <%= render "admins/shared/field_rows", spacious: true, columns: 3, fields: {
-          "项目售价" => order_amount(item["price"]), "应付金额" => order_amount(order.amount_due), "支付状态" => order_badge(order.payment_status, Order::PAYMENTS),
-          "实付金额" => order_amount(order.paid), "已退金额" => order_amount(order.refunded), "退款状态" => order_badge(order.refund_status, Order::REFUNDS) },
-          hints: { "应付金额" => "待客服协调时只保留项目售价，确认安排后再计算应付金额。是否结清请看支付状态。" } %>
+          "项目售价" => order_amount(item["price"]), "应付金额" => order_amount(order.amount_due), "支付状态" => order_badge(order.payment_label_key, Order::PAYMENT_LABELS),
+          "实付金额" => (order.payment_status == "paying" ? "待核实" : order_amount(order.paid)), "已退金额" => order_amount(order.refunded), "退款状态" => order_badge(order.refund_status, Order::REFUNDS) },
+          hints: { "应付金额" => "协调时保留申请时的项目售价，下单人确认费用后再确定应付金额。",
+                   "支付状态" => ("本单无需现金付款。权益结清后才会进入服务安排，次卡在正式开始服务时核销。" if order.priced? && order.payable.zero?) } %>
+    <% if order.payment["issue"] %>
+      <div class="alert alert-warning mt-3 mb-0" role="alert"><%= Appointments::PaymentReceiver::ISSUES.fetch(order.payment["issue"]) %>。请核实原交易，避免重复收款。</div>
+    <% end %>
     <% if order.checkout || order.status == "pending_payment" %>
       <div class="border-top mt-3 pt-3">
         <%= render "admins/shared/field_rows", spacious: true, columns: 3, fields: checkout_fields(order),
               hints: { "核销状态" => "待核销表示已为本单保留次数，其他预约暂时不能用。正式开始服务时才核销，之前取消会释放次数。",
-                       "结算方式" => ("本单无需另付现金。是否已结清请看支付状态。" if order.checkout && order.payable.zero?),
                        "计价状态" => "本单还没有确认最终费用，付款时限从开放付款起算。",
                        "付款截止" => "从开放付款开始计时。超时后先查付款结果，确认未付并关单才能释放占用。",
                        "人员时段" => "仅指定人员且已确定时间才保留。付款结果未明时继续保留，不代表已接单。" } %>

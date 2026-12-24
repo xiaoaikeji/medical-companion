@@ -1,7 +1,7 @@
 <% title = @refunds ? "退款记录" : "收款记录" %>
 <% list_path = ->(filters = {}) { @refunds ? admins_refund_records_path(filters) : admins_payment_records_path(filters) } %>
 <% date_label = @refunds ? "发起日期" : "付款日期" %>
-<% search_placeholder = @refunds ? "业务单号 / 支付单号 / 退款单号" : "业务单号 / 支付单号 / 微信交易号" %>
+<% search_placeholder = @refunds ? "业务单号 / 支付单号 / 退款单号" : "业务号/支付号/交易号" %>
 <% empty = @date_errors.empty? && @records.empty? %>
 <% content_for :title, title %>
 <% content_for :fill_content, "true" if empty %>
@@ -38,8 +38,8 @@
           <th scope="col" class="col-lg-2 px-2">业务单号</th>
           <th scope="col" class="d-none d-lg-table-cell col-lg-2 px-2"><%= @refunds ? "退款单号" : "支付单号" %></th>
           <th scope="col" class="d-none d-xl-table-cell px-2"><%= @refunds ? "类型" : "微信交易号" %></th>
-          <th scope="col" class="d-none d-md-table-cell financial-amount px-2"><%= @refunds ? "申请金额" : "应付金额" %></th>
-          <th scope="col" class="financial-amount px-2"><%= @refunds ? "实退现金" : "实付现金" %></th>
+          <th scope="col" class="d-none d-md-table-cell financial-amount <%= "col-xxl-1" unless @refunds %> px-2"><%= @refunds ? "申请金额" : "应付金额" %></th>
+          <th scope="col" class="financial-amount <%= "col-xxl-1" unless @refunds %> px-2"><%= @refunds ? "实退现金" : "实付现金" %></th>
           <% if @refunds %><th scope="col" class="d-none d-xl-table-cell px-2">状态</th><% end %>
           <th scope="col" class="d-none d-lg-table-cell list-column-time px-2"><%= @refunds ? "发起时间" : "付款时间" %></th>
           <th scope="col" class="list-column-action px-2">操作</th>
@@ -56,6 +56,7 @@
             <td class="px-2">
               <%= render "admins/shared/list_text", text: row[:order_no] %>
               <div class="d-lg-none small text-secondary"><%= render "admins/shared/list_text", text: time %></div>
+              <% if !@refunds && row.has_attribute?(:payment_issue) && row[:payment_issue] %><span class="badge bg-warning-lt">待核账</span><% end %>
               <% if @refunds %><div class="d-xl-none small"><%= state %></div><% end %>
             </td>
             <td class="d-none d-lg-table-cell px-2"><%= render "admins/shared/list_text", text: number %></td>
@@ -86,6 +87,9 @@
         <% fields = { "业务单号" => row[:order_no], "支付单号" => row[:payment_no], "微信交易号" => row[:transaction_no] } %>
         <% if @refunds %>
           <% fields.merge!("退款单号" => row[:refund_no], "退款类型" => row[:refund_kind], "状态" => Admins::FinancialRecordsController::REFUND_LABELS[row[:status]]) %>
+        <% end %>
+        <% if !@refunds && row.has_attribute?(:payment_issue) && row[:payment_issue] %>
+          <% fields["待核账"] = Appointments::PaymentReceiver::ISSUES.fetch(row[:payment_issue]) %>
         <% end %>
         <% fields.merge!((@refunds ? "申请金额" : "应付金额") => financial_amount(row[:amount_cents]),
               (@refunds ? "实退现金" : "实付现金") => financial_amount(row[:cash_cents]), date_label => admin_list_time(row[:recorded_at]&.in_time_zone)) %>

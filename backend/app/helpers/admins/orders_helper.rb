@@ -6,7 +6,7 @@ module Admins::OrdersHelper
     color = case key
     when "paid", "covered", "completed", "confirmed" then "success"
     when "pending_payment", "pending_settlement", "pending_confirmation", "coordinating", "pending_completion", "paying", "processing" then "warning"
-    when "held" then "warning"
+    when "held", "settling", "review" then "warning"
     when nil then "danger"
     when "scheduled", "in_service" then "blue"
     else "secondary"
@@ -58,15 +58,18 @@ module Admins::OrdersHelper
     end
     fields["确认时间"] = admin_list_time(Time.zone.iso8601(quote.fetch("confirmed_at")))
     fields["付款截止"] = admin_list_time(order.expires_at) if order.expires_at
-    if order.status == "pending_payment"
-      fields["付款剩余"] = order_time_left(order)
-      fields["人员时段"] = order.details.dig("assignment", "hold", "status") == "held" ? "已保留" : "未占用"
+    fields["付款剩余"] = order_time_left(order) if order.status == "pending_payment" && order.payment_status == "unpaid"
+    fields["付款时间"] = admin_list_time(order.paid_at) if order.paid_at
+    fields["结清时间"] = admin_list_time(Time.iso8601(order.payment["covered_at"])) if order.payment["covered_at"]
+    fields["关单时间"] = admin_list_time(Time.iso8601(order.payment["closed_at"])) if order.payment["closed_at"]
+    if order.status.in?(%w[pending_payment pending_confirmation]) || order.details.dig("assignment", "hold")
+      fields["人员时段"] = { "held" => "已保留", "converted" => "已转邀请", "released" => "已释放" }
+        .fetch(order.details.dig("assignment", "hold", "status"), "未占用")
     end
     fields
   end
 
   def order_time_left(order)
-    return "支付结果待核实" if order.payment_status == "paying"
     seconds = order.expires_at - Time.current
     return "已到期，待核实支付结果" unless seconds.positive?
 
@@ -87,6 +90,10 @@ module Admins::OrdersHelper
   def order_staff(order)
     return "服务人员 ##{order.taker_id}" if order.taker_id
 
+    if order.status == "pending_confirmation" && (handoff = order.details.dig("assignment", "handoff"))
+      return Appointments::Settlement::HANDOFFS.fetch(handoff)
+    end
+    return "已取消" if order.status == "cancelled"
     return "尚未派出" if order.coordination["state"] == "checkout"
     return "尚未安排" unless order.details.dig("assignment", "requested_taker_id")
     "尚未派出"

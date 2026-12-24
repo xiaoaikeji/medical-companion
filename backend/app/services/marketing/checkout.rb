@@ -85,7 +85,10 @@ module Marketing
         end
         raise Error, "实付金额不匹配" unless cents.is_a?(Integer) && cents == (outcome == "paid" ? result["payable"] : 0)
         if outcome == "paid"
-          raise Error, "请核实结清时间" unless paid_at.is_a?(Time) && paid_at.between?(confirmation.created_at, Time.current)
+          # WeChat reports whole seconds. Only a verified original payment
+          # can fall in the same second as the local subsecond reservation.
+          earliest = order&.payment_no ? confirmation.created_at.floor : confirmation.created_at
+          raise Error, "请核实结清时间" unless paid_at.is_a?(Time) && paid_at.between?(earliest, Time.current)
           if Marketing.checkout == PeizhenMarketing
             PeizhenMarketing.check_payment_time!(result["payment_deadline"] || confirmation.facts["deadline"], paid_at)
           end

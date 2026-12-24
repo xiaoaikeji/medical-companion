@@ -1,0 +1,57 @@
+module Appointments
+  # The same advisory lock as Payments.checkout spans both query and close.
+  # Never hold a database row lock while calling the channel.
+  module PaymentSweep
+    module_function
+
+    def run
+      failures = []
+      Order.where(status: "pending_payment").where.not(checkout: nil)
+        .where("expires_at <= ? OR payment->>'prepay_attempted' = 'true'", Time.current).find_each do |order|
+        check!(order.id)
+      rescue StandardError => error
+        Rails.logger.warn("Appointment payment check deferred (order #{order.id}, #{error.class.name})")
+        failures << order.id
+      end
+      failures
+    end
+
+    def check!(id)
+      number = PaymentReceiver.locked(Order.where(id: id)) do |order|
+        next unless order.status == "pending_payment" && order.checkout && order.expires_at
+        next if PaymentReceiver::MANUAL.include?(order.payment["issue"])
+        if !order.payment_no && order.expires_at <= Time.current
+          Settlement.new(order).close!({}) if order.payment_status == "unpaid" && order.payment.empty?
+          next
+        end
+        order.payment_no
+      end
+      return unless number
+
+      Payments::OrderLock.try_synchronize(:checkout, number) do
+        action = PaymentReceiver.locked(Order.where(id: id, payment_no: number)) do |order|
+          next unless order.status == "pending_payment"
+          payment = order.payment
+          next if PaymentReceiver::MANUAL.include?(payment["issue"])
+          absent = payment["prepay_attempted"] == false || payment["prepay_outcome"] == "rejected"
+          if order.expires_at > Time.current && !payment["closing"]
+            next :query unless absent
+          elsif absent
+            Settlement.new(order).close!(payment) if order.payment_status == "unpaid" && !payment["issue"]
+            next
+          else
+            order.update!(payment: payment.merge("closing" => true))
+            next :close
+          end
+          nil
+        end
+        Payments.new.query(number) if action == :query
+        Payments.new.close(number) if action == :close
+        true
+      end
+    rescue Payments::Unavailable, Payments::ChannelError, WechatPaySettings::Invalid
+      PaymentReceiver.flag(number, "unknown") if number
+      raise
+    end
+  end
+end

@@ -100,8 +100,8 @@ class WechatPaymentsTest < ActionDispatch::IntegrationTest
   end
 
   test "a missing project receiver never acknowledges a payment or a refund" do
-    assert_nil Rails.application.config.x.payments.receiver
-    channel = Payments.new
+    assert_equal Appointments::PaymentReceiver, Rails.application.config.x.payments.receiver
+    channel = Payments.new(receiver: nil)
     assert_raises(Payments::DeliveryError) { channel.query(PAYMENT) }
     assert_raises(Payments::DeliveryError) { channel.refund(PAYMENT, refund_no: "20261214120000123456") }
   end

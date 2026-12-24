@@ -4,6 +4,7 @@ class Order < ApplicationRecord
     "completed" => "已完成", "cancelled" => "已取消" }.freeze
   PAYMENTS = { "unpaid" => "未支付", "paying" => "支付中", "paid" => "已支付",
     "covered" => "权益结清", "closed" => "未付关闭" }.freeze
+  PAYMENT_LABELS = PAYMENTS.merge("settling" => "待权益结清", "review" => "待核账").freeze
   REFUNDS = { "none" => "无退款", "processing" => "退款中", "partial" => "部分退款", "full" => "全部退款" }.freeze
 
   belongs_to :user
@@ -14,7 +15,7 @@ class Order < ApplicationRecord
   belongs_to :hospital, optional: true
   belongs_to :taker, optional: true
   attr_readonly :app_id, :user_id, :order_no, :service_id, :snapshot, :idempotency_key, :request_digest
-  self.filter_attributes += %i[checkout snapshot details idempotency_key request_digest]
+  self.filter_attributes += [ /\Apayment\z/ ] + %i[checkout snapshot details idempotency_key request_digest]
   scope :unfinished, -> { where.not(status: %w[completed cancelled]) }
 
   validates :order_no, format: { with: BusinessNumber::FORMAT }, on: :create
@@ -24,6 +25,7 @@ class Order < ApplicationRecord
   validates :refund_status, inclusion: { in: REFUNDS.keys }
   validate :check_origin
   validate :preserve_checkout, on: :update
+  validate :preserve_payment, on: :update
   validate :check_people
   before_destroy { throw :abort }
 
@@ -38,11 +40,43 @@ class Order < ApplicationRecord
   def coordination = details.dig("assignment", "coordination") || {}
   def amount_due = priced? ? payable : nil
 
+  def payment_label_key
+    return "settling" if status == "pending_settlement"
+    return "review" if payment_status == "paying" && payment["issue"] != "processing"
+    payment_status
+  end
+
+  def self.by_payment(key)
+    case key
+    when "settling" then where(status: "pending_settlement")
+    when "unpaid" then where(payment_status: key).where.not(status: "pending_settlement")
+    when "review" then where(payment_status: "paying").where("payment->>'issue' IS DISTINCT FROM 'processing'")
+    when "paying" then where(payment_status: key).where("payment->>'issue' = 'processing'")
+    when nil then all
+    else where(payment_status: key)
+    end
+  end
+
   def payment_open?(now = Time.current)
-    !!(checkout && status == "pending_payment" && payment_status == "unpaid" && payable.positive? && expires_at && now < expires_at)
+    !!(checkout && status == "pending_payment" && payment_status == "unpaid" && payable.positive? && expires_at && now < expires_at &&
+      !payment["closing"] && !payment["issue"] && !payment["transaction_no"])
   end
 
   private
+
+  def preserve_payment
+    original = payment_in_database
+    return unless payment_no_in_database || original["covered_at"] || original["closed_at"]
+
+    fixed = %w[channel version config_ref mch_id appid app_id payer_id identity_id]
+    fixed += %w[checkout_request covered_at closed_at].select { |key| original.key?(key) }
+    fixed += %w[transaction_no paid_cents paid_at] if original["transaction_no"]
+    if will_save_change_to_payment_no? || original.slice(*fixed) != payment.slice(*fixed) ||
+        (payment_status_in_database.in?(%w[paid covered closed]) &&
+          (will_save_change_to_payment_status? || will_save_change_to_paid? || will_save_change_to_paid_at?))
+      errors.add(:base, "请保留原付款身份和交易凭据")
+    end
+  end
 
   def preserve_checkout
     return unless checkout_in_database

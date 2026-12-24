@@ -22,6 +22,7 @@ class OrderConcurrencyTest < ActiveSupport::TestCase
     MarketingOffer.where(id: offers).delete_all
     PointEntry.where(user_id: accounts).delete_all
     PointOperation.where(user_id: accounts).delete_all
+    Log.where(category: "appointment", target_type: "Order", target_id: Order.where(user_id: accounts).select(:id)).delete_all
     Order.where(user_id: accounts).delete_all
     Taker.where(id: @taker.id).delete_all
     Patient.where(user_id: accounts).delete_all
@@ -98,6 +99,37 @@ class OrderConcurrencyTest < ActiveSupport::TestCase
     grant_points(1000)
     compete(use_points: true)
     assert_equal 1000, Points::Book.read(@buyer).held
+  end
+
+  test "two app sessions competing to cover one card produce one handoff and one pending redemption" do
+    intake = Appointments::Intake.new(@a)
+    input = { key: "card-race", values: @values.merge(requested_taker_id: @taker.id) }
+    card = pass_card
+    ticket = intake.preview(**input, choice: "card", card_id: card.id, bucket: "office").ticket
+    order = intake.record!(**input, ticket: ticket)
+    race(-> { Appointments::Payment.new(@a).cover!(order.id, ticket: ticket) }) do
+      assert_equal "covered", Appointments::Payment.new(@b).cover!(order.id, ticket: ticket).payment_status
+    end
+    assert_equal "held", card.pass_entries.sole.state
+    assert_equal 1, Log.where(target_type: "Order", target_id: order.id, action: "appointment.covered").count
+    assert_equal :held, Appointments::Calendar.for(taker_ids: [ @taker.id ]).sole[:state]
+  end
+
+  test "payment and close deliveries on separate connections serialize on the same original order" do
+    order = record(@a, "payment-race", requested_taker_id: @taker.id)
+    order.update!(payment_no: Payments.generate_number, payment: {
+      channel: "wechat", mch_id: "987000", version: "v3", config_ref: "a" * 64,
+      appid: @apps.first.appid, payer_id: "test", prepay_attempted: true
+    })
+    success = { kind: :payment, state: "SUCCESS", paid_cents: order.payable, transaction_id: "76500004", paid_at: Time.current }
+    receiver = Appointments::PaymentReceiver
+    race(-> { receiver.with_payment(order.payment_no) { |handler| handler.apply!(success) } }) do
+      receiver.with_payment(order.payment_no) { |handler| handler.apply!(kind: :payment, state: "CLOSED") }
+    end
+    assert_equal "paid", order.reload.payment_status
+    assert_equal "held", order.details.dig("assignment", "hold", "status")
+    assert_equal 1, MarketingEvent.where(number: order.order_no, action: "settle").count
+    assert_equal 1, Log.where(target_type: "Order", target_id: order.id, action: "appointment.paid").count
   end
 
   private

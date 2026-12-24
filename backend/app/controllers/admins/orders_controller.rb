@@ -11,7 +11,7 @@ module Admins
         buyers = user_access.users.matching_identity(q).select(:id)
         rows = rows.where(user_id: buyers).or(rows.where("orders.order_no ILIKE ?", "%#{Order.sanitize_sql_like(q)}%"))
       end
-      rows = rows.where(@filters.slice(:status, :payment_status, :app_id))
+      rows = rows.where(@filters.slice(:status, :app_id)).by_payment(@filters[:payment_status])
       rows = rows.where(created_at: days.begin.in_time_zone..) if days.begin
       rows = rows.where(created_at: ...days.end.tomorrow.in_time_zone) if days.end
       @pagy, @orders = pagy(rows.order(id: :desc))
@@ -98,7 +98,7 @@ module Admins
       raise ActiveRecord::RecordNotFound if source && !@apps.key?(source)
 
       @filters = { q: params.permit(:q)[:q]&.strip&.first(100).presence,
-        status: params[:status].presence_in(Order::STATES.keys), payment_status: params[:payment_status].presence_in(Order::PAYMENTS.keys),
+        status: params[:status].presence_in(Order::STATES.keys), payment_status: params[:payment_status].presence_in(Order::PAYMENT_LABELS.keys),
         app_id: source, date_range: params.permit(:date_range)[:date_range].presence }.compact
       @base = @origin.merge(@filters)
     end

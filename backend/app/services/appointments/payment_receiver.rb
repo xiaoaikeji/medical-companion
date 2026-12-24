@@ -1,0 +1,178 @@
+module Appointments
+  # Adapter for the shared Payments protocol. Only the authenticated checkout
+  # path can start an attempt. Notifications and scheduled checks never sign in
+  # as the buyer, and continue to work after an account is disabled.
+  class PaymentReceiver
+    ACTIONS = { "appointment.prepay" => "发起预约支付", "appointment.paid" => "确认预约收款",
+      "appointment.covered" => "确认预约权益结清", "appointment.closed" => "关闭未付预约",
+      "appointment.review" => "预约收款待核实", "appointment.resumed" => "核实预约未支付" }.freeze
+    ISSUES = { "unknown" => "查款未决", "processing" => "微信支付中", "closing" => "关单待核实",
+      "conflict" => "交易号重复，待对账", "cash" => "渠道实付与应付不符", "time" => "付款时间异常",
+      "late" => "关单后收到付款记录", "invalid" => "原交易信息不符", "state" => "交易状态异常", "benefits" => "权益记录待核实" }.freeze
+    MANUAL = %w[conflict cash time state late].freeze
+
+    def self.audit!(order, event)
+      Log.record!(source: "system", category: "appointment", action: "appointment.#{event}", target: order,
+        details: { order_no: order.order_no, payable: order.payable, paid: (order.paid unless order.payment["issue"]),
+          result: order.payment_status, issue: order.payment["issue"], handoff: order.details.dig("assignment", "handoff") }.compact)
+    end
+
+    def self.financial_records(kind:, admin:)
+      actor = Admin.find_by(id: admin.id, enabled: true)
+      scope = actor&.view_financial_records? ? Admins::UserAccess.new(actor).orders : Order.none
+      # Keep the empty refund projection queryable by the existing filters.
+      if kind != "payments"
+        return Order.none.select("id, order_no, payment_no, status, NULL::text AS refund_no, NULL::timestamp AS recorded_at")
+      end
+      scope.where.not(payment_no: nil).where("payment->>'transaction_no' IS NOT NULL").select(<<~SQL.squish)
+        id, order_no, payment_no, payment->>'transaction_no' AS transaction_no, payable AS amount_cents,
+        (payment->>'paid_cents')::bigint AS cash_cents, (payment->>'paid_at')::timestamptz AS recorded_at,
+        payment->>'issue' AS payment_issue
+      SQL
+    end
+
+    def self.locked(scope)
+      Order.uncached do
+        Order.transaction(requires_new: true) do
+          buyer, patient = scope.pick(:user_id, :patient_id)
+          raise Payments::DeliveryError, "找不到原支付单" unless buyer
+          User.lock.find(buyer)
+          Patient.lock.find_by!(user_id: buyer, id: patient)
+          yield scope.lock.find_by!(user_id: buyer, patient_id: patient)
+        end
+      end
+    end
+
+    def self.with_payment(number, session: nil)
+      scope = Order.where(payment_no: number)
+      if session
+        session.transaction do |user, identity|
+          locked(scope.where(user: user)) { |order| yield new(order, checkout: true), order, identity }
+        end
+      else
+        locked(scope) { |order| yield new(order) }
+      end
+    rescue ActiveRecord::RecordNotUnique => error
+      raise unless error.cause.result.error_field(PG::Result::PG_DIAG_CONSTRAINT_NAME) == "unique_appointment_transaction"
+      flag(number, "conflict")
+      raise Payments::InvalidResult
+    rescue Payments::InvalidResult
+      flag(number, "invalid")
+      raise
+    rescue Marketing::Error, Points::Error, ActiveRecord::RecordNotFound
+      flag(number, "benefits")
+      raise Payments::DeliveryError, "请核实原单和权益记录"
+    end
+
+    def self.flag(number, issue)
+      locked(Order.where(payment_no: number)) do |order|
+        next if MANUAL.include?(order.payment["issue"])
+        if order.status == "pending_payment"
+          # Local configuration errors before the first attempt cannot put money in flight.
+          next if issue == "unknown" && order.payment["prepay_attempted"] == false
+          new(order).review!(issue)
+        elsif order.payment_status.in?(%w[paid closed]) && issue.in?(%w[conflict invalid])
+          order.update!(payment: order.payment.merge("issue" => issue))
+          PaymentReceiver.audit!(order, "review")
+        end
+      end
+    end
+
+    def initialize(order, checkout: false)
+      @order, @payment, @checkout = order, order.payment, checkout
+    end
+
+    def payment_context
+      @payment.merge("payment_no" => @order.payment_no, "amount_cents" => @order.payable,
+        "merchant_id" => @payment.fetch("mch_id"), "openid" => @payment.fetch("payer_id"),
+        "transaction_id" => @payment["transaction_no"], "starts_at" => @order.checkout.fetch("confirmed_at"),
+        "expires_at" => @order.expires_at.iso8601, "closed" => @order.payment_status == "closed",
+        "closing" => !@checkout || @payment["closing"] || @order.payment_status == "paying")
+    end
+
+    def refund(_number) = nil
+
+    def save_checkout!(attributes)
+      raise Payments::InvalidResult unless @checkout && @order.status == "pending_payment"
+      if attributes["prepay_attempt"]
+        Settlement.new(@order).check!
+        raise Payments::Unavailable unless @order.payment_open?
+        PaymentReceiver.audit!(@order, "prepay")
+      end
+      @payment = @payment.merge(attributes)
+      if attributes["prepay_outcome"] == "unknown"
+        review!("unknown")
+      else
+        @order.update!(payment: @payment)
+      end
+      true
+    end
+
+    def apply!(result)
+      raise Payments::InvalidResult unless result[:kind] == :payment && @payment["prepay_attempted"]
+      state = result.fetch(:state)
+      if @order.payment_status == "paid"
+        if state == "SUCCESS" && @order.paid_at != result[:paid_at].floor(6)
+          raise Payments::InvalidResult
+        end
+        return true
+      end
+      if @order.payment_status == "closed"
+        # Never recreate released resources, but keep a verified conflicting
+        # receipt available for finance even if the close committed first.
+        if state == "SUCCESS" && !@payment["transaction_no"]
+          @order.update!(payment: receipt(result).merge("issue" => "late"))
+          PaymentReceiver.audit!(@order, "review")
+        end
+        return true
+      end
+      raise Payments::InvalidResult unless @order.status == "pending_payment"
+      if MANUAL.include?(@payment["issue"])
+        raise Payments::InvalidResult if state == "SUCCESS" && (!@payment["transaction_no"] ||
+          @payment["paid_at"] != result[:paid_at].floor(6).iso8601(6))
+        return true
+      end
+
+      @payment = @payment.merge("trade_state" => state)
+      case state
+      when "SUCCESS" then receive_cash!(result)
+      when "CLOSED"
+        Settlement.new(@order).close!(@payment.except("issue", "closing"))
+      when "NOTPAY"
+        if @payment["closing"]
+          review!("closing")
+        else
+          @payment["prepay_outcome"] = "in_flight_order_found" if @payment["prepay_outcome"] == "in_flight"
+          @order.update!(payment_status: "unpaid", payment: @payment.except("issue"))
+          PaymentReceiver.audit!(@order, "resumed") if @payment["issue"]
+        end
+      when "USERPAYING" then review!("processing")
+      else review!("state")
+      end
+      true
+    end
+
+    def review!(issue)
+      changed = @order.payment["issue"] != issue
+      @order.update!(payment_status: "paying", payment: @payment.merge("issue" => issue))
+      PaymentReceiver.audit!(@order, "review") if changed
+    end
+
+    private
+
+    def receipt(result)
+      @payment.except("issue", "closing").merge("transaction_no" => result.fetch(:transaction_id),
+        "paid_cents" => result.fetch(:paid_cents), "paid_at" => result.fetch(:paid_at).floor(6).iso8601(6))
+    end
+
+    def receive_cash!(result)
+      time = result.fetch(:paid_at).floor(6)
+      @payment = receipt(result)
+      return review!("cash") unless result[:paid_cents] == @order.payable
+      unless time.between?(Time.iso8601(@order.checkout.fetch("confirmed_at")).floor, [ @order.expires_at, Time.current ].min)
+        return review!("time")
+      end
+      Settlement.new(@order).paid!(@payment, time)
+    end
+  end
+end
