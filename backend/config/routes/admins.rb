@@ -17,6 +17,7 @@ namespace :admins do
     post :coordinate, on: :member
     post :schedule, on: :member
     post :invitation, on: :member
+    post :materials, on: :member
   end
   resource :availability, only: :show
   resources :takers, except: :destroy do

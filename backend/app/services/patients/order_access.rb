@@ -1,7 +1,5 @@
 module Patients
-  # The order service supplies locked, server-verified facts, never controller
-  # parameters. The local source can invalidate materials but cannot establish
-  # settlement or an accepted assignment without the fulfillment service.
+  # The order adapter supplies locked facts. Saving a number is never consent.
   class OrderAccess
     Facts = Data.define(:id, :version, :user_id, :patient_id, :service_id, :hospital_id, :campus_id,
       :location_revision, :taker_id, :taker_user_id, :attempt_no, :assignment, :status, :ended_at, :eligible, :materials) do
@@ -58,7 +56,7 @@ module Patients
       with_order(id, owner: true) do |order, patient, _|
         needed = order.materials.fetch("required_documents")
         missing = needed.reject { |type| patient.public_send(Patient::DOCUMENTS.fetch(type)).present? }
-        allowed = authorized(order, patient)
+        allowed = self.class.authorized(order, patient)
         { required: needed, missing: missing, authorized: allowed, pending: order.materials.fetch("view_documents") - allowed,
           ticket: verifier.generate(basis(order, patient), expires_in: 20.minutes) }
       end
@@ -73,34 +71,34 @@ module Patients
 
         field = Patient::DOCUMENTS.fetch(type)
         raise Denied if allow && patient.public_send(field).blank?
-        types = authorized(order, patient)
+        types = self.class.authorized(order, patient)
         next if types.include?(type) == allow
 
         types = allow ? types + [ type ] : types - [ type ]
         values = order.materials.merge("authorized_documents" => types, "assignment" => order.assignment_key,
           "revisions" => types.to_h { |key| [ key.to_s, patient[Patient::REVISIONS.fetch(key)] ] })
-        raise Denied unless @source.replace_materials!(order, values) == true
+        raise Denied unless @source.replace_materials!(order, values, session: @session) == true
 
         Audit.write!(allow ? "grant" : "revoke", actor, patient, order_id: order.id, type: type)
         nil
       end
     end
 
-    def check_materials!(id)
-      with_order(id, owner: false) do |order, patient, _|
+    def check_materials!(id, attempt: nil, version: nil)
+      with_order(id, owner: false, attempt: attempt, version: version) do |order, patient, _|
         materials = order.materials
         if materials.fetch("required_documents").any? { |type| patient.public_send(Patient::DOCUMENTS.fetch(type)).blank? }
           raise Conflict, "请下单人补充所需资料"
         end
-        raise Conflict, "请下单人确认本单资料授权" if (materials.fetch("view_documents") - authorized(order, patient)).any?
+        raise Conflict, "请下单人确认本单资料授权" if (materials.fetch("view_documents") - self.class.authorized(order, patient)).any?
 
         true
       end
     end
 
-    def read!(id, type:)
-      with_order(id, owner: false) do |order, patient, actor|
-        raise Denied unless Patient::DOCUMENTS.key?(type) && authorized(order, patient).include?(type)
+    def read!(id, type:, attempt: nil, version: nil)
+      with_order(id, owner: false, attempt: attempt, version: version) do |order, patient, actor|
+        raise Denied unless Patient::DOCUMENTS.key?(type) && self.class.authorized(order, patient).include?(type)
 
         Audit.write!("read", actor, patient, order_id: order.id, type: type, reason: "fulfill")
         patient.public_send(Patient::DOCUMENTS.fetch(type))
@@ -109,7 +107,7 @@ module Patients
 
     private
 
-    def with_order(id, owner:)
+    def with_order(id, owner:, attempt: nil, version: nil)
       @session.transaction do |actor, identity|
         number = Directory.id(id)
         raise Denied unless number && @source
@@ -122,9 +120,10 @@ module Patients
         raise Denied unless (ids + [ order.hospital_id, order.campus_id ].compact).all? { |key| key.is_a?(Integer) && Directory.id(key) }
         raise Denied unless [ order.version, order.location_revision ].all? { |v| v.is_a?(Integer) && v >= 0 }
 
-        taker = Taker.live.lock("FOR SHARE").find_by!(id: order.taker_id, status: [ 1, 4 ])
+        raise Denied unless owner || (attempt == order.attempt_no && version == order.version)
+        taker = Taker.live.lock("FOR SHARE NOWAIT").find_by!(id: order.taker_id, status: [ 1, 4 ])
         raise Denied if !taker.user_id || taker.user_id != order.taker_user_id || taker.user_id == order.user_id
-        raise Denied unless User.where(id: [ taker.user_id, order.user_id ], status: "active").lock("FOR SHARE").pluck(:id).size == 2
+        raise Denied unless User.where(id: [ taker.user_id, order.user_id ], status: "active").lock("FOR SHARE NOWAIT").pluck(:id).size == 2
         if owner
           raise Denied unless actor.id == order.user_id
         else
@@ -132,9 +131,11 @@ module Patients
         end
 
         validate_materials!(order)
-        patient = Patient.active.lock("FOR SHARE").find_by!(id: order.patient_id, user_id: order.user_id)
+        patient = Patient.active.lock("FOR SHARE NOWAIT").find_by!(id: order.patient_id, user_id: order.user_id)
         yield order, patient, actor
       end
+    rescue ActiveRecord::LockWaitTimeout
+      raise Conflict, "订单资料正在更新，请重新核对"
     end
 
     def validate_materials!(order)
@@ -145,7 +146,7 @@ module Patients
       raise Denied unless (view - required).empty? && (allowed - view).empty? && materials["revisions"].is_a?(Hash)
     end
 
-    def authorized(order, patient)
+    def self.authorized(order, patient)
       materials = order.materials
       return [] unless materials["assignment"] == order.assignment_key
 

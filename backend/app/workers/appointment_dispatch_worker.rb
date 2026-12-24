@@ -19,6 +19,7 @@ class AppointmentDispatchWorker
       Rails.logger.warn("安排复查失败 order_id=#{row.id} #{error.class}")
       failures << row.id
     end
+    Appointments::Materials.follow_up!
     raise Catalog::Error, "有 #{failures.size} 笔安排待复查" if failures.any?
   end
 end

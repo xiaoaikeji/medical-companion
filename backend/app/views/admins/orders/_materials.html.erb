@@ -1,0 +1,71 @@
+<% data = Appointments::Materials.current(order)
+   state = Appointments::Materials.state(order)
+   needed = Appointments::Materials.needed?(order)
+   title = data ? "调整材料清单" : "核定材料清单"
+   preset = order.snapshot["required_documents"]
+   summary = preset ? (Patient::LABELS.values_at(*preset).join("、").presence || "无需证件") : "未记录"
+   due = Time.zone.iso8601(data["due_at"]) if data&.dig("due_at")
+   pending = state.in?(%w[missing consent]) %>
+<section class="card mb-3" id="materials">
+  <div class="card-header gap-2 flex-wrap">
+    <h2 class="card-title">本单材料</h2>
+    <%= render "admins/shared/field_help", label: "查看材料说明",
+          text: "项目预设供核对。本单需要哪些证件由客服确认。下单人保存号码后，还需单独授权接单人查看确有需要的项目。" %>
+    <%= order_badge(state, Appointments::Materials::LABELS) %>
+    <% if needed && user_access.coordinate_orders? %>
+      <button class="btn btn-sm btn-outline-primary ms-auto" type="button" data-bs-toggle="modal" data-bs-target="#confirm-materials">
+        <%= render "layouts/admins/icon", name: :edit %><%= title %>
+      </button>
+    <% end %>
+  </div>
+  <div class="card-body">
+    <% rows = { "项目预设" => summary }
+       if data && data["required_documents"].any?
+         data["required_documents"].each do |type|
+           rows[Patient::LABELS.fetch(type)] = if data["missing"].include?(type)
+             "待下单人补交"
+           elsif !data["view_documents"].include?(type)
+             "已保存，无需查看"
+           elsif data["pending"].include?(type)
+             order.assignment["status"] == "accepted" ? "已保存，待下单人授权" : "已保存，接单后授权"
+           else
+             "已授权当前接单人"
+           end
+         end
+       end
+       rows["补交截止"] = due ? due.strftime("%Y-%m-%d %H:%M:%S") : "未设置，由客服跟进" if pending
+       rows["下一步"] = case state
+         when "unconfirmed" then "客服核对本单所需材料"
+         when "missing" then "下单人补交到本单家庭档案"
+         when "waiting" then "人员接单后由下单人逐项授权"
+         when "consent" then "下单人授权当前接单人查看"
+         else order.status == "scheduled" ? "按约定时间服务" : "按原单继续安排人员"
+       end %>
+    <%= render "admins/shared/field_rows", fields: rows, columns: 2, spacious: true %>
+    <% if Appointments::Materials.overdue?(order) %>
+      <div class="text-danger mt-3">补交已超时，请客服跟进。原单和人员安排保留，不自动退款。</div>
+    <% end %>
+  </div>
+</section>
+<% if needed && user_access.coordinate_orders? %>
+  <%= render layout: "admins/shared/action_dialog", locals: { modal_id: "confirm-materials", title: title,
+        url: materials_admins_order_path(order, @context), submit_label: "确认清单", icon: :check,
+        fields: { "订单编号" => order.order_no, "服务项目" => order.item["name"], "项目预设" => summary } } do %>
+    <%= hidden_field_tag :version, order.lock_version %>
+    <% Patient::LABELS.each do |type, label| %>
+      <fieldset class="mb-3">
+        <legend class="form-label required"><%= label %></legend>
+        <div class="d-flex flex-wrap gap-2 column-gap-4">
+          <% current = material_choice(data, type) %>
+          <% { "none" => "无需提供", "save" => "仅需保存", "view" => "需接单人查看" }.each do |value, text| %>
+            <label class="form-check mb-0">
+              <%= radio_button_tag "list[#{type}]", value, value == current, required: true, class: "form-check-input" %>
+              <span class="form-check-label"><%= text %></span>
+            </label>
+          <% end %>
+        </div>
+      </fieldset>
+    <% end %>
+    <p class="mb-0">需接单人查看的证件，要由下单人逐项授权。移除查看要求会撤销该项授权。</p>
+  <% end %>
+<% end %>

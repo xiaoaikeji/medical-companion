@@ -240,9 +240,9 @@ module AdminsHelper
   def log_action_options
     actions = LOG_ACTIONS.merge(Memberships.log_actions(current_admin, user_access))
     if user_access.read_orders?
-      labels = Appointments::Coordination::ACTIONS.merge(Appointments::PaymentReceiver::ACTIONS, Appointments::Scheduling::ACTIONS, Appointments::Dispatch::ACTIONS)
+      labels = Appointments::Coordination::ACTIONS.merge(Appointments::PaymentReceiver::ACTIONS, Appointments::Scheduling::ACTIONS, Appointments::Dispatch::HISTORY)
       actions.merge!(user_access.global_admin? ? labels : labels.slice("appointment.proposed", "appointment.unable", "appointment.time_set",
-        "appointment.invited", "appointment.withdrawn"))
+        "appointment.invited", "appointment.withdrawn", "appointment.checklist"))
     end
     actions.merge!(Patients::Audit::ACTIONS) if user_access.global_admin?
     actions.merge!(TakerChange::ACTIONS) if Taker.manage?(current_admin, user_access)

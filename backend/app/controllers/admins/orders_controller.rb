@@ -2,7 +2,8 @@ module Admins
   class OrdersController < BaseController
     before_action :authorize_orders
     ARRANGEMENTS = { "dispatch" => "待平台派单", "invited" => "待人员接单", "review" => "待客服核实" }.freeze
-    STATES = Order::STATES.merge("awaiting_time" => "待补时间").merge(ARRANGEMENTS).freeze
+    STATES = Order::STATES.merge("awaiting_time" => "待补时间").merge(ARRANGEMENTS)
+      .merge("accepted" => "人员已接单", "materials" => "材料待办", "overdue" => "补交超时").freeze
 
     def index
       days = list_filter_days(@filters[:date_range])
@@ -16,6 +17,12 @@ module Admins
       rows = rows.where(@filters.slice(:app_id)).by_payment(@filters[:payment_status])
       rows = if @filters[:status] == "awaiting_time"
         Appointments::Scheduling.waiting(rows)
+      elsif @filters[:status] == "accepted"
+        rows.where(status: %w[pending_confirmation scheduled]).where.not(taker_id: nil).where("details#>>'{assignment,status}' = 'accepted'")
+      elsif @filters[:status] == "materials"
+        Appointments::Materials.waiting(rows)
+      elsif @filters[:status] == "overdue"
+        Appointments::Materials.waiting(rows).where("(details#>>'{materials,due_at}')::timestamptz <= ?", Time.current)
       elsif ARRANGEMENTS.key?(@filters[:status])
         Appointments::Dispatch.filter(rows, @filters[:status])
       else
@@ -51,6 +58,26 @@ module Admins
       if user_access.coordinate_orders? && Appointments::Scheduling.waiting(@scope).exists?(id: @order.id)
         prepare_time
       end
+    end
+
+    def materials
+      return head :forbidden unless user_access.coordinate_orders?
+      order = @scope.find(Directory.id(params[:id]))
+      list = params[:list]
+      unless list.is_a?(ActionController::Parameters) && list.keys.sort == %w[1 2] &&
+          list.values.all? { |value| value.in?(%w[none save view]) } && params[:version].is_a?(String) && params[:version].match?(/\A\d+\z/)
+        raise Catalog::Error, "请逐项确认本单所需材料"
+      end
+
+      types = Patient::DOCUMENTS.keys
+      Appointments::Materials.confirm!(current_admin, order.id, version: params[:version].to_i,
+        required: types.reject { |type| list[type.to_s] == "none" }, to_view: types.select { |type| list[type.to_s] == "view" })
+      redirect_to admins_order_path(order, @base.merge(list_page_params, anchor: "materials")), notice: "已核定本单材料", status: :see_other
+    rescue Patients::Denied
+      head :forbidden
+    rescue Catalog::Error, ActiveRecord::StaleObjectError, ActiveRecord::LockWaitTimeout => error
+      redirect_to admins_order_path(order, @base.merge(list_page_params, anchor: "materials")),
+        alert: error.is_a?(Catalog::Error) ? error.message : "订单已变化，请刷新后重新核对", status: :see_other
     end
 
     def invitation
@@ -114,7 +141,7 @@ module Admins
 
     def prepare_dispatch
       @dispatch_events = Log.where(target_type: "Order", target_id: @order.id, category: "appointment",
-        action: Appointments::Dispatch::ACTIONS.keys).order(id: :desc).to_a
+        action: Appointments::Dispatch::HISTORY.keys).order(id: :desc).to_a
       @invited_name = @order.taker&.nickname
       return unless user_access.coordinate_orders?
 

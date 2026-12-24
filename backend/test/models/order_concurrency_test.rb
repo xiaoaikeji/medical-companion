@@ -3,7 +3,10 @@ require "timeout"
 require_relative "../support/appointment_setup"
 require_relative "../support/appointment_benefits"
 
+require_relative "../support/appointment_worker"
+
 class OrderConcurrencyTest < ActiveSupport::TestCase
+  include AppointmentWorker
   self.use_transactional_tests = false
   include AppointmentSetup
   include AppointmentBenefits
@@ -142,6 +145,59 @@ class OrderConcurrencyTest < ActiveSupport::TestCase
     assert_equal 2, PassEntry.where(user_id: [ @buyer.id, @other.id ], state: "held").count
   ensure
     Array(agents).each do |actor|
+      Setting.where(key: "admin_user_access:#{actor.id}").delete_all
+      actor.delete
+    end
+  end
+
+  test "acceptance races a second session refusing and a stale operator withdrawal" do
+    actor = create_authorized_admin!(username: "response_race", role: "operator")
+    card = pass_card
+    intake = Appointments::Intake.new(@a)
+    input = { key: "reply", values: @values.merge(requested_taker_id: @taker.id) }
+    ticket = intake.preview(**input, choice: "card", card_id: card.id, bucket: "office").ticket
+    order = intake.record!(**input, ticket: ticket)
+    Appointments::Payment.new(@a).cover!(order.id, ticket: ticket)
+    flow = Appointments::Dispatch
+    flow.direct!(order.id)
+    args = { id: order.id, version: order.reload.lock_version, attempt: order.assignment["attempt_no"] }
+    first, second = @apps.map { |app| appointment_session(app, @worker) }
+    as_worker do
+      race(-> { flow.respond!(first, **args, answer: :accept) }) do
+        assert_raises(Patients::Denied) { flow.respond!(second, **args, answer: :decline, reason: "personal") }
+      end
+    end
+    assert_raises(Catalog::Error) { flow.withdraw!(actor, order.id, **args.except(:id), reason: "verify") }
+    assert_equal "accepted", order.reload.assignment["status"]
+    assert_equal 1, Log.where(action: "appointment.accepted", target_id: order.id).count
+    assert_equal "held", card.pass_entries.sole.state
+    assert_equal :accepted, Appointments::Calendar.for(taker_ids: [ @taker.id ]).sole[:state]
+  ensure
+    if actor
+      Setting.where(key: "admin_user_access:#{actor.id}").delete_all
+      actor.delete
+    end
+  end
+
+  test "a concurrent withdrawal cannot release a just accepted assignment" do
+    actor = create_authorized_admin!(username: "withdraw_race", role: "operator")
+    order = untimed_order
+    slot = Appointments::Scheduling.preview(actor, order.id, version: order.lock_version, at: @at)
+    Appointments::Scheduling.confirm!(actor, order.id, version: order.lock_version, ticket: slot.ticket)
+    flow = Appointments::Dispatch
+    flow.direct!(order.id)
+    reply = { version: order.reload.lock_version, attempt: order.assignment["attempt_no"] }
+    session = appointment_session(@apps.first, @worker)
+    as_worker do
+      race(-> { flow.respond!(session, id: order.id, **reply, answer: :accept) }) do
+        assert_raises(Catalog::Error) { flow.withdraw!(actor, order.id, **reply, reason: "verify") }
+      end
+    end
+    assert_equal "accepted", order.reload.assignment["status"]
+    assert_equal :accepted, Appointments::Calendar.for(taker_ids: [ @taker.id ]).sole[:state]
+    assert_empty Log.where(action: "appointment.withdrawn", target_id: order.id)
+  ensure
+    if actor
       Setting.where(key: "admin_user_access:#{actor.id}").delete_all
       actor.delete
     end

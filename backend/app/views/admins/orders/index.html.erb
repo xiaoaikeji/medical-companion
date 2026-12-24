@@ -66,6 +66,13 @@
             <td class="px-1 marketing-status" data-label="履约状态">
               <div class="d-flex flex-column gap-1 align-items-start">
                 <%= fulfillment_badge(order) %>
+                <% if order.status == "pending_confirmation" && Appointments::Materials.open?(order) %>
+                  <% state = Appointments::Materials.state(order) %>
+                  <% if state.in?(%w[missing consent]) || (state == "unconfirmed" && order.assignment["status"] == "accepted") %>
+                    <% overdue = Appointments::Materials.overdue?(order) %>
+                    <span class="small text-nowrap <%= overdue ? "text-danger" : "text-secondary" %>"><%= overdue ? "补交超时" : Appointments::Materials::LABELS.fetch(state) %></span>
+                  <% end %>
+                <% end %>
                 <% if progress %>
                   <span class="small text-nowrap text-secondary coordination-inline"><%= progress %></span>
                 <% end %>

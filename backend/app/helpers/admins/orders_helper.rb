@@ -7,7 +7,8 @@ module Admins::OrdersHelper
     when "paid", "covered", "completed", "confirmed" then "success"
     when "pending_payment", "pending_settlement", "pending_confirmation", "coordinating", "pending_completion", "paying", "processing" then "warning"
     when "held", "settling", "review", "dispatch", "invited", "expired" then "warning"
-    when "accepted" then "success"
+    when "accepted", "ready" then "success"
+    when "unconfirmed", "missing", "consent", "waiting" then "warning"
     when nil then "danger"
     when "scheduled", "in_service" then "blue"
     else "secondary"
@@ -107,6 +108,13 @@ module Admins::OrdersHelper
     return order_badge(order.status, Order::STATES) unless key
 
     order_badge(key, Admins::OrdersController::ARRANGEMENTS.merge("accepted" => "人员已接单", "expired" => "接单已超时"))
+  end
+
+  def material_choice(data, type)
+    return unless data
+    return "view" if data["view_documents"].include?(type)
+
+    data["required_documents"].include?(type) ? "save" : "none"
   end
 
   def order_staff(order)

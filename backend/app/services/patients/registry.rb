@@ -45,8 +45,10 @@ module Patients
         changed = Patient::DOCUMENTS.select do |_type, field|
           row.will_save_change_to_attribute?(field) && row.attribute_in_database(field).present?
         end
+        refresh = Patient::DOCUMENTS.values.any? { |field| row.will_save_change_to_attribute?(field) }
         result = save!(owner, row, "edit")
         OrderAccess.revoke_open!(@orders, row, changed.keys, owner) if changed.any?
+        @orders.refresh_open!(patient: row) if refresh && @orders.respond_to?(:refresh_open!)
         result
       end
     end

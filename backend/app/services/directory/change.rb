@@ -6,12 +6,12 @@ module Directory
     class Conflict < StandardError; end
 
     TRAVEL_LABELS = { "same_site_minutes" => "同一院区间隔", "other_site_minutes" => "不同地点间隔" }.freeze
-    ACTIONS = TRAVEL_LABELS.merge("verify_mobile" => "下单时要求验证手机号", "reply_minutes" => "协调答复时限", "payment_minutes" => "付款时限", "accept_minutes" => "接单时限", "patient_limit" => "家庭档案上限", "area" => "地区", "hospital" => "院区", "default_area_id" => "默认地区", "hospital_enabled" => "医院列表", "max_days" => "最远可约天数").freeze
-    LABELS = TRAVEL_LABELS.merge("verify_mobile" => "下单时要求验证手机号", "reply_minutes" => "协调答复时限", "payment_minutes" => "付款时限", "accept_minutes" => "接单时限", "patient_limit" => "家庭档案上限", "enabled" => "启用", "is_hot" => "热门", "sort" => "排序", "note" => "内部备注", "area_id" => "实际地区",
+    ACTIONS = TRAVEL_LABELS.merge("verify_mobile" => "下单时要求验证手机号", "reply_minutes" => "协调答复时限", "payment_minutes" => "付款时限", "accept_minutes" => "接单时限", "material_minutes" => "材料补交时限", "material_lead" => "补交提醒提前量", "patient_limit" => "家庭档案上限", "area" => "地区", "hospital" => "院区", "default_area_id" => "默认地区", "hospital_enabled" => "医院列表", "max_days" => "最远可约天数").freeze
+    LABELS = TRAVEL_LABELS.merge("verify_mobile" => "下单时要求验证手机号", "reply_minutes" => "协调答复时限", "payment_minutes" => "付款时限", "accept_minutes" => "接单时限", "material_minutes" => "材料补交时限", "material_lead" => "补交提醒提前量", "patient_limit" => "家庭档案上限", "enabled" => "启用", "is_hot" => "热门", "sort" => "排序", "note" => "内部备注", "area_id" => "实际地区",
       "campus" => "院区名称", "address" => "地址", "latitude" => "纬度", "longitude" => "经度", "deleted_at" => "归档时间",
       "default_area_id" => "默认地区", "hospital_enabled" => "医院列表", "max_days" => "最远可约天数").freeze
     INVALID = "此配置已变化，请刷新后重新核对".freeze
-    SETTING_KEYS = (%w[default_area_id hospital_enabled verify_mobile max_days reply_minutes payment_minutes accept_minutes patient_limit] + Directory::TRAVEL.keys).freeze
+    SETTING_KEYS = (%w[default_area_id hospital_enabled verify_mobile max_days reply_minutes payment_minutes accept_minutes material_minutes material_lead patient_limit] + Directory::TRAVEL.keys).freeze
 
     def self.manage?(access, admin)
       access.global? && admin.enabled? && admin.role.in?(%w[super_admin operator])
@@ -48,7 +48,8 @@ module Directory
       when *Directory::TRAVEL.keys then { kind => record.settings.fetch(kind, Directory::TRAVEL.fetch(kind)) }
       when "payment_minutes", "accept_minutes" then { kind => record.settings.fetch(kind, 15) }
       when "patient_limit" then { kind => Directory.patient_limit(record) }
-      when "max_days", "verify_mobile", "reply_minutes", "default_area_id" then { kind => record.settings[kind] }
+      when "material_lead" then { kind => record.settings.dig("events", Appointments::Materials::REMINDER, "lead_minutes") }
+      when "max_days", "verify_mobile", "reply_minutes", "material_minutes", "default_area_id" then { kind => record.settings[kind] }
       when "hospital_enabled" then { kind => record.settings[kind] == true }
       else raise ArgumentError
       end
@@ -69,7 +70,11 @@ module Directory
       write(create_booking: edits.any?) do
         # Version changes in untouched fields do not invalidate a save. Validate all
         # edited fields against the one locked row before recording any changes.
-        edits.each { |kind, item| verify!(kind, @booking, item.fetch(:revision)) }
+        if edits.key?("material_lead")
+          Setting.insert_all([ { key: "notifications" } ], unique_by: :key)
+          @notifications = Setting.lock.find_by!(key: "notifications")
+        end
+        edits.each { |kind, item| verify!(kind, kind == "material_lead" ? @notifications : @booking, item.fetch(:revision)) }
         values = edits.to_h { |kind, item| [ kind, setting_value(kind, item.fetch(:value)) ] }
         if values["hospital_enabled"] == false && @booking.settings["hospital_enabled"] == true && !confirm_close
           raise Conflict, "关闭会影响所有小程序，请确认后再保存"
@@ -152,7 +157,8 @@ module Directory
         raise Conflict, "请选择下单时是否要求验证手机号" unless value.in?(%w[0 1])
         return value == "1"
       end
-      if kind.in?(%w[reply_minutes payment_minutes accept_minutes])
+      return nil if kind.in?(%w[material_minutes material_lead]) && value == ""
+      if kind.in?(%w[reply_minutes payment_minutes accept_minutes material_minutes material_lead])
         unless value.to_s.match?(/\A[1-9]\d{0,9}\z/) && value.to_i < 2**31
           raise Conflict, "#{ACTIONS.fetch(kind)}必须是正整数，最多 2147483647 分钟"
         end
@@ -179,6 +185,15 @@ module Directory
     end
 
     def change_setting(kind, value)
+      if kind == "material_lead"
+        previous = self.class.values(kind, @notifications)
+        return if previous[kind] == value
+        events = @notifications.settings.fetch("events", {}).deep_dup
+        event = events[Appointments::Materials::REMINDER] ||= {}
+        event["lead_minutes"] = value
+        @notifications.update!(settings: @notifications.settings.merge("events" => events))
+        return record_history(kind, @notifications, previous)
+      end
       previous = self.class.values(kind, @booking)
       return if previous[kind] == value
       @booking.update!(settings: @booking.settings.merge(kind => value))

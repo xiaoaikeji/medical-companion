@@ -32,6 +32,9 @@ module Admins
     end
 
     def show
+      if user_access.read_orders? && user_access.statistics?
+        @responses = Appointments::Dispatch.statistics(user_access.orders, @taker)
+      end
       @review = TakerReview.new(@taker, user_access)
       @project_change = TakerProjectChange.new(current_admin, @taker)
       @decision = TakerDecision.new(current_admin, @taker)

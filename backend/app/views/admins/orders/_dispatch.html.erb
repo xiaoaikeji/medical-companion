@@ -36,6 +36,10 @@
       <% if state == "expired" %>
         <div class="text-danger mt-2">接单已超时，本轮邀请失效，待系统撤回。</div>
       <% end %>
+    <% elsif data["status"] == "accepted" && order.status.in?(%w[pending_confirmation scheduled]) %>
+      <%= render "admins/shared/field_rows", columns: 2, spacious: true, fields: {
+            "当前接单人" => "#{@invited_name} · ##{order.taker_id}", "邀请方式" => Appointments::Dispatch::KINDS[data["kind"]],
+            "派单编号" => data["attempt_no"], "接单时间" => (admin_list_time(Time.zone.iso8601(data["accepted_at"])) if data["accepted_at"]) } %>
     <% elsif state == "review" %>
       <div class="text-danger"><%= data["review_reason"].presence || "原安排已失效，请与下单人核实。" %></div>
       <div class="mt-1">换人或改期须先征得下单人同意。</div>
@@ -81,21 +85,23 @@
           <% @dispatch_events.each do |event| %>
             <% detail = event.details; issued = event.action == "appointment.invited" %>
             <li class="timeline-event">
-              <div class="timeline-event-icon rounded-circle bg-<%= issued ? "blue" : "orange" %>-lt" aria-hidden="true">
+              <div class="timeline-event-icon rounded-circle bg-<%= issued ? "blue" : (event.action.in?(%w[appointment.accepted appointment.ready]) ? "green" : "orange") %>-lt" aria-hidden="true">
                 <%= render "layouts/admins/icon", name: issued ? :user : :history %>
               </div>
               <div class="timeline-event-card">
                 <div class="d-flex flex-wrap gap-2 justify-content-between">
-                  <strong class="fw-semibold"><%= Appointments::Dispatch::ACTIONS.fetch(event.action) %></strong>
+                  <strong class="fw-semibold"><%= Appointments::Dispatch::HISTORY.fetch(event.action) %></strong>
                   <time class="text-secondary small text-nowrap">记录时间　<%= event.created_at.strftime("%Y-%m-%d %H:%M:%S") %></time>
                 </div>
                 <div class="d-flex flex-wrap gap-2 mt-1 text-secondary">
                   <% if detail["attempt_no"] %>
                     <span>派单编号 <%= detail["attempt_no"] %></span>
-                    <span>被邀人员 #<%= detail["taker_id"] %></span>
+                    <% if detail["taker_id"] %><span>服务人员 #<%= detail["taker_id"] %></span><% end %>
                     <% if issued %><span>接单截止 <%= Time.zone.iso8601(detail["deadline"]).strftime("%Y-%m-%d %H:%M:%S") %></span><% end %>
                   <% end %>
-                  <span><%= event.actor_id ? "经办人 ##{event.actor_id}" : "系统处理" %></span>
+                  <% unless event.actor_type == "User" %>
+                    <span><%= event.actor_id ? "经办人 ##{event.actor_id}" : "系统处理" %></span>
+                  <% end %>
                   <% if detail["reason"] %><span><%= Appointments::Dispatch::RESULTS[detail["reason"]] %></span><% end %>
                 </div>
               </div>

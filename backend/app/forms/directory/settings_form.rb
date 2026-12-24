@@ -2,7 +2,7 @@ module Directory
   class SettingsForm
     include ActiveModel::Model
 
-    attr_accessor :default_area_id, :hospital_enabled, :verify_mobile, :max_days, :reply_minutes, :payment_minutes, :accept_minutes, :patient_limit, :same_site_minutes, :other_site_minutes
+    attr_accessor :default_area_id, :hospital_enabled, :verify_mobile, :max_days, :reply_minutes, :payment_minutes, :accept_minutes, :material_minutes, :material_lead, :patient_limit, :same_site_minutes, :other_site_minutes
     attr_reader :tokens
 
     def initialize(booking:, actor:, values: nil, tokens: nil)
@@ -12,12 +12,15 @@ module Directory
       shown["verify_mobile"] = { true => "1", false => "0" }.fetch(booking.settings["verify_mobile"], "")
       shown["payment_minutes"] = booking.settings.fetch("payment_minutes", 15).to_s
       shown["accept_minutes"] = booking.settings.fetch("accept_minutes", 15).to_s
+      notifications = Setting.find_by(key: "notifications") || Setting.new(key: "notifications", settings: {})
+      shown["material_minutes"] = booking.settings["material_minutes"].to_s
+      shown["material_lead"] = Change.values("material_lead", notifications)["material_lead"].to_s
       shown["reply_minutes"] = booking.settings["reply_minutes"].to_s
       shown["patient_limit"] = Directory.patient_limit(booking).to_s
       Directory::TRAVEL.each { |key, default| shown[key] = booking.settings.fetch(key, default).to_s }
       super(values || shown)
       @tokens = tokens || shown.to_h do |kind, value|
-        [ kind, verifier.generate([ value, Change.revision(kind, booking, booking) ], purpose: purpose(kind)) ]
+        [ kind, verifier.generate([ value, Change.revision(kind, kind == "material_lead" ? notifications : booking, booking) ], purpose: purpose(kind)) ]
       end
     end
 
@@ -25,6 +28,7 @@ module Directory
       Change::SETTING_KEYS.each_with_object({}) do |kind, edits|
         value = public_send(kind)
         token = tokens[kind]
+        next if kind.in?(%w[material_minutes material_lead]) && value.nil? && token.nil?
         next if kind == "verify_mobile" && value.nil? && token.nil?
         value = "" if kind == "verify_mobile" && value.nil?
         next if Directory::TRAVEL.key?(kind) && value.nil? && token.nil?

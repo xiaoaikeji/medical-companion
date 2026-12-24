@@ -31,7 +31,7 @@ class PatientOrderAccessTest < ActiveSupport::TestCase
 
     def current_taker?(identity, taker) = acting && identity.user_id == taker.user_id
 
-    def replace_materials!(fact, data)
+    def replace_materials!(fact, data, session: nil)
       return false if fact.id == fail_at || lock_current!(fact.id).version != fact.version
 
       record(fact.id).update!(settings: data.merge("version" => fact.version + 1))
@@ -61,20 +61,20 @@ class PatientOrderAccessTest < ActiveSupport::TestCase
   test "a grant applies to one item on one order and stale requests never overwrite later changes" do
     assert_raises(Patients::Denied) { Access.new(@session).review(1) }
     assert_raises(Patients::Denied) { @reader.review(1) }
-    assert_raises(Patients::Denied) { @buyer.read!(1, type: 1) }
-    assert_raises(Patients::Denied) { @reader.read!(1, type: 1) }
-    assert_raises(Patients::Conflict) { @reader.check_materials!(1) }
+    assert_raises(Patients::Denied) { @buyer.read!(1, **round_for(1), type: 1) }
+    assert_raises(Patients::Denied) { @reader.read!(1, **round_for(1), type: 1) }
+    assert_raises(Patients::Conflict) { @reader.check_materials!(1, **round_for(1)) }
     ticket = @buyer.review(1)[:ticket]
     @buyer.decide!(1, type: 1, allow: true, ticket: ticket)
     assert_raises(Patients::Conflict) { @buyer.decide!(1, type: 2, allow: true, ticket: ticket) }
     assert_raises(Patients::Conflict) { @buyer.decide!(2, type: 1, allow: true, ticket: ticket) }
-    assert_equal "DEMO-1111", @reader.read!(1, type: 1)
-    assert_raises(Patients::Denied) { @reader.read!(2, type: 1) }
+    assert_equal "DEMO-1111", @reader.read!(1, **round_for(1), type: 1)
+    assert_raises(Patients::Denied) { @reader.read!(2, **round_for(2), type: 1) }
     decide(1, 2)
-    assert @reader.check_materials!(1)
+    assert @reader.check_materials!(1, **round_for(1))
     decide(1, 1, false)
-    assert_raises(Patients::Denied) { @reader.read!(1, type: 1) }
-    assert_equal "DEMO-2222", @reader.read!(1, type: 2)
+    assert_raises(Patients::Denied) { @reader.read!(1, **round_for(1), type: 1) }
+    assert_equal "DEMO-2222", @reader.read!(1, **round_for(1), type: 2)
     assert_equal [ 1 ], @buyer.review(1)[:pending]
     refute_match(/DEMO-/, [ @buyer.review(1), @source.record(1).settings, Log.pluck(:details) ].to_s)
   end
@@ -85,7 +85,7 @@ class PatientOrderAccessTest < ActiveSupport::TestCase
     @source.fail_at = 2
     assert_raises(Patients::Denied) { correct(0, "DEMO-3333") }
     assert_equal [ 1, 2 ], @buyer.review(1)[:authorized]
-    assert_equal "DEMO-1111", @reader.read!(1, type: 1)
+    assert_equal "DEMO-1111", @reader.read!(1, **round_for(1), type: 1)
     assert_equal 0, Log.where(action: "patient.invalidate").count
     @source.fail_at = nil
     correct(0, "DEMO-3333")
@@ -95,36 +95,36 @@ class PatientOrderAccessTest < ActiveSupport::TestCase
     [ 1, 2 ].each do |id|
       assert_equal [ 2 ], @source.lock_current!(id).materials["authorized_documents"]
       assert_equal [ 1 ], @buyer.review(id)[:pending]
-      assert_raises(Patients::Denied) { @reader.read!(id, type: 1) }
-      assert_equal "DEMO-2222", @reader.read!(id, type: 2)
+      assert_raises(Patients::Denied) { @reader.read!(id, **round_for(id), type: 1) }
+      assert_equal "DEMO-2222", @reader.read!(id, **round_for(id), type: 2)
     end
     decide(1, 1)
     correct(2, " ")
     assert_equal [ 1 ], @buyer.review(1)[:missing]
-    assert_raises(Patients::Conflict) { @reader.check_materials!(1) }
+    assert_raises(Patients::Conflict) { @reader.check_materials!(1, **round_for(1)) }
     assert_raises(Patients::Denied) { decide(1, 1) }
     assert_equal [ 2 ], @buyer.review(1)[:authorized]
   end
 
   test "required and readable are separate, context changes force rechecking, reassignment never inherits" do
     @source.add(@fact.with(id: 3), view: [])
-    assert @reader.check_materials!(3)
+    assert @reader.check_materials!(3, **round_for(3))
     assert_raises(Patients::Denied) { decide(3, 1) }
     assert_raises(Patients::Denied) { Access.requirements(@fact, required: [ 2 ], to_view: [ 1 ]) }
     decide(1, 1)
     ticket = @buyer.review(1)[:ticket]
     [ { hospital_id: 9 }, { campus_id: 6 }, { patient_id: 99 }, { location_revision: 1 }, { service_id: 8 } ].each do |values|
       @source.facts[1] = @fact.with(**values)
-      assert_raises(Patients::Denied) { @reader.read!(1, type: 1) }
+      assert_raises(Patients::Denied) { @reader.read!(1, **round_for(1), type: 1) }
       assert_raises(Patients::Denied) { @buyer.review(1) }
     end
     other = Access.new(session(@other), source: @source)
     @source.facts[1] = @fact.with(taker_id: taker(@other).id, taker_user_id: @other.id, attempt_no: "B")
-    assert_raises(Patients::Denied) { @reader.read!(1, type: 1) }
-    assert_raises(Patients::Denied) { other.read!(1, type: 1) }
+    assert_raises(Patients::Denied) { @reader.read!(1, **round_for(1), type: 1) }
+    assert_raises(Patients::Denied) { other.read!(1, **round_for(1), type: 1) }
     assert_raises(Patients::Conflict) { @buyer.decide!(1, type: 1, allow: true, ticket: ticket) }
     decide(1, 1)
-    assert_equal "DEMO-1111", other.read!(1, type: 1)
+    assert_equal "DEMO-1111", other.read!(1, **round_for(1), type: 1)
   end
 
   test "every read rechecks invitation, end, role, eligibility, owner, taker and session" do
@@ -132,29 +132,29 @@ class PatientOrderAccessTest < ActiveSupport::TestCase
     [ { assignment: "invited" }, { assignment: "withdrawn" }, { eligible: false }, { status: "pending_completion" },
       { status: "cancelled" }, { ended_at: Time.current }, { status: "terminated" }, { attempt_no: "B" } ].each do |values|
       @source.facts[1] = @fact.with(**values)
-      assert_raises(Patients::Denied) { @reader.read!(1, type: 1) }
+      assert_raises(Patients::Denied) { @reader.read!(1, **round_for(1), type: 1) }
     end
     @source.facts[1] = @fact
     @source.acting = false
-    assert_raises(Patients::Denied) { @reader.read!(1, type: 1) }
+    assert_raises(Patients::Denied) { @reader.read!(1, **round_for(1), type: 1) }
     @source.acting = true
     @taker.update!(status: 3)
-    assert_raises(Patients::Denied) { @reader.read!(1, type: 1) }
+    assert_raises(Patients::Denied) { @reader.read!(1, **round_for(1), type: 1) }
     @taker.update!(status: 1)
     @owner.update!(status: "disabled")
-    assert_raises(Patients::Denied) { @reader.read!(1, type: 1) }
+    assert_raises(Patients::Denied) { @reader.read!(1, **round_for(1), type: 1) }
     @owner.update!(status: "active")
     @worker.user_apps.first.update!(sessions: {})
-    assert_raises(Patients::Denied) { @reader.read!(1, type: 1) }
+    assert_raises(Patients::Denied) { @reader.read!(1, **round_for(1), type: 1) }
     assert_empty Log.where(action: "patient.read")
   end
 
   test "another order cannot reuse a copied grant even with identical buyer, subject, location and assignment" do
     decide(1, 1)
     @source.record(2).update!(settings: @source.record(1).settings)
-    assert_raises(Patients::Denied) { @reader.read!(2, type: 1) }
+    assert_raises(Patients::Denied) { @reader.read!(2, **round_for(2), type: 1) }
     assert_raises(Patients::Denied) { @buyer.review(2) }
-    assert_equal "DEMO-1111", @reader.read!(1, type: 1)
+    assert_equal "DEMO-1111", @reader.read!(1, **round_for(1), type: 1)
   end
 
   test "a new order scope after a location change requires reauthorization even if changed back" do
@@ -165,12 +165,17 @@ class PatientOrderAccessTest < ActiveSupport::TestCase
     assert @source.replace_materials!(@source.lock_current!(1), data)
     assert_equal [ 2 ], @buyer.review(1)[:pending]
     assert_raises(Patients::Conflict) { @buyer.decide!(1, type: 2, allow: true, ticket: ticket) }
-    assert_raises(Patients::Denied) { @reader.read!(1, type: 2) }
+    assert_raises(Patients::Denied) { @reader.read!(1, **round_for(1), type: 2) }
     decide(1, 2)
-    assert_equal "DEMO-2222", @reader.read!(1, type: 2)
+    assert_equal "DEMO-2222", @reader.read!(1, **round_for(1), type: 2)
   end
 
   private
+
+  def round_for(id)
+    fact = @source.lock_current!(id)
+    { attempt: fact.attempt_no, version: fact.version }
+  end
 
   def taker(user)
     Taker.create!(area: @area, user: user, name: user.nickname, nickname: user.nickname, phone: "1350000000#{Taker.count}", status: 1)

@@ -54,6 +54,16 @@
           <span class="input-group-text col-3 col-sm-2 px-1 justify-content-center">分钟</span>
         </div>
       <% end %>
+      <% { material_minutes: "从客服确认清单起算。未设置时由客服跟进。超时保留原单，不自动取消或退款。修改不影响已有截止时间。",
+           material_lead: "距截止时间还有多少分钟时提醒下单人。留空或本单没有截止时间时不自动提醒。" }.each do |field, help| %>
+        <%= render layout: "admins/shared/settings_row", locals: { form: form, field: field, label: Directory::Change::LABELS.fetch(field.to_s),
+              help: help, help_trigger: "hover focus click" } do %>
+          <div class="input-group flex-nowrap">
+            <%= form.number_field field, min: 1, max: 2147483647, step: 1, class: "form-control", placeholder: "未设置" %>
+            <span class="input-group-text col-3 col-sm-2 px-1 justify-content-center">分钟</span>
+          </div>
+        <% end %>
+      <% end %>
       <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :patient_limit, label: "家庭档案上限",
             help: "每个账号最多保存的有效档案数，含本人。新增和恢复共用额度。调低上限不会删除已有档案，低于新上限后才能再增加。" } do %>
         <div class="input-group flex-nowrap">
@@ -100,6 +110,13 @@
       <% end %>
       <%= render layout: "admins/shared/settings_row", locals: { label: "接单时限" } do %>
         <%= @booking.settings.fetch("accept_minutes", 15) %> 分钟
+      <% end %>
+      <%= render layout: "admins/shared/settings_row", locals: { label: "材料补交时限" } do %>
+        <%= @booking.settings["material_minutes"] ? "#{@booking.settings['material_minutes']} 分钟" : "未设置，由客服跟进" %>
+      <% end %>
+      <%= render layout: "admins/shared/settings_row", locals: { label: "补交提醒提前量" } do %>
+        <% lead = Appointments::Materials.reminder_minutes %>
+        <%= lead ? "#{lead} 分钟" : "未设置" %>
       <% end %>
       <%= render layout: "admins/shared/settings_row", locals: { label: "家庭档案上限" } do %>
         每账号 <%= Directory.patient_limit(@booking) %> 份，含本人

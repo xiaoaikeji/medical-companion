@@ -1,9 +1,11 @@
 module Appointments
   class Dispatch
-    ACTIONS = { "appointment.invited" => "发出接单邀请", "appointment.withdrawn" => "撤回接单邀请",
+    ACTIONS = { "appointment.accepted" => "本人接单", "appointment.declined" => "本人拒接", "appointment.invited" => "发出接单邀请", "appointment.withdrawn" => "撤回接单邀请",
       "appointment.timed_out" => "接单超时撤回", "appointment.dispatch_review" => "派单转客服核实" }.freeze
+    HISTORY = ACTIONS.merge(Materials::ACTIONS).freeze
     REASONS = { "unavailable" => "服务人员临时无法承接", "mistake" => "邀请有误", "verify" => "需重新核实安排" }.freeze
-    RESULTS = REASONS.merge("timeout" => "超过接单时限", "changed" => "原安排未通过复核").freeze
+    DECLINES = { "time" => "时间不合适", "travel" => "往返不便", "personal" => "个人原因", "other" => "其他原因" }.freeze
+    RESULTS = REASONS.merge(DECLINES).merge("timeout" => "超过接单时限", "changed" => "原安排未通过复核").freeze
     KINDS = { "direct" => "系统直邀", "manual" => "客服派单" }.freeze
     Candidate = Data.define(:id, :name, :area, :exact, :minutes, :ticket)
     class Review < Catalog::Error; end
@@ -38,7 +40,11 @@ module Appointments
     end
 
     def self.settled?(order)
-      order.status == "pending_confirmation" && order.scheduled_at && order.priced? && order.checkout &&
+      order.status == "pending_confirmation" && order.scheduled_at && cleared?(order)
+    end
+
+    def self.cleared?(order)
+      !order.completed_at && !order.details.dig("fulfillment", "ended_at") && order.priced? && order.checkout &&
         order.payment_status.in?(%w[paid covered]) && !order.payment["issue"] && order.refund_status == "none" &&
         order.refunded.zero? && order.details["kind"] != "overtime"
     end
@@ -61,7 +67,7 @@ module Appointments
       data = order.assignment
       settled?(order) && order.taker_id.nil? && data["handoff"] == "dispatch" &&
         !data["requested_taker_id"] && !data["coordination"] && !data["hold"] && !data["direct_pending"] &&
-        !order.checkout["worker_user_id"] && (data["status"].nil? || data["status"] == "withdrawn")
+        !order.checkout["worker_user_id"] && (data["status"].nil? || data["status"].in?(%w[withdrawn declined]))
     end
 
     def self.candidates(admin, id, version:)
@@ -74,6 +80,29 @@ module Appointments
 
     def self.withdraw!(admin, id, version:, attempt:, reason:)
       staff(admin, id, version) { |flow| flow.withdraw!(attempt, reason) }
+    end
+
+    def self.respond!(session, id:, attempt:, version:, answer:, reason: nil)
+      InvitationAccess.with_invitation(session, id, attempt, write: true) do |order, person|
+        raise Patients::Conflict, "邀请已变化，请重新打开" unless order.lock_version == version
+        flow = new(order, person.user)
+        case answer
+        when :accept then flow.accept!(person, attempt)
+        when :decline then flow.decline!(person, attempt, reason)
+        else raise Patients::Denied
+        end
+        { attempt: attempt, result: order.assignment["status"], version: order.lock_version }
+      end
+    end
+
+    def self.statistics(scope, person)
+      outcomes = Log.where(category: "appointment", status: "success", target_type: "Order", target_id: scope.select(:id),
+        action: %w[appointment.accepted appointment.declined appointment.timed_out])
+        .where("details->>'taker_id' = ? AND details->>'attempt_no' IS NOT NULL", person.id.to_s)
+        .group(:action).distinct.count("details->>'attempt_no'")
+      accepted, declined, expired = %w[accepted declined timed_out].map { |key| outcomes.fetch("appointment.#{key}", 0) }
+      total = accepted + declined + expired
+      { accepted: accepted, declined: declined, expired: expired, rate: (100.0 * declined / total if total.positive?) }
     end
 
     def self.expire!(id, attempt)
@@ -145,6 +174,23 @@ module Appointments
       persist!(nil, "dispatch_review", "reason" => "changed")
     end
 
+    def accept!(person, attempt)
+      check!(person.id)
+      raise Patients::Denied unless @order.active_invitation?(attempt) && @order.scheduled_at > Time.current
+
+      @data.merge!("status" => "accepted", "accepted_at" => Time.current.iso8601(6),
+        "accepted_scope" => PatientOrders.facts(@order).assignment_key)
+      persist!(person, "accepted", facts(person.id))
+      Materials.accepted!(@order)
+    end
+
+    def decline!(person, attempt, reason)
+      raise Catalog::Error, "请选择拒接原因" unless DECLINES.key?(reason)
+      raise Patients::Denied unless @order.active_invitation?(attempt)
+
+      end_round!(person, "declined", reason)
+    end
+
     def withdraw!(attempt, reason)
       raise Catalog::Error, "本轮邀请已失效" unless @order.invited?(attempt)
       person = Taker.lock.find(@order.taker_id)
@@ -157,13 +203,17 @@ module Appointments
         return
       end
 
-      @data.merge!("status" => "withdrawn", "reason" => reason, "ended_at" => now.iso8601(6),
-        "handoff" => @data["kind"] == "direct" ? "review" : "dispatch")
-      @data.except!("taker_user_id", "invited_taker_id")
-      persist!(nil, @actor ? "withdrawn" : "timed_out", facts(person.id).merge("reason" => reason))
+      end_round!(person, @actor ? "withdrawn" : "timed_out", reason)
     end
 
     private
+
+    def end_round!(person, action, reason)
+      @data.merge!("status" => action == "declined" ? "declined" : "withdrawn", "reason" => reason, "ended_at" => Time.current.iso8601(6),
+        "handoff" => @data["kind"] == "direct" ? "review" : "dispatch")
+      @data.except!("taker_user_id", "invited_taker_id")
+      persist!(nil, action, facts(person.id).merge("reason" => reason))
+    end
 
     def manual!
       raise Catalog::Error, "当前订单不能人工派单" unless Dispatch.manual?(@order)
@@ -205,7 +255,8 @@ module Appointments
 
     def persist!(person, action, fields)
       @order.update!(taker: person, details: @order.details.merge("assignment" => @data))
-      log = Log.record!(source: @actor ? "admin" : "system", actor: @actor, category: "appointment", target: @order,
+      source = @actor.is_a?(User) ? "user" : (@actor ? "admin" : "system")
+      log = Log.record!(source: source, actor: @actor, category: "appointment", target: @order,
         action: "appointment.#{action}", details: fields.merge("order_no" => @order.order_no))
       InvitationNotice.enqueue(log)
       @order

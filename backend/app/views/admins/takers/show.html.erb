@@ -30,6 +30,17 @@
               "主地区" => @areas.fetch(row.area_id).full_path, "服务范围" => row.range_label(@areas, full: true)
             }, hints: { "服务范围" => "包含所选地区及其下级。地区入口是否开放、人员能否接单需另行核对。" } %>
       <% end %>
+      <% if @responses %>
+        <div id="responses">
+          <%= render layout: "admins/shared/form_section", locals: { title: "接单统计",
+                help: "按可见订单的派单编号逐轮统计。拒接率是主动拒接占接单、主动拒接和超时总次数的比例。未答复就被撤回或取消的不计入。" } do %>
+            <%= render "admins/shared/field_rows", spacious: true, fields: {
+                  "接单" => "#{@responses[:accepted]} 次", "主动拒接" => "#{@responses[:declined]} 次",
+                  "接单超时" => "#{@responses[:expired]} 次",
+                  "拒接率" => (@responses[:rate] ? number_to_percentage(@responses[:rate], precision: 2, strip_insignificant_zeros: true) : "暂无数据") } %>
+          <% end %>
+        </div>
+      <% end %>
       <%= render "qualifications" %>
       <% if @review.previous || row.status.in?([1, 4]) %>
         <div id="projects">

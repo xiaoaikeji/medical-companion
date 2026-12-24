@@ -18,6 +18,29 @@ class BookingSettingsFlowTest < ActionDispatch::IntegrationTest
     })
   end
 
+  test "material deadlines and reminder lead have separate storage, history and stale edit protection" do
+    state = form(@writer)
+    assert_equal [ "", "" ], state[:values].values_at("material_minutes", "material_lead")
+    submit(state, "material_minutes" => "0", "material_lead" => "5")
+    assert_response :unprocessable_content
+    assert_nil Appointments::Materials.reminder_minutes
+    submit(state, "material_minutes" => "90", "material_lead" => "20")
+    assert_redirected_to admins_booking_settings_path
+    assert_equal 90, settings["material_minutes"]
+    assert_equal 20, Appointments::Materials.reminder_minutes
+    assert_equal [ [ nil, 90, 1 ] ], values("material_minutes")
+    assert_equal "20 分钟", OperationLogDetails.for(Log.find_by!(action: "directory.material_lead")).rows["变更后"]
+    submit(state, "material_lead" => "7")
+    assert_response :unprocessable_content
+    assert_equal 20, Appointments::Materials.reminder_minutes
+    sign_in @desk
+    get admins_booking_settings_path
+    assert_select "input#booking_settings_material_lead", count: 0
+    assert_includes response.body, "90 分钟"
+    submit(state, "material_minutes" => "100")
+    assert_response :forbidden
+  end
+
   test "acceptance minutes are positive, separately versioned and only editable by operations" do
     state = form(@writer)
     assert_equal "15", state[:values]["accept_minutes"]
@@ -310,7 +333,9 @@ class BookingSettingsFlowTest < ActionDispatch::IntegrationTest
     assert_response :ok
     html = Nokogiri::HTML(response.body)
     { tokens: Directory::Change::SETTING_KEYS.to_h { |k| [ k, html.at_css("input[name='setting_token[#{k}]']")["value"] ] },
-      values: { "accept_minutes" => html.at_css("#booking_settings_accept_minutes")["value"].to_s,
+      values: { "material_minutes" => html.at_css("#booking_settings_material_minutes")["value"].to_s,
+                "material_lead" => html.at_css("#booking_settings_material_lead")["value"].to_s,
+                "accept_minutes" => html.at_css("#booking_settings_accept_minutes")["value"].to_s,
                 "payment_minutes" => html.at_css("#booking_settings_payment_minutes")["value"].to_s,
                 "verify_mobile" => html.at_css("#booking_settings_verify_mobile input[checked]")&.[]("value"),
                 "reply_minutes" => html.at_css("#booking_settings_reply_minutes")["value"].to_s,

@@ -94,7 +94,7 @@ class OperationLogDetails
   end
 
   def self.for(log)
-    if log.category == "appointment" && Appointments::Dispatch::ACTIONS.key?(log.action)
+    if log.category == "appointment" && Appointments::Dispatch::HISTORY.key?(log.action)
       data = log.details
       rows = {}
       { "order_no" => "订单编号", "attempt_no" => "派单编号" }.each do |key, label|
@@ -102,6 +102,15 @@ class OperationLogDetails
       end
       id = Directory.id(data["taker_id"])
       rows["被邀人员"] = "##{id}" if id
+      if log.action == "appointment.checklist"
+        { "previous" => "调整前", "current" => "调整后" }.each do |key, label|
+          list = data[key]
+          next unless list.is_a?(Hash) && Patients::OrderAccess.types?(list["required_documents"]) &&
+            Patients::OrderAccess.types?(list["view_documents"])
+          rows["#{label}所需材料"] = Patient::LABELS.values_at(*list["required_documents"]).join("、").presence || "无需材料"
+          rows["#{label}需授权"] = Patient::LABELS.values_at(*list["view_documents"]).join("、").presence || "无需授权"
+        end
+      end
       rows["邀请方式"] = Appointments::Dispatch::KINDS[data["kind"]]
       rows["原因"] = Appointments::Dispatch::RESULTS[data["reason"]]
       { "invited_at" => "发出时间", "deadline" => "接单截止" }.each do |key, label|
@@ -373,6 +382,11 @@ class OperationLogDetails
         rows["变更前"] = labels[before["verification_required"]]
         rows["变更后"] = labels[after["verification_required"]]
         rows["变更字段"] = Directory::Change::LABELS["verify_mobile"]
+      end
+      %w[material_minutes material_lead].each do |key|
+        next unless after.key?(key)
+        rows["变更前"] = before[key].is_a?(Integer) ? "#{before[key]} 分钟" : "未设置"
+        rows["变更后"] = after[key].is_a?(Integer) ? "#{after[key]} 分钟" : "未设置"
       end
       if after["reply_minutes"].is_a?(Integer)
         rows["变更前"] = before["reply_minutes"].is_a?(Integer) ? "#{before["reply_minutes"]} 分钟" : "未设置"
