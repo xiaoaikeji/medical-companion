@@ -1,0 +1,37 @@
+<% labels = { "buyer" => "已核实下单人身份", "worker" => "已核实当前承接人身份", "arrival" => "已核实本次到场事实",
+              "unavailable" => "确认无法提供验证码，双方同意开始", "contact" => "已联系用户并核实联系过程",
+              "continue" => "已联系上，双方可以继续履约", "stopped" => "仍失联且确认无法继续", "unstarted" => "已核实未开始服务",
+              "requested" => "已核实下单人主动申请取消" }
+   url = fulfillment_admins_order_path(order, @context) %>
+<% actions.each do |key, (label, icon, prompt)| %>
+  <%= render layout: "admins/shared/action_dialog", locals: { modal_id: "arrival-#{key}", title: label, url: url, icon: icon,
+        danger: key.in?(%w[absent cancel]), submit_label: label,
+        fields: { "订单编号" => order.order_no, "预约时间" => admin_list_time(order.scheduled_at), "承接人员" => @invited_name } } do %>
+    <%= hidden_field_tag :operation, key %>
+    <%= hidden_field_tag :version, order.lock_version %>
+    <p><%= prompt %></p>
+    <% if key == "approve" %>
+      <div class="row g-2 mb-3">
+        <div class="col-sm-6">
+          <%= label_tag :arrival_date, "实际到场日期", class: "form-label required" %>
+          <%= render "admins/shared/date_field", id: "arrival_date", name: "arrival_date", label: "实际到场日期",
+                value: Time.zone.iso8601(order.fulfillment["submitted_at"]).to_date.iso8601, required: true, clearable: false %>
+        </div>
+        <div class="col-sm-6">
+          <%= label_tag :arrival_time, "实际到场时间", class: "form-label required" %>
+          <%= render "admins/shared/time_field", id: "arrival_time", name: "arrival_time", label: "实际到场时间", required: true %>
+        </div>
+      </div>
+    <% elsif key == "late" %>
+      <%= label_tag :contact_result, "联系结果", class: "form-label required" %>
+      <%= text_field_tag :contact_result, nil, class: "form-control mb-3", required: true, maxlength: 300 %>
+    <% end %>
+    <% Appointments::Fulfillment::CHECKS.fetch(key).each do |check| %>
+      <label class="form-check">
+        <%= check_box_tag "checks[]", check, false, required: true, class: "form-check-input", id: "arrival-#{key}-#{check}" %>
+        <span class="form-check-label"><%= labels.fetch(check) %></span>
+      </label>
+    <% end %>
+    <%= render "admins/shared/arrangement_note", id: "arrival-note-#{key}" %>
+  <% end %>
+<% end %>

@@ -356,6 +356,7 @@ module Appointments
     end
 
     def clear_arrival!
+      Fulfillment.archive!(@order)
       @assignment = @assignment.except("verification", "checkin", "sign_in", "verification_code", "checkin_authorization")
       @order.details = @order.details.except("verification", "checkin", "sign_in", "verification_code", "checkin_authorization")
         .merge("arrangement_revision" => @order.details.fetch("arrangement_revision", 0) + 1)
@@ -393,7 +394,8 @@ module Appointments
       @assignment = @assignment.except("handoff")
       @order.status = "cancelled"
       @plan = @plan.merge("state" => "refund", "responsibility" => origin, "opinion" => note)
-      save!("refund_review")
+      Redemption.cancel!(@order, origin) { save!("refund_review") }
+      @order.lock_version
     end
 
     def save!(event)

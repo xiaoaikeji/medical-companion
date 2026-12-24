@@ -3,10 +3,10 @@ require "timeout"
 require_relative "../support/appointment_setup"
 require_relative "../support/appointment_benefits"
 
-require_relative "../support/appointment_worker"
+require_relative "../support/appointment_arrival"
 
 class OrderConcurrencyTest < ActiveSupport::TestCase
-  include AppointmentWorker
+  include AppointmentArrival
   self.use_transactional_tests = false
   include AppointmentSetup
   include AppointmentBenefits
@@ -298,7 +298,60 @@ class OrderConcurrencyTest < ActiveSupport::TestCase
     assert_equal 1, Log.where(target_type: "Order", target_id: order.id, action: "appointment.paid").count
   end
 
+  { "verify" => "cancel", "cancel" => "verify", "assist" => "verify", "double" => "verify" }.each do |first, rival|
+    test "#{first} racing #{rival} yields a single start or a single release" do
+      arrival_setup
+      card = pass_card
+      row = booked(card: card)
+      travel_to @at
+      confirmed(row)
+      code = read_code(row)
+      call = ->(action) { action.in?(%w[verify double]) ? verify(row, code) : handle(row, action) }
+      as_worker do
+        race(-> { call.call(first) }) { assert_raises(Patients::Denied, Catalog::Error) { call.call(rival) } }
+      end
+      assert_equal 1, MarketingEvent.where(kind: "plan", number: row.order_no, action: "use").count
+      if first == "cancel"
+        assert_equal "cancelled", row.reload.status
+        assert_equal "closed", card.pass_entries.sole.state
+        assert_nil card.reload.activated_at
+        assert_nil row.fulfillment["started_at"]
+      else
+        assert_equal "in_service", row.reload.status
+        assert_equal "confirmed", card.pass_entries.sole.state
+        assert_equal @at, card.reload.activated_at
+        assert_equal @at, Time.zone.iso8601(row.fulfillment["started_at"])
+      end
+    ensure
+      clear_desk
+    end
+  end
+
+  test "simultaneous fourth and fifth wrong codes at the same version persist the pause" do
+    arrival_setup
+    row = booked
+    travel_to @at
+    confirmed(row)
+    code = read_code(row)
+    wrong = code.tr("0123456789", "1234567890")
+    as_worker do
+      3.times { assert_equal :incorrect, verify(row, wrong) }
+      race(-> { assert_equal :incorrect, verify(row, wrong) }) { assert_equal :locked, verify(row, wrong) }
+      assert_equal :paused, verify(row, code)
+    end
+    assert_equal 5, row.reload.fulfillment.dig("verification", "failures")
+    assert_equal "scheduled", row.status
+  ensure
+    clear_desk
+  end
+
   private
+
+  def clear_desk
+    return unless @desk
+    Setting.where(key: "admin_user_access:#{@desk.id}").delete_all
+    @desk.delete
+  end
 
   def untimed_order
     intake = Appointments::Intake.new(@b)

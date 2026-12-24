@@ -17,7 +17,7 @@
       <div class="text-warning">服务已开始，请人工核实实际服务时间、交接和费用。登记不改变履约或结算状态。</div>
       <% actions["handover"] = [ "登记人工交接", "请记录各人已服务的时段、待核实事项和交接意见。", :edit ] %>
     <% elsif @plan["state"] == "refund" %>
-      <div class="text-danger">原单已取消，待核实全额退款及权益返还。<%= flow::REASONS[@plan["responsibility"]] %>。</div>
+      <div class="text-danger">原单已取消，待核实全额退款及权益处理。<%= flow::REASONS[@plan["responsibility"]] %>。</div>
     <% elsif @exit_pending %>
       <%= render "admins/shared/field_rows", fields: { "申请退出" => @invited_name, "退出原因" => exit_data["reason"] } %>
       <div class="mt-2">审核期间保留原安排，服务人员仍需履约。</div>
@@ -38,7 +38,7 @@
       <% if @time_change %>
         <% if @review %>
           <div class="text-warning">请与下单人重新协调，确认后再换人或改期。确实无法履约时登记取消与全退待办。</div>
-          <% actions["refund"] = [ "无法履约", "确认后取消原单，转交全退核实。资金和权益尚未退回。", :alert ] %>
+          <% actions["refund"] = [ "无法履约", "确认后取消原单，释放本次已占卡次。现金退款和其他权益返还另行核实。", :alert ] %>
         <% elsif @open_change && order.taker_id %>
           <div class="mt-2">下单人确认前保留原安排。</div>
           <% actions["keep"] = [ "保留原安排", "结束本次变更，已提出的方案失效。请记录与下单人核对的结果。", :rotate ] %>

@@ -54,6 +54,13 @@
           <span class="input-group-text col-3 col-sm-2 px-1 justify-content-center">分钟</span>
         </div>
       <% end %>
+      <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :wait_minutes, label: "失联等待时长",
+            help: "从预约时间和实际到场时间中较晚的时间起算。到时仍联系不上才可上报客服。调整只影响之后确认的签到。", help_trigger: "hover focus click" } do %>
+        <div class="input-group flex-nowrap">
+          <%= form.number_field :wait_minutes, min: 1, max: 2147483647, step: 1, required: true, class: "form-control" %>
+          <span class="input-group-text col-3 col-sm-2 px-1 justify-content-center">分钟</span>
+        </div>
+      <% end %>
       <% { material_minutes: "从客服确认清单起算。未设置时由客服跟进。超时保留原单，不自动取消或退款。修改不影响已有截止时间。",
            material_lead: "距截止时间还有多少分钟时提醒下单人。留空或本单没有截止时间时不自动提醒。" }.each do |field, help| %>
         <%= render layout: "admins/shared/settings_row", locals: { form: form, field: field, label: Directory::Change::LABELS.fetch(field.to_s),
@@ -110,6 +117,9 @@
       <% end %>
       <%= render layout: "admins/shared/settings_row", locals: { label: "接单时限" } do %>
         <%= @booking.settings.fetch("accept_minutes", 15) %> 分钟
+      <% end %>
+      <%= render layout: "admins/shared/settings_row", locals: { label: "失联等待时长" } do %>
+        <%= @booking.settings.fetch("wait_minutes", 30) %> 分钟
       <% end %>
       <%= render layout: "admins/shared/settings_row", locals: { label: "材料补交时限" } do %>
         <%= @booking.settings["material_minutes"] ? "#{@booking.settings['material_minutes']} 分钟" : "未设置，由客服跟进" %>

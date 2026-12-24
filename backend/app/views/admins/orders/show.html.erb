@@ -6,7 +6,7 @@
 <section class="card mb-3">
   <div class="card-header gap-2 flex-wrap">
     <h2 class="card-title mb-0 text-break"><%= item["name"] %></h2>
-    <%= order_badge(order.status, Order::STATES) %>
+    <%= fulfillment_badge(order) %>
   </div>
   <div class="card-body">
     <%= render "admins/shared/field_rows", spacious: true, columns: 3, fields: {
@@ -19,6 +19,9 @@
 </section>
 <%= render "scheduling", order: order if @time_needed %>
 <%= render "dispatch", order: order if @dispatch_events %>
+<% if user_access.coordinate_orders? && (order.assignment["status"] == "accepted" || order.details["unfulfilled"] || order.details["fulfillment_events"]) %>
+  <%= render "fulfillment", order: order %>
+<% end %>
 <%= render "change", order: order if @change_visible %>
 <%= render "materials", order: order if Appointments::Materials.open?(order) && (Appointments::Materials.needed?(order) || order.assignment["status"] == "accepted") %>
 <%= render "coordination", order: order if @history %>
@@ -38,7 +41,7 @@
   <div class="card-body">
     <%= render "admins/shared/field_rows", spacious: true, columns: 3, fields: {
           "项目售价" => order_amount(item["price"]), "应付金额" => order_amount(order.amount_due), "支付状态" => order_badge(order.payment_label_key, Order::PAYMENT_LABELS),
-          "实付金额" => financial_amount(order.reported_paid, fallback: "待核实"), "已退金额" => order_amount(order.refunded), "退款状态" => (order.details.dig("change", "state") == "refund" ? "待核实全退" : order_badge(order.refund_status, Order::REFUNDS)) },
+          "实付金额" => financial_amount(order.reported_paid, fallback: "待核实"), "已退金额" => order_amount(order.refunded), "退款状态" => (order.details.dig("change", "state") == "refund" ? "待核实全退" : (order.cash_refund_pending? ? "全退待办理" : order_badge(order.refund_status, Order::REFUNDS))) },
           hints: { "应付金额" => "协调时保留申请时的项目售价，下单人确认费用后再确定应付金额。",
                    "支付状态" => ("本单无需现金付款。权益结清后才会进入服务安排，次卡在正式开始服务时核销。" if order.priced? && order.payable.zero?) } %>
     <% if order.payment["issue"] %>

@@ -36,7 +36,7 @@
       <% if state == "expired" %>
         <div class="text-danger mt-2">接单已超时，本轮邀请失效，待系统撤回。</div>
       <% end %>
-    <% elsif data["status"] == "accepted" && order.status.in?(%w[pending_confirmation scheduled]) %>
+    <% elsif data["status"] == "accepted" && order.status.in?(%w[pending_confirmation scheduled in_service]) %>
       <%= render "admins/shared/field_rows", columns: 2, spacious: true, fields: {
             "当前接单人" => "#{@invited_name} · ##{order.taker_id}", "邀请方式" => Appointments::Dispatch::KINDS[data["kind"]],
             "派单编号" => data["attempt_no"], "接单时间" => (admin_list_time(Time.zone.iso8601(data["accepted_at"])) if data["accepted_at"]) } %>

@@ -39,7 +39,15 @@
          when "missing" then "下单人补交到本单家庭档案"
          when "waiting" then "人员接单后由下单人逐项授权"
          when "consent" then "下单人授权当前接单人查看"
-         else order.status == "scheduled" ? "按约定时间服务" : "按原单继续安排人员"
+         else
+           if order.status != "scheduled"
+             "按原单继续安排人员"
+           elsif order.fulfillment.dig("absence", "state") == "reported"
+             "客服核实失联情况"
+           else
+             { "confirmed" => "核实到场后验证开始", "pending" => "客服核实异常签到", "rejected" => "服务人员补充签到" }
+               .fetch(order.fulfillment["state"], "服务人员到场签到")
+           end
        end %>
     <%= render "admins/shared/field_rows", fields: rows, columns: 2, spacious: true %>
     <% if Appointments::Materials.overdue?(order) %>

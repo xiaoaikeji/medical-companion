@@ -41,6 +41,23 @@ class BookingSettingsFlowTest < ActionDispatch::IntegrationTest
     assert_response :forbidden
   end
 
+  test "absence wait is versioned, positive and read only for customer service" do
+    state = form(@writer)
+    assert_equal "30", state[:values]["wait_minutes"]
+    submit(state, "wait_minutes" => "0")
+    assert_response :unprocessable_content
+    submit(state, "wait_minutes" => "45")
+    assert_redirected_to admins_booking_settings_path
+    submit(state, "wait_minutes" => "25")
+    assert_response :unprocessable_content
+    assert_equal [ [ 30, 45, 1 ] ], values("wait_minutes")
+    sign_in @desk
+    get admins_booking_settings_path
+    assert_select "#booking-settings-readonly", text: /失联等待时长.*45 分钟/m
+    submit(state, "wait_minutes" => "20")
+    assert_response :forbidden
+  end
+
   test "acceptance minutes are positive, separately versioned and only editable by operations" do
     state = form(@writer)
     assert_equal "15", state[:values]["accept_minutes"]
@@ -335,6 +352,7 @@ class BookingSettingsFlowTest < ActionDispatch::IntegrationTest
     { tokens: Directory::Change::SETTING_KEYS.to_h { |k| [ k, html.at_css("input[name='setting_token[#{k}]']")["value"] ] },
       values: { "material_minutes" => html.at_css("#booking_settings_material_minutes")["value"].to_s,
                 "material_lead" => html.at_css("#booking_settings_material_lead")["value"].to_s,
+                "wait_minutes" => html.at_css("#booking_settings_wait_minutes")["value"].to_s,
                 "accept_minutes" => html.at_css("#booking_settings_accept_minutes")["value"].to_s,
                 "payment_minutes" => html.at_css("#booking_settings_payment_minutes")["value"].to_s,
                 "verify_mobile" => html.at_css("#booking_settings_verify_mobile input[checked]")&.[]("value"),

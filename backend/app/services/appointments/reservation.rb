@@ -15,6 +15,9 @@ module Appointments
       case outcome.to_s
       when "closed"
         return order if order.status == "cancelled" && order.payment_status == "closed" && order.paid.zero?
+      when "release"
+        return order if order.status == "cancelled" && order.payment_status == "covered" && order.paid.zero? &&
+          order.checkout["choice"] == "card" && !order.fulfillment["started_at"] && order.details["unfulfilled"]
       when "paid"
         return order if order.payment_status == "paid" && order.paid_at && order.paid == order.payable
         return order if order.payment_status == "covered" && order.payable.zero?

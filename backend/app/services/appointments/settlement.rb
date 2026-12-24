@@ -62,7 +62,7 @@ module Appointments
     end
 
     # A read under the original locks. No charge, hold or redemption here.
-    def verify_settled!(at: @at)
+    def verify_settled!(at: @at, releasing: false)
       order = @order
       unless Reservation.verify!(order.order_no, order.user_id, :paid) && order.checkout["payable"] == order.payable &&
           order.checkout["price"] == order.item["price"] && order.checkout["item"] == order.item["code"]
@@ -75,6 +75,7 @@ module Appointments
         !order.payment_no && order.paid.zero? && order.payment["covered_at"].present?
       end
       raise Marketing::Pending unless settled
+      return Redemption.held!(order) if card? && releasing
       return card!(at) if card?
 
       events = MarketingEvent.where(kind: "checkout", user_id: order.user_id, number: order.order_no)
@@ -83,7 +84,7 @@ module Appointments
           events.find_by(action: "settle")&.result&.dig("paid") == true
         raise Marketing::Pending
       end
-    rescue Marketing::Pending, ArgumentError, TypeError, ActiveRecord::RecordNotFound
+    rescue Marketing::Pending, ArgumentError, TypeError, KeyError, ActiveRecord::RecordNotFound
       raise Catalog::Error, "请先核实本单的收款和权益结清记录"
     end
 

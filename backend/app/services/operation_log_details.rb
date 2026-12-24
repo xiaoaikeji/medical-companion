@@ -94,6 +94,17 @@ class OperationLogDetails
   end
 
   def self.for(log)
+    if log.category == "appointment" && Appointments::Fulfillment::ACTIONS.key?(log.action)
+      data = log.details
+      rows = {}
+      { "order_no" => "订单编号", "attempt_no" => "派单编号" }.each do |key, label|
+        rows[label] = data[key] if data[key].is_a?(String) && BusinessNumber::FORMAT.match?(data[key])
+      end
+      rows["服务人员"] = "##{Directory.id(data["taker_id"])}" if Directory.id(data["taker_id"])
+      rows["迟到"] = "#{data["late_minutes"]} 分钟" if data["late_minutes"].is_a?(Integer)
+      rows["办理结果"] = Appointments::Fulfillment::ACTIONS[log.action]
+      return Projection.new(rows, false)
+    end
     if (log.category == "appointment" && Appointments::Change::ACTIONS.key?(log.action)) ||
         (log.category == "personnel" && Appointments::Leave::ACTIONS.key?(log.action))
       data = log.details
@@ -412,7 +423,7 @@ class OperationLogDetails
         rows["变更前"] = before["reply_minutes"].is_a?(Integer) ? "#{before["reply_minutes"]} 分钟" : "未设置"
         rows["变更后"] = "#{after["reply_minutes"]} 分钟"
       end
-      (Directory::TRAVEL.keys + %w[payment_minutes accept_minutes]).each do |key|
+      (Directory::TRAVEL.keys + %w[payment_minutes accept_minutes wait_minutes]).each do |key|
         if before[key].is_a?(Integer) && after[key].is_a?(Integer) && before[key] != after[key]
           rows["变更前"] = "#{before[key]} 分钟"
           rows["变更后"] = "#{after[key]} 分钟"

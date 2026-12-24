@@ -146,8 +146,8 @@ module Marketing
       change_entry(entry, "use", outcome, actor: actor, permission: :redeem, at: at, reason: reason) do |card, row|
         result = {}
         if Marketing.plans == PeizhenMarketing
-          order = Appointments::Reservation.verify!(row.number, row.user_id, outcome == "closed" ? :closed : :paid)
-          raise Pending, "尚未开始服务，不能核销" if order && outcome == "confirmed" && order.status != "in_service"
+          order = Appointments::Reservation.verify!(row.number, row.user_id, outcome == "closed" ? :release : :paid)
+          Appointments::Redemption.verify_use!(order, row, outcome, at) if order
         end
         if outcome == "confirmed"
           raise Error, "核销时间无效" unless at&.between?(row.created_at, Time.current) && (!(card.expires_at || card.activate_by) || at < (card.expires_at || card.activate_by))

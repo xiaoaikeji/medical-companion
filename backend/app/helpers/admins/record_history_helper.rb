@@ -36,7 +36,7 @@ module Admins::RecordHistoryHelper
     path = record_target_path(log)
     return unless path
 
-    options = Appointments::Change::ACTIONS.key?(log.action) || Appointments::Leave::ACTIONS.key?(log.action) ? { target: "_blank", rel: "noopener" } : {}
+    options = (Appointments::Change::ACTIONS.key?(log.action) || Appointments::Fulfillment::ACTIONS.key?(log.action)) || Appointments::Leave::ACTIONS.key?(log.action) ? { target: "_blank", rel: "noopener" } : {}
     link_to path, **options, class: "btn btn-sm btn-info text-nowrap" do
       safe_join([ render("layouts/admins/icon", name: :eye), label ])
     end
@@ -55,8 +55,8 @@ module Admins::RecordHistoryHelper
         admins_user_patient_path(owner, id, from_log: log.id, back: @list_context)
       end
     when "Order"
-      if Appointments::Change::ACTIONS.key?(log.action) && user_access.orders.exists?(id)
-        admins_order_path(id, anchor: "change")
+      if (Appointments::Change::ACTIONS.key?(log.action) || Appointments::Fulfillment::ACTIONS.key?(log.action)) && user_access.orders.exists?(id)
+        admins_order_path(id, anchor: Appointments::Fulfillment::ACTIONS.key?(log.action) ? "fulfillment" : "change")
       end
     when "Taker"
       if Appointments::Leave::ACTIONS.key?(log.action) && Appointments::Leave.permitted?(user_access) &&

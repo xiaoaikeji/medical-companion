@@ -1,0 +1,119 @@
+<% flow = Appointments::Fulfillment
+   data = order.fulfillment
+   state = data["state"]
+   open = Appointments::Change.before_start?(order) && Appointments::PatientOrders.facts(order).eligible
+   reported = data.dig("absence", "state") == "reported"
+   closed = order.details["unfulfilled"]
+   events = order.details.fetch("fulfillment_events", [])
+   status = { "confirmed" => "已签到，待验证", "pending" => "异常签到待核实", "rejected" => "待补充签到",
+              "started" => "已开始服务" }[state] || (open ? "未签到" : "历史记录")
+   status = "失联待处理" if reported
+   status = "未履约，已取消" if closed
+   actions = {}
+   fields = {}
+   { "submitted_at" => "签到提交", "arrived_at" => "实际到场", "checked_in_at" => "签到生效",
+     "started_at" => "实际开始", "expected_end_at" => "预计结束" }.each do |key, label|
+     fields[label] = admin_list_time(Time.zone.iso8601(data[key])) if data[key]
+   end
+   if data["late_minutes"]
+     fields["到场情况"] = data["late_minutes"].positive? ? "迟到 #{data['late_minutes']} 分钟" : "按时到场"
+     fields["迟到处理"] = data.dig("late_review", "note") || "待联系核实" if data["late_minutes"].positive?
+     fields["联系情况"] = data.dig("late_review", "contact")
+   end
+   if open && data["report_at"]
+     fields["最早上报失联"] = Time.zone.iso8601(data["report_at"]).strftime("%Y-%m-%d %H:%M:%S")
+     fields["等候时长"] = "#{data['wait_minutes']} 分钟"
+   end
+   fields["上报时间"] = admin_list_time(Time.zone.iso8601(data.dig("absence", "at"))) if reported
+   fields["到场说明"] = data["note"]
+   fields["缺少资料"] = flow::MISSING.values_at(*data["missing"]).join("、") if data["missing"].present?
+   fields["缺项原因"] = data["reason"]
+   fields["到场地点"] = data["place"]
+   fields["核实意见"] = data.dig("checkin_review", "note")
+   fields["开始方式"] = data["assistance"] ? "客服协助" : "本人验码" if data["started_at"]
+   fields["协助原因"] = data.dig("assistance", "note")
+   if closed
+     fields["取消原因"] = { "absent" => "失联且无法继续", "cancel_before_start" => "下单人主动取消" }[closed["reason"]] ||
+       Appointments::Change::REASONS[closed["reason"]]
+     fields["实付待退"] = "#{order_amount(closed['refund_due'])}，待办理" if order.cash_refund_pending?
+     fields["现金退款"] = "无需退款" if order.paid.zero?
+     fields["次卡次数"] = "已释放 1 次" if closed["pass_entry_id"] && @redemption == "closed"
+     fields["抵扣权益"] = "待核实返还" if closed["benefits_pending"]
+     fields["到场补偿"] = "另行核实"
+   end %>
+<section class="card mb-3" id="fulfillment">
+  <div class="card-header flex-wrap gap-2">
+    <h2 class="card-title mb-0">签到与开始服务</h2>
+    <%= render "admins/shared/field_help", label: "查看签到与计时规则",
+          text: "签到只记录到场。等待从预约与到场中较晚的时间起算。验证开始后计足服务时长，用卡订单同时核销。" %>
+    <span class="fw-medium <%= reported || state == 'pending' ? 'text-warning' : 'text-primary' %>"><%= status %></span>
+  </div>
+  <div class="card-body">
+    <%= render "admins/shared/field_rows", columns: 3, spacious: true, fields: fields.compact if fields.compact.any? %>
+    <% if open && state.in?(%w[pending confirmed]) %>
+      <div class="d-flex gap-2 flex-wrap mt-3">
+        <% { "photo" => "核查现场照片", "location" => "核查签到定位" }.each do |key, label| %>
+          <% if data[key == "photo" ? "photo_id" : key] %>
+            <%= button_to arrival_evidence_admins_order_path(order, @context), params: { version: order.lock_version, evidence: key },
+                  form: { target: "_blank", data: { turbo: false } }, class: "btn btn-sm" do %>
+              <%= render "layouts/admins/icon", name: :eye %><%= label %>
+            <% end %>
+          <% end %>
+        <% end %>
+      </div>
+    <% end %>
+    <% if data["pass_review"] %><div class="mt-2 text-danger"><%= data["pass_review"] %>。保留原占用，待客服核实。</div><% end %>
+    <% if data["blocked"] %><div class="mt-2 text-danger"><%= data["blocked"] %></div><% end %>
+    <% if data["contacts"].present? %>
+      <div class="mt-3">联系记录</div>
+      <% data["contacts"].reverse_each do |contact| %>
+        <div class="text-secondary"><%= admin_list_time(Time.zone.iso8601(contact["time"])) %> · <%= contact["result"] == "reached" ? "已联系上" : "未联系上" %></div>
+      <% end %>
+    <% end %>
+    <% if open && state == "pending" %>
+      <% actions["approve"] = [ "核实到场", :check, "核准后按实际到场时间判断迟到，仍需验证开始。" ]
+         actions["reject"] = [ "要求补充", :edit, "请写明未通过原因和需要补充的资料。" ] %>
+    <% end %>
+    <% if (open || @serving) && data["late_minutes"].to_i.positive? && !data["late_review"] %>
+      <% actions["late"] = [ "登记迟到处理", :edit, "请核查迟到原因，记录联系和处理结果。" ] %>
+    <% end %>
+    <% if open && reported %>
+      <% actions["reached"] = [ "恢复验证", :check, "双方可以继续履约，恢复正常验证流程。" ]
+         actions["absent"] = [ "失联关单", :alert, "取消本单，释放已占卡次。实付全退待办理，到场补偿另核。" ] %>
+    <% elsif open && state == "confirmed" && order.status == "scheduled" %>
+      <% actions["assist"] = [ "协助开始", :check, "仅限确实无法提供验证码。确认后开始计时，用卡订单同时核销。" ] %>
+    <% end %>
+    <% if open && !reported %>
+      <% actions["cancel"] = [ "核实用户取消", :close, "确认下单人主动要求取消且未开始服务。释放已占卡次，实付全退待办理，补偿另核。" ] %>
+    <% end %>
+    <% if actions.any? %>
+      <div class="d-flex flex-wrap gap-2 <%= 'mt-3' if fields.compact.any? %>">
+        <% actions.each do |key, (label, icon, _)| %>
+          <button class="btn <%= key.in?(%w[absent cancel]) ? 'btn-outline-danger' : ('btn-primary' unless key == 'reject') %>" type="button"
+                  data-bs-toggle="modal" data-bs-target="#arrival-<%= key %>"><%= render "layouts/admins/icon", name: icon %><%= label %></button>
+        <% end %>
+      </div>
+    <% end %>
+    <% if events.any? %>
+      <details class="mt-3">
+        <summary class="text-secondary">履约记录（<%= events.size %>）</summary>
+        <ol class="timeline mt-3 mb-0">
+          <% events.reverse_each do |event| %>
+            <li class="timeline-event">
+              <div class="timeline-event-icon rounded-circle bg-blue-lt"><%= render "layouts/admins/icon", name: :history %></div>
+              <div class="timeline-event-card text-break">
+                <div class="d-flex flex-wrap gap-2 justify-content-between">
+                  <strong><%= flow::ACTIONS["appointment.#{event['action']}"] %></strong>
+                  <span class="text-secondary small"><%= admin_list_time(Time.zone.iso8601(event["at"])) %></span>
+                </div>
+                <%= event["note"] %>
+                <div class="text-secondary"><%= event["actor"] == "Admin" ? "经办人" : "服务人员" %> #<%= event["actor_id"] %> · 派单 <%= event["attempt_no"] %></div>
+              </div>
+            </li>
+          <% end %>
+        </ol>
+      </details>
+    <% end %>
+  </div>
+</section>
+<%= render "arrival_dialogs", order: order, actions: actions if actions.any? %>

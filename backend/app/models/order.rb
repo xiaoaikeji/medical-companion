@@ -7,6 +7,7 @@ class Order < ApplicationRecord
   PAYMENT_LABELS = PAYMENTS.merge("settling" => "待权益结清", "review" => "待核账").freeze
   REFUNDS = { "none" => "无退款", "processing" => "退款中", "partial" => "部分退款", "full" => "全部退款" }.freeze
 
+  has_many_attached :arrival_photos
   belongs_to :user
   belongs_to :app
   belongs_to :patient
@@ -27,6 +28,7 @@ class Order < ApplicationRecord
   validate :preserve_checkout, on: :update
   validate :preserve_payment, on: :update
   validate :check_people
+  validate :preserve_start, on: :update
   before_destroy { throw :abort }
 
   def self.origin_for(app)
@@ -37,6 +39,7 @@ class Order < ApplicationRecord
   def item = snapshot.fetch("item")
   def source = details.fetch("source")
   def location = snapshot.fetch("location")
+  def fulfillment = details.fetch("fulfillment", {})
   def assignment = details.fetch("assignment", {})
   def coordination = assignment["coordination"] || {}
 
@@ -51,6 +54,10 @@ class Order < ApplicationRecord
   def active_invitation?(attempt)
     invited?(attempt) && invitation_due > Time.current
   end
+  def cash_refund_pending?
+    status == "cancelled" && refund_status == "none" && details.dig("unfulfilled", "refund_due").to_i.positive?
+  end
+
   def amount_due = priced? ? payable : nil
 
   # A conflicting receipt can arrive after either settlement or closure.
@@ -89,6 +96,13 @@ class Order < ApplicationRecord
   end
 
   private
+
+  def preserve_start
+    previous = details_in_database.dig("fulfillment", "started_at")
+    if previous && (fulfillment["started_at"] != previous || (status == "cancelled" && !details_in_database.dig("fulfillment", "ended_at")))
+      errors.add(:base, "已开始服务，请保留起点并转人工核实")
+    end
+  end
 
   def preserve_payment
     original = payment_in_database

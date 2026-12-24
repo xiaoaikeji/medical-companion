@@ -259,6 +259,10 @@ class AppointmentResponseTest < ActionDispatch::IntegrationTest
       assert_select "nav a.active", text: "待逐项授权"
       assert_select "a[href=?]", admins_orders_path(origin), text: /重置筛选/
       get css_select("tbody a.btn-info").sole["href"]
+      assert_select "section.card:first-of-type .card-header .badge", text: "人员已接单"
+      get admins_order_path(pending, origin.merge(status: "scheduled"))
+      assert_select "section.card:first-of-type .card-header .badge", text: "人员已接单"
+      get admins_order_path(pending, combination)
       assert_select "a[href=?]", admins_orders_path(combination), text: /返回预约订单/
       get admins_orders_path(filters.merge(status: "scheduled", material: "ready"))
       assert_select "tbody tr", count: 1, text: /#{ready.order_no}/

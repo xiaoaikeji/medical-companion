@@ -49,6 +49,10 @@ module Appointments
       invalid! if state != :coordinating && (!Directory.id(person) || !start)
       actual, ended = %w[started_at ended_at].map { |key| time(@row.details.dig("fulfillment", key)) }
       invalid! if ended && (!actual || ended < actual)
+      if actual
+        start = actual
+        finish = actual + duration.minutes
+      end
       { order_id: @row.id, number: @row.order_no, version: @row.lock_version, service_id: @row.service_id,
         patient_id: @row.patient_id, requires_presence: presence, state: state, taker_id: Directory.id(person),
         confirmed_hospital_id: @row.hospital_id, start_at: start, end_at: finish, actual_start_at: actual,

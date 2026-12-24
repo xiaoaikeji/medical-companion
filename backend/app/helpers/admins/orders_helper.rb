@@ -105,20 +105,11 @@ module Admins::OrdersHelper
   end
 
   def arrangement_state(order)
-    return unless order.status == "pending_confirmation"
-    return "accepted" if order.assignment["status"] == "accepted" && order.taker_id
-    return unless Appointments::Dispatch.settled?(order)
-    if order.invited?(order.assignment["attempt_no"])
-      return order.invitation_due > Time.current ? "invited" : "expired"
-    end
-    order.assignment["handoff"].presence_in(%w[dispatch review])
+    order.fulfillment_key.presence_in(Admins::OrderList::ARRANGEMENTS.keys)
   end
 
   def fulfillment_badge(order)
-    key = arrangement_state(order)
-    return order_badge(order.status, Order::STATES) unless key
-
-    order_badge(key, Admins::OrderList::STATES)
+    order_badge(order.fulfillment_key, Admins::OrderList::STATES)
   end
 
   def material_choice(data, type)
@@ -138,7 +129,7 @@ module Admins::OrdersHelper
     return "服务人员 ##{order.taker_id}" if order.taker_id
 
     if order.status == "pending_confirmation" && (handoff = order.details.dig("assignment", "handoff"))
-      return Appointments::Settlement::HANDOFFS.fetch(handoff)
+      return Appointments::Settlement::HANDOFFS.fetch(handoff, "待核实安排")
     end
     return "已取消" if order.status == "cancelled"
     return "尚未派出" if order.coordination["state"] == "checkout"

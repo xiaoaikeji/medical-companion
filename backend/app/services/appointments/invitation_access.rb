@@ -50,7 +50,10 @@ module Appointments
         raise Patients::Denied unless verified?(identity, person)
         User.lock("FOR SHARE NOWAIT").find_by!(id: order.user_id, status: "active")
         Patient.active.lock("FOR SHARE NOWAIT").find_by!(id: order.patient_id, user_id: order.user_id)
-        { attempt_no: attempt, version: order.lock_version, service: order.item["name"], start_at: order.scheduled_at,
+        { attempt_no: attempt, version: order.lock_version,
+          arrival: order.fulfillment.slice("state", "arrived_at", "report_at", "late_minutes", "blocked"),
+          correction: (order.fulfillment.dig("checkin_review", "note") if order.fulfillment["state"] == "rejected"),
+          service: order.item["name"], start_at: order.scheduled_at,
           area: order.location["area"], hospital: order.location["hospital"], patient: order.snapshot.dig("patient", "name"),
           contact: order.details.fetch("contact").slice("name", "phone"),
           address: (order.details["address"] if order.location["type"] == "home") }.compact

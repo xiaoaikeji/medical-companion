@@ -3,7 +3,7 @@ module AppointmentBenefits
     group = { title: "门诊陪同", items: [ @service.code ], units: 1, durations: { @service.code => @service.duration } }
     offer = MarketingOffer.create!(name: "门诊关怀卡", kind: "plan", enabled: true, terms: {})
     purchase = PassPurchase.create!(user: @buyer, app: @apps.first, marketing_offer: offer, number: SecureRandom.hex,
-      paid: 18000, paid_at: Time.current, state: "paid", snapshot: { name: offer.name, groups: { office: group } })
+      paid: 18000, paid_at: Time.current, state: "paid", snapshot: { name: offer.name, activation: "first", days: 60, groups: { office: group } })
     PassCard.create!(pass_purchase: purchase, holder: holder, activate_by: deadline)
   end
 

@@ -26,6 +26,8 @@ class AppointmentSchedulingTest < ActionDispatch::IntegrationTest
       assert_response :success
       assert_select "tbody tr", count: 1, text: /待补时间/
       assert_select "a[href*='status=awaiting_time']", minimum: 1
+      get admins_order_path(order, filter)
+      assert_select "section.card:first-of-type .card-header .badge", text: "待补时间"
     end
     context = paths.last.merge(status: "awaiting_time", page: 2, q: order.order_no, app_id: order.app_id)
     get admins_order_path(order, context.merge(slot_date: @at.to_date.iso8601, slot_time: "10:00"))

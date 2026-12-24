@@ -7,6 +7,7 @@ module Admins
       return render :index, status: :unprocessable_content unless days
 
       rows = OrderList.follow_up(@scope, @filters[:follow_up])
+      rows = OrderList.arrival(rows, @filters[:arrival])
       if (q = @filters[:q])
         buyers = user_access.users.matching_identity(q).select(:id)
         rows = rows.where(user_id: buyers).or(rows.where("orders.order_no ILIKE ?", "%#{Order.sanitize_sql_like(q)}%"))
@@ -21,7 +22,7 @@ module Admins
     end
 
     def show
-      @order = @scope.find(Directory.id(params[:id]))
+      @order = OrderList.filter(@scope.where(id: Directory.id(params[:id])), status: nil, material: nil).take!
       @buyer = buyers_for(@order.user_id).first!
       if (quote = @order.checkout) && quote["choice"] == "card"
         @redemption = PassEntry.where(kind: "use", number: @order.order_no, user_id: @order.user_id,
@@ -43,6 +44,44 @@ module Admins
       if user_access.coordinate_orders? && Appointments::Scheduling.waiting(@scope).exists?(id: @order.id)
         prepare_time
       end
+    end
+
+    def fulfillment
+      return head :forbidden unless user_access.coordinate_orders?
+      row = @scope.find(Directory.id(params[:id]))
+      date, time = params.values_at(:arrival_date, :arrival_time)
+      if TakerSchedule.date(date) && time.is_a?(String) && TakerSchedule::TIME.match?(time)
+        arrived_at = Time.zone.iso8601("#{date}T#{time}:00")
+      end
+      result = Appointments::Fulfillment.handle!(current_admin, row.id, version: arrival_version, operation: params[:operation],
+        note: params[:review_note], checks: params.fetch(:checks, []), arrived_at: arrived_at, contact_result: params[:contact_result])
+      message = { started: "已开始服务", cancelled: "已核实未履约，原单已取消" }[result]
+      if result.in?(%i[conflict pass_review])
+        return redirect_to admins_order_path(row, @base.merge(list_page_params, anchor: "fulfillment")),
+          alert: "暂未开始，请核实本单#{result == :conflict ? '时段冲突' : '次卡和结清依据'}", status: :see_other
+      end
+      redirect_to admins_order_path(row, @base.merge(list_page_params, anchor: "fulfillment")),
+        notice: message || "已登记核实结果", status: :see_other
+    rescue Patients::Denied
+      head :forbidden
+    rescue Catalog::Error, Marketing::Error => error
+      redirect_to admins_order_path(row, @base.merge(list_page_params, anchor: "fulfillment")),
+        alert: error.is_a?(Catalog::Error) ? error.message : "次卡状态已变化，请先核实原单", status: :see_other
+    end
+
+    def arrival_evidence
+      response.headers["Cache-Control"] = "private, no-store"
+      return head :forbidden unless user_access.coordinate_orders? && params[:evidence].in?(%w[photo location])
+      row = @scope.find(Directory.id(params[:id]))
+      photo = params[:evidence] == "photo"
+      result = Appointments::Fulfillment.evidence(current_admin, row.id, version: arrival_version, photo: photo)
+      if photo
+        send_data result.last, type: result.first, disposition: "inline", filename: "arrival.#{MediaUpload::IMAGES.key(result.first)}"
+      else
+        render plain: "签到时定位（纬度、经度） #{result.join('，')}"
+      end
+    rescue Patients::Denied, Catalog::Error, MediaUpload::Invalid, ActiveRecord::RecordNotFound
+      head :not_found
     end
 
     def change_arrangement
@@ -142,6 +181,10 @@ module Admins
     end
 
     private
+
+    def arrival_version
+      params[:version].to_i if params[:version].is_a?(String) && params[:version].match?(/\A\d+\z/)
+    end
 
     def prepare_change
       @plan = @order.details.fetch("change", {})
@@ -250,6 +293,7 @@ module Admins
 
       @filters = { q: params.permit(:q)[:q]&.strip&.first(100).presence,
         status: params[:status].presence_in(OrderList::STATES.keys), material: params[:material].presence_in(OrderList::MATERIALS.keys),
+        arrival: params[:arrival].presence_in(OrderList::ARRIVAL.keys),
         follow_up: params[:follow_up].presence_in(OrderList::FOLLOW_UP.keys),
         payment_status: params[:payment_status].presence_in(Order::PAYMENT_LABELS.keys),
         app_id: source, date_range: params.permit(:date_range)[:date_range].presence }.compact

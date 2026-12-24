@@ -1,11 +1,13 @@
 require "test_helper"
 require_relative "../support/appointment_setup"
+require_relative "../support/appointment_worker"
 require_relative "../support/appointment_benefits"
 require_relative "../support/wechat_http_test"
 require_relative "../support/wechat_pay_protocol"
 
 class AppointmentPaymentsTest < ActionDispatch::IntegrationTest
   include AppointmentSetup
+  include AppointmentWorker
   include AppointmentBenefits
   include WechatHttpTest
   include WechatPayProtocol
@@ -465,6 +467,48 @@ class AppointmentPaymentsTest < ActionDispatch::IntegrationTest
     assert_equal 1, MarketingEvent.where(kind: "checkout", action: "settle").count
     assert_equal 1, Log.where(action: "appointment.time_set").count
     assert_nil order.taker_id
+  end
+
+  %w[assist cancel].each do |operation|
+    test "cash receipt stays intact on verified #{operation} with no redemption" do
+      @service.update!(rules: @service.rules.merge("required_documents" => []))
+      @values[:service_version] = @service.lock_version
+      order = submit
+      start(order)
+      notify(order, data(order))
+      assert_response :success
+      Appointments::Dispatch.direct!(order.id)
+      session = appointment_session(@apps.last, @worker)
+      agent = create_authorized_admin!(username: "cashdesk", role: "customer_service")
+      flow = Appointments::Fulfillment
+      attempt = order.reload.assignment.fetch("attempt_no")
+      original = order.payment
+      as_worker do
+        Appointments::Dispatch.respond!(session, id: order.id, attempt: attempt, version: order.lock_version, answer: :accept)
+        travel_to @at
+        flow.check_in!(session, order.id, attempt: attempt, version: order.reload.lock_version, note: "大厅等候",
+          missing: %w[location photo], reason: "禁拍且定位失败", place: "门诊大厅")
+      end
+      flow.handle!(agent, order.id, version: order.reload.lock_version, operation: "approve", checks: [ "arrival" ],
+        note: "已核实到场", arrived_at: @at)
+      flow.handle!(agent, order.id, version: order.reload.lock_version, operation: operation,
+        checks: flow::CHECKS.fetch(operation), note: "电话核实双方，家人无法给码")
+      assert_equal original, order.reload.payment
+      assert_equal 18800, order.paid
+      assert_equal 0, order.refunded
+      assert_equal "none", order.refund_status
+      assert_empty PassEntry.where(number: order.order_no)
+      if operation == "cancel"
+        assert_equal "cancelled", order.status
+        assert_equal 18800, order.details.dig("unfulfilled", "refund_due")
+        sign_in agent
+        get admins_order_path(order)
+        assert_select "#amount", text: /全退待办理/
+        assert_select "#fulfillment", text: /188 元，待办理/
+      else
+        assert_equal "in_service", order.status
+      end
+    end
   end
 
   test "duplicate receipts cannot issue twice" do

@@ -11,6 +11,21 @@ module Admins
     GROUPS = { "materials" => "材料待办", "overdue" => "补交超时" }.freeze
     MATERIALS = GROUPS.merge(Appointments::Materials::LABELS).freeze
 
+    ARRIVAL = { "pending" => "异常签到待核实", "late" => "迟到待跟进", "absence" => "失联待处理",
+      "conflict" => "开始冲突", "pass" => "用卡待核实", "cancelled" => "未履约待核对" }.freeze
+
+    def self.arrival(scope, key)
+      case key
+      when "pending" then scope.where("details#>>'{fulfillment,state}' = 'pending'")
+      when "late" then scope.where("details#>'{fulfillment,late_minutes}' > '0'::jsonb AND details#>'{fulfillment,late_review}' IS NULL")
+      when "absence" then scope.where("details#>>'{fulfillment,absence,state}' = 'reported'")
+      when "pass" then scope.where("details#>>'{fulfillment,pass_review}' IS NOT NULL")
+      when "conflict" then scope.where("details#>>'{fulfillment,blocked}' IS NOT NULL")
+      when "cancelled" then scope.where("details->'unfulfilled' IS NOT NULL")
+      else scope
+      end
+    end
+
     FOLLOW_UP = { "change" => "待核定方案", "reply" => "待下单人确认", "exit" => "退出待审",
       "refund" => "待核实全退", "manual" => "人工交接" }.freeze
 
