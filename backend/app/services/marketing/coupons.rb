@@ -96,6 +96,9 @@ module Marketing
         responsibility: responsibility, active: false) do
         row = original!(coupon, user, number, "used")
         row.update!(state: available_state(row))
+        if Marketing.coupons == PeizhenMarketing && row.state == "expired" && responsibility == :unknown
+          raise Appointments::Cancellation::BenefitReview
+        end
         if Marketing.coupons == PeizhenMarketing && responsibility == :platform && row.state == "expired"
           Marketing.run("coupon", "replace", user: user, number: number, id: row.id, refund: refund, active: false) do
             now = Time.current

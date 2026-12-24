@@ -1,0 +1,80 @@
+<% flow = Appointments::Cancellation
+   reasons = Appointments::CancellationRefund::REASONS
+   facts = order.cancellation
+   request = order.cancellation_request
+   review = facts["closed_at"] && facts["party"] == "unknown"
+   initiator = facts["initiator_type"] == "admin" ? "后台经办" : "下单人"
+   fields = { "发起人" => "#{initiator} ##{facts['initiator_id']}", "取消原因" => flow::LABELS[facts["reason"]],
+     "发起时间" => admin_list_time(Time.zone.iso8601(facts["requested_at"])),
+     "核定责任" => flow::PARTIES[facts["party"]], "取消时间" => (admin_list_time(Time.zone.iso8601(facts["closed_at"])) if facts["closed_at"]),
+     "补充说明" => facts["note"] }
+   if facts["notice"] == "pending"
+     fields["人员提醒"] = "取消待通知"
+   end
+   if facts["reviewer_id"]
+     fields.merge!("核实人" => "管理员 ##{facts['reviewer_id']}", "核实时间" => admin_list_time(Time.zone.iso8601(facts["reviewed_at"])),
+       "核实依据" => facts["basis"])
+   end
+   if facts["benefits_returned_at"]
+     fields["抵扣权益"] = "已按原单处理"
+   elsif order.payment_status == "covered" && order.details.dig("unfulfilled", "benefits_pending")
+     fields["抵扣权益"] = "待核实返还"
+   end
+   if order.paid.positive?
+     fields.merge!("原实付" => order_amount(order.paid), "累计已退" => order_amount(order.refunded),
+       "其他在途" => (order_amount(facts["reserved_elsewhere"]) if facts["reserved_elsewhere"]))
+     if request
+       fields["退款单号"] = request["refund_no"]
+       fields["本次申请"] = order_amount(request["amount_cents"])
+       fields["办理方式"] = request["decision"] == "auto_service" ? "自动全退，执行前复核" : "人工审核"
+       fields["核实事项"] = reasons[request["review_reason"]]
+     else
+       fields["剩余额度"] = order_amount(facts["available_cents"]) if facts["available_cents"]
+       fields["退款跟进"] = reasons[facts["route"]]
+     end
+   end %>
+<section class="card mb-3" id="cancellation">
+  <div class="card-header flex-wrap gap-2">
+    <h2 class="card-title mb-0">取消与退款</h2>
+    <%= render "admins/shared/field_help", label: "查看取消退款说明",
+          text: "未开始服务按原实付退清。其他在途退款要先查清。申请金额只保留额度，实际到账另看退款记录。" %>
+    <% if !facts["closed_at"] || order.payment["issue"] %>
+      <span class="text-warning">原收款待核实</span>
+    <% elsif request %>
+      <span class="text-primary"><%= Admins::FinancialRecordsController::REFUND_LABELS[request["status"]] %></span>
+    <% elsif order.payment_status == "closed" %>
+      <span class="text-secondary">未付关闭</span>
+    <% end %>
+    <% if review %>
+      <button type="button" class="btn ms-auto" data-bs-toggle="modal" data-bs-target="#cancel-review">
+        <%= render "layouts/admins/icon", name: :check %>核实责任
+      </button>
+    <% end %>
+  </div>
+  <div class="card-body">
+    <% unless facts["closed_at"] %>
+      <div class="alert alert-warning mb-3">已停止付款，保留时段和冻结权益。核实未付并关单后释放，已付则按实付办理。</div>
+    <% end %>
+    <%= render "admins/shared/field_rows", spacious: true, columns: 3, fields: fields.compact, full: %w[补充说明 核实依据] %>
+    <% if request && current_admin.view_financial_records? %>
+      <div class="mt-3">
+        <%= link_to admins_refund_records_path(q: request["refund_no"]), class: "btn btn-sm", target: "_blank", rel: "noopener" do %>
+          <%= render "layouts/admins/icon", name: :eye %>查看退款记录
+        <% end %>
+      </div>
+    <% end %>
+  </div>
+</section>
+<% if review %>
+  <%= render layout: "admins/shared/action_dialog", locals: { modal_id: "cancel-review", title: "核实取消责任", icon: :check,
+        submit_label: "确认核实结果", url: cancellation_review_admins_order_path(order, @context),
+        fields: { "订单编号" => order.order_no, "取消原因" => fields["取消原因"] } } do %>
+    <%= hidden_field_tag :version, order.lock_version %>
+    <p>请核对原安排和双方沟通记录。下单人提出取消不代表用户有责。核实结果可能影响过期权益的返还。</p>
+    <%= label_tag :party, "核定责任", class: "form-label required" %>
+    <%= select_tag :party, options_for_select(flow::PARTIES.except("unknown").invert), prompt: "请选择核实结果", required: true, class: "form-select mb-3" %>
+    <%= label_tag :cancel_basis, "核实依据", class: "form-label required" %>
+    <%= text_area_tag :review_note, nil, id: "cancel_basis", class: "form-control", rows: 3, maxlength: 300, required: true,
+          placeholder: "简述核实过程和结论，请勿填写电话或证件号码" %>
+  <% end %>
+<% end %>

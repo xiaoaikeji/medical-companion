@@ -1,7 +1,7 @@
 <% title = @refunds ? "退款记录" : "收款记录" %>
 <% list_path = ->(filters = {}) { @refunds ? admins_refund_records_path(filters) : admins_payment_records_path(filters) } %>
 <% date_label = @refunds ? "发起日期" : "付款日期" %>
-<% search_placeholder = @refunds ? "业务单号 / 支付单号 / 退款单号" : "业务号/支付号/交易号" %>
+<% search_placeholder = @refunds ? "业务号/支付号/退款号" : "业务号/支付号/交易号" %>
 <% empty = @date_errors.empty? && @records.empty? %>
 <% content_for :title, title %>
 <% if !@refunds && @records.present? %>
@@ -96,7 +96,7 @@
               <td class="receipt-time px-2" data-label="付款时间"><%= time %></td>
             <% end %>
             <td class="px-2">
-              <button class="btn btn-sm btn-info text-nowrap" data-bs-toggle="modal" data-bs-target="#record-<%= row.id %>">
+              <button class="btn btn-sm btn-info text-nowrap" data-bs-toggle="modal" data-bs-target="#record-<%= @refunds ? row[:refund_no] : row.id %>">
                 <%= render "layouts/admins/icon", name: :eye %>查看
               </button>
             </td>
@@ -108,7 +108,7 @@
   <% end %>
 </section>
 <% @records&.each do |row| %>
-  <div id="record-<%= row.id %>" class="modal modal-blur fade" tabindex="-1" aria-label="<%= title %>详情">
+  <div id="record-<%= @refunds ? row[:refund_no] : row.id %>" class="modal modal-blur fade" tabindex="-1" aria-label="<%= title %>详情">
     <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
       <div class="modal-header"><h2 class="modal-title"><%= title %>详情</h2>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
@@ -121,6 +121,13 @@
                 "申请金额" => financial_amount(row[:amount_cents]), "实退现金" => financial_amount(row[:cash_cents]),
                 date_label => admin_list_time(row[:recorded_at]&.in_time_zone) } %>
         </div>
+        <% if @appointment_ids&.include?(row.id) %>
+          <div class="modal-footer">
+            <%= link_to admins_order_path(row.id, anchor: "cancellation"), target: "_blank", rel: "noopener", class: "btn btn-primary" do %>
+              <%= render "layouts/admins/icon", name: :eye %>查看原订单
+            <% end %>
+          </div>
+        <% end %>
       <% else %>
         <%= render "payment", row: row %>
       <% end %>

@@ -389,12 +389,15 @@ module Appointments
     end
 
     def refund!(origin, note)
+      party = { "platform" => "platform", "worker" => "taker" }.fetch(origin, "unknown")
+      Cancellation.capture!(@order, @actor, origin, note, party: party)
       @plan = original.merge(@plan.slice("kind", "reason", "requested_start_at", "at", "taker_id", "nickname"))
       release!
       @assignment = @assignment.except("handoff")
       @order.status = "cancelled"
       @plan = @plan.merge("state" => "refund", "responsibility" => origin, "opinion" => note)
       Redemption.cancel!(@order, origin) { save!("refund_review") }
+      Cancellation.finish!(@order)
       @order.lock_version
     end
 

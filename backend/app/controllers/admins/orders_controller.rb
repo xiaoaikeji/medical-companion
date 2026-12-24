@@ -9,6 +9,7 @@ module Admins
       rows = OrderList.follow_up(@scope.appointments, @filters[:follow_up])
       rows = OrderList.completion(rows, @filters[:completion])
       rows = OrderList.arrival(rows, @filters[:arrival])
+      rows = OrderList.cancellation(rows, @filters[:cancellation])
       rows = OrderList.overtime(rows, @scope, @filters[:extra])
       if (q = @filters[:q])
         buyers = user_access.users.matching_identity(q).select(:id)
@@ -54,6 +55,18 @@ module Admins
       if user_access.coordinate_orders? && Appointments::Scheduling.waiting(@scope).exists?(id: @order.id)
         prepare_time
       end
+    end
+
+    def cancellation_review
+      return head :forbidden unless user_access.coordinate_orders?
+      row = @scope.appointments.find(Directory.id(params[:id]))
+      location = admins_order_path(row, @base.merge(list_page_params, anchor: "cancellation"))
+      Appointments::Cancellation.review!(current_admin, row.id, version: arrival_version, party: params[:party], note: params[:review_note])
+      redirect_to location, notice: "已登记取消责任，现金退款另行办理", status: :see_other
+    rescue Patients::Denied, Marketing::Denied
+      head :forbidden
+    rescue Catalog::Error, Marketing::Error, Points::Error => error
+      redirect_to location, alert: error.is_a?(Catalog::Error) ? error.message : "请核实原权益记录", status: :see_other
     end
 
     def termination
@@ -331,6 +344,7 @@ module Admins
 
       @filters = { q: params.permit(:q)[:q]&.strip&.first(100).presence,
         status: params[:status].presence_in(OrderList::STATES.keys), material: params[:material].presence_in(OrderList::MATERIALS.keys),
+        cancellation: params[:cancellation].presence_in(OrderList::CANCELLATIONS.keys),
         completion: params[:completion].presence_in(OrderList::COMPLETIONS.keys),
         extra: params[:extra].presence_in(OrderList::EXTRAS.keys),
         arrival: params[:arrival].presence_in(OrderList::ARRIVAL.keys),

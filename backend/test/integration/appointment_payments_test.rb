@@ -121,6 +121,65 @@ class AppointmentPaymentsTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "buyer cancellation retains the original hold until the close is verified then guards against late payment" do
+    grant_points(500)
+    coupon = voucher
+    order = submit(choice: "coupon", coupon_id: coupon.id, use_points: true)
+    start(order)
+    @state = "USERPAYING"
+    stub_query(order) { data(order, state: @state) }
+    close_count = 0
+    stub_close(order) { close_count += 1 }
+    service = Appointments::Cancellation
+    args = { version: order.lock_version, reason: "time" }
+    result = service.request!(@b, order.id, **args)
+    assert result.payment["closing"]
+    assert_equal "held", coupon.reload.state
+    assert_equal 500, Points::Book.read(@buyer).held
+    assert_equal "pending_payment", result.status
+    assert_raises(Payments::Error) { @pay.checkout!(order.id) }
+    @state = "NOTPAY"
+    result = service.request!(@a, order.id, **args)
+    assert_equal 1, close_count
+    assert_equal "held", result.assignment.dig("hold", "status")
+    @state = "CLOSED"
+    assert_empty Appointments::PaymentSweep.run
+    assert_equal "cancelled", order.reload.status
+    assert order.cancellation["closed_at"]
+    assert_equal "released", order.assignment.dig("hold", "status")
+    assert_equal "available", coupon.reload.state
+    assert_equal 0, Points::Book.read(@buyer).held
+    notify(order, data(order))
+    assert_equal "late", order.reload.payment["issue"]
+    assert_empty order.refund_items
+    assert_equal 0, order.paid
+    assert_equal 1, PointOperation.where(kind: "release").count
+  end
+
+  test "verified success racing an owner close reserves one refund, prevents dispatch and keeps spent discounts" do
+    coupon = voucher
+    order = submit(choice: "coupon", coupon_id: coupon.id)
+    start(order)
+    received = data(order)
+    stub_query(order) { data(order, state: "NOTPAY") }
+    stub_close(order) { notify(order, received) }
+    version = order.lock_version
+    2.times do
+      Appointments::Cancellation.request!(@b, order.id, version: version, reason: "price")
+      notify(order, received)
+      assert_response :success
+    end
+    assert_equal [ "cancelled", "paid", "processing", 0 ], order.reload.values_at(:status, :payment_status, :refund_status, :refunded)
+    assert_equal order.paid, order.refund_items.sole["amount_cents"]
+    assert_equal "released", order.assignment.dig("hold", "status")
+    assert_equal "used", coupon.reload.state
+    refute order.assignment["direct_pending"]
+    Appointments::Dispatch.direct!(order.id)
+    assert_nil order.reload.taker_id
+    assert_equal 1, Log.where(action: "appointment.cancel_confirmed", target_id: order.id).count
+    assert_empty MarketingEvent.where(kind: "checkout", action: "refund")
+  end
+
   test "cashier cancellation, timeout and an ambiguous close cannot free the original reservation" do
     order = submit
     start(order)
@@ -500,7 +559,7 @@ class AppointmentPaymentsTest < ActionDispatch::IntegrationTest
       assert_equal original, order.reload.payment
       assert_equal 18800, order.paid
       assert_equal 0, order.refunded
-      assert_equal "none", order.refund_status
+      assert_equal operation == "cancel" ? "processing" : "none", order.refund_status
       assert_empty PassEntry.where(number: order.order_no)
       if operation == "cancel"
         assert_equal "cancelled", order.status

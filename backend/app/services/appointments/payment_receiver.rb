@@ -25,14 +25,22 @@ module Appointments
     def self.financial_records(kind:, admin:)
       actor = Admin.find_by(id: admin.id, enabled: true)
       scope = actor&.view_financial_records? ? Admins::UserAccess.new(actor).orders : Order.none
-      # Keep the empty refund projection queryable by the existing filters.
-      if kind != "payments"
-        return Order.none.select("id, order_no, payment_no, status, NULL::text AS refund_no, NULL::timestamp AS recorded_at")
+      if kind == "refunds"
+        unless Order.column_names.include?("refund")
+          return Order.none.select("id, order_no, payment_no, status, NULL::text AS refund_no, NULL::timestamp AS recorded_at")
+        end
+        return scope.appointments.joins("CROSS JOIN LATERAL jsonb_array_elements(orders.refund->'items') AS requests(item)")
+          .where("item->>'kind' = 'cancellation' AND item->>'payment_no' = orders.payment_no").select(<<~SQL.squish)
+            id, order_no, payment_no, payment->>'transaction_no' AS transaction_no, item->>'refund_no' AS refund_no,
+            item->>'status' AS status, '预约取消' AS refund_kind, (item->>'amount_cents')::bigint AS amount_cents,
+            CASE WHEN item->>'status' = 'succeeded' THEN (item->>'payer_refund_cents')::bigint END AS cash_cents,
+            (item->>'requested_at')::timestamptz AS recorded_at, item->>'decision' AS decision
+          SQL
       end
       scope.where.not(payment_no: nil).where("payment->>'transaction_no' IS NOT NULL").select(<<~SQL.squish)
         id, order_no, payment_no, payment->>'transaction_no' AS transaction_no, payable AS amount_cents,
         (payment->>'paid_cents')::bigint AS cash_cents, (payment->>'paid_at')::timestamptz AS recorded_at,
-        payment->>'issue' AS payment_issue, details->>'parent_order_id' AS original_id,
+        payment->>'issue' AS payment_issue, details->>'parent_order_id' AS original_id, details#>>'{cancellation,route}' AS cancel_route,
         details->>'extra_minutes' AS extra_minutes,
         (SELECT parent.order_no FROM orders parent WHERE parent.id::text = orders.details->>'parent_order_id'
           AND parent.user_id = orders.user_id AND parent.app_id = orders.app_id) AS original_number

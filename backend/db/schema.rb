@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_24_090100) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_24_100100) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -464,6 +464,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_24_090100) do
     t.datetime "expires_at"
     t.string "payment_no", limit: 20
     t.jsonb "payment", default: {}, null: false
+    t.jsonb "refund", default: {}, null: false
     t.index "((payment ->> 'channel'::text)), ((payment ->> 'mch_id'::text)), ((payment ->> 'transaction_no'::text))", name: "unique_appointment_transaction", unique: true, where: "((payment ->> 'transaction_no'::text) IS NOT NULL)"
     t.index ["app_id", "id"], name: "index_orders_on_app_id_and_id"
     t.index ["area_id", "scheduled_at"], name: "index_orders_on_area_id_and_scheduled_at"
@@ -483,6 +484,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_24_090100) do
     t.check_constraint "btrim(order_no::text) <> ''::text AND btrim(idempotency_key::text) <> ''::text", name: "order_keys"
     t.check_constraint "checkout IS NULL AND expires_at IS NULL AND status::text <> 'pending_settlement'::text OR checkout IS NOT NULL AND jsonb_typeof(checkout) = 'object'::text AND checkout ? 'confirmed_at'::text AND checkout ? 'fingerprint'::text AND priced AND checkout ? 'payable'::text AND ((checkout ->> 'payable'::text)::bigint) = payable AND (status::text <> 'pending_payment'::text OR expires_at IS NOT NULL) AND (status::text <> 'pending_settlement'::text OR payable = 0 AND expires_at IS NULL AND payment_status::text = 'unpaid'::text)", name: "appointment_checkout"
     t.check_constraint "jsonb_typeof(payment) = 'object'::text AND (payment_no IS NULL AND (payment ->> 'transaction_no'::text) IS NULL AND NOT payment ? 'config_ref'::text OR payment_no IS NOT NULL AND payment_no::text ~ '^[0-9]{20}$'::text AND checkout IS NOT NULL AND expires_at IS NOT NULL AND payable > 0 AND ((payment ->> 'channel'::text) = 'wechat'::text AND ((payment ->> 'version'::text) = ANY (ARRAY['v2'::text, 'v3'::text])) AND (payment ->> 'mch_id'::text) ~ '^[0-9]{1,32}$'::text AND (payment ->> 'config_ref'::text) ~ '^[0-9a-f]{64}$'::text AND length(payment ->> 'appid'::text) > 0 AND length(payment ->> 'payer_id'::text) > 0) IS TRUE AND ((payment ->> 'transaction_no'::text) IS NULL OR (payment ->> 'transaction_no'::text) ~ '^[0-9]{1,64}$'::text) AND (payment_status::text <> 'paid'::text OR (payment ->> 'transaction_no'::text) IS NOT NULL))", name: "appointment_payment_identity"
+    t.check_constraint "jsonb_typeof(refund) = 'object'::text AND (NOT refund ? 'items'::text OR jsonb_typeof(refund -> 'items'::text) = 'array'::text)", name: "order_refund_items"
     t.check_constraint "refunded >= 0 AND refunded <= paid AND paid <= payable AND (priced OR payable = 0 AND (payment_status::text = ANY (ARRAY['unpaid'::character varying, 'closed'::character varying]::text[]))) AND (payment_status::text <> 'paid'::text OR paid > 0 AND paid = payable AND paid_at IS NOT NULL) AND (payment_status::text = 'paid'::text OR paid = 0) AND (payment_status::text <> 'covered'::text OR priced AND payable = 0)", name: "order_totals"
   end
 

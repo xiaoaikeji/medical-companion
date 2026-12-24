@@ -8,6 +8,7 @@
   { label: "完单跟进", key: :completion, options: Admins::OrderList::COMPLETIONS, selected: @filters[:completion] },
   { label: "加时补款", key: :extra, options: Admins::OrderList::EXTRAS, selected: @filters[:extra] },
   { label: "变更跟进", key: :follow_up, options: Admins::OrderList::FOLLOW_UP, selected: @filters[:follow_up] },
+  { label: "取消跟进", key: :cancellation, options: Admins::OrderList::CANCELLATIONS, selected: @filters[:cancellation] },
   { label: "支付状态", key: :payment_status, options: Order::PAYMENT_LABELS, selected: @filters[:payment_status] },
   { label: "来源应用", key: :app_id, options: @apps, selected: @filters[:app_id] }
 ]
@@ -88,8 +89,11 @@ primary, more = rows.partition { |row| row[:key].in?(%i[status material]) || row
             </td>
             <td data-label="支付状态">
               <%= order_badge(order.payment_label_key, Order::PAYMENT_LABELS) %>
-              <% if order.cash_refund_pending? %><span class="badge bg-warning-lt">全退待办理</span><% end %>
-              <% unless order.refund_status == "none" %><%= order_badge(order.refund_status, Order::REFUNDS) %><% end %>
+              <% if order.cash_refund_pending? %>
+                <span class="badge bg-warning-lt">全退待办理</span>
+              <% elsif order.refund_status != "none" %>
+                <%= order_badge(order.refund_status, Order::REFUNDS) %>
+              <% end %>
             </td>
             <td class="text-nowrap" data-label="应付金额"><%= order_amount(order.amount_due) %></td>
             <td class="text-nowrap marketing-summary" data-label="预约时间">

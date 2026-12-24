@@ -94,7 +94,7 @@ class AppointmentCoordinationTest < ActiveSupport::TestCase
     reply(receive, :decline)
     assert_equal "declined", @row.reload.coordination["state"]
     @row = record(@a, "next", at: @at + 4.hours, accept_coordination: true)
-    Flow.respond!(@b, @row.id, version: @row.lock_version, decision: :cancel)
+    Flow.respond!(@b, @row.id, version: @row.lock_version, decision: :cancel, reason: "time")
     assert_equal "cancelled", @row.reload.status
     @row = record(@b, "third", at: @at + 4.hours, accept_coordination: true)
     propose

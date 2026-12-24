@@ -17,7 +17,7 @@ class Order < ApplicationRecord
   belongs_to :hospital, optional: true
   belongs_to :taker, optional: true
   attr_readonly :app_id, :user_id, :order_no, :service_id, :snapshot, :idempotency_key, :request_digest
-  self.filter_attributes += [ /\Apayment\z/ ] + %i[checkout snapshot details idempotency_key request_digest]
+  self.filter_attributes += [ /\Apayment\z/ ] + %i[refund checkout snapshot details idempotency_key request_digest]
   scope :appointments, -> { where("details->>'kind' IS DISTINCT FROM 'overtime'") }
   scope :supplements, -> { where("details->>'kind' = 'overtime'") }
   scope :for_parents, ->(ids) { supplements.where("details->>'parent_order_id' IN (?)", Array(ids).map(&:to_s)) }
@@ -61,8 +61,13 @@ class Order < ApplicationRecord
   def active_invitation?(attempt)
     invited?(attempt) && invitation_due > Time.current
   end
+  def cancellation = details.fetch("cancellation", {})
+  def refund_items = self[:refund].to_h.fetch("items", [])
+  def cancellation_request = refund_items.find { |item| item.is_a?(Hash) && item["kind"] == "cancellation" }
+
   def cash_refund_pending?
-    status == "cancelled" && refund_status == "none" && details.dig("unfulfilled", "refund_due").to_i.positive?
+    status == "cancelled" && paid > refunded && details.dig("unfulfilled", "refund_due").to_i.positive? &&
+      (refund_status == "none" || cancellation_request&.fetch("status") == "requested")
   end
 
   def amount_due = priced? ? payable : nil

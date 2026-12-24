@@ -110,6 +110,15 @@ class OperationLogDetails
       fields["本段应付"] = Yuan.format(data["cents"]) if data["cents"].is_a?(Integer) && data["cents"] >= 0
       return Projection.new(fields, false)
     end
+    if log.category == "appointment" && Appointments::Cancellation::ACTIONS.key?(log.action)
+      data = log.details
+      fields = { "办理结果" => Appointments::Cancellation::ACTIONS.fetch(log.action),
+        "取消原因" => Appointments::Cancellation::LABELS[data["reason"]],
+        "责任" => Appointments::Cancellation::PARTIES[data["party"]],
+        "退款跟进" => Appointments::CancellationRefund::REASONS[data["route"]] }
+      fields["订单编号"] = data["order_no"] if data["order_no"].is_a?(String) && BusinessNumber::FORMAT.match?(data["order_no"])
+      return Projection.new(fields.compact, false)
+    end
     if log.category == "appointment" && Appointments::Fulfillment::ACTIONS.key?(log.action)
       data = log.details
       rows = {}

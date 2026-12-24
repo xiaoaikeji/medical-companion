@@ -54,6 +54,12 @@ module Admins::OrdersHelper
     progress = completion_progress(order)
     return progress if progress
     return "待核实全退" if order.details.dig("change", "state") == "refund"
+    if order.cancellation.present?
+      return "取消待核账" if order.status == "pending_payment" || order.payment["issue"]
+      return "权益待返还" if order.payment_status == "covered" && order.details.dig("unfulfilled", "benefits_pending")
+      return "责任待核实" if order.cancellation["party"] == "unknown"
+      return "待核实全退" if order.paid > order.refunded
+    end
     # A confirmed plan stays on the order after settlement. Show the current
     # checklist here and retain that earlier decision in the detail history.
     return Appointments::Materials::LABELS.fetch(order.material_key, "—") if order.material_key
@@ -123,7 +129,7 @@ module Admins::OrdersHelper
     end
     fields["确认时间"] = admin_list_time(Time.zone.iso8601(quote.fetch("confirmed_at")))
     fields["付款截止"] = admin_list_time(order.expires_at) if order.expires_at
-    fields["付款剩余"] = order_time_left(order) if order.status == "pending_payment" && order.payment_status == "unpaid"
+    fields["付款剩余"] = order_time_left(order) if order.status == "pending_payment" && order.payment_status == "unpaid" && !order.payment["closing"]
     fields["付款时间"] = admin_list_time(order.paid_at) if order.paid_at
     fields["结清时间"] = admin_list_time(Time.iso8601(order.payment["covered_at"])) if order.payment["covered_at"]
     fields["关单时间"] = admin_list_time(Time.iso8601(order.payment["closed_at"])) if order.payment["closed_at"]

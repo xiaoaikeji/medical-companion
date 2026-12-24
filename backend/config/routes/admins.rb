@@ -19,6 +19,7 @@ namespace :admins do
   resources :orders, only: %i[index show] do
     post :coordinate, on: :member
     post :schedule, on: :member
+    post :cancellation_review, on: :member
     post :termination, on: :member
     post :overtime_review, on: :member
     post :fulfillment, on: :member

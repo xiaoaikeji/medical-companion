@@ -34,6 +34,9 @@
   </dl>
   <% amounts = { "应付金额" => financial_amount(row[:amount_cents]), "实付现金" => financial_amount(row[:cash_cents]),
                  "付款时间" => admin_list_time(row[:recorded_at]&.in_time_zone) } %>
+  <% if row.has_attribute?(:cancel_route) && row[:cancel_route] %>
+    <% amounts["取消后退款"] = Appointments::CancellationRefund::REASONS[row[:cancel_route]] %>
+  <% end %>
   <div class="border-top pt-3">
     <%= render "admins/shared/field_rows", fields: amounts, full: amounts.keys %>
   </div>

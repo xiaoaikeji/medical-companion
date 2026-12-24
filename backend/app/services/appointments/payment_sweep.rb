@@ -7,7 +7,7 @@ module Appointments
     def run
       failures = []
       Order.where(status: "pending_payment").where.not(checkout: nil)
-        .where("expires_at <= ? OR payment->>'prepay_attempted' = 'true'", Time.current).find_each do |order|
+        .where("expires_at <= ? OR payment->>'prepay_attempted' = 'true' OR payment->>'closing' = 'true'", Time.current).find_each do |order|
         check!(order.id)
       rescue StandardError => error
         Rails.logger.warn("Appointment payment check deferred (order #{order.id}, #{error.class.name})")

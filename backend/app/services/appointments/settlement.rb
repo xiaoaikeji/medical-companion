@@ -53,13 +53,17 @@ module Appointments
 
     def close!(payment)
       return @order if @order.payment_status == "closed"
-      raise Payments::InvalidResult unless @order.status == "pending_payment" && @terms && @order.paid.zero?
+      raise Payments::InvalidResult unless @order.status.in?(%w[pending_payment pending_settlement]) && @terms && @order.paid.zero? && !card?
       benefits!
       @order.update!(status: "cancelled", payment_status: "closed",
         payment: payment.merge("closed_at" => Time.current.iso8601(6), "trade_state" => "CLOSED"))
       Marketing::Checkout.settle!(user: @order.user, number: @order.order_no, outcome: "closed", cents: 0)
-      Reservation.sync!(@order.id) if @assignment["hold"]
+      if @assignment["hold"]
+        Reservation.sync!(@order.id)
+        @order.reload
+      end
       PaymentReceiver.audit!(@order, "closed")
+      Cancellation.finish!(@order)
       @order.reload
     end
 
@@ -163,7 +167,7 @@ module Appointments
       data = @order.details.deep_dup
       assignment = data.fetch("assignment")
       assignment["handoff"] = handoff
-      Dispatch.queue(@order, assignment)
+      Dispatch.queue(@order, assignment) unless @order.cancellation.present?
       if status == "covered" && handoff == "notify"
         assignment["hold"] = Reservation.hold(@at, @order.item.fetch("duration"))
       end
@@ -174,6 +178,7 @@ module Appointments
           cents: @order.paid, paid_at: time)
       end
       PaymentReceiver.audit!(@order, status)
+      Cancellation.cancel_settled!(@order) if @order.cancellation.present?
       @order
     end
   end

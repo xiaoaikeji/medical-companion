@@ -26,6 +26,21 @@ module Admins
       end
     end
 
+    CANCELLATIONS = { "checking" => "取消待核账", "party" => "责任待核实", "refund" => "退款待办理",
+      "benefits" => "权益待返还", "closed" => "未付关闭" }.freeze
+
+    def self.cancellation(scope, key)
+      return scope unless key
+      rows = scope.where("details->'cancellation' IS NOT NULL")
+      case key
+      when "checking" then rows.where("status = 'pending_payment' OR payment->>'issue' IS NOT NULL")
+      when "party" then rows.where(status: "cancelled").where("details#>>'{cancellation,party}' = 'unknown'")
+      when "refund" then rows.where(status: "cancelled").where("paid > refunded")
+      when "benefits" then rows.where("details#>>'{unfulfilled,benefits_pending}' = 'true'")
+      when "closed" then rows.where(payment_status: "closed").where("payment->>'issue' IS NULL")
+      end
+    end
+
     COMPLETIONS = { "waiting" => "待确认计时", "paused" => "确认已暂停", "interrupt" => "中断待核实",
       "partial" => "部分履约结案", "corrected" => "误触已更正", "benefits" => "权益待复核", "commission" => "待核佣金" }.freeze
 

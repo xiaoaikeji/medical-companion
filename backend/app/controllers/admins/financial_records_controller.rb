@@ -32,7 +32,7 @@ module Admins
       rows = rows.order(Arel.sql("recorded_at DESC NULLS LAST, id DESC"))
       @pagy, @records = pagy(:offset, rows, limit: 20)
       # Only this receiver projects the actual appointment primary key as the row id.
-      if !@refunds && provider == Appointments::PaymentReceiver
+      if provider == Appointments::PaymentReceiver
         @appointment_ids = user_access.orders.appointments.where(id: @records.map { |r| r[:original_id] || r.id }).ids
       end
       if @pagy.page > @pagy.last

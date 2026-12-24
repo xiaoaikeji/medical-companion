@@ -124,8 +124,6 @@ module Appointments
     def respond!(buyer, decision, duplicates)
       stale! if due?
       case decision
-      when :cancel
-        save!("cancelled", buyer)
       when :decline, :reselect
         stale! unless @state.in?(%w[proposed notified agreed])
         save!(decision == :reselect ? "reselect" : "declined", buyer)
@@ -179,7 +177,10 @@ module Appointments
       data = @order.details.deep_dup
       data.fetch("assignment")["coordination"] = plan
       @order.assign_attributes(status: "cancelled", payment_status: "closed") if CLOSED.include?(state)
-      @order.update!(details: data)
+      @order.details = data
+      Cancellation.capture!(@order, actor, state, nil, party: "platform") if state == "unable"
+      @order.save!
+      Cancellation.finish!(@order) if state == "unable"
       log = plan.slice("taker_id", "start_at", "reply_due_at", "available").merge(
         "order_no" => @order.order_no, "before" => @state, "after" => state, "version" => @order.lock_version)
       log["reply_due_at"] = @plan["reply_due_at"] if @state == "notified" && !replace
@@ -217,7 +218,10 @@ module Appointments
       end
     end
 
-    def self.respond!(session, id, version:, decision:, confirmed_duplicates: [])
+    def self.respond!(session, id, version:, decision:, confirmed_duplicates: [], reason: nil, note: nil)
+      if decision == :cancel
+        return Cancellation.request!(session, id, version: version, reason: reason, note: note, coordination: true)
+      end
       raise Patients::Denied unless session.is_a?(Patients::Session)
       session.transaction do |buyer, _|
         new(Order.where(user: buyer), id, version).respond!(buyer, decision, confirmed_duplicates)

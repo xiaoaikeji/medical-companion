@@ -65,6 +65,22 @@ class AppointmentChangesTest < ActionDispatch::IntegrationTest
     assert_equal "invited", row.assignment["status"]
   end
 
+  test "cancellation withdraws the current grant and a stale material link cannot read the order" do
+    row = accepted
+    checklist(row, [ 1 ], [ 1 ])
+    grant(row.reload, 1)
+    old = round(row.reload)
+    assert_equal [ 1 ], row.details.dig("materials", "authorized_documents")
+    Appointments::Cancellation.request!(@a, row.id, version: row.lock_version, reason: "unneeded")
+    assert_empty row.reload.details.dig("materials", "authorized_documents")
+    assert_nil row.details.dig("materials", "assignment")
+    assert_empty row.details.dig("materials", "revisions")
+    as_worker do
+      assert_raises(Patients::Denied) { Access.assigned(@session, id: row.id, attempt: old[:attempt]) }
+      assert_raises(Patients::Denied, Patients::Conflict) { @reader.read!(row.id, type: 1, **old) }
+    end
+  end
+
   test "a confirmed replacement must start from a new round with no inherited access" do
     row = accepted
     checklist(row, [ 1 ], [ 1 ])

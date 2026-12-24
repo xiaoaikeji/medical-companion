@@ -56,9 +56,10 @@ module Appointments
       %w[complaints risks refund].each do |kind|
         records = kind == "refund" ? row.details.dig("refund", "items") : row.details[kind]
         records = records.values if records.is_a?(Hash)
+        records = Array(records) + row.refund_items if kind == "refund"
         Array(records).each do |item|
-          next if item["closed_at"] || item["withdrawn_at"] || item["status"].in?(%w[withdrawn rejected success cancelled closed])
-          next unless item["submitted_at"] || (kind == "refund" && item["status"].in?(%w[requested approved processing pending]))
+          next if item["closed_at"] || item["withdrawn_at"] || item["status"].in?(%w[withdrawn rejected success succeeded failed cancelled closed])
+          next unless item["submitted_at"] || (kind == "refund" && item["status"].in?(CancellationRefund::OPEN))
           if item["submitted_at"]
             at = Time.zone.iso8601(item["submitted_at"])
             @first = [ @first, at, Time.current ].compact.min

@@ -43,7 +43,7 @@
      fields["现金退款"] = "无需退款" if order.paid.zero?
      fields["次卡次数"] = "已释放 1 次" if closed["pass_entry_id"] && @redemption == "closed"
      fields["抵扣权益"] = "待核实返还" if closed["benefits_pending"]
-     fields["到场补偿"] = "另行核实" unless data["termination"]
+     fields["到场补偿"] = "另行核实" if order.details["arrival_history"].present? && !data["termination"]
    end %>
 <section class="card mb-3" id="fulfillment">
   <div class="card-header flex-wrap gap-2">

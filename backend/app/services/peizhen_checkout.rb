@@ -117,6 +117,17 @@ module PeizhenCheckout
     end
   end
 
+  # Returning a still-valid benefit does not require attributing fault.
+  # A paid cancellation needs a confirmed refund before any reversal.
+  def verify_return!(user, number, responsibility, cents)
+    original = Order.lock.find_by(order_no: number, user: user, status: "cancelled")
+    raise Marketing::Pending if original&.cancellation.present? && original.paid.positive?
+    return if responsibility.in?(%i[user platform])
+
+    raise Marketing::Pending unless original&.payment_status == "covered" && cents == 0 && responsibility.in?(%i[unknown taker]) &&
+      original.cancellation["party"] == responsibility.to_s && original.details.dig("unfulfilled", "benefits_pending")
+  end
+
   def reverse!(user, number, terms, refund, cents, total)
     completed = MarketingEvent.find_by(kind: "checkout", action: "complete", number: number, user: user)
     return unless completed

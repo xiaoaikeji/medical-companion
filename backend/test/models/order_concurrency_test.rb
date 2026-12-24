@@ -327,6 +327,34 @@ class OrderConcurrencyTest < ActiveSupport::TestCase
     end
   end
 
+  %w[buyer worker duplicate].each do |winner|
+    test "owner cancellation competes with #{winner} on the same accepted service" do
+      arrival_setup
+      card = pass_card
+      row = booked(card: card)
+      travel_to @at
+      confirmed(row)
+      code = read_code(row)
+      cancel = -> { Appointments::Cancellation.request!(@a, row.id, version: row.lock_version, reason: "unneeded") }
+      start = -> { verify(row, code) }
+      as_worker do
+        case winner
+        when "worker" then race(start) { assert_raises(Catalog::Error) { cancel.call } }
+        when "buyer" then race(cancel) { assert_raises(Patients::Denied) { start.call } }
+        else
+          race(cancel) { assert_equal "cancelled", cancel.call.status }
+        end
+      end
+      assert_equal 1, MarketingEvent.where(kind: "plan", number: row.order_no, action: "use").count
+      assert_equal winner == "worker" ? "confirmed" : "closed", card.pass_entries.sole.state
+      assert_equal winner == "worker" ? "in_service" : "cancelled", row.reload.status
+      assert_equal winner == "worker" ? 0 : 1, Log.where(action: "appointment.cancel_confirmed", target_id: row.id).count
+      assert_nil card.reload.activated_at unless winner == "worker"
+    ensure
+      clear_desk
+    end
+  end
+
   test "simultaneous fourth and fifth wrong codes at the same version persist the pause" do
     arrival_setup
     row = booked

@@ -310,18 +310,10 @@ module Appointments
     end
 
     def cancel!(event, note)
-      Settlement.new(@order).verify_settled!(releasing: true)
       record!(event, note)
       @order.details["fulfillment"] = @data
-      Fulfillment.archive!(@order)
-      @order.details["arrangement_revision"] = @order.details.fetch("arrangement_revision", 0) + 1
-      @order.details["materials"]&.merge!("authorized_documents" => [], "revisions" => {}, "assignment" => nil)
-      @order.details["assignment"] = @order.assignment.except("accepted_scope", "handoff", "exit").merge("status" => "cancelled")
-      if @order.details["change"]
-        @order.details["change"] = @order.details["change"].except("due").merge("state" => "cancelled")
-      end
-      @order.assign_attributes(status: "cancelled", taker: nil)
-      Redemption.cancel!(@order, event) { @order.save! }
+      Cancellation.capture!(@order, @actor, event, note)
+      Cancellation.cancel_settled!(@order)
       audit!(event)
       :cancelled
     end

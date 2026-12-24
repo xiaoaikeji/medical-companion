@@ -61,6 +61,7 @@ module Appointments
       raise Catalog::Error, "有加时履行记录，不能按未履约取消" if @ledger.rows.any? { |row| row.fulfillment["started_at"] }
       @order.fulfillment.except!("completion_blocks")
       @order.fulfillment["state"] = "corrected"
+      party = "unknown"
       pending = @order.checkout["coupon_id"].present? || @order.checkout["points"].to_i.positive?
       if card?
         return_pass!
@@ -69,12 +70,16 @@ module Appointments
         raise Catalog::Error, "请核实权益退回责任" unless responsibility.in?(%w[platform user])
         Marketing::Checkout.refund!(user: @order.user, number: @order.order_no, refund: "undo.#{@order.order_no}",
           outcome: "success", cents: 0, responsibility: responsibility.to_sym)
+        party = responsibility
         pending = false
       end
       @order.details["unfulfilled"] = { "reason" => "误触开始，核实未履约", "at" => @now.iso8601(6),
         "refund_due" => @order.paid - @order.refunded, "benefits_pending" => pending, "pass_entry_id" => @order.fulfillment["pass_entry_id"] }.compact
       @order.status = "cancelled"
+      Cancellation.capture!(@order, @actor, "not_started", @order.fulfillment.dig("termination", "evidence"), party: party)
       record!("not_started")
+      Cancellation.finish!(@order)
+      @order.lock_version
     end
   end
 end
