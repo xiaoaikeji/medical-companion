@@ -290,7 +290,7 @@
       > td:nth-child(2) { grid-area: 1 / 2 / 2 / 4; }
       &:has(.marketing-status) > td:nth-child(2) { grid-column-end: 3; }
       > .marketing-status { grid-area: 1 / 3; }
-      > .marketing-status[data-label]::before { display: none; }
+      > .marketing-status::before { display: none; }
       > .marketing-toggle { grid-area: 1 / 4; }
       > .marketing-actions { grid-area: 2 / 3 / 3 / 5; }
       > .marketing-summary { grid-area: 2 / 1 / 3 / 3; }
@@ -356,25 +356,86 @@
   }
 }
 
+// Appointment filters and records share the available width with the sidebar.
+@media (max-width: 1199.98px) {
+  [aria-label="预约订单筛选"] .nav {
+    --tblr-nav-link-padding-x: .5rem;
+    --tblr-nav-link-padding-y: .25rem;
+  }
+}
+
 .appointment-list { container: appointment-list / inline-size; }
-@media (min-width: 1200px) {
-  @container appointment-list (width >= 64rem) {
-    .order-progress { white-space: nowrap; }
+.appointment-table {
+  .marketing-toggle { display: none; }
+  .order-progress > span { display: inline-block; }
+}
+
+@container appointment-list (width >= 64rem) {
+  .appointment-table {
+    th.order-service { width: 10%; }
+    th.order-buyer, th.order-origin { width: 9%; }
+    > :is(thead, tbody) > tr > :is(th, td) { padding-inline: clamp(.32rem, 2.5cqi - 1.3rem, 1.125rem); }
   }
-  @container appointment-list (width < 64rem) {
-    .appointment-list .marketing-table {
-      @include compact-records;
-      tr { grid-template-columns: var(--list-id-width) repeat(5, minmax(0, 1fr)) 8.5rem; }
-      td:first-child { grid-area: 1 / 1 / 3 / 2; }
-      .marketing-status, .marketing-status ~ td[data-label]:not(.marketing-summary) { grid-row: 2; }
-      .marketing-summary { grid-area: 1 / 7; }
-      .marketing-actions { grid-area: 2 / 7; }
-      td[data-label]::before {
-        content: attr(data-label);
-        display: block;
-        color: var(--tblr-secondary);
-        font-size: .75rem;
-      }
-    }
+}
+
+@mixin appointment-records {
+  @include compact-records;
+  tr { grid-template-columns: 4rem 1.2fr 1.3fr .95fr 1.05fr 1.5fr 5.75rem; }
+  td:first-child { grid-area: 1 / 1 / 3 / 2; }
+  .order-origin { grid-column: 6; }
+  .marketing-status { grid-column: 2; }
+  .marketing-actions { grid-area: 1 / 7 / 3 / 8; }
+  td[data-label]::before { content: attr(data-label); display: block; color: var(--tblr-secondary); }
+  tr:has(.list-id-wide, .list-id-long, .list-id-bigint) {
+    grid-template-columns: 1.2fr 1.4fr 1fr 1.1fr 1.5fr;
+    > td:first-child { grid-area: 1 / 1 / 2 / 4; }
+    > .marketing-actions { grid-area: 1 / 5; justify-self: end; }
+    > .order-origin { grid-column: 5; }
+    > .marketing-status { grid-column: 1; }
   }
+}
+
+@container appointment-list (43rem <= width < 64rem) {
+  .appointment-table { @include appointment-records; }
+}
+
+@container appointment-list (64rem <= width < 88rem) {
+  .appointment-table:where(:has(.list-id-wide, .list-id-long, .list-id-bigint)) {
+    @include appointment-records;
+    > tbody > tr > td { padding-inline: .5rem; }
+  }
+}
+
+@container appointment-list (width >= 71rem) {
+  .appointment-table .order-progress { white-space: nowrap; }
+}
+
+@mixin appointment-three-rows {
+  > td:first-child { grid-column: 1 / 4; }
+  > .order-service { grid-area: 2 / 1 / 3 / 3; }
+  > .marketing-status { grid-area: 2 / 3 / 3 / 5; justify-self: end; }
+  > .marketing-actions, > .marketing-summary { grid-row: 3; }
+}
+
+@container appointment-list (width < 43rem) {
+  .appointment-table { @include compact-records; }
+  .appointment-table > tbody > tr {
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    > td { grid-column: 1 / -1; overflow-wrap: anywhere; }
+    > td:first-child { grid-area: 1 / 1; }
+    > .order-service { grid-area: 1 / 2; }
+    > .marketing-status { grid-area: 1 / 3; }
+    > .marketing-toggle { display: block; grid-area: 1 / 4; justify-self: end; }
+    > .marketing-actions { grid-area: 2 / 4; justify-self: end; }
+    > .marketing-summary { grid-area: 2 / 1 / 3 / 4; }
+    > td[data-label]::before { content: attr(data-label); color: var(--tblr-secondary); margin-right: .5rem; }
+    > :is(.order-service, .marketing-status)[data-label]::before { display: none; }
+    > :is(.order-buyer, .order-origin) { display: flex; > div { min-width: 0; } }
+    &:has([data-record-toggle][aria-expanded="false"]) > td[data-label]:not(.order-service, .marketing-summary, .marketing-status) { display: none; }
+    &:has(.list-id-wide, .list-id-long, .list-id-bigint) { @include appointment-three-rows; }
+  }
+}
+
+@container appointment-list (width < 22rem) {
+  .appointment-table > tbody > tr { @include appointment-three-rows; }
 }
