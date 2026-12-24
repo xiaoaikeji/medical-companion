@@ -4,7 +4,9 @@
   <% if @return %><%= admin_action_link(*@return, icon: :arrow_left) %><% end %>
 <% end %>
 <% rows = [
-  { label: "履约状态", key: :status, options: Admins::OrdersController::STATES, selected: @filters[:status] },
+  { label: "履约状态", key: :status, options: Admins::OrderList::STATES, selected: @filters[:status] },
+  { label: "材料进度", key: :material, options: Admins::OrderList::MATERIALS, selected: @filters[:material],
+    option_hints: { "materials" => "包括待核清单、待补材料和待逐项授权，含补交超时的订单" } },
   { label: "支付状态", key: :payment_status, options: Order::PAYMENT_LABELS, selected: @filters[:payment_status] },
   { label: "来源应用", key: :app_id, options: @apps, selected: @filters[:app_id] }
 ] %>
@@ -44,7 +46,8 @@
         <th class="px-1 w-1 text-nowrap">服务对象</th>
         <th class="px-1 text-nowrap">来源应用</th>
         <th class="px-1 w-1 text-nowrap">履约状态</th>
-        <th class="px-1 w-1 text-nowrap coordination-column">协调进度</th>
+        <th class="px-1 w-1 text-nowrap">协调进度</th>
+        <th class="px-1 w-1 text-nowrap">材料进度</th>
         <% %w[支付状态 应付金额 预约时间].each do |label| %><th class="px-1 w-1 text-nowrap"><%= label %></th><% end %>
         <th class="w-1 px-1">操作</th>
       </tr></thead>
@@ -64,30 +67,20 @@
             <td class="px-1" data-label="来源应用"><div class="flex-fill"><div class="w-0 min-w-100"><%= order_source(order) %></div></div></td>
             <% progress = (coordination_status(order) if order.coordination.present? || order.status == "coordinating") %>
             <td class="px-1 marketing-status" data-label="履约状态">
-              <div class="d-flex flex-column gap-1 align-items-start">
-                <%= fulfillment_badge(order) %>
-                <% if order.status == "pending_confirmation" && Appointments::Materials.open?(order) %>
-                  <% state = Appointments::Materials.state(order) %>
-                  <% if state.in?(%w[missing consent]) || (state == "unconfirmed" && order.assignment["status"] == "accepted") %>
-                    <% overdue = Appointments::Materials.overdue?(order) %>
-                    <span class="small text-nowrap <%= overdue ? "text-danger" : "text-secondary" %>"><%= overdue ? "补交超时" : Appointments::Materials::LABELS.fetch(state) %></span>
-                  <% end %>
-                <% end %>
-                <% if progress %>
-                  <span class="small text-nowrap text-secondary coordination-inline"><%= progress %></span>
-                <% end %>
-                <% unless order.refund_status == "none" %><%= order_badge(order.refund_status, Order::REFUNDS) %><% end %>
-              </div>
+              <%= order_badge(order.fulfillment_key, Admins::OrderList::STATES) %>
             </td>
-            <td class="px-1 w-1 text-nowrap coordination-column" data-label="协调进度"><%= progress || "—" %></td>
-            <td class="px-1" data-label="支付状态"><%= order_badge(order.payment_label_key, Order::PAYMENT_LABELS) %></td>
+            <td class="px-1 text-nowrap" data-label="协调进度"><%= progress || "—" %></td>
+            <td class="px-1 material-progress" data-label="材料进度">
+              <span class="text-nowrap"><%= Appointments::Materials::LABELS.fetch(order.material_key, "—") %></span>
+              <% if order.material_overdue %><span class="badge bg-red-lt">补交超时</span><% end %>
+            </td>
+            <td class="px-1" data-label="支付状态">
+              <%= order_badge(order.payment_label_key, Order::PAYMENT_LABELS) %>
+              <% unless order.refund_status == "none" %><%= order_badge(order.refund_status, Order::REFUNDS) %><% end %>
+            </td>
             <td class="px-1 text-nowrap" data-label="应付金额"><%= order_amount(order.amount_due) %></td>
             <td class="px-1 text-nowrap marketing-summary" data-label="预约时间">
-              <% if @waiting_ids.include?(order.id) %>
-                <span class="badge bg-orange-lt">待补时间</span>
-              <% else %>
-                <%= admin_list_time(order.scheduled_at, fallback: "待确定") %>
-              <% end %>
+              <%= admin_list_time(order.scheduled_at, fallback: "待确定") %>
             </td>
             <td class="px-1 marketing-actions"><%= admin_action_link "详情", path, icon: :eye, classes: "btn-sm btn-info" %></td>
             <%= render "admins/shared/record_toggle" %>

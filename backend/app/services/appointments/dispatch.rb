@@ -49,20 +49,6 @@ module Appointments
         order.refunded.zero? && order.details["kind"] != "overtime"
     end
 
-    def self.filter(rows, state)
-      open = rows.where(status: "pending_confirmation", payment_status: %w[paid covered],
-        refund_status: "none", refunded: 0, priced: true).where.not(scheduled_at: nil).where.not(checkout: nil)
-        .where("payment->>'issue' IS NULL AND details->>'kind' IS DISTINCT FROM 'overtime'")
-      if state == "invited"
-        open.where.not(taker_id: nil).where(<<~SQL.squish, Time.current)
-          details#>>'{assignment,status}' = 'invited' AND details#>>'{assignment,invited_taker_id}' = taker_id::text
-          AND (details#>>'{assignment,deadline}')::timestamptz > ?
-        SQL
-      else
-        open.where(taker_id: nil).where("details#>>'{assignment,handoff}' = ?", state)
-      end
-    end
-
     def self.manual?(order)
       data = order.assignment
       settled?(order) && order.taker_id.nil? && data["handoff"] == "dispatch" &&

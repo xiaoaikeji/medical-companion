@@ -111,12 +111,18 @@ class AppointmentDispatchTest < ActionDispatch::IntegrationTest
 
   test "the real time supplement enqueues only a new original handoff; scans ignore legacy orders" do
     order = covered(person: @taker.id, at: nil)
+    get admins_orders_path(status: "awaiting_time")
+    assert_select "td.marketing-status", text: "待补时间"
+    get admins_orders_path(status: "pending_confirmation")
+    assert_select "tbody tr", count: 0
     AppointmentDispatchWorker.new.perform
     assert_nil order.reload.taker_id
     flow = Appointments::Scheduling
     slot = flow.preview(@desk, order.id, version: order.lock_version, at: @at)
     flow.confirm!(@desk, order.id, version: order.lock_version, ticket: slot.ticket)
     assert order.reload.assignment["direct_pending"]
+    get admins_orders_path(status: "pending_confirmation")
+    assert_select "td.marketing-status", text: "待确认"
     2.times { AppointmentDispatchWorker.new.perform }
     assert order.reload.invited?(order.assignment["attempt_no"])
     other = covered(person: @taker.id, key: "old", at: nil)
@@ -147,6 +153,10 @@ class AppointmentDispatchTest < ActionDispatch::IntegrationTest
       assert_raises(Catalog::Error) { withdraw(order) }
       assert_empty Appointments::Calendar.for(taker_ids: [ @taker.id ])
       get admins_orders_path(status: "invited")
+      assert_select "tbody tr", count: 0
+      get admins_orders_path(status: "expired")
+      assert_select "td.marketing-status", text: "接单已超时"
+      get admins_orders_path(status: "pending_confirmation")
       assert_select "tbody tr", count: 0
       2.times { AppointmentDispatchWorker.new.perform(order.id, first) }
       assert_equal 1, Log.where(action: "appointment.timed_out").count

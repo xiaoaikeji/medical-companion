@@ -6,6 +6,7 @@ module Admins::OrdersHelper
     color = case key
     when "paid", "covered", "completed", "confirmed" then "success"
     when "pending_payment", "pending_settlement", "pending_confirmation", "coordinating", "pending_completion", "paying", "processing" then "warning"
+    when "awaiting_time" then "orange"
     when "held", "settling", "review", "dispatch", "invited", "expired" then "warning"
     when "accepted", "ready" then "success"
     when "unconfirmed", "missing", "consent", "waiting" then "warning"
@@ -107,7 +108,7 @@ module Admins::OrdersHelper
     key = arrangement_state(order)
     return order_badge(order.status, Order::STATES) unless key
 
-    order_badge(key, Admins::OrdersController::ARRANGEMENTS.merge("accepted" => "人员已接单", "expired" => "接单已超时"))
+    order_badge(key, Admins::OrderList::STATES)
   end
 
   def material_choice(data, type)

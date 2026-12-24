@@ -180,7 +180,13 @@ class AppointmentResponseTest < ActionDispatch::IntegrationTest
     end
     travel_to(due + 1.second) do
       get admins_orders_path(status: "overdue")
-      assert_select "tbody tr", text: /补交超时/
+      assert_select 'nav[aria-label="材料进度"] a.active', text: "补交超时"
+      assert_select 'td[data-label="材料进度"]', text: /待补材料.*补交超时/m
+      assert_select "td.marketing-status", text: "人员已接单"
+      get admins_orders_path(status: "accepted", material: "overdue")
+      assert_select "tbody tr", count: 1
+      get admins_orders_path(material: "missing")
+      assert_select "tbody tr", count: 1
       2.times { Materials.follow_up! }
       log = Log.where(action: "appointment.material_overdue").sole
       assert_equal :pending, Appointments::InvitationNotice.publish(log.id)
@@ -227,6 +233,46 @@ class AppointmentResponseTest < ActionDispatch::IntegrationTest
       row.update!(details: original, status: "cancelled")
       assert_raises(Patients::Denied) { @reader.read!(row.id, type: 2, **round(row)) }
     end
+  end
+
+  test "list filters match badges and current checklists across all three order entry points" do
+    @taker.update!(profile: { schedule: { weekly: { @at.to_date.cwday.to_s => [ { start: "09:00", end: "15:00" } ] } } })
+    pending = issued
+    ready = issued(at: @at + 2.hours, key: "ready")
+    as_worker do
+      respond(pending)
+      respond(ready)
+    end
+    checklist(ready.reload, [ 1 ])
+    checklist(pending.reload, [ 1 ], [ 1 ])
+    [ {}, { owner: @buyer.id }, { owner: @buyer.id, patient: @patient.id } ].each do |origin|
+      filters = origin.merge(app_id: @apps.first.id, payment_status: "covered", date_range: Date.current.iso8601)
+      get admins_orders_path(filters.merge(status: "accepted"))
+      assert_select "tbody tr", count: 1, text: /#{pending.order_no}/
+      assert_select "td.marketing-status", text: "人员已接单"
+      assert_select 'td[data-label="材料进度"]', text: "待逐项授权"
+      combination = filters.merge(status: "accepted", material: "consent")
+      assert_select "nav a[href=?]", admins_orders_path(combination), text: "待逐项授权"
+      get admins_orders_path(combination)
+      assert_select "nav a.active", text: "人员已接单"
+      assert_select "nav a.active", text: "待逐项授权"
+      assert_select "a[href=?]", admins_orders_path(origin), text: /重置筛选/
+      get css_select("tbody a.btn-info").sole["href"]
+      assert_select "a[href=?]", admins_orders_path(combination), text: /返回预约订单/
+      get admins_orders_path(filters.merge(status: "scheduled", material: "ready"))
+      assert_select "tbody tr", count: 1, text: /#{ready.order_no}/
+      assert_select "td.marketing-status", text: "待服务"
+      get admins_orders_path(filters.merge(status: "pending_confirmation"))
+      assert_select "h2", text: "暂无符合条件的订单"
+      get admins_orders_path(filters.merge(status: "materials"))
+      assert_select "nav a.active", text: "材料待办"
+      assert_select "tbody tr", count: 1, text: /#{pending.order_no}/
+    end
+    pending.reload.update!(details: pending.details.merge("location_revision" => 1))
+    get admins_orders_path(material: "consent")
+    assert_select "tbody tr", count: 0
+    get admins_orders_path(material: "unconfirmed")
+    assert_select "tbody tr", count: 1, text: /#{pending.order_no}/
   end
 
   test "the scoped order checklist changes the same order, masks documents and rejects a stale or revoked form" do

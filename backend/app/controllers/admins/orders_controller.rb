@@ -1,9 +1,6 @@
 module Admins
   class OrdersController < BaseController
     before_action :authorize_orders
-    ARRANGEMENTS = { "dispatch" => "待平台派单", "invited" => "待人员接单", "review" => "待客服核实" }.freeze
-    STATES = Order::STATES.merge("awaiting_time" => "待补时间").merge(ARRANGEMENTS)
-      .merge("accepted" => "人员已接单", "materials" => "材料待办", "overdue" => "补交超时").freeze
 
     def index
       days = list_filter_days(@filters[:date_range])
@@ -15,24 +12,11 @@ module Admins
         rows = rows.where(user_id: buyers).or(rows.where("orders.order_no ILIKE ?", "%#{Order.sanitize_sql_like(q)}%"))
       end
       rows = rows.where(@filters.slice(:app_id)).by_payment(@filters[:payment_status])
-      rows = if @filters[:status] == "awaiting_time"
-        Appointments::Scheduling.waiting(rows)
-      elsif @filters[:status] == "accepted"
-        rows.where(status: %w[pending_confirmation scheduled]).where.not(taker_id: nil).where("details#>>'{assignment,status}' = 'accepted'")
-      elsif @filters[:status] == "materials"
-        Appointments::Materials.waiting(rows)
-      elsif @filters[:status] == "overdue"
-        Appointments::Materials.waiting(rows).where("(details#>>'{materials,due_at}')::timestamptz <= ?", Time.current)
-      elsif ARRANGEMENTS.key?(@filters[:status])
-        Appointments::Dispatch.filter(rows, @filters[:status])
-      else
-        rows.where(@filters.slice(:status))
-      end
+      rows = OrderList.filter(rows, status: @filters[:status], material: @filters[:material])
       rows = rows.where(created_at: days.begin.in_time_zone..) if days.begin
       rows = rows.where(created_at: ...days.end.tomorrow.in_time_zone) if days.end
       @pagy, @orders = pagy(rows.order(id: :desc))
       @buyers = buyers_for(@orders.map(&:user_id)).index_by(&:id)
-      @waiting_ids = Appointments::Scheduling.waiting(@scope).where(id: @orders.map(&:id)).ids
       @context = @base.merge(page: (@pagy.page if @pagy.page > 1)).compact
     end
 
@@ -220,8 +204,14 @@ module Admins
       raise ActiveRecord::RecordNotFound if source && !@apps.key?(source)
 
       @filters = { q: params.permit(:q)[:q]&.strip&.first(100).presence,
-        status: params[:status].presence_in(STATES.keys), payment_status: params[:payment_status].presence_in(Order::PAYMENT_LABELS.keys),
+        status: params[:status].presence_in(OrderList::STATES.keys), material: params[:material].presence_in(OrderList::MATERIALS.keys),
+        payment_status: params[:payment_status].presence_in(Order::PAYMENT_LABELS.keys),
         app_id: source, date_range: params.permit(:date_range)[:date_range].presence }.compact
+      # Old links used status=materials or status=overdue. Keep the original
+      # return path on detail forms and use the new group on the list.
+      if (legacy = params[:status].presence_in(OrderList::GROUPS.keys)) && !@filters[:material]
+        @filters[action_name == "index" ? :material : :status] = legacy
+      end
       @base = @origin.merge(@filters)
     end
 
