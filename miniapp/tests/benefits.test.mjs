@@ -85,12 +85,14 @@ test('E02 连续补差、切换全价、会费不送分或产生预约', () => {
 })
 test('E02 零差额要确认，付款中已达标须查账', () => {
   const a = account()
-  a.market.levels[1].price = 0
-  const q = feeQuote(a, 1)
-  assert.equal(a.level.rank, 0)
-  purchase(a, 'fee', 1, q, 'm')
+  settle(a, purchase(a, 'fee', 1, feeQuote(a, 1), 'm').order)
+  a.market.levels[2].price = a.market.levels[1].price
+  const q = feeQuote(a, 2)
+  assert.equal(q.amount, 0)
   assert.equal(a.level.rank, 1)
-  const o = purchase(a, 'fee', 2, feeQuote(a, 2), 'g').order
+  purchase(a, 'fee', 2, q, 'g')
+  assert.equal(a.level.rank, 2)
+  const o = purchase(a, 'fee', 3, feeQuote(a, 3), 'd').order
   a.level = { rank: 3, source: '自动升级' }
   settle(a, o)
   assert.equal(o.payment, '核实中')

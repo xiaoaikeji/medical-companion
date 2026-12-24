@@ -29,6 +29,17 @@ export function currentOrder(purchases=false) {
   return { order, card, open }
 }
 
+// 付款结果和会员原单都回已有的会员中心，跳过购买记录和积分、券页。
+export function returnToMember() {
+  const pages = getCurrentPages()
+  for (let i = pages.length - 2; i >= 0; i--) {
+    const p = pages[i]
+    if (p.route === 'pages/benefits/index' && !p.options?.records && (!p.options?.tab || p.options.tab === 'member'))
+      return uni.navigateBack({ delta: pages.length - 1 - i })
+  }
+  go('benefits/index', {}, true)
+}
+
 export const place = reactive({ key: '', result: null })
 watch(() => lab.epoch, () => {
   place.key = ''

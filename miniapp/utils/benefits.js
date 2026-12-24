@@ -6,7 +6,7 @@ export const nextId = (m, type) => type + String(++m.serial).padStart(6, '0')
 export const mine = (a) => a.market.sales.filter((o) => o.owner === a.id)
 export const net = (o) => Math.max(0, (o.amount || 0) - (o.refunded || 0))
 export function couponCount(account, at = when(account)) {
-  return account.coupons.filter(coupon => !coupon.held && coupon.expires > at).length
+  return account.coupons.filter(coupon => !coupon.used && !coupon.held && coupon.expires > at).length
 }
 export function initBenefits(a, m) {
   a.market = m
@@ -42,7 +42,9 @@ export function upgrade(a, refund = false) {
 export function feeQuote(a, rank) {
   const m = a.market,
     l = m.levels[rank]
-  if (!l?.enabled || l.price == null || rank <= a.level.rank) return { reason: '资格已变化，请返回会员中心' }
+  if (!l?.enabled || rank <= a.level.rank) return { reason: '资格已变化，请返回会员中心' }
+  if (l.purchaseEnabled === false || !Number.isSafeInteger(l.price) || l.price <= 0)
+    return { reason: '该等级暂不开放购买' }
   const prev = mine(a).find(
     (o) => o.no === a.level.no && o.kind === 'fee' && !o.revoked && o.status === '已完成',
   )
@@ -81,6 +83,8 @@ export function memberOffer(a, d) {
 export function claimReason(a, c, channel = '主动领取') {
   if (!c?.enabled || !c.channels.includes(channel) || when(a) < c.starts || when(a) >= c.until)
     return '活动未开放或已结束'
+  if (c.expires && c.expires <= when(a)) return '已过期'
+  if (!c.services && !c.ids?.length && !c.categories?.length && !c.plans?.length) return '未设置适用范围'
   const all = a.market.claims.filter((x) => x.activity === c.id)
   if (channel === '新人' && all.some((x) => x.identity === (a.identity || a.id))) return '本活动新人礼已领取'
   if (all.length >= c.stock) return '已领光'
@@ -106,7 +110,7 @@ export function claim(a, id, channel) {
   })
 }
 export function couponReason(c, d, t) {
-  if (c.held) return c.used ? '已使用' : '已占用'
+  if (c.used || c.held) return c.used ? '已使用' : '已占用'
   if (t >= c.expires) return '已过期'
   if (d.price < c.minimum) return '还差 ¥' + money(c.minimum - d.price)
   if (

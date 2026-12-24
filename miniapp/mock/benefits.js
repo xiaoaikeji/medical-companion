@@ -8,6 +8,7 @@ export const levels = [
   ...['白银会员', '黄金会员', '钻石会员'].map((name, i) => ({
     name,
     rank: i + 1,
+    purchaseEnabled: true,
     price: [3900, 9900, 19900][i],
     count: [2, 5, 10][i],
     amount: [50000, 100000, 200000][i],

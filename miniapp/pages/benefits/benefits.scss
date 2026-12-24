@@ -1,2 +1,67 @@
 .care-equity .strong { color:#153f31; font-weight:600; font-size:15px; }
 .care-equity .lab { padding:16px 12px; font-size:12px; text-align:center; color:#62786e; }
+
+/* B 会员页沿用暖橙资料区，购买确认与会员中心共用金色权益条。 */
+.care-equity.care-second {
+  --member-gold:linear-gradient(105deg,#fff0b8,#f9dab9);
+  --member-ink:#894716;
+  --member-edge:30rpx;
+  --member-round:14rpx;
+  font-size:max(14px,26rpx);
+  overflow-wrap:anywhere;
+  font-variant-numeric:tabular-nums;
+  .name { font-weight:600; font-size:max(15px,28rpx); }
+  .muted { color:var(--care-muted); font-size:max(12px,23rpx); margin-top:6rpx; line-height:1.55; }
+  .accent { color:var(--care-link); }
+  .lab { color:var(--care-muted); min-height:44px; }
+}
+.care-equity.member-theme {
+  background:white;
+  --member-orange:#ee994f;
+  .care-header { background:var(--member-orange); }
+}
+.member-top {
+  background:linear-gradient(var(--member-orange),#f6ba7e);
+  padding:25rpx 32rpx 44rpx;
+  display:flex;
+  gap:22rpx;
+  align-items:center;
+  min-height:248rpx;
+  color:#4c2813;
+  --avatar-bg:#ffdfae;
+  --avatar-ink:#c9782b;
+  .member-name { font-size:max(16px,32rpx); font-weight:650; }
+  .member-name text { font-size:max(12px,23rpx); color:#743c18; font-weight:500; }
+  .member-desc { margin-top:12rpx; font-size:max(13px,25rpx); }
+  .history-link { min-height:44px; display:inline-flex; align-items:center; text-decoration:underline; font-size:max(13px,24rpx); }
+  .royal { width:116rpx; height:116rpx; flex:none; }
+}
+.member-paper {
+  position:relative;
+  margin-top:-30rpx;
+  padding:var(--member-edge);
+  border-radius:32rpx 32rpx 0 0;
+  background:white;
+}
+.gold-band,.rule-row {
+  display:flex;
+  align-items:center;
+  gap:20rpx;
+  padding:21rpx 26rpx;
+  border-radius:var(--member-round);
+  color:var(--member-ink);
+  background:var(--member-gold);
+}
+.gold-band + .gold-band,.rule-row { margin-top:26rpx; }
+.gold-press { opacity:.78; }
+.rule-row { background:#fff9f1; border:1px solid #f7e5d0; min-height:58px; }
+.seal {
+  display:flex;align-items:center;justify-content:center;
+  width:65rpx;height:65rpx;flex:none;
+  border-radius:50%;
+  background:linear-gradient(115deg,#74441b,#c9954b);
+  font-size:38rpx;color:white;
+  image { width:38rpx; height:38rpx; }
+}
+.section-title { font-size:max(16px,30rpx); margin:36rpx 0 22rpx; font-weight:650; }
+.fine-print { margin:36rpx 4rpx 0; color:var(--care-muted); font-size:max(12px,23rpx); line-height:1.7; }

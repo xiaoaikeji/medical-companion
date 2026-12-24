@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import { onShow, onHide, onUnload } from '@dcloudio/uni-app'
 import { secondAppearance } from '@/store/appearance.js'
-import { currentOrder } from '@/store/booking.js'
+import { currentOrder, returnToMember } from '@/store/booking.js'
 import { user, fallback,go } from '@/store/local.js'
 import { settled, queryOriginal, queryChannels } from '@/utils/settlement.js'
 import { money } from '@/utils/format.js'
@@ -43,8 +43,10 @@ const hint = computed(() =>
 )
 function detail(){
  const x=o.value
+ if(!x)return
  if(!x.kind)return open('orders/detail',true)
  if(!settled(x))return go('benefits/purchase',{no:x.no},true)
+ if(secondAppearance.value && x.kind==='fee')return returnToMember()
  return x.card?go('benefits/cards',{card:x.card},true):go('benefits/index',{},true)
 }
 function home() {

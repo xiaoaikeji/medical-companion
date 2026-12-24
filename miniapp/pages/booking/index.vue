@@ -100,6 +100,13 @@ function openPlans() {
   trial.value = previewPlan(user.value, d, baseItem)
   panel.value = '结算方式'
 }
+function viewCoupons() {
+  if (!valid.value || !trial.value || dismiss.value) return
+  if (!secondAppearance.value) return go('benefits/index', { tab: 'coupons' })
+  // 领券后报价列表可能重新排序，仍沿用进弹层前的本单方案，确认才换券。
+  if (!d.plan) d.plan = total.value.id
+  go('benefits/index', { tab: 'coupons', service: d.item.id })
+}
 function choosePlan(plan) {
   if (dismiss.value || plan.reason) return
   trial.value = previewPlan(user.value, d, baseItem, plan.id, trial.value.usePoints)
@@ -797,7 +804,7 @@ function again() {
             </view>
             <text v-if="!p.reason" class="bc-link">实付 ¥{{ money(p.amount) }}</text>
           </view>
-          <view class="bc-row coupons" hover-class="bc-press" @tap="go('benefits/index',{tab:'coupons'})">
+          <view class="bc-row coupons" hover-class="bc-press" @tap="viewCoupons">
             领取优惠券<text class="bc-link">去领券 ›</text>
           </view>
           <view class="bc-row points" :hover-class="pointReason ? 'none' : 'bc-press'" @tap="togglePoints">

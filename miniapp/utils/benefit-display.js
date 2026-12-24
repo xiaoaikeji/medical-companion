@@ -1,3 +1,5 @@
+import { money } from './format.js'
+
 // 保留原流水类型和金额，只转换用户看到的说明。
 export function pointEntry(row) {
   const type = { 锁定: '冻结', 解锁: '解冻' }[row.type] || row.type
@@ -21,3 +23,11 @@ export function pointsUnavailable(plan, item, balance) {
   if (!plan.max) return plan.amount ? '本次可抵金额不足 0.01 元' : '本次无需支付'
   return ''
 }
+
+export const discount = level => level.off
+  ? '指定服务满' + money(level.minimum) + '元减' + money(level.off) + '元'
+  : '暂无指定服务减免'
+
+export const couponPast = (c, now) => !!c.used || (!c.held && c.expires <= now)
+export const couponState = (c, now) =>
+  c.used ? '已使用' : c.held ? '已占用' : c.expires <= now ? '已过期' : ''
