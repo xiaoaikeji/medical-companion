@@ -1,0 +1,47 @@
+<div id="extra-slots" class="modal modal-blur fade" tabindex="-1" aria-labelledby="extra-slots-title">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 class="modal-title" id="extra-slots-title"><%= @month.strftime("%Y年%-m月") %> · 加时占用（<%= @overtime_slots.size %>）</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
+      </div>
+      <div class="modal-body p-0">
+        <table class="table table-vcenter card-table table-hover mb-0">
+          <thead class="sticky-top bg-surface">
+            <tr>
+              <% %w[日期 时段 状态 原单].each do |label| %>
+                <th class="px-1 px-sm-3" scope="col"><%= label %></th>
+              <% end %>
+            </tr>
+          </thead>
+          <tbody>
+            <% @overtime_slots.each do |slot| %>
+              <% dates = [slot.from.to_date, slot.to.to_date].uniq %>
+              <tr>
+                <td class="px-1 px-sm-3 text-nowrap">
+                  <% dates.each do |day| %>
+                    <div><%= day.strftime(day.year == @month.year ? "%m/%d" : "%Y/%m/%d") %></div>
+                  <% end %>
+                </td>
+                <td class="px-1 px-sm-3 text-nowrap">
+                  <%= slot.from.strftime("%H:%M") %><% if dates.one? %>–<% else %><br>至 <% end %><%= slot.to.strftime("%H:%M") %>
+                </td>
+                <td class="px-1 px-sm-3">
+                  <% if slot.pending %>
+                    <span class="badge bg-orange-lt">临时保留</span>
+                  <% else %>
+                    <span class="badge bg-blue-lt">已购加时</span>
+                  <% end %>
+                </td>
+                <td class="px-1 px-sm-3">
+                  <%= link_to "##{slot.parent_id}", admins_order_path(slot.parent_id, anchor: "extra-#{slot.id}"),
+                        target: "_blank", rel: "noopener", class: "text-break", aria: { label: "查看原单 ##{slot.parent_id} 的本段加时" } %>
+                </td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>

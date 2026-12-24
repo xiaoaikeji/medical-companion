@@ -1,6 +1,7 @@
 module TakerScheduling
   extend ActiveSupport::Concern
   Selection = Data.define(:label, :tree, :items)
+  OvertimeSlot = Data.define(:id, :parent_id, :from, :to, :pending)
 
   def schedule
     @day = params.fetch(:day, Date.current.cwday.to_s)
@@ -58,24 +59,40 @@ module TakerScheduling
       slot.fetch("service_ids", []).is_a?(Array)
   end
 
+  def load_overtime_slots
+    scope = user_access.orders
+    rows = scope.for_parents(scope.appointments.where(taker_id: @taker.id, status: "in_service").ids)
+      .where(status: %w[pending_payment scheduled in_service pending_completion])
+      .where("details->>'extension_state' IS DISTINCT FROM 'review'")
+      .where("scheduled_at < ? AND scheduled_at + (details->>'extra_minutes')::bigint * interval '1 minute' > ?",
+        @month.next_month.in_time_zone, @month.in_time_zone).order(:scheduled_at, :id)
+      .select(:id, :scheduled_at, :status, :details)
+    @overtime_slots = rows.map do |row|
+      from = row.scheduled_at
+      to = from + row.details.fetch("extra_minutes").minutes
+      pending = row.status == "pending_payment"
+      # Count a segment once in the dialog, but mark every occupied day in [from, to).
+      date = [ from.to_date, @month ].max
+      while date <= @month.end_of_month && date.in_time_zone < to
+        counts = @days.fetch(date.iso8601)[:overtime] ||= Hash.new(0)
+        counts[pending ? :held : :paid] += 1
+        date += 1
+      end
+      OvertimeSlot.new(row.id, row.parent_order_id, from, to, pending)
+    end
+  end
+
   def load_schedule
     TakerSchedule.period(@day)
     @date = TakerSchedule.date(@day)
     @month = (@date || TakerSchedule.date(params[:month]) || Date.current).beginning_of_month
-    if user_access.read_orders?
-      scope = user_access.orders
-      @overtime_slots = scope.for_parents(scope.appointments.where(taker_id: @taker.id, status: "in_service").ids)
-        .where(status: %w[pending_payment scheduled in_service pending_completion])
-        .where("details->>'extension_state' IS DISTINCT FROM 'review'")
-        .where("scheduled_at < ? AND scheduled_at + (details->>'extra_minutes')::bigint * interval '1 minute' > ?",
-          @month.next_month.in_time_zone, @month.in_time_zone).order(:scheduled_at)
-    end
     @data = @taker.schedule
     calendar = TakerSchedule.new(@data)
     @days = (@month..@month.end_of_month).to_h do |day|
       periods = calendar.on(day)&.map { |slot| [ slot["start"], slot["end"], slot.key?("service_ids") ] }
       [ day.iso8601, { adjusted: @data.fetch("dates", {}).key?(day.iso8601), periods: periods } ]
     end
+    load_overtime_slots if user_access.read_orders?
     return unless params[:day] || @error
 
     @editor = { anchor: @day, focus: @focus || @day, changes: @changes || {}, weekly: @data.fetch("weekly", {}) }

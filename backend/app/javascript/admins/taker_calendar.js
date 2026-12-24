@@ -37,6 +37,18 @@ document.addEventListener("DOMContentLoaded", () => {
         }
         rows.push(line(day.periods.length + " 段", "d-block d-md-none text-body fw-medium mt-1"));
       }
+      for (const [key, label, short, color] of [
+        ["paid", "已购加时", "加时", "blue"], ["held", "临时保留", "暂留", "orange"]
+      ]) {
+        const count = day.overtime?.[key];
+        if (!count) continue;
+        const row = line("", "d-block mt-1 fw-medium text-" + color);
+        row.dataset.label = row.title = label + " " + count + " 段";
+        const full = line("", "d-none d-md-inline");
+        full.append(line("", "status-dot d-none d-xl-inline-block bg-" + color + " me-1"), row.title);
+        row.append(full, line(short + count, "d-md-none"));
+        rows.push(row);
+      }
       return { domNodes: rows };
     },
     dayCellDidMount({ el, isToday }) {
@@ -57,6 +69,20 @@ document.addEventListener("DOMContentLoaded", () => {
   calendar.render();
 
   const editor = document.querySelector("#schedule-editor");
+  const slots = document.querySelector("#extra-slots");
+  if (slots) {
+    const openSlots = () => {
+      if (location.hash === "#extra-slots" && !editor?.classList.contains("show")) {
+        window.tabler.Modal.getOrCreateInstance(slots).show();
+      }
+    };
+    slots.addEventListener("hidden.bs.modal", () => {
+      if (location.hash === "#extra-slots") history.replaceState(null, "", location.pathname + location.search);
+      document.querySelector('[data-bs-target="#extra-slots"]').focus();
+    });
+    window.addEventListener("hashchange", openSlots);
+    if (!editor) openSlots();
+  }
   if (!editor) return;
   const modal = window.tabler.Modal.getOrCreateInstance(editor);
   editor.addEventListener("hidden.bs.modal", () => history.replaceState(null, "", root.dataset.url));

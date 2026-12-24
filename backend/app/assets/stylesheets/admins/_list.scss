@@ -224,11 +224,52 @@
 }
 
 @container (max-width: 28rem) {
-  .financial-list .admin-list-table {
+  .financial-list .refund-table {
     @include compact-records;
     tr { grid-template-columns: var(--list-id-width) minmax(0, 1fr) 5.625rem; }
     td:nth-child(2) { grid-area: 2 / 1 / 3 / -1; }
     .financial-amount::before { content: attr(data-label) " "; color: var(--tblr-secondary); }
+  }
+}
+
+// The sidebar can leave less room on a desktop than on a tablet.
+.receipt-table {
+  th.receipt-payment { width: 11.5rem; }
+  th.receipt-duration, th.financial-amount { width: 5.25rem; }
+  th.receipt-time { width: 8.75rem; }
+  td.financial-amount, td.receipt-duration { overflow-wrap: anywhere; }
+}
+@container (width >= 67.25rem) {
+  .receipt-table {
+    th:nth-child(2) { width: 10.25%; }
+    th.receipt-payment { width: 16.3%; }
+    th.receipt-duration, th.financial-amount { width: 6.8%; }
+  }
+}
+@container (width < 67.25rem) {
+  .receipt-transaction { display: none; }
+}
+@container (max-width: 58.5rem) {
+  .receipt-payment { display: none; }
+}
+@container (max-width: 47rem) {
+  .receipt-due { display: none; }
+}
+@container (max-width: 42rem) {
+  .receipt-table {
+    @include compact-records;
+    tr { grid-template-columns: minmax(0, var(--list-id-width)) minmax(0, 1fr) 6.25rem; }
+    &:has(.list-id-long, .list-id-bigint) {
+      td:first-child, .financial-amount { grid-column: 1 / 3; }
+    }
+    td:nth-child(2) { grid-area: 2 / 1 / 3 / 3; }
+    td:last-child { grid-area: 1 / 3; }
+    .receipt-issue { grid-area: 2 / 3; }
+    .receipt-issue .text-secondary { display: none; }
+    .receipt-time { grid-area: 3 / 1 / 4 / 3; }
+    .receipt-duration { grid-area: 3 / 3; }
+    .receipt-time, .receipt-duration { font-size: var(--tblr-font-size-h5); }
+    [data-label]::before { content: attr(data-label) " "; color: var(--tblr-secondary); }
   }
 }
 

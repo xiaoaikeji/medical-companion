@@ -32,6 +32,9 @@ class FinancialRecordsTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "tbody tr", count: 1
     assert_record_amounts
+    assert_select "th", text: "加时时长"
+    assert_select "tbody td:nth-child(2)", text: "ORDER-001"
+    assert_select "tbody .receipt-duration", text: "—"
     assert_select ".modal .code-block button.code-block-copy[data-bs-toggle='clipboard']", count: 3 do
       assert_select ".clipboard-feedback[hidden]", count: 3
     end
@@ -39,6 +42,9 @@ class FinancialRecordsTest < ActionDispatch::IntegrationTest
     get admins_refund_records_path(q: "REF-12", status: "processing")
     assert_response :success
     assert_select "tbody tr", count: 1
+    assert_equal %w[ID 业务单号 退款单号 类型 申请金额 实退现金 状态 发起时间 操作], css_select("thead th").map(&:text)
+    assert_select ".receipt-table, .receipt-duration, .receipt-issue", count: 0
+    assert_select "tbody td:nth-child(2)", text: /ORDER-001.*退款中/m
     assert_select ".modal-body", text: /部分退款/
     assert_select ".modal [data-bs-toggle='clipboard'], .modal a", count: 0
     assert_record_amounts

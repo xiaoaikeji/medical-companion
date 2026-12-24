@@ -22,30 +22,23 @@
         <%= taker_badge(@taker) %>
         <%= render "admins/shared/field_help", label: "查看排班说明", text: "点日期调整当天。排班只表示计划工作时间，限定项目不能放宽资格。请到人员详情按项目和地点核对可约时段。" %>
       </div>
-      <div class="btn-group btn-group-sm" role="group" aria-label="切换月份">
-        <%= link_to calendar_path.call(@month.prev_month), class: "btn px-2 px-md-3", aria: { label: "上月" } do %>
-          <%= render "layouts/admins/icon", name: :chevron_left %><span class="d-none d-sm-inline">上月</span>
+      <div class="d-flex align-items-center flex-wrap gap-2">
+        <% if @overtime_slots.present? %>
+          <button class="btn btn-sm btn-ghost-primary" type="button" data-bs-toggle="modal" data-bs-target="#extra-slots" aria-haspopup="dialog">
+            <%= render "layouts/admins/icon", name: :clock %>加时占用（<%= @overtime_slots.size %>）
+          </button>
         <% end %>
-        <%= link_to "本月", calendar_path.call(Date.current), class: "btn px-2 px-md-3" %>
-        <%= link_to calendar_path.call(@month.next_month), class: "btn px-2 px-md-3", aria: { label: "下月" } do %>
-          <span class="d-none d-sm-inline">下月</span><%= render "layouts/admins/icon", name: :chevron_right, icon_class: "icon-end" %>
-        <% end %>
+        <div class="btn-group btn-group-sm" role="group" aria-label="切换月份">
+          <%= link_to calendar_path.call(@month.prev_month), class: "btn px-2 px-md-3", aria: { label: "上月" } do %>
+            <%= render "layouts/admins/icon", name: :chevron_left %><span class="d-none d-sm-inline">上月</span>
+          <% end %>
+          <%= link_to "本月", calendar_path.call(Date.current), class: "btn px-2 px-md-3" %>
+          <%= link_to calendar_path.call(@month.next_month), class: "btn px-2 px-md-3", aria: { label: "下月" } do %>
+            <span class="d-none d-sm-inline">下月</span><%= render "layouts/admins/icon", name: :chevron_right, icon_class: "icon-end" %>
+          <% end %>
+        </div>
       </div>
     </div>
-    <% if @overtime_slots&.any? %>
-      <div class="border-top px-3 px-md-4 py-2" id="extra-slots">
-        <h3 class="mb-2">本月加时占用</h3>
-        <% @overtime_slots.each do |slot| %>
-          <div class="d-flex align-items-center flex-wrap gap-2 mb-2">
-            <span class="text-nowrap"><%= admin_list_time(slot.scheduled_at) %> 至 <%= admin_list_time(slot.scheduled_at + slot.details["extra_minutes"].minutes) %></span>
-            <span class="badge bg-blue-lt"><%= slot.status == "pending_payment" ? "临时保留" : "已购加时" %></span>
-            <%= link_to admins_order_path(slot.parent_order_id, anchor: "extra-#{slot.id}"), target: "_blank", rel: "noopener", class: "btn btn-info btn-sm" do %>
-              <%= render "layouts/admins/icon", name: :eye %>原单 #<%= slot.parent_order_id %>
-            <% end %>
-          </div>
-        <% end %>
-      </div>
-    <% end %>
     <% @taker.schedule.fetch("leaves", []).each do |leave| %>
       <% next unless Appointments::Leave.active?(leave) %>
       <% from, to = Appointments::Leave.times(leave) %>
@@ -60,6 +53,7 @@
     </div>
   </div>
 </section>
+<%= render "overtime_slots" if @overtime_slots.present? %>
 <% if @editor %>
   <%= render "admins/shared/enhanced_select_assets" %>
   <%= render "schedule_dialog" %>

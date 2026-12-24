@@ -141,6 +141,45 @@ class AppointmentOvertimeTest < ActionDispatch::IntegrationTest
     assert_equal ledger.expected_end, calendar[:extended_until] || calendar[:end_at]
   end
 
+  test "month shows the scoped segments once and marks each occupied date until the exclusive end" do
+    serving
+    bought = settle(reserve)
+    hold = reserve
+    agent = create_authorized_admin!(username: "calendar", role: "operator")
+    sign_in agent
+    get schedule_admins_taker_path(@taker, month: @at.to_date.iso8601)
+    assert_response :ok
+    assert_select "button[data-bs-target='#extra-slots']", text: "加时占用（2）"
+    assert_select "#extra-slots.modal .modal-dialog-scrollable tbody tr", count: 2
+    assert_equal [ "已购加时", "临时保留" ], css_select("#extra-slots td .badge").map(&:text)
+    assert_equal [ "13:10–14:10", "14:10–15:10" ], css_select("#extra-slots td:nth-child(2)").map { |cell| cell.text.strip }
+    [ bought, hold ].each do |segment|
+      assert_select "#extra-slots a[href=?][target='_blank'][rel~='noopener']", admins_order_path(@row, anchor: "extra-#{segment.id}")
+    end
+    assert_equal({ "paid" => 1, "held" => 1 }, overtime_days.fetch(@at.to_date.iso8601))
+
+    # Calendar projection fixtures spanning New Year, including a midnight checkout.
+    last = @at.to_date.end_of_year
+    bought.update_columns(scheduled_at: last.in_time_zone.change(hour: 23))
+    hold.update_columns(scheduled_at: last.in_time_zone.change(hour: 23, min: 30))
+    get schedule_admins_taker_path(@taker, month: last.iso8601)
+    assert_equal({ last.iso8601 => { "paid" => 1, "held" => 1 } }, overtime_days)
+    assert_select "#extra-slots tbody tr:last-child", text: %r{12/31.*#{last.year + 1}/01/01.*23:30\s*至 00:30}m
+    path = schedule_admins_taker_path(@taker, month: last.tomorrow.iso8601)
+    get path
+    assert_equal({ last.tomorrow.iso8601 => { "held" => 1 } }, overtime_days)
+    assert_select "#extra-slots tbody tr", count: 1
+    assert_select "#extra-slots tbody tr", text: %r{#{last.year}/12/31.*01/01}m
+
+    get schedule_admins_taker_path(@taker, month: last.advance(months: 2).iso8601)
+    assert_empty overtime_days
+    assert_select "#extra-slots, [data-bs-target='#extra-slots']", count: 0
+    Setting.find_by!(key: "admin_user_access:#{agent.id}").delete
+    get path
+    assert_response :forbidden
+    assert_select "#taker-calendar, #extra-slots, [data-bs-target='#extra-slots']", count: 0
+  end
+
   test "every list groups children once, finance links both ways and stale review cannot change the payment" do
     serving(cash: true)
     row = settle(reserve, setup: false)
@@ -163,6 +202,9 @@ class AppointmentOvertimeTest < ActionDispatch::IntegrationTest
     end
     get admins_payment_records_path(q: @row.order_no)
     assert_select "tbody tr", count: 2
+    assert_equal [ @row.order_no, row.order_no ].sort, css_select("tbody td:nth-child(2)").map { |td| td.text.strip }.sort
+    assert_select "tr:has(button[data-bs-target='#record-#{row.id}']) td.receipt-duration", text: "60 分钟"
+    assert_select "tr:has(button[data-bs-target='#record-#{@row.id}']) td.receipt-duration", text: "—"
     assert_select "#record-#{row.id}", text: /加时补款/
     assert_select "#record-#{row.id} a[href=?]", admins_order_path(@row, anchor: "extra-#{row.id}")
     get schedule_admins_taker_path(@taker, month: @at.to_date.iso8601)
@@ -412,6 +454,10 @@ class AppointmentOvertimeTest < ActionDispatch::IntegrationTest
   end
 
   private
+
+  def overtime_days
+    JSON.parse(css_select("#taker-calendar").sole["data-days"]).transform_values { |day| day["overtime"] }.compact
+  end
 
   def serving(cash: false)
     if cash

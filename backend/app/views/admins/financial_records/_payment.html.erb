@@ -1,5 +1,5 @@
 <% original = row[:original_number] if row.has_attribute?(:original_number) %>
-<div class="modal-body">
+<div class="modal-body px-3 px-sm-4">
   <% if original %>
     <div class="mb-3 fw-medium">加时补款 · <%= row[:extra_minutes] %> 分钟 · 原订单 <%= original %></div>
   <% end %>

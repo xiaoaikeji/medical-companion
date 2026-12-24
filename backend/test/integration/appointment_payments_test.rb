@@ -426,6 +426,8 @@ class AppointmentPaymentsTest < ActionDispatch::IntegrationTest
       sign_in create_authorized_admin!(username: "latefinance", role: "operator")
       get admins_payment_records_path(q: order.order_no)
       assert_select "tbody tr", count: 1
+      assert_select "tbody td:nth-child(2)", text: order.order_no
+      assert_select "tbody .receipt-issue .badge", text: "待核账"
       assert_select ".modal-body", text: /待核账.*实付现金\s*188 元/m
     end
   end
