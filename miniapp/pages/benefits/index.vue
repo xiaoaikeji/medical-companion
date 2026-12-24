@@ -50,6 +50,7 @@ const service = ref('')
 const saleFilters = ['全部', '待付款', '已完成']
 const history = computed(() => purchases.value.filter(o => !filter.value || o.status === saleFilters[filter.value]))
 const pending = computed(() => purchases.value.find(o => o.status === '待付款'))
+const badges = ['', '/static/care/member-silver.svg', '/static/care/member-gold.svg', '/static/care/member-diamond.svg']
 const choices = computed(() => upgrades.value.map(l => ({ ...l, quote: feeQuote(a.value, l.rank) })))
 function openRecords() {
   if (valid.value) go('benefits/index', { tab: 'member', records: 1 })
@@ -94,8 +95,8 @@ function scenario(e) {
 }
 </script>
 <template>
-  <view v-if="valid" :class="{ 'care-second': secondAppearance, 'member-theme': secondAppearance && tab === 'member' && !records }" class="care-page bc care-equity">
-    <view class="care-header"><custom-page-header :inverse="!secondAppearance || (tab === 'member' && !records)" back :title="secondAppearance && records ? '会员购买记录' : title[tab]" /></view>
+  <view v-if="valid" :class="{ 'care-second': secondAppearance, 'member-center': secondAppearance && tab === 'member' && !records }" class="care-page bc care-equity">
+    <view class="care-header"><custom-page-header :inverse="!secondAppearance" back :title="secondAppearance && records ? '会员购买记录' : title[tab]" /></view>
     <template v-if="tab === 'member'">
       <template v-if="secondAppearance">
         <template v-if="records">
@@ -105,59 +106,60 @@ function scenario(e) {
           </view>
           <view v-if="!history.length" class="quiet">{{ purchases.length ? '暂无该状态的购买记录' : '暂无会员购买记录' }}</view>
           <view v-for="o in history" :key="o.no" class="sheet sale" hover-class="bc-press" @tap="showSale(o.no)">
-            <view class="bc-between"><text class="name bc-grow">{{ o.name }}</text><text class="accent">{{ o.payment === '核实中' ? '查款中' : o.status }} ›</text></view>
-            <view class="bc-between"><text class="muted bc-grow">{{ o.created }} · {{ o.no }}</text><text>¥{{ money(o.amount) }}</text></view>
+            <view class="bc-between"><text class="name bc-grow">{{ o.name }}</text><text class="sale-state" :class="{ accent: o.status === '待付款' }">{{ o.payment === '核实中' ? '查款中' : o.status }}<text class="chevron" /></text></view>
+            <view class="bc-between"><text class="muted bc-grow">{{ o.created }} · {{ o.no }}</text><text class="sale-amount">¥{{ money(o.amount) }}</text></view>
           </view>
         </template>
         <template v-else>
-          <view class="member-top">
-            <custom-account-avatar size="94rpx" disabled aria-hidden="true" :src="avatar" />
+          <view class="profile-head">
+            <custom-account-avatar size="100rpx" disabled aria-hidden="true" :src="avatar" />
             <view class="bc-grow">
-              <view class="member-name">{{ nickname || '微信用户' }} <text>{{ level.name }}</text></view>
-              <view class="member-desc">{{ level.rank ? discount(level) : '完成服务或购买升级' }}</view>
-              <view class="history-link records" hover-class="bc-press" @tap="openRecords">购买记录 ›</view>
+              <view class="profile-name">{{ nickname || '微信用户' }}</view>
+              <view class="profile-level"><image src="/static/care/order-crown.svg" />{{ level.name }} · 永久有效</view>
             </view>
-            <image class="royal" src="/static/care/member-crown.svg" />
+            <view class="records" hover-class="bc-press" @tap="openRecords">购买记录<text class="chevron" /></view>
           </view>
-          <view class="member-paper">
-            <view class="gold-band overview">
-              <view class="bc-between">
-                <text class="name">{{ next ? '升级进度' : '会员资格' }}</text>
-                <text class="source">{{ a.level.source }} · 永久有效</text>
+          <view class="overview">
+            <view class="progress-banner">
+              <image class="watermark" src="/static/care/member-crown.svg" />
+              <view v-if="next" class="distance">
+                距{{ next.name }}还差 <text>{{ amount ? '¥' + money(delta) : delta }}</text>{{ amount ? '' : ' 次有效服务' }}
               </view>
-              <view v-if="next" class="gap">
-                距{{ next.name }}还差 {{ amount ? '¥' + money(delta) : delta + ' 次有效服务' }}
-              </view>
-              <view v-else class="gap">{{ upgrades.length ? '暂无更高等级的自动升级条件' : '已达最高开放等级' }}</view>
+              <view v-else class="distance">{{ upgrades.length ? '暂无自动升级条件' : '已达最高开放等级' }}</view>
               <view v-if="next" class="track"><view :style="{width: Math.min(100, p[m.basis] * 100 / next[m.basis]) + '%'}" /></view>
               <view class="stats">有效服务 {{ p.count }} 次　累计消费 ¥{{ money(p.amount) }}</view>
             </view>
-            <view v-if="a.qualificationReview" class="bc-alert">{{ a.qualificationReview }}</view>
-            <view v-if="pending" class="rule-row pending" hover-class="bc-press" @tap="showSale(pending.no)">
-              <text class="bc-grow">{{ pending.name }} · {{ pending.payment === '核实中' ? '付款核实中' : '待付款' }}</text>
-              <text class="accent">查看原单 ›</text>
+            <view class="entitlement">
+              <text class="bc-grow">{{ level.rank ? discount(level) : '当前等级暂无服务减免' }}</text>
+              <text class="source">{{ a.level.source === '注册' ? '注册获得' : a.level.source }}</text>
             </view>
-            <view class="section-title">{{ pending ? '等级权益' : upgrades.length ? '升级选择' : '当前权益' }}</view>
-            <view v-if="!upgrades.length" class="muted">当前等级适用于之后的新订单，具体减免以项目结算为准。</view>
-            <view v-for="l in choices" :key="l.rank" class="gold-band upgrade" :id="'level-' + l.rank"
-              :hover-class="pending || l.quote.reason ? 'none' : 'gold-press'" @tap="chooseLevel(l)">
-              <view class="seal"><image src="/static/care/member-crown.svg" /></view>
+          </view>
+          <view v-if="a.qualificationReview" class="bc-alert">{{ a.qualificationReview }}</view>
+          <view v-if="pending" class="rule-row pending" hover-class="bc-press" @tap="showSale(pending.no)">
+            <text class="bc-grow">{{ pending.name }} · {{ pending.payment === '核实中' ? '付款核实中' : '待付款' }}</text>
+            <text class="accent">查看原单 ›</text>
+          </view>
+          <view v-if="upgrades.length" class="tiers">
+            <view class="tiers-title">{{ pending ? '等级权益' : '升级会员' }}</view>
+            <view v-for="l in choices" :key="l.rank" class="upgrade" :id="'level-' + l.rank"
+              :hover-class="pending || l.quote.reason ? 'none' : 'bc-press'" @tap="chooseLevel(l)">
+              <image class="tier-icon" :src="badges[l.rank] || '/static/care/order-crown.svg'" />
               <view class="bc-grow">
                 <view class="name">{{ l.name }}</view>
                 <view class="benefit">{{ discount(l) }}</view>
-                <view v-if="l[m.basis]" class="condition">{{ amount ? '累计消费 ¥' + money(l.amount) : '有效服务满 ' + l.count + ' 次' }}自动升级</view>
+                <view v-if="l[m.basis]" class="condition">{{ amount ? '消费满 ¥' + money(l.amount) : '有效服务满 ' + l.count + ' 次' }}自动升级</view>
               </view>
               <view v-if="!pending && l.quote.reason" class="offer-unavailable">暂不可购买</view>
               <view v-else-if="!pending" class="offer-price">
-                <view>{{ l.quote.off ? '补差' : level.rank ? '升级' : '开通' }}</view>
-                <text>¥{{ money(l.quote.amount) }} ›</text>
+                <view><text>¥</text>{{ money(l.quote.amount) }}</view>
+                <text class="buy-label">{{ l.quote.off ? '补差升级' : level.rank ? '直接升级' : '直接开通' }}</text>
               </view>
             </view>
-            <view v-if="upgrades.length" class="fine-print">仅享当前等级权益，升级后从新订单生效。减免以适用服务的结算结果为准。</view>
-            <picker v-if="demoMode" class="simulate" :range="['切换次数或消费升级', '切换补差或全价']" @change="scenario">
-              <view class="lab">开发预览 · 升级依据与计价 ›</view>
-            </picker>
           </view>
+          <view class="policy-note">仅享当前等级权益，升级后从新订单生效。</view>
+          <picker v-if="demoMode" class="simulate" :range="['切换次数或消费升级', '切换补差或全价']" @change="scenario">
+            <view class="lab">开发预览 · 升级依据与计价 ›</view>
+          </picker>
         </template>
       </template>
       <template v-else>
@@ -224,25 +226,45 @@ function scenario(e) {
     <template v-else-if="tab === 'points'">
       <template v-if="secondAppearance">
         <view class="points-head">
-          <view class="bc-between">
-            <view class="bc-grow"><view>{{ a.points < 0 ? '待补积分' : '可用积分' }}</view><view class="balance">{{ Math.abs(a.points) }}</view></view>
-            <view class="frozen">冻结中<view>{{ locked }} 分</view></view>
+          <view class="points-col">
+            <view>{{ a.points < 0 ? '待补积分' : '可用积分' }}</view>
+            <view class="balance">{{ Math.abs(a.points) }}<text>分</text></view>
           </view>
-          <view class="points-note">{{ a.points < 0 ? '新增或退回的积分优先补足欠分。' : '冻结时已扣减可用积分，抵扣时不再扣减。' }}</view>
+          <view class="points-col frozen">
+            <view>冻结中</view>
+            <view class="balance">{{ locked }}<text>分</text></view>
+          </view>
         </view>
+        <view v-if="a.points < 0" class="bc-alert">新增或退回的积分优先补足欠分。</view>
         <view class="ledger-tabs">
           <view v-for="(title,i) in ['变动明细','积分批次','即将到期']" :key="title" class="ledger-tab"
-            :id="'points-' + i" :class="{chosen: filter === i}" hover-class="bc-press" @tap="filter = i">{{ title }}</view>
+            :id="'points-' + i" :class="{chosen: filter === i}" hover-class="bc-press" @tap="filter = i; expanded = ''">{{ title }}</view>
         </view>
         <template v-if="!filter">
           <view v-if="!entries.length" class="quiet">暂无积分变动</view>
-          <view v-for="l in entries" :key="l.id" class="sheet movement">
-            <view class="bc-between">
-              <text class="name bc-grow">{{ l.type }}</text><text class="change" :class="{accent:l.amount > 0}">{{ l.quantity }}</text>
+          <view v-for="(l,i) in entries" :key="l.id" class="movement sheet">
+            <view class="entry" :id="'movement-' + i" :aria-expanded="expanded === l.id"
+              hover-class="bc-press" @tap="expanded = expanded === l.id ? '' : l.id">
+              <view class="ledger-icon" :class="{locked:l.type === '冻结'}">
+                <image :src="l.spent ? '/static/care/member-used.svg' : l.type === '冻结' ? '/static/care/member-lock.svg' : '/static/care/order-points.svg'" />
+              </view>
+              <view class="bc-grow">
+                <view class="name">{{ l.spent ? '冻结转抵扣' : l.type }}</view>
+                <view class="muted">{{ localTime(l.at) }}</view>
+              </view>
+              <view class="movement-value">
+                <view :class="{accent:l.amount > 0, settled:l.spent}">{{ l.spent ? l.quantity : l.quantity + ' 分' }}</view>
+                <view class="muted">{{ l.balance }} 分</view>
+              </view>
+              <text class="chevron" :class="{down:expanded === l.id}" />
             </view>
-            <view class="muted">{{ localTime(l.at) }} · {{ l.no }}</view>
-            <view class="muted">{{ l.source ? '批次 ' + l.source + ' · ' : '' }}{{ l.balance }} 分</view>
-            <view v-if="l.spent || l.offset" class="accent remark">{{ l.spent ? '由冻结积分抵扣，可用余额不变' : '其中 ' + l.offset + ' 分用于补欠' }}</view>
+            <view v-if="expanded === l.id" class="entry-details">
+              <view v-if="l.no">来源或去向　{{ l.no }}</view>
+              <view v-if="l.source">积分批次　{{ l.source }}</view>
+              <view v-if="l.spent">已从冻结积分抵扣，可用余额不变。</view>
+              <view v-else-if="l.type === '冻结'">已从可用积分转入冻结，支付时不再扣减。</view>
+              <view v-if="l.offset">其中 {{ l.offset }} 分用于补欠。</view>
+            </view>
           </view>
         </template>
         <template v-else>
@@ -297,7 +319,7 @@ function scenario(e) {
         </view>
         <view v-if="!tickets.length" class="quiet">{{ ['暂无可领活动','还没有可用或已占用的券','暂无已使用或已过期的券'][filter] }}</view>
         <template v-else>
-          <view class="ticket-tip">{{ booking ? '账户可用' : '可用' }} {{ count }} 张 · 单笔限用一张，与会员减免二选一</view>
+          <view class="ticket-tip"><text>我的可用券 {{ count }} 张</text><text>每单限一张，与会员减免二选一</text></view>
           <view v-for="c in tickets" :key="c.id" class="ticket" :class="{spent: filter === 2}">
             <view class="ticket-body">
               <view class="face">
@@ -307,14 +329,17 @@ function scenario(e) {
               <view class="bc-grow ticket-info">
                 <view class="name">{{ c.name }}</view>
                 <view v-if="c.scope" class="muted">{{ c.scope }}</view>
-                <view class="muted">{{ c.period }}</view>
+                <view class="validity">{{ c.period }}</view>
+              </view>
+            </view>
+            <view class="ticket-foot">
+              <view :id="'terms-' + c.id" class="ticket-fold bc-grow" :aria-expanded="expanded === c.id"
+                hover-class="bc-press" @tap="expanded = expanded === c.id ? '' : c.id">
+                <view class="bc-grow">{{ c.combine ? '可与积分同用' : '不可叠加积分' }}{{ !filter ? ' · 限领 ' + c.limit + ' 张' : '' }}</view>
+                <text class="conditions">{{ expanded === c.id ? '收起' : '使用条件' }}<text class="chevron down" :class="{up:expanded === c.id}"/></text>
               </view>
               <view v-if="!filter && !c.reason" class="claim" :id="'claim-' + c.id" hover-class="gold-press" @tap="get(c)">领取</view>
               <view v-else class="ticket-state">{{ c.reason || '可使用' }}</view>
-            </view>
-            <view :id="'terms-' + c.id" class="ticket-fold" hover-class="bc-press" @tap="expanded = expanded === c.id ? '' : c.id">
-              <text class="bc-grow">{{ c.combine ? '可与积分同用' : '不可叠加积分' }}{{ !filter ? ' · 每人限领 ' + c.limit + ' 张' : '' }}</text>
-              <text>{{ expanded === c.id ? '收起' : '使用条件' }} {{ expanded === c.id ? '−' : '＋' }}</text>
             </view>
             <view v-if="expanded === c.id" class="ticket-detail">
               <view>{{ c.scope || c.name }}，按抵扣前售价核对门槛。抵扣不超过本单适用金额。</view>
@@ -381,23 +406,57 @@ function scenario(e) {
   font-variant-numeric: tabular-nums;
 }
 
-.overview {
-  display:block;
-  .gap { margin-top:18rpx; color:#623719; }
-  .track { margin:14rpx 0; height:8rpx; background:#fff9e8; border-radius:6rpx; overflow:hidden; }
-  .track view { height:100%; background:#cc7123; }
-  .stats,.source { font-size:max(12px,23rpx); }
-  .stats { margin-top:10rpx; }
+.member-center {
+  background:linear-gradient(#fff4e8 0,#fff9f3 260rpx,#f6f6f6 510rpx);
+  --avatar-bg:#ffe4c1;
+  --avatar-ink:#cd7835;
 }
+.profile-head,.upgrade,.entitlement,.entry,.points-head,.ticket-body,.ticket-fold,.ticket-foot {
+  display:flex;
+  align-items:center;
+}
+.profile-head {
+  gap:20rpx;
+  padding:34rpx 34rpx 30rpx;
+  .profile-name { color:#312720; font-size:max(18px,36rpx); font-weight:650; }
+  .profile-level { display:flex; align-items:center; margin-top:8rpx; font-size:max(12px,24rpx); color:#885626; }
+  .profile-level image { width:30rpx; height:30rpx; margin-right:8rpx; }
+}
+.records,.sale-state { display:flex; align-items:center; font-size:max(13px,25rpx); color:#766252; }
+.records { min-height:44px; }
+.overview,.tiers,.pending { margin:0 var(--care-gutter); border-radius:24rpx; background:white; overflow:hidden; }
+.progress-banner {
+  position:relative;
+  color:#67431e;
+  background:linear-gradient(110deg,#fff1c9,#ffe2ba 68%,#ffdaae);
+  padding:24rpx 32rpx 26rpx;
+  .watermark { position:absolute; top:19rpx; right:24rpx; width:114rpx; height:112rpx; transform:rotate(12deg); opacity:.55; }
+  .distance { position:relative; padding-right:96rpx; font-size:max(15px,30rpx); font-weight:600; }
+  .distance text { color:#b84a0e; font-size:max(22px,46rpx); }
+  .track { margin:17rpx 115rpx 14rpx 0; height:9rpx; background:#fff9ee; border-radius:8rpx; overflow:hidden; }
+  .track view { height:100%; background:var(--care-brand); border-radius:inherit; }
+  .stats { font-size:max(12px,24rpx); position:relative; margin-top:16rpx; color:#886033; }
+}
+.entitlement { padding:22rpx 32rpx; font-size:max(13px,26rpx); gap:12rpx; }
+.source { font-size:max(12px,23rpx); color:var(--care-muted); }
+.pending { margin-top:18rpx; min-height:48px; color:#784219; }
+.tiers { margin-top:20rpx; padding:0 30rpx; }
+.tiers-title { padding:28rpx 0 0; font-size:max(17px,34rpx); font-weight:650; }
 .upgrade {
-  min-height:142rpx;
-  .benefit { font-size:max(13px,25rpx); margin-top:5rpx; }
-  .condition,.offer-price,.offer-unavailable { font-size:max(12px,22rpx); }
-  .condition { margin-top:5rpx; }
-  .offer-price { color:#8e4214; text-align:right; }
-  .offer-price text { font-size:max(16px,31rpx); font-weight:650; }
-  .offer-unavailable { max-width:5em; text-align:right; }
+  gap:18rpx;
+  padding:29rpx 0;
+  .tier-icon { flex:none; width:68rpx; height:68rpx; align-self:flex-start; margin-top:5rpx; }
+  .benefit { font-size:max(13px,26rpx); margin-top:8rpx; color:#554439; }
+  .condition,.offer-unavailable { font-size:max(12px,23rpx); color:var(--care-muted); }
+  .condition { margin-top:6rpx; }
+  .offer-price { color:var(--care-link); text-align:center; min-width:136rpx; font-size:max(18px,37rpx); font-weight:650; }
+  .offer-price text { font-size:max(13px,25rpx); }
+  .buy-label { display:block; padding:8rpx 15rpx; margin-top:8rpx; background:#fff1e6; border-radius:40rpx; font-weight:550; }
+  .offer-unavailable { max-width:5em; }
 }
+.upgrade + .upgrade { border-top:1px solid var(--care-border); }
+.policy-note { font-size:max(12px,24rpx); text-align:center; color:var(--care-muted); padding:28rpx 16rpx; }
+.simulate { margin:20rpx var(--care-gutter) 0; border-top:1px solid var(--care-border); }
 .ledger-tabs { display:flex; background:white; }
 .ledger-tab {
   flex:1;
@@ -405,60 +464,97 @@ function scenario(e) {
   display:flex;
   align-items:center;
   justify-content:center;
-  font-size:max(13px,26rpx);
+  font-size:max(14px,27rpx);
   color:var(--care-muted);
   border-bottom:4rpx solid transparent;
-  &.chosen { color:#994812; border-color:var(--care-brand); font-weight:600; }
+  &.chosen { color:#a15c22; border-color:#eaa451; font-weight:600; }
 }
 .quiet { text-align:center; padding:136rpx 20rpx; color:var(--care-muted); }
-.sheet { margin-top:16rpx; background:white; padding:26rpx var(--member-edge); }
+.sheet { margin-top:16rpx; background:white; padding:28rpx var(--member-edge); }
 .sheet + .sheet { margin:0; border-top:1px solid var(--care-border); }
-.sale .bc-between + .bc-between { margin-top:8rpx; }
+.sale .bc-between + .bc-between { margin-top:10rpx; }
+.sale-amount { font-weight:600; font-size:32rpx; }
 .points-head {
-  padding:34rpx var(--member-edge);
-  color:#65300f;
-  background:linear-gradient(115deg,#ffdfab,#ffcb9a);
-  .balance { font-size:64rpx; font-weight:650; line-height:1.3; }
-  .frozen { padding:0 6% 0 10%; border-left:1px solid #bc79465e; }
-  .frozen view { font-weight:600; font-size:32rpx; margin-top:6rpx; }
-  .points-note { font-size:max(12px,23rpx); margin-top:14rpx; }
+  padding:40rpx 0 42rpx;
+  background:linear-gradient(110deg,#fff8ea,#ffeedb);
+  color:#775133;
+  font-size:max(13px,26rpx);
+  .points-col { width:50%; text-align:center; }
+  .balance { margin-top:8rpx; font-size:max(28px,60rpx); font-weight:650; color:#b54a14; line-height:1.15; }
+  .balance text { font-size:max(13px,25rpx); margin-left:7rpx; font-weight:500; }
+  .frozen { border-left:1px solid #efd8bd; }
+  .frozen .balance { color:#513824; }
 }
-.change { font-size:32rpx; font-weight:600; }
-.remark { margin-top:8rpx; font-size:max(12px,23rpx); }
-.ticket-tip { font-size:max(12px,23rpx); margin:26rpx var(--member-edge) 0; color:var(--care-muted); }
-.ticket { background:white; margin:22rpx var(--care-gutter); border-radius:18rpx; overflow:hidden; }
-.ticket-body { display:flex; align-items:center; padding-right:20rpx; gap:20rpx; }
+.sheet.movement { padding-top:0; padding-bottom:0; }
+.entry {
+  gap:20rpx;
+  padding:30rpx 0;
+  .muted { margin-top:8rpx; font-weight:400; }
+  .chevron { margin:0 6rpx 0 0; border-color:#a8a39f; }
+}
+.ledger-icon {
+  flex:none; display:flex; align-items:center; justify-content:center;
+  width:72rpx; height:72rpx; border-radius:50%; background:#fff3df;
+  image { width:42rpx; height:42rpx; }
+  &.locked { background:#edf3fb; }
+}
+.movement-value {
+  text-align:right;
+  font-size:max(16px,33rpx); font-weight:600;
+  .settled { font-size:max(14px,28rpx); color:#79552f; font-weight:500; }
+}
+.entry-details { padding:20rpx 24rpx; margin-bottom:26rpx; background:#faf8f5; border-radius:12rpx; font-size:max(13px,24rpx); line-height:1.9; color:#685849; }
+.ticket-tip {
+  display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:8rpx;
+  font-size:max(12px,23rpx); margin:26rpx var(--member-edge) 0; color:var(--care-muted);
+  text:first-child { color:var(--care-text); font-weight:550; }
+}
+.ticket {
+  background:white; margin:22rpx var(--care-gutter); border-radius:18rpx;
+  --ticket-ink:#c05213; --ticket-edge:#f4cea4; --ticket-paper:#fff5e8;
+}
+.ticket-body {
+  position:relative; gap:26rpx; padding-right:20rpx;
+  &::before,&::after {
+    content:''; position:absolute; bottom:-12rpx; width:24rpx; height:24rpx;
+    border-radius:50%; background:var(--care-background);
+  }
+  &::before { left:-12rpx; }
+  &::after { right:-12rpx; }
+}
 .face {
-  width:27%;
-  flex:none;
-  background:linear-gradient(120deg,#ffefd8,#ffe5c9);
-  color:#a64d17;
-  font-size:max(12px,23rpx);
-  align-self:stretch;
+  width:28%; flex:none; align-self:stretch; text-align:center;
   display:flex; flex-direction:column; align-items:center; justify-content:center;
-  padding:18rpx 6rpx;
+  background:var(--ticket-paper); color:var(--ticket-ink); border-radius:18rpx 0 0 0;
+  font-size:max(12px,24rpx); padding:20rpx 6rpx;
 }
-.face-value { font-size:28rpx; font-weight:600; }
-.face-value text { font-size:max(23px,50rpx); margin-left:3rpx; }
-.ticket-info { padding:24rpx 0; min-height:168rpx; }
-.ticket-state { max-width:7.2em; flex:none; text-align:right; color:var(--care-link); font-size:max(12px,23rpx); }
+.face-value { font-size:max(16px,30rpx); font-weight:600; margin-bottom:4rpx; }
+.face-value text { font-size:max(28px,62rpx); line-height:1.18; margin-left:3rpx; }
+.ticket-info {
+  padding:24rpx 0;
+  .name { line-height:1.4; font-size:max(16px,31rpx); }
+  .validity { font-size:max(12px,23rpx); color:#796957; margin-top:6rpx; }
+}
+.ticket-foot { margin:0 24rpx; gap:22rpx; border-top:1px dashed var(--ticket-edge); }
+.ticket-fold,.ticket-state { font-size:max(12px,23rpx); line-height:1.45; color:#736d66; }
+.ticket-fold { min-height:max(44px,94rpx); gap:10rpx; }
+.conditions { color:#755331; flex:none; padding-right:4rpx; }
+.ticket-state { max-width:7.3em; text-align:right; font-weight:500; }
 .claim {
-  display:flex; align-items:center; justify-content:center; min-height:44px;
-  position:relative; min-width:60px; color:white; font-weight:600; z-index:0;
-  &::before { content:''; position:absolute; inset:4px 0; background:linear-gradient(105deg,#ed781e,#d95212); border-radius:40rpx; z-index:-1; }
+  position:relative; display:flex; align-items:center; justify-content:center;
+  min-height:44px; min-width:max(60px,132rpx); color:white; font-size:max(14px,27rpx); font-weight:550; z-index:0;
+  &::before { content:''; position:absolute; z-index:-1; inset:7px 0; background:#e65b13; border-radius:40rpx; }
 }
-.ticket-fold {
-  border-top:1px dashed #eadbcb;
-  display:flex; align-items:center; gap:12rpx;
-  min-height:44px;
-  padding:0 22rpx;
-  font-size:max(12px,23rpx); color:var(--care-muted);
-}
-.ticket-detail { color:var(--care-muted); line-height:1.6; padding:0 22rpx 22rpx; font-size:max(12px,23rpx); }
-.spent .face { background:#f0efed; }
-.spent .face,.spent .ticket-state { color:#706d69; }
+.ticket-detail { color:#655849; line-height:1.75; padding:0 26rpx 24rpx; font-size:max(12px,24rpx); }
+.spent { --ticket-paper:#efefef; --ticket-edge:#ddd; --ticket-ink:#827970; }
+.spent .name { color:#776f68; }
 @media(max-width:350px) {
-  .ticket-body,.upgrade { gap:12rpx; }
-  .upgrade { padding:18rpx; }
+  .tiers { padding:0 20rpx; }
+  .upgrade,.entry { gap:12rpx; }
+  .upgrade .tier-icon { width:55rpx; height:55rpx; }
+  .ticket-body { gap:18rpx; }
+  .ticket-foot { margin:0 20rpx; }
+  .ticket-fold { display:block; padding:12rpx 0; }
+  .conditions { display:block; margin-top:4rpx; }
 }
 </style>

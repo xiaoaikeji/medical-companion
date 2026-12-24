@@ -65,6 +65,7 @@ const amountTitle = computed(() => {
 const choices = computed(() => offers(a.value, draft.value))
 function submit() {
   if (!valid.value || !item.value || price.value.reason) return
+  if (sale.value?.busy) return toast('支付结果确认中，请稍候')
   if (consume('提交失败')) {
     error.value = '暂时无法提交，已保留选择，请重试'
     if (secondFee.value) toast(error.value)
@@ -89,6 +90,7 @@ function submit() {
       }
       return
     }
+    if (r.order.busy) return toast('支付结果确认中，请稍候')
     if (secondFee.value && r.order.item.rank !== item.value.rank) {
       toast('请先处理已有会员订单')
       return go('benefits/purchase', { no: r.order.no }, true)
@@ -98,9 +100,12 @@ function submit() {
   go(o.status === '待付款' ? 'booking/pay' : 'booking/result', { no: o.no }, true)
 }
 function cancel() {
-  if (!sale.value || sale.value.status !== '待付款' || sale.value.payment === '核实中') return
-  closeOrder(a.value, sale.value)
-  toast('已确认关单')
+  const o = sale.value
+  if (!valid.value || !o || o.status !== '待付款') return
+  if (o.busy || o.payment !== '未付') return toast('支付结果确认中，请稍候')
+  const closed = closeOrder(a.value, o)
+  if (!valid.value || sale.value !== o) return
+  toast(closed && o.payment === '已关闭' && o.status === '已取消' ? '已确认关单' : '暂未关单，请核对订单状态')
 }
 </script>
 <template>
@@ -115,43 +120,43 @@ function cancel() {
         <view class="bc-grow">
           <view class="member-name">{{ nickname || '微信用户' }} <text>{{ sale ? '当前' : '' }}{{ current.name }}</text></view>
           <view class="member-desc">{{ sale ? '本单按购买时的规则计价' : '开通后享受指定服务减免' }}</view>
-          <view class="history-link records" hover-class="bc-press" @tap="openRecords">购买记录 ›</view>
+          <view class="history-link records" hover-class="bc-press" @tap="openRecords">购买记录<text class="chevron" /></view>
         </view>
         <image class="royal" src="/static/care/member-crown.svg" />
       </view>
       <view class="member-paper">
         <view class="gold-band target">
-          <text class="bc-grow">{{ item.name }} · 永久有效</text>
-          <text v-if="!price.reason">售价 ¥{{ money(price.price) }}</text>
+          <image src="/static/care/order-crown.svg" />
+          <view class="bc-grow">{{ item.name }} <text class="duration">永久有效</text></view>
+          <text v-if="price.off" class="list-price">售价 ¥{{ money(price.price) }}</text>
         </view>
         <template v-if="!price.reason">
           <view class="charge-line">
-            <view class="disc paid-check">¥</view>
+            <image class="summary-icon" src="/static/care/order-wallet.svg" />
             <view class="bc-grow">
-              <view class="name">{{ price.mode === '补差' ? '补差计价' : '全额购买' }}</view>
-              <view class="muted">{{ price.off ? '原付费资格抵扣' : price.mode === '补差' ? '暂无可抵扣的付费资格' : '按等级售价支付' }}</view>
+              <view class="name">{{ price.off ? '原付费资格抵扣' : '全额购买' }}</view>
+              <view class="muted">{{ price.off ? '按付费等级补差升级' : price.mode === '补差' && price.prior ? '暂无可抵扣的付费资格' : '按会员等级售价结算' }}</view>
             </view>
             <view v-if="price.off" class="credit">−¥{{ money(price.off) }}</view>
-            <view v-else class="checked">✓</view>
           </view>
           <view v-if="sale" class="receipt">
             <view class="bc-row">订单编号<text class="bc-val">{{ sale.no }}</text></view>
             <view class="bc-row">购买时间<text>{{ sale.created }}</text></view>
-            <view class="bc-row">订单状态<text>{{ sale.status }}</text></view>
+            <view class="bc-row">订单状态<text>{{ sale.busy || sale.payment === '核实中' ? '支付核实中' : sale.status }}</text></view>
             <view v-if="sale.review" class="bc-alert">{{ sale.review }}</view>
             <view v-if="sale.status === '已完成'" class="bc-row after" @tap="go('orders/after',{ no:sale.no })">售后与退款<text class="bc-link">{{ sale.refund || '查看或申请' }} ›</text></view>
           </view>
           <view class="rule-row rules" hover-class="bc-press" @tap="panel = true">
-            <view class="disc info">i</view>
+            <image class="summary-icon" src="/static/care/order-report.svg" />
             <view class="bc-grow"><view class="name">升级规则</view><view class="muted">了解计价方式和权益生效时间</view></view>
-            <text>查看 ›</text>
+            <text class="read-rule">查看<text class="chevron" /></text>
           </view>
         </template>
         <view v-if="price.reason || error" class="bc-alert">{{ price.reason || error }}</view>
         <view class="section-title">会员权益</view>
-        <view class="gold-band perk"><view class="seal">✓</view><text class="bc-grow">{{ discount(item) }}</text></view>
-        <view class="gold-band perk"><view class="seal"><image src="/static/care/member-crown.svg" /></view><text class="bc-grow">本人或为家人预约，均可按本账号等级享受</text></view>
-        <view class="fine-print">完成升级后从下一笔新订单生效。会费不使用积分或优惠券，不赠积分，不计入升级进度。</view>
+        <view class="gold-band perk"><view class="seal"><image src="/static/care/member-cut.svg" /></view><text class="bc-grow">{{ discount(item) }}</text></view>
+        <view class="gold-band perk"><view class="seal"><image src="/static/care/member-family.svg" /></view><text class="bc-grow">本人或为家人预约均可享受</text></view>
+        <view class="fine-print">新等级从下一笔订单生效。会费不能用积分或券，不赠分，不计入升级进度。</view>
         <view v-if="sale && sale.status === '待付款' && sale.payment !== '核实中'" class="cancel" hover-class="bc-press" @tap="cancel">取消购买并核实关单</view>
       </view>
       <view class="pay-dock">
@@ -159,7 +164,7 @@ function cancel() {
         <view v-else class="gold-action">
           <view class="bc-grow sum">{{ amountTitle }} ¥{{ money(price.amount) }}</view>
           <view v-if="sale && sale.status !== '待付款'" class="pay-action center" hover-class="gold-press" @tap="center">会员中心</view>
-          <view v-else class="pay-action submit" hover-class="gold-press" @tap="submit">{{ sale ? sale.payment === '核实中' ? '查询原单' : '查看支付' : !price.amount ? '确认结清' : current.rank ? '确认升级' : '确认开通' }}</view>
+          <view v-else class="pay-action submit" hover-class="gold-press" @tap="submit">{{ sale ? sale.busy ? '核实中' : sale.payment === '核实中' ? '查询原单' : '查看支付' : !price.amount ? '确认结清' : current.rank ? '确认升级' : '确认开通' }}</view>
         </view>
       </view>
       <custom-panel v-if="panel" second title="升级规则" @close="panel = false">
@@ -258,18 +263,24 @@ function cancel() {
 <style scoped lang="scss">
 @import "./benefits.scss";
 
-.target { min-height:110rpx; font-size:max(15px,29rpx); font-weight:650; }
+.target {
+  min-height:112rpx; gap:12rpx; font-size:max(16px,32rpx); font-weight:650;
+  image { width:42rpx; height:42rpx; }
+  .duration { margin-left:6rpx; font-size:max(12px,23rpx); font-weight:500; }
+  .list-price { font-size:max(15px,29rpx); }
+}
 .charge-line {
   display:flex; align-items:center; gap:20rpx;
-  margin-top:28rpx; border:1px solid #efe7de;
-  min-height:120rpx; padding:19rpx 26rpx; border-radius:var(--member-round);
+  min-height:126rpx; padding:26rpx;
+  border-bottom:1px solid var(--care-border);
 }
-.disc,.checked { border-radius:50%; background:#e79948; color:white; width:50rpx; height:50rpx; display:flex; align-items:center; justify-content:center; flex:none; }
-.paid-check { color:#218957; background:#e1f7ea; font-size:34rpx; }
-.info { font-family:Georgia,serif; font-weight:700; font-size:32rpx; }
-.checked { width:32rpx; height:32rpx; font-size:22rpx; }
-.credit { color:var(--care-link); font-weight:600; }
-.perk { min-height:118rpx; padding:23rpx 32rpx; font-weight:600; }
+.summary-icon { width:46rpx; height:46rpx; flex:none; }
+.credit { color:var(--care-link); font-weight:650; font-size:34rpx; }
+.read-rule { font-size:max(13px,25rpx); }
+.perk {
+  min-height:118rpx; padding:20rpx 30rpx; font-size:max(15px,28rpx);
+  font-weight:550; color:#84491e;
+}
 .cancel { min-height:44px; display:flex;align-items:center;justify-content:center;color:var(--care-muted);margin-top:16rpx; }
 .pay-dock {
   position:fixed; bottom:0; left:0; right:0; z-index:5;

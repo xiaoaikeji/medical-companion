@@ -173,3 +173,46 @@ test('E02 付款返回复用已有会员中心，跳过购买记录、券和积�
   back()
   assert.deepEqual(calls, [4, ['benefits/index', true]])
 })
+
+test('E02 付款、查款未决和拒绝关单均不能报成功，换号或迟到取消不写原单', async () => {
+  const a = account()
+  const create = key => purchase(a, 'fee', 1, benefits.feeQuote(a, 1), key).order
+  const o = create('paying')
+  const page = mount('purchase', a, { no: o.no })
+  const pending = checkout(a, o, 0)
+  page.cancel()
+  page.submit()
+  assert.equal(o.status, '待付款')
+  await pending
+  assert.equal(o.payment, '已付款')
+  page.cancel()
+  assert.ok(!page.messages.includes('已确认关单'))
+  assert.equal(page.calls.length, 0)
+
+  const b = account('new', a.market)
+  const order = purchase(b, 'fee', 1, benefits.feeQuote(b, 1), 'query').order
+  const detail = mount('purchase', b, { no: order.no })
+  await checkout(b, order, 4)
+  detail.cancel()
+  const query = checkout(b, order, 2, true)
+  detail.cancel()
+  detail.submit()
+  detail.valid.value = false
+  detail.a.value = a
+  await query
+  detail.cancel()
+  assert.equal(order.payment, '未付')
+  assert.equal(order.status, '待付款')
+  assert.equal(detail.calls.length, 0)
+  assert.ok(!detail.messages.includes('已确认关单'))
+  const fresh = mount('purchase', b, { no: order.no })
+  order.started = true
+  fresh.cancel()
+  assert.ok(!fresh.messages.includes('已确认关单'))
+  order.started = false
+  fresh.cancel()
+  fresh.cancel()
+  assert.equal(order.status, '已取消')
+  assert.equal(order.payment, '已关闭')
+  assert.equal(fresh.messages.filter(x => x === '已确认关单').length, 1)
+})
