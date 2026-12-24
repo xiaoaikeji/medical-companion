@@ -94,6 +94,9 @@ class AppointmentPaymentsTest < ActionDispatch::IntegrationTest
     @state = "USERPAYING"
     stub_query(order) { @state == "offline" ? raise(Faraday::TimeoutError) : data(order, state: @state) }
     assert_equal "paying", @pay.query!(order.id)[:payment_status]
+    assert_equal "paying", order.reload.payment_label_key
+    assert Order.by_payment("paying").exists?(id: order.id)
+    assert_not Order.by_payment("review").exists?(id: order.id)
     assert_raises(Payments::Error) { @pay.checkout!(order.id) }
     @state = "offline"
     assert_raises(Payments::Unavailable) { @pay.query!(order.id) }
@@ -244,15 +247,23 @@ class AppointmentPaymentsTest < ActionDispatch::IntegrationTest
       get admins_payment_records_path(q: number, date_range: Date.current.iso8601)
       assert_response :ok
       assert_select "tbody tr", count: 1
+      assert_select ".modal a[href=?][target='_blank'][rel~='noopener']", admins_order_path(row), count: 1
+      assert_select ".modal [data-bs-toggle='clipboard'][aria-label]", count: 3
+      assert_select ".modal .alert", count: 0
       assert_select ".modal-body", text: /#{row.order_no}.*#{row.payment_no}.*#{@transaction}.*188 元/m
       refute_match(/#{@identity.openid}|#{row.payment["config_ref"]}|wx_test_prepay/, response.body)
     end
     get admins_refund_records_path(q: row.payment_no, status: "processing")
     assert_response :ok
     assert_select "tbody tr", count: 0
+    get admins_order_path(row)
+    assert_response :ok
     Setting.find_by!(key: "admin_user_access:#{buyer.id}").delete
     get admins_payment_records_path(q: row.order_no)
     assert_not_includes response.body, @transaction
+    assert_select ".modal a[href=?]", admins_order_path(row), count: 0
+    get admins_order_path(row)
+    assert_response :forbidden
     sign_in admin
     log = Log.find_by!(target_type: "Order", target_id: row.id, action: "appointment.paid")
     get admins_operation_log_path(log)
@@ -346,6 +357,51 @@ class AppointmentPaymentsTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a receipt after closure is visible for review without reporting zero or restoring the hold" do
+    order = submit
+    start(order)
+    stub_query(order) { data(order, state: "CLOSED") }
+    travel_to(order.expires_at + 1.minute) do
+      assert_equal [ "closed", 0, false ], @pay.query!(order.id).values_at(:payment_status, :paid, :review)
+      assert_equal "closed", order.reload.payment_label_key
+      assert Order.by_payment("closed").exists?(id: order.id)
+      receipt = data(order, time: order.expires_at.floor - 1.second)
+      2.times do
+        notify(order, receipt)
+        assert_response :success
+      end
+      assert_equal [ "cancelled", "closed", 0 ], order.reload.values_at(:status, :payment_status, :paid)
+      assert_equal "released", order.details.dig("assignment", "hold", "status")
+      assert_nil order.details.dig("assignment", "handoff")
+      assert_equal 1, Log.where(target_type: "Order", target_id: order.id, action: "appointment.review").count
+      assert_equal [ "closed", nil, true ], @pay.query!(order.id).values_at(:payment_status, :paid, :review)
+      assert_review_views(order, "待核实", "已关闭")
+      sign_in create_authorized_admin!(username: "latefinance", role: "operator")
+      get admins_payment_records_path(q: order.order_no)
+      assert_select "tbody tr", count: 1
+      assert_select ".modal-body", text: /待核账.*实付现金\s*188 元/m
+    end
+  end
+
+  test "conflicting evidence flags a settled payment without losing its verified amount on replay" do
+    order = submit
+    start(order)
+    receipt = data(order)
+    notify(order, receipt)
+    assert_response :success
+    assert_equal [ "paid", 18800, false ], @pay.query!(order.id).values_at(:payment_status, :paid, :review)
+    assert Order.by_payment("paid").exists?(id: order.id)
+    notify(order, receipt.merge("transaction_id" => "420000000000000009999"))
+    assert_response :bad_request
+    notify(order, receipt)
+    assert_response :success
+    assert_equal [ "paid", 18800, true ], @pay.query!(order.id).values_at(:payment_status, :paid, :review)
+    assert_equal @transaction, order.reload.payment["transaction_no"]
+    assert_equal 1, Log.where(target_type: "Order", target_id: order.id, action: "appointment.paid").count
+    assert_equal 1, MarketingEvent.where(kind: "checkout", action: "settle").count
+    assert_review_views(order, "188 元", "已支付")
+  end
+
   test "an interrupted prepay and revoked session cannot launch another cashier" do
     order = submit
     generate_payment_keys
@@ -367,6 +423,23 @@ class AppointmentPaymentsTest < ActionDispatch::IntegrationTest
   end
 
   private
+
+  def assert_review_views(order, amount, fact)
+    sign_in create_authorized_admin!(username: "reviewdesk", role: "customer_service")
+    [ {}, { owner: @buyer.id }, { owner: @buyer.id, patient: @patient.id } ].each do |context|
+      get admins_orders_path(context.merge(payment_status: "review"))
+      assert_select "td[data-label='支付状态'] .badge", text: "待核账", count: 1
+      get admins_orders_path(context.merge(payment_status: order.payment_status))
+      assert_select "tbody tr", count: 0
+      get admins_order_path(order, **context, payment_status: "review")
+      assert_select "#amount .badge", text: "待核账"
+      assert_select "#amount .alert", text: /#{fact}/
+      assert_match(/实付金额 #{amount} 已退金额/, css_select("#amount").text.squish)
+      assert_not_includes response.body, @transaction
+    end
+    get admins_payment_records_path
+    assert_response :forbidden
+  end
 
   def submit(key: "paying", at: @at, person: @taker.id, pending: false, **discount)
     input = { key: key, values: @values.merge(at: at, requested_taker_id: person, accept_coordination: pending) }

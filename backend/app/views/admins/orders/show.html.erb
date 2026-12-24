@@ -34,11 +34,14 @@
   <div class="card-body">
     <%= render "admins/shared/field_rows", spacious: true, columns: 3, fields: {
           "项目售价" => order_amount(item["price"]), "应付金额" => order_amount(order.amount_due), "支付状态" => order_badge(order.payment_label_key, Order::PAYMENT_LABELS),
-          "实付金额" => (order.payment_status == "paying" ? "待核实" : order_amount(order.paid)), "已退金额" => order_amount(order.refunded), "退款状态" => order_badge(order.refund_status, Order::REFUNDS) },
+          "实付金额" => financial_amount(order.reported_paid, fallback: "待核实"), "已退金额" => order_amount(order.refunded), "退款状态" => order_badge(order.refund_status, Order::REFUNDS) },
           hints: { "应付金额" => "协调时保留申请时的项目售价，下单人确认费用后再确定应付金额。",
                    "支付状态" => ("本单无需现金付款。权益结清后才会进入服务安排，次卡在正式开始服务时核销。" if order.priced? && order.payable.zero?) } %>
     <% if order.payment["issue"] %>
-      <div class="alert alert-warning mt-3 mb-0" role="alert"><%= Appointments::PaymentReceiver::ISSUES.fetch(order.payment["issue"]) %>。请核实原交易，避免重复收款。</div>
+      <div class="alert alert-warning mt-3 mb-0" role="alert">
+        <% if order.payment_status == "closed" %>本单已关闭。<% elsif order.payment_status == "paid" %>本单已支付，原收款记录已保留。<% end %>
+        <%= Appointments::PaymentReceiver::ISSUES.fetch(order.payment["issue"]) %>。请核实原交易，避免重复收款。
+      </div>
     <% end %>
     <% if order.checkout || order.status == "pending_payment" %>
       <div class="border-top mt-3 pt-3">

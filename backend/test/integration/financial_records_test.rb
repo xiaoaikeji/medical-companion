@@ -32,15 +32,40 @@ class FinancialRecordsTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "tbody tr", count: 1
     assert_record_amounts
+    assert_select ".modal [data-bs-toggle='clipboard']", count: 3
+    assert_select ".modal a", count: 0
     get admins_refund_records_path(q: "REF-12", status: "processing")
     assert_response :success
     assert_select "tbody tr", count: 1
     assert_select ".modal-body", text: /部分退款/
+    assert_select ".modal [data-bs-toggle='clipboard'], .modal a", count: 0
     assert_record_amounts
     get admins_refund_records_path(status: "failed")
     assert_select "tbody tr", count: 0
     get admins_payment_records_path(q: "%")
     assert_select "tbody tr", count: 0
+  ensure
+    settings.receiver = previous
+  end
+
+  test "only present numbers can be copied and missing amounts remain distinct from zero cash" do
+    settings = Rails.application.config.x.payments
+    previous = settings.receiver
+    provider = Object.new
+    provider.define_singleton_method(:financial_records) do |kind:, admin:|
+      Admin.where(id: admin.id).select(<<~SQL)
+        id, created_at AS recorded_at, '000123' AS order_no, NULL::text AS payment_no,
+        repeat('7', 64) AS transaction_no, NULL::bigint AS amount_cents, 0 AS cash_cents
+      SQL
+    end
+    settings.receiver = provider
+    sign_in Admin.create!(username: "cashier", role: "operator")
+    get admins_payment_records_path
+    assert_response :success
+    assert_select ".modal button[data-bs-toggle='clipboard']", count: 2
+    assert_select ".modal [aria-label='复制支付单号'], .modal a", count: 0
+    assert_equal [ "000123", "7" * 64 ], css_select(".modal .user-select-all").map(&:text)
+    assert_equal [ "—", "0 元" ], css_select(".modal .border-top dd").first(2).map(&:text)
   ensure
     settings.receiver = previous
   end

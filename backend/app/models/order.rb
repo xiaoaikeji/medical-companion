@@ -40,20 +40,33 @@ class Order < ApplicationRecord
   def coordination = details.dig("assignment", "coordination") || {}
   def amount_due = priced? ? payable : nil
 
+  # A conflicting receipt can arrive after either settlement or closure.
+  # Keep the recorded outcome separate from the current reconciliation label.
+  def payment_review?
+    payment["issue"] != "processing" && (payment_status == "paying" || !payment["issue"].nil?)
+  end
+
+  def reported_paid
+    return paid if payment_status == "paid"
+    paid unless payment_status == "paying" || payment_review?
+  end
+
   def payment_label_key
+    return "review" if payment_review?
     return "settling" if status == "pending_settlement"
-    return "review" if payment_status == "paying" && payment["issue"] != "processing"
     payment_status
   end
 
   def self.by_payment(key)
     case key
-    when "settling" then where(status: "pending_settlement")
-    when "unpaid" then where(payment_status: key).where.not(status: "pending_settlement")
-    when "review" then where(payment_status: "paying").where("payment->>'issue' IS DISTINCT FROM 'processing'")
-    when "paying" then where(payment_status: key).where("payment->>'issue' = 'processing'")
     when nil then all
-    else where(payment_status: key)
+    when "review"
+      where("payment->>'issue' IS DISTINCT FROM 'processing' AND (payment_status = 'paying' OR payment->>'issue' IS NOT NULL)")
+    when "paying" then where(payment_status: key).where("payment->>'issue' = 'processing'")
+    else
+      rows = where("payment->>'issue' IS NULL")
+      return rows.where(status: "pending_settlement") if key == "settling"
+      rows.where(payment_status: key).where.not(status: "pending_settlement")
     end
   end
 

@@ -36,8 +36,8 @@ module Appointments
       owned(id) do |order, identity|
         verify_identity!(order, identity) if order.payment_no
         { status: order.status, payment_status: order.payment_status, paid_at: order.paid_at,
-          payable: order.amount_due, paid: (order.paid unless order.payment_status == "paying"), expires_at: order.expires_at,
-          review: order.payment["issue"].present? }
+          payable: order.amount_due, paid: order.reported_paid, expires_at: order.expires_at,
+          review: order.payment_review? }
       end
     end
 

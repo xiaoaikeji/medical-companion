@@ -4,6 +4,9 @@
 <% search_placeholder = @refunds ? "业务单号 / 支付单号 / 退款单号" : "业务号/支付号/交易号" %>
 <% empty = @date_errors.empty? && @records.empty? %>
 <% content_for :title, title %>
+<% if !@refunds && @records.present? %>
+  <% content_for :head do %><%= javascript_include_tag "admins/receipt", defer: true %><% end %>
+<% end %>
 <% content_for :fill_content, "true" if empty %>
 <%= render "admins/shared/list_page_header", title: title, icon: :wallet %>
 
@@ -83,18 +86,17 @@
       <div class="modal-header"><h2 class="modal-title"><%= title %>详情</h2>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
       </div>
-      <div class="modal-body">
-        <% fields = { "业务单号" => row[:order_no], "支付单号" => row[:payment_no], "微信交易号" => row[:transaction_no] } %>
-        <% if @refunds %>
-          <% fields.merge!("退款单号" => row[:refund_no], "退款类型" => row[:refund_kind], "状态" => Admins::FinancialRecordsController::REFUND_LABELS[row[:status]]) %>
-        <% end %>
-        <% if !@refunds && row.has_attribute?(:payment_issue) && row[:payment_issue] %>
-          <% fields["待核账"] = Appointments::PaymentReceiver::ISSUES.fetch(row[:payment_issue]) %>
-        <% end %>
-        <% fields.merge!((@refunds ? "申请金额" : "应付金额") => financial_amount(row[:amount_cents]),
-              (@refunds ? "实退现金" : "实付现金") => financial_amount(row[:cash_cents]), date_label => admin_list_time(row[:recorded_at]&.in_time_zone)) %>
-        <%= render "admins/shared/field_rows", fields: fields %>
-      </div>
+      <% if @refunds %>
+        <div class="modal-body">
+          <%= render "admins/shared/field_rows", fields: {
+                "业务单号" => row[:order_no], "支付单号" => row[:payment_no], "微信交易号" => row[:transaction_no],
+                "退款单号" => row[:refund_no], "退款类型" => row[:refund_kind], "状态" => Admins::FinancialRecordsController::REFUND_LABELS[row[:status]],
+                "申请金额" => financial_amount(row[:amount_cents]), "实退现金" => financial_amount(row[:cash_cents]),
+                date_label => admin_list_time(row[:recorded_at]&.in_time_zone) } %>
+        </div>
+      <% else %>
+        <%= render "payment", row: row %>
+      <% end %>
     </div></div>
   </div>
 <% end %>

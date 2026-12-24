@@ -30,6 +30,10 @@ module Admins
       rows = rows.where("recorded_at < ?", days.end.tomorrow.in_time_zone.utc) if days.end
       rows = rows.order(Arel.sql("recorded_at DESC NULLS LAST, id DESC"))
       @pagy, @records = pagy(:offset, rows, limit: 20)
+      # Only this receiver projects the actual appointment primary key as the row id.
+      if !@refunds && provider == Appointments::PaymentReceiver
+        @appointment_ids = user_access.orders.where(id: @records.map(&:id)).ids
+      end
       if @pagy.page > @pagy.last
         filters = @filters.merge(page: @pagy.last)
         redirect_to(@refunds ? admins_refund_records_path(filters) : admins_payment_records_path(filters))

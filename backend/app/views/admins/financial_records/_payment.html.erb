@@ -1,0 +1,43 @@
+<div class="modal-body">
+  <% if row.has_attribute?(:payment_issue) && row[:payment_issue] %>
+    <div class="alert alert-warning mb-3" role="alert">
+      <strong class="me-2">待核账</strong><%= Appointments::PaymentReceiver::ISSUES.fetch(row[:payment_issue]) %>
+    </div>
+  <% end %>
+  <dl class="admin-detail-fields d-grid gap-2 mb-3">
+    <% { order_no: "业务单号", payment_no: "支付单号", transaction_no: "微信交易号" }.each do |key, label| %>
+      <div class="admin-detail-field d-grid column-gap-2 align-items-center">
+        <dt class="text-secondary fw-medium"><%= label %></dt>
+        <dd class="d-flex align-items-center justify-content-between gap-2 mb-0">
+          <% if row[key].present? %>
+            <% target = "receipt-#{row.id}-#{key}" %>
+            <span id="<%= target %>" class="text-break user-select-all"><%= row[key] %></span>
+            <span class="d-inline-flex flex-shrink-0" data-bs-toggle="tooltip" data-bs-custom-class="pe-none" title="复制<%= label %>">
+              <button type="button" class="btn btn-icon btn-sm btn-ghost-secondary" aria-label="复制<%= label %>"
+                      data-bs-toggle="clipboard" data-bs-target="#<%= target %>">
+                <%= render "layouts/admins/icon", name: :copy %>
+              </button>
+            </span>
+          <% else %>
+            —
+          <% end %>
+        </dd>
+      </div>
+    <% end %>
+  </dl>
+  <% amounts = { "应付金额" => financial_amount(row[:amount_cents]), "实付现金" => financial_amount(row[:cash_cents]),
+                 "付款时间" => admin_list_time(row[:recorded_at]&.in_time_zone) } %>
+  <div class="border-top pt-3">
+    <%= render "admins/shared/field_rows", fields: amounts, full: amounts.keys %>
+  </div>
+</div>
+<div class="modal-footer">
+  <span class="small me-auto" role="status" data-receipt-feedback></span>
+  <% if @appointment_ids&.include?(row.id) %>
+    <%= link_to admins_order_path(row.id), target: "_blank", rel: "noopener noreferrer", class: "btn btn-primary" do %>
+      <%= render "layouts/admins/icon", name: :eye %>查看原订单<span class="visually-hidden">（新标签页打开）</span>
+    <% end %>
+  <% else %>
+    <button type="button" class="btn" data-bs-dismiss="modal">关闭</button>
+  <% end %>
+</div>
