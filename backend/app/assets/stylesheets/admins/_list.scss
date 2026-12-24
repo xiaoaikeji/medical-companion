@@ -318,7 +318,7 @@
 .appointment-list { container: appointment-list / inline-size; }
 @media (min-width: 1200px) {
   @container appointment-list (width >= 64rem) {
-    .order-progress:has(.badge) { width: 8.5rem; }
+    .order-progress { white-space: nowrap; }
   }
   @container appointment-list (width < 64rem) {
     .appointment-list .marketing-table {

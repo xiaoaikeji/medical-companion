@@ -179,6 +179,35 @@ class OrderConcurrencyTest < ActiveSupport::TestCase
     end
   end
 
+  test "confirmed changes in two apps compete atomically and the losing order retains its original worker" do
+    agent = create_authorized_admin!(username: "change_race", role: "customer_service")
+    @settings.update!(settings: @settings.settings.merge("reply_minutes" => 60))
+    @taker.update!(profile: { schedule: { weekly: { @at.to_date.cwday => [ { start: "08:00", end: "20:00" } ] } } })
+    change = Appointments::Change
+    target = @at + 4.hours
+    calls = [ [ @b, @buyer, @patient, @at ], [ @c, @other, @foreign, @at + 2.hours ] ].map do |session, user, patient, original|
+      intake = Appointments::Intake.new(session)
+      args = { key: "change", values: @values.merge(requested_taker_id: @taker.id, patient_id: patient.id, at: original) }
+      ticket = intake.preview(**args, choice: "card", card_id: pass_card(holder: user).id, bucket: "office").ticket
+      order = intake.record!(**args, ticket: ticket)
+      Appointments::Payment.new(session).cover!(order.id, ticket: ticket)
+      Appointments::Dispatch.direct!(order.id)
+      change.request!(session, order.id, version: order.reload.lock_version, kind: "reschedule", at: target)
+      choice = change.options(agent, order.id, version: order.reload.lock_version, at: target).sole
+      change.propose!(agent, order.id, version: order.lock_version, ticket: choice.ticket)
+      reply = change.receive!(session, order.id, version: order.reload.lock_version)
+      -> { change.respond!(session, order.id, version: reply[:version], decision: :agree) }
+    end
+    race(calls.first) { assert_raises(Catalog::Error) { calls.last.call } }
+    assert_equal [ target, @at + 2.hours ], Appointments::Calendar.for(taker_ids: [ @taker.id ]).pluck(:start_at)
+    assert_equal 2, PassEntry.where(user_id: [ @buyer.id, @other.id ], state: "held").count
+  ensure
+    if agent
+      Setting.where(key: "admin_user_access:#{agent.id}").delete_all
+      agent.delete
+    end
+  end
+
   test "a concurrent withdrawal cannot release a just accepted assignment" do
     actor = create_authorized_admin!(username: "withdraw_race", role: "operator")
     order = untimed_order

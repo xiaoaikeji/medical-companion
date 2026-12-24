@@ -16,8 +16,8 @@ class ServiceBooking
     # The booking window governs choosing a time, not staffing an already settled slot.
     if dispatch_order
       unless dispatch_order.is_a?(Order) && dispatch_order.persisted? && !dispatch_order.changed? &&
-          Appointments::Dispatch.settled?(dispatch_order) && dispatch_order.service_id == service.id &&
-          dispatch_order.scheduled_at == at && at > now
+          Appointments::Materials.open?(dispatch_order) && dispatch_order.service_id == service.id &&
+          dispatch_order.scheduled_at && dispatch_order.scheduled_at == at && at > now
         raise Unavailable, "请重新核实原单及预约时间"
       end
     elsif !(time_pending && at.nil? && service.location_type == "hospital")

@@ -28,6 +28,7 @@ module Admins::OrdersHelper
   end
 
   def order_list_progress(order)
+    return "待核实全退" if order.details.dig("change", "state") == "refund"
     # A confirmed plan stays on the order after settlement. Show the current
     # checklist here and retain that earlier decision in the detail history.
     return Appointments::Materials::LABELS.fetch(order.material_key, "—") if order.material_key

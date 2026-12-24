@@ -1,12 +1,18 @@
 <% content_for :title, "预约订单" %>
 <% content_for :fill_content, "true" if @orders&.empty? %>
 <%= render layout: "admins/shared/list_page_header", locals: { title: "预约订单", icon: :calendar } do %>
+  <% if !@owner && Appointments::Leave.permitted?(user_access) %>
+    <%= link_to admins_leaves_path, target: "_blank", rel: "noopener", class: "btn" do %>
+      <%= render "layouts/admins/icon", name: :calendar %>请假申请
+    <% end %>
+  <% end %>
   <% if @return %><%= admin_action_link(*@return, icon: :arrow_left) %><% end %>
 <% end %>
 <% rows = [
   { label: "履约状态", key: :status, options: Admins::OrderList::STATES, selected: @filters[:status] },
   { label: "材料进度", key: :material, options: Admins::OrderList::MATERIALS, selected: @filters[:material],
     option_hints: { "materials" => "包括待核清单、待补材料和待逐项授权，含补交超时的订单" } },
+  { label: "变更跟进", key: :follow_up, options: Admins::OrderList::FOLLOW_UP, selected: @filters[:follow_up] },
   { label: "支付状态", key: :payment_status, options: Order::PAYMENT_LABELS, selected: @filters[:payment_status] },
   { label: "来源应用", key: :app_id, options: @apps, selected: @filters[:app_id] }
 ] %>
@@ -68,8 +74,7 @@
               <%= order_badge(order.fulfillment_key, Admins::OrderList::STATES) %>
             </td>
             <td class="px-1 order-progress" data-label="办理进度">
-              <span class="text-nowrap"><%= order_list_progress(order) %></span>
-              <% if order.material_overdue %><span class="badge bg-red-lt">补交超时</span><% end %>
+              <span class="text-nowrap"><%= order_list_progress(order) %></span><% if order.material_overdue %><span class="text-danger text-nowrap">（补交超时）</span><% end %>
             </td>
             <td class="px-1" data-label="支付状态">
               <%= order_badge(order.payment_label_key, Order::PAYMENT_LABELS) %>

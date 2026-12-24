@@ -6,7 +6,7 @@ module Admins
       days = list_filter_days(@filters[:date_range])
       return render :index, status: :unprocessable_content unless days
 
-      rows = @scope
+      rows = OrderList.follow_up(@scope, @filters[:follow_up])
       if (q = @filters[:q])
         buyers = user_access.users.matching_identity(q).select(:id)
         rows = rows.where(user_id: buyers).or(rows.where("orders.order_no ILIKE ?", "%#{Order.sanitize_sql_like(q)}%"))
@@ -38,10 +38,30 @@ module Admins
         end
       end
       prepare_dispatch if @order.assignment["status"] || @order.assignment["handoff"].in?(%w[dispatch review notify])
+      prepare_change if user_access.coordinate_orders?
       prepare_coordination if Appointments::Coordination.open?(@order) && user_access.coordinate_orders?
       if user_access.coordinate_orders? && Appointments::Scheduling.waiting(@scope).exists?(id: @order.id)
         prepare_time
       end
+    end
+
+    def change_arrangement
+      return head :forbidden unless user_access.coordinate_orders?
+      row = @scope.find(Directory.id(params[:id]))
+      version = params[:version].to_i if params[:version].is_a?(String) && params[:version].match?(/\A\d+\z/)
+      if params[:operation] == "propose"
+        Appointments::Change.propose!(current_admin, row.id, version: version, ticket: params[:ticket])
+        message = "方案已保存，待下单人确认。原预约暂不变更。"
+      else
+        Appointments::Change.resolve!(current_admin, row.id, version: version, operation: params[:operation],
+          note: params[:review_note], origin: params[:responsibility])
+        message = "已登记处理结果"
+      end
+      redirect_to admins_order_path(row, @base.merge(list_page_params, anchor: "change")), notice: message, status: :see_other
+    rescue Patients::Denied
+      head :forbidden
+    rescue Catalog::Error => error
+      redirect_to admins_order_path(row, @base.merge(list_page_params, anchor: "change")), alert: error.message, status: :see_other
     end
 
     def materials
@@ -122,6 +142,31 @@ module Admins
     end
 
     private
+
+    def prepare_change
+      @plan = @order.details.fetch("change", {})
+      @events = @order.details.fetch("arrangement_history", []).reverse
+      @serving = Appointments::Change.handover?(@order)
+      @exit_pending = Appointments::Change.pending_exit?(@order)
+      @review = Appointments::Change.unavailable?(@order) || @candidates == []
+      @editable_change = Appointments::Change.actionable?(@order)
+      @open_change = @plan["state"].in?(Appointments::Change::OPEN)
+      @change_visible = @events.any? || @serving || @review || @exit_pending || (@editable_change && @order.taker_id)
+      return unless @editable_change && !@exit_pending && (@open_change || @review || @order.taker_id)
+      return if @order.invited?(@order.assignment["attempt_no"]) && @order.invitation_due <= Time.current
+
+      @time_change = @plan["requested_start_at"] && @open_change ? Time.zone.iso8601(@plan["requested_start_at"]) : @order.scheduled_at
+      return unless params.key?(:change_date) || params.key?(:change_time)
+
+      date, time = params.values_at(:change_date, :change_time)
+      raise Catalog::Error, "请选择有效日期和开始时间" unless TakerSchedule.date(date) && time.is_a?(String) && TakerSchedule::TIME.match?(time)
+      @time_change = Time.zone.iso8601("#{date}T#{time}:00")
+      @options = Appointments::Change.options(current_admin, @order.id, version: @order.lock_version, at: @time_change)
+    rescue Catalog::Error => error
+      @change_error = error.message
+    rescue Patients::Denied
+      head :forbidden
+    end
 
     def prepare_dispatch
       @dispatch_events = Log.where(target_type: "Order", target_id: @order.id, category: "appointment",
@@ -205,6 +250,7 @@ module Admins
 
       @filters = { q: params.permit(:q)[:q]&.strip&.first(100).presence,
         status: params[:status].presence_in(OrderList::STATES.keys), material: params[:material].presence_in(OrderList::MATERIALS.keys),
+        follow_up: params[:follow_up].presence_in(OrderList::FOLLOW_UP.keys),
         payment_status: params[:payment_status].presence_in(Order::PAYMENT_LABELS.keys),
         app_id: source, date_range: params.permit(:date_range)[:date_range].presence }.compact
       # Old links used status=materials or status=overdue. Keep the original

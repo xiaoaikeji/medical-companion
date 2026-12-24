@@ -30,12 +30,19 @@ module Appointments
     end
 
     def self.publish(log_id, reminder = false)
-      event = Log.find_by(id: log_id, category: "appointment", target_type: "Order", action: EVENTS.keys)
-      return unless event && (!reminder || event.action == "appointment.invited")
+      event = Log.find_by(id: log_id)
+      return unless event
+      if event.category == "personnel" && event.target_type == "Taker" && Leave::ACTIONS.key?(event.action)
+        return leave_notice(event) unless reminder
+        return
+      end
+      return unless event.category == "appointment" && event.target_type == "Order" && (EVENTS.key?(event.action) || Change::ACTIONS.key?(event.action))
+      return if reminder && event.action != "appointment.invited"
       key = reminder ? REMINDER : event.action
 
       Order.transaction do
         order = Order.lock.find(event.target_id)
+        next change_notice(order, event) if Change::ACTIONS.key?(event.action)
         attempt = event.details["attempt_no"]
         next unless Materials.open?(order)
         request = event.details["request_id"]
@@ -85,6 +92,77 @@ module Appointments
           idempotency_key: [ request || attempt || event.id, *recipient ].join("."))
       end
     end
+
+    def self.leave_notice(event)
+      Taker.transaction do
+        person = Taker.live.lock.find_by(id: event.target_id)
+        next unless person
+        leave = person.schedule.fetch("leaves", []).find { |row| row["no"] == event.details["no"] }
+        next unless leave && event.details["status"] == Leave.status(leave)
+        if event.action.in?(%w[taker.leave_requested taker.leave_withdrawn])
+          recipient = [ :desk, person.id ]
+        elsif event.action.in?(%w[taker.leave_approved taker.leave_rejected])
+          next unless person.user_id == leave["user_id"] && User.exists?(id: person.user_id, status: "active")
+          recipient = [ :taker, person.user_id ]
+        else
+          next
+        end
+        target = verified_target(person, recipient)
+        next :pending unless target
+        Notifications.dispatch(event: event.action, subject: person, target: target,
+          messages: [ { id: "leave", type: "text", content: { text: "请假申请有更新，请查看处理结果" } } ],
+          idempotency_key: [ event.id, *recipient ].join("."))
+      end
+    end
+    private_class_method :leave_notice
+
+    def self.change_notice(order, event)
+      last = order.details.fetch("arrangement_history", []).last
+      return unless last && last["version"] == event.details["version"] &&
+        (Materials.open?(order) || event.action == "appointment.refund_review" || order.status == "in_service")
+      recipients = case event.action
+      when "appointment.change_requested", "appointment.exit_requested", "appointment.refund_review"
+        [ [ :desk, order.app_id ] ]
+      when "appointment.change_proposed"
+        plan = order.details.fetch("change")
+        return if Change.pending_exit?(order) || Time.zone.iso8601(plan["at"]) <= Time.current ||
+          plan["current_id"] != order.taker_id || plan["round"] != order.assignment["attempt_no"] ||
+          plan["prior_status"] != order.assignment["status"]
+        [ [ :buyer, order.user_id ] ]
+      when "appointment.change_applied", "appointment.exit_approved", "appointment.exit_rejected"
+        targets = [ [ :buyer, order.user_id ] ]
+        old = event.details["taker_id"]
+        owner = last["prior_worker"]
+        if owner && Taker.live.exists?(id: old, user_id: owner)
+          targets << [ :taker, owner ]
+        end
+        targets
+      when "appointment.change_expired", "appointment.change_declined"
+        [ [ :desk, order.app_id ] ]
+      else return
+      end
+      pending = false
+      recipients.each do |recipient|
+        next if recipient.first != :desk && !User.exists?(id: recipient.last, status: "active")
+        text = if recipient.first == :taker && recipient.last != order.assignment["taker_user_id"]
+          "原服务安排已解除"
+        elsif event.action == "appointment.change_proposed"
+          "有新的预约方案，请回到原单核对并答复"
+        else
+          "预约安排有更新，请核对最新办理进度"
+        end
+        target = verified_target(order, recipient)
+        unless target
+          pending = true
+          next
+        end
+        Notifications.dispatch(event: event.action, subject: order, target: target,
+          messages: [ { id: "arrangement", type: "text", content: { text: text } } ],
+          idempotency_key: [ event.id, *recipient ].join("."))
+      end
+      :pending if pending
+    end
+    private_class_method :change_notice
 
     # Do not infer a worker's OpenID or a support group from the buyer's app.
     def self.verified_target(_order, _recipient) = nil

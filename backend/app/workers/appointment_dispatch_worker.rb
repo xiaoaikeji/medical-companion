@@ -20,6 +20,7 @@ class AppointmentDispatchWorker
       failures << row.id
     end
     Appointments::Materials.follow_up!
+    Appointments::Change.follow_up!
     raise Catalog::Error, "有 #{failures.size} 笔安排待复查" if failures.any?
   end
 end

@@ -181,7 +181,8 @@ class AppointmentResponseTest < ActionDispatch::IntegrationTest
     travel_to(due + 1.second) do
       get admins_orders_path(status: "overdue")
       assert_select 'nav[aria-label="材料进度"] a.active', text: "补交超时"
-      assert_select 'td[data-label="办理进度"]', text: /待补材料.*补交超时/m
+      assert_select 'td[data-label="办理进度"]', text: "待补材料（补交超时）"
+      assert_select "td.order-progress .badge", count: 0
       assert_select "td.marketing-status", text: "人员已接单"
       get admins_orders_path(status: "accepted", material: "overdue")
       assert_select "tbody tr", count: 1

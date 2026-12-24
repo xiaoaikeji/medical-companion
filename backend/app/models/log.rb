@@ -95,9 +95,14 @@ class Log < ApplicationRecord
     business = business.or(Memberships.log_scope(admin, access)) if include_memberships
     business = business.or(Catalog.log_scope(admin, access))
     Marketing::KINDS.each_key { |kind| business = business.or(Marketing.log_scope(kind, admin, access)) } if include_memberships
+    if Appointments::Leave.permitted?(access)
+      leaves = where(category: "personnel", target_type: "Taker", action: Appointments::Leave::ACTIONS.keys)
+      leaves = leaves.where(source: "admin", actor_type: "Admin", actor_id: admin.id) unless access.global_admin?
+      business = business.or(leaves)
+    end
     if access.read_orders?
       appointments = where(category: "appointment", target_type: "Order", target_id: access.orders.select(:id),
-        action: Appointments::Coordination::ACTIONS.keys + Appointments::PaymentReceiver::ACTIONS.keys + Appointments::Scheduling::ACTIONS.keys + Appointments::Dispatch::HISTORY.keys)
+        action: Appointments::Coordination::ACTIONS.keys + Appointments::PaymentReceiver::ACTIONS.keys + Appointments::Scheduling::ACTIONS.keys + Appointments::Dispatch::HISTORY.keys + Appointments::Change::ACTIONS.keys)
       appointments = appointments.where(source: "admin", actor_type: "Admin", actor_id: admin.id) unless access.global_admin?
       business = business.or(appointments)
     end

@@ -6,7 +6,7 @@ module Appointments
     REASONS = { "unavailable" => "服务人员临时无法承接", "mistake" => "邀请有误", "verify" => "需重新核实安排" }.freeze
     DECLINES = { "time" => "时间不合适", "travel" => "往返不便", "personal" => "个人原因", "other" => "其他原因" }.freeze
     RESULTS = REASONS.merge(DECLINES).merge("timeout" => "超过接单时限", "changed" => "原安排未通过复核").freeze
-    KINDS = { "direct" => "系统直邀", "manual" => "客服派单" }.freeze
+    KINDS = { "direct" => "系统直邀", "manual" => "客服派单", "confirmed" => "下单人确认改派" }.freeze
     Candidate = Data.define(:id, :name, :area, :exact, :minutes, :ticket)
     class Review < Catalog::Error; end
 
@@ -54,6 +54,20 @@ module Appointments
       settled?(order) && order.taker_id.nil? && data["handoff"] == "dispatch" &&
         !data["requested_taker_id"] && !data["coordination"] && !data["hold"] && !data["direct_pending"] &&
         !order.checkout["worker_user_id"] && (data["status"].nil? || data["status"].in?(%w[withdrawn declined]))
+    end
+
+    # Only a newly confirmed arrangement can issue a replacement invitation.
+    def self.reinvite!(order, buyer, person)
+      plan = order.details.fetch("change")
+      unless order.persisted? && !order.changed? && Order.lock.exists?(id: order.id, lock_version: order.lock_version) &&
+          Log.exists?(category: "appointment", target_type: "Order", target_id: order.id, action: "appointment.change_applied",
+            actor_type: "User", actor_id: order.user_id, source: "user") &&
+          buyer == order.user && plan["state"] == "applied" && plan["taker_id"] == person.id &&
+          plan["user_id"] == person.user_id && plan["at"] == order.scheduled_at.iso8601 &&
+          order.taker_id.nil? && order.assignment["handoff"] == "replace"
+        raise Patients::Denied
+      end
+      new(order, buyer).issue_replacement!(person)
     end
 
     def self.candidates(admin, id, version:)
@@ -141,6 +155,8 @@ module Appointments
       issue!(person, "manual")
     end
 
+    def issue_replacement!(person) = issue!(person, "confirmed")
+
     def direct!
       id = @order.coordination["taker_id"] || @data["requested_taker_id"]
       account = @order.coordination["taker_user_id"] || @order.checkout["worker_user_id"]
@@ -196,8 +212,9 @@ module Appointments
 
     def end_round!(person, action, reason)
       @data.merge!("status" => action == "declined" ? "declined" : "withdrawn", "reason" => reason, "ended_at" => Time.current.iso8601(6),
-        "handoff" => @data["kind"] == "direct" ? "review" : "dispatch")
+        "handoff" => @data["kind"] == "manual" ? "dispatch" : "review")
       @data.except!("taker_user_id", "invited_taker_id")
+      @data["previous_taker_id"] = person.id
       persist!(nil, action, facts(person.id).merge("reason" => reason))
     end
 
@@ -230,7 +247,7 @@ module Appointments
       @data.merge!("kind" => kind, "status" => "invited", "attempt_no" => BusinessNumber.generate(now),
         "invited_at" => now.iso8601(6), "deadline" => (now + minutes.minutes).iso8601(6),
         "accept_minutes" => minutes, "invited_taker_id" => person.id, "taker_user_id" => person.user_id)
-      @data.delete("handoff")
+      @data.except!("handoff", "previous_taker_id")
       @data["hold"]["status"] = "converted" if kind == "direct"
       persist!(person, "invited", facts(person.id))
     end
@@ -240,7 +257,13 @@ module Appointments
     end
 
     def persist!(person, action, fields)
-      @order.update!(taker: person, details: @order.details.merge("assignment" => @data))
+      details = @order.details.merge("assignment" => @data)
+      # The customer can only confirm against the round they actually saw.
+      # The original proposal remains in the history for the desk to recheck.
+      if details.dig("change", "state").in?(%w[proposed received])
+        details["change"] = details.fetch("change").except("due").merge("state" => "review")
+      end
+      @order.update!(taker: person, details: details)
       source = @actor.is_a?(User) ? "user" : (@actor ? "admin" : "system")
       log = Log.record!(source: source, actor: @actor, category: "appointment", target: @order,
         action: "appointment.#{action}", details: fields.merge("order_no" => @order.order_no))

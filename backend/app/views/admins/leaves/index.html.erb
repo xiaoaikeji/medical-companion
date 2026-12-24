@@ -1,0 +1,35 @@
+<% content_for :title, "请假申请" %>
+<%= render layout: "admins/shared/list_page_header", locals: { title: "请假申请", icon: :calendar } do %>
+  <%= admin_action_link "全部人员", admins_leaves_path(@filters.except(:taker_id)), icon: :user if @filters[:taker_id] %>
+  <%= admin_action_link "预约订单", admins_orders_path, icon: :arrow_left %>
+<% end %>
+<%= render "admins/shared/list_filters", id: "leave-filters", label: "请假筛选",
+      rows: [ { label: "跟进事项", key: :progress, selected: @filters[:progress], options: { "pending" => "申请待审核", "orders" => "还有待办订单" } } ],
+      filter_url: ->(changes) { admins_leaves_path(@filters.merge(changes).compact) } %>
+<section class="card">
+  <% if @rows.empty? %>
+    <div class="empty"><p class="empty-title mb-0"><%= @filters[:progress] ? "没有符合条件的请假申请" : "暂无请假申请" %></p></div>
+  <% else %>
+    <table class="table table-vcenter card-table table-hover table-mobile-lg mb-0">
+      <thead><tr>
+        <% %w[请假编号 服务人员 请假开始 请假结束 审核状态 关联订单 操作].each do |title| %><th><%= title %></th><% end %>
+      </tr></thead>
+      <tbody>
+        <% @rows.each do |person| %>
+          <% data = person.application; start_at, end_at = Appointments::Leave.times(data)
+             pending = data["items"].count { |i| !i["result"] } %>
+          <tr>
+            <td data-label="请假编号" class="text-nowrap"><%= data["no"] %></td>
+            <td data-label="服务人员" class="text-break"><%= person.nickname %> · #<%= person.id %></td>
+            <td data-label="请假开始"><%= admin_list_time(start_at) %></td>
+            <td data-label="请假结束"><%= admin_list_time(end_at) %></td>
+            <td data-label="审核状态" class="text-nowrap"><%= Appointments::Leave::STATES[Appointments::Leave.status(data)] %></td>
+            <td data-label="关联订单" class="<%= "text-warning" if pending.positive? %>"><%= pending.positive? ? "#{pending} 单待办" : (data["items"].empty? ? "无重叠" : "已核对") %></td>
+            <td><%= admin_action_link "详情", admins_leave_path("#{person.id}-#{data["no"]}", @context), classes: "btn-sm btn-info", icon: :eye %></td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+    <%= render "admins/shared/pagination", pagy: @pagy, url: ->(page) { admins_leaves_path(@filters.merge(page: page)) } %>
+  <% end %>
+</section>

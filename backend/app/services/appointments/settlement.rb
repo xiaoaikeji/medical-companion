@@ -62,7 +62,7 @@ module Appointments
     end
 
     # A read under the original locks. No charge, hold or redemption here.
-    def verify_settled!
+    def verify_settled!(at: @at)
       order = @order
       unless Reservation.verify!(order.order_no, order.user_id, :paid) && order.checkout["payable"] == order.payable &&
           order.checkout["price"] == order.item["price"] && order.checkout["item"] == order.item["code"]
@@ -75,7 +75,7 @@ module Appointments
         !order.payment_no && order.paid.zero? && order.payment["covered_at"].present?
       end
       raise Marketing::Pending unless settled
-      return card! if card?
+      return card!(at) if card?
 
       events = MarketingEvent.where(kind: "checkout", user_id: order.user_id, number: order.order_no)
       original = events.find_by(action: "confirm")
@@ -135,14 +135,14 @@ module Appointments
       end
     end
 
-    def card!
+    def card!(at = @at)
       card = PassCard.lock.find_by!(holder_id: @order.user_id, id: @terms.fetch("card_id"))
       bucket, code = @terms.values_at("bucket", "item")
       card.pass_entries.lock.find_by!(number: @order.order_no, user_id: @order.user_id, kind: "use",
         state: "held", units: 1, bucket: bucket, item: code)
-      unless @at && card.pass_purchase.state == "paid" && !card.gifting? &&
+      unless at && card.pass_purchase.state == "paid" && !card.gifting? &&
           card.groups.fetch(bucket).fetch("items").include?(code) && card.remaining.fetch(bucket) >= 0 &&
-          !card.pass_entries.exists?(kind: "refund", state: "held") && !PeizhenPlans.eligibility(card, bucket, code, @at)
+          !card.pass_entries.exists?(kind: "refund", state: "held") && !PeizhenPlans.eligibility(card, bucket, code, at)
         raise Marketing::Pending, "请核实次卡和本单占用次数"
       end
     end

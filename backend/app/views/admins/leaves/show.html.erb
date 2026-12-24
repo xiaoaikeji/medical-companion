@@ -1,0 +1,119 @@
+<% content_for :title, "请假申请详情" %>
+<% flow = Appointments::Leave; state = flow.status(@leave); from, to = flow.times(@leave)
+   fields = { "服务人员" => "#{@person.nickname} · ##{@person.id}", "请假编号" => @leave["no"],
+              "请假开始" => admin_list_time(from), "请假结束" => admin_list_time(to), "请假原因" => @leave["reason"] }
+   pending = @items.count { |item| !item["result"] }
+   actions = [] %>
+<%= render layout: "admins/shared/list_page_header", locals: { title: "请假申请详情", icon: :calendar } do %>
+  <%= admin_action_link "返回请假申请", admins_leaves_path(@filters.merge(list_page_params)), icon: :arrow_left %>
+<% end %>
+<section class="card mb-3">
+  <div class="card-header flex-wrap gap-2">
+    <h2 class="card-title mb-0">请假信息</h2>
+    <span class="badge bg-blue-lt"><%= flow::STATES.fetch(state) %></span>
+    <% if state == "pending" %>
+      <% if pending.zero? && @items.none? { |i| i["result"] == "reject" } %>
+        <% actions << [ "approved", "通过请假", "请假期间继续暂停接新单。", :check ] %>
+        <button type="button" class="btn btn-sm btn-primary ms-auto" data-bs-toggle="modal" data-bs-target="#leave-approved">
+          <%= render "layouts/admins/icon", name: :check %>通过请假
+        </button>
+      <% end %>
+      <% actions << [ "rejected", "驳回请假", "按当前排班和实际占用恢复可约时间。已处理订单不会回退，未处理的仍需逐单核对。", :close ] %>
+      <button type="button" class="btn btn-sm <%= "ms-auto" if actions.size == 1 %>" data-bs-toggle="modal" data-bs-target="#leave-rejected">
+        <%= render "layouts/admins/icon", name: :close %>驳回请假
+      </button>
+    <% end %>
+  </div>
+  <div class="card-body">
+    <%= render "admins/shared/field_rows", fields: fields, full: [ "请假原因" ], spacious: true %>
+    <% if flow.active?(@leave) %>
+      <div class="mt-3 text-warning">请假时段已暂停接新单。<%= "请先逐单核对，再审核请假。" if pending.positive? %></div>
+    <% elsif pending.positive? %>
+      <div class="mt-3 text-warning">请假已不再占用时段。已办结果保留，剩余订单请逐单核对。</div>
+    <% end %>
+  </div>
+</section>
+<section class="card mb-3">
+  <div class="card-header gap-2 flex-wrap">
+    <h2 class="card-title mb-0">关联订单（<%= @items.size %>）</h2>
+    <%= render "admins/shared/field_help", label: "查看逐单处理说明", text: "请假不会直接换人或取消订单。撤回邀请或同意退出后，请回原单与下单人协调。已开始的服务只登记交接。" %>
+    <% if pending.positive? %><span class="ms-auto fw-medium"><%= pending %> 单待办</span><% end %>
+  </div>
+  <div class="list-group list-group-flush">
+    <% if @items.empty? %><div class="list-group-item">请假时段没有重叠预约</div><% end %>
+    <% @items.each do |item| %>
+      <% row = @orders.fetch(item["id"]); options = flow.options(@leave, item, row, @person.id) %>
+      <div class="list-group-item d-flex align-items-center gap-3 flex-wrap py-3">
+        <div class="flex-fill text-break">
+          <div class="fw-medium"><%= row.item["name"] %> · <%= row.order_no %></div>
+          <div class="text-secondary mt-1">原预约　<%= admin_list_time(Time.zone.iso8601(item["at"])) %> · <%= flow::KINDS[item["kind"]] %></div>
+          <% if item["result"] %>
+            <div class="mt-1"><%= flow::OPERATIONS[item["result"]] %>　<%= item["opinion"] %></div>
+          <% elsif options.empty? %>
+            <div class="text-warning mt-1">请先在原单核实当前安排和付款状态。</div>
+          <% end %>
+        </div>
+        <div class="d-flex gap-2 flex-wrap">
+          <%= link_to admins_order_path(row), class: "btn btn-sm", target: "_blank", rel: "noopener" do %><%= render "layouts/admins/icon", name: :eye %>原订单<% end %>
+          <% if options.any? %>
+            <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#item-<%= row.id %>">
+              <%= render "layouts/admins/icon", name: :edit %><%= options.size > 1 ? "审核退出" : flow::OPERATIONS[options.first] %>
+            </button>
+          <% end %>
+        </div>
+      </div>
+      <% if options.any? %>
+        <%= render layout: "admins/shared/action_dialog", locals: { modal_id: "item-#{row.id}", title: "核对请假关联订单",
+              url: @url, submit_label: "确认办理", icon: :check, fields: { "订单编号" => row.order_no, "服务人员" => fields["服务人员"],
+              "原预约时间" => admin_list_time(Time.zone.iso8601(item["at"])), "请假原因" => @leave["reason"] } } do %>
+          <%= hidden_field_tag :version, @leave["version"] %>
+          <%= hidden_field_tag :order_id, row.id %>
+          <%= hidden_field_tag :order_version, row.lock_version %>
+          <% if options.size > 1 %>
+            <fieldset class="mb-3"><legend class="form-label required">退出审核</legend>
+              <% options.each do |option| %>
+                <label class="form-check form-check-inline"><%= radio_button_tag :operation, option, false, id: "operation-#{option}-#{row.id}", class: "form-check-input", required: true %><%= flow::OPERATIONS[option] %></label>
+              <% end %>
+              <div>同意后解除原安排并收回查看权限，换人或改期须下单人同意。驳回则保留原安排。</div>
+            </fieldset>
+          <% else %>
+            <%= hidden_field_tag :operation, options.first %>
+            <p><%= flow::OPERATIONS[options.first] %>。<%= { "withdraw" => "释放本轮时段，回原单安排后续。", "handover" => "保留实际服务记录，费用和交接需人工核实。", "checked" => "原安排已变化，请核实当前结果。", "keep" => "原安排继续有效。" }[options.first] %></p>
+          <% end %>
+          <%= render "admins/shared/arrangement_note", id: "note-#{row.id}" %>
+        <% end %>
+      <% end %>
+    <% end %>
+  </div>
+</section>
+<section class="card">
+  <div class="card-body">
+    <details>
+      <summary>处理记录（<%= @leave["history"].size %>）</summary>
+      <ol class="timeline mt-3 mb-0">
+        <% @leave["history"].reverse_each do |entry| %>
+          <li class="timeline-event">
+            <div class="timeline-event-icon rounded-circle bg-blue-lt"><%= render "layouts/admins/icon", name: :clock %></div>
+            <div class="timeline-event-card text-break">
+              <div class="d-flex gap-2 flex-wrap justify-content-between">
+                <strong><%= flow::OPERATIONS[entry["result"]] || flow::ACTIONS["taker.leave_#{entry['action']}"] %> <%= @orders[entry["order_id"]]&.order_no %></strong>
+                <span class="text-secondary">记录时间　<%= admin_list_time(Time.zone.iso8601(entry["at"])) %></span>
+              </div>
+              <span class="text-secondary"><%= entry["actor"] == "User" ? "服务人员本人" : "经办人 ##{entry['actor_id']}" %></span>
+              <%= entry["note"] %>
+            </div>
+          </li>
+        <% end %>
+      </ol>
+    </details>
+  </div>
+</section>
+<% actions.each do |key, label, description, icon| %>
+  <%= render layout: "admins/shared/action_dialog", locals: { modal_id: "leave-#{key}", title: label,
+        url: @url, submit_label: label, icon: icon, fields: fields } do %>
+    <%= hidden_field_tag :operation, key %>
+    <%= hidden_field_tag :version, @leave["version"] %>
+    <p><%= description %></p>
+    <%= render "admins/shared/arrangement_note", id: "note-#{key}" %>
+  <% end %>
+<% end %>

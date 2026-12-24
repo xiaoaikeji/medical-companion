@@ -13,9 +13,13 @@ namespace :admins do
     end
     resource :marketing_settings, only: %i[show update]
   end
+  get "leaves", to: "leaves#index", as: :leaves
+  get "leaves/:id", to: "leaves#show", as: :leave
+  post "leaves/:id/review", to: "leaves#review", as: :review_leave
   resources :orders, only: %i[index show] do
     post :coordinate, on: :member
     post :schedule, on: :member
+    post :change_arrangement, on: :member
     post :invitation, on: :member
     post :materials, on: :member
   end

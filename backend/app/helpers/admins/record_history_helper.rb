@@ -36,7 +36,8 @@ module Admins::RecordHistoryHelper
     path = record_target_path(log)
     return unless path
 
-    link_to path, class: "btn btn-sm btn-info text-nowrap" do
+    options = Appointments::Change::ACTIONS.key?(log.action) || Appointments::Leave::ACTIONS.key?(log.action) ? { target: "_blank", rel: "noopener" } : {}
+    link_to path, **options, class: "btn btn-sm btn-info text-nowrap" do
       safe_join([ render("layouts/admins/icon", name: :eye), label ])
     end
   end
@@ -53,7 +54,15 @@ module Admins::RecordHistoryHelper
       if user_access.global_admin? && log.category == "patients" && (owner = Patient.active.where(id: id).pick(:user_id))
         admins_user_patient_path(owner, id, from_log: log.id, back: @list_context)
       end
+    when "Order"
+      if Appointments::Change::ACTIONS.key?(log.action) && user_access.orders.exists?(id)
+        admins_order_path(id, anchor: "change")
+      end
     when "Taker"
+      if Appointments::Leave::ACTIONS.key?(log.action) && Appointments::Leave.permitted?(user_access) &&
+          Taker.find_by(id: id)&.schedule&.fetch("leaves", [])&.any? { |row| row["no"] == log.details["no"] }
+        return admins_leave_path("#{id}-#{log.details['no']}")
+      end
       if TakerChange.logs(current_admin, user_access).exists?(log.id) && Taker.live.exists?(id)
         admins_taker_path(id, from_log: log.id, back: @list_context)
       end

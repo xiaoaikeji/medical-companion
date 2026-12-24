@@ -11,6 +11,20 @@ module Admins
     GROUPS = { "materials" => "材料待办", "overdue" => "补交超时" }.freeze
     MATERIALS = GROUPS.merge(Appointments::Materials::LABELS).freeze
 
+    FOLLOW_UP = { "change" => "待核定方案", "reply" => "待下单人确认", "exit" => "退出待审",
+      "refund" => "待核实全退", "manual" => "人工交接" }.freeze
+
+    def self.follow_up(scope, key)
+      case key
+      when "change" then scope.where("details#>>'{change,state}' IN ('requested','review')")
+      when "reply" then scope.where("details#>>'{change,state}' IN ('proposed','received')")
+      when "exit" then scope.where("details#>>'{assignment,exit,status}' = 'pending'")
+      when "refund" then scope.where("details#>>'{change,state}' = 'refund'")
+      when "manual" then scope.where("details#>>'{assignment,handover,status}' = 'manual'")
+      else scope
+      end
+    end
+
     CLEARED = <<~SQL.squish
       completed_at IS NULL AND details#>>'{fulfillment,ended_at}' IS NULL AND priced AND checkout IS NOT NULL
       AND payment_status IN ('paid', 'covered') AND payment->>'issue' IS NULL AND refund_status = 'none'

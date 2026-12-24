@@ -62,6 +62,35 @@ class AppointmentPaymentsTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "a settled cash appointment changes time on the same payment and ignores the old notification and timeout" do
+    @settings.update!(settings: @settings.settings.merge("reply_minutes" => 60))
+    @taker.update!(profile: { schedule: { weekly: { @at.to_date.cwday => [ { start: "08:00", end: "19:00" } ] } } })
+    agent = create_authorized_admin!(username: "cashdesk", role: "customer_service")
+    row = submit
+    start(row)
+    payload = data(row)
+    notify(row, payload)
+    assert_response :success
+    Appointments::Dispatch.direct!(row.id)
+    prior = row.reload.assignment.fetch("attempt_no")
+    facts = row.attributes.slice("order_no", "payment_no", "payment", "paid", "paid_at", "checkout", "snapshot", "app_id")
+    flow = Appointments::Change
+    at = @at + 3.hours
+    flow.request!(@b, row.id, version: row.lock_version, kind: "reschedule", at: at)
+    choice = flow.options(agent, row.id, version: row.reload.lock_version, at: at).sole
+    flow.propose!(agent, row.id, version: row.lock_version, ticket: choice.ticket)
+    response = flow.receive!(@a, row.id, version: row.reload.lock_version)
+    flow.respond!(@b, row.id, version: response[:version], decision: :agree)
+    Appointments::Dispatch.expire!(row.id, prior)
+    notify(row, payload)
+    assert_response :success
+    assert_equal facts, row.reload.attributes.slice(*facts.keys)
+    refute_equal prior, row.assignment["attempt_no"]
+    assert_equal "invited", row.assignment["status"]
+    assert_equal at, Appointments::Calendar.for(taker_ids: [ @taker.id ]).sole[:start_at]
+    assert_equal 1, Log.where(target_id: row.id, action: "appointment.paid").count
+  end
+
   test "expired unattempted cash closes locally once and restores its own frozen benefits" do
     grant_points(500)
     coupon = voucher

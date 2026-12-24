@@ -6,6 +6,11 @@
 <% calendar_path = ->(day) { schedule_admins_taker_path(@taker, @context.merge(month: day.beginning_of_month.iso8601)) } %>
 <%= render layout: "admins/shared/list_page_header", locals: { title: title, icon: :calendar } do %>
   <%= admin_action_link "返回人员详情", admins_taker_path(@taker, @context), icon: :arrow_left %>
+  <% if Appointments::Leave.permitted?(user_access) %>
+    <%= link_to admins_leaves_path(taker_id: @taker.id), target: "_blank", rel: "noopener", class: "btn" do %>
+      <%= render "layouts/admins/icon", name: :calendar %>请假申请
+    <% end %>
+  <% end %>
   <%= admin_action_link "每周排班", schedule_admins_taker_path(@taker, @context.merge(day: Date.current.cwday, month: @month.iso8601)), icon: :clock %>
   <%= admin_action_link "指定日期调班", schedule_admins_taker_path(@taker, @context.merge(day: (@month == Date.current.beginning_of_month ? Date.current : @month).iso8601)), icon: :calendar, classes: "btn-primary" %>
 <% end %>
@@ -27,6 +32,13 @@
         <% end %>
       </div>
     </div>
+    <% @taker.schedule.fetch("leaves", []).each do |leave| %>
+      <% next unless Appointments::Leave.active?(leave) %>
+      <% from, to = Appointments::Leave.times(leave) %>
+      <% if from < @month.next_month.beginning_of_month.in_time_zone && to > @month.beginning_of_month.in_time_zone %>
+        <div class="px-3 px-md-4 pb-2 text-warning">请假暂停接单　<%= admin_list_time(from) %> 至 <%= admin_list_time(to) %></div>
+      <% end %>
+    <% end %>
     <% if @taker.status == 4 %><div class="px-3 px-md-4 pb-2 text-warning">本人处于休息中，排班不会开启接单。</div><% end %>
     <div class="px-md-4 pb-md-4">
       <%= tag.div id: "taker-calendar", role: "region", aria: { labelledby: "schedule-month" },

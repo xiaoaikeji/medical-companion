@@ -94,6 +94,26 @@ class OperationLogDetails
   end
 
   def self.for(log)
+    if (log.category == "appointment" && Appointments::Change::ACTIONS.key?(log.action)) ||
+        (log.category == "personnel" && Appointments::Leave::ACTIONS.key?(log.action))
+      data = log.details
+      rows = {}
+      { "order_no" => "订单编号", "no" => "请假编号", "attempt_no" => "派单编号" }.each do |key, label|
+        rows[label] = data[key] if data[key].is_a?(String) && BusinessNumber::FORMAT.match?(data[key])
+      end
+      { "from_id" => "原人员", "to_id" => "方案人员", "order_id" => "关联订单 ID" }.each do |key, label|
+        rows[label] = "##{Directory.id(data[key])}" if Directory.id(data[key])
+      end
+      { "from_at" => "原预约时间", "to_at" => "方案时间", "start_at" => "请假开始", "end_at" => "请假结束" }.each do |key, label|
+        rows[label] = Time.zone.iso8601(data[key]).strftime("%Y-%m-%d %H:%M") if data[key].is_a?(String)
+      rescue ArgumentError
+        next
+      end
+      rows["变更前"] = Appointments::Change::STATES[data["before"]]
+      rows["变更后"] = Appointments::Change::STATES[data["after"]]
+      rows["处理结果"] = Appointments::Leave::OPERATIONS[data["result"]] || Appointments::Leave::STATES[data["status"]]
+      return Projection.new(rows.compact, false)
+    end
     if log.category == "appointment" && Appointments::Dispatch::HISTORY.key?(log.action)
       data = log.details
       rows = {}

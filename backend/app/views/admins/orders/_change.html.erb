@@ -1,0 +1,145 @@
+<% flow = Appointments::Change
+   url = change_arrangement_admins_order_path(order, @context)
+   requested = @plan["requested_start_at"]
+   exit_data = order.assignment["exit"]
+   heading = @exit_pending ? "退出待审核" : flow::STATES[@plan["state"]]
+   fields = { "订单编号" => order.order_no, "原预约时间" => admin_list_time(order.scheduled_at), "原人员" => (@invited_name if order.taker_id) }.compact
+   actions = {} %>
+<section class="card mb-3" id="change">
+  <div class="card-header gap-2 flex-wrap">
+    <h2 class="card-title mb-0">换人和改期</h2>
+    <%= render "admins/shared/field_help", label: "查看安排变更说明",
+          text: "查询和提出方案都不占新时段。下单人确认时会重新检查人选、时间和次卡。仅改时间、原人员已接单时无需重新接单。" %>
+    <% if heading %><span class="fw-medium text-primary"><%= heading %></span><% end %>
+  </div>
+  <div class="card-body">
+    <% if @serving %>
+      <div class="text-warning">服务已开始，请人工核实实际服务时间、交接和费用。登记不改变履约或结算状态。</div>
+      <% actions["handover"] = [ "登记人工交接", "请记录各人已服务的时段、待核实事项和交接意见。", :edit ] %>
+    <% elsif @plan["state"] == "refund" %>
+      <div class="text-danger">原单已取消，待核实全额退款及权益返还。<%= flow::REASONS[@plan["responsibility"]] %>。</div>
+    <% elsif @exit_pending %>
+      <%= render "admins/shared/field_rows", fields: { "申请退出" => @invited_name, "退出原因" => exit_data["reason"] } %>
+      <div class="mt-2">审核期间保留原安排，服务人员仍需履约。</div>
+      <% if @editable_change %>
+        <% actions["approve"] = [ "同意退出", "解除原安排，立即收回原人员的资料权限。请在原单与下单人重新协调。", :check ] %>
+        <% actions["reject"] = [ "驳回退出", "保留原安排，请写明驳回原因。", :close ] %>
+      <% end %>
+    <% else %>
+      <% if @open_change %>
+        <% facts = { "申请事项" => { "replace" => "换人", "reschedule" => "改期" }[@plan["kind"]],
+             "申请原因" => @plan["reason"], "期望开始" => (admin_list_time(Time.zone.iso8601(requested)) if requested) }.compact %>
+        <% if @plan["state"].in?(%w[proposed received]) %>
+          <% facts.merge!("方案人员" => "#{@plan["nickname"]} · ##{@plan['taker_id']}", "方案时间" => admin_list_time(Time.zone.iso8601(@plan["at"])),
+               "答复截止" => (@plan["due"] ? admin_list_time(Time.zone.iso8601(@plan["due"])) : "收到后 #{@plan['minutes']} 分钟内，最晚到方案开始时间")) %>
+        <% end %>
+        <%= render "admins/shared/field_rows", fields: facts, spacious: true if facts.any? %>
+      <% end %>
+      <% if @time_change %>
+        <% if @review %>
+          <div class="text-warning">请与下单人重新协调，确认后再换人或改期。确实无法履约时登记取消与全退待办。</div>
+          <% actions["refund"] = [ "无法履约", "确认后取消原单，转交全退核实。资金和权益尚未退回。", :alert ] %>
+        <% elsif @open_change && order.taker_id %>
+          <div class="mt-2">下单人确认前保留原安排。</div>
+          <% actions["keep"] = [ "保留原安排", "结束本次变更，已提出的方案失效。请记录与下单人核对的结果。", :rotate ] %>
+        <% end %>
+        <details <%= "open" if @review || @open_change || @options || @change_error %>>
+          <summary class="mt-2 text-primary"><%= @plan["state"].in?(%w[proposed received]) ? "重新核对人选和时间" : "核对人选和时间" %></summary>
+          <%= form_with url: admins_order_path(order, anchor: "change"), method: :get, class: "row g-2 align-items-end mt-1" do %>
+            <% @context.except(:back).each do |key, value| %><%= hidden_field_tag key, value %><% end %>
+            <% @context[:back]&.each do |key, value| %><%= hidden_field_tag "back[#{key}]", value %><% end %>
+            <% if @candidates == [] %><%= hidden_field_tag :candidates, 1 %><% end %>
+            <div class="col-12 col-sm-5 col-lg-3">
+              <%= label_tag :change_date, "服务日期", class: "form-label" %>
+              <%= render "admins/shared/date_field", id: "change_date", name: "change_date", label: "服务日期", value: @time_change.to_date.iso8601, required: true, clearable: false %>
+            </div>
+            <div class="col-12 col-sm-4 col-lg-3">
+              <%= label_tag :change_time, "开始时间", class: "form-label" %>
+              <%= render "admins/shared/time_field", id: "change_time", name: "change_time", label: "开始时间", value: @time_change.strftime("%H:%M"), required: true %>
+            </div>
+            <div class="col-auto"><button class="btn btn-primary" type="submit"><%= render "layouts/admins/icon", name: :search %>查询人选</button></div>
+          <% end %>
+          <% if @change_error || @options == [] %>
+            <div role="alert" class="text-danger mt-3"><%= @change_error || "没有符合条件的新安排，请换个时间。" %></div>
+          <% elsif @options %>
+            <div class="mt-3 d-flex gap-2 align-items-center flex-wrap">
+              <span><%= admin_list_time(@time_change) %> · <%= @options.size %> 人可接</span>
+              <button type="button" class="btn btn-success" data-bs-toggle="modal" data-bs-target="#offer-change">
+                <%= render "layouts/admins/icon", name: :edit %>提出变更方案
+              </button>
+            </div>
+          <% end %>
+        </details>
+      <% end %>
+    <% end %>
+    <% if actions.any? %>
+      <div class="d-flex gap-2 flex-wrap mt-3">
+        <% actions.each do |key, (label, _, icon)| %>
+          <button class="btn <%= key == 'refund' ? 'btn-outline-danger' : ('btn-primary' if key.in?(%w[approve handover])) %>" type="button" data-bs-toggle="modal" data-bs-target="#change-<%= key %>">
+            <%= render "layouts/admins/icon", name: icon %><%= label %>
+          </button>
+        <% end %>
+      </div>
+    <% end %>
+    <% if @events.any? %>
+      <details class="mt-3">
+        <summary class="text-secondary">变更记录（<%= @events.size %>）</summary>
+        <ol class="timeline mt-3 mb-0">
+          <% @events.each do |entry| %>
+            <% key = entry["action"]; plan = entry["change"] %>
+            <li class="timeline-event">
+              <div class="timeline-event-icon rounded-circle bg-blue-lt"><%= render "layouts/admins/icon", name: :clock %></div>
+              <div class="timeline-event-card text-break">
+                <div class="d-flex justify-content-between gap-2 flex-wrap">
+                  <strong><%= flow::ACTIONS.fetch("appointment.#{key}") %></strong>
+                  <time class="text-secondary small">记录时间　<%= admin_list_time(Time.zone.iso8601(entry["recorded_at"])) %></time>
+                </div>
+                <% if entry["from_at"] %>原安排　<%= admin_list_time(Time.zone.iso8601(entry["from_at"])) %> <%= "· ##{entry['from_id']}" if entry["from_id"] %><% end %>
+                <% if entry["to_at"] && key.start_with?("change_") && entry["to_id"] %>
+                  <div>方案　<%= admin_list_time(Time.zone.iso8601(entry["to_at"])) %> · <%= plan["nickname"] %> #<%= entry["to_id"] %></div>
+                <% end %>
+                <% detail = if key.start_with?("exit_")
+                     entry.dig("exit", "opinion") || entry.dig("exit", "reason")
+                   elsif key == "handover"
+                     entry.dig("handover", "opinion")
+                   else
+                     plan["opinion"] || plan["reason"] || (admin_list_time(Time.zone.iso8601(plan["requested_start_at"])) if plan["requested_start_at"])
+                   end %>
+                <% if detail %><div class="text-secondary mt-1"><%= detail %></div><% end %>
+                <div class="text-secondary mt-1"><%= { "Admin" => "经办人 ##{entry['actor_id']}", "User" => (key == "exit_requested" ? "服务人员本人" : "下单人") }.fetch(entry["actor"], "系统处理") %></div>
+              </div>
+            </li>
+          <% end %>
+        </ol>
+      </details>
+    <% end %>
+  </div>
+</section>
+<% if @options.present? %>
+  <%= render "admins/shared/enhanced_select_assets" %>
+  <%= render layout: "admins/shared/action_dialog", locals: { modal_id: "offer-change", title: "提出变更方案", url: url,
+        submit_label: "保存方案", icon: :check, fields: fields.merge("方案时间" => admin_list_time(@time_change), "费用变化" => order_amount(0)) } do |f| %>
+    <%= hidden_field_tag :version, order.lock_version %>
+    <%= hidden_field_tag :operation, "propose" %>
+    <p>保存后须下单人确认，旧方案失效。暂不占用新时段。</p>
+    <%= f.label :ticket, "可接人员", for: "change-ticket", class: "form-label required" %>
+    <%= f.select :ticket, @options.map { |choice| [choice.label, choice.ticket] }, { include_blank: true },
+          id: "change-ticket", class: "form-select", required: true, placeholder: "请选择服务人员", data: { enhanced_select: "search", inline_dropdown: true } %>
+  <% end %>
+<% end %>
+<% actions.each do |key, (label, description, icon)| %>
+  <%= render layout: "admins/shared/action_dialog", locals: { modal_id: "change-#{key}", title: label, url: url,
+        submit_label: (key == "refund" ? "确认取消并转核实" : label), icon: icon, danger: key == "refund", fields: fields } do %>
+    <%= hidden_field_tag :operation, key %>
+    <%= hidden_field_tag :version, order.lock_version %>
+    <p><%= description %></p>
+    <% if key == "refund" %>
+      <fieldset class="mb-3"><legend class="form-label required">核实原因</legend>
+        <% flow::REASONS.slice(*(@candidates == [] ? %w[platform] : %w[platform worker])).each do |value, text| %>
+          <label class="form-check form-check-inline"><%= radio_button_tag :responsibility, value, false, required: true, class: "form-check-input" %><%= text %></label>
+        <% end %>
+      </fieldset>
+    <% end %>
+    <%= render "admins/shared/arrangement_note", id: "change-note-#{key}" %>
+  <% end %>
+<% end %>

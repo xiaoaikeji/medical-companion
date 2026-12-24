@@ -6,6 +6,11 @@
   <div class="card-header gap-2 flex-wrap">
     <h2 class="card-title mb-0">人员排班</h2>
     <%= admin_action_link "查看月历", schedule_admins_taker_path(@taker, @context), icon: :calendar, classes: "btn-sm ms-auto" %>
+  <% if Appointments::Leave.permitted?(user_access) %>
+    <%= link_to admins_leaves_path(taker_id: @taker.id), target: "_blank", rel: "noopener", class: "btn btn-sm" do %>
+      <%= render "layouts/admins/icon", name: :calendar %>请假申请
+    <% end %>
+  <% end %>
   </div>
   <div class="card-body">
     <% adjustments = exceptions.sort.map { |day, slots| [day.last(5).tr("-", "/"), day, slots] } %>
