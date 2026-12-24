@@ -247,6 +247,38 @@ class AppointmentFulfillmentTest < ActionDispatch::IntegrationTest
     assert_nil card.reload.activated_at
   end
 
+  %i[conflict pass_review].each do |blocker|
+    test "correct answer interrupts failures even when start returns #{blocker}" do
+      card = pass_card(deadline: @at + (blocker == :pass_review ? 1.minute : 1.day))
+      row = booked(card: card)
+      booked(at: @at + 250.minutes, key: "next") if blocker == :conflict
+      travel_to @at + 10.minutes
+      confirmed(row)
+      code = read_code(row)
+      previous = current(row)
+      as_worker do
+        4.times { assert_equal :incorrect, verify(row, "bad") }
+        assert_equal code, read_code(row.reload, @b)
+        assert_equal 4, row.fulfillment.dig("verification", "failures")
+        assert_equal blocker, verify(row, code)
+        assert_equal code, read_code(row.reload)
+        assert_equal :incorrect, verify(row, "bad")
+        assert_equal 1, row.reload.fulfillment.dig("verification", "failures")
+        assert_raises(Catalog::Error) { Arrival.verify!(@session, row.id, **previous, code: code) }
+        assert_equal blocker, handle(row, "assist")
+        assert_equal 1, row.reload.fulfillment.dig("verification", "failures")
+        3.times { assert_equal :incorrect, verify(row, nil) }
+        assert_equal :locked, verify(row, "bad")
+        assert_equal :paused, verify(row, code)
+      end
+      assert_equal 5, row.reload.fulfillment.dig("verification", "failures")
+      assert_equal "scheduled", row.status
+      assert_nil row.fulfillment["started_at"]
+      assert_equal "held", card.pass_entries.sole.state
+      assert_nil card.reload.activated_at
+    end
+  end
+
   test "delayed start conflicts with the next commitment without shortening either booking" do
     row = booked
     other = booked(at: @at + 250.minutes, key: "next")

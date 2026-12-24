@@ -32,9 +32,12 @@ module Appointments
       now = Time.current
       if record["until"]
         return :paused if now < Time.zone.iso8601(record["until"])
-        record.except!("until", "failures")
+        record.except!("until", "failures", "attempt_versions")
       end
-      return :valid if input.is_a?(String) && input.bytesize == 6 && ActiveSupport::SecurityUtils.secure_compare(read, input)
+      if input.is_a?(String) && input.bytesize == 6 && ActiveSupport::SecurityUtils.secure_compare(read, input)
+        record.except!("failures", "attempt_versions")
+        return :valid
+      end
 
       record["failures"] = record.fetch("failures", 0) + 1
       if record["failures"] >= 5

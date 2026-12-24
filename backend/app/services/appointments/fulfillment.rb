@@ -66,7 +66,9 @@ module Appointments
     end
 
     def self.verify!(session, id, attempt:, version:, code:)
-      worker(session, id, attempt: attempt, version: version, verifying: true) { |flow| flow.verify!(code) }
+      result = worker(session, id, attempt: attempt, version: version, verifying: true) { |flow| flow.verify!(code) }
+      raise result if result.is_a?(Catalog::Error)
+      result
     end
 
     def self.code(session, id, version:, arrived:)
@@ -271,7 +273,10 @@ module Appointments
     end
 
     def start!(event, note = nil)
-      now, finish, entry = StartCheck.new(@order, @person).call
+      checked = check_start(event)
+      return checked unless checked.is_a?(Array)
+
+      now, finish, entry = checked
       @data.except!("verification", "code_tag", "blocked", "pass_review")
       @data.merge!("state" => "started", "started_at" => now.iso8601(6), "expected_end_at" => finish.iso8601(6))
       @data["pass_entry_id"] = entry.id if entry
@@ -282,6 +287,12 @@ module Appointments
       save!(event, note)
       Marketing::Passes.use!(entry: entry, outcome: "confirmed", at: now, staff: { taker_id: @person.id }) if entry
       :started
+    end
+
+    # A correct answer ends the failure streak even when eligibility blocks
+    # starting. Keep writes, redemption and audit failures outside this rescue.
+    def check_start(event)
+      StartCheck.new(@order, @person).call
     rescue StartCheck::PassReview => error
       @data.delete("assistance")
       @data["pass_review"] = error.message
@@ -292,6 +303,10 @@ module Appointments
       @data["blocked"] = error.message
       save!("start_blocked", error.message)
       :conflict
+    rescue Catalog::Error => error
+      raise unless event == "started"
+      persist! if @data != @order.fulfillment
+      error
     end
 
     def cancel!(event, note)
