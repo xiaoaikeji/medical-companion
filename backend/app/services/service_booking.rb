@@ -1,38 +1,53 @@
 class ServiceBooking
+  class Unavailable < Catalog::Error; end
+
   # A server-verified slot can carry the staffing checks. Back-office estimates
   # without a specific attendant are never evidence of staff availability.
-  def self.conditions!(service:, at:, now:, hospital_id:, area_id:, redemption:, selected_skill_ids:)
-    service.bookable!(redemption: redemption)
+  def self.conditions!(service:, at:, now:, hospital_id:, area_id:, redemption:, selected_skill_ids:, manual_hospital: nil, time_pending: false)
+    begin
+      service.bookable!(redemption: redemption)
+    rescue Catalog::Error => error
+      raise Unavailable, error.message
+    end
     settings = Directory.booking.settings
     days = settings["max_days"]
     raise Catalog::Error, "请先在预约设置发布最远可约天数" unless days.is_a?(Integer) && days.positive?
-    earliest = now + service.rules.fetch("advance_booking", 0).minutes
-    raise Catalog::Error, "预约时间过早，请重新选择" unless at.respond_to?(:in_time_zone) && at >= earliest
-    raise Catalog::Error, "超过最远可约日期" if at.in_time_zone.to_date > now.in_time_zone.to_date + days
+    unless time_pending && at.nil? && service.location_type == "hospital"
+      earliest = now + service.rules.fetch("advance_booking", 0).minutes
+      raise Unavailable, "预约时间过早，请重新选择" unless at.respond_to?(:in_time_zone) && at >= earliest
+      raise Unavailable, "超过最远可约日期" if at.in_time_zone.to_date > now.in_time_zone.to_date + days
+    end
 
-    if service.location_type == "hospital"
+    if manual_hospital.present?
+      area = Area.find_by(id: Directory.id(area_id))
+      unless service.location_type == "hospital" && hospital_id.nil? && area&.covered_by
+        raise Unavailable, "请核对手填医院和服务地区"
+      end
+    elsif service.location_type == "hospital"
       hospital = Hospital.find_by(id: Directory.id(hospital_id))
-      raise Catalog::Error, "请选择有效院区" unless hospital
+      raise Unavailable, "请选择有效院区" unless hospital
       reason = hospital.unavailable_reason(settings["hospital_enabled"] == true)
-      raise Catalog::Error, reason if reason
+      raise Unavailable, reason if reason
       area = hospital.area
-      raise Catalog::Error, "院区不属于所选地区" if area_id.present? && area.lineage.none? { |a| a.id == Directory.id(area_id) }
+      raise Unavailable, "院区不属于所选地区" if area_id.present? && area.lineage.none? { |a| a.id == Directory.id(area_id) }
     else
       area = Area.find_by(id: Directory.id(area_id))
-      raise Catalog::Error, "请填写开放地区内的上门地址" unless area&.covered_by
+      raise Unavailable, "请填写开放地区内的上门地址" unless area&.covered_by
     end
     groups = service.requirements
     unless selected_skill_ids.is_a?(Array) && (selected_skill_ids - groups.flatten).empty? &&
         Skill.where(enabled: true, id: selected_skill_ids).count == selected_skill_ids.size
-      raise Catalog::Error, "请重新核对指定的技能和资质"
+      raise Unavailable, "请重新核对指定的技能和资质"
     end
     [ area, hospital, days, groups ]
   end
 
   def self.check!(service:, at:, hospital_id: nil, area_id: nil, address: nil, redemption: false,
-                  now: Time.current, staff: nil, overtime_units: 0, selected_skill_ids: [])
+                  now: Time.current, staff: nil, overtime_units: 0, selected_skill_ids: [],
+                  manual_hospital: nil, time_pending: false)
     area, hospital, days, groups = conditions!(service: service, at: at, now: now, hospital_id: hospital_id,
-      area_id: area_id, redemption: redemption, selected_skill_ids: selected_skill_ids)
+      area_id: area_id, redemption: redemption, selected_skill_ids: selected_skill_ids,
+      manual_hospital: manual_hospital, time_pending: time_pending && !staff)
     if service.location_type == "home" && address.blank?
       raise Catalog::Error, "请填写开放地区内的上门地址"
     end
@@ -55,7 +70,7 @@ class ServiceBooking
     { "name" => service.name, "code" => service.code, "version" => service.lock_version,
       "base_price" => service.price, "price" => service.price, "price_source" => "platform", "duration" => service.duration,
       "notice" => service.details["notice"], "details" => service.details, "conditions" => service.rules,
-      "area_id" => area.id, "hospital_id" => hospital&.id, "at" => at.iso8601(6), "max_days" => days,
+      "area_id" => area.id, "hospital_id" => hospital&.id, "at" => at&.iso8601(6), "max_days" => days,
       "overtime" => overtime, "extra_cents" => overtime_units * overtime.to_h["unit_cents"].to_i,
       "skill_requirements" => groups, "selected_skill_ids" => selected_skill_ids }
   end

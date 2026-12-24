@@ -70,7 +70,7 @@
       <div class="d-flex align-items-center gap-1">
         <h2 class="card-title mb-0">可开始时间</h2>
         <%= render "admins/shared/field_help", label: "查看可开始时间说明",
-              text: "预查不占用时段，请另行核对已有订单、邀请和请假。每段末尾是最晚开始时间，已扣除服务时长。跨日会核对次日排班，只有确认同一院区才缩短赶路间隔。" %>
+              text: "预查不占用时段，已核对系统内的占位、邀请、服务和请假记录，实际预约时还会复查。每段末尾是最晚开始时间，已扣除服务时长。跨日会核对次日排班，只有确认同一院区才缩短赶路间隔。" %>
       </div>
       <% if @result %>
         <span class="badge bg-secondary-lt">仅供预查</span>

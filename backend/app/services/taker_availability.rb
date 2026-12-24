@@ -3,7 +3,7 @@
 class TakerAvailability
   Result = Data.define(:earliest, :latest, :ranges, :reasons, :duration)
 
-  def self.for_day(taker:, service:, date:, buyer_id: nil, now: Time.current, orders: [], area_id: nil,
+  def self.for_day(taker:, service:, date:, buyer_id: nil, now: Time.current, orders: nil, area_id: nil,
                    hospital_id: nil, selected_skill_ids: [], exclude_order_id: nil, patient_id: nil)
     taker = Taker.live.find(taker.id)
     service = Service.find(service.id)
@@ -14,6 +14,7 @@ class TakerAvailability
 
     area, hospital, days = ServiceBooking.conditions!(service: service, at: first, now: now, area_id: area_id,
       hospital_id: hospital_id, selected_skill_ids: selected_skill_ids, redemption: false)
+    orders ||= Appointments::Calendar.for(taker_ids: [ taker.id ], except: exclude_order_id, patient_id: patient_id)
     checker = new(taker: taker, service: service, buyer_id: buyer_id, now: now, orders: orders,
       area_id: area.id, hospital_id: hospital&.id, selected: selected_skill_ids,
       exclude_order_id: exclude_order_id, patient_id: patient_id)
@@ -25,8 +26,9 @@ class TakerAvailability
                  orders: [], exclude_order_id: nil, patient_id: nil, extra_minutes: 0)
     @service, @duration = service, service.duration + extra_minutes
     @groups, @selected = service.requirements, selected
-    @eligibility = TakerEligibility.new(taker, items: taker.taker_skills.preload(:skill, :proofs_attachments),
-      account: taker.user, at: now)
+    skills = taker.taker_skills
+    skills = skills.preload(:skill, :proofs_attachments) unless skills.loaded?
+    @eligibility = TakerEligibility.new(taker, items: skills, account: taker.user, at: now)
     @issues = @eligibility.identity_issues(buyer_id: buyer_id)
     @issues.concat(@eligibility.restrictions(service, groups: @groups, selected: selected))
     if @issues.delete("未满足指定能力")
@@ -40,8 +42,10 @@ class TakerAvailability
       orders: orders, exclude_order_id: exclude_order_id, patient_id: patient_id, presence: service.rules["requires_presence"])
   end
 
+  def unavailable_reason(at) = @issues.first || (at && conflict(at.in_time_zone))
+
   def check!(at)
-    reason = @issues.first || conflict(at.in_time_zone)
+    reason = unavailable_reason(at)
     raise Catalog::Error, reason if reason
 
     true

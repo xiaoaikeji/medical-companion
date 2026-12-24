@@ -1,8 +1,4 @@
 module AppointmentSetup
-  Assessment = Struct.new(:result, :candidate, :commitments) do
-    def lock_assessment!(**) = Appointments::Intake::Assessment.new(result, candidate, commitments)
-  end
-
   def prepare_appointments
     @apps = %w[榕城陪诊 江南陪诊].map do |name|
       App.create!(provider: "wechat", status: "active", nickname: name, appid: "wx#{SecureRandom.hex(8)}")
@@ -19,14 +15,13 @@ module AppointmentSetup
     @category = Category.create!(kind: "service", name: "陪同")
     @service = Service.create!(name: "陪同问诊", price: 18800, duration: 60, category: @category, location_type: "hospital",
       enabled: true, rules: { no_skill_required: true, requires_presence: true, required_documents: [ 1 ] })
-    @settings = Setting.create!(key: "booking", settings: { max_days: 20, hospital_enabled: true })
+    @settings = Setting.create!(key: "booking", settings: { max_days: 20, hospital_enabled: true, verify_mobile: false })
     @at = Date.tomorrow.in_time_zone.change(hour: 10)
     @taker = Taker.create!(area: @area, user: @worker, name: "林春风", nickname: "小林", phone: "13900000222", status: 1,
       profile: { schedule: { weekly: { @at.to_date.cwday.to_s => [ { start: "09:00", end: "12:00" } ] } } })
     @values = { service_id: @service.id, patient_id: @patient.id, service_version: @service.lock_version,
       patient_version: @patient.lock_version, area_id: @area.id, hospital_id: @hospital.id, at: @at,
       contact: { name: "郑小秋", phone: "13000005555" } }
-    @assessment = Assessment.new(:platform_price, @taker.id, [])
   end
 
   def appointment_session(app, user)
@@ -35,6 +30,6 @@ module AppointmentSetup
   end
 
   def record(session = @a, key = "request1", **changes)
-    Appointments::Intake.new(session, source: @assessment).record!(key: key, values: @values.merge(changes))
+    Appointments::Intake.new(session).record!(key: key, values: @values.merge(changes))
   end
 end

@@ -6,12 +6,12 @@ module Directory
     class Conflict < StandardError; end
 
     TRAVEL_LABELS = { "same_site_minutes" => "同一院区间隔", "other_site_minutes" => "不同地点间隔" }.freeze
-    ACTIONS = TRAVEL_LABELS.merge("patient_limit" => "家庭档案上限", "area" => "地区", "hospital" => "院区", "default_area_id" => "默认地区", "hospital_enabled" => "医院列表", "max_days" => "最远可约天数").freeze
-    LABELS = TRAVEL_LABELS.merge("patient_limit" => "家庭档案上限", "enabled" => "启用", "is_hot" => "热门", "sort" => "排序", "note" => "内部备注", "area_id" => "实际地区",
+    ACTIONS = TRAVEL_LABELS.merge("verify_mobile" => "下单时要求验证手机号", "reply_minutes" => "协调答复时限", "patient_limit" => "家庭档案上限", "area" => "地区", "hospital" => "院区", "default_area_id" => "默认地区", "hospital_enabled" => "医院列表", "max_days" => "最远可约天数").freeze
+    LABELS = TRAVEL_LABELS.merge("verify_mobile" => "下单时要求验证手机号", "reply_minutes" => "协调答复时限", "patient_limit" => "家庭档案上限", "enabled" => "启用", "is_hot" => "热门", "sort" => "排序", "note" => "内部备注", "area_id" => "实际地区",
       "campus" => "院区名称", "address" => "地址", "latitude" => "纬度", "longitude" => "经度", "deleted_at" => "归档时间",
       "default_area_id" => "默认地区", "hospital_enabled" => "医院列表", "max_days" => "最远可约天数").freeze
     INVALID = "此配置已变化，请刷新后重新核对".freeze
-    SETTING_KEYS = (%w[default_area_id hospital_enabled max_days patient_limit] + Directory::TRAVEL.keys).freeze
+    SETTING_KEYS = (%w[default_area_id hospital_enabled verify_mobile max_days reply_minutes patient_limit] + Directory::TRAVEL.keys).freeze
 
     def self.manage?(access, admin)
       access.global? && admin.enabled? && admin.role.in?(%w[super_admin operator])
@@ -47,7 +47,7 @@ module Directory
         record.slice("area_id", "address", "latitude", "longitude", "enabled", "sort", "note", "deleted_at").merge("campus" => record.name)
       when *Directory::TRAVEL.keys then { kind => record.settings.fetch(kind, Directory::TRAVEL.fetch(kind)) }
       when "patient_limit" then { kind => Directory.patient_limit(record) }
-      when "max_days", "default_area_id" then { kind => record.settings[kind] }
+      when "max_days", "verify_mobile", "reply_minutes", "default_area_id" then { kind => record.settings[kind] }
       when "hospital_enabled" then { kind => record.settings[kind] == true }
       else raise ArgumentError
       end
@@ -147,6 +147,16 @@ module Directory
         end
         return value.to_i
       end
+      if kind == "verify_mobile"
+        raise Conflict, "请选择下单时是否要求验证手机号" unless value.in?(%w[0 1])
+        return value == "1"
+      end
+      if kind == "reply_minutes"
+        unless value.to_s.match?(/\A[1-9]\d{0,9}\z/) && value.to_i < 2**31
+          raise Conflict, "协调答复时限必须是正整数，最多 2147483647 分钟"
+        end
+        return value.to_i
+      end
       if kind == "patient_limit"
         unless value.to_s.match?(/\A[1-9]\d{0,9}\z/) && value.to_i < 2**31
           raise Conflict, "家庭档案上限必须是正整数，最多 2147483647 份"
@@ -214,6 +224,12 @@ module Directory
       current = self.class.values(kind, record)
       return if previous == current
 
+      # Keep the boolean visible to the audit projection without exempting any
+      # actual mobile number from parameter filtering.
+      if kind == "verify_mobile"
+        previous = { "verification_required" => previous[kind] }
+        current = { "verification_required" => current[kind] }
+      end
       last = self.class.history(kind, record).order(id: :desc).pick(:details)
       changes = { version: last.to_h.fetch("version", 0) + 1, effective_at: Time.current.iso8601(6),
         before: previous, after: current, reason: reason, operator: @actor.username }.compact

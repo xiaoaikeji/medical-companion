@@ -64,10 +64,10 @@ class AppointmentIntakeTest < ActiveSupport::TestCase
     alternate = first.order_no.first(6) + (first.order_no.last(6) == "000042" ? "000043" : "000042")
     numbers = [ first.order_no, alternate ]
     BusinessNumber.define_singleton_method(:generate) { |_| numbers.shift || first.order_no }
-    second = record(@b, "retry")
+    second = record(@b, "retry", at: @at + 1.hour)
     assert_equal alternate, second.order_no
-    assert_equal second, record(@a, "retry")
-    assert_raises(ActiveRecord::RecordNotUnique) { record(@b, "blocked") }
+    assert_equal second, record(@a, "retry", at: @at + 1.hour)
+    assert_raises(ActiveRecord::RecordNotUnique) { record(@b, "blocked", at: @at - 1.hour) }
     assert_equal 2, Order.count
     assert_equal [ first.order_no, alternate ], Log.where(action: "appointment.record").order(:id).map { |log| log.details["order_no"] }
   ensure
@@ -92,7 +92,7 @@ class AppointmentIntakeTest < ActiveSupport::TestCase
 
   test "the caller cannot invent terms, status, origin, assignee, protected data or a session" do
     assert_raises(Patients::Denied) { Appointments::Intake.new(@buyer) }
-    assert_raises(Patients::Denied) { Appointments::Intake.new(@a).record!(key: "k", values: @values) }
+    assert_raises(ArgumentError) { Appointments::Intake.new(@a, source: []) }
     %i[user_id source app_id paid payable status order_no appointment_no taker_id snapshot proof materials].each do |key|
       assert_raises(Appointments::Intake::Invalid) { record(**{ key => 1 }) }
     end
@@ -108,22 +108,23 @@ class AppointmentIntakeTest < ActiveSupport::TestCase
     @taker.update!(user: @buyer)
     slot = TakerAvailability.for_day(service: @service, taker: @taker, date: @at.to_date, hospital_id: @hospital.id)
     assert slot.ranges.any?
-    assert_match(/同一人/, assert_raises(Catalog::Error) { record }.message)
+    assert_match(/无人可接/, assert_raises(Appointments::Intake::Invalid) { record }.message)
     assert_raises(Appointments::Intake::Invalid) { record(requested_taker_id: @taker.id) }
     @taker.update!(user: @worker)
     assert_raises(Catalog::Error) { record(area_id: @area.id + 999) }
-    @assessment.commitments = [ { order_id: 71, start_at: @at, end_at: @at + 30.minutes, state: :accepted, taker_id: @taker.id } ]
-    assert_raises(Catalog::Error) { record }
-    @assessment.commitments = []
+    occupied = record(@c, "busy", patient_id: @foreign.id)
+    occupied.update!(taker: @taker, details: occupied.details.merge("assignment" => { "status" => "accepted" }))
+    assert_raises(Catalog::Error) { record(requested_taker_id: @taker.id) }
+    occupied.update!(status: "cancelled", payment_status: "closed")
     order = record(requested_taker_id: @taker.id)
     assert_nil order.taker_id
     assert_equal @taker.id, order.details.dig("assignment", "requested_taker_id")
     assert_nil order.details.dig("assignment", "hold")
-    assert_raises(Catalog::Error) { record(@a, "late", at: @at + 2.hours) }
+    assert_raises(Catalog::Error) { record(@a, "late", at: @at + 2.hours, requested_taker_id: @taker.id) }
   end
 
   test "coordination needs affirmative choice, zero placeholder is neither priced nor paid" do
-    @assessment = Assessment.new(:coordinate, nil, [])
+    @taker.update!(status: 4)
     assert_raises(Appointments::Intake::Invalid) { record }
     row = record(accept_coordination: true)
     assert_equal [ "coordinating", "unpaid", 0 ], [ row.status, row.payment_status, row.paid ]
@@ -181,7 +182,7 @@ class AppointmentIntakeTest < ActiveSupport::TestCase
   end
 
   test "persisted material revocation locks all open orders, excludes historical and refuses stale changes" do
-    items = [ record, record(@b, "another"), record(@a, "previous") ]
+    items = [ record, record(@b, "another", at: @at + 1.hour), record(@a, "previous", at: @at - 1.hour) ]
     items.last.update!(status: "completed", payment_status: "paid", paid: 18800, paid_at: Time.current, completed_at: Time.current)
     data = { "required_documents" => [ 1, 2 ], "authorized_documents" => [ 1, 2 ], "revisions" => { "1" => 1, "2" => 1 } }
     items.each { |item| item.update!(details: item.details.merge("materials" => data)) }

@@ -34,6 +34,7 @@ class Order < ApplicationRecord
   def item = snapshot.fetch("item")
   def source = details.fetch("source")
   def location = snapshot.fetch("location")
+  def coordination = details.dig("assignment", "coordination") || {}
   def amount_due = priced? ? payable : nil
 
   private
@@ -45,7 +46,7 @@ class Order < ApplicationRecord
         errors.add(:base, "请核对订单来源")
       end
     elsif will_save_change_to_details?
-      fields = %w[source contact emergency_contact address]
+      fields = %w[source contact emergency_contact address hospital_name]
       errors.add(:base, "请保留下单时确认的资料") if details.slice(*fields) != details_in_database.slice(*fields)
     end
   end

@@ -23,9 +23,58 @@ module Admins
       @order = @scope.find(Directory.id(params[:id]))
       @buyer = buyers_for(@order.user_id).first!
       @context = @base.merge(list_page_params)
+      if @order.status == "coordinating" || @order.coordination.present?
+        @history = Log.where(category: "appointment", target_type: "Order", target_id: @order.id,
+          action: Appointments::Coordination::ACTIONS.keys.excluding("appointment.record")).order(id: :desc)
+        if (id = @order.coordination["taker_id"])
+          name = Taker.find_by(id: id)&.nickname || "服务人员"
+          @proposed_person = "#{name} · ##{id}"
+        end
+      end
+      prepare_coordination if Appointments::Coordination.open?(@order) && user_access.coordinate_orders?
+    end
+
+    def coordinate
+      return head :forbidden unless user_access.coordinate_orders?
+      row = @scope.find(Directory.id(params[:id]))
+      version = params[:version].to_i if params[:version].is_a?(String) && params[:version].match?(/\A\d+\z/)
+      case params[:operation]
+      when "propose"
+        Appointments::Coordination.propose!(current_admin, row.id, version: version, ticket: params[:ticket])
+        notice = "方案已保存，待通知下单人。尚未开始答复计时。"
+      when "unable"
+        Appointments::Coordination.unable!(current_admin, row.id, version: version)
+        notice = "协调申请已关闭，无需退款"
+      else return head :bad_request
+      end
+      redirect_to admins_order_path(row, @base.merge(list_page_params)), notice: notice, status: :see_other
+    rescue Patients::Denied
+      head :forbidden
+    rescue Catalog::Error, ActiveRecord::StaleObjectError => error
+      redirect_to admins_order_path(row, @base.merge(list_page_params)),
+        alert: error.is_a?(Catalog::Error) ? error.message : "订单已更新，请重新核对", status: :see_other
     end
 
     private
+
+    def prepare_coordination
+      plan = @order.coordination
+      @due = Appointments::Coordination.deadline(@order)
+      @editable = plan["state"] != "agreed" && !(@due && @due <= Time.current)
+      return unless @editable
+      @minutes = Appointments::Coordination.minutes!
+      start = plan["start_at"] ? Time.zone.iso8601(plan["start_at"]) : @order.scheduled_at
+      @date = start&.to_date&.iso8601
+      @time = start&.strftime("%H:%M")
+      return unless params.key?(:plan_date) || params.key?(:plan_time)
+      date, time = params.values_at(:plan_date, :plan_time)
+      raise Catalog::Error, "请选择有效日期和开始时间" unless TakerSchedule.date(date) && time.is_a?(String) && TakerSchedule::TIME.match?(time)
+      @date, @time = date, time
+      @start = Time.zone.iso8601("#{date}T#{time}:00")
+      @choices = Appointments::Coordination.options(current_admin, @order.id, version: @order.lock_version, at: @start)
+    rescue Catalog::Error => error
+      @plan_error = error.message
+    end
 
     def authorize_orders
       return head :forbidden unless user_access.read_orders?

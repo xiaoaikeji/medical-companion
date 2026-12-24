@@ -63,6 +63,9 @@
             <td class="px-1 marketing-status" data-label="履约状态">
               <div class="d-flex flex-column gap-1 align-items-start">
                 <%= order_badge(order.status, Order::STATES) %>
+                <% if order.status == "coordinating" %>
+                  <span class="small text-nowrap text-secondary"><%= coordination_status(order) %></span>
+                <% end %>
                 <% unless order.refund_status == "none" %><%= order_badge(order.refund_status, Order::REFUNDS) %><% end %>
               </div>
             </td>

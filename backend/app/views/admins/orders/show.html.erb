@@ -13,10 +13,11 @@
           "订单编号" => order.order_no, "来源应用" => order_source(order), "下单时间" => admin_list_time(order.created_at),
           "预约时间" => admin_list_time(order.scheduled_at, fallback: "待确定"), "服务时长" => "#{item["duration"]} 分钟",
           "服务方式" => Service::LOCATIONS[location["type"]], "服务地区" => location["area"],
-          "医院院区" => (location["type"] == "home" ? "上门服务" : location["hospital"].presence || "待核实"),
+          "医院院区" => (location["type"] == "home" ? "上门服务" : (order.details["hospital_name"] ? "手填 · 待核实" : location["hospital"].presence || "待核实")),
           "服务须知" => item["notice"] } %>
   </div>
 </section>
+<%= render "coordination", order: order if @history %>
 <section class="card mb-3">
   <div class="card-header"><h2 class="card-title">本单人员</h2></div>
   <div class="card-body">

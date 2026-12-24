@@ -265,7 +265,7 @@ class TakerSchedulingTest < ActionDispatch::IntegrationTest
   def assert_preview_help
     assert_select "#available-starts .card-header .badge", text: "仅供预查"
     assert_select "#available-starts button[aria-label='查看可开始时间说明'][data-bs-toggle=tooltip][data-bs-trigger='hover focus click']" do |buttons|
-      assert_includes buttons.sole["title"], "请另行核对已有订单、邀请和请假"
+      assert_includes buttons.sole["title"], "已核对系统内的占位、邀请、服务和请假记录，实际预约时还会复查"
     end
     refute_includes css_select("#available-starts").sole.text, "请另行核对"
   end

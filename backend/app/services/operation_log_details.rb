@@ -94,6 +94,22 @@ class OperationLogDetails
   end
 
   def self.for(log)
+    if log.category == "appointment" && Appointments::Coordination::ACTIONS.key?(log.action)
+      data = log.details
+      rows = {}
+      number = data["order_no"]
+      rows["订单编号"] = number if number.is_a?(String) && BusinessNumber::FORMAT.match?(number)
+      rows["变更前"] = Appointments::Coordination::STATES[data["before"]]
+      rows["变更后"] = Appointments::Coordination::STATES[data["after"]]
+      id = Directory.id(data["taker_id"])
+      rows["方案人员"] = "##{id}" if id
+      { "start_at" => "计划开始", "reply_due_at" => "答复截止" }.each do |key, label|
+        rows[label] = Time.zone.iso8601(data[key]).strftime("%Y-%m-%d %H:%M") if data[key].is_a?(String)
+      rescue ArgumentError
+        next
+      end
+      return Projection.new(rows.compact, false)
+    end
     if log.category == "patients" && Patients::Audit::ACTIONS.key?(log.action)
       return Projection.new(Patients::Audit.rows(log.details), false)
     end
@@ -307,6 +323,16 @@ class OperationLogDetails
       if [ before, after ].all? { |values| values["patient_limit"].is_a?(Integer) && values["patient_limit"].between?(1, 2**31 - 1) }
         rows["变更前"] = "#{before["patient_limit"]} 份"
         rows["变更后"] = "#{after["patient_limit"]} 份"
+      end
+      if after.key?("verification_required")
+        labels = { true => "开启", false => "关闭", nil => "未设置" }
+        rows["变更前"] = labels[before["verification_required"]]
+        rows["变更后"] = labels[after["verification_required"]]
+        rows["变更字段"] = Directory::Change::LABELS["verify_mobile"]
+      end
+      if after["reply_minutes"].is_a?(Integer)
+        rows["变更前"] = before["reply_minutes"].is_a?(Integer) ? "#{before["reply_minutes"]} 分钟" : "未设置"
+        rows["变更后"] = "#{after["reply_minutes"]} 分钟"
       end
       Directory::TRAVEL.each_key do |key|
         if before[key].is_a?(Integer) && after[key].is_a?(Integer) && before[key] != after[key]

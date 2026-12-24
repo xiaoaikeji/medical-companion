@@ -13,8 +13,7 @@ class OrdersFlowTest < ActionDispatch::IntegrationTest
     @first = record
     @second = record(@b, "second", patient_id: @same.id)
     @third = record(@c, "third", patient_id: @foreign.id)
-    @assessment = Assessment.new(:coordinate, nil, [])
-    @waiting = record(@b, "waiting", accept_coordination: true)
+    @waiting = record(@b, "waiting", at: @at + 3.hours, accept_coordination: true)
     sign_in @desk
   end
 
@@ -44,7 +43,8 @@ class OrdersFlowTest < ActionDispatch::IntegrationTest
       assert_response :ok
       assert_match(/待确定/, response.body)
       assert_match(/未支付/, response.body)
-      assert_select "form[action*='/orders']", count: 0
+      assert_select "#close-coordination form", count: 1
+      assert_select "form[action*='/orders'] input[name='operation'][value='agree']", count: 0
       assert_safe
     end
     [ :put, :patch, :delete, :post ].each do |method|
@@ -64,9 +64,9 @@ class OrdersFlowTest < ActionDispatch::IntegrationTest
       assert_no_match(/¥|￥|\.00 元/, response.body)
     end
 
-    [ [ 1000, "10 元" ], [ 1001, "10.01 元" ], [ 1050, "10.5 元" ] ].each do |price, label|
+    [ [ 1000, "10 元" ], [ 1001, "10.01 元" ], [ 1050, "10.5 元" ] ].each_with_index do |(price, label), index|
       @service.update!(price: price)
-      row = record(@a, "price-#{price}", accept_coordination: true, service_version: @service.lock_version)
+      row = record(@a, "price-#{price}", at: @at + (index + 4).hours, accept_coordination: true, service_version: @service.lock_version)
       get admins_order_path(row)
       assert_response :ok
       assert_includes response.body, label
@@ -154,7 +154,7 @@ class OrdersFlowTest < ActionDispatch::IntegrationTest
   end
 
   test "page two returns to the same scope, date and keyword, archived patient still has history" do
-    35.times { |n| record(@a, "p#{n}", accept_coordination: true) }
+    35.times { |n| record(@a, "p#{n}", at: @at + (n + 4).hours, accept_coordination: true) }
     filters = { status: "coordinating", app_id: @apps.first.id, date_range: Date.current.iso8601, q: "山茶", page: 2 }
     get admins_orders_path(filters)
     assert_response :ok
@@ -173,7 +173,7 @@ class OrdersFlowTest < ActionDispatch::IntegrationTest
 
   test "home details stay private, only a permitted phone tail appears and no login profile leaks" do
     @service.update!(location_type: "home", rules: @service.rules.merge("emergency_contact_required" => true))
-    order = record(@a, "home", service_version: @service.lock_version, hospital_id: nil, address: "虚构小区九号楼七室",
+    order = record(@a, "home", at: @at + 5.hours, service_version: @service.lock_version, hospital_id: nil, address: "虚构小区九号楼七室",
       emergency_contact: { name: "周小云", phone: "13000003333" }, accept_coordination: true)
     grant = Setting.find_by!(key: "admin_user_access:#{@desk.id}")
     grant.update!(settings: grant.settings.merge("fields" => [ "mobile" ]))
@@ -184,6 +184,72 @@ class OrdersFlowTest < ActionDispatch::IntegrationTest
     assert_not_includes response.body, "周小云"
     assert_not_includes response.body, "13000003333"
     assert_safe
+  end
+
+  test "coordination uses same scoped detail, signs the exact alternate time, and never accepts buyer actions" do
+    @settings.update!(settings: @settings.settings.merge("reply_minutes" => 30))
+    filters = { status: "coordinating", app_id: @apps.last.id, q: @waiting.order_no, owner: @buyer.id,
+      patient: @patient.id, page: 2, back: { q: "山茶" } }
+    get admins_order_path(@waiting, filters.merge(plan_date: @at.to_date.iso8601, plan_time: "11:00"))
+    assert_response :ok
+    assert_select "#offer-coordination .modal-title", text: "提出协调方案"
+    assert_select "#close-coordination form"
+    assert_select "input[name=page][value='2']"
+    assert_safe
+    ticket = css_select("#offer-coordination select[name=ticket] option").last["value"]
+    path = coordinate_admins_order_path(@waiting, filters)
+    args = { operation: "propose", version: @waiting.lock_version, ticket: ticket }
+    post path, params: args.merge(operation: "agree")
+    assert_response :bad_request
+    post path, params: args.merge(ticket: "#{ticket}x")
+    assert_equal "waiting", @waiting.reload.coordination["state"]
+    sign_in @operator
+    post path, params: args
+    assert_equal "waiting", @waiting.reload.coordination["state"]
+    sign_in @desk
+    post path, params: args.merge(price: 1, status: "scheduled", taker_id: 42, plan_time: "09:00")
+    assert_redirected_to admins_order_path(@waiting, filters)
+    follow_redirect!
+    assert_select "#coordination", text: /待通知下单人/
+    assert_select "#coordination", text: /小林/
+    assert_safe
+    assert_equal @taker.id, @waiting.reload.coordination["taker_id"]
+    assert_equal @at + 1.hour, Time.zone.iso8601(@waiting.coordination["start_at"])
+    assert_nil @waiting.amount_due
+    post path, params: args
+    log = Log.find_by!(action: "appointment.proposed")
+    assert_equal 1, Log.where(action: log.action).count
+    get admins_operation_log_path(log)
+    assert_response :ok
+    assert_includes response.body, @waiting.order_no
+    assert_safe
+    sign_in @operator
+    get admins_operation_log_path(log)
+    assert_response :not_found
+    sign_in @manager
+    get admins_operation_log_path(log)
+    assert_response :ok
+  end
+
+  test "a stale operator or wrong account path cannot act even with the original version and URL" do
+    version = @waiting.lock_version
+    args = { operation: "unable", version: version }
+    post coordinate_admins_order_path(@waiting, owner: @other.id), params: args
+    assert_response :not_found
+    sign_in @desk
+    post coordinate_admins_order_path(@waiting, owner: @buyer.id, patient: @same.id), params: args
+    assert_response :not_found
+    grant = Setting.find_by!(key: "admin_user_access:#{@desk.id}")
+    sign_in @desk
+    grant.update!(settings: grant.settings.merge("app_ids" => [ @apps.first.id ]))
+    post coordinate_admins_order_path(@waiting), params: args
+    assert_response :not_found
+    sign_in @desk
+    grant.delete
+    post coordinate_admins_order_path(@waiting), params: args
+    assert_response :forbidden
+    assert_raises(ActiveRecord::RecordNotFound) { Appointments::Coordination.unable!(@desk, @waiting.id, version: version) }
+    assert_equal "coordinating", @waiting.reload.status
   end
 
   private

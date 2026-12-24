@@ -239,6 +239,10 @@ module AdminsHelper
 
   def log_action_options
     actions = LOG_ACTIONS.merge(Memberships.log_actions(current_admin, user_access))
+    if user_access.read_orders?
+      labels = Appointments::Coordination::ACTIONS
+      actions.merge!(user_access.global_admin? ? labels : labels.slice("appointment.proposed", "appointment.unable"))
+    end
     actions.merge!(Patients::Audit::ACTIONS) if user_access.global_admin?
     actions.merge!(TakerChange::ACTIONS) if Taker.manage?(current_admin, user_access)
     actions["skill.save"] = "维护技能资质" if Catalog.access(current_admin, "service", user_access).include?(:manage)
@@ -272,7 +276,7 @@ module AdminsHelper
 
   def log_subject_label(type, id)
     type = { "GroupNoticeTemplate" => "群通知模板", "Notification" => "通知记录", "Admin" => "管理员", "User" => "用户账号", "App" => "应用",
-      "Poster" => "海报", "Link" => "页面配置", "Setting" => "配置", "Category" => "分类", "Patient" => "家庭档案", "Taker" => "服务人员", "MarketingOffer" => "营销方案" }.fetch(type, nil)
+      "Poster" => "海报", "Link" => "页面配置", "Setting" => "配置", "Category" => "分类", "Patient" => "家庭档案", "Order" => "预约订单", "Taker" => "服务人员", "MarketingOffer" => "营销方案" }.fetch(type, nil)
     [ type.presence, ("##{id}" if id) ].compact.join(" ").presence || "—"
   end
 

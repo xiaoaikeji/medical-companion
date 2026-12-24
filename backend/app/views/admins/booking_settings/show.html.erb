@@ -27,6 +27,19 @@
           <span class="input-group-text col-3 col-sm-2 px-1 justify-content-center">天</span>
         </div>
       <% end %>
+      <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :verify_mobile, label: "下单时要求验证手机号",
+            help: "只核对下单账号是否已验证手机号。每单仍要填写联系人电话，可以和账号手机号不同。", help_trigger: "hover focus click" } do %>
+        <%= render "admins/shared/segments", form: form, field: :verify_mobile, label: "下单时要求验证手机号",
+              choices: { "1" => "开启", "0" => "关闭" }, value: @form.verify_mobile %>
+        <% if @form.verify_mobile.blank? %><div class="form-hint">尚未设置，提交预约前请明确选择。</div><% end %>
+      <% end %>
+      <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :reply_minutes, label: "协调答复时限",
+            help: "下单人收到方案后开始计时，最晚到计划开始时间。超时未答复会关闭未付的协调申请。付款另行计时。", help_trigger: "hover focus click" } do %>
+        <div class="input-group flex-nowrap">
+          <%= form.number_field :reply_minutes, min: 1, max: 2147483647, step: 1, class: "form-control", placeholder: "未设置时由客服跟进" %>
+          <span class="input-group-text col-3 col-sm-2 px-1 justify-content-center">分钟</span>
+        </div>
+      <% end %>
       <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :patient_limit, label: "家庭档案上限",
             help: "每个账号最多保存的有效档案数，含本人。新增和恢复共用额度。调低上限不会删除已有档案，低于新上限后才能再增加。" } do %>
         <div class="input-group flex-nowrap">
@@ -61,6 +74,12 @@
     <div class="card-body">
       <%= render layout: "admins/shared/settings_row", locals: { label: "最远可约" } do %>
         <%= @booking.settings["max_days"] ? "今天起再加 #{@booking.settings['max_days']} 天" : "未开放预约" %>
+      <% end %>
+      <%= render layout: "admins/shared/settings_row", locals: { label: "下单时要求验证手机号" } do %>
+        <%= { true => "开启", false => "关闭" }.fetch(@booking.settings["verify_mobile"], "未设置") %>
+      <% end %>
+      <%= render layout: "admins/shared/settings_row", locals: { label: "协调答复时限" } do %>
+        <%= @booking.settings["reply_minutes"] ? "#{@booking.settings['reply_minutes']} 分钟" : "未设置，由客服跟进" %>
       <% end %>
       <%= render layout: "admins/shared/settings_row", locals: { label: "家庭档案上限" } do %>
         每账号 <%= Directory.patient_limit(@booking) %> 份，含本人

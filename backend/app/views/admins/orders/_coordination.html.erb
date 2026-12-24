@@ -1,0 +1,93 @@
+<% plan = order.coordination; state = plan.fetch("state", "waiting"); url = coordinate_admins_order_path(order, @context) %>
+<section class="card mb-3" id="coordination">
+  <div class="card-header gap-2 flex-wrap">
+    <h2 class="card-title mb-0">客服协调</h2>
+    <span class="badge bg-blue-lt"><%= coordination_status(order) %></span>
+    <% if @editable %>
+      <button class="btn btn-sm btn-outline-danger ms-auto" type="button" data-bs-toggle="modal" data-bs-target="#close-coordination">无法安排</button>
+    <% end %>
+  </div>
+  <div class="card-body">
+    <% if plan["taker_id"] %>
+      <%= render "admins/shared/field_rows", spacious: true, columns: 3, fields: {
+            "方案人员" => @proposed_person, "计划开始" => admin_list_time(Time.zone.iso8601(plan["start_at"])),
+            "答复截止" => (@due ? admin_list_time(@due) : (state == "proposed" ? "收到后 #{plan['reply_minutes']} 分钟内" : "已结束")),
+            "原项目售价" => order_amount(order.item["price"]), "售价变化" => order_amount(0), "最终应付" => order_amount(order.amount_due) },
+            hints: { "答复截止" => "从下单人收到方案起算，最晚到计划开始时间。未答复将关闭本次未付申请，不会自动同意。",
+                     "售价变化" => "换人或改期保留原项目售价。优惠和实际应付还需另行核对。" } %>
+    <% elsif order.status == "coordinating" %>
+      <div class="fw-medium">原时段无人可接，请查询其他时段或重新核对原时段。</div>
+    <% end %>
+    <% if @due %>
+      <div class="mt-3 text-danger"><%= @due <= Time.current ? "答复已到期，等待系统复核。" : "到期未答复将关闭本次申请。" %></div>
+    <% elsif state == "proposed" %>
+      <div class="mt-3">尚未通知下单人，答复未计时。最晚可答复到计划开始时间。</div>
+    <% elsif state == "agreed" %>
+      <div class="mt-3">下单人已选定安排，须另行核对优惠和最终金额。暂不开放付款。</div>
+    <% end %>
+    <% if order.status == "coordinating" %>
+      <div class="text-secondary mt-2">协调期间不收款，不占用人员时段或用户权益。</div>
+    <% end %>
+    <% if @editable && @minutes %>
+      <%= form_with url: admins_order_path(order, anchor: "coordination"), method: :get, class: "row g-2 mt-2 align-items-end" do %>
+        <% @context.except(:back).each do |key, value| %><%= hidden_field_tag key, value %><% end %>
+        <% @context[:back]&.each do |key, value| %><%= hidden_field_tag "back[#{key}]", value %><% end %>
+        <div class="col-12 col-sm-5 col-lg-3">
+          <%= label_tag :plan_date, "计划日期", class: "form-label" %>
+          <%= render "admins/shared/date_field", id: "plan_date", name: "plan_date", label: "计划日期", value: @date, required: true, clearable: false %>
+        </div>
+        <div class="col-12 col-sm-4 col-lg-3">
+          <%= label_tag :plan_time, "开始时间", class: "form-label" %>
+          <%= render "admins/shared/time_field", id: "plan_time", name: "plan_time", label: "开始时间", value: @time, required: true %>
+        </div>
+        <div class="col-auto">
+          <button type="submit" class="btn btn-primary"><%= render "layouts/admins/icon", name: :search %>查询人选</button>
+        </div>
+      <% end %>
+    <% end %>
+    <% if @plan_error %>
+      <div role="alert" class="text-danger mt-3"><%= @plan_error %></div>
+    <% elsif @choices %>
+      <div class="d-flex align-items-center flex-wrap gap-2 mt-3">
+        <span><%= admin_list_time(@start) %> · <%= @choices.empty? ? "无人可接，请换个时间" : "#{@choices.size} 人可接" %></span>
+        <% if @choices.any? %>
+          <button type="button" class="btn btn-success" data-bs-toggle="modal" data-bs-target="#offer-coordination"><%= plan["taker_id"] ? "提出新方案" : "提出方案" %></button>
+        <% end %>
+      </div>
+    <% end %>
+    <% if @history.any? %>
+      <details class="mt-3">
+        <summary class="text-secondary">协调记录（<%= @history.size %>）</summary>
+        <% @history.each do |event| %>
+          <div class="mt-2 d-flex gap-2 flex-wrap">
+            <span class="text-secondary"><%= admin_list_time(event.created_at) %></span>
+            <%= Appointments::Coordination::ACTIONS.fetch(event.action) %>
+            <% if event.details["start_at"] %>
+              <span>服务人员 #<%= event.details["taker_id"] %> · <%= admin_list_time(Time.zone.iso8601(event.details["start_at"])) %></span>
+            <% end %>
+          </div>
+        <% end %>
+      </details>
+    <% end %>
+  </div>
+</section>
+<% if @choices.present? %>
+  <%= render layout: "admins/shared/action_dialog", locals: { modal_id: "offer-coordination", title: "提出协调方案", url: url,
+        submit_label: "保存方案", icon: :check, fields: { "订单编号" => order.order_no, "计划开始" => admin_list_time(@start),
+          "原项目售价" => order_amount(order.item["price"]), "售价变化" => order_amount(0), "最终应付" => "待确定" } } do |f| %>
+    <%= hidden_field_tag :operation, "propose" %>
+    <%= hidden_field_tag :version, order.lock_version %>
+    <%= f.label :ticket, "可接人员", class: "form-label required" %>
+    <%= f.select :ticket, @choices.map { |choice| [choice.label, choice.ticket] }, { prompt: "请选择服务人员" }, class: "form-select", required: true %>
+    <div class="mt-3">下单人收到后须在 <%= @minutes %> 分钟内答复，最晚到计划开始时间。未答复将关闭申请。</div>
+    <% if plan["taker_id"] %><div class="mt-2 text-danger">保存后原方案失效，需重新通知下单人。</div><% end %>
+  <% end %>
+<% end %>
+<% if @editable %>
+  <%= render layout: "admins/shared/action_dialog", locals: { modal_id: "close-coordination", title: "确认无法安排？", url: url,
+        submit_label: "关闭协调申请", icon: :close, danger: true, fields: { "订单编号" => order.order_no, "服务项目" => order.item["name"] } } do %>
+    <%= hidden_field_tag :operation, "unable" %>
+    <%= hidden_field_tag :version, order.lock_version %>
+    关闭后本单将取消。尚未收款或占用权益，无需退款。下单人可重新预约。
+  <% end %>
+<% end %>

@@ -1,20 +1,27 @@
 module Appointments
-  # Internal only. No controller accepts an assessment, buyer, app, price,
-  # order number or lifecycle state. The booking workflow must supply the
-  # locked assessment. Without it, this boundary cannot open a real order.
+  # The authenticated account and persisted calendars are the only sources of
+  # identity and availability. No controller accepts a price or staffing verdict.
   class Intake
-    Assessment = Data.define(:result, :candidate_id, :commitments)
-    FIELDS = %i[service_id service_version patient_id patient_version area_id hospital_id address at
+    FIELDS = %i[service_id service_version patient_id patient_version area_id hospital_id hospital_name address at
       selected_skill_ids requested_taker_id contact emergency_contact accept_coordination].freeze
     class Invalid < StandardError; end
 
-    def initialize(session, source: nil)
-      raise Patients::Denied unless session.is_a?(Patients::Session)
+    class Duplicate < Invalid
+      attr_reader :orders, :ticket
 
-      @session, @source = session, source
+      def initialize(orders, ticket)
+        @orders, @ticket = orders, ticket
+        super("已有相同时段的预约，请查看原单后确认是否另约一笔")
+      end
     end
 
-    def record!(key:, values:)
+    def initialize(session)
+      raise Patients::Denied unless session.is_a?(Patients::Session)
+
+      @session = session
+    end
+
+    def record!(key:, values:, duplicate_ticket: nil)
       raise Invalid unless key.is_a?(String) && key.match?(/\A[a-zA-Z0-9_-]{1,64}\z/)
       raise Invalid unless values.is_a?(Hash) && (values.keys - FIELDS).empty?
 
@@ -25,7 +32,10 @@ module Appointments
           raise Invalid, "提交内容已变化" unless prior.request_digest == digest
           next prior
         end
-        raise Patients::Denied unless @source
+
+        required = Setting.lock("FOR SHARE").find_by(key: "booking")&.settings&.fetch("verify_mobile", nil)
+        raise Invalid, "请先核对预约设置中的手机号验证要求" unless [ true, false ].include?(required)
+        raise Invalid, "请先验证下单账号的手机号" if required && buyer.verified_mobile.blank?
 
         patient = Patient.active.lock.find_by!(user_id: buyer.id, id: Directory.id(values[:patient_id]))
         service = Service.lock("FOR SHARE").find(Directory.id(values[:service_id]))
@@ -35,7 +45,20 @@ module Appointments
 
         details = ordinary_details(values, service, identity.app)
         slot = checked_slot(values, buyer, patient, service)
+        duplicates = slot.fetch(:duplicates)
+        if duplicates.any?
+          proof = [ buyer.id, digest, duplicates.map { |d| d.values_at(:order_id, :version) } ]
+          verifier = Rails.application.message_verifier("appointment-duplicate")
+          request_id = Digest::SHA256.hexdigest(key)
+          previous = verifier.verified(duplicate_ticket) if duplicate_ticket.is_a?(String)
+          unless previous.is_a?(Array) && previous.first == proof && previous.last != request_id
+            raise Duplicate.new(duplicates, verifier.generate([ proof, request_id ]))
+          end
+        end
         state, snapshot = slot.values_at(:state, :snapshot)
+        if state == "coordinating"
+          details["assignment"]["coordination"] = { "state" => "waiting", "note" => "原时段无人可接，下单人同意协调" }
+        end
         reject_document_copies!(patient, [ key, details, snapshot ])
         # V1.11 keeps payable non-null. For an unpriced request the placeholder
         # carries no settlement meaning. Only platform-price cases enter here.
@@ -84,54 +107,61 @@ module Appointments
 
     def checked_slot(values, buyer, patient, service)
       at = values[:at]
-      raise Invalid, "请核对预约时间" unless at.is_a?(Time) && at.sec.zero? && at.subsec.zero?
-
+      pending = at.nil? && values.key?(:at) && service.location_type == "hospital"
+      unless pending || (at.is_a?(Time) && at.sec.zero? && at.subsec.zero?)
+        raise Invalid, "请核对预约时间"
+      end
       requested = values[:requested_taker_id]
-      if requested
+      unless requested.nil?
         raise Invalid unless requested.is_a?(Integer) && Directory.id(requested)
-        person = Taker.live.lock("FOR SHARE").find(requested)
+        person = Taker.live.lock("FOR SHARE").find_by(id: requested)
+        raise Invalid, "请重新选择服务人员" unless person
         raise Invalid, "下单人不能承接自己的订单" if person.user_id == buyer.id
+      end
+      unless [ true, false ].include?(values.fetch(:accept_coordination, false))
+        raise Invalid, "请确认是否需要客服协调"
       end
       selected = values.fetch(:selected_skill_ids, [])
       area_id = Directory.id(values[:area_id])
       raise Invalid unless area_id && selected.is_a?(Array) && selected.all? { |id| id.is_a?(Integer) }
-      raise Invalid if service.location_type == "home" && values[:hospital_id].present?
-
-      campus = Hospital.lock("FOR SHARE").find(Directory.id(values[:hospital_id])) if service.location_type == "hospital"
-      area = Area.lock("FOR SHARE").find(campus&.area_id || area_id)
-      check = @source.lock_assessment!(buyer: buyer, patient: patient, service: service, at: at, area: area,
-        hospital: campus, requested_taker_id: requested, selected_skill_ids: selected)
-      raise Patients::Denied unless check.is_a?(Assessment)
-
-      case check.result
-      when :coordinate
-        raise Invalid unless values[:accept_coordination] == true && requested.nil? && check.candidate_id.nil?
-        state = "coordinating"
-      when :platform_price
-        candidate = check.candidate_id
-        raise Invalid unless candidate.is_a?(Integer) && Directory.id(candidate) && (!requested || candidate == requested)
-        staff = { taker_id: candidate, buyer_id: buyer.id, patient_id: patient.id, orders: check.commitments }
-        state = "pending_payment"
-      else
-        raise Patients::Denied
+      hospital_id = Directory.id(values[:hospital_id])
+      manual = values[:hospital_name]
+      raise Invalid if values[:hospital_id] && !hospital_id
+      raise Invalid if service.location_type == "home" && (hospital_id || manual)
+      raise Invalid if service.location_type == "hospital" && !hospital_id && manual.blank?
+      # With explicit consent check the whole pool as well. A different
+      # available worker is never substituted for the requested one.
+      check_all = requested && at && values[:accept_coordination] == true
+      matches = Matching.new(buyer_id: buyer.id, patient_id: patient.id, service: service).call(
+        at: at, area_id: area_id, hospital_id: hospital_id, manual: manual, address: values[:address],
+        requested: (requested unless check_all), selected: selected)
+      if check_all && matches.people.any? && matches.people.none? { |person| person.id == requested }
+        raise Matching::Conflict, "指定的服务人员不可约，请换人或改期"
       end
-      result = ServiceBooking.check!(service: service, at: at, area_id: area_id, hospital_id: campus&.id,
-        address: values[:address], selected_skill_ids: selected, staff: staff)
+      result, area, campus = matches.terms, matches.area, matches.campus
+      if at && matches.people.empty?
+        raise Invalid, "该时段暂时无人可接，可改时间或提交客服协调，暂不收费" unless values[:accept_coordination] == true
+        state = "coordinating"
+      else
+        raise Invalid, "预约条件已变化，请重新确认安排" if values[:accept_coordination]
+        state = "pending_payment"
+      end
       snapshot = {
         "item" => result.slice("name", "code", "version", "duration", "price", "base_price", "price_source", "notice"),
         "patient" => { "name" => patient.name }, "location" => { "area" => area.full_path,
-          "type" => service.location_type, "hospital" => campus&.name },
+          "type" => service.location_type, "hospital" => campus&.name || manual&.strip },
         "skill_requirements" => result.fetch("skill_requirements"), "selected_skill_ids" => selected,
         "requires_presence" => service.rules["requires_presence"], "overtime" => result["overtime"]&.slice("unit_minutes", "unit_cents"),
         "discounts" => []
       }
-      { state: state, snapshot: snapshot, area_id: result.fetch("area_id"), hospital_id: campus&.id }
+      { state: state, duplicates: matches.duplicates, snapshot: snapshot, area_id: result.fetch("area_id"), hospital_id: campus&.id }
     end
 
     def ordinary_details(values, service, app)
       data = { "contact" => contact(values[:contact]), "source" => Order.origin_for(app),
         "assignment" => { "requested_taker_id" => values[:requested_taker_id] }.compact }
       data["emergency_contact"] = contact(values[:emergency_contact]) if service.rules["emergency_contact_required"]
+      data["hospital_name"] = plain_text(values[:hospital_name], 100) if values[:hospital_name]
       if service.location_type == "home"
         data["address"] = plain_text(values[:address], 500)
       elsif values[:address].present?

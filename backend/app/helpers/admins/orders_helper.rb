@@ -9,6 +9,13 @@ module Admins::OrdersHelper
     tag.span(labels.fetch(key), class: "badge bg-#{color}-lt")
   end
 
+  def coordination_status(order)
+    deadline = Appointments::Coordination.deadline(order)
+    return "已到期待复核" if deadline && deadline <= Time.current
+
+    Appointments::Coordination::STATES.fetch(order.coordination.fetch("state", "waiting"))
+  end
+
   def order_source(order)
     admin_app_origin(order.source.fetch("name"), order.source.fetch("appid"))
   end

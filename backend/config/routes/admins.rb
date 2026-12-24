@@ -13,7 +13,9 @@ namespace :admins do
     end
     resource :marketing_settings, only: %i[show update]
   end
-  resources :orders, only: %i[index show]
+  resources :orders, only: %i[index show] do
+    post :coordinate, on: :member
+  end
   resource :availability, only: :show
   resources :takers, except: :destroy do
     member do

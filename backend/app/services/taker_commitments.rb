@@ -34,7 +34,7 @@ class TakerCommitments
     @windows = busy.group_by { |o| o.fetch(:order_id) }.values.map do |parts|
       # Extension rows carry the parent order ID. Never charge travel between them.
       locations = parts.map { |o| Directory.id(o[:confirmed_hospital_id]) }.uniq
-      Window.new(parts.map { |o| start_of(o) }.min, parts.map { |o| finish_of(o) }.max,
+      Window.new(parts.map { |o| self.class.start_of(o) }.min, parts.map { |o| self.class.finish_of(o) }.max,
         locations.size == 1 ? locations.first : nil, parts.first[:state])
     end
   rescue ArgumentError, KeyError
@@ -43,7 +43,7 @@ class TakerCommitments
 
   def conflict(start, finish)
     return "该时段请假" if @leaves.any? { |span| start < span.end && finish > span.begin }
-    if @patients.any? { |o| start < finish_of(o) && finish > start_of(o) }
+    if @patients.any? { |o| start < self.class.finish_of(o) && finish > self.class.start_of(o) }
       return "服务对象须同时到场"
     end
 
@@ -64,11 +64,11 @@ class TakerCommitments
     @travel.fetch(@campus && window.campus == @campus ? "same_site_minutes" : "other_site_minutes")
   end
 
-  def start_of(order)
+  def self.start_of(order)
     [ order.fetch(:start_at), order[:actual_start_at] ].compact.min
   end
 
-  def finish_of(order)
+  def self.finish_of(order)
     [ order.fetch(:end_at), order[:extended_until], order[:actual_end_at] ].compact.max
   end
 end

@@ -39,6 +39,25 @@ class OrderConcurrencyTest < ActiveSupport::TestCase
     assert_nil @patient.reload.deleted_at
   end
 
+  test "two agents wait on the same original request, exactly one version can win" do
+    @settings.update!(settings: @settings.settings.merge("reply_minutes" => 20))
+    admins = %w[desk_a desk_b].map { |name| create_authorized_admin!(username: name, role: "customer_service") }
+    row = record(@a, "desk", at: @at + 3.hours, accept_coordination: true)
+    workflow = Appointments::Coordination
+    tickets = admins.map { |actor| workflow.options(actor, row.id, version: 0, at: @at).first.ticket }
+    race(-> { workflow.propose!(admins.first, row.id, version: 0, ticket: tickets.first) }) do
+      assert_raises(workflow::Stale) { workflow.propose!(admins.last, row.id, version: 0, ticket: tickets.last) }
+    end
+    assert_equal [ admins.first.id ], Log.where(action: "appointment.proposed", target_id: row.id).pluck(:actor_id)
+    assert_equal 1, row.reload.lock_version
+  ensure
+    Array(admins).each do |actor|
+      Log.where(category: "appointment", actor_type: "Admin", actor_id: actor.id).delete_all
+      Setting.where(key: "admin_user_access:#{actor.id}").delete_all
+      actor.delete
+    end
+  end
+
   private
 
   def race(first, &second)

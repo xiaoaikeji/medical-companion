@@ -227,6 +227,38 @@ class BookingSettingsFlowTest < ActionDispatch::IntegrationTest
     assert_equal 12, Directory.patient_limit
   end
 
+  test "reply time has no invented default, is versioned separately and visible to the desk" do
+    state = form(@writer)
+    assert_empty state[:values]["reply_minutes"]
+    submit(state, "reply_minutes" => "0")
+    assert_response :unprocessable_content
+    submit(state, "reply_minutes" => "45")
+    assert_redirected_to admins_booking_settings_path
+    submit(state, "reply_minutes" => "10")
+    assert_response :unprocessable_content
+    assert_equal 45, settings["reply_minutes"]
+    assert_equal 1, histories("reply_minutes").count
+    get admins_operation_log_path(histories("reply_minutes").first)
+    assert_includes response.body, "45 分钟"
+    sign_in @desk
+    get admins_booking_settings_path
+    assert_select "#booking-settings-readonly", text: /45 分钟/
+    submit(state, "reply_minutes" => "90")
+    assert_response :forbidden
+  end
+
+  test "phone verification is an explicit switch with a safe operation log" do
+    state = form(@writer)
+    assert_equal "0", state[:values]["verify_mobile"]
+    submit(state, "verify_mobile" => "1")
+    assert_redirected_to admins_booking_settings_path
+    assert_equal true, settings["verify_mobile"]
+    get admins_operation_log_path(histories("verify_mobile").sole)
+    assert_includes response.body, "开启"
+    assert_includes response.body, "关闭"
+    refute_includes response.body, "[FILTERED]"
+  end
+
   private
 
   def place(code, text, parent: nil, enabled: true)
@@ -239,7 +271,9 @@ class BookingSettingsFlowTest < ActionDispatch::IntegrationTest
     assert_response :ok
     html = Nokogiri::HTML(response.body)
     { tokens: Directory::Change::SETTING_KEYS.to_h { |k| [ k, html.at_css("input[name='setting_token[#{k}]']")["value"] ] },
-      values: { "same_site_minutes" => html.at_css("#booking_settings_same_site_minutes")["value"],
+      values: { "verify_mobile" => html.at_css("#booking_settings_verify_mobile input[checked]")&.[]("value"),
+                "reply_minutes" => html.at_css("#booking_settings_reply_minutes")["value"].to_s,
+                "same_site_minutes" => html.at_css("#booking_settings_same_site_minutes")["value"],
                 "other_site_minutes" => html.at_css("#booking_settings_other_site_minutes")["value"],
                 "patient_limit" => html.at_css("#booking_settings_patient_limit")["value"],
                 "max_days" => html.at_css("#booking_settings_max_days")["value"].to_s,

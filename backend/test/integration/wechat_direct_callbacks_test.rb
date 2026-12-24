@@ -147,7 +147,7 @@ class WechatDirectCallbacksTest < ActionDispatch::IntegrationTest
     [ admins_background_jobs_path, admins_notifications_path, admins_group_notices_path, admins_page_links_path ].each do |path|
       assert routes.recognize_path(path, method: :get).fetch(:controller).start_with?("admins/")
     end
-    assert_equal %w[notification_delivery mini_program_sessions_cleanup user_ip_location point_expiry], BackgroundJobOverview.send(:schedule).keys
+    assert_equal %w[notification_delivery mini_program_sessions_cleanup user_ip_location appointment_reply_expiry point_expiry], BackgroundJobOverview.send(:schedule).keys
   end
 
   test "大厅渠道码用自有密钥建码，扫码关注归因，被动应答及后续发送均有本账号记录" do

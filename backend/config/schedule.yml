@@ -7,6 +7,10 @@ mini_program_sessions_cleanup:
 user_ip_location:
   cron: "*/5 * * * *"
   class: "UserIpLocationWorker"
+appointment_reply_expiry:
+  cron: "* * * * *"
+  class: "AppointmentReplyExpiryWorker"
+  description: "核对协调方案答复期限"
 <% if Points.enabled? %>
 point_expiry:
   cron: "*/10 * * * *"

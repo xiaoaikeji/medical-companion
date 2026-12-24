@@ -9,6 +9,7 @@ module Admins
     class_attribute :policy, instance_accessor: false, default: DEFAULT_POLICY
 
     def initialize(admin)
+      @order_handler = admin.enabled? && admin.role.in?(%w[customer_service operator super_admin])
       @statistics = true
       @super_admin = admin.enabled? && admin.super_admin?
       grant = self.class.policy&.call(admin) if admin.enabled? && Admin::ROLES.key?(admin.role)
@@ -44,10 +45,14 @@ module Admins
         (@app_ids == :all || apps.wechat_mini_programs.exists?)
     end
 
+    def coordinate_orders? = @order_handler && read_orders?
+
     def orders
       return Order.none unless read_orders?
 
-      Order.where(user_id: users.select(:id), app_id: apps.wechat_mini_programs.select(:id))
+      rows = Order.where(app_id: apps.wechat_mini_programs.select(:id))
+      rows = rows.where(user_id: @user_ids) unless @user_ids == :all
+      @app_ids == :all ? rows : rows.where(user_id: identities.select(:user_id))
     end
 
     def all_users_in_scope? = @user_ids == :all
