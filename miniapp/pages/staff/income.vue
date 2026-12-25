@@ -1,5 +1,9 @@
 <script setup>
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
+import IncomeSecond from './components/income_second.vue'
+import { secondAppearance } from '@/store/appearance.js'
+import { relation } from '@/utils/staff.js'
+import { openOrder } from '@/store/staff.js'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import {
   user,
@@ -30,10 +34,11 @@ import { cents } from '@/utils/refunds.js'
 import { staffMoney, fundChange } from '@/utils/staff-display.js'
 import { localTime, day } from '@/utils/format.js'
 import { demoMode } from '@/store/session.js'
-const epoch = lab.epoch,
-  staff = lab.role === '服务人员'
-const a = computed(
-  () => active.value && epoch === lab.epoch && (!staff || allowed.value) && usable(user.value) && user.value,
+const epoch = lab.epoch, owner = active.value, role = lab.role
+const staff = role === '服务人员', expired = ref(false)
+const a = computed(() =>
+  !expired.value && owner && active.value === owner && user.value?.id === owner &&
+  epoch === lab.epoch && lab.role === role && (!staff || allowed.value) && usable(user.value) && user.value,
 )
 const w = computed(() => a.value?.wallet)
 const balance = computed(() => a.value && totals(a.value))
@@ -71,6 +76,91 @@ const forecast = computed(() =>
       })
     : [],
 )
+const secondIncome = computed(() => secondAppearance.value && ['summary', 'ledger'].includes(tab.value))
+// 旧页面只属于进入时的账号与身份。停用人员仍可从用户端重新进入本人的钱包。
+watch(a, (account) => {
+  if (account) return
+  expired.value = true
+  panel.value = expanded.value = selected.value = ''
+  tx.value = null
+  amount.value = tail.value = method.value = error.value = ''
+  agreed.value = focus.value = false
+}, { flush: 'sync' })
+
+// 账务归属与服务单查看权分别核对。只给展示层必要的编号和版本，不传原单、申请或账户。
+const related = computed(() => {
+  const result = new Map()
+  const member = a.value?.application
+  if (!secondIncome.value || !allowed.value || !member || member.user !== a.value.id) return result
+  for (const { account, order } of records()) {
+    if (order.assigned !== member.id || !relation(account, order, member)) continue
+    result.set(order.no, { no: order.no, version: order.version })
+  }
+  return result
+})
+function viewOrder(link) {
+  const row = link && related.value.get(link.no)
+  if (!staff || !a.value || !row || row.version !== link.version) return toast('请重新核对服务单')
+  openOrder(row)
+}
+const estimates = computed(() => forecast.value
+  .filter(item => related.value.has(item.no))
+  .map(item => ({ ...item, link: staff ? related.value.get(item.no) : null })))
+
+// 冻结行保留当时的转入方向。付款已在途或结束时，不再断言“尚未打款”。
+function flowNote(item, request) {
+  if (!item.frozen) return ''
+  if (item.frozen > 0) {
+    if (!request || request.closed) return '申请时由可用转入冻结'
+    if (request.unknown) return '打款结果待核实，仍在冻结'
+    if (request.status === '打款中') return '正在打款，仍在冻结'
+  }
+  return item.change.note
+}
+
+const bills = computed(() => {
+  if (!secondIncome.value || !w.value || tab.value !== 'ledger') return []
+  const funds = !!index.value
+  const lines = new Map(w.value.commission.map(line => [line.no, line]))
+  const requests = funds && new Map(w.value.requests.map(row => [row.no, row]))
+  return entries.value.map(item => {
+    const withdrawal = funds && item.kind.startsWith('提现')
+    const line = withdrawal || item.kind === '补偿' ? null : lines.get(item.no)
+    const source = line?.base || (item.kind === '补偿' ? item.no : '')
+    const link = staff && source ? related.value.get(source) : null
+    const id = funds ? item.id : item.no
+    const details = []
+    if (expanded.value === id) {
+      if (funds) {
+        details.push(['资金流水', item.id])
+        if (item.original) details.push(['原扣款流水', item.original])
+        if (item.frozen && item.free) details.push(['冻结变动', staffMoney(item.frozen, '¥', true)])
+        details.push(['变动后可用', staffMoney(item.available)], ['变动后冻结', staffMoney(item.locked)])
+      } else {
+        const paid = item.fund && w.value.log.find(flow => flow.id === item.fund)
+        if (paid && paid.no === item.no) details.push(['到账时间', localTime(paid.at)])
+        if (item.fund) details.push(['到账流水', item.fund])
+        if (item.target) details.push(['核准追回', staffMoney(item.target)])
+      }
+      if (item.basis) details.push([withdrawal ? '处理结果' : '依据', item.basis])
+      if (source && source !== item.no) details.push(['原服务单', source])
+      details.push([withdrawal ? '提现申请' : line?.kind === '加时佣金' ? '加时补款单' : '服务单', item.no])
+    }
+    const status = item.status === '暂停' ? '暂停结算' : item.status
+    return {
+      id, details, link, kind: item.kind, name: line?.name || '',
+      amount: funds ? item.change.amount : staffMoney(item.amount),
+      credit: funds && item.free > 0,
+      bucket: funds && item.frozen ? (item.free ? '可用' : '冻结') : '',
+      time: (funds ? '' : '完单 ') + localTime(item.at),
+      state: funds ? flowNote(item, requests.get(item.no)) : status,
+      due: !funds && item.status === '待结算' ? localTime(item.settleAt) : '',
+    }
+  })
+})
+function toggleEntry(id) {
+  if (a.value) expanded.value = expanded.value === id ? '' : id
+}
 const q = computed(() => a.value && cashQuote(a.value, cents(amount.value), method.value, tail.value))
 const dest = computed(() => a.value && receiveAs(a.value, method.value, tail.value))
 const key = 'withdraw-' + Date.now()
@@ -83,7 +173,9 @@ onLoad((args) => {
   method.value = w.value.dest?.method || rules.value.methods[0]
   tail.value = w.value.dest?.tail || ''
 })
-onShow(synchronizeOrders)
+onShow(() => {
+  if (a.value) synchronizeOrders()
+})
 function open(t, i = 0) {
   if (a.value) go('staff/income', { tab: t, index: i })
 }
@@ -164,10 +256,14 @@ function process(r, i) {
 </script>
 <template>
   <page-meta :page-style="panel ? 'overflow:hidden' : ''" />
-  <view class="care-page bc care-equity">
-    <view class="care-header"><custom-page-header inverse back :title="tabs[tab]" /></view>
+  <view class="care-page bc" :class="secondIncome ? 'care-second income-b' : 'care-equity'">
+    <view class="care-header"><custom-page-header :inverse="!secondIncome" back :title="tabs[tab]" /></view>
     <template v-if="a">
-      <template v-if="tab === 'summary'">
+      <income-second v-if="secondIncome" class="wallet-b" :summary="tab === 'summary'" :balance="balance"
+        :commissions="w.commission.length" :requests="w.requests.length" :estimates="tab === 'summary' ? estimates : []"
+        :index="index" :bills="bills" @filter="filterBy" @toggle="toggleEntry" @order="viewOrder"
+        @ledger="open('ledger', $event)" @cash="open('cash')" @records="open('records')" />
+      <template v-else-if="tab === 'summary'">
         <view class="bc-hero">
           <view class="bc-between"
             ><view>可用余额（元）</view><text class="gold">{{ staff ? '服务人员' : '本人账号' }}</text></view
@@ -360,6 +456,8 @@ function process(r, i) {
   </view>
 </template>
 <style scoped>
+.income-b { padding-bottom:calc(14px + env(safe-area-inset-bottom)); }
+.income-b .dev { padding:14px; font-size:12px; text-align:center; color:var(--care-muted); }
 .figure {
   font-variant-numeric: tabular-nums;
   font-weight: 650;
