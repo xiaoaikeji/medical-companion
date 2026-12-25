@@ -1,91 +1,126 @@
-<% points = data["points"]
-   grant = data["grant"]
-   level = data["level"]
-   commission = data.fetch("commission")
-   options = { enhanced_select: "single", inline_dropdown: true } %>
-<% if points || grant %>
-  <div class="border-top py-2">
-    <% balance = grant&.fetch("available", nil) || points&.fetch("available", nil) %>
-    <% if balance %>
-      <div class="mb-1">可用积分 <%= balance %> 分，预计 <%= plan["expected_points"] %> 分<%= "，欠分 #{-plan['expected_balance']} 分" if plan["expected_balance"].to_i.negative? %></div>
+<% points, grant, coupon, level, commission = data.values_at("points", "grant", "coupon", "level", "commission")
+   balance = grant&.fetch("available", nil) || points&.fetch("available", nil)
+   issued = grant && grant["issued"].positive?
+   selects = { enhanced_select: "single", inline_dropdown: true }
+   choices = Appointments::RefundReview::COUPONS
+   sections = { points: ([:gift, "积分"] if points || grant), coupon: ([:templates, "优惠券"] if coupon),
+                level: ([:user, "会员"] if level), commission: [:wallet, "佣金"] } %>
+<div class="d-flex flex-column min-h-100">
+  <div class="d-flex align-items-center gap-2 flex-wrap pb-3">
+    <% if @service_draft %>
+      <strong>请核对调整项</strong>
+    <% else %>
+      <span>拟退<span class="d-none d-sm-inline">金额</span></span><strong class="h3 mb-0"><%= order_amount(plan["amount_cents"]) %></strong>
+      <span class="text-secondary border-start ps-2"><%= data["party"] == "unknown" ? "责任待核实" : Appointments::Cancellation::PARTIES[data["party"]] %></span>
     <% end %>
-    <% if points %>
-      <div class="row align-items-center g-2 mb-2">
-        <div class="col-sm-7">原抵扣 <%= points["spent"] %> 分，其他占用 <%= data["held_returns"] %> 分，可返 <%= points["remaining"] %> 分
-          <div class="text-secondary">建议返 <%= suggested["return_points"] %> 分，预计入账 <%= plan["credited_points"] %> 分</div>
+    <span class="text-secondary small ms-auto order-1 order-md-0 col-12 col-md-auto" role="status" data-trial><%= @service_draft ? "改动未生效，仍显示原建议" : "数值留空时按建议试算" %></span>
+    <button type="button" data-recalculate class="btn btn-sm ms-auto ms-md-0 px-2"><span class="d-none d-sm-inline-flex"><%= render "layouts/admins/icon", name: :calculator %></span>重新试算</button>
+  </div>
+  <div class="list-group list-group-flush border-top flex-grow-1">
+    <% sections.compact.each do |key, (icon, title)| %>
+      <div class="list-group-item bg-transparent px-0 py-3 py-md-2 d-flex flex-column flex-grow-1 justify-content-center">
+        <div class="row align-items-center gy-2 gx-3 gx-xl-4">
+          <div class="col-12 col-md-6">
+            <div class="row align-items-center gx-2 gy-1">
+              <h3 class="h4 mb-0 col-12 col-xl-3 d-flex align-items-center gap-2">
+                <%= render "layouts/admins/icon", name: icon, icon_class: "text-secondary" %><%= title %>
+              </h3>
+              <div class="col-12 col-xl-9 text-break">
+                <% if key == :points %>
+                  <% if points %>
+                    <div>抵扣 <%= points["spent"] %> 分，其他占用 <%= data["held_returns"] %> 分，可返 <%= points["remaining"] %> 分</div>
+                  <% end %>
+                  <% if issued %>
+                    <div>赠送 <%= grant["issued"] %> 分，按原比例应留 <%= grant["retained"] %> 分</div>
+                    <div class="text-secondary">已扣 <%= grant["recovered"] %>，到期 <%= grant["expired"] %>，豁免 <%= grant["waived"] %>，在途 <%= grant["reserved"] %></div>
+                  <% elsif grant %>消费赠分未发放，收回 0 分。<% end %>
+                  <% if balance && plan["expected_points"] %>
+                    <div class="text-secondary">可用 <%= balance %> 分，预计 <%= plan["expected_points"] %> 分<%= "，欠分 #{-plan['expected_balance']} 分" if plan["expected_balance"].to_i.negative? %></div>
+                  <% end %>
+                <% elsif key == :coupon %>
+                  <div><%= coupon["name"] %>已抵扣 <%= order_amount(coupon["discount"]) %>，<%= service_coupon_state(coupon) %></div>
+                  <div class="text-secondary">建议<%= choices[suggested["coupon_action"]] %><%= "，补发后有效 #{coupon['reissue_days']} 天" if plan["coupon_action"] == "reissue" %></div>
+                <% elsif key == :level %>
+                  <% evidence, metric = level.values_at("evidence", "metric")
+                     sources = { "auto" => "自动升级", "paid" => "付费", "gift" => "赠送", "manual" => "人工核定" } %>
+                  <div><%= level["name"] %><%= "（#{sources.fetch(level['source'], '来源待核实')}）" unless level["source"] == "basic" %>，本级累计优惠 <%= order_amount(evidence["discount"]) %></div>
+                  <div class="text-secondary d-flex align-items-center gap-1 flex-wrap">
+                    <%= level["booked"] ? "会员进度" : "本单未记进度" %>
+                    <%= render "admins/shared/field_help", label: "会员进度说明", text: "预计进度已考虑同一账号的其他在途退款，会员等级以核准方案为准。" %>
+                    <%= service_level_progress(level, level["before"][metric]) %> → <%= service_level_progress(level, level["after"][metric]) %>
+                  </div>
+                  <div class="text-secondary">待核 <%= evidence["pending"] %> 笔，部分退款 <%= evidence["partial"] %> 笔<%= "，本单优惠 #{order_amount(level['original_discount'])}" if level["original_discount"] %></div>
+                  <% if level["threshold"] %>门槛 <%= service_level_progress(level, level["threshold"]) %><% end %>
+                  <% if level["source"] != "basic" %>预计达标等级 <%= level["eligible"] %><% end %>
+                  <% if level["uncertain"] || evidence["missing"].positive? %><div class="text-warning">会员进度有差异，请复核</div><% end %>
+                <% else %>
+                  <div><%= commission["original"] ? "服务人员原应得 #{order_amount(commission['original'])}" : "按成交约定预计 #{financial_amount(commission['estimate'], fallback: '待核实')}" %></div>
+                  <% if commission["paid"] %><div class="text-warning">佣金已到账，仅提议保留金额，追回另核。</div><% end %>
+                  <div class="text-secondary">
+                    <% if commission["reserved"].any? %>在途拟保留 <%= commission["reserved"].map { |n| order_amount(n) }.join("、") %>
+                    <% elsif suggested["commission_cents"] %>按履约情况建议保留 <%= order_amount(suggested["commission_cents"]) %>
+                    <% elsif commission["paid"] %>保留金额待复核
+                    <% else %>责任或结算依据待核，暂缓结算<% end %>
+                  </div>
+                <% end %>
+              </div>
+            </div>
+          </div>
+          <div class="col-12 col-md-6" role="group" aria-label="<%= title %>">
+            <% if key == :points %>
+              <div class="row g-2 g-lg-3">
+                <% if points %>
+                  <div class="col">
+                    <div class="d-flex align-items-center gap-1 mb-1">
+                      <%= f.label :return_points, "退回抵扣积分", class: "form-label mb-0" %>
+                      <%= render "admins/shared/field_help", label: "退回抵扣积分说明", text: "退回本单支付时用掉的积分，过期部分能否补回取决于责任归属。" %>
+                    </div>
+                    <%= f.number_field :return_points, value: edits["return_points"], min: 0, max: points["remaining"],
+                          placeholder: "建议 #{suggested['return_points']} 分", class: "form-control", inputmode: "numeric" %>
+                    <% if plan["credited_points"] %><div class="form-hint">预计入账 <%= plan["credited_points"] %> 分</div><% end %>
+                  </div>
+                <% end %>
+                <% if issued %>
+                  <div class="col">
+                    <div class="d-flex align-items-center gap-1 mb-1">
+                      <%= f.label :revoke_points, "收回赠送积分", class: "form-label mb-0" %>
+                      <%= render "admins/shared/field_help", label: "收回赠送积分说明", text: "从完单赠分中收回，少于建议的部分视为本次豁免。" %>
+                    </div>
+                    <%= f.number_field :revoke_points, value: edits["revoke_points"], min: 0, max: grant["remaining"],
+                          placeholder: "建议 #{suggested['revoke_points']} 分", class: "form-control", inputmode: "numeric" %>
+                    <div class="form-hint">本次豁免 <%= plan["waived_points"] %> 分</div>
+                  </div>
+                <% end %>
+              </div>
+            <% elsif key == :coupon %>
+              <%= f.label :coupon_action, "原券处理", class: "form-label mb-1" %>
+              <%= f.select :coupon_action, service_review_options(choices.slice(*coupon["options"]),
+                    choices[suggested["coupon_action"]], edits["coupon_action"]), {}, class: "form-select", data: selects %>
+            <% elsif key == :level %>
+              <%= f.label :level, "会员资格", class: "form-label mb-1" %>
+              <%= f.select :level, service_review_options(level["options"], level["suggested"], edits["level"]),
+                    {}, class: "form-select", data: selects %>
+            <% elsif commission["cap"] %>
+              <div class="row g-2 g-lg-3 align-items-end">
+                <div class="col">
+                  <%= f.label :commission, "拟保留佣金（元）", class: "form-label mb-1" %>
+                  <%= f.text_field :commission, value: edits["commission"], class: "form-control", inputmode: "decimal",
+                        placeholder: suggested["commission_cents"] ? "建议保留 #{order_amount(suggested['commission_cents'])}" : "暂缓结算" %>
+                </div>
+                <% unless commission["paid"] %>
+                  <div class="col-auto col-lg-6 d-flex align-items-center gap-1 py-2">
+                    <label class="form-check mb-0">
+                      <%= f.check_box :pause_commission, checked: edits["pause_commission"] == "1", include_hidden: false, class: "form-check-input" %>
+                      <span class="form-check-label">继续暂停结算</span>
+                    </label>
+                    <%= render "admins/shared/field_help", label: "暂停结算说明", text: "暂停后暂不结算本单佣金，请将拟保留金额留空。" %>
+                  </div>
+                <% end %>
+              </div>
+            <% end %>
+          </div>
         </div>
-        <div class="col-sm-5"><%= f.label :return_points, "返抵扣分", class: "form-label" %>
-          <%= f.number_field :return_points, value: edits["return_points"], min: 0, max: points["remaining"],
-                placeholder: "按建议返 #{suggested['return_points']} 分", class: "form-control", inputmode: "numeric" %></div>
       </div>
     <% end %>
-    <% if grant && grant["issued"].positive? %>
-      <div class="row align-items-center g-2">
-        <div class="col-sm-7">完单赠 <%= grant["issued"] %> 分，按原比例应留 <%= grant["retained"] %> 分
-          <div class="text-secondary">已扣 <%= grant["recovered"] %>，到期 <%= grant["expired"] %>，已豁免 <%= grant["waived"] %>，在途 <%= grant["reserved"] %></div>
-          建议扣 <%= suggested["revoke_points"] %> 分<%= "，本次豁免 #{plan['waived_points']} 分" if plan["waived_points"].positive? %>
-        </div>
-        <div class="col-sm-5"><%= f.label :revoke_points, "扣回赠分", class: "form-label" %>
-          <%= f.number_field :revoke_points, value: edits["revoke_points"], min: 0, max: grant["remaining"],
-                placeholder: "按建议扣 #{suggested['revoke_points']} 分", class: "form-control", inputmode: "numeric" %></div>
-      </div>
-    <% elsif grant %>消费赠分尚未发放，扣回 0 分。<% end %>
   </div>
-<% end %>
-<% if (coupon = data["coupon"]) %>
-  <% choices = Appointments::RefundReview::COUPONS %>
-  <div class="row align-items-center g-2 border-top pt-1 pb-3">
-    <div class="col-sm-7 text-break"><%= coupon["name"] %> · 原减 <%= order_amount(coupon["discount"]) %>
-      <div class="text-secondary"><%= coupon["handled"] ? "已处理" : coupon["reserved"] ? "其他申请已占用" : coupon["expired"] ? "已过期" : "原券有效" %>，建议<%= choices[suggested["coupon_action"]] %></div>
-      <% if plan["coupon_action"] == "reissue" %>补发后有效 <%= coupon["reissue_days"] %> 天<% end %>
-    </div>
-    <div class="col-sm-5"><%= f.label :coupon_action, "原券处理", class: "form-label" %>
-      <%= f.select :coupon_action, choices.slice(*coupon["options"]).invert,
-            { include_blank: "按建议", selected: edits["coupon_action"] }, class: "form-select", data: options %></div>
-  </div>
-<% end %>
-<% if level %>
-  <% evidence = level["evidence"]
-     metric = level["metric"]
-     format_progress = ->(value) { metric == "count" ? "#{value} 次" : order_amount(value) }
-     source = { "auto" => "自动升级", "paid" => "付费", "gift" => "赠送", "manual" => "人工核定", "basic" => "普通" } %>
-  <div class="row align-items-center g-2 pt-1 pb-3 border-top">
-    <div class="col-sm-7 text-break">
-      <%= level["name"] %><% unless level["source"] == "basic" %>（<%= source.fetch(level["source"], "来源待核实") %>）<% end %><%= "门槛 #{format_progress.call(level['threshold'])}" if level["threshold"] %>
-      <div><%= level["booked"] ? "计入其他在途后" : "本单未记进度" %>，<%= format_progress.call(level["before"][metric]) %> → <%= format_progress.call(level["after"][metric]) %></div>
-      <div class="text-secondary">本级已确认优惠 <%= order_amount(evidence["discount"]) %>，待核 <%= evidence["pending"] %> 笔，部分退款 <%= evidence["partial"] %> 笔</div>
-      <% if level["uncertain"] || evidence["missing"].positive? %><div class="text-warning">会员进度有差异，待复核</div><% end %>
-      <% if level["source"] != "basic" %><div>预计达标等级 <%= level["eligible"] %></div><% end %>
-      <% if level["original_discount"] %>本单会员减免 <%= order_amount(level["original_discount"]) %><% end %>
-    </div>
-    <div class="col-sm-5">
-      <%= f.label :level, "会员资格", class: "form-label" %>
-      <%= f.select :level, level["options"].invert, { include_blank: "按建议 · #{level['suggested']}", selected: edits["level"] },
-            class: "form-select", data: options %>
-    </div>
-  </div>
-<% end %>
-<div class="row align-items-center g-2 pt-1 pb-3 border-top">
-  <div class="col-sm-7">
-    <%= commission["original"] ? "原应得 #{order_amount(commission['original'])}" : "按成交约定预计 #{financial_amount(commission['estimate'], fallback: '待核实')}" %>
-    <% if commission["paid"] %>已到账，仅提议保留金额。累计扣回及待追回款另核。<% end %>
-    <div class="text-secondary">
-      <% if commission["reserved"].any? %>在途拟保留 <%= commission["reserved"].map { |n| order_amount(n) }.join("、") %>
-      <% elsif suggested["commission_cents"] %>按已核实履约建议保留 <%= order_amount(suggested["commission_cents"]) %>
-      <% else %>责任或结算依据待核，暂缓结算<% end %>
-    </div>
-  </div>
-  <% if commission["cap"] %>
-    <div class="col-sm-5">
-      <%= f.label :commission, "佣金拟保留总额（元）", class: "form-label" %>
-      <%= f.text_field :commission, value: edits["commission"], class: "form-control", inputmode: "decimal",
-            placeholder: suggested["commission_cents"] ? "按建议保留" : "暂缓结算" %>
-      <% unless commission["paid"] %>
-        <label class="form-check mt-2 mb-0">
-          <%= f.check_box :pause_commission, checked: edits["pause_commission"] == "1", include_hidden: false, class: "form-check-input" %>
-          <span class="form-check-label">继续暂停结算</span>
-        </label>
-      <% end %>
-    </div>
-  <% end %>
 </div>

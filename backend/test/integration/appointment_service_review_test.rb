@@ -218,6 +218,69 @@ class AppointmentServiceReviewTest < ActionDispatch::IntegrationTest
     Log.skip_callback(:create, :before, callback) if callback
   end
 
+  test "review steps use server projections and keep zero overrides and the note through a failed preview" do
+    discounts
+    claim(20000)
+    sign_in @desk
+    get admins_order_path(@row, review_number: @number, review_decision: "approve")
+    assert_response :success
+    assert_select "#service-review form[data-review-step='1']" do
+      assert_select "nav button[type=button]", count: 3
+      assert_select "[data-panel]", count: 3
+      assert_select "[data-panel='2'] [role='group']", count: 4
+      assert_select "select[data-enhanced-select][data-inline-dropdown]", count: 3
+      assert_select "[data-finish][hidden] button[type=button][data-admin-submit]", text: /通过审核/
+      assert_select "button[type=submit]", count: 0
+    end
+    proof = css_select("#service-review input[name='service_review[ticket]']").first["value"]
+    edits = { number: @number, decision: "approve", amount: "50", party: "platform", commission: "193",
+              return_points: "0", revoke_points: "0", coupon_action: "reissue", review_note: NOTE }
+    post service_review_admins_order_path(@row), params: { service_review: edits, recalculate: "1" }
+    assert_response :unprocessable_content
+    assert_select "#service-review form[data-review-step='2']" do
+      assert_select "[data-review-error]", text: /佣金/
+      assert_select "[data-admin-submit][disabled]"
+      assert_select "input#service_review_return_points[value='0']"
+      assert_select "select#service_review_coupon_action option[selected][value=reissue]"
+      assert_select "textarea", text: NOTE
+    end
+    post service_review_admins_order_path(@row), params: { service_review: edits.merge(level: "expired"), recalculate: "1" }
+    assert_response :unprocessable_content
+    assert_select "#service-review select#service_review_level option[disabled][selected]", text: /重新选择/
+    edits[:commission] = "0"
+    assert_no_difference([ "MembershipRecord.count", "PointOperation.count", "Coupon.count" ]) do
+      post service_review_admins_order_path(@row), params: { service_review: edits, recalculate: "1" }
+      assert_response :success
+      assert_select "#service-review [data-panel='3']" do
+        assert_select "[role=table]", text: /150 元.*豁免 50 分.*补发一张.*拟保留 0 元/m
+        assert_select "textarea[required]", text: NOTE
+      end
+      current = css_select("#service-review input[name='service_review[ticket]']").first["value"]
+      assert_not_equal proof, current
+      post service_review_admins_order_path(@row), params: { service_review: edits.merge(ticket: proof) }
+      assert_response :unprocessable_content
+      assert_equal "requested", @row.reload.service_refunds.sole["status"]
+      post service_review_admins_order_path(@row), params: { service_review: edits.merge(ticket: current) }
+      assert_response :see_other
+    end
+    assert_equal "approved", @row.reload.service_refunds.sole["status"]
+    assert_equal 0, @row.refunded
+  end
+
+  test "the approval dialog blocks a pending predecessor without converting rejection to a wizard" do
+    complete
+    previous(9000, "unknown")
+    claim(9800)
+    sign_in @desk
+    get admins_order_path(@row, review_number: @number, review_decision: "approve")
+    assert_select "#service-review [role=alert]", text: /前笔.*暂不能核准/
+    assert_select "#service-review [data-admin-submit][disabled]"
+    get admins_order_path(@row, review_number: @number, review_decision: "reject")
+    assert_select "#service-review [data-panel]", count: 0
+    assert_select "#service-review textarea[required]"
+    assert_select "#service-review button[type=submit]:not([disabled])", text: /确认驳回/
+  end
+
   test "same detail, versioned edit and scoped return, financial access remains separate" do
     complete
     claim(6800)

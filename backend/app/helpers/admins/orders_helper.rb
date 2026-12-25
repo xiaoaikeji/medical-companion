@@ -51,6 +51,69 @@ module Admins::OrdersHelper
       "约定结算日" => (admin_list_time(Time.zone.iso8601(commission["settle_at"])) if commission["settle_at"]) }.compact
   end
 
+  def service_review_step(error, draft)
+    return 1 if error.blank?
+    return 3 if error.include?("原因") && !draft
+    return 1 unless draft
+    return 1 if error.include?("拟退金额") || error == "请核对责任"
+    return 1 if draft["amount"].present? && !draft["amount"].match?(/\A\d{1,17}(?:\.\d{1,2})?\z/)
+
+    2
+  end
+
+  def service_review_options(choices, suggestion, selected)
+    options = [ [ "按建议 · #{suggestion}", "" ] ] + choices.map { |code, label| [ label, code ] }
+    if selected.present? && !choices.key?(selected)
+      # Keep an obsolete manual choice visibly invalid until the operator selects a replacement.
+      options.unshift([ "原选择已失效，请重新选择", "unavailable", { disabled: true } ])
+      selected = "unavailable"
+    end
+    options_for_select(options, selected)
+  end
+
+  def service_level_progress(level, value)
+    level["metric"] == "count" ? "#{value} 次" : order_amount(value)
+  end
+
+  def service_coupon_state(coupon)
+    return "已处理" if coupon["handled"]
+    return "其他申请已占用" if coupon["reserved"]
+
+    coupon["expired"] ? "已过期" : "原券有效"
+  end
+
+  def service_review_changes(data, plan)
+    cash = data.fetch("cash")
+    rows = [ [ "用户净实付", order_amount(cash["paid_cents"] - cash["refunded_cents"]), order_amount(data["net"]) ] ]
+    available = data.dig("grant", "available") || data.dig("points", "available")
+    if available && plan["expected_points"]
+      details = []
+      details << "退回抵扣 #{plan['return_points']} 分" if plan["return_points"]
+      details << "实际可返 #{plan['credited_points']} 分" if plan["credited_points"] != plan["return_points"]
+      details << "收回赠分 #{plan['revoke_points']} 分" if plan["revoke_points"]
+      details << "豁免 #{plan['waived_points']} 分" if plan["waived_points"].to_i.positive?
+      details << "欠分 #{-plan['expected_balance']} 分" if plan["expected_balance"].to_i.negative?
+      rows << [ "可用积分", "#{available} 分", "#{plan['expected_points']} 分", details.join("，") ]
+    end
+    if (coupon = data["coupon"])
+      detail = "原减 #{order_amount(coupon['discount'])}"
+      detail += "，补发后有效 #{coupon['reissue_days']} 天" if plan["coupon_action"] == "reissue"
+      rows << [ coupon["name"], service_coupon_state(coupon), Appointments::RefundReview::COUPONS[plan["coupon_action"]], detail ]
+    end
+    if (level = data["level"])
+      before, after = %w[before after].map { |key| service_level_progress(level, level[key][level["metric"]]) }
+      warning = "会员进度有差异，需复核" if level["uncertain"] || level.dig("evidence", "missing").positive?
+      rows << [ "会员进度", "#{before} · #{level['name']}", "#{after} · #{level['options'][plan['level']]}", warning, warning.present? ]
+    end
+    commission = data.fetch("commission")
+    current = commission["original"] ? order_amount(commission["original"]) : financial_amount(commission["estimate"], fallback: "待核实")
+    retained = plan["commission_cents"]
+    detail = "责任待核实" if data["party"] == "unknown" && !retained
+    detail = "已到账，追回另核" if commission["paid"]
+    outcome = retained ? "拟保留 #{order_amount(retained)}" : (commission["paid"] ? "待复核" : "暂缓结算")
+    rows << [ "服务佣金", current, outcome, detail ]
+  end
+
   def service_plan_summary(review, plan)
     summary = []
     summary << "返抵扣分 #{plan['return_points']} 分" if plan.key?("return_points")
