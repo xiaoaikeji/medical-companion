@@ -9,6 +9,11 @@ module Appointments
       @rows = rows || Order.for_parents(order.id).order(:id).lock.to_a
     end
 
+    def self.adjustment(row)
+      entries = row.overtime_refunds.filter_map { |r| r.dig("applied", "commission") if r["status"] == "succeeded" }
+      entries.max_by { |entry| entry.fetch("refunded_cents") } || {}
+    end
+
     def self.estimated_commission(row)
       rate = row.checkout.dig("commission", "overtime_bps")
       return unless rate.is_a?(Integer) && rate.between?(0, 10000)

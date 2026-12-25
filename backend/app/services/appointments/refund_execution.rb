@@ -4,20 +4,30 @@ module Appointments
   class RefundExecution
     def initialize(id, refund_no:, http:)
       raise ArgumentError unless http && refund_no.is_a?(String) && Payments::NUMBER.match?(refund_no)
-      @id, @number = id, refund_no
+      @id, @number = Directory.id(id), refund_no
       @payments = Payments.new(receiver: self, http: http)
     end
 
     def receipt_class = RefundReceipt
+    private def orders = Order.appointments.where(id: @id)
+    private def parent_key = @id
+
+    # Serialize channel calls for the whole engagement, including independent
+    # supplement payments. Keep the existing payment lock for other callers.
+    private def synchronize(number, &block)
+      Payments::OrderLock.try_synchronize(:appointment_refund, parent_key) do
+        Payments::OrderLock.try_synchronize(:refund, number, &block)
+      end
+    end
 
     def run!
       raise Payments::DeliveryError, "请在核准事务提交后办理" if Order.current_transaction.open?
-      number = Order.appointments.where(id: @id).pick(:payment_no)
+      number = orders.pick(:payment_no)
       raise Payments::InvalidResult unless number && Payments::NUMBER.match?(number)
       acquired = false
-      Payments::OrderLock.try_synchronize(:refund, number) do
+      synchronize(number) do
         acquired = true
-        request = PaymentReceiver.locked(Order.appointments.where(id: @id, payment_no: number)) do |row|
+        request = PaymentReceiver.locked(orders.where(payment_no: number)) do |row|
           receipt_class.new(row, @number).item
         end
         if request["attempted"]
@@ -41,7 +51,7 @@ module Appointments
     # Payments calls this once per short transaction. Never hold a row lock
     # across the request, and never turn a lookup into a second submission.
     def with_payment(number)
-      PaymentReceiver.locked(Order.appointments.where(id: @id, payment_no: number)) do |order|
+      PaymentReceiver.locked(orders.where(payment_no: number)) do |order|
         yield PaymentReceiver.new(order, execution: @number, receipt_class: receipt_class)
       end
     end

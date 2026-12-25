@@ -14,7 +14,15 @@
      fields["退款进度"] = due.nil? ? "按实际履行协商定额，待办理" : (due > row.refunded ? "待办理 #{order_amount(due - row.refunded)}" : "无待退金额")
    end
    fields["核定退款"] = order_amount(review["refund_due"]) if review && review["refund_due"] && row.overtime_refunds.any?
-   fields["累计已退"] = order_amount(row.refunded) if row.overtime_refunds.any?
+   if row.overtime_refunds.any?
+     fields["累计已退"] = order_amount(row.refunded)
+     fields["退款进度"] = Order::REFUNDS.fetch(row.refund_status) if row.refund_status.in?(%w[partial full])
+     success = row.overtime_refunds.select { |r| r["status"] == "succeeded" }
+     if success.any?
+       cash = success.pluck("payer_refund_cents")
+       fields["累计实退现金"] = cash.include?(nil) ? "待核实" : order_amount(cash.sum)
+     end
+   end
    if review && user_access.coordinate_orders?
      fields["核实意见"] = review["note"]
      fields["核定依据"] = review.dig("finding", "evidence")

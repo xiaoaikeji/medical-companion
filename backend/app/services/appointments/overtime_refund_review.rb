@@ -10,6 +10,12 @@ module Appointments
       locked(admin, id, segment, number, decision) { |flow| flow.decide!(ticket, changes, note) }
     end
 
+    def self.verify_approval!(parent, row, item)
+      OvertimeRefundCheck.new(parent, row, item).verify! do |projection, actor, changes|
+        new(parent, projection, actor, item.fetch("refund_no"), "approve").preview(changes, reservation: item.fetch("amount_cents"))
+      end
+    end
+
     def self.locked(admin, id, segment, number, decision)
       raise Catalog::Error, "请核对本段退款" unless number.is_a?(String) && Payments::NUMBER.match?(number) &&
         decision.in?(%w[approve reject])
@@ -35,12 +41,12 @@ module Appointments
       end
     end
 
-    def preview(changes)
+    def preview(changes, reservation: nil)
       unless changes.is_a?(Hash) && (changes.keys - INPUTS).empty? && changes.values.all?(String) &&
           (@decision == "approve" || changes.empty?)
         raise Catalog::Error, "请核对本次审核内容"
       end
-      cash = OvertimeRefund.review_basis!(@parent, @row, @item)
+      cash = OvertimeRefund.review_basis!(@parent, @row, @item, reservation: reservation)
       basis = evidence(cash)
       if changes.key?("amount") && changes["amount"].blank?
         raise Catalog::Error, "请填写本段拟退金额后重新试算"
@@ -115,6 +121,7 @@ module Appointments
       return if @row.refund_items.any? { |r| RefundBalance::OPEN.include?(r["status"]) }
       @row.refund_status = @row.refunded.positive? ? "partial" : "none"
       if @row.details["paused_for_extra_refund"] && @row.details.dig("commission", "status") == "paused" &&
+          OvertimeLedger.adjustment(@row)["commission_action"] != "review" &&
           blocks.empty? && @row.refunded >= @row.details.dig("extra_review", "refund_target").to_i
         @row.details["commission"]["status"] = "pending"
         @row.details.delete("paused_for_extra_refund")
@@ -143,6 +150,8 @@ module Appointments
       rate = @row.checkout.dig("commission", "overtime_bps")
       estimate = @row.details.dig("extra_review", "commission_cents")
       estimate ||= OvertimeLedger.estimated_commission(@row)
+      prior = OvertimeLedger.adjustment(@row)
+      estimate = prior["commission_cents"] if prior["commission_action"] == "retain"
       if record
         valid = @row.details["commission_payee_id"] == @parent.assignment["taker_user_id"] &&
           record["taker_id"] == @parent.taker_id && record["cents"] == estimate && record["status"].in?(%w[pending paused paid settled])
@@ -154,7 +163,7 @@ module Appointments
       held = @row.overtime_refunds.select { |r| r["status"] == "approved" }
         .filter_map { |r| r.dig("approval", "actions", "commission_cents") }.uniq
       basis["commission"] = { "cap" => estimate, "status" => record&.fetch("status", nil), "reserved" => held,
-        "paid" => !!paid, "rate" => rate }
+        "paid" => !!paid, "rate" => rate, "settle_at" => record&.dig("settle_at") }
       clear = basis["party"].in?(%w[user platform]) && (basis["blocks"] - [ "refund" ]).empty? && held.empty?
       suggested = estimate if clear
       value = input["commission"]

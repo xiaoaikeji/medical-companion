@@ -93,17 +93,23 @@ class OrdersFlowTest < ActionDispatch::IntegrationTest
     [ {}, { owner: @buyer.id }, { owner: @buyer.id, patient: @patient.id } ].each do |scope|
       get admins_orders_path(scope)
       assert_select "button[aria-controls=order-filters][aria-expanded=false]"
-      assert_select "#order-filters nav", count: 7
+      assert_select "#order-filters nav", count: 6
+      assert_select "#order-filters select[data-enhanced-select=search][aria-label=加时补款]", count: 1
       assert_select "#order-filters > .list-group.border-top", count: 0
       assert_select "#order-filters nav[aria-label=履约状态], #order-filters nav[aria-label=材料进度]", count: 0
       assert_select "td.order-buyer", count: scope.empty? ? 4 : 0
       assert_select "td.order-service [data-list-text]", text: @service.name
 
       get admins_orders_path(scope.merge(app_id: @apps.first.id, payment_status: "unpaid"))
-      assert_select "#order-filters nav", count: 5
+      assert_select "#order-filters nav", count: 4
       assert_select "#order-filters nav[aria-label=来源应用], #order-filters nav[aria-label=支付状态]", count: 0
       assert_select "nav[aria-label=来源应用] a.active", text: @apps.first.nickname
       assert_select "nav[aria-label=支付状态] a.active", text: "未支付"
+      assert_select ".list-search-actions a[href=?]", admins_orders_path(scope), text: /重置筛选/
+
+      get admins_orders_path(scope.merge(extra: "verify"))
+      assert_select "#order-filters select[aria-label=加时补款]", count: 0
+      assert_select "select[data-enhanced-select=search][aria-label=加时补款] option[selected]", text: "退款待核账"
       assert_select ".list-search-actions a[href=?]", admins_orders_path(scope), text: /重置筛选/
     end
   end
@@ -111,7 +117,8 @@ class OrdersFlowTest < ActionDispatch::IntegrationTest
   test "a selected searchable source remains visible and distinguishes duplicate names" do
     14.times { @apps.first.dup.tap { |app| app.update!(appid: "wx#{SecureRandom.hex(8)}") } }
     get admins_orders_path(app_id: @apps.first.id)
-    assert_select "#order-filters select", count: 0
+    assert_select "#order-filters select", count: 1
+    assert_select "#order-filters select[aria-label=来源应用]", count: 0
     assert_select "select[data-enhanced-select=search][aria-label=来源应用] option[selected]", text: "榕城陪诊 · ##{@apps.first.id}"
   end
 

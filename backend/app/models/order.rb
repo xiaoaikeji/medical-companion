@@ -153,14 +153,14 @@ class Order < ApplicationRecord
 
   def preserve_refund_approval
     refund_in_database.fetch("items", []).each do |entry|
-      if entry.is_a?(Hash) && (entry["kind"] == "overtime" || (entry["kind"] == "service" && !entry["approval"]))
+      if entry.is_a?(Hash) && entry["kind"].in?(%w[service overtime]) && !entry["approval"]
         matches = refund_items.select { |item| item.is_a?(Hash) && item["refund_no"] == entry["refund_no"] }
         unless matches.one? && preserved_refund_request?(entry, matches.first)
           errors.add(:base, "请保留服务退款原申请和依据")
         end
         next
       end
-      next unless entry.is_a?(Hash) && entry["approval"] && entry["kind"].in?(%w[cancellation service])
+      next unless entry.is_a?(Hash) && entry["approval"] && entry["kind"].in?(%w[cancellation service overtime])
       matches = refund_items.select { |row| row.is_a?(Hash) && row["refund_no"] == entry["refund_no"] }
       saved = entry.except("status", "issue", "follow_up")
       allowed = case entry["status"]
@@ -171,6 +171,7 @@ class Order < ApplicationRecord
       current = matches.first
       additions = %w[attempted attempted_at submitted_at channel_refund_no channel_state payer_refund_cents refunded_at
         verified_at failure_reason issue follow_up applied replacement_coupon_id]
+      additions << "dispatch_basis" if entry["kind"] == "overtime" && entry["status"] == "approved"
       fixed = saved.except("channel_state", "applied")
       unless matches.one? && current["kind"] == entry["kind"] && current.slice(*fixed.keys) == fixed && allowed.include?(current["status"]) &&
           (current.keys - entry.keys - additions).empty? && (entry["applied"] || {}).all? { |k, v| current.dig("applied", k) == v } &&

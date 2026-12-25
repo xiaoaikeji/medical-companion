@@ -8,11 +8,14 @@ module Appointments
     def self.kind = "cancellation"
 
     def self.receiver(order, number)
+      return OvertimeRefundReceipt if order.supplement?
       order.service_refunds.any? { |item| item["refund_no"] == number } ? ServiceRefundReceipt : self
     end
 
+    def self.orders = Order.appointments
+
     def self.flag(payment_no, number, issue)
-      PaymentReceiver.locked(Order.appointments.where(payment_no: payment_no)) do |row|
+      PaymentReceiver.locked(orders.where(payment_no: payment_no)) do |row|
         item = row.refund_items.find { |entry| entry["refund_no"] == number && entry["kind"] == kind }
         next unless item
         if !item["attempted"]
@@ -25,7 +28,9 @@ module Appointments
         next if item["issue"] == issue
         item["issue"] = issue
         row.save!
-        if kind == "service"
+        if kind == "overtime"
+          OvertimeRefundReceipt.record!(row, item, "refund_checked")
+        elsif kind == "service"
           Completion.recheck!(row.id, review_only: true) if item["status"].in?(%w[succeeded failed])
           Log.record!(source: "system", category: "appointment", action: "appointment.refund_checked", target: row,
             details: { order_no: row.order_no, refund_no: number, kind: kind, issue: issue, cents: item["amount_cents"] })

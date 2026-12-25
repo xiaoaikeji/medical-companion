@@ -210,7 +210,9 @@ module Admins::OrdersHelper
     return "待核账" if row.payment_review?
     return "部分履行，已完单" if row.status == "completed" && row.details["partial"]
     return "部分履行，已定额" if row.details.dig("extra_review", "commission_cents")
-    return "未使用，待全退" if row.details.dig("extra_review", "decision") == "unused"
+    if row.details.dig("extra_review", "decision") == "unused"
+      return row.refund_status == "full" ? "未使用，已全退" : "未使用，待全退"
+    end
     return "部分履行，待定额" if row.details["extra_review"]
     return "收款待核实" if row.details["extension_state"] == "review"
     return "部分履行待核实" if row.details["partial"]
@@ -227,13 +229,17 @@ module Admins::OrdersHelper
     states = rows.map { |row| segment_status(row) }
     return "加时待核实" if states.any? { |s| s.match?(/待核/) }
     refunds = rows.flat_map(&:overtime_refunds)
-    return "加时退款待核账" if refunds.any? { |item| item["issue"] || item["status"].in?(%w[processing unknown pending]) }
+    return "加时退款待核账" if refunds.any? { |item| item["issue"] || item["status"].in?(%w[unknown pending]) }
+    return "加时退款中" if refunds.any? { |item| item["status"] == "processing" }
+    return "加时佣金待复核" if refunds.any? { |item| item["follow_up"].present? }
     return "加时退款待审" if refunds.any? { |item| item["status"] == "requested" }
     return "加时待出款" if refunds.any? { |item| item["status"] == "approved" }
+    return "加时退款失败" if rows.any? { |r| r.overtime_refunds.last&.dig("status") == "failed" }
     return "加时已驳回" if refunds.last&.dig("status") == "rejected"
     return "加时待退费" if rows.any? { |r| (review = r.details["extra_review"]) && (!review["refund_due"] || review["refund_due"] > r.refunded) }
     return "加时待补款" if states.include?("待补款")
     return "加时中" if states.include?("加时中")
+    return "加时已退款" if refunds.any? { |item| item["status"] == "succeeded" }
     minutes = Appointments::OvertimeLedger.new(order, rows).minutes
     minutes.positive? ? "加时 #{minutes} 分钟" : "补款已关闭"
   end

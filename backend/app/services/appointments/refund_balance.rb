@@ -61,6 +61,23 @@ module Appointments
       "records"
     end
 
+    def verify_queue!(item, basis)
+      earlier = basis.fetch("prior").select { |v| v["status"] == "approved" }.pluck("refund_no")
+      waiting = @order.refund_items.excluding(item).any? do |row|
+        row["status"].in?(%w[unknown processing pending]) ||
+          (earlier.include?(row["refund_no"]) && row["status"] == "approved")
+      end
+      raise Payments::Unavailable, "请先核实前笔退款结果" if waiting
+      basis["prior"].each do |fact|
+        current = @order.refund_items.find { |r| r["refund_no"] == fact["refund_no"] }
+        unless current && (fact["status"] == "requested" ||
+            (fact["amount_cents"] == current["amount_cents"] &&
+              (fact["status"] == current["status"] || (fact["status"] == "approved" && current["status"].in?(%w[failed succeeded])))))
+          raise Catalog::Error, "先前的退款记录已变化"
+        end
+      end
+    end
+
     def verify_receipt!
       p = @order.payment
       source = @order.source

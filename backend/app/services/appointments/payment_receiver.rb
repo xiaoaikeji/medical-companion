@@ -22,6 +22,14 @@ module Appointments
           result: order.payment_status, issue: order.payment["issue"], handoff: order.details.dig("assignment", "handoff") }.compact)
     end
 
+    SEGMENT_NUMBER = <<~SQL.squish.freeze
+      CASE WHEN orders.details->>'kind' = 'overtime' THEN
+        (SELECT COUNT(*) FROM orders part WHERE part.details->>'kind' = 'overtime'
+          AND part.details->>'parent_order_id' = orders.details->>'parent_order_id'
+          AND part.user_id = orders.user_id AND part.app_id = orders.app_id AND part.id <= orders.id)
+      END AS segment_number
+    SQL
+
     def self.financial_records(kind:, admin:)
       actor = Admin.find_by(id: admin.id, enabled: true)
       scope = actor&.view_financial_records? ? Admins::UserAccess.new(actor).orders : Order.none
@@ -34,7 +42,7 @@ module Appointments
             (details->>'kind' IS DISTINCT FROM 'overtime' AND item->>'kind' IN ('cancellation', 'service')) OR
             (details->>'kind' = 'overtime' AND item->>'kind' = 'overtime' AND item->>'applicant_id' = orders.user_id::text
               AND item->>'transaction_no' = payment->>'transaction_no'))").select(<<~SQL.squish)
-            details->>'parent_order_id' AS original_id, details->>'extra_minutes' AS extra_minutes,
+            details->>'parent_order_id' AS original_id, details->>'extra_minutes' AS extra_minutes, #{SEGMENT_NUMBER},
             (SELECT parent.order_no FROM orders parent WHERE parent.id::text = orders.details->>'parent_order_id'
               AND parent.user_id = orders.user_id AND parent.app_id = orders.app_id) AS original_number,
             id, order_no, payment_no, payment->>'transaction_no' AS transaction_no, item->>'refund_no' AS refund_no,
@@ -48,7 +56,7 @@ module Appointments
               ELSE COALESCE(item#>>'{suggestion,basis,applied_cents}', item->>'amount_cents')::bigint END AS amount_cents,
             (item->>'amount_cents')::bigint AS reserved_cents, (item->>'suggested_cents')::bigint AS suggested_cents,
             (item#>>'{suggestion,basis,cash,ceiling_cents}')::bigint AS ceiling_cents,
-            item#>>'{suggestion,basis,cash,reason}' AS estimate_reason, refunded AS refunded_total,
+            item#>>'{suggestion,basis,cash,reason}' AS estimate_reason, refunded AS refunded_total, paid AS payment_total,
             (item#>>'{approval,actions,amount_cents}')::bigint AS approved_cents, (item#>>'{approval,approved_at}')::timestamptz AS approved_at,
             CASE WHEN item->>'status' = 'succeeded' THEN (item->>'payer_refund_cents')::bigint END AS cash_cents,
             (item->>'requested_at')::timestamptz AS recorded_at, item->>'decision' AS decision
@@ -70,7 +78,7 @@ module Appointments
             ELSE 4 END, pos DESC LIMIT 1) AS service_state,
         (SELECT CASE WHEN COUNT(*) = COUNT(item->>'payer_refund_cents') THEN SUM((item->>'payer_refund_cents')::bigint)::bigint END
           FROM jsonb_array_elements(orders.refund->'items') item WHERE item->>'status' = 'succeeded') AS refunded_cash,
-        refunded AS refunded_total, details->>'extra_minutes' AS extra_minutes,
+        refunded AS refunded_total, details->>'extra_minutes' AS extra_minutes, #{SEGMENT_NUMBER},
         (SELECT parent.order_no FROM orders parent WHERE parent.id::text = orders.details->>'parent_order_id'
           AND parent.user_id = orders.user_id AND parent.app_id = orders.app_id) AS original_number
       SQL
@@ -79,10 +87,11 @@ module Appointments
     def self.locked(scope)
       Order.uncached do
         Order.transaction(requires_new: true) do
-          buyer, patient = scope.pick(:user_id, :patient_id)
+          buyer, patient, parent = scope.pick(:user_id, :patient_id, Arel.sql("details->>'parent_order_id'"))
           raise Payments::DeliveryError, "找不到原支付单" unless buyer
           User.lock.find(buyer)
           Patient.lock.find_by!(user_id: buyer, id: patient)
+          Order.appointments.lock.find_by!(id: parent, user_id: buyer, patient_id: patient) if parent
           yield scope.lock.find_by!(user_id: buyer, patient_id: patient)
         end
       end
@@ -158,6 +167,16 @@ module Appointments
 
     def mark_refund_attempted!(number)
       raise Payments::DeliveryError unless @execution && @execution == number
+      parent = @order.parent_order_id || @order.id
+      # A submitted, unresolved sibling must be queried by its own number.
+      group = Order.where(id: parent).or(Order.for_parents(parent))
+      unresolved = group.where.not(id: @order.id).where(<<~SQL.squish)
+        EXISTS (SELECT 1 FROM jsonb_array_elements(refund->'items') prior
+          WHERE prior->>'status' IN ('processing','unknown','pending') OR prior->>'issue' = 'mismatch')
+      SQL
+      if unresolved.exists?
+        raise Payments::Unavailable, "同一预约有退款未核清，请先查原笔"
+      end
       @receipt_class.new(@order, number).attempt!
     end
 

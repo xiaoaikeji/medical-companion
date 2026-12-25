@@ -76,6 +76,7 @@ module Appointments
     def service_adjustment(row)
       # Applications may be approved out of submission order. Each successful
       # transfer strictly increases the original's cumulative refunded amount.
+      return OvertimeLedger.adjustment(row) if row.supplement?
       entries = row.service_refunds.filter_map { |r| r.dig("applied", "commission") if r["status"] == "succeeded" }
       entries.max_by { |entry| entry.fetch("refunded_cents") } || {}
     end

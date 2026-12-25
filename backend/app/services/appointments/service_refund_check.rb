@@ -20,7 +20,7 @@ module Appointments
             @item["responsibility"] == @basis["party"] && RefundReview.note_for(@order, @item) != "核准理由待核实"
           raise Catalog::Error, "请核实申请账号及核准依据"
         end
-        check_queue!
+        RefundBalance.new(@order).verify_queue!(@item, @basis)
         row = Order.find(@order.id)
         replay_request(row)
         check_projection!(yield(row, actor, approved_inputs))
@@ -30,23 +30,6 @@ module Appointments
     end
 
     private
-
-    def check_queue!
-      earlier = @basis.fetch("prior").select { |v| v["status"] == "approved" }.pluck("refund_no")
-      waiting = @order.refund_items.excluding(@item).any? do |row|
-        row["status"].in?(%w[unknown processing pending]) ||
-          (earlier.include?(row["refund_no"]) && row["status"] == "approved")
-      end
-      raise Payments::Unavailable, "请先核实前笔退款结果" if waiting
-      @basis["prior"].each do |fact|
-        current = @order.refund_items.find { |r| r["refund_no"] == fact["refund_no"] }
-        unless current && (fact["status"] == "requested" ||
-            (fact["amount_cents"] == current["amount_cents"] &&
-              (fact["status"] == current["status"] || (fact["status"] == "approved" && current["status"].in?(%w[failed succeeded])))))
-          raise Catalog::Error, "先前的退款记录已变化"
-        end
-      end
-    end
 
     def replay_request(row)
       request = row.service_refunds.find { |r| r["refund_no"] == @item["refund_no"] }

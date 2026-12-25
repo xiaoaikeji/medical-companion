@@ -82,7 +82,8 @@ module Admins
 
     EXTRAS = { "offer" => "待确认", "pending" => "待补款", "scheduled" => "已付待履行",
       "active" => "加时中", "ended" => "本段已结束", "review" => "待核实", "refund" => "待退费",
-      "requested" => "退款待审", "approved" => "待出款", "rejected" => "已驳回", "completed" => "加时已完成", "closed" => "已关闭" }.freeze
+      "requested" => "退款待审", "approved" => "待出款", "rejected" => "已驳回", "processing" => "退款中",
+      "verify" => "退款待核账", "restore" => "佣金待复核", "succeeded" => "已退款", "failed" => "退款失败", "completed" => "加时已完成", "closed" => "已关闭" }.freeze
 
     def self.by_segment(scope, children)
       scope.where("orders.id::text IN (?)", children.select("details->>'parent_order_id'"))
@@ -101,7 +102,14 @@ module Admins
       elsif key == "refund"
         subset.where("refund_status = 'processing' OR (details->'extra_review' IS NOT NULL AND
           (details#>>'{extra_review,refund_due}' IS NULL OR (details#>>'{extra_review,refund_due}')::bigint > refunded))")
-      elsif key.in?(%w[requested approved rejected])
+      elsif key.in?(%w[verify restore processing])
+        condition = case key
+        when "verify" then "r->>'issue' IS NOT NULL OR r->>'status' IN ('unknown','pending')"
+        when "restore" then "r->'follow_up' <> '{}'::jsonb"
+        when "processing" then "r->>'status' = 'processing' AND r->>'issue' IS NULL"
+        end
+        subset.where("EXISTS (SELECT 1 FROM jsonb_array_elements(refund->'items') r WHERE r->>'kind' = 'overtime' AND (#{condition}))")
+      elsif key.in?(%w[requested approved rejected succeeded failed])
         subset.where("refund->'items' @> ?::jsonb", [ { kind: "overtime", status: key } ].to_json)
       else
         state = { "pending" => "pending_payment", "active" => "in_service", "closed" => "cancelled",

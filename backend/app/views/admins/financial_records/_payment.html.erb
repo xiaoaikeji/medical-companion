@@ -9,7 +9,7 @@
    prefix = refund ? "refund-#{row[:refund_no]}" : "receipt-#{row.id}" %>
 <div class="modal-body px-3 px-sm-4">
   <% if original %>
-    <div class="mb-3 fw-medium">加时补款 · <%= row[:extra_minutes] %> 分钟 · 原订单 <%= original %></div>
+    <div class="mb-3 fw-medium">加时补款 · 第 <%= row[:segment_number] %> 段 · <%= row[:extra_minutes] %> 分钟 · 原订单 <%= original %></div>
   <% end %>
   <% if row.has_attribute?(:payment_issue) && row[:payment_issue] %>
     <div class="alert alert-warning mb-3" role="alert">
@@ -48,6 +48,7 @@
          amounts["状态"] = Appointments::ServiceRefundReview::RESULTS.fetch(row[:status], amounts["状态"])
          amounts["驳回时间"] = admin_list_time(row[:reviewed_at]&.in_time_zone) if row[:status] == "rejected"
          amounts["申请金额"] = "未填写" unless row[:amount_cents]
+         amounts["本段实付"] = financial_amount(row[:payment_total]) if original
          amounts["累计已退"] = financial_amount(row[:refunded_total])
          amounts["申请时上限"] = financial_amount(row[:ceiling_cents])
          amounts["本笔占用"] = financial_amount(row[:reserved_cents]) if row[:status].in?(Appointments::RefundBalance::OPEN)
@@ -63,14 +64,14 @@
            amounts["核实时间"] = admin_list_time(row[:verified_at].in_time_zone) if row[:verified_at]
            amounts["退款成功时间"] = admin_list_time(row[:refunded_at].in_time_zone) if row[:refunded_at]
            amounts["失败原因"] = row[:failure_reason] if row[:failure_reason]
-           amounts["权益跟进"] = "有差异，请查看原单" if row[:benefits_pending]
+           amounts[original ? "佣金复核" : "权益跟进"] = "有差异，请查看原单" if row[:benefits_pending]
          end
        end
      else
        amounts = { "应付金额" => financial_amount(row[:amount_cents]), "实付现金" => financial_amount(row[:cash_cents]), "付款时间" => time }
        if row.has_attribute?(:service_state) && row[:service_state]
          amounts[original ? "加时退款" : "服务售后"] = Appointments::ServiceRefundReview::RESULTS.fetch(row[:service_state]) do
-           { "restore" => "权益待处理", "verify" => "退款待核账" }.fetch(row[:service_state], "待人工审核")
+           { "restore" => (original ? "佣金待复核" : "权益待处理"), "verify" => "退款待核账" }.fetch(row[:service_state], "待人工审核")
          end
          amounts["累计实退现金"] = financial_amount(row[:refunded_cash], fallback: "待核实") if row[:refunded_total].positive?
          amounts["累计已退"] = financial_amount(row[:refunded_total])

@@ -70,7 +70,9 @@
              end %>
           <% if @refunds && row.has_attribute?(:refund_issue)
                state = "退款待核账" if row[:refund_issue]
-               state = "权益待处理" if !row[:refund_issue] && row[:benefits_pending]
+               if !row[:refund_issue] && row[:benefits_pending]
+                 state = row[:request_kind] == "overtime" ? "佣金待复核" : "权益待处理"
+               end
              end %>
           <tr>
             <%= admin_list_id(row.id) %>

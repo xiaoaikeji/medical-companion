@@ -48,7 +48,7 @@ module Appointments
       nil
     end
 
-    def self.review_basis!(parent, row, item)
+    def self.review_basis!(parent, row, item, reservation: nil)
       identity = UserApp.lock("FOR SHARE").find_by(id: item["identity_id"], user_id: row.user_id, status: "active")
       original = item.dig("suggestion", "basis", "cash")
       unless identity && App.wechat_mini_programs.lock("FOR SHARE").find_by(appid: identity.appid)&.accessible? &&
@@ -57,7 +57,7 @@ module Appointments
           item["transaction_no"] == row.payment["transaction_no"]
         raise Catalog::Error, "请核实申请人和本段原交易"
       end
-      new(parent, row, identity).quote(item["requested_cents"], current: item)
+      new(parent, row, identity).quote(item["requested_cents"], current: item, reservation: reservation)
     end
 
     def initialize(parent, row, identity)
@@ -69,7 +69,7 @@ module Appointments
     def scope = [ @parent.id, @row.id, @row.user_id, @row.payment_no ].to_json
     def history = @row.overtime_refunds.reverse.map { |item| result(item) }
 
-    def quote(cents, current: nil)
+    def quote(cents, current: nil, reservation: nil)
       unless cents.nil? || (cents.is_a?(Integer) && cents.positive? && cents < 2**63)
         raise Catalog::Error, "申请金额请按正整数分填写，或留空"
       end
@@ -84,7 +84,7 @@ module Appointments
         raise Catalog::Error, "请核实原单来源和下单账号"
       end
       available = @balance.available
-      unless @row.refund_items.all? { |r| valid_record?(r) } && (!current || current["amount_cents"] <= available)
+      unless @row.refund_items.all? { |r| valid_record?(r) } && (!current || (reservation || current["amount_cents"]) <= available)
         raise Catalog::Error, "请核实本段原申请和付款归属"
       end
       reserved = [ cents || available, available ].min
@@ -109,7 +109,58 @@ module Appointments
           @parent.fulfillment["termination"], @row.checkout, @row.fulfillment, @finding, @row.payment ].to_json) }.compact
     end
 
-    def submit!(cash, reason)
+    def self.follow_up!(admin, id, segment:, version:, refund_no:, action:)
+      Admins::UserAccess.with_order_handler(admin) do |scope, actor|
+        orders = scope.appointments.where(id: Directory.id(id))
+        raise Patients::Denied unless orders.exists?
+        PaymentReceiver.locked(orders) do |parent|
+          row = OvertimeLedger.new(parent).rows.find { |r| r.id == Directory.id(segment) }
+          raise Patients::Denied unless row && scope.supplements.exists?(row.id)
+          raise Catalog::Error, "本段已变化，请刷新核实" unless row.lock_version == version
+          Completion.verify_round!(parent)
+          OvertimeRules.verify_segment!(parent, row)
+          balance = RefundBalance.new(row)
+          balance.verify_receipt!
+          item = OvertimeRefundReceipt.new(row, refund_no).item
+          raise Catalog::Error, "请核实本段原付款与退款" if item["issue"] || !balance.unique_number?(item)
+          case action
+          when "extra_reapply"
+            reapply!(parent, row, item, actor)
+          when "extra_restore"
+            unless item["status"] == "succeeded" && item["verified_at"] && item["follow_up"].present?
+              raise Catalog::Error, "请先核实退款成功凭据和本段差异"
+            end
+            OvertimeRefundRestoration.new(parent, row, item).apply!
+            row.save!
+            Overtime.record!(parent, "extra_restored", actor: actor, row: row, refund: item)
+            item["follow_up"].blank?
+          else
+            raise Catalog::Error, "请核对本段办理方式"
+          end
+        end
+      end
+    rescue Payments::InvalidResult
+      raise Catalog::Error, "请核实本段原退款记录"
+    end
+
+    def self.reapply!(parent, row, item, actor)
+      unless item["status"] == "failed" && item["channel_state"] == "CLOSED" && item["verified_at"] &&
+          item["attempted"] && item["failure_reason"] && item["channel_refund_no"].present? && !item["refunded_at"] &&
+          item["payer_refund_cents"].to_i.zero? && row.overtime_refunds.none? { |r| r["previous_refund_no"] == item["refund_no"] } &&
+          row.refund_items.none? { |r| r["issue"] || r["status"].in?(%w[processing pending unknown]) }
+        raise Catalog::Error, "先核实原申请终止且未退款，不能重复提单"
+      end
+      identity = UserApp.lock("FOR SHARE").find_by(id: item["identity_id"], user_id: row.user_id, status: "active")
+      raise Patients::Denied unless identity && App.wechat_mini_programs.lock("FOR SHARE").find_by(appid: identity.appid)&.accessible?
+      flow = new(parent, row, identity)
+      cash = flow.quote(item.fetch("amount_cents"))
+      reason = reason_for(row, item)
+      raise Catalog::Error, "原申请或额度已变化" unless reason.present? && cash["amount_cents"] == item["amount_cents"]
+      flow.submit!(cash, reason, previous: item, actor: actor)
+    end
+    private_class_method :reapply!
+
+    def submit!(cash, reason, previous: nil, actor: nil)
       existing = @row.overtime_refunds.find { |item| item["version"] == cash["version"] }
       if existing
         raise Catalog::Error, "请核对原申请" unless self.class.reason_for(@row, existing) == reason &&
@@ -126,12 +177,13 @@ module Appointments
         "transaction_no" => @row.payment.fetch("transaction_no"), "refund_no" => number,
         "reason" => RefundReview.note_cipher.encrypt_and_sign(reason, purpose: self.class.purpose(@row, number)),
         "suggestion" => { "calculated_at" => now, "basis" => { "cash" => original } })
+      item.merge!("previous_refund_no" => previous["refund_no"], "reapplied_by" => actor.id) if previous
       if @row.details.dig("commission", "status") == "pending"
         @row.details["commission"]["status"] = "paused"
         @row.details["paused_for_extra_refund"] = true
       end
       @row.update!(refund: @row.refund.merge("items" => @row.refund_items + [ item ]), refund_status: "processing")
-      Overtime.record!(@parent, "extra_refund", actor: @parent.user, row: @row, refund: item)
+      Overtime.record!(@parent, previous ? "extra_reapplied" : "extra_refund", actor: actor || @parent.user, row: @row, refund: item)
       result(item)
     end
 
@@ -139,7 +191,8 @@ module Appointments
 
     def result(item)
       raise Patients::Denied unless valid_record?(item)
-      item.slice("refund_no", "requested_at", "status", "requested_cents").merge(
+      item.slice("refund_no", "requested_at", "status", "requested_cents", "previous_refund_no", "refunded_at").merge(
+        "payer_refund_cents" => (item["payer_refund_cents"] if item["status"] == "succeeded"),
         "approved_cents" => item.dig("approval", "actions", "amount_cents")).compact
     end
 

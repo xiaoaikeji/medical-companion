@@ -147,6 +147,21 @@ module Admins
     def refund_follow_up
       return head :forbidden unless user_access.coordinate_orders?
       row = @scope.appointments.find(Directory.id(params[:id]))
+      if params[:operation].in?(%w[extra_reapply extra_restore])
+        number = params[:refund_no]
+        return head :bad_request unless number.is_a?(String) && Payments::NUMBER.match?(number)
+        location = admins_order_path(row, @base.merge(list_page_params, anchor: "extra-refund-#{number}"))
+        result = Appointments::OvertimeRefund.follow_up!(current_admin, row.id, segment: params[:segment],
+          version: arrival_version, refund_no: number, action: params[:operation])
+        if params[:operation] == "extra_reapply"
+          redirect_to location, notice: "已关联前次加时退款，新申请待审核", status: :see_other
+        elsif result
+          redirect_to location, notice: "已按原方案处理本段差异", status: :see_other
+        else
+          redirect_to location, alert: "本段仍有差异，请核实原因", status: :see_other
+        end
+        return
+      end
       service = params[:operation].in?(%w[service_reapply service_benefits])
       anchor = service ? "service-refunds" : "cancellation"
       if service && params[:refund_no].is_a?(String) && Payments::NUMBER.match?(params[:refund_no])

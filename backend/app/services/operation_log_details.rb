@@ -125,7 +125,11 @@ class OperationLogDetails
         fields["退款单号"] = data["refund_no"]
         fields["申请金额"] = data["requested_cents"].is_a?(Integer) ? Yuan.format(data["requested_cents"]) : "未填写"
         fields["申请时建议"] = Yuan.format(data["suggested_cents"]) if data["suggested_cents"].is_a?(Integer)
-        fields["本笔占用"] = Yuan.format(data["amount_cents"]) if data["amount_cents"].is_a?(Integer)
+        closed = Appointments::RefundBalance::TERMINAL.include?(data["step"])
+        fields[closed ? "本笔金额" : "本笔占用"] = Yuan.format(data["amount_cents"]) if data["amount_cents"].is_a?(Integer)
+        fields["实退现金"] = Yuan.format(data["cash"]) if data["cash"].is_a?(Integer)
+        fields["核账提示"] = Appointments::RefundReceipt::ISSUES[data["issue"]] if data["issue"]
+        fields["佣金复核"] = "待复核" if data["differences"]&.include?("commission")
       end
       fields["加时时长"] = "#{data['minutes']} 分钟" if data["minutes"].is_a?(Integer)
       fields["本段应付"] = Yuan.format(data["cents"]) if data["cents"].is_a?(Integer) && data["cents"] >= 0

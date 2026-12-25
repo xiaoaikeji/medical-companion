@@ -571,9 +571,16 @@ class OrderConcurrencyTest < ActiveSupport::TestCase
     worker = Appointments::Overtime.new(@session)
     agreed = as_worker { worker.agree!(row.id, version: proposed) }
     segment = received(Order.find(owner.purchase!(row.id, version: agreed)))
-    travel_to segment.scheduled_at
-    as_worker { worker.enter!(row.id, version: row.reload.lock_version, segment: segment.id) }
-    travel 1.hour
+    args[:version] = row.reload.lock_version
+    proposed = owner.propose!(row.id, **args, ticket: owner.preview(row.id, **args)["ticket"])
+    agreed = as_worker { worker.agree!(row.id, version: proposed) }
+    sibling = received(Order.find(owner.purchase!(row.id, version: agreed)))
+    [ segment, sibling ].each do |part|
+      travel_to part.scheduled_at
+      as_worker { worker.enter!(row.id, version: row.reload.lock_version, segment: part.id) }
+      travel 1.hour
+      as_worker { worker.finish!(row.id, version: row.reload.lock_version, segment: part.id) }
+    end
     as_worker { Appointments::Completion.submit!(@session, row.id, **current(row.reload)) }
     flow = Appointments::OvertimeRefund
     quote = flow.preview(@a, row.id, segment: segment.id, requested_cents: 4000)
@@ -597,6 +604,37 @@ class OrderConcurrencyTest < ActiveSupport::TestCase
     assert_equal [ "approved", 4000 ], segment.reload.overtime_refunds.sole.values_at("status", "amount_cents")
     assert_equal 1, Log.where(target_id: row.id, action: "appointment.extra_refund").count
     assert_equal 1, Log.where(target_id: row.id, action: %w[appointment.extra_approved appointment.extra_rejected]).count
+    number = request[:number]
+    runner = Appointments::OvertimeRefundExecution.new(row.id, segment: segment.id, refund_no: number, http: Object.new)
+    other_plan = flow.preview(@a, row.id, segment: sibling.id, requested_cents: 4000)
+    other = flow.request!(@a, row.id, segment: sibling.id, ticket: other_plan["ticket"], reason: "核实第二段")
+    sibling_request = { segment: sibling.id, number: other.fetch("refund_no") }
+    quote = review.preview(second, row.id, **sibling_request)
+    review.decide!(second, row.id, **sibling_request, ticket: quote.ticket)
+    other_runner = Appointments::OvertimeRefundExecution.new(row.id, segment: sibling.id, refund_no: other["refund_no"], http: Object.new)
+    Payments::OrderLock.try_synchronize(:appointment_refund, row.id) do
+      Thread.new do
+        ApplicationRecord.connection_pool.with_connection do
+          assert_raises(Payments::Unavailable) { other_runner.run! }
+        end
+      end.value
+    end
+    race(-> { runner.with_payment(segment.payment_no) { |record| record.mark_refund_attempted!(number) } }) do
+      assert_raises(Payments::Unavailable) do
+        other_runner.with_payment(sibling.payment_no) { |record| record.mark_refund_attempted!(other["refund_no"]) }
+      end
+    end
+    assert_equal "approved", sibling.reload.overtime_refunds.sole["status"]
+    result = lambda do
+      Appointments::PaymentReceiver.with_payment(segment.payment_no) do |record|
+        record.refund(number)
+        record.apply!(kind: :refund, refund_no: number, refund_cents: 4000, payer_refund_cents: 3990,
+          state: "SUCCESS", refund_id: "500000000000103")
+      end
+    end
+    race(result) { result.call }
+    assert_equal 4000, segment.reload.refunded
+    assert_equal 1, Log.where(target_id: row.id, action: "appointment.extra_refund_succeeded").count
   ensure
     if second
       Setting.where(key: "admin_user_access:#{second.id}").delete_all
