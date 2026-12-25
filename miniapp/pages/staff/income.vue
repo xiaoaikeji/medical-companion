@@ -1,10 +1,11 @@
 <script setup>
 import { ref, computed, watch } from 'vue'
+import WithdrawalSecond from './components/withdrawal_second.vue'
 import IncomeSecond from './components/income_second.vue'
 import { secondAppearance } from '@/store/appearance.js'
 import { relation } from '@/utils/staff.js'
 import { openOrder } from '@/store/staff.js'
-import { onLoad, onShow } from '@dcloudio/uni-app'
+import { onLoad, onShow, onHide } from '@dcloudio/uni-app'
 import {
   user,
   active,
@@ -30,7 +31,6 @@ import {
   recoverIncome,
   receiveAs,
 } from '@/utils/income.js'
-import { cents } from '@/utils/refunds.js'
 import { staffMoney, fundChange } from '@/utils/staff-display.js'
 import { localTime, day } from '@/utils/format.js'
 import { demoMode } from '@/store/session.js'
@@ -161,8 +161,93 @@ const bills = computed(() => {
 function toggleEntry(id) {
   if (a.value) expanded.value = expanded.value === id ? '' : id
 }
-const q = computed(() => a.value && cashQuote(a.value, cents(amount.value), method.value, tail.value))
+const secondWithdrawal = computed(() => secondAppearance.value && ['cash', 'records'].includes(tab.value))
+const methods = computed(() => rules.value?.methods?.filter(s => ['微信', '银行卡'].includes(s)) || [])
+const sent = ref(false)
+const myRequests = computed(() => w.value?.requests.filter(r => r.owner === owner) || [])
+const request = no => w.value?.requests.find(r => r.no === no && r.owner === owner)
+const pending = r => !!r && r.owner === owner && !r.closed && r.status === '待审核'
+
+// 保留原输入规则。长金额从十进制文本直接取分，避免乘除 100 产生一分偏差。
+function inputCents(value) {
+  const text = String(value).trim()
+  if (!/^\d+(\.\d{1,2})?$/.test(text)) return NaN
+  const [yuan, fraction = ''] = text.split('.')
+  return Number(yuan + fraction.padEnd(2, '0'))
+}
+function quote() {
+  return a.value && cashQuote(a.value, inputCents(amount.value), method.value, tail.value)
+}
+const q = computed(quote)
 const dest = computed(() => a.value && receiveAs(a.value, method.value, tail.value))
+const form = computed(() => {
+  if (!a.value || tab.value !== 'cash') return null
+  const { fee, min, limit } = rules.value
+  return {
+    free: staffMoney(balance.value.free), min: staffMoney(min), limit, fee: staffMoney(fee),
+    net: staffMoney(q.value.net > 0 && !q.value.error ? q.value.net : null),
+    amount: amount.value, methods: methods.value, method: method.value,
+    tail: method.value === '银行卡' ? tail.value : '', mask: dest.value?.mask || '',
+    agreed: agreed.value, error: error.value, sent: sent.value,
+  }
+})
+function all() {
+  if (a.value) editAmount(staffMoney(balance.value.free, '').replace(/,/g, ''))
+}
+function editAmount(text) {
+  error.value = ''
+  amount.value = text
+}
+function editTail(text) {
+  error.value = ''
+  agreed.value = false
+  tail.value = text
+}
+function acknowledge() {
+  if (!dest.value) {
+    error.value = method.value === '银行卡' ? '请填写虚构卡号的末四位' : '请选择已开放的收款方式'
+    return
+  }
+  error.value = ''
+  agreed.value = !agreed.value
+}
+
+const history = computed(() => myRequests.value.map(r => {
+  const details = []
+  const paid = r.status === '已打款'
+  if (expanded.value === r.no) {
+    details.push(['申请编号', r.no], ['本人收款', r.to.mask])
+    if (r.reviewed) details.push(['审核通过', localTime(r.reviewed)])
+    if (r.closed) details.push([paid ? '打款时间' : '处理时间', localTime(r.closed)])
+    if (paid || !r.closed) {
+      details.push(['手续费', staffMoney(r.fee)])
+      if (r.fee) details.push([paid ? '实际打款' : '预计到账', staffMoney(r.net)])
+    }
+    if (paid && r.receipt) details.push(['模拟凭据', r.receipt])
+  }
+  const note = r.unknown ? '款项仍冻结，请勿重复申请。'
+    : r.closed ? (paid ? '' : '已全额解冻，不收手续费。核准追回另列在资金变动中。')
+      : r.status === '待打款' ? '审核已通过，申请金额仍冻结。' : '申请金额已冻结。'
+  return {
+    no: r.no, method: r.to.method, at: localTime(r.at), status: r.status,
+    amount: staffMoney(r.amount), note, reason: r.note, details,
+    canCancel: pending(r), unknown: !!r.unknown, closed: !!r.closed,
+    events: demoMode ? eventsFor(r) : [],
+  }
+}))
+
+// 审核与转账仅为本地开发事件。过期的选择不能顺着新状态继续处理。
+function eventsFor(r) {
+  if (!r || r.closed) return []
+  if (pending(r)) return ['通过', '驳回']
+  if (r.status === '待打款') return ['开始打款']
+  if (r.status === '打款中') return r.unknown ? ['核实成功', '核实失败'] : ['未知', '核实成功', '核实失败']
+  return []
+}
+function demoResult({ no, event }) {
+  const row = request(no)
+  if (demoMode && eventsFor(row).includes(event)) process(row, channel.indexOf(event))
+}
 const key = 'withdraw-' + Date.now()
 const channel = ['通过', '开始打款', '未知', '核实成功', '核实失败', '驳回']
 const dev = ['推进至下一结算日', '业务时间前进 1 天', '核准追回 100 元', '冲正原扣款', '下一次提交失败']
@@ -170,8 +255,9 @@ onLoad((args) => {
   if (!a.value) return
   tab.value = Object.hasOwn(tabs, args.tab) ? args.tab : 'summary'
   index.value = Number(args.index) === 1 ? 1 : 0
-  method.value = w.value.dest?.method || rules.value.methods[0]
-  tail.value = w.value.dest?.tail || ''
+  const previous = w.value.dest?.method
+  method.value = methods.value.includes(previous) ? previous : methods.value[0] || ''
+  tail.value = /^\d{4}$/.test(w.value.dest?.tail) ? w.value.dest.tail : ''
 })
 onShow(() => {
   if (a.value) synchronizeOrders()
@@ -202,47 +288,96 @@ function filterBy(i) {
   expanded.value = ''
 }
 function use(s) {
+  if (!methods.value.includes(s) || method.value === s) return
   method.value = s
   agreed.value = false
+  error.value = ''
 }
-function ask(r) {
-  selected.value = r.no
+function dismiss() {
+  panel.value = selected.value = ''
+  tx.value = null
+}
+function ask(item) {
+  if (!a.value || panel.value || tab.value !== 'records') return
+  const row = request(typeof item === 'string' ? item : item?.no)
+  if (!pending(row)) return toast('申请状态已变化，请查看最新进度')
+  selected.value = row.no
+  tx.value = { amount: row.amount, to: { ...row.to } }
   panel.value = '撤回提现'
 }
+
+// 除当前报价，核对时的规则、旧收款设置和可用余额也必须保持有效。
+function context() {
+  const { min, limit, fee, methods: available } = terms(a.value)
+  const { free, owed } = totals(a.value)
+  const original = w.value.dest
+  return JSON.stringify([amount.value, method.value, tail.value, agreed.value, min, limit, fee,
+    available, free, owed, w.value.requests.length,
+    original?.method, original?.tail])
+}
 function query() {
+  if (!a.value || panel.value || sent.value || tab.value !== 'cash') return
   focus.value = false
-  if (!a.value) return
-  error.value = q.value.error || (!agreed.value ? '请确认收款方式属于本人' : '')
+  const offer = quote()
+  error.value = !methods.value.length ? '暂无开放的收款方式'
+    : offer.error || (!agreed.value ? '请确认收款方式属于本人' : '')
   if (error.value) {
-    focus.value = !!q.value.error
+    focus.value = !!offer.error
     return
   }
-  w.value.dest = { method: method.value, tail: tail.value }
-  tx.value = q.value
+  tx.value = { ...offer, context: context() }
   panel.value = '核对提现'
 }
+function changed() {
+  if (!panel.value || !a.value || !tx.value) return false
+  const prior = tx.value
+  if (panel.value === '撤回提现') {
+    const row = request(selected.value)
+    return !pending(row) || row.amount !== prior.amount || row.to.mask !== prior.to.mask
+  }
+  const offer = quote()
+  return !agreed.value || !!offer.error || context() !== prior.context ||
+    offer.amount !== prior.amount || offer.net !== prior.net || offer.fee !== prior.fee ||
+    offer.to?.method !== prior.to.method || offer.to?.mask !== prior.to.mask
+}
+function invalidateReview() {
+  const cancel = panel.value === '撤回提现'
+  dismiss()
+  if (cancel) return toast('申请状态已变化，请查看最新进度')
+  agreed.value = false
+  error.value = '提现信息已变化，请重新核对'
+}
+watch(changed, stale => { if (stale) invalidateReview() }, { flush: 'sync' })
+onHide(() => { if (panel.value) dismiss() })
 function confirm() {
-  if (!a.value || !panel.value) return
-  const action = panel.value
-  panel.value = ''
-  if (action === '撤回提现') {
-    const err = withdrawEvent(a.value, selected.value, '撤回', { actor: a.value })
+  if (!a.value || !panel.value || !tx.value) return
+  if (changed()) return invalidateReview()
+  const cancel = panel.value === '撤回提现', no = selected.value
+  const offer = cancel ? null : quote()
+  dismiss()
+  if (cancel) {
+    const err = withdrawEvent(a.value, no, '撤回', { actor: a.value })
     toast(err || '已撤回，冻结款已释放')
     return
   }
+  if (sent.value) return
   if (consume('提交失败')) {
     error.value = '网络异常，已保留输入，请核对原记录后重试'
     return
   }
-  const result = withdrawFunds(a.value, a.value, tx.value, key)
+  const wallet = w.value, before = wallet.dest
+  wallet.dest = { method: method.value, tail: method.value === '银行卡' ? tail.value : '' }
+  const result = withdrawFunds(a.value, a.value, offer, key)
   if (result.error) {
+    wallet.dest = before
     error.value = result.error
     return
   }
+  sent.value = true
   go('staff/income', { tab: 'records' }, true)
 }
 function process(r, i) {
-  if (!a.value || !demoMode) return
+  if (!a.value || !demoMode || tab.value !== 'records' || request(r.no) !== r) return
   const event = channel[i]
   const error = withdrawEvent(a.value, r.no, event, {
     operator: '本地运营',
@@ -256,13 +391,19 @@ function process(r, i) {
 </script>
 <template>
   <page-meta :page-style="panel ? 'overflow:hidden' : ''" />
-  <view class="care-page bc" :class="secondIncome ? 'care-second income-b' : 'care-equity'">
-    <view class="care-header"><custom-page-header :inverse="!secondIncome" back :title="tabs[tab]" /></view>
+  <view class="care-page bc" :class="secondAppearance ? ['care-second', tab === 'cash' ? 'cash-b' : 'income-b'] : 'care-equity'">
+    <view class="care-header"><custom-page-header :inverse="!secondAppearance" back :title="tabs[tab]" /></view>
     <template v-if="a">
       <income-second v-if="secondIncome" class="wallet-b" :summary="tab === 'summary'" :balance="balance"
         :commissions="w.commission.length" :requests="w.requests.length" :estimates="tab === 'summary' ? estimates : []"
         :index="index" :bills="bills" @filter="filterBy" @toggle="toggleEntry" @order="viewOrder"
         @ledger="open('ledger', $event)" @cash="open('cash')" @records="open('records')" />
+      <withdrawal-second v-else-if="secondWithdrawal" class="withdraw-b"
+        :form="form" :rows="tab === 'records' ? history : []" :expanded="expanded"
+        :frozen="balance.frozen" :demo="demoMode" :can-apply="balance.free > 0 && !balance.owed"
+        @amount="editAmount" @all="all" @method="use" @tail="editTail" @agree="acknowledge"
+        @submit="query" @toggle="toggleEntry" @withdraw="ask" @simulate="demoResult"
+        @records="open('records')" @cash="open('cash')" />
       <template v-else-if="tab === 'summary'">
         <view class="bc-hero">
           <view class="bc-between"
@@ -358,7 +499,7 @@ function process(r, i) {
               :cursor-spacing="130"
               v-model="amount"
               placeholder="输入金额"
-            /><view class="bc-link all" @tap="amount = (balance.free / 100).toFixed(2)">全部</view></view
+            /><view class="bc-link all" @tap="all">全部</view></view
           >
           <view class="bc-note"
             >可用 {{ staffMoney(balance.free) }} · 最低 {{ staffMoney(rules.min) }} · 每日 {{ rules.limit }} 次</view
@@ -409,7 +550,7 @@ function process(r, i) {
           ><view class="bc-sub">审核通过后仍冻结，打款成功仅扣冻结款。</view></view
         >
         <view v-if="!w.requests.length" class="bc-card">暂无提现申请</view>
-        <view v-for="r in w.requests" :key="r.no" class="bc-card">
+        <view v-for="r in myRequests" :key="r.no" class="bc-card">
           <view class="bc-between"
             ><text class="bc-money">{{ staffMoney(r.amount) }}</text
             ><text class="bc-link status">{{ r.status }}</text></view
@@ -433,8 +574,22 @@ function process(r, i) {
       <picker class="simulate" v-if="demoMode" :range="dev" @change="simulate(+$event.detail.value)"
         ><view class="dev">开发预览 · 业务时间与资金事件 ›</view></picker
       >
-      <custom-panel v-if="panel" :title="panel" @close="panel = ''">
-        <view class="bc-note" v-if="panel === '撤回提现'"
+      <custom-panel v-if="panel" :title="panel" :second="secondWithdrawal" :sensitive="secondWithdrawal" @close="dismiss">
+        <view v-if="secondWithdrawal && tx" class="review">
+          <view class="bc-between"><text>本人收款</text><text>{{ tx.to.mask }}</text></view>
+          <template v-if="panel === '核对提现'">
+            <view class="bc-between">申请金额<text>{{ staffMoney(tx.amount) }}</text></view>
+            <view class="bc-between">手续费<text>{{ staffMoney(tx.fee) }}</text></view>
+            <view class="bc-between total">预计到账<text>{{ staffMoney(tx.net) }}</text></view>
+            <view class="hint">提交后冻结申请全额。预计 1 至 3 个工作日，以实际处理结果为准。</view>
+          </template>
+          <template v-else>
+            <view class="bc-between">申请编号<text>{{ selected }}</text></view>
+            <view class="bc-between total">解冻金额<text>{{ staffMoney(tx.amount) }}</text></view>
+            <view class="hint">撤回免手续费。全额解冻后，如有核准追回款项，将另列扣回。</view>
+          </template>
+        </view>
+        <view class="bc-note" v-else-if="panel === '撤回提现'"
           >全额解冻，不收手续费。若有已核准追回，解冻后按原单另列扣回。</view
         >
         <template v-else-if="tx"
@@ -456,8 +611,15 @@ function process(r, i) {
   </view>
 </template>
 <style scoped>
+.cash-b { padding-bottom:calc(166px + env(safe-area-inset-bottom)); }
 .income-b { padding-bottom:calc(14px + env(safe-area-inset-bottom)); }
-.income-b .dev { padding:14px; font-size:12px; text-align:center; color:var(--care-muted); }
+.review { font-size:14px; font-variant-numeric:tabular-nums; }
+.review .bc-between { padding:16rpx 0; color:var(--care-muted); }
+.review .bc-between text:last-child { color:var(--care-text); text-align:right; overflow-wrap:anywhere; }
+.review .total { border-top:1px solid var(--care-border); color:var(--care-link); font-weight:600; }
+.review .total text:last-child { color:var(--care-link); font-size:max(18px,36rpx); }
+.review .hint { color:#805129; background:var(--care-tint); font-size:13px; line-height:1.55; padding:20rpx; margin:10rpx 0 24rpx; border-radius:10rpx; }
+.care-second .dev { padding:14px; font-size:12px; text-align:center; color:var(--care-muted); }
 .figure {
   font-variant-numeric: tabular-nums;
   font-weight: 650;

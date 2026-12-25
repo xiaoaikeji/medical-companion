@@ -8,7 +8,6 @@ import { createMarket } from '../mock/benefits.js'
 import { day, localTime } from '../utils/format.js'
 import { relation } from '../utils/staff.js'
 import { staffMoney, fundChange } from '../utils/staff-display.js'
-import { cents } from '../utils/refunds.js'
 import * as income from '../utils/income.js'
 
 const script = readFileSync(new URL('../pages/staff/income.vue', import.meta.url), 'utf8')
@@ -19,13 +18,14 @@ const at = Date.UTC(2026, 11, 25, 2)
 const facts = bill => Object.fromEntries(bill.details)
 
 // 运行页面脚本和原结算、权限函数。时钟、页面生命周期与导航使用本地替身。
-function mount({ role = '服务人员', disabled = false, second = true, tab = 'ledger', index = 0 } = {}) {
+function mount({ role = '服务人员', disabled = false, second = true, demoMode = false, tab = 'ledger', index = 0 } = {}) {
   const account = initBenefits(localAccount('worker'), createMarket())
   const p = { id: 'chen', user: account.id, bound: true, status: '已通过', disabled, rest: true }
   account.team = [p]
   account.application = p
   account.time = () => at
-  const w = income.wallet(account)
+  income.wallet(account)
+  const w = account.wallet
   const customer = { id: 'buyer', team: account.team }
   const active = ref(account.id), user = ref(account), lab = { epoch: 1, role }
   const base = { no: 'S1', version: 2, owner: customer.id, assigned: p.id, finishedBy: p.id,
@@ -38,23 +38,34 @@ function mount({ role = '服务人员', disabled = false, second = true, tab = '
     { ...base, no: 'S4', status: '待服务', started: 0, ended: 0, completedAt: 0 },
   ].map(order => ({ account: customer, order }))
   const routes = []
-  let load, show, flush
+  let load, show, hide
+  const watchers = [], notices = []
+  const flush = () => watchers.forEach(fn => fn())
   const bindings = {
-    ...income, staffMoney, fundChange, relation, cents, localTime, day, active, user, lab, ref, computed,
-    secondAppearance: ref(second), demoMode: false, records: () => rows,
+    ...income, staffMoney, fundChange, relation, localTime, day, active, user, lab, ref, computed,
+    secondAppearance: ref(second), demoMode, records: () => rows,
     allowed: computed(() => switchable(user.value?.application, user.value)),
-    watch(source, action) { flush = () => action(source.value) },
-    onShow(fn) { show = fn }, onLoad(fn) { load = fn },
+    watch(source, action) {
+      const get = typeof source === 'function' ? source : () => source.value
+      let old = get()
+      watchers.push(() => {
+        const next = get()
+        if (old !== next) { old = next; action(next) }
+      })
+    },
+    onHide(fn) { hide = fn }, onShow(fn) { show = fn }, onLoad(fn) { load = fn },
     synchronizeOrders: () => income.reconcile(rows, account.team, id => id === account.id && account, at),
     go: (path, args) => routes.push([path, args.tab, args.index]),
-    openOrder: row => routes.push([row.no, row.version]), toast() {}, consume: () => false,
+    openOrder: row => routes.push([row.no, row.version]), toast: message => notices.push(message),
+    consume(name) { if (lab.fault !== name) return false; lab.fault = ''; return true },
   }
   const page = runInNewContext(script + `
     ;({ a, balance, estimates, secondIncome, bills, expanded, panel, tx, agreed, amount, query, ask, confirm,
+      use, secondWithdrawal, tab, form, history, editAmount, editTail, acknowledge, dismiss, demoResult, all, error,
       open, viewOrder, toggleEntry, filterBy, simulate, entries })`, bindings)
   load({ tab, index })
   show()
-  return { ...page, account, p, order, rows, active, user, lab, flush, show, w, routes }
+  return { ...page, account, p, order, rows, active, user, lab, flush, show, hide, w, routes, notices }
 }
 
 test('E19 · 本人两种身份共用钱包，休息可查，停用人员仍能从用户端查账和进入提现', () => {
@@ -179,6 +190,7 @@ test('E19/E20 · 旧账号、撤权、身份切换及过期弹层不能显示原
     const v = mount()
     v.toggleEntry('EX1')
     const link = v.bills.value.find(b => b.id === 'EX1').link
+    v.tab.value = 'cash'
     v.amount.value = '100'
     v.agreed.value = true
     v.query()
@@ -202,13 +214,14 @@ test('E19/E20 · 旧账号、撤权、身份切换及过期弹层不能显示原
 
 test('E19/E20 · 提现和记录旧弹层在换号后清空，迟到的确认不能冻结或撤回原申请', () => {
   for (const tab of ['cash', 'records']) {
-    const v = mount({ tab, role: '用户', disabled: true })
+    const v = mount({ tab: 'cash', role: '用户', disabled: true })
     v.amount.value = '100'
     v.agreed.value = true
     v.query()
     assert.equal(v.tx.value.amount, 10000)
     if (tab === 'records') {
       v.confirm()
+      v.tab.value = 'records'
       v.ask(v.w.requests[0])
       assert.equal(v.panel.value, '撤回提现')
     }
@@ -222,15 +235,207 @@ test('E19/E20 · 提现和记录旧弹层在换号后清空，迟到的确认不
   }
 })
 
-test('E19/E20 · 仅 B 的 summary/ledger 切换布局，提现两页、原版和开发工具边界保留', () => {
+test('E19/E20 · B 的两组展示分支互斥，原版和开发工具边界保留', () => {
   for (const tab of ['summary', 'ledger', 'cash', 'records']) {
     const v = mount({ tab })
     assert.equal(v.secondIncome.value, ['summary', 'ledger'].includes(tab))
+    assert.equal(v.secondWithdrawal.value, ['cash', 'records'].includes(tab))
     const old = mount({ tab, second: false })
+    assert.ok(!old.secondWithdrawal.value)
     assert.ok(!old.secondIncome.value)
     assert.deepEqual(old.balance.value, v.balance.value)
     assert.equal(old.entries.value.length, 4)
     v.simulate(2)
     assert.equal(v.w.log.length, 2)
   }
+})
+
+function cashPage(options = {}) {
+  const v = mount({ tab: 'cash', ...options })
+  v.account.market.withdrawal = { fee: 200 }
+  v.editAmount('200')
+  return v
+}
+function apply(v) {
+  v.acknowledge()
+  v.query()
+  assert.equal(v.panel.value, '核对提现')
+  v.confirm()
+  assert.equal(v.w.requests.length, 1)
+  v.tab.value = 'records'
+  const row = v.w.requests[0]
+  v.toggleEntry(row.no)
+  return row
+}
+
+test('E21 · 两种身份核对本人收款，改方式和关弹层不写回。全额冻结，重复提交仅一笔', () => {
+  for (const role of ['用户', '服务人员']) {
+    const v = cashPage({ role, disabled: role === '用户' })
+    v.query()
+    assert.match(v.error.value, /本人/)
+    v.acknowledge()
+    v.query()
+    assert.equal(v.tx.value.net, 19800)
+    v.dismiss()
+    v.confirm()
+    assert.equal(v.w.dest, undefined)
+    v.use('银行卡')
+    v.editTail('123')
+    v.acknowledge()
+    assert.equal(v.agreed.value, false)
+    v.editTail('0007')
+    v.acknowledge()
+    v.query()
+    v.hide()
+    v.confirm()
+    assert.equal(v.w.requests.length, 0)
+    assert.equal(v.form.value.amount, '200')
+    assert.equal(v.form.value.tail, '0007')
+    v.query()
+    v.confirm()
+    v.confirm()
+    v.query()
+    v.confirm()
+    assert.equal(v.w.requests.length, 1)
+    assert.deepEqual(v.routes, [['staff/income', 'records', undefined]])
+    assert.deepEqual([v.w.free, v.w.frozen, v.w.requests[0].net], [9012, 20000, 19800])
+    v.w.dest = { method: '微信', tail: '' }
+    assert.equal(v.w.requests[0].to.mask, '本人银行卡 · 尾号 0007')
+  }
+})
+
+test('E21 · 旧确认重新核对输入、本人、可用余额、方式开关、费用、次数和收款设置', () => {
+  for (const change of [
+    v => v.editAmount('150'), v => v.use('银行卡'), v => v.acknowledge(),
+    v => v.w.free--, v => v.account.market.withdrawal.fee++,
+    v => { v.account.market.withdrawal.methods = ['银行卡'] },
+    v => { v.account.market.withdrawal.min = 2000 },
+    v => { v.account.market.withdrawal.limit = 0 },
+    v => { v.w.dest = { method: '银行卡', tail: '0020' } },
+    v => { v.w.commission.find(c => c.status === '已到账').target = 100 },
+    v => { v.p.disabled = true }, v => { v.account.closed = true },
+  ]) {
+    const v = cashPage()
+    v.acknowledge()
+    v.query()
+    assert.ok(v.tx.value)
+    change(v)
+    v.confirm()
+    assert.equal(v.w.requests.length, 0)
+    assert.equal(v.w.frozen, 0)
+  }
+  const v = cashPage()
+  v.use('银行卡')
+  v.editTail('1234')
+  v.acknowledge()
+  v.query()
+  v.editTail('5678')
+  v.confirm()
+  assert.ok(!v.w.dest)
+})
+
+test('E21 · 金额以分核算，禁用方式、无效金额和模拟失败不冻结，保留输入重试', () => {
+  const v = cashPage()
+  v.account.market.withdrawal.methods = []
+  v.query()
+  assert.match(v.error.value, /暂无开放/)
+  v.account.market.withdrawal.methods = ['微信']
+  v.use('银行卡')
+  assert.equal(v.form.value.method, '微信')
+  v.acknowledge()
+  for (const input of ['0', '9.99', '-2', '1.123', '1e3', '290.13']) {
+    v.editAmount(input)
+    v.query()
+    assert.ok(v.error.value)
+    assert.ok(!v.tx.value)
+  }
+  v.all()
+  assert.equal(v.amount.value, '290.12')
+  v.query()
+  v.lab.fault = '提交失败'
+  v.confirm()
+  assert.equal(v.w.frozen, 0)
+  assert.equal(v.form.value.amount, '290.12')
+  assert.ok(!v.w.dest)
+  v.query()
+  v.confirm()
+  assert.deepEqual([v.w.free, v.w.frozen], [0, 29012])
+
+  const long = cashPage()
+  long.w.free = 9007199254740990
+  long.all()
+  assert.equal(long.amount.value, '90071992547409.90')
+  long.acknowledge()
+  long.query()
+  assert.equal(long.tx.value.amount, long.w.free)
+})
+
+test('E22 · 只查本人申请。审核与撤回互斥，未知时不能重付，按原凭据结清', () => {
+  const v = cashPage({ demoMode: true })
+  const row = apply(v)
+  const send = event => v.demoResult({ no: row.no, event })
+  const first = () => v.history.value[0]
+  const foreign = { ...row, owner: 'someone', no: 'not-mine' }
+  v.w.requests.push(foreign)
+  assert.equal(v.history.value.length, 1)
+  v.ask(foreign.no)
+  v.demoResult({ no: foreign.no, event: '通过' })
+  assert.ok(!v.panel.value)
+  assert.equal(foreign.status, '待审核')
+  v.ask(row.no)
+  send('通过')
+  v.confirm()
+  assert.equal(row.status, '待打款')
+  assert.ok(!first().canCancel)
+  assert.equal(v.w.frozen, 20000)
+  send('驳回')
+  send('开始打款')
+  send('未知')
+  send('开始打款')
+  send('通过')
+  assert.equal(row.status, '打款中')
+  assert.equal(first().unknown, true)
+  assert.match(first().note, /仍冻结/)
+  assert.ok(!first().events.includes('开始打款'))
+  assert.equal(v.w.frozen, 20000)
+  v.w.dest = { method: '银行卡', tail: '5544' }
+  send('核实成功')
+  send('核实失败')
+  send('核实成功')
+  assert.equal(first().status, '已打款')
+  assert.equal(facts(first()).实际打款, '¥198.00')
+  assert.ok(facts(first()).模拟凭据)
+  assert.doesNotMatch(JSON.stringify(v.history.value), /5544|not-mine|本地运营|worker/)
+  assert.deepEqual([v.w.free, v.w.frozen, v.w.log.filter(x => x.kind === '提现打款').length], [9012, 0, 1])
+})
+
+test('E22 · 撤回、驳回与核实失败先全额解冻，再按核准追回另列实际扣款', () => {
+  for (const end of ['已撤回', '已驳回', '打款失败']) {
+    const v = cashPage({ demoMode: true })
+    const row = apply(v)
+    income.recoverIncome(v.account, 'S1', 14000, '原单核准')
+    assert.equal(v.balance.value.owed, 988)
+    const send = event => v.demoResult({ no: row.no, event })
+    if (end === '已撤回') {
+      v.ask(row.no)
+      v.confirm()
+      v.confirm()
+      send('通过')
+    } else if (end === '已驳回') send('驳回')
+    else ['通过', '开始打款', '未知', '核实失败'].forEach(send)
+    assert.equal(row.status, end)
+    assert.deepEqual(v.w.log.slice(0, 2).map(x => x.free), [-988, 20000])
+    assert.equal(v.w.frozen, 0)
+    assert.equal(v.w.free, 19012)
+    assert.equal(v.history.value[0].events.length, 0)
+    assert.doesNotMatch(JSON.stringify(v.history.value), /预计到账|实际打款/)
+  }
+})
+
+test('E22 · 非演示模式不可通过旧操作模拟运营审批', () => {
+  const v = cashPage()
+  const row = apply(v)
+  v.demoResult({ no: row.no, event: '通过' })
+  assert.equal(row.status, '待审核')
+  assert.equal(v.history.value[0].events.length, 0)
 })
