@@ -3,6 +3,7 @@ export { block, resolve, confirmCompletion } from './disputes.js'
 import { redeem } from './benefits.js'
 import { checkSlot, finish, paymentId, terminal } from './booking.js'
 import { settled, updateStatus, closeOrder } from './settlement.js'
+import { qualified, roster } from './schedule.js'
 import { minute } from './format.js'
 
 export function arrive(a, o, actual = o.start) {
@@ -35,33 +36,64 @@ export function startService(a, o, version, code, assisted = false, actual = o.a
   o.method = assisted ? '客服核实双方身份及到场后协助开始' : '验证码验证通过'
   o.change = null
 }
+
+// 人员端也传入原单所属账号。旧页不能操作已替换或不属于该账号的订单。
+function currentOrder(a, o) {
+  return !!a?.id && o?.owner === a.id && a.orders?.includes(o)
+}
+
+export function extraBlockReason(a, o) {
+  if (!currentOrder(a, o)) return '请返回原单核实'
+  if (o.status !== '服务中' || !o.started || o.ended) return '当前不在服务中，不能加时'
+  if (o.handover?.status === '待客服交接') return '服务交接中，暂不能加时'
+  const x = o.extra
+  const person = roster(a).find((p) => p.id === o.assigned)
+  const end = finish(o) + (x?.minutes || 0) * minute
+  if (
+    !settled(o) ||
+    !o.item.extra ||
+    o.restricted ||
+    person?.user === a.id ||
+    (x?.version != null && (x.version !== o.version || x.assigned !== o.assigned)) ||
+    !qualified(person, o, Math.max(end, a.time?.() || 0), true)
+  ) return '当前服务安排需核实，暂不能加时'
+  return ''
+}
+
 export function requestExtra(a, o, units, by) {
+  const blocked = extraBlockReason(a, o)
+  if (blocked) return blocked
   const unit = o.item.extraUnitMinutes ?? 60
   if (
-    o.status !== '服务中' ||
-    !o.item.extra ||
     o.extra ||
     !Number.isSafeInteger(units) ||
     units <= 0 ||
     !['人员', '下单人'].includes(by) ||
     !Number.isSafeInteger(unit) ||
-    unit < 1 ||
-    o.handover?.status === '待客服交接'
+    unit < 1
   )
     return '当前不可加时'
   const minutes = units * unit
   if (!Number.isSafeInteger(minutes) || minutes > (Number.MAX_SAFE_INTEGER - finish(o)) / minute)
     return '请核对加时时长'
   if (!checkSlot(a, o, minutes, true).person) return '时段冲突，原结束时间不变'
-  o.extra = { minutes, by, amount: units * Math.round(o.item.extra * 100), status: '待双方确认' }
+  o.extra = {
+    minutes,
+    by,
+    amount: units * Math.round(o.item.extra * 100),
+    status: '待双方确认',
+    version: o.version,
+    assigned: o.assigned,
+  }
 }
 export function approveExtra(a, o, by) {
+  const blocked = extraBlockReason(a, o)
+  if (blocked) return blocked
   const x = o.extra
   if (
     !['人员', '下单人'].includes(by) ||
     !x ||
     x.by === by ||
-    o.status !== '服务中' ||
     x.status !== '待双方确认'
   )
     return '等待另一方确认'
@@ -74,9 +106,17 @@ export function approveExtra(a, o, by) {
   x.paymentNo = paymentId(a)
   o.reserved = x.minutes
 }
-export function payExtra(a, o, result, query = false) {
-  const x = o.extra
-  if (!x || x.status !== (query ? '核实中' : '待补款')) return '请查询原补款'
+export function payExtra(a, o, result, query = false, paymentNo = o?.extra?.paymentNo) {
+  const x = o?.extra
+  if (!currentOrder(a, o) || !paymentNo || x?.paymentNo !== paymentNo) return '请查询原补款'
+  const blocked = extraBlockReason(a, o)
+  // 模拟发起补款和查询原交易分开。受限后仍接收原笔回执，不能把旧付款点击当成到账。
+  if (query) {
+    if (x.status !== '核实中' && !(blocked && x.status === '待补款')) return '请查询原补款'
+  } else {
+    if (x.status !== '待补款') return '请查询原补款'
+    if (blocked && result !== '关单') return blocked
+  }
   if (!['成功', '关单', '核实中'].includes(result)) return '请查询原补款'
   if (result === '核实中') {
     x.status = result
@@ -84,7 +124,7 @@ export function payExtra(a, o, result, query = false) {
   }
   if (result === '关单') {
     x.status = '未付已关闭'
-  } else if (o.status !== '服务中' || !checkSlot(a, o, x.minutes, true).person) {
+  } else if (blocked || !checkSlot(a, o, x.minutes, true).person) {
     x.status = '款项待客服核实'
     o.review = '加时冲突，款项转客服核实，原结束时间不变'
   } else {

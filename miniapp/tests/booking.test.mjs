@@ -28,6 +28,7 @@ import {
 import { homeAddress } from '../utils/native.js'
 import { workerOptions } from '../utils/people.js'
 import { bookingDays, bookingPeriods } from '../utils/booking-time.js'
+import { staffAction, staffView } from '../utils/staff.js'
 import { createTeam, heldBy } from '../utils/schedule.js'
 import { accept, dispatch, settle, checkout, queryOriginal, updateStatus } from '../utils/settlement.js'
 import {
@@ -44,6 +45,7 @@ import {
 import {
   arrive,
   startService,
+  extraBlockReason,
   requestExtra,
   approveExtra,
   payExtra,
@@ -901,39 +903,188 @@ test('C09/10 only the signed-in owner can resolve an existing payment attempt', 
   assert.equal(o.payment, '已付款')
 })
 
-test('C10 querying an uncertain extension twice cannot settle or extend the original order', () => {
+function extraCase() {
   const { a, o } = paidCard()
+  a.team = createTeam()
   arrive(a, o)
-  startService(a, o, o.version, o.code)
-  const end = finish(o)
-  requestExtra(a, o, 1, '人员')
+  assert.equal(startService(a, o, o.version, o.code), undefined)
+  const p = a.team.find(w => w.id === o.assigned)
+  const act = (name, data) => staffAction(a, o, p, staffView(a, o, p), name, data, o.started)
+  assert.equal(act('申请加时', { units: 1 }), undefined)
+  const handover = () => assert.equal(act('申请交接', { reason: '内部测试原因' }), undefined)
+  return { a, o, p, handover, end: finish(o) }
+}
+
+function extraPage(a, o) {
   const source = readFileSync(new URL('../pages/orders/extra.vue', import.meta.url), 'utf8')
   const script = source.split('<script setup>')[1].split('</script>')[0].replace(/^import .*$/gm, '')
-  const load = () => runInNewContext(script + ';({ submit, simulate })', {
+  let sync
+  const page = runInNewContext(script + ';({ submit, simulate, dismiss, action, blocked, step, phase })', {
     ref: value => ({ value }), computed: read => ({ get value() { return read() } }),
-    currentOrder: () => ({ order: { value: o } }), user: { value: a }, payExtra, approveExtra,
+    watch(read, changed) {
+      let old = read()
+      sync = () => {
+        const current = read()
+        if (current.some((value, i) => value !== old[i])) changed()
+        old = current
+      }
+    },
+    currentOrder: () => ({ order: { value: o } }), user: { value: a },
+    payExtra, approveExtra, requestExtra, extraBlockReason,
   })
-  let page = load()
-  const consent = { currentTarget:{ dataset:{ phase:'待双方确认' } }, timeStamp:1 }
-  page.submit(consent)
+  const event = timeStamp => {
+    sync()
+    return { currentTarget: { dataset: { step: page.step.value, phase: page.phase.value } }, timeStamp }
+  }
+  return {
+    ...page, event,
+    tap(e = event()) { sync(); page.submit(e) },
+    choose(value) { page.simulate({ ...event(), detail: { value } }) },
+  }
+}
+
+test('C10 querying an uncertain extension twice cannot settle or extend the original order', () => {
+  const { a, o, end } = extraCase()
+  let page = extraPage(a, o)
+  const consent = page.event(1)
+  page.tap(consent)
   const id = o.extra.paymentNo
   assert.ok(id)
-  page.submit({ currentTarget:{ dataset:{ phase:'待补款' } }, timeStamp:100 })
-  page.submit({ ...consent, timeStamp:600 })
+  page.tap(page.event(100))
+  page.tap({ ...consent, timeStamp: 600 })
   assert.equal(o.extra.status, '待补款')
   assert.equal(finish(o), end)
-  page.simulate({ detail: { value: 2 } })
-  page.submit()
-  page.submit()
-  page = load()
-  page.submit()
+  page.choose(2)
+  page.tap()
+  page.tap()
+  page = extraPage(a, o)
+  page.tap()
   assert.equal(o.extra.status, '核实中')
   assert.equal(o.extra.paymentNo, id)
   assert.equal(finish(o), end)
-  page.simulate({ detail: { value: 1 } })
-  page.submit()
+  page.choose(1)
+  page.tap()
   assert.equal(o.segments.at(-1).paymentNo, id)
   assert.equal(finish(o), end + 60 * minute)
+})
+
+test('D13 → C15 交接不接受旧提议，只有未生成补款的本次申请可放弃', () => {
+  const { a, o, handover, end } = extraCase()
+  const page = extraPage(a, o)
+  const old = page.event()
+  const proposal = o.extra
+  handover()
+  assert.ok(approveExtra(a, o, '下单人'))
+  assert.ok(payExtra(a, o, '成功'))
+  page.tap(old)
+  assert.equal(page.action.value, '')
+  assert.match(page.blocked.value, /交接中/)
+  assert.doesNotMatch(page.blocked.value, /内部测试原因/)
+  assert.equal(o.extra, proposal)
+  assert.equal(o.extra.status, '待双方确认')
+  assert.ok(!o.extra.paymentNo && !o.reserved)
+  assert.equal(finish(o), end)
+  page.dismiss(page.event())
+  assert.equal(o.extra, null)
+  for (const by of ['人员', '下单人']) assert.ok(requestExtra(a, o, 1, by))
+  assert.equal(o.extra, null)
+})
+
+test('C15 旧申请、旧账号和旧付款事件不能处置同状态的新一笔', () => {
+  const { a, o } = extraCase()
+  const page = extraPage(a, o)
+  const old = page.event()
+  page.dismiss(old)
+  assert.equal(requestExtra(a, o, 1, '人员'), undefined)
+  page.tap(old)
+  page.dismiss(old)
+  assert.equal(o.extra.status, '待双方确认')
+  assert.ok(approveExtra(a, { ...o }, '下单人'))
+  assert.ok(approveExtra({ ...a, id: 'other' }, o, '下单人'))
+  page.tap()
+  const payment = page.event()
+  const id = o.extra.paymentNo
+  page.dismiss(old)
+  assert.ok(payExtra(a, o, '失败'))
+  assert.equal(o.extra.paymentNo, id)
+  assert.equal(o.reserved, 60)
+  assert.equal(payExtra(a, o, '关单'), undefined)
+  requestExtra(a, o, 1, '人员')
+  approveExtra(a, o, '下单人')
+  page.tap(payment)
+  assert.ok(payExtra(a, o, '成功', false, id))
+  assert.equal(o.extra.status, '待补款')
+  assert.notEqual(o.extra.paymentNo, id)
+  assert.equal(o.segments.length, 1)
+})
+
+test('C15 交接或资格变化拦截新补款，原笔未明确时保留预留，确认未付关单才释放', () => {
+  for (const change of ['交接', '受限', '到期']) {
+    const { a, o, p, handover, end } = extraCase()
+    assert.equal(approveExtra(a, o, '下单人'), undefined)
+    const page = extraPage(a, o)
+    const pay = page.event()
+    const before = { ...o.extra }
+    if (change === '交接') handover()
+    if (change === '受限') o.restricted = true
+    if (change === '到期') p.until = end + 59 * minute
+    page.tap(pay)
+    assert.equal(page.action.value, '查询原补款')
+    assert.ok(payExtra(a, o, '成功'))
+    assert.ok(payExtra(a, o, '核实中'))
+    assert.deepEqual(o.extra, before)
+    assert.equal(o.reserved, 60)
+    page.choose(2)
+    page.tap()
+    assert.equal(o.reserved, 0)
+    assert.equal(finish(o), end)
+    assert.deepEqual(o.segments, [{ ...before, status: '未付已关闭' }])
+  }
+})
+
+test('C15 承接轮次已变不可继续确认，待补款也能按原号核对交接期间的明确到账', () => {
+  const stale = extraCase()
+  stale.o.version++
+  assert.ok(approveExtra(stale.a, stale.o, '下单人'))
+  assert.equal(stale.o.extra.status, '待双方确认')
+  const { a, o, handover, end } = extraCase()
+  approveExtra(a, o, '下单人')
+  const id = o.extra.paymentNo
+  handover()
+  assert.ok(payExtra(a, o, '成功'))
+  assert.equal(payExtra(a, o, '成功', true, id), undefined)
+  assert.equal(o.segments[0].paymentNo, id)
+  assert.equal(o.segments[0].status, '款项待客服核实')
+  assert.equal(finish(o), end)
+})
+
+test('D13 → C15 核实中交接、失去资格或中断后，迟到成功仅原笔转客服，不延长不重扣', () => {
+  for (const change of ['交接', '受限', '中断']) {
+    const { a, o, handover, end } = extraCase()
+    approveExtra(a, o, '下单人')
+    payExtra(a, o, '核实中')
+    const before = { ...o.extra }
+    if (change === '交接') handover()
+    if (change === '受限') o.restricted = true
+    if (change === '中断') complete(a, o, true)
+    const page = extraPage(a, o)
+    assert.equal(page.action.value, '查询原补款')
+    page.tap()
+    assert.ok(payExtra(a, o, '成功'))
+    assert.ok(payExtra(a, o, '成功', true, '上一笔'))
+    assert.deepEqual(o.extra, before)
+    assert.equal(o.reserved, 60)
+    const query = page.event()
+    page.choose(1)
+    page.tap(query)
+    page.tap(query)
+    assert.ok(payExtra(a, o, '成功', true))
+    assert.equal(o.extra, null)
+    assert.equal(o.reserved, 0)
+    assert.equal(finish(o), end)
+    assert.deepEqual(o.segments, [{ ...before, status: '款项待客服核实' }])
+    assert.match(o.review, /客服核实/)
+  }
 })
 
 test('C03 refusing an address or receiving an unsupported city keeps the typed address and return key', async () => {
