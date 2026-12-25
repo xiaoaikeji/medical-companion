@@ -1,10 +1,13 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { useStaff, nameFor, shortTime, openOrder } from '@/store/staff.js'
-import { go, records } from '@/store/local.js'
+import ScheduleSecond from './components/schedule_second.vue'
+import { secondAppearance } from '@/store/appearance.js'
+import { go, records, user, toast } from '@/store/local.js'
 import { dateKey, weekday, midnight, ranges, hm, impacts, onLeave, workEnd } from '@/utils/schedule.js'
+import { finish } from '@/utils/booking.js'
 import { day, localTime } from '@/utils/format.js'
-const { member: p, toggleRest, time, list } = useStaff()
+const { member: p, toggleRest, time, list, shown, tick } = useStaff()
 const selected = ref(midnight(time.value))
 const month = computed(() => dateKey(selected.value).slice(0, 7))
 const start = computed(() => selected.value - (Number(dateKey(selected.value).slice(-2)) - 1) * day)
@@ -17,27 +20,27 @@ function move(n) {
   const next = start.value + (n < 0 ? -1 : 31) * day
   selected.value = next - (Number(dateKey(next).slice(-2)) - 1) * day
 }
-const held = (t) =>
-  impacts(
-    p.value,
-    records().map((r) => r.order),
-    t,
-    t + day,
-  )
+const orders = computed(() => records().map((r) => r.order))
+const held = (t) => p.value ? impacts(p.value, orders.value, t, t + day) : []
 const calendar = computed(() => {
-  const cells = Array(weekday(start.value)).fill(null)
-  for (let t = start.value; dateKey(t).startsWith(month.value); t += day) {
+  if (!p.value) return []
+  const cells = []
+  const offset = weekday(start.value)
+  const today = midnight(time.value)
+  // B 固定六行，月初及月末仍可直接选相邻月份。请假和原单可能同时存在。
+  for (let i = 0; i < 42; i++) {
+    const t = start.value + (i - offset) * day
+    const outside = !dateKey(t).startsWith(month.value)
+    if (outside && !secondAppearance.value) {
+      if (i < offset) cells.push(null)
+      continue
+    }
+    const busy = !!held(t).length
+    const leave = !!onLeave(p.value, t, t + day)
+    const working = !!ranges(p.value, t).length
     cells.push({
-      t,
-      label: dateKey(t).slice(-2),
-      today: t === midnight(time.value),
-      state: held(t).length
-        ? 'busy'
-        : onLeave(p.value, t, t + day)
-          ? 'leave'
-          : ranges(p.value, t).length
-            ? 'free'
-            : 'off',
+      t, outside, label: dateKey(t).slice(-2), today: t === today, busy, leave, working,
+      state: busy ? 'busy' : leave ? 'leave' : working ? 'free' : 'off',
     })
   }
   return cells
@@ -60,28 +63,92 @@ const free = computed(() => {
   }
   return segments.map(([a, b]) => hm(a) + '–' + hm(b)).join('、') || '无'
 })
-const shifts = computed(() => ranges(p.value, selected.value))
+const shifts = computed(() => p.value ? ranges(p.value, selected.value) : [])
 const jobs = computed(() =>
   held(selected.value).map((o) => ({
     no: o.no,
     start: o.started || o.start,
     end: workEnd(o),
+    paidEnd: finish(o),
+    extended: o.extended || 0,
+    hold: !o.assigned && !o.invitation,
     time: o.time,
-    row: list.value.find((r) => r.no === o.no),
+    row: list.value.find((r) => r.no === o.no && r.version === o.version),
   })),
 )
 const leaves = computed(() =>
-  p.value.leaves.filter(
+  (p.value?.leaves || []).concat((p.value?.leave || []).map(([start, end]) => ({ start, end, status: '已批准' }))).filter(
     (l) =>
       l.start < selected.value + day && l.end > selected.value && ['待处理', '已批准'].includes(l.status),
   ),
 )
 function edit(weekly = false) {
+  if (!p.value || !shown.value) return
   go('staff/edit', { date: selected.value, weekly: weekly ? 1 : 0 })
+}
+
+const expired = computed(() => !!p.value?.until && p.value.until <= time.value)
+const labelTime = (t) => {
+  if (t === selected.value + day) return '24:00'
+  return (midnight(t) === selected.value ? '' : localTime(t).slice(5, 10) + ' ') + shortTime(t)
+}
+const agenda = computed(() => {
+  if (!p.value) return
+  const key = dateKey(selected.value)
+  const daily = p.value.dates[key] != null
+  const events = jobs.value.map((j) => ({
+    start: j.start,
+    span: labelTime(j.start) + ' – ' + labelTime(j.paidEnd),
+    title: j.row?.name || (j.hold ? '付款暂留' : '已有安排'),
+    state: j.row?.title,
+    extra: j.extended,
+    reservedTo: j.end > j.paidEnd ? labelTime(j.end) : '',
+    link: j.row && { no: j.no, version: j.row.version, round: j.row.round },
+  }))
+  for (const l of leaves.value) events.push({
+    start: l.start, span: labelTime(l.start) + ' – ' + labelTime(l.end),
+    title: '请假', state: l.status, leave: true,
+  })
+  return {
+    week: '周' + names[weekday(selected.value)],
+    title: Number(key.slice(-2)) + '日',
+    daily,
+    shifts: shifts.value.map(([a,b,ids]) => ({
+      span: hm(a) + ' – ' + hm(b), projects: ids?.map(nameFor).join('、'),
+    })),
+    events: events.sort((a,b) => a.start - b.start),
+    free: free.value,
+    same: user.value.sameCampusMinutes ?? 10,
+    travel: user.value.travelMinutes ?? 30,
+  }
+})
+function reception() {
+  if (!shown.value || !p.value) return
+  tick()
+  if (!p.value) return
+  if (expired.value) return go('staff/skills')
+  toggleRest()
+}
+function leave() {
+  if (shown.value && p.value) go('staff/leave', { date: selected.value })
+}
+function detail(link) {
+  if (!link || !shown.value || !p.value) return
+  tick()
+  const row = jobs.value.find((j) => j.no === link.no)?.row
+  if (!row || row.version !== link.version || row.round !== link.round) return toast('安排已变化，请重新查看')
+  openOrder(row)
 }
 </script>
 <template>
-  <view v-if="p" class="care-page bc care-work">
+  <view v-if="secondAppearance" class="care-page bc care-second">
+    <view class="care-header"><custom-page-header back title="我的排班" /></view>
+    <schedule-second v-if="p" class="schedule-b" :calendar="calendar" :month="month" :selected="selected"
+      :rest="p.rest" :expired="expired" :agenda="agenda" @move="move" @select="selected = $event"
+      @rest="reception" @edit="edit" @leave="leave" @detail="detail" />
+    <view v-else class="care-message">{{ user && user.application && user.application.disabled ? '服务人员身份已停用，无法查看排班。' : '当前无法查看排班，请返回核对服务人员身份。' }}</view>
+  </view>
+  <view v-else-if="p" class="care-page bc care-work">
     <view class="care-header"><custom-page-header inverse back title="我的排班" /></view>
     <view class="bc-card">
       <view class="bc-between"
