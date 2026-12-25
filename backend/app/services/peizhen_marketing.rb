@@ -12,6 +12,13 @@ module PeizhenMarketing
     rights
   end
 
+  # Returning the coupon already consumed this order's single remedy.
+  # A later use of that coupon is evaluated against its own order.
+  def allow_replacement?(coupon)
+    !Order.appointments.exists?(order_no: coupon.order_number, user_id: coupon.user_id,
+      status: "completed", payment_status: "covered")
+  end
+
   def newcomer?(user, offer, number) = number == "welcome.#{offer.id}.#{user.id}"
 
   def commission(service, policy)

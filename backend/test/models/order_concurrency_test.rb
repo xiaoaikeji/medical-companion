@@ -558,6 +558,39 @@ class OrderConcurrencyTest < ActiveSupport::TestCase
     clear_desk
   end
 
+  test "two apps and two handlers cannot repeat a covered appointment return" do
+    arrival_setup
+    row = booked
+    travel_to @at
+    confirmed(row)
+    as_worker { verify(row, read_code(row)) }
+    travel 4.hours
+    as_worker { Appointments::Completion.submit!(@session, row.id, **current(row.reload)) }
+    Appointments::Completion.confirm!(@a, row.id, version: row.reload.lock_version)
+    flow = Appointments::BenefitRequest
+    proof = flow.preview(@a, row.id).fetch("ticket")
+    submit = ->(session) { flow.request!(session, row.id, ticket: proof, reason: "核实陪诊情况") }
+    claim = nil
+    race(-> { claim = submit.call(@a) }) { assert_equal claim, submit.call(@b) }
+    number = claim.fetch("number")
+    second = create_authorized_admin!(username: "other_benefit", role: "operator")
+    review = Appointments::BenefitReview
+    first = review.preview(@desk, row.id, number: number)
+    other = review.preview(second, row.id, number: number)
+    race(-> { review.decide!(@desk, row.id, number: number, ticket: first.ticket) }) do
+      assert_raises(Catalog::Error) { review.decide!(second, row.id, number: number, ticket: other.ticket) }
+    end
+    assert_equal "succeeded", row.reload.benefit_reviews.sole["status"]
+    assert_equal 1, MarketingEvent.where(number: row.order_no, action: "return").count
+    assert_equal 1, Log.where(target_id: row.id, action: "appointment.benefit_approved").count
+  ensure
+    if second
+      Setting.where(key: "admin_user_access:#{second.id}").delete_all
+      second.delete
+    end
+    clear_desk
+  end
+
   test "two apps and two reviewers serialize one overtime reservation and decision" do
     arrival_setup
     @service.update!(rules: @service.rules.merge("overtime" => { unit_minutes: 60, unit_cents: 5000 }))

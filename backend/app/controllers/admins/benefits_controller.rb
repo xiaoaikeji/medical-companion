@@ -29,12 +29,17 @@ module Admins
       events = @record.marketing_events
       if @coupon
         @claim_number = events.where(action: "issue").pick(:number) if @record.source.in?(%w[claim newcomer]) && helpers.benefit_order_visible?(@record)
-        @returned = events.exists?(action: "return", number: @record.order_number) if @record.status == "expired"
+        @returned = events.exists?(action: "return", number: @record.order_number) && Marketing::Coupons.replaceable?(@record) if @record.status == "expired"
       elsif (@card = @record.pass_card)
         events = MarketingEvent.where(pass_purchase_id: @record.id).or(MarketingEvent.where(pass_card_id: @card.id))
         @entry_pagy, @entries = pagy(@card.pass_entries.order(id: :desc), page_key: "entry_page")
       end
       @event_pagy, @events = pagy(events.order(id: :desc), page_key: "event_page")
+      if @coupon && user_access.coordinate_orders?
+        returns = @events.select { |event| event.action.in?(%w[replace return]) && Appointments::BenefitRequest::NUMBER.match?(event.facts["refund"].to_s) }
+        @return_orders = user_access.orders.appointments.where(user_id: @record.user_id, order_no: returns.map(&:number),
+          status: "completed", payment_status: "covered").index_by(&:order_no)
+      end
       ids = @events.map(&:user_id) + Array(@entries).map(&:user_id)
       @people.merge!(user_access.users.where(id: ids).index_by(&:id))
       actor_ids = @events.filter_map { |event| event.actor_id if helpers.benefit_actor_visible?(event) }

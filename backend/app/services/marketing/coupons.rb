@@ -111,6 +111,10 @@ module Marketing
       end
     end
 
+    def replaceable?(coupon)
+      !Marketing.coupons.respond_to?(:allow_replacement?) || Marketing.coupons.allow_replacement?(coupon)
+    end
+
     def replace!(coupon:, user:, number:, actor:, reason:, expires_at:)
       raise Denied unless actor
       Marketing.run("coupon", "replace", user: user, number: number, id: coupon.id, actor: actor,
@@ -119,6 +123,7 @@ module Marketing
         raise Denied unless row.user_id == user.id && row.status == "expired" && !row.replacement_for_id && number == row.order_number
         raise Denied if row.app_id && !Admins::UserAccess.new(Admin.find(actor.id)).apps.exists?(row.app_id)
         raise Error, "须先按原单返券" unless row.marketing_events.exists?(action: "return", number: number)
+        raise Error, "原单已返券，不能再次补发" unless replaceable?(row)
         raise Error, "补券截止时间无效" unless expires_at > Time.current
         replacement(row, user, expires_at, Time.current)
       end.coupon

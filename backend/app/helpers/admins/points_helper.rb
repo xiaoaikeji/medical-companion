@@ -1,6 +1,7 @@
 module Admins::PointsHelper
   def point_filter_rows(filters, apps, app_key:)
     types = Points::KINDS.keys.index_with { |kind| Points.title(kind) }
+    types["return"] = "退回抵扣" if Points.policy == PeizhenPoints
     rows = [ { label: "变动类型", key: :kind, options: types, selected: filters[:kind] } ]
     rows << { label: "来源应用", key: app_key, options: apps, selected: filters[app_key] } if apps.any?
     rows
@@ -41,6 +42,7 @@ module Admins::PointsHelper
   end
 
   def point_kind(op)
+    return "权益退分" if op.kind == "return" && op.order_id && Appointments::BenefitRequest::NUMBER.match?(op.number)
     return Points.title(op.kind) unless op.kind == "hold"
 
     case @settlements[op.id]&.kind

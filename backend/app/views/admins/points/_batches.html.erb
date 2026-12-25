@@ -11,7 +11,13 @@
     <% if actor %><div>经办人 <%= actor %></div><% end %>
     <% if op.appid && @origins.key?(op.appid) %><div>来源 <%= Points.source_name(op.source) %></div><% end %>
     <% unless op.source.in?(%w[admin expiry]) || (op.appid && !@origins.key?(op.appid)) %>
-      <div class="d-inline-block mw-100">业务编号 <%= op.number %></div>
+      <% original = @return_orders&.dig(op.order_id)
+         review = original&.benefit_reviews&.find { |item| item["number"] == op.number && item.dig("applied", "points", "operation_id") == op.id } %>
+      <% if review %>
+        <div>权益申请 <%= link_to op.number, admins_order_path(original, anchor: "benefit-#{op.number}") %></div>
+      <% else %>
+        <div class="d-inline-block mw-100">业务编号 <%= op.number %></div>
+      <% end %>
     <% end %>
     <% if (relation = point_relation(op)) %><div><%= relation %></div><% end %>
     <% if op.entries.many? %><div>共 <%= op.entries.size %> 条明细</div><% end %>

@@ -1,3 +1,4 @@
+<% receipt_label = @coupon && @events.any? { |event| Appointments::BenefitRequest::NUMBER.match?(event.facts["refund"].to_s) } ? "售后编号" : "退款单号" %>
 <% show_actor = @events.any? { |event| benefit_actor_visible?(event) } %>
 <section class="card mb-3" id="events">
   <div class="card-header"><h2 class="card-title">权益变动记录</h2></div>
@@ -10,7 +11,7 @@
         <th class="px-2">变动类型</th>
         <% if @coupon %>
           <th class="px-2">关联订单号</th>
-          <th class="px-2">退款单号</th>
+          <th class="px-2"><%= receipt_label %></th>
         <% else %>
           <th class="px-2">关联用户</th>
           <th scope="col" class="list-user-no px-2">用户编号</th>
@@ -37,7 +38,18 @@
             <% unless @coupon %><%= render "admins/shared/list_person", user: @people[event.user_id], label: "关联用户" %><% end %>
             <td class="px-2" data-label="<%= @coupon ? '关联订单号' : '业务编号' %>"><%= render "admins/shared/list_text", text: number || "—" %></td>
             <% if @coupon %>
-              <td class="px-2" data-label="退款单号"><%= render "admins/shared/list_text", text: (event.facts["refund"] if number) || "—" %></td>
+              <% receipt = number && event.facts["refund"]
+                 original = @return_orders&.dig(number)
+                 review = original&.benefit_reviews&.find { |row| row["number"] == receipt && row.dig("applied", "coupon") && original.checkout["coupon_id"] == @record.id } %>
+              <td class="px-2" data-label="<%= receipt_label %>">
+                <% if review %>
+                  <%= link_to admins_order_path(original, anchor: "benefit-#{receipt}") do %>
+                    <%= render "admins/shared/list_text", text: receipt %>
+                  <% end %>
+                <% else %>
+                  <%= render "admins/shared/list_text", text: receipt || "—" %>
+                <% end %>
+              </td>
             <% end %>
             <% if show_actor %>
               <% actor = benefit_actor_visible?(event) && @actors[event.actor_id] %>

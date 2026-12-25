@@ -1,0 +1,78 @@
+<% used = order.checkout
+   points = used["points"].to_i
+   coupon_id = used["coupon_id"]
+   can_view_coupon = coupon_id && Marketing.access("coupon", current_admin, user_access).include?(:records) &&
+     user_access.users.exists?(order.user_id)
+   can_view_points = points.positive? && Points.allowed?(current_admin, user_access, :read, order.user)
+   source = []
+   source << "#{points} 分抵扣 #{order_amount(used['offset'])}" if points.positive?
+   source << "优惠券抵扣 #{order_amount(used['discount'])}" if coupon_id %>
+<section class="card mb-3" id="benefit-reviews">
+  <div class="card-header gap-2 flex-wrap">
+    <h2 class="card-title mb-0">退分退券</h2>
+    <%= render "admins/shared/field_help", label: "查看权益退回说明", text: "本单实付为零，核准后只处理下单人实际使用的权益，保留原完单记录。" %>
+    <span class="ms-sm-auto"><%= source.join(" · ") %></span>
+  </div>
+  <% order.benefit_reviews.reverse_each do |item| %>
+    <% status = item.fetch("status")
+       plan = item.dig("approval", "actions")
+       applied = item["applied"] || {}
+       color = { "requested" => "blue", "pending" => "orange", "succeeded" => "green" }.fetch(status, "secondary")
+       fields = { "申请编号" => item["number"], "申请时间" => admin_list_time(Time.zone.iso8601(item["requested_at"])),
+         "申请理由" => Appointments::BenefitRequest.note(order, item) || "待核实" }
+       if item["reviewed_at"]
+         fields["经办人"] = @reviewers[item["reviewer_id"]] || "管理员 ##{item['reviewer_id']}"
+         fields["审核时间"] = admin_list_time(Time.zone.iso8601(item["reviewed_at"]))
+         fields["责任归属"] = Appointments::Cancellation::PARTIES[item["responsibility"]] if plan
+         fields["核准方案"] = benefit_return_summary(plan) if plan
+         fields["审核说明"] = Appointments::BenefitRequest.note(order, item, "review_note") || "待核实"
+       end
+       if (operation = applied["points"])
+         fields["实际返分"] = "#{operation['credited']} 分"
+       end
+       if (event = applied["coupon"])
+         fields["返券结果"] = event["action"] == "return" ? "已退回原券" : "已补发新券 ##{item['replacement_coupon_id']}"
+       end
+       controls = case status
+       when "requested" then [["reject", "驳回", :close], ["approve", "审核权益", :check]]
+       when "pending" then [["retry", "复查未完成项", :history]]
+       else []
+       end %>
+    <div class="card-body" id="benefit-<%= item['number'] %>">
+      <div class="d-flex align-items-center flex-wrap gap-2 mb-3">
+        <span class="badge bg-<%= color %>-lt"><%= Appointments::BenefitRequest::STATES.fetch(status) %></span>
+        <% if operation && can_view_points %>
+          <%= link_to "返分明细", admins_user_points_path(order.user_id, operation: operation["operation_id"]), class: "link-secondary", target: "_blank", rel: "noopener" %>
+        <% end %>
+        <% if can_view_coupon %>
+          <%= link_to "原券记录", admins_benefit_path("coupon", coupon_id, anchor: "events"), class: "link-secondary", target: "_blank", rel: "noopener" %>
+          <% if item["replacement_coupon_id"] %>
+            <%= link_to "补发券", admins_benefit_path("coupon", item["replacement_coupon_id"]), class: "link-secondary", target: "_blank", rel: "noopener" %>
+          <% end %>
+        <% end %>
+        <% if controls.any? %>
+          <div class="ms-sm-auto d-flex gap-2">
+            <% controls.each do |decision, label, icon| %>
+              <% style = class_names("btn btn-sm", "btn-primary" => decision != "reject") %>
+              <% if @benefit_quote && @benefit_number == item["number"] && @benefit_decision == decision %>
+                <button type="button" class="<%= style %>" data-bs-toggle="modal" data-bs-target="#benefit-review">
+                  <%= render "layouts/admins/icon", name: icon %><%= label %>
+                </button>
+              <% else %>
+                <%= button_to admins_order_path(order), method: :get, class: style,
+                      params: @context.merge(benefit_number: item["number"], benefit_decision: decision) do %>
+                  <%= render "layouts/admins/icon", name: icon %><%= label %>
+                <% end %>
+              <% end %>
+            <% end %>
+          </div>
+        <% end %>
+      </div>
+      <%= render "admins/shared/field_rows", fields: fields, full: ["申请理由", "审核说明"] %>
+      <% if item["follow_up"].present? %>
+        <div class="text-danger mt-2"><%= item["follow_up"].values.join("，") %>，已办项不会重复退回。</div>
+      <% end %>
+    </div>
+  <% end %>
+</section>
+<%= render "benefit_review", order: order, item: order.benefit_reviews.last, quote: @benefit_quote if @benefit_quote %>

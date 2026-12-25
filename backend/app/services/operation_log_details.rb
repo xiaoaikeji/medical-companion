@@ -94,6 +94,15 @@ class OperationLogDetails
   end
 
   def self.for(log)
+    if log.category == "appointment" && Appointments::BenefitRequest::ACTIONS.key?(log.action)
+      data = log.details
+      fields = { "办理结果" => Appointments::BenefitRequest::STATES[data["status"]],
+        "返券结果" => Appointments::RefundReview::COUPONS[data["coupon"]] }
+      fields["原订单编号"] = data["order_no"] if data["order_no"].is_a?(String) && BusinessNumber::FORMAT.match?(data["order_no"])
+      fields["权益申请编号"] = data["number"] if data["number"].is_a?(String) && Appointments::BenefitRequest::NUMBER.match?(data["number"])
+      fields["实际返分"] = data["credited"] if data["credited"].is_a?(Integer)
+      return Projection.new(fields.compact, false)
+    end
     if log.category == "appointment" && Appointments::ServiceRefund::ACTIONS.key?(log.action)
       data = log.details
       result = { "appointment.service_approved" => "核准待出款", "appointment.service_rejected" => "已驳回，释放本笔占用" }

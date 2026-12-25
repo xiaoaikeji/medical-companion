@@ -27,6 +27,11 @@ module Admins
       end
       @pagy, ids = pagy(rows.order(id: :desc).select(:id))
       @operations = @book.operations.values_at(*ids.map(&:id))
+      returns = @operations.select { |op| op.kind == "return" && op.order_id && Appointments::BenefitRequest::NUMBER.match?(op.number) }
+      if returns.any? && user_access.coordinate_orders?
+        @return_orders = user_access.orders.appointments.where(user_id: @user.id, id: returns.map(&:order_id),
+          payment_status: "covered", status: "completed").index_by(&:id)
+      end
     end
 
     def new

@@ -55,12 +55,41 @@ module Admins
       if user_access.coordinate_orders?
         prepare_service_review
         prepare_extra_review unless @review_number
+        prepare_benefit_review unless @review_number || @extra_number
       end
       prepare_refund if user_access.coordinate_orders? && @order.cancellation_request&.dig("status") == "requested"
       prepare_coordination if Appointments::Coordination.open?(@order) && user_access.coordinate_orders?
       if user_access.coordinate_orders? && Appointments::Scheduling.waiting(@scope).exists?(id: @order.id)
         prepare_time
       end
+    end
+
+    def benefit_review
+      return head :forbidden unless user_access.coordinate_orders?
+      row = @scope.appointments.find(Directory.id(params[:id]))
+      input = params.require(:benefit_review)
+      keys = Appointments::BenefitReview::INPUTS
+      return head :bad_request unless input.is_a?(ActionController::Parameters) &&
+        (input.keys - keys - %w[number decision ticket review_note]).empty? && input.values.all? { |v| v.is_a?(String) }
+      @benefit_edits = input.permit(*keys).to_h.stringify_keys
+      @benefit_number, @benefit_decision, @benefit_note = input.values_at(:number, :decision, :review_note)
+      location = admins_order_path(row, @base.merge(list_page_params, anchor: "benefit-reviews"))
+      unless params[:recalculate] == "1"
+        item = Appointments::BenefitReview.decide!(current_admin, row.id, number: @benefit_number, decision: @benefit_decision,
+          ticket: input[:ticket], changes: @benefit_edits, note: @benefit_note)
+        message = { "succeeded" => "已按核准方案办理", "pending" => "部分权益待补办，请查看原单记录", "rejected" => "已驳回权益申请" }
+        return redirect_to location, notice: message.fetch(item["status"]), status: :see_other
+      end
+      show
+      render :show, status: flash.now[:alert] ? :unprocessable_content : :ok
+    rescue Patients::Denied
+      head :forbidden
+    rescue Catalog::Error => error
+      flash.now[:alert] = error.message
+      show
+      render :show, status: :unprocessable_content
+    rescue ActiveRecord::StaleObjectError, ActiveRecord::LockWaitTimeout, ActiveRecord::Deadlocked
+      redirect_to location, alert: "原单已更新，请核对最新进度", status: :see_other
     end
 
     def overtime_refund_review
@@ -386,8 +415,28 @@ module Admins
       end
     end
 
+    def prepare_benefit_review
+      @benefit_number ||= params[:benefit_number]
+      return unless @benefit_number
+      @benefit_decision ||= params[:benefit_decision]
+      quote = Appointments::BenefitReview.preview(current_admin, @order.id, number: @benefit_number,
+        decision: @benefit_decision, changes: @benefit_edits || {})
+      if @order.lock_version == quote.basis["version"]
+        @benefit_quote = quote
+      else
+        flash.now[:alert] = "权益记录已更新，请刷新核实"
+      end
+    rescue Catalog::Error => error
+      flash.now[:alert] = error.message
+      if @benefit_edits.present?
+        @benefit_draft = @benefit_edits
+        @benefit_edits = {}
+        retry
+      end
+    end
+
     def prepare_service_review
-      ids = (@order.service_refunds + @ledger.rows.flat_map(&:overtime_refunds)).filter_map { |item| item["reviewer_id"] }
+      ids = (@order.benefit_reviews + @order.service_refunds + @ledger.rows.flat_map(&:overtime_refunds)).filter_map { |item| item["reviewer_id"] }
       @reviewers = Admin.where(id: ids).pluck(:id, :name).to_h.compact_blank
       @review_number ||= params[:review_number]
       @review_decision ||= params[:review_decision]

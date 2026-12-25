@@ -173,7 +173,33 @@ module Admins::OrdersHelper
     order_badge(order.refund_status, Order::REFUNDS)
   end
 
+  def benefit_return_summary(plan)
+    parts = []
+    if plan.key?("credited_points")
+      parts << "返还 #{plan['credited_points']} 分"
+      skipped = plan.fetch("discarded").values.sum
+      parts << "#{skipped} 分已失效" if skipped.positive?
+    end
+    parts << Appointments::RefundReview::COUPONS[plan["coupon_action"]] if plan["coupon_action"]
+    parts.compact.join(" · ")
+  end
+
+  def benefit_coupon_state(facts)
+    return "已补发新券 ##{facts['replaced']}" if facts["replaced"]
+    return "原券已退，已用于其他订单" if facts["reused"]
+    return "原券已退，不能再补发" if facts["handled"]
+    return "待补办，保留原核准方案" if facts["reserved"]
+    return "已过期，不能退原券" if facts["expired"]
+
+    "有效至 #{admin_list_time(Time.zone.iso8601(facts['expires_at']))}"
+  end
+
   def order_list_progress(order)
+    case order.details.dig("benefit_review", "state")
+    when "requested" then return "权益待审核"
+    when "pending" then return "权益待处理"
+    when "rejected" then return "权益已驳回"
+    end
     items = order.service_refunds
     return "退款待核账" if items.any? { |r| r["issue"] }
     return "权益待处理" if items.any? { |r| r["follow_up"].present? }

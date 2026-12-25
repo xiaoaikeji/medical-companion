@@ -85,6 +85,10 @@ module Appointments
         "expected_points" => Points::Book.available(book.net + returned, book.held, 0) }.deep_stringify_keys
     end
 
+    def expired_coupon!
+      raise ResponsibilityRequired, "原券已过期，请先核实取消责任再试算补券"
+    end
+
     def coupon!(input)
       row = Coupon.lock.find_by!(id: @terms["coupon_id"], user_id: @order.user_id)
       raise Marketing::Pending unless @events.exists?(coupon: row, kind: "coupon", action: "settle") &&
@@ -96,7 +100,7 @@ module Appointments
       expired = row.expires_at <= Time.current
       held = held_coupon?
       if expired && !used && !held && full_return? && @party == :unknown
-        raise ResponsibilityRequired, "原券已过期，请先核实取消责任再试算补券"
+        expired_coupon!
       end
       available = [ "none" ]
       available << "return" unless expired || used || held

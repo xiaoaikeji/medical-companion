@@ -29,6 +29,7 @@ class Order < ApplicationRecord
   validates :payment_status, inclusion: { in: PAYMENTS.keys }
   validates :refund_status, inclusion: { in: REFUNDS.keys }
   validate :check_origin
+  validate :preserve_benefit_reviews, on: :update, if: :will_save_change_to_details?
   validate :preserve_checkout, on: :update
   validate :preserve_payment, on: :update
   validate :preserve_refund_approval, on: :update, if: -> { has_attribute?(:refund) && will_save_change_to_refund? }
@@ -65,6 +66,7 @@ class Order < ApplicationRecord
   def cancellation = details.fetch("cancellation", {})
   def refund_items = self[:refund].to_h.fetch("items", [])
   def overtime_refunds = refund_items.select { |item| item.is_a?(Hash) && item["kind"] == "overtime" }
+  def benefit_reviews = details.dig("benefit_review", "items") || []
   def service_refunds = refund_items.select { |item| item.is_a?(Hash) && item["kind"] == "service" }
   def service_refund_pending? = service_refunds.any? { |item| item["status"] == "requested" }
   def service_refund_approved? = service_refunds.any? { |item| item["status"] == "approved" }
@@ -149,6 +151,27 @@ class Order < ApplicationRecord
     item["amount_cents"].is_a?(Integer) && item["amount_cents"].positive? &&
       item["amount_cents"] == item.dig("approval", "actions", "amount_cents") &&
       item["amount_cents"] <= item.dig("review", "cash", "ceiling_cents").to_i
+  end
+
+  def preserve_benefit_reviews
+    previous = details_in_database.dig("benefit_review", "items") || []
+    previous.each_with_index do |entry, index|
+      item = benefit_reviews[index]
+      next if item == entry
+      if item && entry["status"] == "requested" && item["status"].in?(%w[succeeded pending rejected]) &&
+          item.except("review", "approval", "review_note", "reviewed_at", "reviewer_id", "responsibility",
+            "applied", "follow_up", "replacement_coupon_id", "status") == entry.except("status") &&
+          item["review_note"] && item["reviewer_id"] && item["reviewed_at"]
+        next
+      end
+      if item && entry["status"] == "pending" && item["status"].in?(%w[pending succeeded]) &&
+          item.except("applied", "follow_up", "status", "replacement_coupon_id") == entry.except("applied", "follow_up", "status", "replacement_coupon_id") &&
+          entry["applied"].all? { |key, fact| item.dig("applied", key) == fact } &&
+          (!entry["replacement_coupon_id"] || entry["replacement_coupon_id"] == item["replacement_coupon_id"])
+        next
+      end
+      errors.add(:base, "请保留原权益申请、核准依据和办理凭证")
+    end
   end
 
   def preserve_refund_approval

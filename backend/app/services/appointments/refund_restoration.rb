@@ -50,6 +50,9 @@ module Appointments
         @order.cancellation["party"] == @item["responsibility"] && !@order.fulfillment["started_at"]
     end
 
+    def return_number = @item["refund_no"]
+    def return_remark = @item["kind"] == "service" ? "服务售后退款" : "取消预约退款"
+
     def points!
       facts = @basis.fetch("points")
       original = PointOperation.find_by!(id: facts["spend_id"], user: @user, order_id: @order.id,
@@ -60,8 +63,8 @@ module Appointments
         raise Points::Mismatch unless (setting&.settings&.fetch("expired_point_days", 7) || 7) == facts["expired_point_days"]
       end
       ledger = Points::Ledger.new(@user)
-      op = ledger.return!(key: "checkout.return.#{@item['refund_no']}", spend: original, number: @item["refund_no"],
-        amount: @plan["return_points"], responsibility: @item["responsibility"].to_sym, remark: @item["kind"] == "service" ? "服务售后退款" : "取消预约退款")
+      op = ledger.return!(key: "checkout.return.#{return_number}", spend: original, number: return_number,
+        amount: @plan["return_points"], responsibility: @item["responsibility"].to_sym, remark: return_remark)
       credits = op.entries.to_h { |entry| [ entry.source_id.to_s, entry.points ] }
       raise Points::Mismatch unless credits == @plan["credits"] && op.discarded == @plan["discarded"] &&
         op.extensions.keys.sort == @plan["extension_roots"].sort
@@ -77,7 +80,7 @@ module Appointments
         !Coupon.exists?(replacement_for: coupon) && !coupon.marketing_events.exists?(number: @order.order_no, action: "return") &&
         (reissue ? PeizhenCoupons.reissue_days == facts["reissue_days"] : coupon.expires_at > Time.current)
       event = Marketing::Coupons.return!(coupon: coupon, user: @user, number: @order.order_no,
-        refund: @item["refund_no"], responsibility: @item["responsibility"].to_sym, reissue: reissue)
+        refund: return_number, responsibility: @item["responsibility"].to_sym, reissue: reissue)
       if reissue
         @item["replacement_coupon_id"] = Coupon.find_by!(replacement_for: coupon, user: @user).id
       else

@@ -60,6 +60,12 @@ module Admins
       "benefits" => "权益待复核", "commission" => "待核佣金" }.freeze
 
     def self.completion(scope, key)
+      state = { "service_refund" => "requested", "rejected" => "rejected", "restore" => "pending" }[key]
+      rows = completion_cases(scope, key)
+      state ? rows.or(scope.where("details#>>'{benefit_review,state}' = ?", state)) : rows
+    end
+
+    def self.completion_cases(scope, key)
       case key
       when "verify", "restore"
         condition = key == "verify" ? "item->>'issue' IS NOT NULL" : "item->'follow_up' <> '{}'::jsonb"

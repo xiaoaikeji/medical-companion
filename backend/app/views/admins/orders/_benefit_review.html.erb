@@ -1,0 +1,101 @@
+<% data, plan = quote.basis, quote.actions
+   points, coupon = data.values_at("points", "coupon")
+   edits = @benefit_draft || @benefit_edits || {}
+   approve = @benefit_decision == "approve"
+   reject = @benefit_decision == "reject"
+   required = reject || (approve && quote.suggestion["actions"] != plan)
+   title, label = { "approve" => ["审核退分退券", "核准并办理"], "reject" => ["驳回权益申请", "确认驳回"],
+     "retry" => ["复查未完成项", "仅补办未完成项"] }.fetch(@benefit_decision)
+   warning = data["blocked"] if approve
+   fields = { "服务项目" => order.item["name"], "原单实付" => order_amount(order.paid),
+     "申请理由" => Appointments::BenefitRequest.note(order, item) }
+   if points
+     fields["原抵扣"] = "#{points['spent']} 分 · 已返 #{data['returned']} 分"
+     fields["剩余可退"] = "#{points['remaining']} 分"
+     fields["确认失效"] = "#{data['discarded']} 分" if data["discarded"].positive?
+     fields["待补办"] = "#{data['held_returns']} 分" if data["held_returns"].positive?
+   end
+   if coupon
+     fields["原优惠券"] = "#{coupon['name']} · 抵扣 #{order_amount(coupon['discount'])}"
+     fields["券状态"] = benefit_coupon_state(coupon)
+   end
+   if approve && !warning && !plan["return_points"].to_i.positive? && !plan["coupon_action"].in?(%w[return reissue])
+     warning = "未选择可退权益，请核实或填写原因驳回"
+   end %>
+<%= render "admins/shared/enhanced_select_assets" if approve %>
+<% content_for :head do %><%= javascript_include_tag "admins/service_review", defer: true %><% end %>
+<%= render layout: "admins/shared/action_dialog", locals: { modal_id: "benefit-review", title: title,
+      scope: :benefit_review, reopen: true, scrollable: true, url: benefit_review_admins_order_path(order, @context),
+      icon: reject ? :close : :check, danger: reject, disabled: !!(warning || @benefit_draft), submit_label: label } do |f| %>
+  <%= f.hidden_field :ticket, value: quote.ticket %>
+  <%= f.hidden_field :number, value: item["number"] %>
+  <%= f.hidden_field :decision, value: @benefit_decision %>
+  <%= render "admins/shared/field_rows", fields: fields, full: ["申请理由"],
+        hints: { "剩余可退" => "原抵扣分已扣除历次返还、确认失效和待补办的份额，按原批次顺序处理。" } %>
+  <% if approve %>
+    <div class="border-top mt-3 pt-3">
+      <div class="row g-3 align-items-start">
+        <div class="col-md">
+          <%= f.label :party, "责任归属", class: "form-label" %>
+          <%= f.select :party, Appointments::Cancellation::PARTIES.invert, { selected: edits["party"].presence || data["party"] },
+                class: "form-select", data: { enhanced_select: "single", inline_dropdown: true } %>
+        </div>
+        <% if points && points["remaining"].positive? %>
+          <div class="col-md">
+            <%= f.label :return_points, "拟退积分", class: "form-label" %>
+            <%= f.text_field :return_points, value: edits["return_points"], class: "form-control", inputmode: "numeric",
+                  autocomplete: "off", placeholder: "留空退 #{points['remaining']} 分" %>
+          </div>
+        <% end %>
+        <% if coupon && !coupon["handled"] %>
+          <div class="col-md">
+            <div class="form-label d-flex gap-1">
+              <%= f.label :coupon_action, "优惠券处理" %>
+              <%= render "admins/shared/field_help", label: "查看补券说明", text: "原券和补发券只能选一种，补券沿用领取时的规则，自补发起有效 #{coupon['reissue_days']} 天。" %>
+            </div>
+            <%= f.select :coupon_action, [["按试算建议", ""]] + coupon["options"].map { |key| [Appointments::RefundReview::COUPONS.fetch(key), key] },
+                  { selected: edits["coupon_action"] }, class: "form-select", data: { enhanced_select: "single", inline_dropdown: true } %>
+          </div>
+        <% end %>
+      </div>
+      <% if points && data["batches"].any? %>
+        <div class="form-hint mt-2">
+          <% data["batches"].each do |batch| %>
+            <% count = batch["spent"] - batch["processed"]
+               next unless count.positive?
+               expiry = batch["expiry"] && Time.zone.iso8601(batch["expiry"])
+               extension = batch["extension"] && Time.zone.iso8601(batch["extension"]) %>
+            <div>批次 #<%= batch["source"] %> · <%= count %> 分 ·
+              <% if expiry && expiry <= Time.current %>
+                原积分已过期<% if data["party"] == "user" && extension %>，首次补用截至 <%= admin_list_time(extension) %><% elsif data["party"].in?(%w[user platform]) %>，返还后可补用 <%= points["expired_point_days"] %> 天<% end %>
+              <% else %>
+                <%= expiry ? "有效至 #{admin_list_time(expiry)}" : "永久有效" %>
+              <% end %>
+            </div>
+          <% end %>
+        </div>
+      <% end %>
+      <div class="d-flex flex-wrap align-items-center gap-2 bg-light p-2 rounded mt-3">
+        <div class="flex-fill" data-benefit-summary>
+          <% if @benefit_draft %>请修改后重新试算<% elsif warning %><span class="text-danger"><%= warning %></span><% else %>
+            <strong><%= benefit_return_summary(plan) %></strong>
+            <% if points %><div>可用积分 <%= points["available"] %> → <%= plan["expected_points"] %></div><% end %>
+          <% end %>
+        </div>
+        <%= button_tag name: "recalculate", value: "1", class: "btn btn-sm ms-auto", formnovalidate: true do %>
+          <%= render "layouts/admins/icon", name: :calculator %>重新试算
+        <% end %>
+      </div>
+    </div>
+  <% elsif !reject %>
+    <div class="mt-3">原核准方案 · <%= benefit_return_summary(plan) %></div>
+    <div class="text-danger mt-2"><%= item["follow_up"].values.join("，") %>。已办项不会重复退回。</div>
+  <% end %>
+  <% if approve || reject %>
+    <div class="mt-3">
+      <%= f.label :review_note, reject ? "驳回原因" : "审核说明", class: class_names("form-label", required: required) %>
+      <%= f.text_area :review_note, rows: 2, maxlength: 300, value: @benefit_note, class: "form-control", required: required,
+            placeholder: required ? "请填写处理依据，勿写敏感信息" : "按建议核准可留空，调整方案须写明依据" %>
+    </div>
+  <% end %>
+<% end %>

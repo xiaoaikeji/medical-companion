@@ -57,6 +57,9 @@ module Admins::RecordHistoryHelper
         admins_user_patient_path(owner, id, from_log: log.id, back: @list_context)
       end
     when "Order"
+      if Appointments::BenefitRequest::ACTIONS.key?(log.action) && user_access.orders.appointments.exists?(id)
+        return admins_order_path(id, anchor: "benefit-reviews")
+      end
       if (Appointments::ServiceRefund::ACTIONS.key?(log.action) || (Appointments::Cancellation::ACTIONS.key?(log.action) && log.details["kind"] == "service")) && user_access.orders.appointments.exists?(id)
         number = log.details["refund_no"]
         anchor = log.action != "appointment.service_refund" && number.is_a?(String) && Payments::NUMBER.match?(number) ? "service-refund-#{number}" : "service-refunds"
