@@ -83,6 +83,25 @@ module Admins
       redirect_to location, alert: "本单办理进度已变化，请核实最新申请", status: :see_other
     end
 
+    def refund_follow_up
+      return head :forbidden unless user_access.coordinate_orders?
+      row = @scope.appointments.find(Directory.id(params[:id]))
+      location = admins_order_path(row, @base.merge(list_page_params, anchor: "cancellation"))
+      result = Appointments::RefundExecution.follow_up!(current_admin, row.id, version: arrival_version,
+        refund_no: params[:refund_no], action: params[:operation])
+      if params[:operation] == "reapply"
+        redirect_to location, notice: "已关联前次退款，新申请待审核", status: :see_other
+      elsif result
+        redirect_to location, notice: "未完成的权益已处理", status: :see_other
+      else
+        redirect_to location, alert: "仍有权益差异，请核实原因", status: :see_other
+      end
+    rescue Patients::Denied
+      head :forbidden
+    rescue Catalog::Error, ActiveRecord::StaleObjectError, Payments::InvalidResult => error
+      redirect_to location, alert: error.is_a?(Catalog::Error) ? error.message : "办理依据已变化，请核实原单", status: :see_other
+    end
+
     def cancellation_review
       return head :forbidden unless user_access.coordinate_orders?
       row = @scope.appointments.find(Directory.id(params[:id]))

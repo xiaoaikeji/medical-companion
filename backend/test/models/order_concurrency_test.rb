@@ -329,6 +329,38 @@ class OrderConcurrencyTest < ActiveSupport::TestCase
     end
   end
 
+  test "concurrent attempts cannot acquire the same payment and a callback racing a lookup credits once" do
+    @desk = create_authorized_admin!(username: "refund_sender", role: "operator")
+    order = received(record)
+    order = Appointments::Cancellation.request!(@a, order.id, version: order.lock_version, reason: "time")
+    service = Appointments::RefundReview
+    item = service.approve!(@desk, order.id, ticket: service.preview(@desk, order.id).ticket)
+    number = item["refund_no"]
+    receiver = Appointments::PaymentReceiver
+    runner = Appointments::RefundExecution.new(order.id, refund_no: number, http: Object.new)
+    Payments::OrderLock.try_synchronize(:refund, order.payment_no) do
+      Thread.new do
+        ApplicationRecord.connection_pool.with_connection do
+          assert_raises(Payments::Unavailable) { runner.run! }
+        end
+      end.value
+      runner.with_payment(order.payment_no) { |row| row.mark_refund_attempted!(number) }
+    end
+    action = lambda do
+      receiver.with_payment(order.payment_no) do |row|
+        row.refund(number)
+        row.apply!(kind: :refund, refund_no: number, refund_cents: order.paid, payer_refund_cents: order.paid,
+          state: "SUCCESS", refund_id: "500000000000101")
+      end
+    end
+    race(action) { action.call }
+    assert_equal 1, Log.where(target_id: order.id, action: "appointment.refund_sent").count
+    assert_equal 1, Log.where(target_id: order.id, action: "appointment.refund_succeeded").count
+    assert_equal order.paid, order.reload.refunded
+  ensure
+    clear_desk
+  end
+
   test "two authorized reviewers serialize on the same original refund" do
     @desk = create_authorized_admin!(username: "refund_help", role: "customer_service")
     second = create_authorized_admin!(username: "refund_ops", role: "operator")

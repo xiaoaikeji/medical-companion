@@ -13,7 +13,7 @@
 <% if @refunds %>
   <section class="card mb-3 flex-shrink-0" aria-label="退款筛选">
     <div class="list-group list-group-flush">
-      <%= render "admins/shared/list_filter_row", label: "状态", key: :status, options: Admins::FinancialRecordsController::REFUND_LABELS,
+      <%= render "admins/shared/list_filter_row", label: "状态", key: :status, options: @refund_options,
         selected: @filters[:status], filter_url: ->(changes) { list_path.call(@filters.merge(changes).compact) } %>
     </div>
   </section>
@@ -63,6 +63,10 @@
         <% @records.each do |row| %>
           <% time = admin_list_time(row[:recorded_at]&.in_time_zone) || "—" %>
           <% state = Admins::FinancialRecordsController::REFUND_LABELS.fetch(row[:status], "—") if @refunds %>
+          <% if @refunds && row.has_attribute?(:refund_issue)
+               state = "退款待核账" if row[:refund_issue]
+               state = "权益待处理" if !row[:refund_issue] && row[:benefits_pending]
+             end %>
           <tr>
             <%= admin_list_id(row.id) %>
             <% if @refunds %>

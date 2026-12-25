@@ -32,6 +32,10 @@ module Appointments
         return scope.appointments.joins("CROSS JOIN LATERAL jsonb_array_elements(orders.refund->'items') AS requests(item)")
           .where("item->>'kind' = 'cancellation' AND item->>'payment_no' = orders.payment_no").select(<<~SQL.squish)
             id, order_no, payment_no, payment->>'transaction_no' AS transaction_no, item->>'refund_no' AS refund_no,
+            item->>'channel_refund_no' AS channel_refund_no, item->>'previous_refund_no' AS previous_refund_no,
+            (item->>'refunded_at')::timestamptz AS refunded_at, (item->>'verified_at')::timestamptz AS verified_at,
+            item->>'failure_reason' AS failure_reason, item->>'issue' AS refund_issue,
+            item->'follow_up' <> '{}'::jsonb AS benefits_pending,
             item->>'status' AS status, '预约取消' AS refund_kind, COALESCE(item#>>'{suggestion,basis,applied_cents}', item->>'amount_cents')::bigint AS amount_cents,
             (item#>>'{approval,actions,amount_cents}')::bigint AS approved_cents, (item#>>'{approval,approved_at}')::timestamptz AS approved_at,
             CASE WHEN item->>'status' = 'succeeded' THEN (item->>'payer_refund_cents')::bigint END AS cash_cents,
@@ -42,6 +46,8 @@ module Appointments
         id, order_no, payment_no, payment->>'transaction_no' AS transaction_no, payable AS amount_cents,
         (payment->>'paid_cents')::bigint AS cash_cents, (payment->>'paid_at')::timestamptz AS recorded_at,
         payment->>'issue' AS payment_issue, details->>'parent_order_id' AS original_id, details#>>'{cancellation,route}' AS cancel_route,
+        (SELECT item->>'status' FROM jsonb_array_elements(orders.refund->'items') WITH ORDINALITY AS entries(item, pos)
+          WHERE item->>'kind' = 'cancellation' ORDER BY pos DESC LIMIT 1) AS cancellation_status,
         details->>'extra_minutes' AS extra_minutes,
         (SELECT parent.order_no FROM orders parent WHERE parent.id::text = orders.details->>'parent_order_id'
           AND parent.user_id = orders.user_id AND parent.app_id = orders.app_id) AS original_number
@@ -62,19 +68,24 @@ module Appointments
 
     def self.with_payment(number, session: nil)
       scope = Order.where(payment_no: number)
+      receiver = nil
       if session
         session.transaction do |user, identity|
           locked(scope.where(user: user)) { |order| yield new(order, checkout: true), order, identity }
         end
       else
-        locked(scope) { |order| yield new(order) }
+        locked(scope) { |order| yield(receiver = new(order)) }
       end
     rescue ActiveRecord::RecordNotUnique => error
       raise unless error.cause.result.error_field(PG::Result::PG_DIAG_CONSTRAINT_NAME) == "unique_appointment_transaction"
       flag(number, "conflict")
       raise Payments::InvalidResult
     rescue Payments::InvalidResult
-      flag(number, "invalid")
+      if receiver&.refund_number
+        RefundReceipt.flag(number, receiver.refund_number, "mismatch")
+      else
+        flag(number, "invalid")
+      end
       raise
     rescue Marketing::Error, Points::Error, ActiveRecord::RecordNotFound
       flag(number, "benefits")
@@ -95,7 +106,10 @@ module Appointments
       end
     end
 
-    def initialize(order, checkout: false)
+    attr_reader :refund_number
+
+    def initialize(order, checkout: false, execution: nil)
+      @execution = execution
       @order, @payment, @checkout = order, order.payment, checkout
     end
 
@@ -107,7 +121,15 @@ module Appointments
         "closing" => !@checkout || @payment["closing"] || @order.payment_status == "paying")
     end
 
-    def refund(_number) = nil
+    def refund(number)
+      @refund_number = number
+      RefundReceipt.new(@order, number).context(@execution)
+    end
+
+    def mark_refund_attempted!(number)
+      raise Payments::DeliveryError unless @execution && @execution == number
+      RefundReceipt.new(@order, number).attempt!
+    end
 
     def save_checkout!(attributes)
       raise Payments::InvalidResult unless @checkout && @order.status == "pending_payment"
@@ -126,6 +148,10 @@ module Appointments
     end
 
     def apply!(result)
+      if result[:kind] == :refund
+        raise Payments::InvalidResult unless @refund_number && @refund_number == result[:refund_no]
+        return RefundReceipt.new(@order, @refund_number).apply!(result)
+      end
       raise Payments::InvalidResult unless result[:kind] == :payment && @payment["prepay_attempted"]
       state = result.fetch(:state)
       if @order.payment_status == "paid"

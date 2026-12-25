@@ -91,15 +91,17 @@ module Marketing
       end
     end
 
-    def return!(coupon:, user:, number:, refund:, responsibility: :user)
+    def return!(coupon:, user:, number:, refund:, responsibility: :user, reissue: false)
+      extra = reissue ? { reissue: true } : {}
       Marketing.run("coupon", "return", user: user, number: number, id: coupon.id, refund: refund,
-        responsibility: responsibility, active: false) do
+        responsibility: responsibility, active: false, **extra) do
         row = original!(coupon, user, number, "used")
-        row.update!(state: available_state(row))
-        if Marketing.coupons == PeizhenMarketing && row.state == "expired" && responsibility == :unknown
+        raise Denied if reissue && Marketing.coupons != PeizhenMarketing
+        row.update!(state: available_state(row)) unless reissue
+        if !reissue && Marketing.coupons == PeizhenMarketing && row.state == "expired" && responsibility == :unknown
           raise Appointments::Cancellation::BenefitReview
         end
-        if Marketing.coupons == PeizhenMarketing && responsibility == :platform && row.state == "expired"
+        if reissue || (Marketing.coupons == PeizhenMarketing && responsibility == :platform && row.state == "expired")
           Marketing.run("coupon", "replace", user: user, number: number, id: row.id, refund: refund, active: false) do
             now = Time.current
             replacement(row, user, now + PeizhenCoupons.reissue_days.days, now)

@@ -2,6 +2,11 @@
    reasons = Appointments::CancellationRefund::REASONS
    facts = order.cancellation
    request = order.cancellation_request
+   earlier = order.refund_items.select { |row| row.is_a?(Hash) && row["kind"] == "cancellation" && row != request }
+   operation = if request && !request["issue"] && earlier.none? { |row| row["issue"] }
+     "reapply" if request["status"] == "failed" && request["channel_state"] == "CLOSED" && request["verified_at"]
+   end
+   operation = "benefits" if request && request["status"] == "succeeded" && request["follow_up"].present? && !request["issue"]
    review = facts["closed_at"] && facts["party"] == "unknown"
    initiator = facts["initiator_type"] == "admin" ? "后台经办" : "下单人"
    fields = { "发起人" => "#{initiator} ##{facts['initiator_id']}", "取消原因" => flow::LABELS[facts["reason"]],
@@ -26,7 +31,23 @@
      if request
        fields["退款单号"] = request["refund_no"]
        fields["申请时占用"] = order_amount(request.dig("suggestion", "basis", "applied_cents") || request["amount_cents"])
-       fields["办理方式"] = request["decision"] == "auto_service" ? "自动全退，执行前复核" : "人工审核"
+       fields["办理方式"] = request["decision"] == "auto_service" ? "自动全退" : "人工审核"
+       fields["微信退款号"] = request["channel_refund_no"]
+       fields["前次退款单号"] = request["previous_refund_no"]
+       prior = request.dig("suggestion", "basis", "refunded_cents")
+       fields["此前已退"] = order_amount(prior) if prior.to_i.positive?
+       if request["status"] == "succeeded"
+         fields["本次实退现金"] = financial_amount(request["payer_refund_cents"], fallback: "待核实")
+         settled = order.refund_items.select { |entry| entry["status"] == "succeeded" }
+         if settled.many?
+           cash = settled.pluck("payer_refund_cents")
+           fields["累计实退现金"] = cash.all?(Integer) ? order_amount(cash.sum) : "待核实"
+         end
+       end
+       fields["退款成功时间"] = admin_list_time(Time.zone.iso8601(request["refunded_at"])) if request["refunded_at"]
+       fields["核实时间"] = admin_list_time(Time.zone.iso8601(request["verified_at"])) if request["verified_at"]
+       fields["返还积分"] = "#{request.dig('applied', 'points', 'credited')} 分" if request.dig("applied", "points")
+       fields["优惠券"] = request["replacement_coupon_id"] ? "已补发新券" : "已退回原券" if request.dig("applied", "coupon")
        fields["核实事项"] = reasons[request["review_reason"]] unless request["approval"]
      else
        fields["剩余额度"] = order_amount(facts["available_cents"]) if facts["available_cents"]
@@ -37,7 +58,7 @@
   <div class="card-header flex-wrap gap-2">
     <h2 class="card-title mb-0">取消与退款</h2>
     <%= render "admins/shared/field_help", label: "查看取消退款说明",
-          text: "未开始服务按原实付退清。其他在途退款要先查清。申请金额只保留额度，实际到账另看退款记录。" %>
+          text: "其他在途退款先查清。累计已退按成功的退款金额合计，实际退给付款人的现金另看渠道凭据。" %>
     <% if !facts["closed_at"] || order.payment["issue"] %>
       <span class="text-warning">原收款待核实</span>
     <% elsif request %>
@@ -45,7 +66,12 @@
     <% elsif order.payment_status == "closed" %>
       <span class="text-secondary">未付关闭</span>
     <% end %>
-    <% if review || @refund_quote %><span class="ms-auto"></span><% end %>
+    <% if review || @refund_quote || operation %><span class="ms-auto"></span><% end %>
+    <% if operation %>
+      <button type="button" class="btn" data-bs-toggle="modal" data-bs-target="#refund-follow-up">
+        <%= render "layouts/admins/icon", name: :history %><%= operation == "benefits" ? "复查权益" : "重新申请退款" %>
+      </button>
+    <% end %>
     <% if review %>
       <button type="button" class="btn" data-bs-toggle="modal" data-bs-target="#cancel-review">
         <%= render "layouts/admins/icon", name: :check %>核实责任
@@ -58,6 +84,11 @@
     <% end %>
   </div>
   <div class="card-body">
+    <% if request && (request["issue"] || request["failure_reason"] || request["follow_up"].present?) %>
+      <div class="alert alert-warning mb-3" role="alert">
+        <%= [ Appointments::RefundReceipt::ISSUES[request["issue"]], request["failure_reason"], *request["follow_up"]&.values ].compact.join("。") %>
+      </div>
+    <% end %>
     <% if @refund_blocked %><div class="alert alert-warning" role="alert"><%= @refund_blocked %></div><% end %>
     <% unless facts["closed_at"] %>
       <div class="alert alert-warning mb-3">已停止付款，保留时段和冻结权益。核实未付并关单后释放，已付则按实付办理。</div>
@@ -65,6 +96,9 @@
     <%= render "admins/shared/field_rows", spacious: true, columns: 3, fields: fields.compact, full: %w[补充说明 核实依据] %>
     <% if request && request["approval"] %>
       <%= render "refund_approval", item: request, order: order %>
+    <% end %>
+    <% if request && (request["attempted"] || earlier.any?) %>
+      <%= render "refund_history", order: order, items: earlier + [ request ] %>
     <% end %>
     <% if request && current_admin.view_financial_records? %>
       <div class="mt-3">
@@ -75,6 +109,23 @@
     <% end %>
   </div>
 </section>
+<% if operation %>
+  <% benefits = operation == "benefits" %>
+  <%= render layout: "admins/shared/action_dialog", locals: { modal_id: "refund-follow-up", icon: :history,
+        title: benefits ? "复查退款权益" : "重新申请退款", submit_label: benefits ? "复查未完成项" : "提交新申请",
+        url: refund_follow_up_admins_order_path(order, @context), fields: { "订单编号" => order.order_no,
+          "原退款单号" => request["refund_no"], "原核准金额" => order_amount(request["amount_cents"]) } } do %>
+    <%= hidden_field_tag :operation, operation %>
+    <%= hidden_field_tag :version, order.lock_version %>
+    <%= hidden_field_tag :refund_no, request["refund_no"] %>
+    <% if benefits %>
+      <p><%= request.fetch("follow_up").values.join("。") %></p>
+      <p class="mb-0">退款已经成功。仅按原核准方案补办未完成的权益，仍有差异时保留待办。</p>
+    <% else %>
+      <p class="mb-0">原退款已终止。将按剩余可退金额登记一笔新申请，关联原退款单，交人工审核。</p>
+    <% end %>
+  <% end %>
+<% end %>
 <%= render "refund_review", order: order, quote: @refund_quote if @refund_quote %>
 <% if review %>
   <%= render "admins/shared/enhanced_select_assets" %>

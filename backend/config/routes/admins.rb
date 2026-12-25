@@ -20,6 +20,7 @@ namespace :admins do
     post :coordinate, on: :member
     post :schedule, on: :member
     post :refund_review, on: :member
+    post :refund_follow_up, on: :member
     post :cancellation_review, on: :member
     post :termination, on: :member
     post :overtime_review, on: :member

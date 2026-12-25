@@ -8,28 +8,39 @@ module Admins
       kind = request.path_parameters.fetch(:kind)
       @refunds = kind == "refunds"
       @filters = params.permit(:date_range, :q, :status).to_h.symbolize_keys.compact_blank
-      @filters.delete(:status) unless @refunds && REFUND_LABELS.key?(@filters[:status])
+      provider = Rails.application.config.x.payments.receiver
+      @refund_options = REFUND_LABELS
+      if @refunds && provider == Appointments::PaymentReceiver
+        @refund_options = REFUND_LABELS.merge("verify" => "退款待核账", "restore" => "权益待处理")
+      end
+      @filters.delete(:status) unless @refunds && @refund_options.key?(@filters[:status])
       days = list_filter_days(@filters[:date_range])
       return render :index, status: :unprocessable_content unless days
 
       # A project supplies its authorized, read-only relation. Keep SQL and storage for orders in the project.
-      provider = Rails.application.config.x.payments.receiver
       @records = []
       return unless provider.respond_to?(:financial_records)
 
       source = provider.financial_records(kind: kind, admin: current_admin)
       table = source.klass.quoted_table_name
       rows = source.klass.unscoped.from(source, source.klass.table_name).readonly
-      rows = rows.where("#{table}.status = ?", @filters[:status]) if @filters[:status]
+      case @filters[:status]
+      when "verify" then rows = rows.where.not(refund_issue: nil)
+      when "restore" then rows = rows.where(benefits_pending: true)
+      when nil then nil
+      else rows = rows.where("#{table}.status = ?", @filters[:status])
+      end
       if @filters[:q]
         term = "%#{ApplicationRecord.sanitize_sql_like(@filters[:q].strip)}%"
         columns = %w[order_no payment_no] + [ @refunds ? "refund_no" : "transaction_no" ]
+        columns << "channel_refund_no" if @refunds && provider == Appointments::PaymentReceiver
         columns << "original_number" if !@refunds && provider == Appointments::PaymentReceiver
         rows = rows.where(columns.map { |column| "#{table}.#{column} LIKE :term" }.join(" OR "), term: term)
       end
       rows = rows.where("recorded_at >= ?", days.begin.in_time_zone.utc) if days.begin
       rows = rows.where("recorded_at < ?", days.end.tomorrow.in_time_zone.utc) if days.end
       rows = rows.order(Arel.sql("recorded_at DESC NULLS LAST, id DESC"))
+      rows = rows.order(Arel.sql("refund_no DESC")) if @refunds
       @pagy, @records = pagy(:offset, rows, limit: 20)
       # Only this receiver projects the actual appointment primary key as the row id.
       if provider == Appointments::PaymentReceiver

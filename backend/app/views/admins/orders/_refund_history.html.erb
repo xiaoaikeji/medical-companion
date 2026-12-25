@@ -1,0 +1,30 @@
+<details class="border-top mt-3 pt-3" id="refund-history">
+  <summary class="fw-medium">退款办理记录（<%= items.size %> 笔）</summary>
+  <ol class="timeline mt-3 mb-0">
+    <% items.reverse_each do |item| %>
+      <li class="timeline-event">
+        <div class="timeline-event-icon rounded-circle bg-blue-lt"><%= render "layouts/admins/icon", name: :history %></div>
+        <div class="timeline-event-card text-break">
+          <div class="d-flex flex-wrap gap-2">
+            <strong><%= Admins::FinancialRecordsController::REFUND_LABELS[item["status"]] %></strong>
+            <span><%= item["refund_no"] %></span>
+            <span><%= order_amount(item["amount_cents"]) %></span>
+          </div>
+          <% if item["issue"] %><div class="text-warning"><%= Appointments::RefundReceipt::ISSUES[item["issue"]] %></div><% end %>
+          <div class="d-flex flex-wrap gap-3 mt-2">
+            <% { "requested_at" => "申请", "reviewed_at" => "核准", "attempted_at" => "发起", "submitted_at" => "受理",
+                 "verified_at" => "核实" }.each do |key, title| %>
+              <% if item[key] %><span class="text-nowrap"><%= title %>　<%= admin_list_time(Time.zone.iso8601(item[key])) %></span><% end %>
+            <% end %>
+          </div>
+          <% if item["applicant_id"] %><div>重新申请人　管理员 #<%= item["applicant_id"] %></div><% end %>
+          <% if item != order.cancellation_request && item["approval"] %>
+            <div class="mt-2">微信退款号　<%= item["channel_refund_no"] %></div>
+            <div class="text-secondary"><%= item["failure_reason"] %></div>
+            <%= render "refund_approval", order: order, item: item %>
+          <% end %>
+        </div>
+      </li>
+    <% end %>
+  </ol>
+</details>

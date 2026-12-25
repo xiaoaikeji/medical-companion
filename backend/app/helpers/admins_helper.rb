@@ -242,7 +242,7 @@ module AdminsHelper
     if user_access.read_orders?
       labels = Appointments::Coordination::ACTIONS.merge(Appointments::Cancellation::ACTIONS, Appointments::PaymentReceiver::ACTIONS, Appointments::Scheduling::ACTIONS, Appointments::Dispatch::HISTORY, Appointments::Change::ACTIONS, Appointments::Fulfillment::ACTIONS, Appointments::Overtime::ACTIONS, Appointments::Completion::ACTIONS)
       actions.merge!(user_access.global_admin? ? labels : labels.slice("appointment.proposed", "appointment.unable", "appointment.time_set",
-        "appointment.cancel_reviewed", "appointment.refund_approved", "appointment.invited", "appointment.withdrawn", "appointment.checklist", "appointment.change_proposed",
+        "appointment.cancel_reviewed", "appointment.refund_approved", "appointment.refund_reapplied", "appointment.refund_benefits", "appointment.invited", "appointment.withdrawn", "appointment.checklist", "appointment.change_proposed",
         "appointment.change_closed", "appointment.exit_approved", "appointment.exit_rejected", "appointment.refund_review", "appointment.handover", *Appointments::Fulfillment::STAFF.keys, *Appointments::Overtime::REVIEWS, *Appointments::Completion::STAFF.keys))
       if Appointments::Leave.permitted?(user_access)
         leaves = Appointments::Leave::ACTIONS

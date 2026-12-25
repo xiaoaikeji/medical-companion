@@ -13,8 +13,8 @@
    if basis["coupon"]
      fields["优惠券"] = "建议#{choices[defaults['coupon_action']]}，核准#{choices[actions['coupon_action']]}"
    end
-   fields["核准理由"] = Appointments::RefundReview.note_for(order) %>
-<div class="mt-3 pt-3 border-top" id="refund-approval">
+   fields["核准理由"] = Appointments::RefundReview.note_for(order, item) %>
+<div class="mt-3 pt-3 border-top" id="<%= item == order.cancellation_request ? "refund-approval" : "approval-#{item.fetch('refund_no')}" %>">
   <h3>退款核准记录<% if item["status"] == "approved" %><span class="badge bg-warning-lt ms-2">待出款</span><% end %></h3>
   <%= render "admins/shared/field_rows", fields: fields, columns: 3, full: %w[核准理由] %>
 </div>

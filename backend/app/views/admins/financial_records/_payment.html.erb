@@ -1,6 +1,10 @@
 <% original = row[:original_number] if !refund && row.has_attribute?(:original_number)
    numbers = { order_no: "业务单号", payment_no: "支付单号", transaction_no: "微信交易号" }
    numbers[:refund_no] = "退款单号" if refund
+   if refund && row.has_attribute?(:channel_refund_no)
+     numbers[:channel_refund_no] = "微信退款号" if row[:channel_refund_no]
+     numbers[:previous_refund_no] = "前次退款单号" if row[:previous_refund_no]
+   end
    prefix = refund ? "refund-#{row[:refund_no]}" : "receipt-#{row.id}" %>
 <div class="modal-body px-3 px-sm-4">
   <% if original %>
@@ -42,10 +46,21 @@
        if row.has_attribute?(:approved_cents) && row[:approved_cents]
          amounts["核准金额"] = financial_amount(row[:approved_cents])
          amounts["核准时间"] = admin_list_time(row[:approved_at]&.in_time_zone)
+         if row.has_attribute?(:refund_issue)
+           amounts["核账提示"] = Appointments::RefundReceipt::ISSUES[row[:refund_issue]] if row[:refund_issue]
+           amounts["核实时间"] = admin_list_time(row[:verified_at].in_time_zone) if row[:verified_at]
+           amounts["退款成功时间"] = admin_list_time(row[:refunded_at].in_time_zone) if row[:refunded_at]
+           amounts["失败原因"] = row[:failure_reason] if row[:failure_reason]
+           amounts["权益跟进"] = "有差异，请查看原单" if row[:benefits_pending]
+         end
        end
      else
        amounts = { "应付金额" => financial_amount(row[:amount_cents]), "实付现金" => financial_amount(row[:cash_cents]), "付款时间" => time }
-       amounts["取消后退款"] = Appointments::CancellationRefund::REASONS[row[:cancel_route]] if row.has_attribute?(:cancel_route) && row[:cancel_route]
+       if row.has_attribute?(:cancellation_status) && row[:cancellation_status] && row[:cancellation_status] != "requested"
+         amounts["取消后退款"] = Admins::FinancialRecordsController::REFUND_LABELS[row[:cancellation_status]]
+       elsif row.has_attribute?(:cancel_route) && row[:cancel_route]
+         amounts["取消后退款"] = Appointments::CancellationRefund::REASONS[row[:cancel_route]]
+       end
      end %>
   <div class="border-top pt-3">
     <%= render "admins/shared/field_rows", fields: amounts, full: amounts.keys %>

@@ -64,11 +64,11 @@ class Order < ApplicationRecord
   end
   def cancellation = details.fetch("cancellation", {})
   def refund_items = self[:refund].to_h.fetch("items", [])
-  def cancellation_request = refund_items.find { |item| item.is_a?(Hash) && item["kind"] == "cancellation" }
+  def cancellation_request = refund_items.reverse_each.find { |item| item.is_a?(Hash) && item["kind"] == "cancellation" }
 
   def cash_refund_pending?
     status == "cancelled" && paid > refunded && details.dig("unfulfilled", "refund_due").to_i.positive? &&
-      (refund_status == "none" || cancellation_request&.fetch("status") == "requested")
+      (cancellation_request ? cancellation_request["status"] == "requested" : refund_status == "none")
   end
 
   def amount_due = priced? ? payable : nil
@@ -135,8 +135,19 @@ class Order < ApplicationRecord
     refund_in_database.fetch("items", []).each do |entry|
       next unless entry.is_a?(Hash) && entry["approval"] && entry["kind"] == "cancellation"
       matches = refund_items.select { |row| row.is_a?(Hash) && row["refund_no"] == entry["refund_no"] }
-      saved = entry.except("status")
-      unless matches.one? && matches.first.slice(*saved.keys) == saved && matches.first["status"].in?(%w[approved processing unknown succeeded failed])
+      saved = entry.except("status", "issue", "follow_up")
+      allowed = case entry["status"]
+      when "approved" then %w[approved processing]
+      when "processing" then %w[processing succeeded failed]
+      else [ entry["status"] ]
+      end
+      current = matches.first
+      additions = %w[attempted attempted_at submitted_at channel_refund_no channel_state payer_refund_cents refunded_at
+        verified_at failure_reason issue follow_up applied replacement_coupon_id]
+      fixed = saved.except("channel_state", "applied")
+      unless matches.one? && current.slice(*fixed.keys) == fixed && allowed.include?(current["status"]) &&
+          (current.keys - entry.keys - additions).empty? && (entry["applied"] || {}).all? { |k, v| current.dig("applied", k) == v } &&
+          (!entry["status"].in?(%w[succeeded failed]) || current["channel_state"] == entry["channel_state"])
         errors.add(:base, "已核准的退款方案不能覆盖")
       end
     end

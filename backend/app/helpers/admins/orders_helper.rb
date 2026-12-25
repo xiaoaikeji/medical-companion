@@ -51,6 +51,7 @@ module Admins::OrdersHelper
   end
 
   def appointment_refund_label(order)
+    return "退款失败" if order.cancellation_request&.dig("status") == "failed"
     return "全退已核准" if order.cancellation_request&.dig("status") == "approved"
     return "全退待办理" if order.cash_refund_pending?
     return "待核实全退" if order.details.dig("change", "state") == "refund" && order.refund_status == "none"
@@ -62,10 +63,16 @@ module Admins::OrdersHelper
     progress = completion_progress(order)
     return progress if progress
     return "取消待核账" if order.cancellation.present? && order.payment["issue"]
+    return "退款待核账" if order.refund_items.any? { |item| item.is_a?(Hash) && item["kind"] == "cancellation" && item["issue"] }
+    return "权益待处理" if order.cancellation_request&.dig("follow_up").present?
     case order.cancellation_request&.dig("status")
+    when "processing" then return "退款处理中"
+    when "failed" then return "待重新申请"
+    when "succeeded" then return "退款成功"
     when "approved" then return "已核准待出款"
     when "requested" then return "退款待审核" unless order.fulfillment["started_at"]
     end
+    return "先核前笔退款" if order.cancellation["route"] == "pending"
     return "待核实全退" if order.details.dig("change", "state") == "refund"
     if order.cancellation.present?
       return "取消待核账" if order.status == "pending_payment" || order.payment["issue"]

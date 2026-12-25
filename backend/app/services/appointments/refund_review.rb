@@ -23,8 +23,7 @@ module Appointments
 
     # The refund JSON may appear in development SQL traces. Only the
     # authorized order detail renders the note, never the finance projection.
-    def self.note_for(order)
-      item = order.cancellation_request
+    def self.note_for(order, item = order.cancellation_request)
       note_cipher.decrypt_and_verify(item.fetch("review_note"), purpose: [ order.id, item.fetch("refund_no") ].to_json) ||
         "核准理由待核实"
     rescue ActiveSupport::MessageEncryptor::InvalidMessage, KeyError, TypeError
@@ -64,8 +63,44 @@ module Appointments
       @order, @actor, @item, @facts = row, actor, row.cancellation_request, row.cancellation
     end
 
-    def quote(changes)
-      verify_original!
+    def self.verify_approval!(row)
+      item = row.cancellation_request
+      method = item.fetch("decision")
+      raise Catalog::Error, "请核实完整核准方案" unless item.dig("approval", "actions").is_a?(Hash) &&
+        item.dig("suggestion", "basis").is_a?(Hash) && item["suggested_cents"].is_a?(Integer)
+      if method == "auto_service"
+        unless !item["reviewer_id"] && CancellationRefund.recheck!(row.id, item["refund_no"]) == :auto_service
+          raise Catalog::Error, "自动全退资格已变化，请人工核实"
+        end
+      else
+        reviewer = Admin.find(item.fetch("reviewer_id"))
+        Admins::UserAccess.with_order_handler(reviewer) do |scope, _|
+          raise Patients::Denied unless scope.exists?(row.id)
+        end
+      end
+      approved = item.fetch("approval")
+      changes = approved.fetch("actions").slice("return_points", "coupon_action").transform_values(&:to_s)
+      quote = new(row, nil).quote(changes, approved: true)
+      basis = item.dig("suggestion", "basis")
+      # A change of lock_version alone does not invalidate a committed decision.
+      unless approved["method"] == method && approved["approved_at"] == item["reviewed_at"] &&
+          item["responsibility"] == row.cancellation["party"] && item["review_note"].present? &&
+          note_for(row) != "核准理由待核实" && item["suggested_cents"] == quote.actions["amount_cents"] &&
+          basis.except("version", "route") == quote.basis.except("version", "route") &&
+          item.dig("suggestion", "actions") == quote.suggestion["actions"] && approved["actions"] == quote.actions &&
+          item.slice(*quote.actions.keys) == quote.actions && (method != "auto_service" || quote.actions == quote.suggestion["actions"])
+        raise Catalog::Error, "核准方案或原单依据已变化，请核实"
+      end
+    rescue KeyError, ActiveRecord::RecordNotFound
+      raise Catalog::Error, "请核实原核准方案和经办权限"
+    end
+
+    def self.verify_follow_up!(row)
+      new(row, nil).verify_case!
+    end
+
+    def quote(changes, approved: false)
+      verify_original!(approved)
       basis = CancellationRefund.new(@order).review_basis!(@item)
       basis.merge!("party" => @facts["party"], "payment_no" => @order.payment_no, "order_no" => @order.order_no,
         "refund_no" => @item["refund_no"], "app_id" => @order.app_id, "payment_app_id" => @order.payment["app_id"],
@@ -120,10 +155,14 @@ module Appointments
 
     def verifier = Rails.application.message_verifier("appointment-refund-review")
 
-    def verify_original!
+    def verify_original!(approved)
+      raise Catalog::Error, "本笔已办理或申请已变化，请刷新原单" unless @item && @item["status"] == (approved ? "approved" : "requested") &&
+        !@item["attempted"] && @item["approval"].present? == approved && @item["decision"].in?(%w[manual auto_service])
+      verify_case!
+    end
+
+    public def verify_case!
       order = @order
-      raise Catalog::Error, "本笔已办理或申请已变化，请刷新原单" unless @item && @item["status"] == "requested" &&
-        !@item["attempted"] && !@item["approval"] && @item["decision"].in?(%w[manual auto_service])
       raise Catalog::Error, "仅办理原预约未开始的取消全退" unless order.status == "cancelled" && !order.completed_at &&
         !order.fulfillment["started_at"] && !order.taker_id && order.details.dig("unfulfilled", "reason") == @facts["reason"] &&
         @facts["closed_at"].present? && @facts["requested_at"].present? && @item["requested_at"].present? && Cancellation::LABELS.key?(@facts["reason"]) && @facts["reason"] == @item["reason"] &&

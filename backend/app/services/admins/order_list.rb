@@ -27,7 +27,8 @@ module Admins
     end
 
     CANCELLATIONS = { "checking" => "取消待核账", "party" => "责任待核实", "refund" => "退款待办理",
-      "requested" => "退款待审核", "approved" => "已核准待出款",
+      "requested" => "退款待审核", "approved" => "已核准待出款", "processing" => "退款中", "verify" => "退款待核账",
+      "failed" => "退款失败", "succeeded" => "已退款", "restore" => "退款权益待处理",
       "benefits" => "权益待返还", "closed" => "未付关闭" }.freeze
 
     def self.cancellation(scope, key)
@@ -35,8 +36,15 @@ module Admins
       rows = scope.where("details->'cancellation' IS NOT NULL")
       case key
       when "checking" then rows.where("status = 'pending_payment' OR payment->>'issue' IS NOT NULL")
-      when "requested", "approved"
-        rows.where(status: "cancelled").where("refund->'items' @> ?::jsonb", [ { kind: "cancellation", status: key } ].to_json)
+      when "verify"
+        rows.where("EXISTS (SELECT 1 FROM jsonb_array_elements(refund->'items') item WHERE item->>'kind' = 'cancellation' AND item->>'issue' IS NOT NULL)")
+      when "restore"
+        rows.where("EXISTS (SELECT 1 FROM jsonb_array_elements(refund->'items') item WHERE item->>'kind' = 'cancellation' AND item->'follow_up' <> '{}'::jsonb)")
+      when "requested", "approved", "processing", "failed", "succeeded"
+        rows.where(status: "cancelled").where(<<~SQL.squish, key)
+          (SELECT item->>'status' FROM jsonb_array_elements(refund->'items') WITH ORDINALITY AS entries(item, pos)
+            WHERE item->>'kind' = 'cancellation' ORDER BY pos DESC LIMIT 1) = ?
+        SQL
       when "party" then rows.where(status: "cancelled").where("details#>>'{cancellation,party}' = 'unknown'")
       when "refund" then rows.where(status: "cancelled").where("paid > refunded")
       when "benefits" then rows.where("details#>>'{unfulfilled,benefits_pending}' = 'true'")
