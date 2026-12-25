@@ -22,8 +22,7 @@
    url = service_review_admins_order_path(order, @context)
    end
    applied = financial_amount(request["requested_cents"], fallback: "未填写")
-   amounts = { "原实付" => cash["paid_cents"], "累计已退" => cash["refunded_cents"],
-               "其他申请占用" => cash["reserved_cents"], "可退上限" => cash["ceiling_cents"] }.transform_values { |n| order_amount(n) }
+   amounts = review_amounts(cash)
    unless sale
    reference = { "建议退款" => (cash["suggested_cents"] ? "#{order_amount(cash['suggested_cents'])}（#{quote.suggestion['reason']}）" : "待客服定额"),
                  "中断核退" => (order_amount(data.dig("interruption", "refund_target")) if data["interruption"]),
@@ -36,12 +35,8 @@
     <%= f.hidden_field :ticket, value: quote.ticket %>
     <%= f.hidden_field :number, value: @review_number %>
     <%= f.hidden_field :decision, value: @review_decision %>
-    <div class="d-flex align-items-center flex-wrap gap-2 mb-3">
-      <span class="text-secondary">本笔将释放</span>
-      <strong class="h2 mb-0"><%= order_amount(request["amount_cents"]) %></strong>
-      <%= render "admins/shared/field_help", label: "查看额度说明", text: "原实付扣除已退和其他在途，不重复扣本笔。核准只保留额度，出款另办。" %>
-      <span class="badge bg-warning-lt ms-auto"><%= status %></span>
-    </div>
+    <%= render "admins/shared/review_summary", label: "本笔将释放", value: order_amount(request["amount_cents"]), status: status,
+          help: "原实付扣除已退和其他在途，不重复扣本笔。核准只保留额度，出款另办。" %>
     <%= render "admins/shared/field_rows", fields: {
         "原支付单号" => order.payment_no, "退款单号" => @review_number,
         "原实付" => amounts["原实付"], "累计已退" => amounts["累计已退"],
@@ -65,21 +60,46 @@
      initial_step = service_review_step(flash[:alert], @service_draft)
      amount_error = @service_draft && initial_step == 1 && parties.key?(edits["party"].presence || data["party"])
      blocked = data["blocked"].present? || @service_draft.present? || (!plan["amount_cents"] && cash["paid_cents"].positive?)
-     help = { "其他申请占用" => "同一笔支付还有其他退款未办完，这部分暂时不能再退。", "可退上限" => "原实付减去累计已退和其他申请占用，本笔预留的金额不用再扣。" } %>
+     covered = cash["paid_cents"].zero?
+     summary = sale ? { "购卡方案" => project, "处理范围" => PassSales::Plan::ACTIONS[sale["action"]],
+                        "拟作废" => pass_counts(@card.groups, sale["counts"]), "份额参考" => (reference["份额参考"] unless covered) }.compact :
+                      { "服务项目" => project, "服务时间" => times["服务时间"] }
+     common = { cash: cash, amount: plan["amount_cents"], requested: request["requested_cents"], reason: reason,
+                applied: covered ? "仅退权益" : applied, amounts: amounts, reference: reference } %>
   <%= render "admins/shared/enhanced_select_assets" %>
   <%= render layout: "admins/shared/review_dialog", locals: { url: url, quote: quote, initial_step: initial_step,
         status: status, heading: sale ? "审核购卡售后" : "审核服务退款", data: data, amount_error: amount_error,
-        blocked: blocked, steps: ["金额与责任", sale ? "购买权益" : "权益与佣金", "确认方案"] } do |f| %>
-    <section class="col-12 col-xl-11 p-3 px-md-4 py-xl-4" aria-label="金额与责任" data-panel="1">
-      <%= render "admins/orders/service_amount", f: f, project: project, times: times, reason: reason, applied: applied, amounts: amounts, help: help,
-            reference: reference, edits: edits, plan: plan, parties: parties, data: data, request: request %>
-    </section>
-    <section class="col-12 col-xl-11 p-3 px-md-4 py-xl-4" aria-label="<%= sale ? '购买权益' : '权益与佣金' %>" data-panel="2" hidden>
+        blocked: blocked, steps: ["金额与责任", sale ? "购买权益" : "权益与佣金", "确认方案"] } do |f, step| %>
+    <% if step == 1 %>
+      <%= render layout: "admins/shared/review_amount", locals: common.merge(f: f, summary: summary, edits: edits,
+            compact: sale.present?, references: (reference.except("建议退款") if data["interruption"])) do |slot| %>
+        <% if slot == "notice" %>
+          <% if sale %>
+            <div class="d-flex gap-2 flex-wrap text-secondary">
+              <% if sale["holder"] != data["user_id"] %><strong class="text-warning">已赠出，请核对双方及实际用次。</strong><% end %>
+              <% if sale["expired"] %><span>已过期，退回不延长原期限。</span><% end %>
+              <% if sale["missing"].any? %><span>缺少参考价值 · <%= sale["missing"].join("、") %>，请核实定额。</span><% end %>
+              <% if cash["previous_reference"] && cash["refunded_cents"] != cash["previous_reference"] %><span>此前份额参考 <%= financial_amount(cash["previous_reference"]) %>，累计已退 <%= financial_amount(cash["refunded_cents"]) %>。</span><% end %>
+              <span>购买人 <%= @record.user.display_name %> · <%= @record.user_id == @card.holder_id ? "本人持有" : "持有人 #{@card.holder.display_name}" %></span>
+              <span><%= sale["action"] == "void" ? "本次整卡退出，成功后作废全部余次。" : "累计退清购卡款将作废全部余次。" unless sale["state"] == "retired" %></span>
+            </div>
+          <% end %>
+        <% else %>
+          <%= f.label :party, "责任归属", class: class_names("form-label", required: sale.present?) %>
+          <%= f.select :party, parties.invert, { selected: edits["party"].presence || data["party"] },
+                class: "form-select", data: { enhanced_select: "single", inline_dropdown: true, sale_party: sale.present? } %>
+          <div class="form-hint"><%= sale ? "责任影响过期抵扣积分和优惠券的处理。" : "责任归属会影响服务人员的佣金结算。" %></div>
+        <% end %>
+      <% end %>
+    <% elsif step == 2 %>
       <%= render "admins/orders/service_impacts", f: f, data: data, plan: plan, edits: edits, suggested: suggested %>
-    </section>
-    <section class="col-12" aria-label="确认方案" data-panel="3" hidden>
-      <%= render "admins/orders/service_confirmation", f: f, project: project, times: times, reason: reason, applied: applied, amounts: amounts,
-            reference: reference, held: order_amount(request["amount_cents"]), data: data, plan: plan, mandatory: suggested != plan || data["adjusted_shares"] %>
-    </section>
+    <% else %>
+      <%= render "admins/shared/review_confirmation", common.merge(f: f, project: project, times: times,
+            detail_title: sale ? "购卡时间与单号" : "服务时间与单号", held: order_amount(request["amount_cents"]),
+            mandatory: suggested != plan || data["adjusted_shares"], edit_label: "修改金额与责任",
+            choice_label: "责任归属", choice: Appointments::Cancellation::PARTIES[data["party"]], covered_label: "仅退购卡权益",
+            impacts_label: sale ? "调整购买权益" : "调整权益与佣金", changes: service_review_changes(data, plan),
+            notice: covered ? "通过后办理权益，整卡作废。" : "审核通过后待出款，退款成功后再处理相关权益。") %>
+    <% end %>
   <% end %>
 <% end %>

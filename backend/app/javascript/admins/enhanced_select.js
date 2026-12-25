@@ -1,6 +1,32 @@
 window.initializeAdminSelects = (root = document) => {
   if (!window.TomSelect) return;
 
+  function positionDialogSelect(widget, panel) {
+    widget.focus_node.addEventListener("keydown", event => {
+      if (event.key !== "Escape" || !widget.isOpen) return;
+      event.stopImmediatePropagation();
+      event.preventDefault();
+      widget.close();
+    }, true);
+    widget.on("dropdown_open", menu => {
+      for (const tip of panel.querySelectorAll("[data-bs-toggle='tooltip']")) {
+        window.tabler.Tooltip.getInstance(tip)?.hide();
+      }
+      const frame = panel.getBoundingClientRect();
+      const box = widget.wrapper.getBoundingClientRect();
+      menu.classList.add("dropdown-menu", "show", "w-100", "p-0");
+      menu.dataset.bsPopper = "static";
+      const space = frame.bottom - box.bottom;
+      widget.wrapper.classList.toggle("dropup", space < menu.offsetHeight + 6 && box.top - frame.top > space);
+      const bounds = menu.getBoundingClientRect();
+      if (bounds.top < frame.top || bounds.bottom > frame.bottom) menu.scrollIntoView({ block: "nearest" });
+    });
+    widget.on("dropdown_close", () => {
+      widget.wrapper.classList.remove("dropup");
+      widget.dropdown.classList.remove("show");
+    });
+  }
+
   root.querySelectorAll("select[data-enhanced-select]").forEach((select) => {
     if (select.tomselect) return;
 
@@ -35,6 +61,8 @@ window.initializeAdminSelects = (root = document) => {
     }
 
     const widget = new window.TomSelect(select, options);
+    const panel = select.closest("[data-action-dialog] .modal-dialog-scrollable .modal-body");
+    if (panel && select.hasAttribute("data-inline-dropdown")) positionDialogSelect(widget, panel);
     if (submitOnChange) widget.on("change", () => select.form?.requestSubmit());
     if (select.hasAttribute("data-filter-links")) {
       widget.on("change", (path) => {

@@ -208,6 +208,8 @@ class AppointmentRefundReviewTest < ActionDispatch::IntegrationTest
       get admins_order_path(@row, context)
       assert_response :success
       assert_select "#refund-review form"
+      assert_select "#refund-review .bg-gray-50", text: /其他申请占用/
+      assert_select "#refund-review [data-panel], #refund-review [data-suggestion]", count: 0
       assert_select "#refund-review [data-enhanced-select=single]"
       assert_select "#refund-review [name='refund[amount_cents]']", count: 0
       assert_select "#cancellation a", text: /退款记录/, count: 0

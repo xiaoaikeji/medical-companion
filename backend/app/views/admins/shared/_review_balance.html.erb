@@ -1,0 +1,20 @@
+<% help = { "其他申请占用" => "同一笔支付还有其他退款未办完，这部分暂时不能再退。",
+            "可退上限" => "从这笔实付减去已退和其他申请占用，本笔预留的金额不用再扣。" } %>
+<div>
+  <h3 class="h3 mb-2 mb-sm-3">可退金额明细</h3>
+  <div class="row g-0 gy-2 gy-sm-0 align-items-center bg-gray-50 rounded p-2 p-sm-3 p-lg-4">
+    <% amounts.each_with_index do |(label, value), index| %>
+      <% if index.positive? %><span class="col-auto text-secondary d-none d-sm-inline h2 mb-0"><%= index == 3 ? "=" : "−" %></span><% end %>
+      <div class="col-6 col-sm text-sm-center">
+        <div class="d-flex align-items-center justify-content-sm-center text-secondary gap-1 mb-1">
+          <%= label == "原实付" && local_assigns[:segment] ? "本段实付" : label %>
+          <%= render "admins/shared/field_help", label: "#{label}说明", text: help[label] if help[label] %>
+        </div>
+        <strong class="h2 mb-0 <%= "text-primary" if index == 3 %>"><%= value %></strong>
+      </div>
+    <% end %>
+  </div>
+  <% if requested.to_i > cash["ceiling_cents"] %>
+    <div class="text-secondary mt-2">原申请金额超过可退上限，最多可退 <%= amounts["可退上限"] %>。</div>
+  <% end %>
+</div>

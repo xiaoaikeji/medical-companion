@@ -40,13 +40,12 @@ module Admins::MembershipsHelper
     "#{@account.rules.level(fact.fetch('level'))['name']}（#{member_source(fact['source'])}）"
   end
 
-  def fee_outcome(basis)
-    before = basis.fetch("current")
-    after = basis.fetch("after")
-    effect = before == after ? "仍为#{fee_level(before)}" : "#{fee_level(before)} → #{fee_level(after)}"
-    credit = basis["mode"] == "full" ? "当前按全价升级，不抵扣" :
-      "下次升级最多抵 #{financial_amount(basis['after_credit'])}"
-    { "会员变化" => effect, "以后抵扣" => credit }
+  def fee_review_changes(basis)
+    before, after = basis.values_at("current", "after").map { |fact| fee_level(fact) }
+    credit = basis.values_at("before_credit", "after_credit").map do |amount|
+      basis["mode"] == "full" ? "全价升级，不抵扣" : financial_amount(amount)
+    end
+    [ [ "会员资格", before, after ], [ "升级可抵", *credit ] ]
   end
 
   def member_intent(row)

@@ -1,0 +1,7 @@
+<%# locals: (label:, value:, status:, help: nil) %>
+<div class="d-flex align-items-center flex-wrap gap-2 mb-3">
+  <span class="text-secondary"><%= label %></span>
+  <strong class="h2 mb-0 text-break"><%= value %></strong>
+  <% if help %><%= render "admins/shared/field_help", label: "查看#{label}说明", text: help %><% end %>
+  <span class="badge bg-warning-lt ms-auto"><%= status %></span>
+</div>

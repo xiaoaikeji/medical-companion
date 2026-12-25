@@ -1,0 +1,37 @@
+<% covered = cash["paid_cents"].zero? %>
+<div class="d-flex flex-column gap-3 gap-md-4 <%= "gap-xl-5" unless local_assigns[:compact] %>">
+  <div>
+    <div class="d-flex align-items-center mb-3 gap-2 flex-wrap">
+      <h3 class="h3 mb-0"><%= local_assigns.fetch(:title, "退款申请") %></h3>
+      <div class="d-flex align-items-baseline ms-auto gap-2">
+        <span class="text-secondary"><%= covered ? "办理内容" : "申请金额" %></span><strong class="h1 mb-0"><%= applied %></strong>
+      </div>
+    </div>
+    <dl class="row gy-2 mb-0">
+      <% summary.merge("申请理由" => reason).each do |label, value| %>
+        <div class="col-12 <%= "col-md-6" unless label == "申请理由" %> d-flex gap-2 gap-sm-3">
+          <dt class="text-secondary fw-normal text-nowrap"><%= label %></dt>
+          <dd class="mb-0 text-break"><%= value %></dd>
+        </div>
+      <% end %>
+    </dl>
+  </div>
+  <%= yield "notice" %>
+  <% unless covered %>
+    <div>
+      <%= render "admins/shared/review_balance", cash: cash, amounts: amounts, requested: requested %>
+      <% if local_assigns[:references].present? %>
+        <div class="d-flex gap-3 flex-wrap mt-2">
+          <% references.each do |label, value| %><span><%= label %> <%= value %></span><% end %>
+        </div>
+      <% end %>
+    </div>
+  <% end %>
+  <div>
+    <h3 class="h3 mb-2 mb-sm-3"><%= local_assigns.fetch(:decision_title, "核定退款") %></h3>
+    <%= render layout: "admins/shared/review_fields", locals: { f: f, cash: cash, amount: amount, requested: requested,
+          edits: edits, suggestion: reference["建议退款"], maxlength: local_assigns.fetch(:maxlength, 20) } do %>
+      <%= yield "choice" %>
+    <% end %>
+  </div>
+</div>

@@ -20,7 +20,7 @@
       </div>
     </div>
     <%= render layout: "admins/shared/action_dialog", locals: { modal_id: "review-#{row.id}", title: "复核#{Memberships.label}资格",
-          url: review_admins_user_membership_path(@user, @context), scope: :review, submit_label: "确认复核", icon: :check,
+          url: review_admins_user_membership_path(@user, @context), scope: :review, scrollable: true, submit_label: "确认复核", icon: :check,
           reopen: action_name == "review" && params.dig(:review, :number) == row.number } do |f| %>
       <%= f.hidden_field :number, value: row.number, id: nil %><%= f.hidden_field :token, value: token, id: nil %>
       <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
@@ -29,7 +29,7 @@
           <% help = row.cents.zero? ? "提交后只记录审核决定，原业务撤销后才更新会员资格。" : "提交后只记录审核决定。退款成功后才更新会员资格，已享优惠不从退款中扣除。" %>
           <%= render "admins/shared/field_help", label: "查看本单复核说明", text: help %>
         <% end %>
-        <span class="badge bg-yellow-lt"><%= row.state == "success" ? "已退，待复核等级" : "待审核" %></span>
+        <span class="badge bg-yellow-lt ms-sm-auto"><%= row.state == "success" ? "已退，待复核等级" : "待审核" %></span>
       </div>
       <%= render "admins/shared/field_rows", columns: 2, hints: member_review_hints(proposal), fields: {
         "原单号" => order.number, (row.state == "success" ? "已退金额" : "申请退款") => (financial_amount(row.cents) if row.cents.positive?),
@@ -46,17 +46,17 @@
       <% choices = purchase ? [["同意申请", "approve"]] : [["采纳建议", "recommended"], ["保留当前等级", "keep"], ["指定等级", "manual"]] %>
       <% choices.reject! { |_, value| value == "manual" } if proposal["source"] == "paid" %>
       <% choices << ["驳回", "reject"] unless row.state == "success" %>
-      <div class="row g-3 mt-1 align-items-end">
+      <div class="row g-3 mt-1 align-items-start">
         <div class="col-12 col-md">
           <%= f.label :choice, "复核结果", for: "choice-#{row.id}", class: "form-label required" %>
           <%= f.select :choice, choices, { include_blank: "请选择" }, id: "choice-#{row.id}", required: true, class: "form-select",
-                data: { enhanced_select: "single", review_choice: true } %>
+                data: { enhanced_select: "single", inline_dropdown: true, review_choice: true } %>
         </div>
         <% unless purchase || proposal["source"] == "paid" %>
           <div class="col-12 col-md" data-review-target>
             <%= f.label :target, "指定等级", for: "target-#{row.id}", class: "form-label required" %>
             <%= f.select :target, [@account.rules.basic, *@account.rules.levels].select { |l| l["enabled"] && l["rank"] <= @account.level["rank"] }.map { |l| [l["name"], l["code"]] },
-                  { include_blank: "请选择" }, id: "target-#{row.id}", class: "form-select", data: { enhanced_select: "single" } %>
+                  { include_blank: "请选择" }, id: "target-#{row.id}", class: "form-select", data: { enhanced_select: "single", inline_dropdown: true } %>
           </div>
         <% end %>
         <% if purchase && row.cents.positive? %>

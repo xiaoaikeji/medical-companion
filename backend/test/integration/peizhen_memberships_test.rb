@@ -521,7 +521,7 @@ class PeizhenMembershipsTest < ActionDispatch::IntegrationTest
     assert_select "details:not([open]) table[aria-label='关联交易']", count: 1
     numbers = css_select("input[name='review[number]']").map { |input| input["value"] }
     assert_equal %w[REVIEW-0 REVIEW-1 REVIEW-2], numbers
-    assert_select "select[data-review-choice]", count: 3
+    assert_select ".modal-dialog-scrollable select[data-review-choice][data-inline-dropdown]", count: 3
     tokens = css_select("input[name='review[token]']").map { |input| input["value"] }
     post review_admins_user_membership_path(@user), params: { review: { number: numbers.second, token: tokens.second, choice: "recommended" } }
     assert_redirected_to admins_user_membership_path(@user)

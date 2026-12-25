@@ -1,4 +1,4 @@
-<% covered = data.dig("cash", "paid_cents").zero? %>
+<% covered = cash["paid_cents"].zero? %>
 <div class="row g-0 min-h-100">
   <aside class="col-md-5 p-3 p-lg-4 bg-gray-50 border-end text-break">
     <div class="d-flex align-items-center gap-2 mb-3">
@@ -8,7 +8,7 @@
     </div>
     <div class="text-secondary small mb-1">申请理由</div>
     <p class="h3"><%= reason %></p>
-    <div class="d-flex align-items-center justify-content-between gap-2">申请金额<strong class="h2 mb-0"><%= covered ? "仅退权益" : applied %></strong></div>
+    <div class="d-flex align-items-center justify-content-between gap-2"><%= covered ? "办理内容" : "申请金额" %><strong class="h2 mb-0"><%= applied %></strong></div>
     <div id="review-details" class="d-none d-md-block">
       <hr class="my-3">
       <% unless covered %>
@@ -23,8 +23,8 @@
       </dl>
       <hr class="my-3">
       <% end %>
-      <h4 class="mb-3"><%= data["card"] ? "购卡时间与单号" : "服务时间与单号" %></h4>
-      <dl class="row g-2 mb-0">
+      <h4 class="mb-2"><%= detail_title %></h4>
+      <dl class="row gx-2 gy-1 mb-0">
         <% times.each do |label, value| %>
           <dt class="col-4 col-lg-3 fw-normal text-secondary"><%= label %></dt>
           <dd class="col-8 col-lg-9 mb-0"><%= value %></dd>
@@ -35,26 +35,25 @@
   </aside>
   <div class="col-md-7 p-3 p-lg-4">
     <div class="d-flex align-items-center gap-2 mb-3 flex-wrap">
-      <h3 class="h3 mb-0">本次退款方案</h3>
-      <button type="button" class="ms-auto btn btn-link btn-sm p-0" data-to="1">修改金额与责任</button>
+      <h3 class="h3 mb-0"><%= covered ? "本次处理方案" : "本次退款方案" %></h3>
+      <button type="button" class="ms-auto btn btn-link btn-sm p-0" data-to="1"><%= edit_label %></button>
     </div>
     <div class="bg-blue-lt rounded p-3 mb-3 d-flex align-items-center gap-2 flex-wrap">
-      <% if data.dig("cash", "paid_cents").zero? %>仅退购卡权益<% else %>拟退金额<strong class="h1 mb-0"><%= order_amount(plan["amount_cents"]) %></strong><% end %>
-      <span class="ms-auto text-body">责任归属 <b class="ms-1"><%= Appointments::Cancellation::PARTIES[data["party"]] %></b></span>
+      <% if covered %><%= covered_label %><% else %>拟退金额<strong class="h1 mb-0"><%= financial_amount(amount) %></strong><% end %>
+      <span class="ms-auto text-body"><%= choice_label %> <b class="ms-1"><%= choice %></b></span>
     </div>
-    <% requested = data.dig("cash", "requested_cents") %>
-    <% if requested && plan["amount_cents"] && plan["amount_cents"] > requested %>
+    <% if requested && amount && amount > requested %>
       <div class="d-flex gap-2 align-items-start text-danger mb-3" role="status" data-over-request>
         <%= render "layouts/admins/icon", name: :alert, icon_class: "flex-shrink-0" %>
-        <span class="text-balance">比用户申请的 <%= order_amount(requested) %>多退 <%= order_amount(plan["amount_cents"] - requested) %>，请核对。</span>
+        <span class="text-balance">比用户申请的 <%= financial_amount(requested) %>多退 <%= financial_amount(amount - requested) %>，请核对。</span>
       </div>
     <% end %>
     <div class="d-flex align-items-center gap-2 mb-2 flex-wrap">
       <h4 class="mb-0">预计变化</h4>
-      <button type="button" class="ms-auto btn btn-link btn-sm p-0" data-to="2"><%= data["card"] ? "调整购买权益" : "调整权益与佣金" %></button>
+      <button type="button" class="ms-auto btn btn-link btn-sm p-0" data-to="2"><%= impacts_label %></button>
     </div>
-    <div role="table" aria-label="退款成功后的预计变化">
-      <% [["项目", "当前", "退款成功后"], *service_review_changes(data, plan)].each_with_index do |(label, before, after, detail, warning), index| %>
+    <div role="table" aria-label="<%= covered ? "办理后" : "退款成功后" %>的预计变化">
+      <% [["项目", "当前", covered ? "办理后" : "退款成功后"], *changes].each_with_index do |(label, before, after, detail, warning), index| %>
         <% header = index.zero?
            role = header ? "columnheader" : "cell" %>
         <div role="row" class="row g-0 text-break py-2 px-sm-3 <%= header ? 'small text-secondary bg-gray-50 rounded' : 'border-bottom' %>">
@@ -74,7 +73,7 @@
     </div>
     <div class="mt-2 d-flex align-items-start gap-1 text-secondary">
       <%= render "layouts/admins/icon", name: :info, icon_class: "icon-sm mt-1" %>
-      <%= data.dig("cash", "paid_cents").zero? ? "通过后办理权益，整卡作废。" : "审核通过后待出款，退款成功后再处理相关权益。" %>
+      <%= notice %>
     </div>
   </div>
 </div>

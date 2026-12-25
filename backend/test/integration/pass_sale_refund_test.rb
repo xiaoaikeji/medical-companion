@@ -202,6 +202,9 @@ class PassSaleRefundTest < ActionDispatch::IntegrationTest
     get path
     assert_response :success
     assert_select "#service-review form[data-review-step]"
+    assert_select "#service-review [data-panel='1'] .bg-gray-50 .text-primary", count: 1
+    assert_select "#service-review [data-panel='1'] #service_review_party[data-enhanced-select=single]"
+    assert_select "#service-review [data-panel='3'] aside", text: /原单与申请/
     assert_select "[data-panel='2']", text: /会员/
     assert_not_includes response.body, "核定保留"
     get admins_refund_records_path

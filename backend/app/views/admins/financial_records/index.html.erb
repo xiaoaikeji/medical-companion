@@ -128,7 +128,7 @@
 </section>
 <% @records&.each do |row| %>
   <div id="record-<%= @refunds ? row[:refund_no] : (row.has_attribute?(:sale_kind) && row[:sale_kind].in?(%w[pass fee]) ? "#{row[:sale_kind]}-#{row.id}" : row.id) %>" class="modal modal-blur fade" tabindex="-1" aria-label="<%= title %>详情">
-    <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
       <div class="modal-header"><h2 class="modal-title"><%= title %>详情</h2>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
       </div>

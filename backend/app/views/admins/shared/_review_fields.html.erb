@@ -1,0 +1,32 @@
+<div class="row g-2 g-sm-3 g-lg-4">
+  <% if cash["paid_cents"].positive? %>
+    <div class="col-sm-6">
+      <%= f.label :amount, "拟退金额", class: "form-label required" %>
+      <div class="input-group input-group-flat">
+        <%= f.text_field :amount, value: edits.fetch("amount") { Yuan.format(amount, unit: false) },
+              class: "form-control", inputmode: "decimal", maxlength: maxlength, autocomplete: "off", required: true, placeholder: "请核实后填写",
+              data: { ceiling_cents: cash.fetch("ceiling_cents"), requested_cents: requested, whole_digits: maxlength && maxlength - 3 },
+              aria: { describedby: "review-suggestion review-amount-feedback" } %>
+        <span class="input-group-text">元</span>
+      </div>
+      <div class="form-hint d-flex column-gap-2 flex-wrap align-items-baseline">
+        <% if cash["suggested_cents"] %>
+          <span id="review-suggestion">建议退 <%= suggestion %></span>
+          <button type="button" class="border-0 bg-transparent text-primary p-0 invisible"
+                  data-suggestion="<%= Yuan.format(cash["suggested_cents"], unit: false) %>">使用建议金额</button>
+        <% else %>
+          <span id="review-suggestion">无可用建议，请核实金额并填写依据。</span>
+        <% end %>
+      </div>
+    </div>
+  <% end %>
+  <div class="col-sm-6">
+    <%= yield %>
+  </div>
+</div>
+<div class="alert alert-danger py-2 px-2 px-sm-3 mt-2 mb-0 text-danger" role="status" id="review-amount-feedback" hidden>
+  <div class="d-flex align-items-start gap-1 gap-sm-2">
+    <%= render "layouts/admins/icon", name: :alert, icon_class: "flex-shrink-0" %>
+    <span class="text-break text-balance"></span>
+  </div>
+</div>

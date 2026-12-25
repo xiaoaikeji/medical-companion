@@ -241,6 +241,9 @@ class AppointmentCompletionTest < ActionDispatch::IntegrationTest
     begin_service
     travel 2.hours
     interrupt
+    sign_in @desk
+    get admins_order_path(@row)
+    assert_select "select[name='termination[pass]'][data-enhanced-select=single][required]"
     assert_raises(Catalog::Error) { resolve("partial", refund: "0", commission: "70") }
     fail_log("partial") { resolve("partial", refund: "0", commission: "70", pass: "return") }
     assert_equal "confirmed", PassEntry.find(@row.fulfillment["pass_entry_id"]).state

@@ -131,11 +131,42 @@ class MembershipFeesTest < ActionDispatch::IntegrationTest
     assert_equal 1, account.events.where(action: "refund").where.not(qualification: nil).count
   end
 
+  test "fee review distinguishes no requested amount from zero and reopens invalid edits without approval" do
+    buy
+    apply
+    sign_in @desk
+    args = { fee_id: @row.id, review_number: @number, review_decision: "approve" }
+    get admins_user_membership_path(@buyer, **args)
+    assert_select "#service-review [data-panel='1'] strong", text: "未填写"
+    assert_select "#service_review_amount[data-requested-cents], #service-review [data-over-request]", count: 0
+    get admins_user_membership_path(@buyer, **args.merge(review_decision: "reject"))
+    assert_select "#fee-decision strong", text: "39 元"
+    assert_select "#fee-decision textarea[required]"
+    assert_select "#fee-decision [data-panel]", count: 0
+    before = @row.reload.attributes
+    [ "", "39.01" ].each do |value|
+      input = { amount: value, decision: "approve", number: @number, intent: "end" }
+      post fee_review_admins_user_membership_path(@buyer, fee_id: @row.id), params: { service_review: input, recalculate: "1" }
+      assert_response :unprocessable_content
+      assert_select "#service-review [data-review-step='1'] [data-review-error][data-amount-error][hidden]"
+      assert_select "#service_review_amount[value='#{value}']"
+      assert_select "#service-review [data-admin-submit][disabled]"
+    end
+    assert_equal before, @row.reload.attributes
+  end
+
   test "covered exit never creates a payment or refund" do
     original = buy("gold", 9900)
     publish(price: 8900)
     buy("diamond", 0)
     apply
+    sign_in @desk
+    get admins_user_membership_path(@buyer, fee_id: @row.id, review_number: @number, review_decision: "approve")
+    assert_select "#service-review [data-panel]", count: 3
+    assert_select "#service-review [data-panel='1']", text: /零差额升级/
+    assert_select "#service-review [data-panel='3']", text: /通过后立即撤销升级/
+    assert_select "#service-review #service_review_amount, #service-review [data-suggestion]", count: 0
+    assert_select "#service-review", text: /拟退金额|原实付|可退上限|退款成功后/, count: 0
     approve
     assert_equal "ended", @row.reload.state
     assert_nil @row.payment_no
@@ -157,6 +188,17 @@ class MembershipFeesTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "#service-review [data-panel]", count: 3
     assert_includes response.body, "隐私说明"
+    assert_select "#service-review [data-panel='1']" do
+      assert_select ".bg-gray-50 .text-primary", text: "39 元"
+      assert_select "#service_review_amount[data-requested-cents='3000'][data-ceiling-cents='3900']"
+      assert_select ".form-hint button[data-suggestion='30']"
+      assert_select "#service_review_intent[data-enhanced-select=single] option[selected][value=end]"
+      assert_select "[name='service_review[party]']", count: 0
+    end
+    assert_select "#service-review [data-panel='2'] .list-group-item", count: 3
+    assert_select "#service-review [data-panel='3'] aside", text: /原单与申请/
+    assert_select "#service-review [data-panel='3'] [role=table]", text: /升级可抵/
+    assert_select "#service-review [data-over-request]", count: 0
     token = css_select('#service-review input[name="service_review[ticket]"]').first["value"]
     path = fee_review_admins_user_membership_path(@buyer, **args)
     input = { number: @number, decision: "approve", amount: "30.25", intent: "retain", ticket: token }
@@ -164,6 +206,9 @@ class MembershipFeesTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_content
     post path, params: { service_review: input, recalculate: "1" }
     assert_response :success
+    assert_select "#service-review [data-over-request]", text: /多退 0.25 元/
+    assert_select "#service_review_review_note[required]"
+    assert_select "#service-review [data-panel='3'] [role=table]", text: /8.75 元/
     input[:ticket] = css_select('#service-review input[name="service_review[ticket]"]').first["value"]
     post path, params: { service_review: input }
     assert_response :unprocessable_content

@@ -232,6 +232,9 @@ class AppointmentOvertimeRefundTest < ActionDispatch::IntegrationTest
       get admins_order_path(@row, origin.merge(args))
       assert_response :ok
       assert_select "#extra-review", count: 1
+      assert_select "#extra-review .bg-gray-50", text: /本段实付/
+      assert_select "#extra-review .form-hint [data-suggestion='35']"
+      assert_select "#extra-review [data-panel]", count: 0
       assert_select "#extra-review input[name='extra_review[amount]'][value='35']"
       assert_select "#extra-refund-#{other} button", text: /驳回/, count: 0
       assert_select "#extra-refund-#{number} a[href*='refund_records']", count: 0

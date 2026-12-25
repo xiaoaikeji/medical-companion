@@ -83,8 +83,11 @@
       <%= f.hidden_field :ticket, value: @pass_quote.ticket %>
       <%= f.hidden_field :number, value: @review_number %>
       <%= f.hidden_field :decision, value: @review_decision %>
+      <% if reject && @sale["kind"] == "pass" %>
+        <%= render "admins/shared/review_summary", label: "本笔将释放", value: financial_amount(@sale["amount_cents"]), status: "待审核" %>
+      <% end %>
       <%= render "admins/shared/field_rows", fields: { "购卡单" => @record.number, "售后编号" => @review_number, "申请理由" => PassSales::Request.note(@record, @sale),
-            "办理范围" => PassSales::Plan::ACTIONS[@sale["card_action"]] } %>
+            "办理范围" => PassSales::Plan::ACTIONS[@sale["card_action"]] }, full: ["申请理由"] %>
       <% if reject || again %>
         <p class="mt-3"><%= again ? "原渠道确认终止未退，按原申请重新预留并另行审核。" : "只解除本笔占用，原期限和其他用次记录保留。" %></p>
         <%= f.label :review_note, again ? "另提依据" : "驳回原因", class: "form-label required" %>

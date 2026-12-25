@@ -5,19 +5,8 @@
    choices = Appointments::RefundReview::COUPONS
    sections = { points: ([:gift, "积分"] if points || grant), coupon: ([:templates, "优惠券"] if coupon),
                 level: ([:user, "会员"] if level), commission: ([:wallet, "佣金"] if commission) } %>
-<div class="d-flex flex-column min-h-100">
-  <div class="d-flex align-items-center gap-2 flex-wrap pb-3">
-    <% if @service_draft %>
-      <strong>请核对调整项</strong>
-    <% elsif data["cash"]["paid_cents"].zero? %><strong>仅退购卡权益</strong>
-    <% else %>
-      <span>拟退<span class="d-none d-sm-inline">金额</span></span><strong class="h3 mb-0"><%= order_amount(plan["amount_cents"]) %></strong>
-      <span class="text-secondary border-start ps-2"><%= data["party"] == "unknown" ? "责任待核实" : Appointments::Cancellation::PARTIES[data["party"]] %></span>
-    <% end %>
-    <span class="text-secondary small ms-auto order-1 order-md-0 col-12 col-md-auto" role="status" data-trial><%= @service_draft ? "改动未生效，仍显示原建议" : "数值留空时按建议试算" %></span>
-    <button type="button" data-recalculate class="btn btn-sm ms-auto ms-md-0 px-2"><span class="d-none d-sm-inline-flex"><%= render "layouts/admins/icon", name: :calculator %></span>重新试算</button>
-  </div>
-  <div class="list-group list-group-flush border-top flex-grow-1">
+<%= render layout: "admins/shared/review_impacts", locals: { cash: data["cash"], amount: plan["amount_cents"],
+      covered_label: "仅退购卡权益", choice: data["party"] == "unknown" ? "责任待核实" : Appointments::Cancellation::PARTIES[data["party"]] } do %>
     <% if data["card"] && data["card"]["state"] == "paid" && data.dig("cash", "paid_cents").positive? %>
       <div class="list-group-item px-0 py-3 bg-transparent" data-shares>
         <div class="row g-2 align-items-start">
@@ -148,5 +137,4 @@
         </div>
       </div>
     <% end %>
-  </div>
-</div>
+<% end %>

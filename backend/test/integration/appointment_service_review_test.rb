@@ -227,6 +227,9 @@ class AppointmentServiceReviewTest < ActionDispatch::IntegrationTest
     assert_select "#service_review_amount[data-requested-cents='10000'][data-ceiling-cents='20800']"
     assert_select "#service-review [data-over-request]", count: 0
     assert_select "#service-review .form-hint button[data-suggestion='100']"
+    assert_select "#service-review [data-panel='1'] .bg-gray-50 .text-primary", count: 1
+    assert_select "#service-review [data-panel='1'] #service_review_party[data-enhanced-select=single]"
+    assert_select "#service-review [data-panel='3'] aside", text: /原单与申请/
 
     url = service_review_admins_order_path(@row)
     edits = { number: @number, decision: "approve", amount: "120", review_note: NOTE }

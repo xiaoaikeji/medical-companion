@@ -20,32 +20,6 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }
 
-  function initSelect(select) {
-    const widget = select.tomselect;
-    if (!widget) return;
-    widget.focus_node.addEventListener("keydown", event => {
-      if (event.key !== "Escape" || !widget.isOpen) return;
-      event.stopImmediatePropagation();
-      event.preventDefault();
-      widget.close();
-    }, true);
-    widget.on("dropdown_open", menu => {
-      dismissTips();
-      const frame = find(".modal-body").getBoundingClientRect();
-      const box = widget.wrapper.getBoundingClientRect();
-      menu.classList.add("dropdown-menu", "show", "w-100", "p-0");
-      menu.dataset.bsPopper = "static";
-      const space = frame.bottom - box.bottom;
-      widget.wrapper.classList.toggle("dropup", space < menu.offsetHeight + 6 && box.top - frame.top > space);
-      const bounds = menu.getBoundingClientRect();
-      if (bounds.top < frame.top || bounds.bottom > frame.bottom) menu.scrollIntoView({ block: "nearest" });
-    });
-    widget.on("dropdown_close", () => {
-      widget.wrapper.classList.remove("dropup");
-      widget.dropdown.classList.remove("show");
-    });
-  }
-
   function show(number) {
     dismissTips();
     for (const select of form.querySelectorAll("select")) select.tomselect?.close();
@@ -95,6 +69,8 @@ document.addEventListener("DOMContentLoaded", () => {
       if (touched) error = "请填写拟退金额。";
     } else if (value === null) {
       error = "请按元填写金额，最多两位小数。";
+    } else if (input.dataset.wholeDigits && input.value.split(".")[0].length > Number(input.dataset.wholeDigits)) {
+      error = "整数部分最多 " + input.dataset.wholeDigits + " 位，请修改拟退金额。";
     } else if (!value) {
       error = "拟退金额必须大于 0 元。";
     } else if (value > limit) {
@@ -117,7 +93,6 @@ document.addEventListener("DOMContentLoaded", () => {
     const choice = field("choice");
     if (!choice) return;
     window.initializeAdminSelects(form);
-    initSelect(choice);
     const note = field("review_note");
     const syncReason = () => {
       note.required = choice.value !== "recommended";
@@ -134,7 +109,6 @@ document.addEventListener("DOMContentLoaded", () => {
     });
     if (benefit ? !find("[data-benefit-summary]") : !field("amount")) return;
     window.initializeAdminSelects(form);
-    form.querySelectorAll("select").forEach(initSelect);
     const submit = find("[data-admin-submit]");
     const disabled = submit.disabled;
     const summary = find("[data-extra-summary], [data-benefit-summary]");
@@ -147,6 +121,7 @@ document.addEventListener("DOMContentLoaded", () => {
       if (dirty) summary.textContent = "方案已修改，请重新试算";
       else summary.replaceChildren(...original);
     }
+    if (extra) find("[data-suggestion]")?.addEventListener("click", restoreSuggestion);
     form.addEventListener("input", update);
     form.addEventListener("change", update);
     form.addEventListener("submit", event => {
@@ -155,6 +130,15 @@ document.addEventListener("DOMContentLoaded", () => {
     dialog.addEventListener("hide.bs.modal", () => dismissTips());
     update();
     return;
+  }
+
+  function restoreSuggestion() {
+    const input = field("amount");
+    input.value = find("[data-suggestion]").dataset.suggestion;
+    delete input.dataset.edited;
+    input.dispatchEvent(new Event("change", { bubbles: true }));
+    amountFeedback();
+    input.focus();
   }
 
   function shareOptions() {
@@ -166,11 +150,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function init(number) {
     window.initializeAdminSelects(form);
-    form.querySelectorAll("select").forEach(initSelect);
     form.querySelectorAll(tips).forEach(button => window.tabler.Tooltip.getOrCreateInstance(button));
     shareOptions();
     show(number || Number(form.dataset.reviewStep));
-    amountFeedback();
+    amountFeedback(!!find("[data-amount-error]"));
     reviewed = step === 3 ? signature() : null;
   }
 
@@ -242,7 +225,10 @@ document.addEventListener("DOMContentLoaded", () => {
         fail("当前份额没有可用建议，请填写拟退金额。");
         return;
       }
-      if (response.ok && target === 2) find("[data-trial]").textContent = "已试算，留空按建议";
+      if (response.ok && target === 2) {
+        const trial = find("[data-trial]");
+        trial.textContent = trial.dataset.trial;
+      }
     } catch (error) {
       if (!controller.signal.aborted) fail("试算未完成，请检查网络后重新试算。");
     } finally {
@@ -276,10 +262,7 @@ document.addEventListener("DOMContentLoaded", () => {
       find("[data-limit]").classList.toggle("d-flex", !expanded);
       find("[data-limit]").classList.toggle("d-none", expanded);
     } else if (button.hasAttribute("data-suggestion")) {
-      field("amount").value = button.dataset.suggestion;
-      delete field("amount").dataset.edited;
-      amountFeedback();
-      field("amount").focus();
+      restoreSuggestion();
     } else if (button.hasAttribute("data-admin-submit") && step === 3) {
       if (event.detail > 1) return;
       if (reviewed !== signature()) return preview(3);
@@ -322,6 +305,6 @@ document.addEventListener("DOMContentLoaded", () => {
       show(1);
     }
   });
-  dialog.addEventListener("shown.bs.modal", () => amountFeedback());
+  dialog.addEventListener("shown.bs.modal", () => amountFeedback(!!find("[data-amount-error]")));
   init();
 });

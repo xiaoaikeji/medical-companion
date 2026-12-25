@@ -32,7 +32,7 @@
   </div>
 </section>
 <% if options.any? %>
-  <%= render layout: "admins/shared/action_dialog", locals: { modal_id: "gift-level", title: "赠送等级", scope: :gift,
+  <%= render layout: "admins/shared/action_dialog", locals: { modal_id: "gift-level", title: "赠送等级", scope: :gift, scrollable: true,
         url: gift_admins_user_membership_path(@user, @context), submit_label: "确认赠送", icon: :gift, reopen: action_name == "gift",
         fields: { "赠送对象" => "#{@user.display_name}（#{@user.user_no}）", "当前等级" => item["name"] } } do |f| %>
     <%= f.hidden_field :key, value: @gift_key %><%= f.hidden_field :revision, value: @account.revision %>
@@ -41,7 +41,7 @@
       <%= render "admins/shared/field_help", label: "查看赠送等级说明", text: "赠送不增加累计消费，之后付费升级时也不能抵扣会费。" %>
     </div>
     <%= f.select :level, options.map { |l| [l["name"], l["code"]] }, { include_blank: "请选择", selected: @gift_level },
-          required: true, class: "form-select", data: { enhanced_select: "single" } %>
+          required: true, class: "form-select", data: { enhanced_select: "single", inline_dropdown: true } %>
     <%= f.label :reason, "赠送原因", class: "form-label required mt-3" %>
     <%= f.text_field :reason, value: @gift_reason, required: true, size: nil, maxlength: 300, class: "form-control", placeholder: "请填写赠送原因" %>
   <% end %>

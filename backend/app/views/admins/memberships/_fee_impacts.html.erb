@@ -1,0 +1,54 @@
+<% evidence = data.fetch("evidence")
+   description = { "end" => "本次购买不再提供等级或抵扣。之后独立取得的资格不受影响。",
+     "retain" => "保留本笔付费资格，已退的部分不能再抵扣。",
+     "balance" => "只补退剩余实付，不再调整会员等级。",
+     "manual" => "保留同级，改为人工决定。这笔会费不再参与升级抵扣。" }.fetch(data["intent"])
+   benefits = { "关联服务单" => evidence["confirmed"].join("、"), "未完结" => evidence["pending"].join("、"),
+     "待核实" => evidence["missing"].join("、"), "部分退款" => evidence["partial"].map { |no, saved, back|
+       "#{no} 原减 #{financial_amount(saved)}，已退 #{financial_amount(back)}" }.join("、") }.compact_blank
+   after = row.cents.positive? ? "退款成功后" : "撤销后" %>
+<% [[:user, "会员资格"], [:wallet, "升级抵扣"], [:templates, "实际优惠"]].each do |icon, title| %>
+  <div class="list-group-item bg-transparent px-0 py-3 d-flex flex-column flex-grow-1 justify-content-center">
+    <div class="row align-items-center gy-2 gx-3 gx-xl-4 text-break">
+      <h3 class="h4 mb-0 col-12 col-lg-2 d-flex align-items-center gap-2">
+        <%= render "layouts/admins/icon", name: icon, icon_class: "text-secondary" %><%= title %>
+        <% if icon == :wallet %>
+          <%= render "admins/shared/field_help", label: "查看升级抵扣说明", text: "补差升级时最多抵目标等级当时的售价，已抵扣的部分不能换成现金。" %>
+        <% end %>
+      </h3>
+      <% case icon
+         when :user %>
+        <div class="col-md-6 col-lg-5">
+          <div>当前 <%= changes[0][1] %></div>
+          <div class="text-secondary mt-1">升级前 <%= fee_level(data["previous"]) %></div>
+        </div>
+        <div class="col-md-6 col-lg-5">
+          <div><%= after %> <b><%= changes[0][2] %></b></div>
+          <div class="text-secondary mt-1"><%= description %></div>
+        </div>
+      <% when :wallet %>
+        <div class="col-md-6 col-lg-5">
+          <div>原价 <%= financial_amount(row.data["price"]) %>，升级时抵扣 <%= financial_amount(data["credit"]) %></div>
+          <% if data.dig("previous", "purchase") %><div class="text-secondary mt-1">上笔购买 <%= data.dig("previous", "purchase") %></div><% end %>
+        </div>
+        <div class="col-md-6 col-lg-5">
+          <% if data["mode"] == "full" %>
+            当前按全价升级，不抵扣
+          <% else %>
+            <div>当前最多抵 <%= changes[1][1] %></div>
+            <div class="mt-1"><%= after %>最多抵 <b><%= changes[1][2] %></b></div>
+          <% end %>
+        </div>
+      <% when :templates %>
+        <div class="col-md-6 col-lg-5">
+          <div>已确认优惠 <%= financial_amount(evidence["discount"]) %></div>
+          <div class="text-secondary mt-1">优惠只供核对，不从会费中扣除。</div>
+        </div>
+        <div class="col-md-6 col-lg-5">
+          <% if benefits.empty? %><span class="text-secondary">没有关联优惠记录</span><% end %>
+          <% benefits.each do |label, value| %><div><%= label %> <%= value %></div><% end %>
+        </div>
+      <% end %>
+    </div>
+  </div>
+<% end %>
