@@ -96,6 +96,20 @@ module Appointments
       SQL
     end
 
+    # Both sources allocate inside their short local transaction. Skip a
+    # candidate held by another writer, even before its row becomes visible.
+    def self.reserve_payment_number!
+      raise Payments::DeliveryError, "请在原单事务内生成付款号" unless Order.current_transaction.open?
+
+      5.times do
+        number = Payments.generate_number
+        sql = Order.sanitize_sql_array([ "SELECT pg_try_advisory_xact_lock(hashtextextended(?, 0))", "payment:#{number}" ])
+        next unless Order.connection.select_value(sql)
+        return number unless Order.exists?(payment_no: number) || PassPurchase.exists?(payment_no: number)
+      end
+      raise Payments::Unavailable, "付款编号冲突，请重试"
+    end
+
     def self.locked(scope)
       Order.uncached do
         Order.transaction(requires_new: true) do
@@ -109,11 +123,15 @@ module Appointments
       end
     end
 
-    def self.with_payment(number, session: nil)
-      if !session && PassPurchase.exists?(payment_no: number)
-        raise Payments::InvalidResult if Order.exists?(payment_no: number)
-        return PassSales::Payment.with_payment(number) { |payment| yield payment }
+    def self.with_payment(number, session: nil, &block)
+      if PassPurchase.exists?(payment_no: number)
+        raise Payments::InvalidResult if session || Order.exists?(payment_no: number)
+        return PassSales::Payment.with_payment(number, &block)
       end
+      with_order_payment(number, session: session, &block)
+    end
+
+    def self.with_order_payment(number, session:)
       scope = Order.where(payment_no: number)
       receiver = nil
       if session
@@ -138,6 +156,8 @@ module Appointments
       flag(number, "benefits")
       raise Payments::DeliveryError, "请核实原单和权益记录"
     end
+
+    private_class_method :with_order_payment
 
     def self.flag(number, issue)
       locked(Order.where(payment_no: number)) do |order|

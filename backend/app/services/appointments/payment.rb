@@ -69,7 +69,7 @@ module Appointments
           verify_identity!(order, identity) if order.payment_no
           verify_checkout!(order)
           unless order.payment_no
-            number = Payments.generate_number
+            number = PaymentReceiver.reserve_payment_number!
             context = Payments.new.prepare(app: identity.app, identity: identity,
               payment_no: number, amount_cents: order.payable)
             payment = context.slice("appid", "version", "config_ref", "prepay_attempted").merge(

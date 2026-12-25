@@ -15,8 +15,7 @@ module PassSales
           raise Marketing::Denied
         end
         unless row.payment_no
-          payment_no = "91" + Payments.generate_number.last(18)
-          raise Payments::InvalidResult if Order.exists?(payment_no: payment_no)
+          payment_no = Payment.reserve_payment_number!
           p = @channel.prepare(app: buyer.app, identity: buyer, payment_no: payment_no, amount_cents: row.snapshot.fetch("due"))
           row.update!(payment_no: payment_no, payment: p.slice("appid", "version", "config_ref", "prepay_attempted").merge(
             "channel" => "wechat", "mch_id" => p.fetch("merchant_id"), "payer_id" => buyer.openid,

@@ -15,7 +15,7 @@ class PassSaleRefundTest < ActionDispatch::IntegrationTest
     @admin = create_authorized_admin!(username: "pass_admin", role: "super_admin")
   end
 
-  def purchase(price: 90000, combo: true, version: "v3", legacy: false, points: false, discount: nil, missing: false)
+  def purchase(number: BusinessNumber.generate, price: 90000, combo: true, version: "v3", legacy: false, points: false, discount: nil, missing: false)
     @version = version
     group = { "title" => "陪诊", "items" => [ @service.code ], "units" => combo ? 3 : 6,
       "names" => { @service.code => @service.name }, "durations" => { @service.code => @service.duration } }
@@ -33,7 +33,7 @@ class PassSaleRefundTest < ActionDispatch::IntegrationTest
         snapshot: { name: "购卡礼遇", scope: "plans", plans: [ @plan.id ], minimum: 0, discount: discount, points: true })
     end
     options = { offer: @plan, user: @buyer, use_points: points, coupon: @coupon }
-    @row = Marketing::Passes.reserve!(**options, app: @mini_program, number: "P#{Payments.generate_number}",
+    @row = Marketing::Passes.reserve!(**options, app: @mini_program, number: number,
       version: @plan.lock_version, expected: Marketing::Passes.price(**options), deadline: 30.minutes.from_now)
     travel 2.seconds
     if legacy || @row.payable.zero?
@@ -50,6 +50,89 @@ class PassSaleRefundTest < ActionDispatch::IntegrationTest
     end
     @card = @row.reload.pass_card
     assert @card
+  end
+
+  def with_payment_numbers(*numbers)
+    original = Payments.method(:generate_number)
+    Payments.define_singleton_method(:generate_number) { numbers.shift || raise("too many attempts") }
+    yield
+    assert_empty numbers
+  ensure
+    Payments.define_singleton_method(:generate_number, original)
+  end
+
+  test "purchase and payment use their own Beijing dates and preserve the six digit random suffix" do
+    original = SecureRandom.method(:random_number)
+    SecureRandom.define_singleton_method(:random_number) { |limit| limit == 1_000_000 ? 42 : original.call(limit) }
+    date = Time.current.in_time_zone("Asia/Shanghai").to_date
+    travel_to Time.utc(date.year, date.month, date.day, 15, 59, 59)
+    purchase
+    assert_equal date.strftime("%y%m%d") + "000042", @row.number
+    assert_equal date.next_day.strftime("%Y%m%d") + "000001000042", @row.payment_no
+    travel 1.second
+    request_card
+    assert_equal date.next_day.strftime("%Y%m%d") + "000002000042", @number
+    assert_equal @transaction, @row.payment["transaction_no"]
+  ensure
+    SecureRandom.define_singleton_method(:random_number, original)
+  end
+
+  test "appointment and pass checkouts skip each other's payment numbers and keep their receipts separate" do
+    serving(cash: true)
+    order = @row
+    other = reserve
+    @transaction = @transaction.succ
+    candidate = Time.current.in_time_zone("Asia/Shanghai").strftime("%Y%m%d%H%M%S") + "000042"
+    with_payment_numbers(order.payment_no, candidate) { purchase }
+    assert_equal candidate, @row.payment_no
+    with_payment_numbers(*([ candidate ] * 5)) do
+      assert_raises(Payments::Unavailable) { @pay.checkout!(other.id) }
+    end
+    assert_nil other.reload.payment_no
+    with_payment_numbers(candidate, order.payment_no, candidate.succ) { start(other, setup: false) }
+    assert_equal candidate.succ, other.payment_no
+    notify(other, data(other))
+    assert_not response.successful?
+    assert_nil other.reload.paid_at
+    assert_equal @transaction, @row.reload.payment["transaction_no"]
+    assert_equal 29800, order.reload.paid
+  end
+
+  test "ambiguous legacy payment numbers do not deliver or mark an unrelated order" do
+    purchase
+    @values[:service_version] = @service.lock_version
+    order = submit
+    context = @row.payment.slice("channel", "mch_id", "version", "config_ref", "appid", "payer_id", "prepay_attempted")
+    order.update!(payment_no: @row.payment_no, payment: context)
+    notify(@row, data(@row))
+    assert_not response.successful?
+    assert_equal context, order.reload.payment
+    assert_nil order.paid_at
+    assert_nil @row.reload.payment["issue"]
+    assert_equal 1, PassCard.where(pass_purchase: @row).count
+  end
+
+  test "an older pass keeps its original external numbers through payment replay and finance lookup" do
+    old = "91261219100001000042"
+    with_payment_numbers(old) { purchase(number: "KC2026121930002") }
+    notify(@row, data(@row))
+    assert_response :success
+    request_card
+    approve
+    refund_success
+    assert_equal [ "KC2026121930002", old ], @row.values_at(:number, :payment_no)
+    sign_in @operator
+    [ @row.number, old, @transaction ].each do |term|
+      get admins_payment_records_path(q: term)
+      assert_response :success
+      assert_select ".modal-body", text: /#{@row.number}.*#{old}.*#{@transaction}/m
+    end
+    [ @row.number, old, @number, @reference ].each do |term|
+      get admins_refund_records_path(q: term)
+      assert_response :success
+      assert_includes response.body, @number
+      assert_includes response.body, @reference
+    end
   end
 
   def request_card(action = "void", amount = nil, counts = {})

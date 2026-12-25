@@ -283,6 +283,38 @@ class OrderConcurrencyTest < ActiveSupport::TestCase
     assert_equal :held, Appointments::Calendar.for(taker_ids: [ @taker.id ]).sole[:state]
   end
 
+  test "two connections cannot reserve the same payment number before either source commits" do
+    original = Payments.method(:generate_number)
+    receiver = Appointments::PaymentReceiver
+    order = record(@a, "number-race", requested_taker_id: @taker.id)
+    pass = pass_card.pass_purchase
+    first = "20261225100001000001"
+    next_number = first.succ
+    candidates = [ first, first, next_number ]
+    Payments.define_singleton_method(:generate_number) { candidates.shift || raise("unexpected retry") }
+    contender = nil
+    Order.transaction do
+      number = receiver.reserve_payment_number!
+      order.update!(payment_no: number, payment: { channel: "wechat", mch_id: "987000", version: "v3",
+        config_ref: "a" * 64, appid: @apps.first.appid, payer_id: "test", prepay_attempted: false })
+      contender = Thread.new do
+        ApplicationRecord.connection_pool.with_connection do
+          PassPurchase.transaction do
+            refute Order.exists?(payment_no: first)
+            pass.update!(payment_no: receiver.reserve_payment_number!)
+          end
+        end
+      end
+      Timeout.timeout(5) { contender.value }
+    end
+    assert_equal first, order.reload.payment_no
+    assert_equal next_number, pass.reload.payment_no
+    assert_empty candidates
+  ensure
+    Payments.define_singleton_method(:generate_number, original)
+    contender&.join(5)
+  end
+
   test "payment and close deliveries on separate connections serialize on the same original order" do
     order = record(@a, "payment-race", requested_taker_id: @taker.id)
     order.update!(payment_no: Payments.generate_number, payment: {
