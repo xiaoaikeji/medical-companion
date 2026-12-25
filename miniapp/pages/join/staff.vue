@@ -1,15 +1,17 @@
 <script setup>
+import StaffSecond from './components/staff_second.vue'
+import { secondAppearance } from '@/store/appearance.js'
 import { computed, ref } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
-import { go, changeRole, records, consume } from '@/store/local.js'
+import { go, changeRole, records, consume, businessTime, toast } from '@/store/local.js'
 import { avatar, saving, chooseAvatar } from '@/store/account.js'
 import {score} from '@/utils/reviews.js'
 import { useStaff, openOrder, shortTime } from '@/store/staff.js'
-import { invitationTime, staffMoney, taskLabel } from '@/utils/staff-display.js'
+import { invitationTime, staffMoney, taskLabel, workOverview } from '@/utils/staff-display.js'
 import { dateKey, ranges, hm } from '@/utils/schedule.js'
 import { localTime } from '@/utils/format.js'
 import { careIcons } from '@/config/care-icons.js'
-const { member: p, at, time, list, toggleRest } = useStaff()
+const { member: p, at, time, list, toggleRest: changeRest, shown } = useStaff()
 const titles = ['工作台', '接单', '服务订单', '我的']
 const tabs = ['待服务', '服务中', '待确认完成', '历史']
 const index = ref(0),
@@ -39,7 +41,7 @@ const work = computed(
   () =>
     ranges(p.value, time.value)
       .map(([a, b]) => hm(a) + '–' + hm(b))
-      .join('、') || '今日休息',
+      .join('、'),
 )
 const todos = computed(() => [
   ...invites.value,
@@ -66,6 +68,42 @@ const links = [
   ['document', '请假进度', 'staff/leave'],
   ['support', '联系客服', ''],
 ]
+const secondPanel = computed(() => secondAppearance.value && (index.value === 0 || index.value === 3))
+const identity = computed(() => {
+  if (!p.value) return null
+  const { name, title, rest, region, scope, until } = p.value
+  const expired = !!until && until <= time.value
+  const state = expired ? '资格到期' : rest ? '休息中' : '接单中'
+  const action = expired ? '查看资格' : rest ? '恢复接单' : '暂停接单'
+  return { name, title, rest, region, scope, state, action, expired }
+})
+function toggleRest() {
+  if (secondAppearance.value) {
+    if (!secondPanel.value || !shown.value || !p.value) return
+    // 资格可能在两次页面计时之间到期，只复核人员整体期限。
+    time.value = businessTime()
+    if (identity.value.expired) return toast('资格已到期，暂不能接新单')
+  }
+  changeRest()
+}
+const overview = computed(() => {
+  if (!p.value || index.value !== 0) return null
+  const board = workOverview(today.value, todos.value, jobs.value, time.value)
+  return {
+    ...board,
+    today: board.today.map(row => ({ ...row, clock: shortTime(row.start) })),
+    date: dateKey(time.value).slice(5).replace('-', '月') + '日',
+    work: work.value,
+    invites: invites.value.length,
+    pending: count.value,
+  }
+})
+const rating = computed(() => index.value === 3 && p.value ? score(records(), p.value.id) : '')
+function openSummary(item) {
+  if (!item || !shown.value || !p.value || index.value !== 0) return
+  const row = list.value.find(r => r.no === item.no && r.version === item.version && r.round === item.round)
+  if (row) openOrder(row)
+}
 function showToday() {
   const { statusBarHeight } = uni.getWindowInfo()
   uni.pageScrollTo({ selector: '#today', offsetTop: -(statusBarHeight + 70), duration: 200 })
@@ -86,9 +124,9 @@ onShow(() => {
 })
 </script>
 <template>
-  <view v-if="p" class="care-page care-work">
+  <view v-if="p" class="care-page care-work" :class="{ 'care-second': secondPanel }">
     <view class="care-header"
-      ><custom-page-header :title="titles[index]" inverse />
+      ><custom-page-header :title="titles[index]" :inverse="!secondPanel" />
       <view v-if="index === 2" class="segments">
         <view
           v-for="(s, i) in tabs"
@@ -100,7 +138,13 @@ onShow(() => {
         >
       </view>
     </view>
-    <template v-if="index === 0">
+    <StaffSecond
+      v-if="secondPanel" class="work-b" :identity="identity" :board="overview" :rating="rating"
+      :links="links" :avatar="avatar" :saving="saving" :expanded="expanded"
+      @rest="toggleRest" @user="p && shown && changeRole(false)" @avatar="p && shown && chooseAvatar($event)"
+      @navigate="p && shown && go($event)" @select="select" @order="openSummary" @expand="expanded = !expanded"
+    />
+    <template v-else-if="index === 0">
       <view class="bc-hero">
         <view class="bc-between"
           ><view class="bc-head">{{ p.name }}</view
@@ -145,7 +189,7 @@ onShow(() => {
             >{{ dateKey(time).slice(5) }} · 排班 ›</view
           ></view
         >
-        <view class="bc-note">{{ work }}</view>
+        <view class="bc-note">{{ work || '今日休息' }}</view>
         <view v-for="r in today" :key="r.no" class="bc-row" @tap="openOrder(r)">
           <view class="status">{{ shortTime(r.start) }}</view
           ><view class="bc-grow"

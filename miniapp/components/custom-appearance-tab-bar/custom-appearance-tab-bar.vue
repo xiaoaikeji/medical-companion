@@ -25,7 +25,7 @@ const tabs=computed(()=>{
 })
 const barClass = computed(() => {
   // #ifdef PEIZHEN_PREVIEW
-  if (secondAppearance.value) return props.staffIndex >= 0 ? '' : 'care-second'
+  if (secondAppearance.value) return 'care-second'
   // #endif
   return appearanceClass.value
 })
@@ -46,7 +46,7 @@ function open(item) {
 function icon(item) {
   const active = activeTab(item)
   // #ifdef PEIZHEN_PREVIEW
-  if (props.staffIndex < 0 && secondAppearance.value)
+  if (secondAppearance.value)
     return '/static/care/tabbar/b-' + item.icon + (active ? '-active' : '') + '.svg'
   if (props.staffIndex >= 0 || !appearanceClass.value) return '/static/care/tabbar/' + item.icon + (active ? '-active' : '') + '.png'
   // #endif

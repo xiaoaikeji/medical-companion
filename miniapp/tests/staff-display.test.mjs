@@ -1,6 +1,12 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { staffMoney, fundChange, invitationTime, taskLabel } from '../utils/staff-display.js'
+import { readFileSync } from 'node:fs'
+import { runInNewContext } from 'node:vm'
+import { staffView } from '../utils/staff.js'
+import { switchable } from '../utils/family.js'
+import { createTeam, dateKey, ranges, hm } from '../utils/schedule.js'
+import { localTime, minute } from '../utils/format.js'
+import { staffMoney, fundChange, invitationTime, taskLabel, workOverview } from '../utils/staff-display.js'
 
 test('D01 / D02 / D09 · 邀请剩余时间向上取秒，5 分钟内强调，不在整小时归零', () => {
   const now = 1000
@@ -30,4 +36,163 @@ test('E20 · 冻结、打款、解冻分清可用和冻结，不改变原账', (
   assert.equal(frozen.frozen + paid.frozen, 0)
   assert.equal(fundChange({ free: 10000, frozen: -10000 }).amount, '+¥100.00')
   assert.equal(fundChange({ free: -10000, frozen: 0 }).amount, '−¥100.00')
+})
+
+test('D01 · 进行中、下一单、已过服务时段依次显示，待办和行程不再重复列入最近服务', () => {
+  const rows = [
+    { no: 'past', start: 1, end: 20 }, { no: 'next', start: 60, end: 80 },
+    { no: 'now', start: 10, end: 75, status: '服务中', person: '不外传', contacts: ['不外传'] },
+  ]
+  const review = { no: 'review', warning: '排班不符' }
+  const result = workOverview(rows, [review], [...rows, review, { no: 'history' }], 50)
+  assert.deepEqual(result.today.map(x => x.no), ['now', 'next', 'past'])
+  assert.equal(rows[0].no, 'past')
+  assert.deepEqual(result.recent.map(x => x.no), ['history'])
+  assert.equal(result.tasks[0].action, '排班复核')
+  assert.doesNotMatch(JSON.stringify(result), /不外传/)
+  assert.deepEqual(workOverview([], [], [], 0), { today: [], tasks: [], recent: [] })
+})
+
+// 运行实际入口和 useStaff。只替换 uni 生命周期、时钟、导航及本机账号。
+function desk() {
+  const read = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8')
+    .replace(/^import [\s\S]*? from '[^']+'\s*$/gm, '').replace(/^export /gm, '')
+  const store = read('store/staff.js').split('function useStaffOrder')[0]
+  const page = read('pages/join/staff.vue').split('</script>')[0].replace('<script setup>', '')
+  const ref = value => ({ value })
+  const computed = fn => ({ get value() { return fn() } })
+  const team = createTeam()
+  const p = team[0], account = { id: 'payer', team }
+  const active = ref(p.user), user = ref({ id: p.user, application: p })
+  const lab = { epoch: 3, role: '服务人员' }
+  const start = Date.parse('2026-12-25T13:30:00+08:00')
+  const job = {
+    no: 'first', name: '半天陪诊', status: '待服务', owner: account.id, version: 1,
+    payment: '已付款', start, item: { minutes: 240 }, campus: '1', location: '南院',
+    assigned: p.id, requirements: [], grants: {}, segments: [], patient: '不外传', task: '不外传',
+  }
+  const invite = { ...job, no: 'second', status: '待确认', assigned: '', hold: p.id,
+    invitation: { staff: p.id, id: 42, until: Date.now() + 10 * minute } }
+  const orders = [job, invite, { ...job, no: 'unpaid', payment: '未付' }, { ...job, no: 'other', assigned: team[1].id }]
+  const clock = ref(start - minute)
+  const noop = () => {}, calls = [], notices = [], show = [], hide = []
+  const vm = runInNewContext(store + page +
+    '\n;({ overview, identity, openSummary, secondPanel, select, toggleRest, secondAppearance, rows })', {
+    ref, computed, watch: noop, onShow: fn => show.push(fn), onHide: fn => hide.push(fn), onLoad: noop, onUnload: noop,
+    lab, active, user, allowed: computed(() => switchable(p, user.value)), team, staffView,
+    workOverview, localTime, dateKey, hm, ranges, invitationTime, taskLabel,
+    records: () => [...orders.map(order => ({ account, order })), { account: { id: p.user, team },
+      order: { ...job, owner: p.user, no: 'self' } }],
+    businessTime: () => clock.value, secondAppearance: ref(true), synchronizeOrders: noop,
+    consume: noop, go: (...args) => calls.push(args), toast: text => notices.push(text), changeRole: noop,
+    uni: { pageScrollTo: noop }, setInterval: noop, clearInterval: noop,
+  })
+  show.forEach(fn => fn())
+  return { ...vm, job, invite, p, calls, notices, clock, lab, active, hide: () => hide.forEach(fn => fn()) }
+}
+
+test('D01 / D04 · 仅本人有效邀请和安排，休息、身份、账号与授权相互独立', () => {
+  const vm = desk()
+  const board = vm.overview.value
+  assert.equal(board.today.length, 1)
+  assert.equal(board.today[0].clock, '13:30')
+  assert.equal(board.invites, 1)
+  assert.equal(board.tasks[0].round, 42)
+  assert.doesNotMatch(JSON.stringify(board), /不外传|unpaid|other|self/)
+  vm.select(3)
+  assert.equal(vm.secondPanel.value, true)
+  assert.equal(vm.overview.value, null)
+  vm.toggleRest()
+  vm.select(1)
+  assert.equal(vm.secondPanel.value, false)
+  vm.select(2)
+  assert.equal(vm.secondPanel.value, false)
+  vm.select(0)
+  assert.equal(vm.identity.value.state, '休息中')
+  vm.openSummary(board.today[0])
+  assert.equal(vm.calls[0][0], 'staff/detail')
+  assert.equal(vm.calls[0][1].no, 'first')
+  vm.secondAppearance.value = false
+  assert.equal(vm.secondPanel.value, false)
+  assert.ok(vm.p.rest)
+  vm.p.bound = false
+  assert.equal(vm.identity.value, null)
+  vm.openSummary(board.today[0])
+  vm.p.bound = true
+  vm.lab.epoch++
+  vm.active.value = 'other'
+  vm.toggleRest()
+  assert.ok(vm.p.rest)
+  assert.equal(vm.overview.value, null)
+  assert.equal(vm.calls.length, 1)
+})
+
+test('D01 · 旧版本、换轮、撤回、到期和隐藏页面不再打开原摘要', () => {
+  const vm = desk()
+  const { today, tasks } = vm.overview.value
+  vm.job.version++
+  vm.openSummary(today[0])
+  vm.invite.invitation.id++
+  vm.openSummary(tasks[0])
+  vm.invite.invitation.until = 0
+  assert.equal(vm.overview.value.invites, 0)
+  vm.invite.invitation = null
+  vm.openSummary(tasks[0])
+  vm.hide()
+  vm.openSummary(vm.overview.value.today[0])
+  assert.equal(vm.calls.length, 0)
+})
+
+for (const [tab, name] of [[0, 'D01'], [3, 'D04']]) {
+  test(name + ' · 整体资格到期优先，不能把休息误切为接单或更改原偏好', () => {
+    const vm = desk()
+    vm.select(tab)
+    vm.p.until = vm.job.start - minute - 1
+    vm.p.rest = true
+    vm.toggleRest()
+    assert.equal(vm.p.rest, true)
+    assert.equal(vm.identity.value.state, '资格到期')
+    assert.equal(vm.identity.value.action, '查看资格')
+    assert.doesNotMatch(vm.notices.join(''), /已恢复接单/)
+    vm.p.rest = false
+    vm.toggleRest()
+    assert.equal(vm.p.rest, false)
+    assert.equal(vm.identity.value.state, '资格到期')
+    vm.select(0)
+    assert.equal(vm.overview.value.invites, 1)
+    assert.equal(vm.overview.value.today.length, 1)
+    assert.equal(vm.job.status, '待服务')
+    assert.equal(vm.invite.invitation.id, 42)
+  })
+
+  test(name + ' · 点击时刚到期也拦截，单项证书失效不等于整体到期', () => {
+    const vm = desk()
+    vm.select(tab)
+    vm.p.certificates[0].expires = vm.clock.value - 1
+    vm.p.until = vm.clock.value + 1
+    vm.toggleRest()
+    assert.equal(vm.identity.value.state, '休息中')
+    vm.clock.value++
+    vm.toggleRest()
+    assert.equal(vm.p.rest, true)
+    assert.equal(vm.identity.value.state, '资格到期')
+    assert.match(vm.notices.at(-1), /资格.*到期/)
+    vm.p.until = 0
+    assert.equal(vm.identity.value.state, '休息中')
+    assert.equal(vm.identity.value.action, '恢复接单')
+    vm.toggleRest()
+    assert.equal(vm.identity.value.state, '接单中')
+    assert.equal(vm.notices.at(-1), '已恢复接单')
+  })
+}
+
+test('D01 · 等用户确认完成的订单不计入服务人员的待处理，原筛选能找到同一单', () => {
+  const vm = desk()
+  vm.invite.invitation = null
+  vm.job.status = '待用户确认完成'
+  assert.equal(vm.overview.value.tasks.length, 0)
+  assert.equal(vm.overview.value.pending, 1)
+  vm.select(2, 2)
+  assert.equal(vm.rows.value.length, 1)
+  assert.equal(vm.rows.value[0].no, vm.job.no)
 })

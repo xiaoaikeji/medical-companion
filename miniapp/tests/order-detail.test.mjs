@@ -78,7 +78,7 @@ test('权益结清的退次和权益返还不写作现金到账', () => {
   assert.equal(ui.refundRows.value[0].name, '权益返还')
 })
 
-test('预览 B 四项底栏分别选中，白色细节可见，A、C 和服务人员保留原图', () => {
+test('预览 B 用户与服务人员四项底栏各自选中，白色细节可见，A、C 保留原图', () => {
   const file = read('components/custom-appearance-tab-bar/custom-appearance-tab-bar.vue')
   const props = { staffIndex: -1 }
   const { icon, tabs, secondAppearance, thirdAppearance, appearanceClass } = runInNewContext(setup(file) +
@@ -98,11 +98,22 @@ test('预览 B 四项底栏分别选中，白色细节可见，A、C 和服务�
       if (active && item.icon === 'order') assert.equal(svg.match(/h11/g).length, 3)
     }
   }
+  const names = ['work', 'inbox', 'order', 'profile']
+  for (let current = 0; current < 4; current++) {
+    props.staffIndex = current
+    assert.deepEqual(Array.from(tabs.value, t => t.label), ['工作台', '接单', '服务订单', '我的'])
+    for (const [i, item] of tabs.value.entries()) {
+      const active = i === current
+      const file = 'b-' + names[i] + (active ? '-active' : '') + '.svg'
+      assert.equal(icon(item), '/static/care/tabbar/' + file)
+      assert.match(read('mock/art/tabbar/' + file), active ? /#fff/ : /#333333/)
+    }
+  }
+  secondAppearance.value = false
   props.staffIndex = 2
   assert.equal(icon(tabs.value[2]), '/static/care/tabbar/order-active.png')
   props.staffIndex = -1
   props.current = userTabs[0].url
-  secondAppearance.value = false
   appearanceClass.value = ''
   assert.equal(icon(userTabs[0]), '/static/care/tabbar/home-active.png')
   thirdAppearance.value = true

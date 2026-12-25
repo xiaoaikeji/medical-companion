@@ -30,3 +30,22 @@ export function taskLabel(row) {
   if (row.exit) return '退出' + row.exit
   return row.handover || row.title
 }
+
+// 工作台只接收 staffView 过滤过的行。跨日服务仍使用业务时间，邀请倒计时由 invitationTime 提供。
+export function workOverview(today, todos, jobs, now) {
+  const rank = row => row.status === '服务中' ? 0 : row.end > now ? 1 : 2
+  const scheduled = [...today].sort((a, b) => rank(a) - rank(b) || a.start - b.start)
+  const scheduledNos = new Set(today.map(row => row.no))
+  const visible = new Set([...scheduledNos, ...todos.map(row => row.no)])
+  const summary = ({ no, version, round, name, time, area, title }) => ({ no, version, round, name, time, area, title })
+  return {
+    today: scheduled.map(row => ({ ...summary(row), start: row.start })),
+    tasks: todos.map(row => ({
+      ...summary(row),
+      scheduled: scheduledNos.has(row.no),
+      action: row.deadline?.label || taskLabel(row),
+      urgent: !!row.deadline?.urgent,
+    })),
+    recent: jobs.filter(row => !visible.has(row.no)).slice(0, 3).map(summary),
+  }
+}
