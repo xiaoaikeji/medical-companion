@@ -69,7 +69,8 @@ module Appointments
       raise Catalog::Error, "请核实完整核准方案" unless item.dig("approval", "actions").is_a?(Hash) &&
         item.dig("suggestion", "basis").is_a?(Hash) && item["suggested_cents"].is_a?(Integer)
       if method == "auto_service"
-        unless !item["reviewer_id"] && CancellationRefund.recheck!(row.id, item["refund_no"]) == :auto_service
+        unless !item["reviewer_id"] && (CancellationRefund.recheck!(row.id, item["refund_no"]) == :auto_service ||
+            CompensationReview.refund_confirmed?(row))
           raise Catalog::Error, "自动全退资格已变化，请人工核实"
         end
       else
@@ -82,11 +83,17 @@ module Appointments
       changes = approved.fetch("actions").slice("return_points", "coupon_action").transform_values(&:to_s)
       quote = new(row, nil).quote(changes, approved: true)
       basis = item.dig("suggestion", "basis")
-      # A change of lock_version alone does not invalidate a committed decision.
+      # A later travel claim changes the desk hint, never the approved
+      # refund. An automatic plan still requires a separate human check.
+      ignored = %w[version route]
+      if row.compensation && basis["compensation"].in?([ "补偿另核，不扣用户退款", "到场情况另核补偿" ]) &&
+          quote.basis["compensation"] == "已有补偿记录，另行核实"
+        ignored << "compensation"
+      end
       unless approved["method"] == method && approved["approved_at"] == item["reviewed_at"] &&
           item["responsibility"] == row.cancellation["party"] && item["review_note"].present? &&
           note_for(row) != "核准理由待核实" && item["suggested_cents"] == quote.actions["amount_cents"] &&
-          basis.except("version", "route") == quote.basis.except("version", "route") &&
+          basis.except(*ignored) == quote.basis.except(*ignored) &&
           item.dig("suggestion", "actions") == quote.suggestion["actions"] && approved["actions"] == quote.actions &&
           item.slice(*quote.actions.keys) == quote.actions && (method != "auto_service" || quote.actions == quote.suggestion["actions"])
         raise Catalog::Error, "核准方案或原单依据已变化，请核实"
@@ -179,7 +186,8 @@ module Appointments
       return false if [ @facts["taker_user_id"], @order.assignment["taker_user_id"] ].include?(buyer)
       if @facts["taker_id"]
         worker = Taker.lock.find_by(id: @facts["taker_id"])
-        return false unless worker && worker.user_id != buyer && worker.user_id == @facts["taker_user_id"]
+        return false unless (worker && worker.user_id != buyer && worker.user_id == @facts["taker_user_id"]) ||
+          (@order.compensation && CompensationCase.accepted?(@order))
       end
       if @facts["initiator_type"] == "user"
         @facts["initiator_id"] == buyer && (Cancellation::REASONS.key?(@facts["reason"]) ||
@@ -202,7 +210,7 @@ module Appointments
 
     def compensation
       facts = @order.details
-      return "已有补偿记录，另行核实" if facts["compensations"].present? || facts["compensation"].present?
+      return "已有补偿记录，另行核实" if @order.compensation || facts["compensations"].present? || facts["compensation"].present?
       return "到场情况另核补偿" if facts["arrival_history"].present?
       "补偿另核，不扣用户退款"
     end

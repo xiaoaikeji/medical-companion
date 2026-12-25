@@ -70,6 +70,45 @@ module Admins
       end
     end
 
+    def compensation_review
+      return head :forbidden unless user_access.coordinate_orders?
+      row = @scope.appointments.find(Directory.id(params[:id]))
+      input = params.require(:compensation_review)
+      return head :bad_request unless input.is_a?(ActionController::Parameters) &&
+        (input.keys - %w[version decision amount reason checked]).empty? && input.values.all? { |v| v.is_a?(String) } &&
+        input[:version]&.match?(/\A\d{1,18}\z/)
+      location = admins_order_path(row, @base.merge(list_page_params, anchor: "compensation"))
+      if input[:decision] == "refund"
+        return head :bad_request if input.key?(:amount) || input.key?(:reason)
+        Appointments::CompensationReview.confirm_refund!(current_admin, row.id, version: input[:version].to_i, checked: input[:checked])
+        message = "已核实原单全退，补偿另行办理"
+      else
+        @compensation_input = input
+        decision = Appointments::CompensationReview.call(current_admin, row.id, version: input[:version].to_i,
+          decision: input[:decision], amount: input[:amount], reason: input[:reason], checked: input[:checked])
+        message = decision == "approved" ? "已核准补偿，款项已计入原收款账号" : "已驳回补偿申请"
+      end
+      redirect_to location, notice: message, status: :see_other
+    rescue Patients::Denied
+      head :forbidden
+    rescue Catalog::Error => error
+      flash.now[:alert] = error.message
+      show
+      render :show, status: :unprocessable_content
+    rescue ActiveRecord::StaleObjectError, ActiveRecord::LockWaitTimeout, ActiveRecord::Deadlocked
+      redirect_to location, alert: "办理中，请核对最新进度", status: :see_other
+    end
+
+    def compensation_photo
+      response.headers["Cache-Control"] = "private, no-store"
+      return head :forbidden unless user_access.coordinate_orders? && params[:mode].in?(%w[view download])
+      download = params[:mode] == "download"
+      type, data = Appointments::Compensation.staff_photo(current_admin, params[:id], attachment_id: params[:attachment_id], download: download)
+      send_data data, type: type, disposition: download ? "attachment" : "inline", filename: "proof.#{MediaUpload::IMAGES.key(type)}"
+    rescue Patients::Denied, MediaUpload::Invalid, ActiveRecord::RecordNotFound
+      head :not_found
+    end
+
     def commission_review
       return head :forbidden unless user_access.coordinate_orders?
       row = @scope.appointments.find(Directory.id(params[:id]))

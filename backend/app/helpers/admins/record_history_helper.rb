@@ -69,6 +69,9 @@ module Admins::RecordHistoryHelper
         admins_user_patient_path(owner, id, from_log: log.id, back: @list_context)
       end
     when "Order"
+      if Appointments::Compensation::ACTIONS.key?(log.action) && user_access.coordinate_orders? && user_access.orders.appointments.exists?(id)
+        return admins_order_path(id, anchor: "compensation")
+      end
       if Appointments::CommissionSettlement::ACTIONS.key?(log.action) && user_access.orders.appointments.exists?(id)
         segment = log.details["segment_id"]
         return unless !segment || user_access.orders.for_parents(id).exists?(id: segment)

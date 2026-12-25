@@ -5,11 +5,11 @@ module Appointments
     REMINDER = "appointment.invitation_reminder"
     SUBMITTED = "appointment.submitted"
     CANCELLED = "appointment.cancel_confirmed"
-    EVENTS = { CANCELLED => "原预约已取消，无需继续服务", SUBMITTED => "服务已结束，请回到原订单核对并确认完成", "appointment.accepted" => "本人已接单", "appointment.declined" => "人员拒接",
+    EVENTS = Compensation::EVENTS.merge(CANCELLED => "原预约已取消，无需继续服务", SUBMITTED => "服务已结束，请回到原订单核对并确认完成", "appointment.accepted" => "本人已接单", "appointment.declined" => "人员拒接",
       "appointment.material_needed" => "请回到订单补充资料或确认授权",
       Materials::REMINDER => "请及时回到订单补充资料或确认授权",
       "appointment.material_overdue" => "材料补交已超时，请跟进", REMINDER => "待接单提醒", "appointment.invited" => "新的接单邀请", "appointment.withdrawn" => "邀请已撤回",
-      "appointment.timed_out" => "接单超时，请重新安排", "appointment.dispatch_review" => "原安排待核实" }.freeze
+      "appointment.timed_out" => "接单超时，请重新安排", "appointment.dispatch_review" => "原安排待核实").freeze
 
     def self.enqueue(log)
       ActiveRecord.after_all_transactions_commit do
@@ -46,9 +46,23 @@ module Appointments
         order = Order.lock.find(event.target_id)
         next change_notice(order, event) if Change::ACTIONS.key?(event.action)
         attempt = event.details["attempt_no"]
-        next unless Materials.open?(order) || event.action.in?([ SUBMITTED, CANCELLED ])
+        notice = Compensation::EVENTS.key?(event.action)
+        next unless notice || Materials.open?(order) || event.action.in?([ SUBMITTED, CANCELLED ])
         request = event.details["request_id"]
-        if event.action == CANCELLED
+        if notice
+          claim = order.compensation
+          next unless order.status == "cancelled" && claim && claim["attempt_no"] == attempt &&
+            claim["user_id"] == order.cancellation["taker_user_id"] && claim["taker_id"] == event.details["taker_id"]
+          if event.action == "appointment.compensation_requested"
+            next unless claim["status"] == "pending"
+            recipient = [ :desk, order.app_id ]
+            text = "原预约有补偿申请，请核实"
+          else
+            next unless event.action == "appointment.compensation_#{claim['status']}" && User.exists?(id: claim["user_id"], status: "active")
+            recipient = [ :taker, claim["user_id"] ]
+            text = "补偿申请已处理，请查看原申请"
+          end
+        elsif event.action == CANCELLED
           facts = order.cancellation
           next unless order.status == "cancelled" && attempt && facts["attempt_no"] == attempt && facts["taker_user_id"] &&
             facts["taker_id"] == event.details["taker_id"] && facts["taker_user_id"] != order.user_id
@@ -104,7 +118,7 @@ module Appointments
         next :pending unless target
         Notifications.dispatch(event: key, subject: order, target: target,
           messages: [ { id: "assignment", type: "text", content: { text: text } } ],
-          idempotency_key: [ request || attempt || event.id, *recipient ].join("."))
+          idempotency_key: [ (notice ? event.id : request || attempt || event.id), *recipient ].join("."))
       end
     end
 

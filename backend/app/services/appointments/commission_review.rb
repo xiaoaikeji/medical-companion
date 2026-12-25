@@ -9,7 +9,7 @@ module Appointments
         entry = row.details["commission"]
         raise Patients::Denied unless row.status == "completed" && entry && parent.status == "completed"
         unless parent.lock_version == version && row.lock_version == row_version &&
-            entry["status"].in?(%w[paused pending]) && !Fund.exists?(order_id: row.id)
+            entry["status"].in?(%w[paused pending]) && !Fund.exists?(kind: Fund::COMMISSION, order_id: row.id)
           raise Catalog::Error, "本笔佣金已变化，请按最新记录重新核对"
         end
         raise Catalog::Error, "请逐项核实履约及责任" unless checked == "1" && DECISIONS.key?(decision)

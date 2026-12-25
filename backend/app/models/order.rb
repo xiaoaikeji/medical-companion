@@ -7,6 +7,7 @@ class Order < ApplicationRecord
   PAYMENT_LABELS = PAYMENTS.merge("settling" => "待权益结清", "review" => "待核账").freeze
   REFUNDS = { "none" => "无退款", "processing" => "退款中", "partial" => "部分退款", "full" => "全部退款" }.freeze
 
+  has_many_attached :compensation_photos
   has_many_attached :arrival_photos
   has_many_attached :feedback_photos
   belongs_to :user
@@ -35,6 +36,7 @@ class Order < ApplicationRecord
   validate :preserve_refund_approval, on: :update, if: -> { has_attribute?(:refund) && will_save_change_to_refund? }
   validate :check_people
   validate :preserve_supplement, on: :update
+  validate :preserve_compensation, on: :update, if: :will_save_change_to_details?
   validate :preserve_commission, on: :update, if: :will_save_change_to_details?
   validate :preserve_start, on: :update
   after_update :schedule_commission, if: :saved_change_to_details?
@@ -65,6 +67,7 @@ class Order < ApplicationRecord
   def active_invitation?(attempt)
     invited?(attempt) && invitation_due > Time.current
   end
+  def compensation = fulfillment.dig("compensations", cancellation["taker_user_id"].to_s)
   def cancellation = details.fetch("cancellation", {})
   def refund_items = self[:refund].to_h.fetch("items", [])
   def overtime_refunds = refund_items.select { |item| item.is_a?(Hash) && item["kind"] == "overtime" }
@@ -128,6 +131,30 @@ class Order < ApplicationRecord
     end
   end
 
+  def preserve_compensation
+    history = details_in_database.dig("fulfillment", "compensations")
+    claims = fulfillment["compensations"]
+    return unless history || claims
+
+    key = cancellation["taker_user_id"].to_s
+    valid = status == "cancelled" && claims.is_a?(Hash) && claims.keys == [ key ] && !key.empty? &&
+      compensation.is_a?(Hash) && compensation["user_id"] == cancellation["taker_user_id"] &&
+      compensation["taker_id"] == cancellation["taker_id"] && compensation["attempt_no"] == cancellation["attempt_no"] &&
+      compensation["attachment_ids"].present? && Appointments::CompensationCase.snapshot(details_in_database) == Appointments::CompensationCase.snapshot(details)
+    old = history&.fetch(key, nil)
+    valid &&= if history.nil?
+      compensation["status"] == "pending"
+    elsif old == compensation
+      true
+    elsif old && old["status"] == "pending" && compensation["status"].in?(%w[approved rejected])
+      compensation.except("status", "reason", "reviewer_id", "reviewed_at", "amount_cents", "fund_id") == old.except("status") &&
+        compensation.values_at("reason", "reviewer_id", "reviewed_at").all?(&:present?) &&
+        (compensation["status"] == "approved" ? Fund.exists?(id: compensation["fund_id"], kind: Fund::COMPENSATION, order_id: id,
+          user_id: compensation["user_id"], amount: compensation["amount_cents"]) : !compensation.key?("amount_cents") && !compensation.key?("fund_id"))
+    end
+    errors.add(:base, "请保留补偿申请、原承接人和核准凭证") unless valid
+  end
+
   def schedule_commission
     return if Rails.env.development? || status != "completed"
     previous, current = saved_change_to_details.map { |data| data["commission"] }
@@ -146,7 +173,7 @@ class Order < ApplicationRecord
         details_in_database["commission_payee_id"] != details["commission_payee_id"] ||
         details.fetch("commission_adjustments", []).take(history.length) != history ||
         (original["status"].in?(%w[paid settled void]) && original != current) ||
-        (current["status"].in?(%w[paid settled]) && original["status"] != current["status"] && !Fund.exists?(order_id: id, user_id: details["commission_payee_id"], amount: current["cents"]))
+        (current["status"].in?(%w[paid settled]) && original["status"] != current["status"] && !Fund.exists?(kind: Fund::COMMISSION, order_id: id, user_id: details["commission_payee_id"], amount: current["cents"]))
       errors.add(:base, "请保留原佣金依据、收款账号和到账记录")
     end
   end

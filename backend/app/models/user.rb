@@ -4,7 +4,9 @@ class User < ApplicationRecord
   validate :empty_wallet, on: :create
   protect_business_reference("已有服务佣金或余额记录") do |user|
     User.where(id: user.id).where("balance <> 0 OR frozen_balance <> 0").exists? ||
-      Fund.exists?(user_id: user.id) || Order.where(status: "completed").where("details->>'commission_payee_id' = ?", user.id.to_s).exists?
+      Fund.exists?(user_id: user.id) ||
+      Order.where(status: "cancelled").where("details#>>'{cancellation,taker_user_id}' = ?", user.id.to_s).exists? ||
+      Order.where(status: "completed").where("details->>'commission_payee_id' = ?", user.id.to_s).exists?
   end
   protect_business_reference("已有预约订单") { |user| Order.exists?(user_id: user.id) }
   protect_business_reference("已有家庭档案") { |user| Patient.exists?(user_id: user.id) }

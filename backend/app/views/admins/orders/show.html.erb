@@ -18,6 +18,7 @@
   </div>
 </section>
 <%= render "cancellation", order: order if order.cancellation.present? && user_access.coordinate_orders? %>
+<%= render "compensation", order: order if user_access.coordinate_orders? && order.compensation %>
 <%= render "pass_returns", order: order if user_access.coordinate_orders? && order.pass_returns.any? %>
 <%= render "benefit_reviews", order: order if user_access.coordinate_orders? && order.benefit_reviews.any? %>
 <%= render "service_refunds", order: order if user_access.coordinate_orders? && order.service_refunds.any? %>

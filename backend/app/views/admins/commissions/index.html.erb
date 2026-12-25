@@ -1,7 +1,9 @@
-<% content_for :title, "佣金明细" %>
+<% content_for :title, @title %>
 <% empty = @records&.empty? %>
 <% content_for :fill_content, "true" if empty %>
-<%= render layout: "admins/shared/list_page_header", locals: { title: "佣金明细", icon: :wallet } do %>
+<%= render layout: "admins/shared/list_page_header", locals: { title: @title, icon: :wallet } do %>
+  <%= admin_action_link(@compensations ? "佣金明细" : "补偿明细",
+        admins_commissions_path(@origin.merge(income: (@compensations ? nil : "compensation"))), icon: :wallet) %>
   <% if @return %><%= admin_action_link(*@return, icon: :arrow_left) %><% end %>
 <% end %>
 <% if @payee || @person %>
@@ -16,18 +18,18 @@
         <% end %>
       <% else %>
         <strong>履约人员 · <%= @person.name %></strong>
-        <span class="text-secondary">每笔按完单时的收款账号核对</span>
+        <span class="text-secondary">每笔按原收款账号核对</span>
       <% end %>
     </div>
   </section>
 <% end %>
-<%= render "admins/shared/list_filters", id: "commission-filters", label: "佣金筛选",
-      rows: [{ label: "佣金进度", key: :status, options: @states, selected: @filters[:status] },
-        { label: "来源应用", key: :app_id, options: @apps, selected: @filters[:app_id] }],
+<% filters = [{ label: "所属应用", key: :app_id, options: @apps, selected: @filters[:app_id] }]
+   filters.unshift({ label: "佣金进度", key: :status, options: @states, selected: @filters[:status] }) unless @compensations %>
+<%= render "admins/shared/list_filters", id: "commission-filters", label: "#{@title}筛选", rows: filters,
       filter_url: ->(changes) { admins_commissions_path(@base.merge(changes).compact) } %>
-<section class="<%= class_names("card financial-list contains-inline", "flex-fill" => empty) %>" aria-label="佣金明细">
+<section class="<%= class_names("card financial-list contains-inline", "flex-fill" => empty) %>" aria-label="<%= @title %>">
   <div class="card-header flex-shrink-0">
-    <%= admin_list_search admins_commissions_path, label: "搜索佣金明细", date_search: true do |form| %>
+    <%= admin_list_search admins_commissions_path, label: "搜索#{@title}", date_search: true do |form| %>
       <% @base.except(:q, :date_range, :back).each do |key, value| %><%= form.hidden_field key, value: value %><% end %>
       <% URI.decode_www_form(@origin.slice(:back).to_query).each do |key, value| %>
         <%= hidden_field_tag key, value %>
@@ -35,20 +37,23 @@
       <div class="list-keyword">
         <%= form.search_field :q, value: @filters[:q], size: nil, class: "form-control", placeholder: "单号/收款用户编号", aria: { label: "单号或收款用户编号" } %>
       </div>
-      <%= render "admins/shared/list_date_range", id: "commission-range", name: :date_range, label: "完单日期", value: @filters[:date_range], error: @date_errors[:date_range] %>
+      <%= render "admins/shared/list_date_range", id: "commission-range", name: :date_range, label: (@compensations ? "到账日期" : "完单日期"), value: @filters[:date_range], error: @date_errors[:date_range] %>
       <%= render "admins/shared/list_search_actions", reset_url: (admins_commissions_path(@origin) if @filters.any?) %>
       <%= render "admins/shared/list_date_feedback" %>
     <% end %>
   </div>
   <% if empty %>
-    <%= render "admins/shared/list_empty", icon: :wallet, title: "暂无佣金明细", description: ("可调整筛选条件后重新搜索。" if @filters.any?) %>
+    <%= render "admins/shared/list_empty", icon: :wallet, title: "暂无#{@title}", description: ("可调整筛选条件后重新搜索。" if @filters.any?) %>
+  <% elsif @records && @compensations %>
+    <%= render "compensations" %>
   <% elsif @records %>
     <table class="table table-fixed table-vcenter card-table table-hover admin-list-table mb-0 refund-table">
       <thead>
         <tr>
           <th scope="col" class="list-column-id px-2">ID</th>
-          <th scope="col" class="list-column-number px-2">业务单号</th>
-          <th scope="col" class="d-none d-xl-table-cell px-2">来源应用</th>
+          <th scope="col" class="list-column-phone px-2">业务单号</th>
+          <th scope="col" class="d-none d-md-table-cell px-2">佣金来源</th>
+          <th scope="col" class="d-none d-xl-table-cell px-2">所属应用</th>
           <th scope="col" class="d-none d-xl-table-cell px-2">收款用户编号</th>
           <th scope="col" class="financial-amount px-2">应得佣金</th>
           <th scope="col" class="d-none d-md-table-cell list-column-status px-2">佣金进度</th>
@@ -60,19 +65,21 @@
       <tbody>
         <% @records.each do |row| %>
           <% entry = row.details["commission"]
-             label = Appointments::CommissionCheck::STATES.fetch(entry["status"], "待核实")
+             label = commission_badge(entry["status"])
              fund = @funds[row.id]
              due = commission_time(entry["settle_at"]) %>
           <tr>
             <%= admin_list_id(row.id) %>
             <td class="px-2">
               <%= render "admins/shared/list_text", text: row.order_no %>
-              <div class="small text-secondary"><%= row.supplement? ? "加时补款" : "基础服务" %> <span class="d-md-none"><%= label %></span></div>
-              <div class="d-lg-none small text-secondary"><%= fund ? "到账 #{admin_list_time(fund.created_at)}" : "约定 #{due}" %></div>
             </td>
+            <td class="d-none d-md-table-cell px-2"><%= commission_source(row) %></td>
             <td class="d-none d-xl-table-cell px-2"><%= order_source(row) %></td>
             <td class="d-none d-xl-table-cell px-2"><%= @accounts[row.details["commission_payee_id"]] || "待核实" %></td>
-            <td class="financial-amount px-2 text-break" data-label="应得"><%= financial_amount(entry["cents"], fallback: "待核实") %></td>
+            <td class="financial-amount px-2 text-break" data-label="应得"><%= financial_amount(entry["cents"], fallback: "待核实") %>
+              <div class="d-md-none d-flex flex-wrap gap-1 align-items-center"><%= commission_source(row) %> <%= label %></div>
+              <div class="d-lg-none text-secondary"><%= fund ? "到账 #{admin_list_time(fund.created_at)}" : "约定 #{due}" %></div>
+            </td>
             <td class="d-none d-md-table-cell px-2"><%= label %></td>
             <td class="d-none d-lg-table-cell text-nowrap px-2"><%= due %></td>
             <td class="d-none d-xxl-table-cell text-nowrap px-2"><%= admin_list_time(fund&.created_at) %></td>
@@ -85,9 +92,11 @@
         <% end %>
       </tbody>
     </table>
+  <% end %>
+  <% if @records.present? %>
     <%= render "admins/shared/pagination", pagy: @pagy, url: ->(page) { admins_commissions_path(@base.merge(page: page)) } %>
   <% end %>
 </section>
 <% @records&.each do |row| %>
-  <%= render "record", row: row, fund: @funds[row.id], parent: (row.supplement? ? @parents[row.parent_order_id] : row) %>
+  <%= render (@compensations ? "compensation" : "record"), row: row, fund: @funds[row.id], parent: (row.supplement? ? @parents[row.parent_order_id] : row) %>
 <% end %>

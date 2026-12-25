@@ -50,9 +50,9 @@
       <%= f.hidden_field key, value: value, id: nil %>
     <% end %>
     <%= render "admins/shared/field_rows", fields: {
-          (row.supplement? ? "补款单号" : "原订单号") => row.order_no, "当前应得" => financial_amount(entry["cents"]),
+          (row.supplement? ? "补款单号" : "原订单号") => row.order_no, **commission_calculation(row), "当前应得" => financial_amount(entry["cents"]),
           "实际开始" => commission_time(row.fulfillment["started_at"]), "实际结束" => commission_time(row.fulfillment["ended_at"]),
-          "计佣依据" => commission_basis(row), "约定结算日" => commission_time(entry["settle_at"]) } %>
+          "约定结算日" => commission_time(entry["settle_at"]) } %>
     <% if hints.any? %><div class="mt-3 text-warning" role="status"><%= hints.join("、") %></div><% end %>
     <div class="row g-3 my-1">
       <div class="col-sm-6">

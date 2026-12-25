@@ -85,6 +85,9 @@ primary, more = rows.partition { |row| row[:key].in?(%i[status material]) || row
               <% unless extra && progress == "—" %>
                 <span class="text-nowrap"><%= progress %></span><% if order.material_overdue %><span class="text-danger text-nowrap">（补交超时）</span><% end %>
               <% end %>
+              <% if order.compensation && user_access.coordinate_orders? %>
+                <div class="text-primary">补偿<%= Appointments::Compensation::STATES[order.compensation["status"]] %></div>
+              <% end %>
               <% if extra %><div class="text-primary text-nowrap"><%= extra %></div><% end %>
             </td>
             <td data-label="支付状态">

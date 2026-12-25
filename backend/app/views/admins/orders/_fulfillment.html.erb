@@ -49,7 +49,7 @@
        else "待核实返还"
        end
      end
-     fields["到场补偿"] = "另行核实" if order.details["arrival_history"].present? && !data["termination"]
+     fields["到场补偿"] = "另行核实" if !order.compensation && order.details["arrival_history"].present? && !data["termination"]
    end %>
 <section class="card mb-3" id="fulfillment">
   <div class="card-header flex-wrap gap-2">

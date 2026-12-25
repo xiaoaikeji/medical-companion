@@ -1,0 +1,113 @@
+<% claim = order.compensation
+   flow = Appointments::Compensation
+   pending = claim["status"] == "pending"
+   refund = Appointments::CompensationReview.refund_pending?(order)
+   input = @compensation_input || {}
+   arrival = Appointments::CompensationCase.new(order).arrival
+   fields = { "承接人员" => "人员 ##{claim['taker_id']}", "接单轮次" => claim["attempt_no"],
+     "取消时间" => commission_time(order.cancellation["closed_at"]), "出发时间" => commission_time(claim["departed_at"]),
+     "到场时间" => (arrival&.dig("arrived_at") ? commission_time(arrival["arrived_at"]) : "无已核实到场记录"),
+     "参考金额" => financial_amount(claim["reference_cents"], fallback: "未设置") }
+   proof_action = "d-inline-flex align-items-center gap-1 p-0 link-primary text-decoration-none bg-transparent border-0 rounded-1 focus-ring" %>
+<section class="card mb-3" id="compensation">
+  <div class="card-header flex-wrap gap-2">
+    <h2 class="card-title mb-0">出发与到场补偿</h2>
+    <%= render "admins/shared/field_help", label: "查看补偿说明", text: "由平台单独承担，核准后立即计入原收款账号。用户退款独立办理，无需等待补偿。" %>
+    <span class="badge bg-<%= { "pending" => "blue", "approved" => "success" }.fetch(claim["status"], "secondary") %>-lt"><%= flow::STATES[claim["status"]] %></span>
+    <div class="ms-sm-auto d-flex flex-wrap gap-2">
+      <% if refund %>
+        <button class="btn btn-sm" data-bs-toggle="modal" data-bs-target="#compensation-refund">核实原单全退</button>
+      <% end %>
+      <% if pending %>
+        <button class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#compensation-decision">审核补偿</button>
+      <% elsif claim["status"] == "approved" && user_access.compensation_orders.exists?(order.id) %>
+        <%= admin_action_link "补偿明细", admins_commissions_path(income: "compensation", q: order.order_no), icon: :wallet %>
+      <% end %>
+    </div>
+  </div>
+  <div class="card-body">
+    <%= render "admins/shared/field_rows", fields: fields, columns: 3, spacious: true,
+          hints: { "参考金额" => "申请时的规则参考值。核准金额由经办人结合实际行程确定。" } %>
+    <ol class="timeline mt-3 mb-0">
+      <% if claim["reviewed_at"] %>
+        <li class="timeline-event">
+          <div class="timeline-event-icon rounded-circle bg-blue-lt"><%= render "layouts/admins/icon", name: :history %></div>
+          <div class="timeline-event-card text-break">
+            <div class="d-flex flex-wrap gap-2 justify-content-between">
+              <strong><%= claim["status"] == "approved" ? "核准补偿 #{financial_amount(claim['amount_cents'])}" : "驳回申请" %></strong>
+              <span class="text-secondary">经办人 #<%= claim["reviewer_id"] %> · <%= commission_time(claim["reviewed_at"]) %></span>
+            </div>
+            <%= flow.text(order, "reason") || "办理依据待核实" %>
+          </div>
+        </li>
+      <% end %>
+      <li class="timeline-event">
+        <div class="timeline-event-icon rounded-circle bg-blue-lt"><%= render "layouts/admins/icon", name: :history %></div>
+        <div class="timeline-event-card text-break">
+          <div class="d-flex flex-wrap gap-2 justify-content-between">
+            <strong>本人申请</strong><span class="text-secondary"><%= commission_time(claim["requested_at"]) %></span>
+          </div>
+          <div class="my-2">申请原因 · <%= flow.text(order, "application_reason") || "待核实" %></div>
+          <div>实际行程 · <%= flow.text(order, "journey") || "待核实" %></div>
+          <% claim["attachment_ids"].each_with_index do |id, index| %>
+            <div class="d-flex gap-3 flex-wrap align-items-center mt-2">
+              <span>凭证 <%= index + 1 %></span>
+              <% { "view" => [ "查看", :eye ], "download" => [ "下载", :export ] }.each do |mode, (text, icon)| %>
+                <%= button_to compensation_photo_admins_order_path(order), params: { attachment_id: id, mode: mode },
+                      form: { target: "_blank", rel: "noopener", class: "d-flex" }, class: proof_action do %>
+                  <%= render "layouts/admins/icon", name: icon, icon_class: "icon-sm" %><%= text %>
+                <% end %>
+              <% end %>
+            </div>
+          <% end %>
+        </div>
+      </li>
+    </ol>
+  </div>
+</section>
+<% if refund %>
+  <%= render layout: "admins/shared/action_dialog", locals: { modal_id: "compensation-refund", title: "核实原单全退",
+        url: compensation_review_admins_order_path(order, @context), scope: :compensation_review, icon: :check,
+        submit_label: "确认核实", fields: { "原订单号" => order.order_no, "原路全退" => financial_amount(order.cancellation_request["amount_cents"]) } } do |f| %>
+    <%= f.hidden_field :decision, value: "refund", id: nil %>
+    <%= f.hidden_field :version, value: order.lock_version, id: nil %>
+    <p>补偿申请在自动核准后提交。核实未开始服务后，按原方案退清实付，不扣补偿、不重开退款。</p>
+    <label class="form-check">
+      <%= f.check_box :checked, required: true, class: "form-check-input", id: "refund-check" %>
+      <span class="form-check-label">已核对原单未履约、收退款及全退金额</span>
+    </label>
+  <% end %>
+<% end %>
+<% if pending %>
+  <%= render "admins/shared/enhanced_select_assets" %>
+  <%= render layout: "admins/shared/action_dialog", locals: { modal_id: "compensation-decision", title: "审核补偿",
+        url: compensation_review_admins_order_path(order, @context), scope: :compensation_review, icon: :check,
+        scrollable: true, reopen: @compensation_input.present?, submit_label: "确认办理",
+        fields: fields.slice("承接人员", "取消时间", "出发时间", "到场时间", "参考金额").merge("原订单号" => order.order_no) } do |f| %>
+    <%= f.hidden_field :version, value: order.lock_version %>
+    <div class="row g-3 my-1">
+      <div class="col-sm-6">
+        <%= f.label :decision, "审核结果", class: "form-label required" %>
+        <%= f.select :decision, options_for_select({ "核准补偿" => "approved", "驳回申请" => "rejected" }, input[:decision]),
+              { include_blank: true }, placeholder: "请选择审核结果", class: "form-select", required: true,
+              data: { enhanced_select: "single", inline_dropdown: true } %>
+      </div>
+      <div class="col-sm-6">
+        <%= f.label :amount, "核准金额", class: "form-label" %>
+        <div class="input-group input-group-flat">
+          <%= f.number_field :amount, value: input[:amount], min: "0.01", step: "0.01", inputmode: "decimal", placeholder: "核准时填写", class: "form-control" %>
+          <span class="input-group-text">元</span>
+        </div>
+      </div>
+    </div>
+    <div class="my-3">
+      <%= f.label :reason, "办理依据", class: "form-label required" %>
+      <%= f.text_area :reason, value: input[:reason], rows: 2, maxlength: 300, required: true, class: "form-control", placeholder: "写明金额依据或驳回原因，申请人可见，勿填隐私" %>
+    </div>
+    <label class="form-check">
+      <%= f.check_box :checked, checked: input[:checked] == "1", required: true, class: "form-check-input" %>
+      <span class="form-check-label">已核对原承接人、取消事实、出发或到场记录、行程和凭证</span>
+    </label>
+    <p class="mb-0 text-secondary">核准即全额计入原收款账号可用余额。平台承担费用，用户退款不受影响。</p>
+  <% end %>
+<% end %>

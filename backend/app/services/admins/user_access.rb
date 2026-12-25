@@ -61,6 +61,14 @@ module Admins
 
     def read_commissions? = @financial && read_orders?
 
+    def compensation_orders
+      return Order.none unless read_commissions?
+      receipts = Fund.where(kind: Fund::COMPENSATION).where("funds.order_id = orders.id")
+        .where("funds.user_id::text = orders.details#>>'{cancellation,taker_user_id}'")
+      receipts = receipts.where(user_id: users.select(:id)) unless global?
+      orders.appointments.where(status: "cancelled").where(receipts.arel.exists)
+    end
+
     def commission_orders
       return Order.none unless read_commissions?
       scope = orders.where(status: "completed").where("jsonb_typeof(details->'commission') = 'object'")

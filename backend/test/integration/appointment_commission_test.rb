@@ -36,6 +36,11 @@ class AppointmentCommissionTest < ActionDispatch::IntegrationTest
     sign_in create_authorized_admin!(username: "ledger")
     get admins_commissions_path(q: @row.order_no)
     assert_select "tbody tr", count: 3
+    assert_select "thead th:nth-child(3)", text: "佣金来源"
+    assert_select "tbody tr td:nth-child(2)", text: @row.order_no
+    assert_select "tbody tr td:nth-child(3)", text: "加时服务", count: 2
+    assert_select "tbody tr td:nth-child(3)", text: "预约服务", count: 1
+    assert_select "#commission-#{@row.id}", text: /原计算金额/, count: 0
     get admins_orders_path(extra: "restore")
     assert_includes response.body, @row.order_no
     get admins_order_path(@row, extra: "restore")
@@ -239,6 +244,7 @@ class AppointmentCommissionTest < ActionDispatch::IntegrationTest
     follow_redirect!
     assert_includes response.body, "112.05 元"
     assert_includes response.body, "核实原服务"
+    assert_select "#commission-review-#{@row.id}", text: /原计算金额.*238.4 元.*人工复核.*112.05 元/m
     audit = Log.find_by!(action: "appointment.commission_review", target_id: @row.id)
     get admins_operation_log_path(audit)
     assert_response :success

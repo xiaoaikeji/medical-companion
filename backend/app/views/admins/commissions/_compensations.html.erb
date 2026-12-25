@@ -1,0 +1,31 @@
+<table class="table table-fixed table-vcenter card-table table-hover admin-list-table mb-0 refund-table">
+  <thead>
+    <tr>
+      <th scope="col" class="list-column-id px-2">ID</th>
+      <th scope="col" class="list-column-number px-2">业务单号</th>
+      <th scope="col" class="d-none d-xl-table-cell px-2">所属应用</th>
+      <th scope="col" class="d-none d-md-table-cell px-2">收款用户编号</th>
+      <th scope="col" class="financial-amount px-2">补偿到账</th>
+      <th scope="col" class="d-none d-md-table-cell list-column-time px-2">到账时间</th>
+      <th scope="col" class="list-column-action px-2">操作</th>
+    </tr>
+  </thead>
+  <tbody>
+    <% @records.each do |row| %>
+      <% fund = @funds.fetch(row.id) %>
+      <tr>
+        <%= admin_list_id(fund.id) %>
+        <td class="px-2"><%= render "admins/shared/list_text", text: row.order_no %></td>
+        <td class="d-none d-xl-table-cell px-2"><%= order_source(row) %></td>
+        <td class="d-none d-md-table-cell px-2"><%= @accounts[fund.user_id] %></td>
+        <td class="financial-amount px-2 text-break" data-label="到账"><%= financial_amount(fund.amount) %></td>
+        <td class="d-none d-md-table-cell text-nowrap px-2"><%= admin_list_time(fund.created_at) %></td>
+        <td class="px-2">
+          <button class="btn btn-sm btn-info text-nowrap" data-bs-toggle="modal" data-bs-target="#income-<%= row.id %>">
+            <%= render "layouts/admins/icon", name: :eye %>查看
+          </button>
+        </td>
+      </tr>
+    <% end %>
+  </tbody>
+</table>

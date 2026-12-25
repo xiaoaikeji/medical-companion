@@ -1,0 +1,32 @@
+<% claim = row.compensation
+   fields = { "资金记录 ID" => fund.id, "业务单号" => row.order_no, "所属应用" => order_source(row),
+     "收款用户编号" => @accounts[fund.user_id], "实际到账" => "+#{financial_amount(fund.amount)}",
+     "到账时间" => admin_list_time(fund.created_at) }
+   if claim && claim["status"] == "approved" && claim["fund_id"] == fund.id && claim["user_id"] == fund.user_id && claim["amount_cents"] == fund.amount
+     fields["核准时间"] = commission_time(claim["reviewed_at"])
+   else
+     fields["核准记录"] = "与资金记录不符，请核账"
+   end
+   if user_access.global?
+     fields["可用余额"] = "#{financial_amount(fund.balance - fund.amount)} → #{financial_amount(fund.balance)}"
+     fields["冻结余额"] = "#{financial_amount(fund.frozen_balance)}（未变动）"
+   end %>
+<div class="modal modal-blur fade" id="income-<%= row.id %>" tabindex="-1" aria-label="补偿明细">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 class="modal-title">出发与到场补偿</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
+      </div>
+      <div class="modal-body">
+        <%= render "admins/shared/field_rows", fields: fields, full: fields.keys,
+              hints: { "实际到账" => "平台单独承担补偿，不扣用户退款，不计服务佣金。" } %>
+      </div>
+      <div class="modal-footer">
+        <%= link_to admins_order_path(row, anchor: "compensation"), class: "btn btn-primary", target: "_blank", rel: "noopener" do %>
+          <%= render "layouts/admins/icon", name: :eye %>查看原单
+        <% end %>
+      </div>
+    </div>
+  </div>
+</div>

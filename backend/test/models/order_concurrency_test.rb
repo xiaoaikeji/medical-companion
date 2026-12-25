@@ -482,6 +482,52 @@ class OrderConcurrencyTest < ActiveSupport::TestCase
     clear_desk
   end
 
+  test "two reviewers and a simultaneous service credit serialize on the original worker" do
+    arrival_setup
+    policy = Setting.create!(key: "commission", settings: { rate_bps: 8000, settle_days: 0 })
+    second = create_authorized_admin!(username: "second_review", role: "operator")
+    first = booked(key: "first")
+    other = booked(key: "other", at: @at + 2.days)
+    service = booked(key: "service", at: @at + 3.days)
+    [ first, other ].each do |row|
+      travel_to row.scheduled_at
+      Appointments::Cancellation.request!(@a, row.id, version: row.lock_version, reason: "time")
+      file = Rack::Test::UploadedFile.new(Rails.root.join("test/fixtures/files/cover.jpg"), "image/jpeg")
+      as_worker do
+        Appointments::Compensation.request!(@session, row.id, attempt: row.assignment["attempt_no"], departed_at: Time.current - 20.minutes,
+          journey: "已乘车前往", reason: "用户取消", photos: [ file ])
+      end
+      row.reload
+    end
+    approve = lambda do |admin, row|
+      Appointments::CompensationReview.call(admin, row.id, version: row.lock_version, decision: "approved",
+        amount: "30", reason: "核对行程凭据", checked: "1")
+    end
+    race(-> { approve.call(@desk, first) }) do
+      assert_raises(Catalog::Error) { approve.call(second, first) }
+    end
+    assert_equal 3000, @worker.reload.balance
+    travel_to service.scheduled_at
+    confirmed(service)
+    as_worker { verify(service, read_code(service)) }
+    travel 5.hours
+    as_worker { Appointments::Completion.submit!(@session, service.id, **current(service.reload)) }
+    Appointments::Completion.confirm!(@a, service.id, version: service.reload.lock_version)
+    race(-> { approve.call(second, other) }) { AppointmentCommissionWorker.new.perform(service.id) }
+    assert_equal [ 6, 6, 1 ], Fund.where(user: @worker).order(:id).pluck(:kind)
+    assert_equal 6000 + service.reload.details.dig("commission", "cents"), @worker.reload.balance
+    assert_equal @worker.balance, Fund.where(user: @worker).sum(:amount)
+    assert_equal 0, @worker.frozen_balance
+    assert_equal 1, Log.where(target_type: "Order", target_id: first.id, action: "appointment.compensation_approved").count
+  ensure
+    [ first, other ].compact.each { |row| row.reload.compensation_photos.purge }
+    Fund.where(user: @worker).delete_all
+    policy&.delete
+    Setting.where(key: "admin_user_access:#{second.id}").delete_all if second
+    second&.delete
+    clear_desk
+  end
+
   test "two commission jobs wait on the same account and post one credit" do
     arrival_setup
     policy = Setting.create!(key: "commission", settings: { rate_bps: 8000, settle_days: 0 })

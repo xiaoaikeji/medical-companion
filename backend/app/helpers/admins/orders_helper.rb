@@ -48,6 +48,41 @@ module Admins::OrdersHelper
     "待核实"
   end
 
+  def commission_badge(status)
+    color = { "pending" => "blue", "paid" => "success", "settled" => "success", "paused" => "orange",
+      "void" => "secondary" }.fetch(status, "danger")
+    tag.span(Appointments::CommissionCheck::STATES.fetch(status, "待核实"), class: "badge bg-#{color}-lt")
+  end
+
+  def commission_source(row) = row.supplement? ? "加时服务" : "预约服务"
+
+  def commission_calculation(row)
+    entry = row.details["commission"]
+    computed = row.supplement? ? Appointments::OvertimeLedger.estimated_commission(row) : Appointments::InvitationAccess.estimate(row)&.fetch(:cents)
+    fields = { "计佣依据" => commission_basis(row) }
+    return fields unless computed.is_a?(Integer) && entry["cents"].is_a?(Integer) && computed != entry["cents"] &&
+      entry["basis"] == row.item["price"]
+    fields.merge("原计算金额" => financial_amount(computed), "变更依据" => commission_change(row, entry["cents"]))
+  end
+
+  def commission_change(row, amount)
+    history = row.details.fetch("commission_adjustments", [])
+    event = history.reverse.find { |item| item["amount_cents"] != item["before_cents"] && item["amount_cents"] == amount }
+    if event && event["refunded"] == row.refunded && Appointments::CommissionReview.reason(row, event).present?
+      return "人工复核 · 第 #{event['sequence']} 笔记录"
+    end
+    refund = row.refund_items.find do |item|
+      item["status"] == "succeeded" && item.dig("applied", "commission", "refunded_cents") == row.refunded &&
+        item.dig("applied", "commission", "commission_action") == "retain" && item.dig("applied", "commission", "commission_cents") == amount
+    end
+    return "退款核定 · #{refund['refund_no']}" if refund
+    finding = row.supplement? ? row.details["extra_review"] : row.fulfillment["termination"]
+    if finding && finding["commission_cents"] == amount && (finding["result"] || finding["decision"]) == "partial"
+      return "部分履约核定 · #{row.supplement? ? '本段' : '原单中断'}记录"
+    end
+    "请核对原单处理记录"
+  end
+
   def commission_basis(row)
     terms = row.checkout&.dig("commission") || {}
     if !row.supplement? && terms["mode"] == "fixed"
@@ -66,7 +101,7 @@ module Admins::OrdersHelper
       return { "预估佣金" => financial_amount(estimate, fallback: "待核实") }
     end
     return {} unless entry
-    fields = { "佣金进度" => Appointments::CommissionCheck::STATES[entry["status"]], "计佣依据" => commission_basis(row),
+    fields = { "佣金进度" => commission_badge(entry["status"]), **commission_calculation(row),
       "核定佣金" => financial_amount(entry["cents"], fallback: "待核实"), "约定结算日" => commission_time(entry["settle_at"]) }
     if entry["status"].in?(%w[paid settled])
       fund = @commission_funds[row.id]

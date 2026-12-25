@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_25_110100) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_25_110200) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -181,7 +181,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_110100) do
     t.index ["idempotency_key"], name: "index_funds_on_idempotency_key", unique: true
     t.index ["order_id"], name: "commission_once", unique: true, where: "(kind = 1)"
     t.index ["user_id"], name: "index_funds_on_user_id"
-    t.check_constraint "kind = 1 AND amount > 0 AND frozen_change = 0 AND balance >= amount AND frozen_balance >= 0", name: "commission_credit"
+    t.index ["order_id", "user_id"], name: "compensation_once", unique: true, where: "(kind = 6)"
+    t.check_constraint "(kind = ANY (ARRAY[1, 6])) AND amount > 0 AND frozen_change = 0 AND balance >= amount AND frozen_balance >= 0", name: "commission_credit"
   end
 
   create_table "group_notice_templates", force: :cascade do |t|

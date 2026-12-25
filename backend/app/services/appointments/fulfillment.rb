@@ -310,6 +310,8 @@ module Appointments
     end
 
     def cancel!(event, note)
+      # A desk-verified cancellation can precede the first check-in.
+      @data.merge!("attempt_no" => @fact.attempt_no, "taker_id" => @person.id)
       record!(event, note)
       @order.details["fulfillment"] = @data
       Cancellation.capture!(@order, @actor, event, note)

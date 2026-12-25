@@ -31,7 +31,13 @@
      if request
        fields["退款单号"] = request["refund_no"]
        fields["申请时占用"] = order_amount(request.dig("suggestion", "basis", "applied_cents") || request["amount_cents"])
-       fields["办理方式"] = request["decision"] == "auto_service" ? "自动全退" : "人工审核"
+       fields["办理方式"] = if Appointments::CompensationReview.refund_pending?(order)
+         "全退待人工核实"
+       elsif facts["full_refund_check"] && facts.dig("full_refund_check", "refund_no") == request["refund_no"]
+         "已人工核实全退"
+       else
+         request["decision"] == "auto_service" ? "自动全退" : "人工审核"
+       end
        fields["微信退款号"] = request["channel_refund_no"]
        fields["前次退款单号"] = request["previous_refund_no"]
        prior = request.dig("suggestion", "basis", "refunded_cents")

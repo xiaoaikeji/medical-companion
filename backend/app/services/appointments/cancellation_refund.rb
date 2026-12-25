@@ -136,6 +136,7 @@ module Appointments
         Cancellation::REASONS.key?(@case["reason"]) && @case["closed_at"]
       return "history" unless @items.excluding(current).empty? && @order.refunded.zero?
       facts = @order.details
+      return "exception" if @order.fulfillment["compensations"].present?
       return "arrival" if arrival_evidence?(facts)
       return "exception" if @case["exception"] || @order.completed_at || Cancellation.exception?(@order, @case["reason"]) ||
         %w[complaints compensation compensations risks disputes].any? { |key| facts[key].present? }

@@ -29,12 +29,16 @@ module Admins
     CANCELLATIONS = { "checking" => "取消待核账", "party" => "责任待核实", "refund" => "退款待办理",
       "requested" => "退款待审核", "approved" => "已核准待出款", "processing" => "退款中", "verify" => "退款待核账",
       "failed" => "退款失败", "succeeded" => "已退款", "restore" => "退款权益待处理",
-      "benefits" => "权益待返还", "closed" => "未付关闭" }.freeze
+      "benefits" => "权益待返还", "closed" => "未付关闭", "compensation" => "补偿待审核", "compensated" => "补偿已到账",
+      "declined" => "补偿已驳回" }.freeze
 
     def self.cancellation(scope, key)
       return scope unless key
       rows = scope.where("details->'cancellation' IS NOT NULL")
       case key
+      when "compensation", "compensated", "declined"
+        status = { "compensation" => "pending", "compensated" => "approved", "declined" => "rejected" }.fetch(key)
+        rows.where(status: "cancelled").where("details#>'{fulfillment,compensations}' -> (details#>>'{cancellation,taker_user_id}') ->> 'status' = ?", status)
       when "checking" then rows.where("status = 'pending_payment' OR payment->>'issue' IS NOT NULL")
       when "verify"
         rows.where("EXISTS (SELECT 1 FROM jsonb_array_elements(refund->'items') item WHERE item->>'kind' = 'cancellation' AND item->>'issue' IS NOT NULL)")
