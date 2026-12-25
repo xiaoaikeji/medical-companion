@@ -46,7 +46,7 @@ module Appointments
       raise Marketing::Pending unless terms["choice"] == "card" && terms["units"] == 1 &&
         [ row.pass_card_id, row.bucket, row.item, row.units ] == terms.values_at("card_id", "bucket", "item", "units")
       if outcome == "confirmed"
-        valid_state = order.status == "in_service" || (existing && order.status == "pending_completion" && order.fulfillment["ended_at"])
+        valid_state = order.status == "in_service" || (existing && order.status.in?(%w[pending_completion completed]) && order.fulfillment["ended_at"])
         raise Marketing::Pending unless valid_state && at && order.fulfillment["started_at"] == at.iso8601(6) &&
           order.fulfillment["pass_entry_id"] == row.id
       else

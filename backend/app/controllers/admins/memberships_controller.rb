@@ -10,6 +10,10 @@ module Admins
       @origins = user_access.apps.where(provider: @user.platform).pluck(:appid, :nickname).to_h
       @pagy, @history = pagy(@account.events.order(id: :desc))
       @transactions = @account.records.order(id: :desc).includes(:parent, :refunds)
+      if user_access.coordinate_orders?
+        @pass_orders = user_access.orders.appointments.where(user_id: @user.id).where("details->'redemption' IS NOT NULL")
+          .index_by { |order| "use.#{order.fulfillment['pass_entry_id']}" }
+      end
       @purchases = @transactions.select { |row| row.kind == "purchase" }.group_by { |row| row.data.dig("previous", "purchase") }
       @pending = @account.records.where(kind: "refund").where("state = 'pending' OR data ->> 'follow_up' = 'true'").order(:id)
       @gift_key = SecureRandom.uuid

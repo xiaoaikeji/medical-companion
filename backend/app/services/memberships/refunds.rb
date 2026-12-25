@@ -52,15 +52,21 @@ module Memberships
       raise Denied unless row.user_id == user.id && row.kind == "refund"
 
       totals = progress(pending: row.state != "success")
+      if row.state != "success" && row.parent.kind == "redemption" && Memberships.policy.respond_to?(:pending_redemption)
+        totals = Memberships.policy.pending_redemption(self, row.parent) || totals
+      end
+      progress_suggestion(totals, progress(exclude: row.id), purchase: row.parent.kind == "purchase")
+    end
+
+    def progress_suggestion(totals, prior, purchase: false)
       eligible = rules.eligible(totals)
       threshold = level[rules.basis]
-      prior = progress(exclude: row.id)
       reduced = totals[rules.basis] < prior[rules.basis]
       at_risk = reduced && current["source"] == "auto" && (!threshold || totals[rules.basis] < threshold)
       target = at_risk && eligible["rank"] < level["rank"] ? eligible : level
       { "revision" => revision, "progress" => totals, "basis" => rules.basis, "threshold" => threshold,
         "target" => target["code"], "source" => current["source"], "eligible" => eligible["code"],
-        "review" => row.parent.kind == "purchase" || at_risk || (reduced && current["source"].in?(%w[gift manual])) }
+        "review" => purchase || at_risk || (reduced && current["source"].in?(%w[gift manual])) }
     end
 
     # A decision reserves no extra cash. Confirmed results alone change the facts.
@@ -132,7 +138,9 @@ module Memberships
 
         decision = row.data["decision"]
         actual = suggestion(row)
-        if decision && decision["proposal"] == actual && decision["proposal"]["revision"] == revision
+        if decision && decision["proposal"]["revision"] == revision && (decision["proposal"] == actual ||
+            (parent.kind == "redemption" && Memberships.policy.respond_to?(:redemption_decision_applies?) &&
+              Memberships.policy.redemption_decision_applies?(parent, decision, actual)))
           next decision_result(decision)
         end
         row.update!(data: row.data.merge("follow_up" => actual["review"], "stale" => decision.present?, "actual" => actual))

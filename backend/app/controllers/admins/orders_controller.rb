@@ -56,12 +56,35 @@ module Admins
         prepare_service_review
         prepare_extra_review unless @review_number
         prepare_benefit_review unless @review_number || @extra_number
+        prepare_pass_return unless @review_number || @extra_number || @benefit_number
       end
       prepare_refund if user_access.coordinate_orders? && @order.cancellation_request&.dig("status") == "requested"
       prepare_coordination if Appointments::Coordination.open?(@order) && user_access.coordinate_orders?
       if user_access.coordinate_orders? && Appointments::Scheduling.waiting(@scope).exists?(id: @order.id)
         prepare_time
       end
+    end
+
+    def pass_return
+      return head :forbidden unless user_access.coordinate_orders?
+      row = @scope.appointments.find(Directory.id(params[:id]))
+      input = params.require(:pass_return)
+      return head :bad_request unless input.is_a?(ActionController::Parameters) &&
+        (input.keys - %w[number decision ticket choice review_note]).empty? && input.values.all? { |v| v.is_a?(String) }
+      @pass_number, @pass_decision, @pass_note, @pass_choice = input.values_at(:number, :decision, :review_note, :choice)
+      location = admins_order_path(row, @base.merge(list_page_params, anchor: "pass-returns"))
+      item = Appointments::PassReturnReview.decide!(current_admin, row.id, number: @pass_number, decision: @pass_decision,
+        ticket: input[:ticket], changes: input.permit(:choice).to_h.stringify_keys, note: @pass_note)
+      notice = item["status"] == "rejected" ? "已驳回退次申请" : "已退回原卡一次"
+      redirect_to location, notice: notice, status: :see_other
+    rescue Patients::Denied
+      head :forbidden
+    rescue Catalog::Error => error
+      flash.now[:alert] = error.message
+      show
+      render :show, status: :unprocessable_content
+    rescue ActiveRecord::StaleObjectError, ActiveRecord::LockWaitTimeout, ActiveRecord::Deadlocked
+      redirect_to location, alert: "原单已更新，请核对最新进度", status: :see_other
     end
 
     def benefit_review
@@ -415,6 +438,26 @@ module Admins
       end
     end
 
+    def prepare_pass_return
+      return unless @order.pass_returns.any?
+      if Marketing.access("plan", current_admin, user_access).include?(:records) && user_access.users.exists?(@order.user_id)
+        @pass_card = PassCard.find_by(id: @order.checkout["card_id"], holder_id: @order.user_id)
+      end
+      @pass_number ||= params[:pass_number]
+      return unless @pass_number
+      @pass_decision ||= params[:pass_decision]
+      quote = Appointments::PassReturnReview.preview(current_admin, @order.id, number: @pass_number, decision: @pass_decision)
+      if @order.lock_version == quote.basis["version"]
+        @pass_quote = quote
+      else
+        flash.now[:alert] = "退次记录已变化，请刷新后核实"
+      end
+    rescue Patients::Denied
+      flash.now[:alert] = "当前无权处理本笔退次，请核对授权和申请人"
+    rescue Catalog::Error => error
+      flash.now[:alert] = error.message
+    end
+
     def prepare_benefit_review
       @benefit_number ||= params[:benefit_number]
       return unless @benefit_number
@@ -436,7 +479,7 @@ module Admins
     end
 
     def prepare_service_review
-      ids = (@order.benefit_reviews + @order.service_refunds + @ledger.rows.flat_map(&:overtime_refunds)).filter_map { |item| item["reviewer_id"] }
+      ids = (@order.pass_returns + @order.benefit_reviews + @order.service_refunds + @ledger.rows.flat_map(&:overtime_refunds)).filter_map { |item| item["reviewer_id"] }
       @reviewers = Admin.where(id: ids).pluck(:id, :name).to_h.compact_blank
       @review_number ||= params[:review_number]
       @review_decision ||= params[:review_decision]

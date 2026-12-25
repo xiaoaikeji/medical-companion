@@ -166,10 +166,13 @@ module Marketing
       end
     end
 
-    def return_use!(entry:, actor: nil, reason: nil, review_actor: nil)
+    def return_use!(entry:, actor: nil, reason: nil, review_actor: nil, review: nil)
       change_entry(entry, "return_use", "returned", actor: actor, permission: :refund, reason: reason, reviewer: review_actor) do |card, row|
         raise Denied unless row.kind == "use" && row.state == "confirmed"
         raise Error, "转赠或退款处理中" if card.pass_purchase.state != "paid" || card.gifting? || card.pass_entries.exists?(kind: "refund", state: "held")
+        if Marketing.plans == PeizhenMarketing
+          PeizhenPlans.verify_return!(row, actor, review)
+        end
         progress = MarketingEvent.find_by!(pass_entry: row, action: "use").result["progress"] ||
           MarketingEvent.find_by(pass_entry: row, action: "complete")&.result&.fetch("progress")
         if progress
@@ -178,8 +181,12 @@ module Marketing
           refund = "undo.#{row.id}"
           Memberships::Account.write(row.user, actor: review_actor, action: :review) do |a|
             a.request_refund!(number: refund, original: "use.#{row.id}", cents: 0)
-            proposal = a.suggestion(a.records.find_by!(number: refund))
-            a.review!(number: refund, expected: proposal, choice: "recommended", reason: reason)
+            if Marketing.plans == PeizhenMarketing && review.is_a?(Appointments::PassReturnReview)
+              review.review_progress!(a, refund)
+            else
+              proposal = a.suggestion(a.records.find_by!(number: refund))
+              a.review!(number: refund, expected: proposal, choice: "recommended", reason: reason)
+            end
           end
           Memberships::Account.write(row.user) { |a| a.resolve_refund!(number: refund, outcome: "success", cents: 0) }
         end

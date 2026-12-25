@@ -58,7 +58,7 @@
     <%= render "admins/shared/pagination", pagy: @pagy, url: ->(page) { admins_user_membership_path(@user, page: page, back: @back) } %>
   <% end %>
 </section>
-<details class="card d-block">
+<details class="card d-block" id="membership-transactions"<%= " open" if @pass_orders.present? && params[:section] == "transactions" %>>
   <summary class="card-header gap-2 cursor-pointer"><span class="card-title">关联交易</span>
     <span class="badge bg-secondary-lt"><%= @transactions.size %> 笔</span>
     <span class="ms-auto text-secondary"><%= render "layouts/admins/icon", name: :chevron_down %></span>

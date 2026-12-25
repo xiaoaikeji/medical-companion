@@ -30,7 +30,7 @@ module Appointments
       entry = PassEntry.lock.find_by!(id: order.fulfillment.fetch("pass_entry_id"), user_id: order.user_id,
         number: order.order_no, kind: "use", state: "confirmed", units: 1)
       progressed = MarketingEvent.where(pass_entry: entry, action: %w[use complete]).where("result->>'progress' = 'true'").exists?
-      Marketing::Passes.return_use!(entry: entry, actor: @actor, review_actor: (@actor if progressed), reason: "核实原单履约后退次")
+      Marketing::Passes.return_use!(entry: entry, actor: @actor, review_actor: (@actor if progressed), review: self, reason: "核实原单履约后退次")
     end
 
     def refresh!(review_only: false)

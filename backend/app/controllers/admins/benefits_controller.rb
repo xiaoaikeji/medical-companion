@@ -33,6 +33,10 @@ module Admins
       elsif (@card = @record.pass_card)
         events = MarketingEvent.where(pass_purchase_id: @record.id).or(MarketingEvent.where(pass_card_id: @card.id))
         @entry_pagy, @entries = pagy(@card.pass_entries.order(id: :desc), page_key: "entry_page")
+        if user_access.coordinate_orders?
+          @pass_orders = user_access.orders.appointments.where(order_no: @entries.map(&:number), user_id: @card.holder_id)
+            .where("checkout->>'card_id' = ? AND details->'redemption' IS NOT NULL", @card.id.to_s).index_by(&:order_no)
+        end
       end
       @event_pagy, @events = pagy(events.order(id: :desc), page_key: "event_page")
       if @coupon && user_access.coordinate_orders?

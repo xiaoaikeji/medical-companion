@@ -195,6 +195,11 @@ module Admins::OrdersHelper
   end
 
   def order_list_progress(order)
+    case order.details.dig("redemption", "state")
+    when "requested" then return "退次待审核"
+    when "rejected" then return "退次已驳回"
+    when "succeeded" then return "已退次"
+    end
     case order.details.dig("benefit_review", "state")
     when "requested" then return "权益待审核"
     when "pending" then return "权益待处理"

@@ -28,7 +28,8 @@
         <% details << "单次退款参考 #{financial_amount(group['reference_cents'])}" if group["reference_cents"] %>
         <% if @card %>
           <% entries = @card.pass_entries.select { |entry| entry.bucket == key } %>
-          <% details << "可用 #{@card.remaining[key]} 次，冻结 #{entries.select { |entry| entry.state == 'held' }.sum(&:units)} 次，已核销 #{entries.select { |entry| entry.kind == 'use' && entry.state == 'confirmed' }.sum(&:units)} 次" %>
+          <% available = @card.status.in?(%w[expired refunded]) ? "账面剩余" : "可用" %>
+          <% details << "#{available} #{@card.remaining[key]} 次，冻结 #{entries.select { |entry| entry.state == 'held' }.sum(&:units)} 次，已核销 #{entries.select { |entry| entry.kind == 'use' && entry.state == 'confirmed' }.sum(&:units)} 次" %>
         <% end %>
         <% fields["兑换组 · #{group['title'] || key}"] = details.join(" · ") %>
       <% end %>

@@ -62,7 +62,8 @@ module Admins
     def self.completion(scope, key)
       state = { "service_refund" => "requested", "rejected" => "rejected", "restore" => "pending" }[key]
       rows = completion_cases(scope, key)
-      state ? rows.or(scope.where("details#>>'{benefit_review,state}' = ?", state)) : rows
+      return rows unless state
+      rows.or(scope.where("details#>>'{benefit_review,state}' = ? OR details#>>'{redemption,state}' = ?", state, state))
     end
 
     def self.completion_cases(scope, key)

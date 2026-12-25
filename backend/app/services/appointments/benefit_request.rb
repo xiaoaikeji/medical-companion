@@ -36,7 +36,10 @@ module Appointments
     def self.verifier = Rails.application.message_verifier("appointment-benefit-request")
     private_class_method :locked, :new, :verifier
 
-    def self.purpose(order, item, field) = [ "benefit", order.id, order.user_id, item.fetch("number"), field ].to_json
+    def self.key = "benefit_review"
+    def self.action = "benefit"
+    def self.prefix = "BR"
+    def self.purpose(order, item, field) = [ action, order.id, order.user_id, item.fetch("number"), field ].to_json
 
     def self.note(order, item, field = "reason")
       return unless item["applicant_id"] == order.user_id && item["order_no"] == order.order_no
@@ -46,13 +49,13 @@ module Appointments
     end
 
     def self.save!(order, item, actor, action)
-      data = order.details["benefit_review"] ||= { "items" => [] }
+      data = order.details[key] ||= { "items" => [] }
       data["items"] << item if action == "requested"
       data["state"] = item.fetch("status")
       order.save!
       staff = actor.is_a?(Admin)
       Log.record!(category: "appointment", source: staff ? "admin" : "user", actor: actor, target: order,
-        action: "appointment.benefit_#{action}", details: item.slice("number", "order_no", "status").merge(
+        action: "appointment.#{self.action}_#{action}", details: item.slice("number", "order_no", "status").merge(
           "credited" => item.dig("applied", "points", "credited"), "coupon" => item.dig("applied", "coupon", "action")).compact)
     end
 
@@ -63,7 +66,7 @@ module Appointments
     def scope = [ @order.id, @order.user_id, @order.order_no ].to_json
 
     def history
-      @order.benefit_reviews.reverse.map do |item|
+      items.reverse.map do |item|
         raise Patients::Denied unless self.class.note(@order, item)
         result(item)
       end
@@ -94,13 +97,13 @@ module Appointments
     end
 
     def submit!(basis, reason)
-      previous = @order.benefit_reviews.find { |item| item["version"] == basis["version"] }
+      previous = items.find { |item| item["version"] == basis["version"] }
       if previous
         raise Catalog::Error, "请查看已提交的申请" unless self.class.note(@order, previous) == reason
         return result(previous)
       end
       raise Catalog::Error, "原单权益已变化，请重新核对" unless available == basis
-      item = basis.merge("number" => "BR#{@order.id}X#{SecureRandom.hex(7)}", "status" => "requested",
+      item = basis.merge("number" => "#{self.class.prefix}#{@order.id}X#{SecureRandom.hex(7)}", "status" => "requested",
         "applicant_id" => @order.user_id, "identity_id" => @identity.id, "order_no" => @order.order_no,
         "requested_at" => Time.current.iso8601(6))
       item["reason"] = RefundReview.note_cipher.encrypt_and_sign(reason, purpose: self.class.purpose(@order, item, "reason"))
@@ -109,6 +112,8 @@ module Appointments
     end
 
     private
+
+    def items = @order.details.dig(self.class.key, "items") || []
 
     def result(item)
       item.slice("number", "requested_at", "reviewed_at", "status").merge(

@@ -43,10 +43,24 @@ module Appointments
       raise Catalog::Error, "请核实会员资格来源及原单进度"
     end
 
+    def pass_projection(account)
+      @account = account
+      after = account.progress(pending: true)
+      totals(after)
+      [ after, @evidence ]
+    end
+
     private
 
     def totals(after)
       @evidence = { "discount" => 0, "pending" => 0, "partial" => 0, "missing" => 0, "reserved" => 0, "orders" => [] }
+      pending_uses = Order.appointments.where(user_id: @order.user_id).where.not(id: @order.id)
+        .where("details#>>'{redemption,state}' = 'requested'").pluck(Arel.sql("details#>>'{fulfillment,pass_entry_id}'"))
+      if pending_uses.any?
+        rows = @account.records.where(kind: "redemption", state: "completed", number: pending_uses.map { |id| "use.#{id}" })
+        @evidence["reserved_uses"] = rows.includes(:refunds).count { |use| use.refunds.none? { |r| r.state.in?(%w[success pending approved]) } }
+        after["count"] -= @evidence["reserved_uses"]
+      end
       records = @account.records.where(kind: "service", state: "completed").includes(:refunds).index_by(&:number)
       rows = Order.appointments.where(user_id: @order.user_id).where("refund->'items' IS NOT NULL OR checkout->>'choice' = 'member'")
         .select(:id, :order_no, :payment_no, :checkout, :refund, :paid, :refunded, :refund_status, :status).order(:id).index_by(&:order_no)

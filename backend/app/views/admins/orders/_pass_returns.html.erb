@@ -1,0 +1,56 @@
+<section class="card mb-3" id="pass-returns">
+  <div class="card-header flex-wrap gap-2">
+    <h2 class="card-title mb-0">原卡退次</h2>
+    <%= render "admins/shared/field_help", label: "查看退次说明", text: "只退回本单核销的一次，卡的激活时间和有效期不变，不涉及购卡退款。" %>
+    <% if @pass_card %>
+      <%= link_to "持卡记录", admins_benefit_path("plan", @pass_card.pass_purchase_id, anchor: "uses"), class: "ms-sm-auto link-secondary", target: "_blank", rel: "noopener" %>
+    <% end %>
+    <% if order.pass_returns.last["progress"] && Memberships.allowed?(current_admin, user_access, :read, order.user) %>
+      <%= link_to "会员进度", admins_user_membership_path(order.user_id, section: "transactions", anchor: "membership-transactions"), class: "link-secondary", target: "_blank", rel: "noopener" %>
+    <% end %>
+  </div>
+  <% order.pass_returns.reverse_each do |item| %>
+    <% status = item.fetch("status")
+       color = { "requested" => "blue", "succeeded" => "green" }.fetch(status, "secondary")
+       fields = { "申请编号" => item["number"], "申请时间" => admin_list_time(Time.zone.iso8601(item["requested_at"])),
+         "使用次卡" => "#{item['name']} · ##{item['card_id']}", "项目组" => "#{item['group']} · 1 次",
+         "申请理由" => Appointments::PassReturn.note(order, item) || "待核实" }
+       if item["reviewed_at"]
+         fields["经办人"] = @reviewers[item["reviewer_id"]] || "管理员 ##{item['reviewer_id']}"
+         fields["审核时间"] = admin_list_time(Time.zone.iso8601(item["reviewed_at"]))
+         fields["审核说明"] = Appointments::PassReturn.note(order, item, "review_note") || "待核实"
+       end
+       if (applied = item["applied"])
+         fields["办理后余次"] = "#{applied['remaining']} 次#{'（原卡已过期，不可预约）' if item.dig('review', 'expired')}"
+         fields["会员计次"] = applied["count"] ? "已冲回 1 次，剩余 #{applied['count']} 次" : "原核销未计入"
+         if applied["level"]
+           fields["等级复核"] = item.dig("review", "level", "options", item.dig("approval", "selection"))
+           fields["办理后等级"] = applied["level"] + (applied["review"] == "stale" ? "（办理时待复核）" : "")
+         end
+       end %>
+    <div class="card-body">
+      <div class="d-flex align-items-center gap-2 flex-wrap mb-3">
+        <span class="badge bg-<%= color %>-lt"><%= Appointments::PassReturn::STATES.fetch(status) %></span>
+        <% if status == "requested" %>
+          <div class="ms-sm-auto d-flex gap-2">
+            <% [["reject", "驳回", :close], ["approve", "审核退次", :check]].each do |decision, label, icon| %>
+              <% style = class_names("btn btn-sm", "btn-primary" => decision == "approve") %>
+              <% if @pass_quote && @pass_decision == decision %>
+                <button type="button" class="<%= style %>" data-bs-toggle="modal" data-bs-target="#pass-review">
+                  <%= render "layouts/admins/icon", name: icon %><%= label %>
+                </button>
+              <% else %>
+                <%= button_to admins_order_path(order), method: :get, class: style,
+                      params: @context.merge(pass_number: item["number"], pass_decision: decision) do %>
+                  <%= render "layouts/admins/icon", name: icon %><%= label %>
+                <% end %>
+              <% end %>
+            <% end %>
+          </div>
+        <% end %>
+      </div>
+      <%= render "admins/shared/field_rows", columns: 3, fields: fields, full: ["申请理由", "审核说明"] %>
+    </div>
+  <% end %>
+</section>
+<%= render "pass_review", order: order, item: order.pass_returns.last, quote: @pass_quote if @pass_quote %>

@@ -28,6 +28,26 @@ module PeizhenMemberships
     rights
   end
 
+  def self.pending_redemption(account, record)
+    order = return_order(record)
+    Appointments::ServiceRefundLevel.new(order, {}, nil).pass_projection(account).first if order
+  end
+
+  def self.return_order(record)
+    return unless record.number.match?(/\Ause\.\d+\z/)
+    Order.appointments.where(user_id: record.user_id)
+      .find_by("details#>>'{redemption,state}' = 'requested' AND details#>>'{fulfillment,pass_entry_id}' = ?", record.number.delete_prefix("use."))
+  end
+
+  # Other requests may still be pending. Preserve an explicit retention or
+  # an unchanged recommendation, never apply a superseded downgrade.
+  def self.redemption_decision_applies?(record, decision, actual)
+    return false unless return_order(record)
+    prior = decision.fetch("proposal")
+    prior["source"] == actual["source"] && (decision["choice"] == "keep" ||
+      prior.values_at("basis", "threshold", "target") == actual.values_at("basis", "threshold", "target"))
+  end
+
   def self.contribution(kind, amount, returned)
     case kind
     when "service" then [ amount.positive? ? 1 : 0, amount ]

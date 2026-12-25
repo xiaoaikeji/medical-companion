@@ -1,0 +1,68 @@
+<% data = quote.basis
+   reject = @pass_decision == "reject"
+   level = data["level"]
+   fields = { "服务项目" => order.item["name"], "履约结果" => data["partial"] ? "部分履约，原核销保留" : "已完成",
+     "使用次卡" => "#{data['name']} · ##{data['card_id']}", "项目组" => data["group"],
+     "申请理由" => Appointments::PassReturn.note(order, item) }
+   unless reject
+     fields["本组余次"] = "#{data['remaining']} 次 → #{data['remaining'] + 1} 次"
+     fields["原卡有效期"] = admin_list_time(Time.zone.iso8601(data["expires_at"]))
+   end %>
+<% if !reject && level %>
+  <%= render "admins/shared/enhanced_select_assets" %>
+  <% content_for :head do %><%= javascript_include_tag "admins/service_review", defer: true %><% end %>
+<% end %>
+<%= render layout: "admins/shared/action_dialog", locals: { modal_id: "pass-review", title: reject ? "驳回退次申请" : "审核退次",
+      scope: :pass_return, reopen: true, scrollable: true, url: pass_return_admins_order_path(order, @context),
+      icon: reject ? :close : :check, danger: reject, submit_label: reject ? "确认驳回" : "核准并退回一次" } do |f| %>
+  <%= f.hidden_field :ticket, value: quote.ticket %>
+  <%= f.hidden_field :number, value: item["number"] %>
+  <%= f.hidden_field :decision, value: @pass_decision %>
+  <%= render "admins/shared/field_rows", fields: fields, full: ["申请理由"],
+        hints: { "本组余次" => "退回本单核销的一次，其他项目组、购卡款和有效期不变。" } %>
+  <% unless reject %>
+    <% if data["expired"] %>
+      <div class="alert alert-warning mt-3 mb-0" role="alert">原卡已过期。退回后只恢复余次，仍不可预约。</div>
+    <% end %>
+    <div class="border-top mt-3 pt-3">
+      <% if level %>
+        <% proposal = level.fetch("proposal")
+           evidence = level.fetch("evidence")
+           metric = proposal["basis"]
+           facts = { "当前等级" => "#{level['name']} · #{member_source(proposal['source'])}",
+             "有效次数" => "#{level.dig('before', 'count')} 次 → #{level.dig('before', 'count') - 1} 次" }
+           facts["当前门槛"] = member_progress(proposal["threshold"], metric) if proposal["threshold"]
+           facts["其他待退次"] = "#{evidence['reserved_uses']} 次" if evidence["reserved_uses"].to_i.positive?
+           facts["合并预计"] = member_progress(proposal["progress"][metric], metric)
+           facts["按进度可达"] = level["eligible"]
+           facts["已享会员优惠"] = order_amount(evidence["discount"])
+           facts["优惠待核"] = "在途 #{evidence['pending']} 笔 · 部分退款 #{evidence['partial']} 笔 · 缺凭证 #{evidence['missing']} 笔" if evidence.values_at("pending", "partial", "missing").any?(&:positive?)
+           options = level.fetch("options")
+           selected = @pass_choice.presence_in(options.keys) || "recommended" %>
+        <%= render "admins/shared/field_rows", fields: facts, full: ["优惠待核"], hints: {
+              "有效次数" => "仅冲回实际下单人本次计入的进度，不扣原购买人的购卡金额。",
+              "合并预计" => "假设其他在途申请也通过，按当前升级条件预计还剩的进度。最终只按实际退回结果复核。",
+              "已享会员优惠" => "只统计当前资格下可确认的会员减免，不从本次退次中扣除。" } %>
+        <% if level["current_target"] %>
+          <div class="text-warning mt-2">仅退本次，按实际进度建议为<%= level["current_target"] %>。若合并建议不再适用，先保留现级。</div>
+        <% end %>
+        <% if options.size > 1 %>
+          <div class="mt-3">
+            <%= f.label :choice, "会员等级处理", class: "form-label required" %>
+            <%= f.select :choice, options.invert, { selected: selected }, class: "form-select", required: true,
+                  data: { enhanced_select: "single", inline_dropdown: true } %>
+          </div>
+        <% else %>
+          <div class="mt-2">会员等级保留为<%= level["name"] %></div>
+        <% end %>
+      <% else %>
+        原核销未计入会员进度，本次只退回原卡一次。
+      <% end %>
+    </div>
+  <% end %>
+  <div class="mt-3">
+    <%= f.label :review_note, reject ? "驳回原因" : "审核说明", class: class_names("form-label", required: reject) %>
+    <%= f.text_area :review_note, rows: 2, maxlength: 300, value: @pass_note, required: reject, class: "form-control",
+          placeholder: reject ? "请写明驳回原因，勿填敏感信息" : "按建议办理可留空，调整等级处理方式须说明原因" %>
+  </div>
+<% end %>

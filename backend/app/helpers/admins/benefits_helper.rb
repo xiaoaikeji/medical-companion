@@ -103,6 +103,9 @@ module Admins::BenefitsHelper
     return row.snapshot["minimum"].positive? ? "满 #{financial_amount(row.snapshot['minimum'])} 减 #{financial_amount(row.snapshot['discount'])}" : "减 #{financial_amount(row.snapshot['discount'])}" if @coupon
     return "未发卡" unless row.pass_card
 
+    return "0 次（原卡已过期）" if row.pass_card.status == "expired"
+    return "0 次（原卡已作废）" if row.pass_card.status == "refunded"
+
     row.pass_card.remaining.map { |name, n| "#{row.pass_card.groups[name]['title'] || name} #{n} 次" }.join("、")
   end
 

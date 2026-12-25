@@ -66,6 +66,7 @@ class Order < ApplicationRecord
   def cancellation = details.fetch("cancellation", {})
   def refund_items = self[:refund].to_h.fetch("items", [])
   def overtime_refunds = refund_items.select { |item| item.is_a?(Hash) && item["kind"] == "overtime" }
+  def pass_returns = details.dig("redemption", "items") || []
   def benefit_reviews = details.dig("benefit_review", "items") || []
   def service_refunds = refund_items.select { |item| item.is_a?(Hash) && item["kind"] == "service" }
   def service_refund_pending? = service_refunds.any? { |item| item["status"] == "requested" }
@@ -154,6 +155,20 @@ class Order < ApplicationRecord
   end
 
   def preserve_benefit_reviews
+    prior = details_in_database["redemption"]
+    if prior && prior != details["redemption"]
+      history = prior.fetch("items")
+      original = history.last
+      item = pass_returns[history.size - 1]
+      valid = if original["status"] == "requested"
+        pass_returns.size == history.size && item && item["status"].in?(%w[succeeded rejected]) &&
+          item.except("review", "approval", "review_note", "reviewed_at", "reviewer_id", "applied", "status") == original.except("status") &&
+          item["reviewer_id"] && item["reviewed_at"] && item["review_note"]
+      else
+        original["status"] == "rejected" && item == original && pass_returns.size == history.size + 1 && pass_returns.last["status"] == "requested"
+      end
+      errors.add(:base, "请保留原退次申请及审核凭证") unless valid && history[0...-1] == pass_returns.take(history.size - 1)
+    end
     previous = details_in_database.dig("benefit_review", "items") || []
     previous.each_with_index do |entry, index|
       item = benefit_reviews[index]

@@ -94,6 +94,13 @@ class OperationLogDetails
   end
 
   def self.for(log)
+    if log.category == "appointment" && Appointments::PassReturn::ACTIONS.key?(log.action)
+      data = log.details
+      fields = { "办理结果" => Appointments::PassReturn::STATES[data["status"]] }
+      fields["原订单编号"] = data["order_no"] if data["order_no"].is_a?(String) && BusinessNumber::FORMAT.match?(data["order_no"])
+      fields["退次申请编号"] = data["number"] if data["number"].is_a?(String) && Appointments::PassReturn::NUMBER.match?(data["number"])
+      return Projection.new(fields.compact, false)
+    end
     if log.category == "appointment" && Appointments::BenefitRequest::ACTIONS.key?(log.action)
       data = log.details
       fields = { "办理结果" => Appointments::BenefitRequest::STATES[data["status"]],

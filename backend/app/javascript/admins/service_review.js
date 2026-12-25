@@ -2,12 +2,13 @@
 document.addEventListener("DOMContentLoaded", () => {
   const extra = document.getElementById("extra-review");
   const benefit = document.getElementById("benefit-review");
-  const dialog = benefit || extra || document.getElementById("service-review");
-  let form = dialog?.querySelector(extra || benefit ? "form" : "form[data-review-step]");
+  const pass = document.getElementById("pass-review");
+  const dialog = pass || benefit || extra || document.getElementById("service-review");
+  let form = dialog?.querySelector(extra || benefit || pass ? "form" : "form[data-review-step]");
   if (!form) return;
 
   const find = selector => form.querySelector(selector);
-  const scope = benefit ? "benefit_review" : extra ? "extra_review" : "service_review";
+  const scope = pass ? "pass_return" : benefit ? "benefit_review" : extra ? "extra_review" : "service_review";
   const field = key => form.elements.namedItem(scope + "[" + key + "]");
   const tips = "[data-bs-toggle='tooltip']";
   const signature = () => JSON.stringify([...new FormData(form)].filter(([name]) => name !== scope + "[review_note]"));
@@ -111,6 +112,21 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // Both single-step dialogs require a new server preview after edits.
+  if (pass) {
+    const choice = field("choice");
+    if (!choice) return;
+    window.initializeAdminSelects(form);
+    initSelect(choice);
+    const note = field("review_note");
+    const syncReason = () => {
+      note.required = choice.value !== "recommended";
+      note.labels[0].classList.toggle("required", note.required);
+    };
+    choice.addEventListener("change", syncReason);
+    syncReason();
+    return;
+  }
+
   if (extra || benefit) {
     dialog.addEventListener("keydown", event => {
       if (event.key === "Enter" && event.target.matches("input")) event.preventDefault();

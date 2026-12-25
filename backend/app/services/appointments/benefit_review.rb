@@ -20,11 +20,13 @@ module Appointments
     end
     private_class_method :locked, :new
 
+    def request_class = BenefitRequest
+
     def initialize(order, actor, number, decision)
       @order, @actor, @decision = order, actor, decision
-      @item = order.benefit_reviews.last
+      @item = order.details.dig(request_class.key, "items")&.last
       expected = decision == "retry" ? "pending" : "requested"
-      unless @item && @item["number"] == number && @item["status"] == expected && BenefitRequest.note(order, @item).present? &&
+      unless @item && @item["number"] == number && @item["status"] == expected && request_class.note(order, @item).present? &&
           (decision == "retry" ? @item["follow_up"].present? && @item["approval"] : !@item["approval"] && !@item["reviewed_at"])
         raise Catalog::Error, "申请或办理结果已变化，请核对原单记录"
       end
@@ -56,12 +58,7 @@ module Appointments
 
     def decide!(ticket, changes, note)
       quote = preview(changes)
-      proof = verifier.verified(ticket) if ticket.is_a?(String)
-      fresh = verifier.verified(quote.ticket)
-      unless proof == fresh
-        field = fresh.last.keys.find { |key| proof.last[key] != fresh.last[key] } if proof && proof.first(4) == fresh.first(4)
-        raise Catalog::Error, "#{field || '原单或审核依据'}已变化，请核对最新试算再确认"
-      end
+      verify_ticket!(quote, ticket)
       case @decision
       when "retry"
         action = "retried"
@@ -70,14 +67,7 @@ module Appointments
         @item["status"] = "rejected"
         action = "rejected"
       when "approve"
-        raise Catalog::Error, quote.basis["blocked"] if quote.basis["blocked"]
-        unless quote.actions["return_points"].to_i.positive? || quote.actions["coupon_action"].in?(%w[return reissue])
-          raise Catalog::Error, "本次未选择可退权益，请核实或填写原因驳回"
-        end
-        adjusted = quote.actions != quote.suggestion["actions"]
-        reason = adjusted || note.present? ? Change.note(note) : "按原单可退权益核准"
-        review!(quote, reason)
-        @item["approval"] = { "actions" => quote.actions, "adjusted" => adjusted, "method" => "manual" }
+        approve!(quote, note)
         action = "approved"
       end
       BenefitRestoration.new(@order, @item).apply! unless @decision == "reject"
@@ -86,6 +76,26 @@ module Appointments
     end
 
     private
+
+    def verify_ticket!(quote, ticket)
+      proof = verifier.verified(ticket) if ticket.is_a?(String)
+      fresh = verifier.verified(quote.ticket)
+      unless proof == fresh
+        field = fresh.last.keys.find { |key| proof.last[key] != fresh.last[key] } if proof && proof.first(4) == fresh.first(4)
+        raise Catalog::Error, "#{field || '原单或审核依据'}已变化，请核对最新试算再确认"
+      end
+    end
+
+    def approve!(quote, note)
+      raise Catalog::Error, quote.basis["blocked"] if quote.basis["blocked"]
+      unless quote.actions["return_points"].to_i.positive? || quote.actions["coupon_action"].in?(%w[return reissue])
+        raise Catalog::Error, "本次未选择可退权益，请核实或填写原因驳回"
+      end
+      adjusted = quote.actions != quote.suggestion["actions"]
+      reason = adjusted || note.present? ? Change.note(note) : "按原单可退权益核准"
+      review!(quote, reason)
+      @item["approval"] = { "actions" => quote.actions, "adjusted" => adjusted, "method" => "manual" }
+    end
 
     def verifier = Rails.application.message_verifier("appointment-benefit-review")
 

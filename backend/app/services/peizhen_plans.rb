@@ -132,6 +132,20 @@ module PeizhenPlans
     ServiceBooking.check_staff!(service, staff, selected, at, hold.result.fetch("extra_minutes", 0))
   end
 
+  def verify_return!(entry, actor, review)
+    original = Order.appointments.lock.find_by(order_no: entry.number)
+    return unless original
+    raise Marketing::Denied unless actor && original.user_id == entry.user_id && original.fulfillment["pass_entry_id"] == entry.id
+    if review.is_a?(Appointments::Completion) && review.order == original
+      result = review.order.fulfillment.dig("termination", "result")
+      return if original.status == "pending_completion" && result == "not_started"
+      return if original.status == "completed" && original.fulfillment.dig("termination", "pass") == "return" && result == "partial"
+    end
+    return if review.is_a?(Appointments::PassReturnReview) && review.authorized?(original, entry, actor)
+
+    raise Marketing::Denied
+  end
+
   def complete!(entry:, app:)
     Marketing.run("plan", "complete", user: entry.user, app: app, number: entry.number, id: entry.id) do
       if (order = Order.appointments.lock.find_by(order_no: entry.number, user_id: entry.user_id))

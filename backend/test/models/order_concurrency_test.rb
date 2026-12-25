@@ -558,6 +558,55 @@ class OrderConcurrencyTest < ActiveSupport::TestCase
     clear_desk
   end
 
+  test "two handlers and a card refund serialize on the original redemption" do
+    arrival_setup
+    sample = pass_card.pass_purchase
+    snapshot = sample.snapshot.deep_dup
+    snapshot["groups"]["office"]["units"] = 2
+    purchase = PassPurchase.create!(user: @buyer, app: @apps.first, marketing_offer: sample.marketing_offer,
+      number: SecureRandom.hex, paid: 18000, paid_at: Time.current, state: "paid", snapshot: snapshot)
+    card = PassCard.create!(pass_purchase: purchase, holder: @buyer, activate_by: @at + 1.day)
+    row = booked(card: card)
+    travel_to @at
+    confirmed(row)
+    as_worker { verify(row, read_code(row)) }
+    travel 4.hours
+    as_worker { Appointments::Completion.submit!(@session, row.id, **current(row.reload)) }
+    Appointments::Completion.confirm!(@a, row.id, version: row.reload.lock_version)
+    flow = Appointments::PassReturn
+    proof = flow.preview(@a, row.id).fetch("ticket")
+    claim = nil
+    race(-> { claim = flow.request!(@a, row.id, ticket: proof, reason: "核实陪诊情况") }) do
+      assert_raises(Marketing::Denied) do
+        Marketing::Passes.request_refund!(card: card, user: @buyer, bucket: "office", units: 1, cents: 9000, number: "card")
+      end
+    end
+    assert_equal claim, flow.request!(@b, row.id, ticket: proof, reason: "核实陪诊情况")
+    second = create_authorized_admin!(username: "other_pass", role: "operator")
+    number = claim.fetch("number")
+    review = Appointments::PassReturnReview
+    first = review.preview(@desk, row.id, number: number)
+    other = review.preview(second, row.id, number: number)
+    race(-> { review.decide!(@desk, row.id, number: number, ticket: first.ticket) }) do
+      assert_raises(Catalog::Error) { review.decide!(second, row.id, number: number, ticket: other.ticket) }
+    end
+    assert_equal "succeeded", row.reload.pass_returns.sole["status"]
+    assert_equal 2, card.reload.remaining["office"]
+    assert_equal 1, MarketingEvent.where(number: row.order_no, action: "return_use").count
+    assert_equal 1, Log.where(target_id: row.id, action: "appointment.pass_return_approved").count
+    assert_equal 1, MembershipRecord.where(user: @buyer, kind: "refund", state: "success").count
+  ensure
+    if second
+      Setting.where(key: "admin_user_access:#{second.id}").delete_all
+      second.delete
+    end
+    Log.where(target_type: "User", target_id: @buyer.id, category: %w[plan membership]).delete_all
+    MarketingEvent.where(user: @buyer, action: "return_use").delete_all
+    MembershipEvent.where(user: @buyer).delete_all
+    MembershipRecord.where(user: @buyer).delete_all
+    clear_desk
+  end
+
   test "two apps and two handlers cannot repeat a covered appointment return" do
     arrival_setup
     row = booked

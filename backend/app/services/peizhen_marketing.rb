@@ -75,6 +75,8 @@ module PeizhenMarketing
   end
 
   def allow_refund?(order, card, bucket, units, cents)
-    reference(order, card, bucket, units) == cents
+    pending = Order.appointments.where(user_id: card.holder_id)
+      .where("checkout->>'card_id' = ? AND details#>>'{redemption,state}' = 'requested'", card.id.to_s)
+    !pending.exists? && reference(order, card, bucket, units) == cents
   end
 end
