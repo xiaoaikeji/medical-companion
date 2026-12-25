@@ -2,7 +2,9 @@
 import { orderMoney } from '@/utils/orders.js'
 import { secondAppearance } from '@/store/appearance.js'
 import OrderFields from './components/order_fields.vue'
-import { ref, computed } from 'vue'
+import { ref, computed, watch } from 'vue'
+import { onHide } from '@dcloudio/uni-app'
+import DetailSecond from './components/detail_second.vue'
 import { demoMode } from '@/store/session.js'
 import { invitationTime, staffMoney } from '@/utils/staff-display.js'
 import { useStaffOrder } from '@/store/staff.js'
@@ -11,26 +13,53 @@ import { go, back, toast } from '@/store/local.js'
 import { localTime } from '@/utils/format.js'
 import { selectPhoto } from '@/utils/native.js'
 import { toMs, dateKey } from '@/utils/schedule.js'
-const { member: p, row: r, at, time, act, message, fields, reveal, closeFields, open, tick } = useStaffOrder()
+const { member: p, row: r, shown, at, time, act, message, fields, reveal, closeFields, open, tick } = useStaffOrder()
 const panel = ref(''),
   reason = ref(''),
   photo = ref(''),
   date = ref(''),
   departure = ref(''),
   journey = ref('')
-const secondCompensation = computed(() => secondAppearance.value && (!r.value || r.value.stage === 'compensation'))
+const secondCompensation = computed(() => secondAppearance.value && r.value?.stage === 'compensation')
+const secondDetail = computed(() => secondAppearance.value && !secondCompensation.value)
 const invitation = computed(() => r.value?.stage === 'invite')
-const deadline = computed(() => invitation.value && invitationTime(r.value.until, at.value))
+const deadline = computed(() => invitation.value ? invitationTime(r.value.until, at.value) : null)
 const live = computed(() => r.value?.stage === 'active')
 const action = computed(() => (invitation.value ? '拒接' : r.value?.started ? '申请交接' : '申请退出'))
+const decision = computed(() => {
+  const order = r.value
+  if (!shown.value || !order || (!invitation.value && !live.value)) return ''
+  if (order.exit === '待审核' || order.handover) return ''
+  return [order.no, order.version, order.round, order.stage, order.status, order.started, order.arrived,
+    order.exit, order.restricted, order.warning, order.missing, action.value].join('|')
+})
+let openedFor = ''
+function dismiss() {
+  if (!panel.value) return
+  if (secondAppearance.value) message.value = ''
+  panel.value = reason.value = openedFor = ''
+}
+watch(decision, () => {
+  if (secondAppearance.value && panel.value && openedFor !== decision.value) dismiss()
+}, { flush: 'sync' })
+onHide(() => { if (secondAppearance.value) dismiss() })
 function request() {
+  if (secondAppearance.value) {
+    tick()
+    if (!decision.value || panel.value || fields.value.length) return
+    openedFor = decision.value
+  }
   panel.value = action.value
   reason.value = ''
 }
 function submit() {
+  if (secondAppearance.value) {
+    tick()
+    if (!openedFor || openedFor !== decision.value || panel.value !== action.value) return dismiss()
+  }
   const name = panel.value
   if (!act(name, { reason: reason.value })) return
-  panel.value = ''
+  dismiss()
   if (name === '拒接') back()
   else toast('已提交客服，原安排保留')
 }
@@ -50,17 +79,22 @@ function compensation() {
     toast('已提交补偿申请')
 }
 function accept() {
+  if (secondAppearance.value && panel.value) return
   if (act('接受')) toast('已接单')
 }
 </script>
 <template>
   <page-meta :page-style="panel || fields.length ? 'overflow:hidden' : ''" />
-  <view class="care-page bc care-work" :class="{ 'care-second': secondCompensation }">
+  <view class="care-page bc care-work" :class="{ 'care-second': secondAppearance }">
     <view class="care-header"
-      ><custom-page-header :inverse="!secondCompensation" back :title="invitation ? '邀请详情' : '服务单详情'"
+      ><custom-page-header :inverse="!secondAppearance" back :title="invitation ? '邀请详情' : '服务单详情'"
     /></view>
     <template v-if="r && p">
-      <view v-if="secondCompensation" class="bc-hero">
+      <DetailSecond v-if="secondDetail" class="staff-detail" :order="r" :deadline="deadline"
+        :message="message" :action="decision ? action : ''" @request="request" @reveal="reveal()"
+        @help="act('求助', { reason: '缺少材料' })" @income="go('staff/income')"
+        @review="go('orders/review', { no: r.no })" />
+      <view v-else-if="secondCompensation" class="bc-hero">
         <view class="bc-between">
           <text class="bc-head">{{ r.name }}</text><text class="bc-tag">已取消</text>
         </view>
@@ -89,11 +123,11 @@ function accept() {
         }}</view>
       </view>
       <view
-        v-if="message || r.warning || r.restricted || (invitation && p.rest)"
+        v-if="!secondDetail && (message || r.warning || r.restricted || (invitation && p.rest))"
         class="bc-alert bc-spaced"
         >{{ message || r.restricted || r.warning || '休息中，请先在工作台恢复接单' }}</view
       >
-      <view v-if="!secondCompensation" class="bc-card">
+      <view v-if="!secondAppearance" class="bc-card">
         <view class="bc-between"
           ><view class="field-title">{{ r.name }}</view
           ><text class="bc-tag">{{ r.type }}</text></view
@@ -114,7 +148,7 @@ function accept() {
           <view class="bc-note">{{ r.formula }}，有争议时暂停结算</view>
         </template>
       </view>
-      <view v-if="live" class="bc-card">
+      <view v-if="!secondAppearance && live" class="bc-card">
         <view class="bc-title">履约进度</view>
         <view class="bc-row" v-if="r.task">{{ r.task }} · {{ r.delivery }}</view>
         <view class="bc-alert" v-if="r.missing.length"
@@ -140,7 +174,7 @@ function accept() {
           >{{ action }} ›</view
         >
       </view>
-      <view v-if="r.stage === 'history'" class="bc-card">
+      <view v-if="!secondAppearance && r.stage === 'history'" class="bc-card">
         <view class="bc-title">服务记录</view>
         <view class="bc-note">{{
           r.paused
@@ -187,26 +221,29 @@ function accept() {
         </template>
       </view>
       <view
-        v-if="r.stage === 'history' || r.stage === 'compensation'"
+        v-if="(!secondAppearance && r.stage === 'history') || r.stage === 'compensation'"
         class="bc-card bc-row income"
         @tap="go('staff/income')"
         >我的收入<text class="bc-link">查看明细 ›</text></view
       >
       <view
-        v-if="r.status === '已完成'"
+        v-if="!secondAppearance && r.status === '已完成'"
         class="bc-card bc-row review"
         @tap="go('orders/review', { no: r.no })"
         >评价下单人<text class="bc-link">仅平台可见 ›</text></view
       >
       <custom-staff-lab class="dev-staff" :no="r.no" @updated="tick" />
       <view class="bc-bar" v-if="invitation">
-        <view class="bc-line reject" @tap="request">拒绝邀请</view>
-        <view class="bc-primary bc-grow accept" :class="{ 'bc-muted': p.rest }" @tap="accept">接受邀请</view>
+        <view class="bc-line reject" aria-role="button" @tap="request">拒绝邀请</view>
+        <view v-if="secondDetail && r.warning" class="bc-grow">
+          <custom-consultation><view class="bc-line">联系客服</view></custom-consultation>
+        </view>
+        <view v-else class="bc-primary bc-grow accept" aria-role="button" :class="{ 'bc-muted': p.rest }" @tap="accept">接受邀请</view>
       </view>
       <view class="bc-bar" v-if="live">
-        <view
-          ><custom-consultation><view class="bc-line">联系客服</view></custom-consultation></view
-        >
+        <view :class="{ 'bc-grow': secondDetail && !r.started && (r.restricted || r.missing.length) }">
+          <custom-consultation><view class="bc-line">联系客服</view></custom-consultation>
+        </view>
         <view class="bc-primary bc-grow next" v-if="r.started" @tap="open('service')">服务中与结束</view>
         <view
           class="bc-primary bc-grow next"
@@ -214,17 +251,19 @@ function accept() {
           @tap="open('arrival')"
           >{{ r.arrived ? '验证开始' : r.checkin === '客服核实中' ? '查看签到进度' : '到场签到' }}</view
         >
-        <text v-else class="bc-small">等待核实</text>
+        <text v-else-if="!secondAppearance" class="bc-small">等待核实</text>
       </view>
       <order-fields
-        class="privacy"
+        class="privacy" :second="secondDetail"
         :fields="fields"
         :urgent="r.urgent"
         @close="closeFields"
         @urgent="reveal(true)"
       />
-      <custom-panel class="decision" v-if="panel" :title="panel" @close="panel = ''">
-        <view class="bc-note">{{
+      <custom-panel class="decision" v-if="panel" :title="panel" :second="secondDetail" @close="dismiss">
+        <view v-if="secondDetail" class="decision-note">{{ invitation ? '拒接后释放预留时段，由客服重新安排。' :
+          r.started ? '请说明交接原因，客服确认前仍由你负责本单。' : '审核通过前，原安排仍然保留。' }}</view>
+        <view v-else class="bc-note">{{
           invitation ? '拒接后释放本次预留时段，安排交回客服处理。' : '请说明原因，客服核实前保留原安排。'
         }}</view>
         <view v-if="invitation" class="bc-options">
@@ -237,10 +276,17 @@ function accept() {
             >{{ s }}</view
           >
         </view>
-        <textarea class="bc-input explain" v-model="reason" placeholder="填写原因" :cursor-spacing="100" />
+        <textarea class="bc-input explain" v-model="reason" :fixed="secondDetail" :cursor-spacing="100"
+          :placeholder="secondDetail && invitation ? '请选择或填写拒接原因' : '填写原因'" />
         <view class="bc-primary confirm" :class="{ decline: invitation }" @tap="submit">{{ invitation ? '确认拒接' : '提交申请' }}</view>
       </custom-panel>
     </template>
+    <view v-else-if="secondAppearance" class="unavailable">
+      <image src="/static/care/order-blank.svg" aria-hidden="true" />
+      <view class="bc-title">安排已失效</view>
+      <view>邀请已结束、安排已变更或当前身份无权查看。</view>
+      <view class="return" aria-role="button" hover-class="bc-press" @tap="back">返回 ›</view>
+    </view>
     <view v-else class="bc-card"
       ><view class="bc-title">安排已失效</view
       ><view class="bc-note">邀请已结束、安排已变更或当前身份无权查看。</view
@@ -256,4 +302,13 @@ function accept() {
 .care-second .result { color:var(--care-link); font-size:27rpx; }
 .care-second .bc-input { min-height:44px; background:#faf8f6; padding:0 20rpx; margin-top:14rpx; }
 .care-second .compensation { margin-top:20rpx; }
+.care-second .reject { border:0; color:var(--care-link); background:transparent; }
+.care-second .decline { background:var(--care-action); }
+.decision-note { padding:20rpx 24rpx; background:var(--care-tint); color:var(--care-link); border-radius:9rpx; font-size:max(13px,27rpx); line-height:1.6; }
+.care-second .bc-options { display:flex; gap:12rpx; flex-wrap:wrap; margin-top:16rpx; }
+.care-second .reason { flex:1; white-space:nowrap; padding:0 6rpx; font-size:max(13px,26rpx); min-height:44px; }
+.care-second .explain { margin:20rpx 0; padding:20rpx; text-align:left; border-radius:9rpx; color:var(--care-text); line-height:1.55; }
+.unavailable { text-align:center; color:var(--care-muted); padding:46rpx 24rpx; font-size:max(12px,25rpx); }
+.unavailable image { width:176rpx; height:184rpx; margin-bottom:21rpx; }
+.return { line-height:48px; color:var(--care-link); font-size:15px; }
 </style>

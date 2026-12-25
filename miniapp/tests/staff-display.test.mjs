@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
 import { checkSlot } from '../utils/booking.js'
 import { dispatch, withdraw } from '../utils/settlement.js'
-import { staffView, staffAction } from '../utils/staff.js'
+import { staffView, staffAction, fieldsFor } from '../utils/staff.js'
 import { switchable } from '../utils/family.js'
 import { createTeam, qualified, dateKey, ranges, hm } from '../utils/schedule.js'
 import { localTime, minute } from '../utils/format.js'
@@ -61,7 +61,15 @@ function desk() {
     .replace(/^import [\s\S]*? from '[^']+'\s*$/gm, '').replace(/^export /gm, '')
   const store = read('store/staff.js')
   const page = read('pages/join/staff.vue').split('</script>')[0].replace('<script setup>', '')
-  const ref = value => ({ value })
+  const sync = new Set()
+  const ref = value => ({
+    get value() { return value },
+    set value(next) {
+      if (value === next) return
+      value = next
+      sync.forEach(update => update())
+    },
+  })
   const computed = fn => ({ get value() { return fn() } })
   const team = createTeam()
   const p = team[0], account = { id: 'payer', team, family: [] }
@@ -79,15 +87,36 @@ function desk() {
   account.orders = orders
   const clock = ref(start - minute)
   const noop = () => {}, calls = [], notices = [], show = [], hide = [], load = []
+  const listeners = new Set()
+  // 单测显式推进依赖变更，真实 Vue 生命周期另在微信工具验证。
+  const watch = (source, callback, options) => {
+    let prev = source.value
+    const update = () => {
+      const current = source.value
+      if (prev !== current) callback(current, prev)
+      prev = current
+    }
+    listeners.add(update)
+    if (options?.flush === 'sync') sync.add(update)
+    return () => {
+      listeners.delete(update)
+      sync.delete(update)
+    }
+  }
+  const flush = () => listeners.forEach(fn => fn())
   const vm = runInNewContext(store + page +
-    '\n;({ useStaffOrder, overview, identity, openSummary, secondPanel, select, toggleRest, secondAppearance, rows, summaries, results, notice, filter, failed, openItem, listTabs, emptyText })', {
-    ref, computed, watch: noop, onShow: fn => show.push(fn), onHide: fn => hide.push(fn), onLoad: fn => load.push(fn), onUnload: noop,
-    lab, active, user, allowed: computed(() => switchable(p, user.value)), team, staffView, staffAction, qualified, checkSlot, staffMoney,
+    '\n;({ useStaffOrder, tick, overview, identity, openSummary, secondPanel, select, toggleRest, secondAppearance, rows, summaries, results, notice, filter, failed, openItem, listTabs, emptyText })', {
+    ref, computed, watch, onShow: fn => show.push(fn), onHide: fn => hide.push(fn), onLoad: fn => load.push(fn), onUnload: noop,
+    lab, active, user, allowed: computed(() => switchable(p, user.value)), team, staffView, staffAction, fieldsFor, qualified, checkSlot, staffMoney,
     workOverview, localTime, dateKey, hm, ranges, invitationTime, taskLabel,
     records: () => [...orders.map(order => ({ account, order })), { account: { id: p.user, team },
       order: { ...job, owner: p.user, no: 'self' } }],
     businessTime: () => clock.value, secondAppearance: ref(true), synchronizeOrders: noop,
-    consume: noop, go: (...args) => calls.push(args), toast: text => notices.push(text), changeRole: noop,
+    consume: name => {
+      if (lab.fault !== name) return false
+      lab.fault = ''
+      return true
+    }, go: (...args) => calls.push(args), toast: text => notices.push(text), changeRole: noop,
     uni: { pageScrollTo: noop }, setInterval: noop, clearInterval: noop,
   })
   show.forEach(fn => fn())
@@ -97,7 +126,16 @@ function desk() {
     show.at(-1)()
     return screen
   }
-  return { ...vm, detail, account, orders, job, invite, p, calls, notices, clock, lab, active, hide: () => hide.forEach(fn => fn()) }
+  function d09(query = { no: job.no, version: 1 }) {
+    const screen = detail(query)
+    const script = read('pages/staff/detail.vue').split('</script>')[0].replace('<script setup>', '')
+    const handlers = runInNewContext(script + '\n;({ request, submit, accept, reason, panel, dismiss })', {
+      ref, computed, watch, onHide: fn => hide.push(fn), secondAppearance: vm.secondAppearance,
+      useStaffOrder: () => screen, back: () => calls.push(['back']), toast: text => notices.push(text),
+    })
+    return { ...screen, ...handlers }
+  }
+  return { ...vm, detail, d09, flush, account, orders, job, invite, p, calls, notices, clock, lab, active, hide: () => hide.forEach(fn => fn()) }
 }
 
 test('D01 / D04 · 仅本人有效邀请和安排，休息、身份、账号与授权相互独立', () => {
@@ -345,4 +383,202 @@ test('D03 · 当前加时发起方决定等谁确认，异常优先，撤销后�
   vm.job.scheduleReview = ''
   vm.job.extra = null
   assert.equal(summary().warning, '')
+})
+
+const invitationQuery = { no: 'second', version: 1, round: 42 }
+test('B D09 · 列表与详情同一判断，临界过期、休息、单项资格和排班变动均不能绕过，拒接仍有效', () => {
+  for (const change of ['到期', '休息', '单项', '排班', '取消核实']) {
+    const vm = desk()
+    const screen = vm.d09(invitationQuery)
+    vm.select(1)
+    assert.equal(vm.summaries.value[0].action, '处理邀请')
+    if (change === '到期') {
+      vm.p.until = vm.invite.start + 300 * minute
+      vm.clock.value = vm.p.until
+    }
+    if (change === '休息') vm.p.rest = true
+    if (change === '单项') vm.p.certificates.find(c => c.id === 'halfday').proof = false
+    if (change === '排班') vm.p.week.fill([])
+    if (change === '取消核实') vm.invite.cancelReview = true
+    screen.accept()
+    assert.equal(vm.invite.assigned, '', change)
+    assert.equal(vm.invite.invitation.id, 42)
+    vm.tick()
+    assert.equal(vm.summaries.value[0].action, '查看邀请', change)
+    assert.equal(vm.summaries.value[0].warning, screen.row.value.warning, change)
+    screen.request()
+    screen.reason.value = '时间冲突'
+    screen.submit()
+    screen.submit()
+    assert.equal(vm.invite.rounds.length, 1)
+    assert.equal(vm.invite.rounds[0].result, '已拒接')
+  }
+})
+
+test('B D09 / D14 · 拒接弹层过期、撤回或换轮后不能接受或提交旧原因', () => {
+  for (const change of ['到期', '撤回', '换轮']) {
+    const vm = desk()
+    const screen = vm.d09(invitationQuery)
+    screen.request()
+    screen.reason.value = '距离过远'
+    screen.accept()
+    assert.equal(vm.invite.assigned, '')
+    if (change === '到期') vm.invite.invitation.until = Date.now() - 1
+    if (change === '撤回') withdraw(vm.invite, 42)
+    if (change === '换轮') vm.invite.invitation.id++
+    screen.submit()
+    assert.equal(screen.panel.value, '')
+    assert.equal(screen.reason.value, '')
+    assert.ok(!vm.invite.rounds?.some(x => x.result === '已拒接'))
+  }
+})
+
+test('B D10 · 按本单留痕，撤销单项或改号即收起，恢复授权不会自动展示，失败和后台无残留', () => {
+  const vm = desk()
+  Object.assign(vm.job, {
+    patientId: 'P', patient: '虚构姓名', contact: '本单家属', phone: '虚构电话',
+    requirements: ['identity', 'medical'], grants: { identity: vm.p.id, medical: vm.p.id },
+  })
+  const documents = { identity: '证件甲', medical: '证件乙' }
+  vm.account.family = [{ id: 'P', documents }]
+  const screen = vm.d09()
+  const read = () => JSON.stringify(screen.fields.value)
+  screen.reveal()
+  vm.flush()
+  assert.match(read(), /证件甲.*证件乙/)
+  delete vm.job.grants.identity
+  vm.flush()
+  assert.equal(read(), '[]')
+  screen.reveal()
+  vm.flush()
+  assert.match(read(), /证件乙/)
+  assert.doesNotMatch(read(), /证件甲/)
+  documents.medical = '新号码'
+  vm.flush()
+  vm.job.grants.identity = vm.p.id
+  vm.flush()
+  assert.equal(read(), '[]')
+  screen.reveal()
+  vm.flush()
+  assert.match(read(), /新号码/)
+  vm.lab.fault = '资料读取失败'
+  screen.reveal()
+  assert.equal(read(), '[]')
+  assert.equal(vm.job.access.length, 3)
+  assert.doesNotMatch(JSON.stringify(vm.job.access), /证件甲|虚构电话|虚构姓名|新号码/)
+  screen.reveal()
+  vm.hide()
+  assert.equal(read(), '[]')
+})
+
+test('B D10 · 应急联系单独留痕，隐藏、改派、提完、换号、资格失效后旧回调不再展示', () => {
+  for (const change of ['隐藏', '改派', '提交完成', '换号', '资格失效']) {
+    const vm = desk()
+    Object.assign(vm.job, { item: { id: 'surgery', minutes: 180 }, emergencyPhone: '单独查看' })
+    const screen = vm.d09()
+    screen.reveal(true)
+    assert.equal(vm.job.access, undefined)
+    screen.reveal()
+    vm.flush()
+    assert.doesNotMatch(JSON.stringify(screen.fields.value), /单独查看/)
+    screen.reveal(true)
+    vm.flush()
+    assert.match(JSON.stringify(screen.fields.value), /单独查看/)
+    if (change === '隐藏') screen.closeFields()
+    if (change === '改派') vm.job.assigned = 'other'
+    if (change === '提交完成') vm.job.status = '待用户确认完成'
+    if (change === '换号') vm.lab.epoch++
+    if (change === '资格失效') vm.p.certificates.find(c => c.id === 'surgery').proof = false
+    vm.flush()
+    screen.reveal(true)
+    assert.equal(screen.fields.value.length, 0)
+    assert.equal(vm.job.access.length, 2)
+  }
+})
+
+test('B D14 · 退出表单在转服务、改派、交接或切后台后失效，不能串成下一次申请', () => {
+  for (const change of ['服务中', '改派', '交接', '切后台']) {
+    const vm = desk()
+    const screen = vm.d09()
+    screen.request()
+    assert.equal(screen.panel.value, '申请退出')
+    screen.reason.value = '此前原因'
+    if (change === '服务中') Object.assign(vm.job, { status: '服务中', started: vm.job.start })
+    if (change === '改派') vm.job.version++
+    if (change === '交接') vm.job.handover = { status: '待客服交接' }
+    if (change === '切后台') vm.hide()
+    vm.flush()
+    assert.equal(screen.panel.value, '')
+    screen.submit()
+    assert.equal(vm.job.exit, undefined)
+    if (change !== '服务中') continue
+    screen.request()
+    assert.equal(screen.panel.value, '申请交接')
+    assert.equal(screen.reason.value, '')
+    screen.submit()
+    assert.equal(vm.job.handover, undefined)
+    screen.reason.value = '本次原因'
+    screen.submit()
+    assert.equal(vm.job.handover.reason, '本次原因')
+    assert.equal(vm.job.assigned, vm.p.id)
+  }
+})
+
+test('B D02 / D09 · 原约开始前 1 毫秒可接，到点及之后只限接受，不改时、不撤回', () => {
+  for (const offset of [-1, 0, 1, 300 * minute]) {
+    const vm = desk()
+    const { invite } = vm
+    const { start, version, hold } = invite
+    const round = { ...invite.invitation }
+    vm.openSummary(vm.overview.value.tasks[0])
+    const screen = vm.d09(vm.calls[0][1])
+    assert.equal(screen.row.value.warning, undefined)
+    vm.clock.value = start + offset
+    vm.tick()
+    vm.select(1)
+    const item = vm.summaries.value[0]
+    assert.equal(item.action, offset < 0 ? '处理邀请' : '查看邀请', String(offset))
+    assert.ok(item.deadline.label.startsWith('剩余 '))
+    // 详情仍是上次渲染的可接受状态，点击必须自行读业务时钟。
+    screen.accept()
+    if (offset < 0) {
+      assert.equal(invite.assigned, vm.p.id)
+      assert.equal(invite.status, '待服务')
+      assert.equal(screen.row.value.stage, 'active')
+      continue
+    }
+    assert.match(item.warning, /已到预约开始时间/)
+    assert.equal(screen.row.value.warning, item.warning)
+    assert.equal(vm.notices.at(-1), item.warning)
+    assert.deepEqual(invite.invitation, round)
+    assert.equal(invite.start, start)
+    assert.equal(invite.version, version)
+    assert.equal(invite.hold, hold)
+    assert.equal(invite.assigned, '')
+    assert.equal(invite.status, '待确认')
+    screen.request()
+    screen.reason.value = '时间冲突'
+    screen.submit()
+    assert.equal(invite.rounds[0].result, '已拒接')
+    assert.equal(invite.rounds[0].id, round.id)
+  }
+})
+
+test('B D09 · 到点从工作台重开仍受限，整体资格优先，邀请真正超时后拒接也不可用', () => {
+  const vm = desk()
+  vm.clock.value = vm.invite.start
+  vm.tick()
+  vm.openSummary(vm.overview.value.tasks[0])
+  const screen = vm.d09(vm.calls[0][1])
+  assert.match(screen.row.value.warning, /已到预约开始时间/)
+  vm.p.until = vm.clock.value
+  assert.match(screen.row.value.warning, /资格已到期/)
+  screen.request()
+  screen.reason.value = '时间冲突'
+  vm.invite.invitation.until = Date.now() - 1
+  screen.submit()
+  assert.equal(screen.row.value, undefined)
+  assert.equal(screen.panel.value, '')
+  assert.equal(vm.invite.assigned, '')
+  assert.ok(!vm.invite.rounds?.some(r => r.result === '已拒接'))
 })

@@ -47,6 +47,8 @@ function readRow({ account, order }, member, at, time) {
   if (member.until && member.until <= time) row.warning = receptionNotice(member, time)
   else if (order.cancelReview) row.warning = '取消待核实，暂不能接单'
   else if (!qualified(member, order, row.end, true)) row.warning = '该项目资格需复核，暂不能接单'
+  // 原约开始时刻只限制接受。邀请截止仍按本轮真实倒计时处理，未到期可拒接。
+  else if (time >= row.start) row.warning = '已到预约开始时间，不能接单，请联系平台核实'
   else if (member.rest) row.warning = receptionNotice(member, time)
   else if (!checkSlot(account, { ...order, requested: member.id }).person)
     row.warning = '排班或接单条件已变，请联系平台核实'
@@ -133,8 +135,18 @@ export function useStaffOrder() {
     return current
   })
   function act(action, data = {}) {
+    if (!shown.value) return false
+    // 接受前重读本轮、真实截止时间和业务时钟，覆盖两次倒计时刷新之间的变化。
+    if (secondAppearance.value && action === '接受') {
+      tick()
+      const invitation = row.value
+      if (invitation?.stage !== 'invite' || invitation.warning) {
+        toast(invitation?.warning || '邀请已失效，请查看最新安排')
+        return false
+      }
+    }
     const r = record.value
-    if (!shown.value || !r || !row.value) return false
+    if (!r || !row.value) return false
     const error = staffAction(r.account, r.order, member.value, row.value, action, data, businessTime())
     if (!error && action === '接受') round.value = 0
     message.value = error || ''
@@ -142,14 +154,26 @@ export function useStaffOrder() {
     tick()
     return !error
   }
+  let stopChecking
   function closeFields() {
-    showFields.value = emergency.value = false
+    stopChecking?.()
+    stopChecking = undefined
+    showFields.value = false
+    emergency.value = false
   }
   function reveal(urgent = false) {
+    if (secondAppearance.value && urgent && (!fields.value.length || !row.value?.urgent || emergency.value)) return
     closeFields()
     if (act('查看资料', { emergency: urgent, failed: consume('资料读取失败') })) {
       emergency.value = urgent
       showFields.value = true
+      // 每次查看对应一次留痕。先结束本次监听再收起，旧权限不能干扰下一次查看。
+      if (secondAppearance.value) {
+        stopChecking = watch(fields, (current, previous) => {
+          if (current.length !== previous.length ||
+            current.some(([key, value], i) => key !== previous[i][0] || value !== previous[i][1])) closeFields()
+        }, { flush: 'sync' })
+      }
     }
   }
   const fields = computed(() =>
@@ -162,6 +186,7 @@ export function useStaffOrder() {
     if (previous && !value && shown.value) uni.pageScrollTo({ scrollTop: 0, duration: 0 })
   })
   onHide(closeFields)
+  onUnload(closeFields)
   function open(page, replace = false) {
     if (row.value) go('staff/' + page, { no: no.value, version: version.value }, replace)
   }
