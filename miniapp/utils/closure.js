@@ -43,7 +43,9 @@ export function clearance(a, rows) {
     if (o.legacy || !p?.id) continue
     const staff = p.id
     if ((o.assigned === staff || o.invitation?.staff === staff) && open(o))
-      add('待办服务单', o.no + ' · ' + o.status, 'staff/detail', { no: o.no, version: o.version })
+      add('待办服务单', o.no + ' · ' + o.status, 'staff/detail', {
+        no: o.no, version: o.version, ...(o.invitation?.staff === staff ? { round: o.invitation.id } : {}),
+      })
     if (o.compensation?.user === a.id && o.compensation.status === '待审核')
       add('补偿待核实', o.no, 'staff/detail', { no: o.no, version: o.version })
     if (

@@ -15,6 +15,9 @@ import {
   consume,
 } from './local.js'
 import { fieldsFor, staffAction, staffView } from '../utils/staff.js'
+import { secondAppearance } from './appearance.js'
+import { checkSlot } from '../utils/booking.js'
+import { qualified } from '../utils/schedule.js'
 import { services } from '../mock/services.js'
 import { localTime } from '../utils/format.js'
 
@@ -25,7 +28,31 @@ export function timerLabel(ms, hours = false) {
   const pad = (n) => String(n).padStart(2, '0')
   return (hours ? pad(Math.floor(s / 3600)) + ':' : '') + pad(Math.floor(s / 60) % 60) + ':' + pad(s % 60)
 }
-export const openOrder = (row) => go('staff/detail', { no: row.no, version: row.version })
+export function openOrder(row) {
+  const args = { no: row.no, version: row.version }
+  if (secondAppearance.value && row.stage === 'invite') args.round = row.round
+  go('staff/detail', args)
+}
+
+export function receptionNotice(member, time) {
+  if (member.until && member.until <= time) return '资格已到期，暂不能接新单'
+  return member.rest ? '休息中，恢复接单后可接受有效邀请' : ''
+}
+
+// 先按现有关系裁剪资料。邀请可能仍有效，但当前不具备接受条件，仍可进详情拒接。
+function readRow({ account, order }, member, at, time) {
+  const row = staffView(account, order, member, at)
+  if (!secondAppearance.value || row?.stage !== 'invite') return row
+  if (!Number.isSafeInteger(row.round) || row.round < 1) return
+  if (member.until && member.until <= time) row.warning = receptionNotice(member, time)
+  else if (order.cancelReview) row.warning = '取消待核实，暂不能接单'
+  else if (!qualified(member, order, row.end, true)) row.warning = '该项目资格需复核，暂不能接单'
+  else if (member.rest) row.warning = receptionNotice(member, time)
+  else if (!checkSlot(account, { ...order, requested: member.id }).person)
+    row.warning = '排班或接单条件已变，请联系平台核实'
+  return row
+}
+
 export function useStaff() {
   const epoch = lab.epoch
   const valid = computed(
@@ -69,7 +96,7 @@ export function useStaff() {
   const list = computed(() =>
     member.value
       ? records()
-          .map(({ account, order }) => staffView(account, order, member.value, at.value))
+          .map(entry => readRow(entry, member.value, at.value, time.value))
           .filter(Boolean)
       : [],
   )
@@ -86,23 +113,30 @@ export function useStaffOrder() {
   const { member, at, tick, shown } = session
   const no = ref(''),
     version = ref(0),
+    round = ref(0),
     showFields = ref(false),
     emergency = ref(false),
     message = ref('')
   onLoad((q) => {
     no.value = q.no
     version.value = Number(q.version)
+    round.value = Number(q.round ?? 0)
   })
   const record = computed(
     () => member.value && records().find((r) => r.order.no === no.value && r.order.version === version.value),
   )
-  const row = computed(
-    () => record.value && staffView(record.value.account, record.value.order, member.value, at.value),
-  )
+  const row = computed(() => {
+    if (!record.value) return
+    const current = readRow(record.value, member.value, at.value, session.time.value)
+    // 接单不递增订单版本。旧邀请链接不能成为已接订单入口，也不能指向新一轮。
+    if (secondAppearance.value && current && current.round !== round.value) return
+    return current
+  })
   function act(action, data = {}) {
     const r = record.value
     if (!shown.value || !r || !row.value) return false
     const error = staffAction(r.account, r.order, member.value, row.value, action, data, businessTime())
+    if (!error && action === '接受') round.value = 0
     message.value = error || ''
     if (error) toast(error)
     tick()

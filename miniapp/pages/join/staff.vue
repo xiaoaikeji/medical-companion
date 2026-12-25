@@ -1,4 +1,5 @@
 <script setup>
+import StaffOrdersSecond from './components/staff_orders_second.vue'
 import StaffSecond from './components/staff_second.vue'
 import { secondAppearance } from '@/store/appearance.js'
 import { computed, ref } from 'vue'
@@ -6,12 +7,12 @@ import { onLoad, onShow } from '@dcloudio/uni-app'
 import { go, changeRole, records, consume, businessTime, toast } from '@/store/local.js'
 import { avatar, saving, chooseAvatar } from '@/store/account.js'
 import {score} from '@/utils/reviews.js'
-import { useStaff, openOrder, shortTime } from '@/store/staff.js'
+import { useStaff, openOrder, shortTime, receptionNotice } from '@/store/staff.js'
 import { invitationTime, staffMoney, taskLabel, workOverview } from '@/utils/staff-display.js'
 import { dateKey, ranges, hm } from '@/utils/schedule.js'
 import { localTime } from '@/utils/format.js'
 import { careIcons } from '@/config/care-icons.js'
-const { member: p, at, time, list, toggleRest: changeRest, shown } = useStaff()
+const { member: p, at, time, list, tick, toggleRest: changeRest, shown } = useStaff()
 const titles = ['工作台', '接单', '服务订单', '我的']
 const tabs = ['待服务', '服务中', '待确认完成', '历史']
 const index = ref(0),
@@ -28,7 +29,7 @@ const closed = computed(() =>
     ? records().flatMap(({ order }) =>
         order.owner === p.value.user ? [] : (order.rounds || [])
           .filter((r) => r.staff === p.value.id && r.result !== '已接单')
-          .map((r) => ({ result: r.result, time: localTime(r.at) })),
+          .map((r) => ({ result: r.result, time: localTime(r.at), at: r.at })),
       )
     : [],
 )
@@ -62,6 +63,55 @@ const filtered = computed(() =>
   ),
 )
 const rows = computed(() => (index.value === 1 ? invites.value : filtered.value.slice(0, limit.value)))
+const ended = computed(() => index.value === 1 && filter.value === 1)
+const listTabs = computed(() => index.value === 1
+  ? [!failed.value && invites.value.length ? '待接邀请 ' + invites.value.length : '待接邀请', '已结束']
+  : tabs)
+const results = computed(() => ended.value && !failed.value
+  ? [...closed.value].sort((a, b) => b.at - a.at).slice(0, limit.value).map(({ result, time }) => ({ result, time }))
+  : [])
+const notice = computed(() => index.value === 1 && !ended.value && p.value ? receptionNotice(p.value, time.value) : '')
+const emptyText = computed(() => index.value === 1
+  ? (ended.value ? '暂无已结束的邀请' : '暂无待接邀请')
+  : ['暂无待服务订单', '暂无进行中的服务', '暂无等待用户确认的订单', '暂无历史订单'][filter.value])
+
+function serviceNotice(r) {
+  if (r.restricted || r.warning || r.help) return r.restricted || r.warning || r.help
+  if (r.exit) return '退出申请 · ' + r.exit
+  if (r.handover) return r.handover
+  if (r.checkin === '客服核实中') return '到场签到待客服核实'
+  if (r.extra?.status === '待双方确认')
+    return r.extra.by === '下单人' ? '用户申请加时，待你确认' : '已申请加时，待用户确认'
+  if (r.stage === 'compensation' && r.compensation) return '出发与到场补偿 · ' + r.compensation
+  if (r.paused) return '暂停自动完成'
+  return r.early ? '提前结束，已处理' : ''
+}
+
+// 只给列表传递摘要，不带办理事项、授权资料和付款明细。
+const summaries = computed(() => {
+  if (failed.value || ended.value) return []
+  return rows.value.map(r => {
+    const { no, version, round, name, time, area, person, type, deadline } = r
+    const start = time || localTime(r.start)
+    const finish = localTime(r.end)
+    const until = finish.slice(0, 10) === start.slice(0, 10) ? finish.slice(11) : finish.slice(5)
+    const warning = deadline ? r.warning : serviceNotice(r)
+    return {
+      no, version, round, name, area, person, type, deadline, warning,
+      period: start + ' – ' + until,
+      title: r.title,
+      action: deadline ? (warning ? '查看邀请' : '处理邀请') : r.stage === 'compensation' ? '查看补偿' : '查看详情',
+      commission: deadline ? staffMoney(r.estimate) : '',
+    }
+  })
+})
+function openItem(item) {
+  if (!shown.value || !p.value || failed.value || ended.value || secondPanel.value) return
+  tick()
+  const row = rows.value.find(r => r.no === item.no && r.version === item.version && r.round === item.round)
+  if (row) openOrder(row)
+  else toast('安排已变化，请查看最新列表')
+}
 const links = [
   ['calendar', '我的排班', 'staff/schedule'],
   ['shield', '技能与偏好', 'staff/skills'],
@@ -120,14 +170,19 @@ onLoad((q) => {
   if (q.tab) select(Number(q.tab))
 })
 onShow(() => {
-  if (index.value === 1 && !invites.value.length && live.value.length) filter.value = 0
+  if (!secondAppearance.value && index.value === 1 && !invites.value.length && live.value.length) filter.value = 0
 })
 </script>
 <template>
-  <view v-if="p" class="care-page care-work" :class="{ 'care-second': secondPanel }">
+  <view v-if="p" class="care-page care-work" :class="{ 'care-second': secondAppearance }">
     <view class="care-header"
-      ><custom-page-header :title="titles[index]" :inverse="!secondPanel" />
-      <view v-if="index === 2" class="segments">
+      ><custom-page-header :title="titles[index]" :inverse="!secondAppearance" />
+      <view v-if="secondAppearance && !secondPanel" class="staff-strip" role="tablist">
+        <view v-for="(s, i) in listTabs" :key="i" :id="'staff-filter-' + i" class="staff-filter"
+          :class="{ current: i === filter }" role="tab" :aria-selected="i === filter"
+          hover-class="bc-press" @tap="select(index, i)">{{ s }}</view>
+      </view>
+      <view v-else-if="index === 2" class="segments">
         <view
           v-for="(s, i) in tabs"
           :key="s"
@@ -144,6 +199,11 @@ onShow(() => {
       @rest="toggleRest" @user="p && shown && changeRole(false)" @avatar="p && shown && chooseAvatar($event)"
       @navigate="p && shown && go($event)" @select="select" @order="openSummary" @expand="expanded = !expanded"
     />
+    <StaffOrdersSecond v-else-if="secondAppearance" class="orders-b"
+      :failed="failed" :rows="summaries" :results="results" :empty-text="emptyText"
+      :more="ended ? limit < closed.length : index === 2 && limit < filtered.length"
+      :notice="notice"
+      @visit="openItem" @retry="select(index, filter)" @more="limit += 20" />
     <template v-else-if="index === 0">
       <view class="bc-hero">
         <view class="bc-between"
@@ -326,6 +386,9 @@ onShow(() => {
   </view>
 </template>
 <style scoped>
+.staff-strip { display:flex; background:#fff; }
+.staff-filter { flex:1; text-align:center; height:max(44px,98rpx); line-height:max(44px,98rpx); color:var(--care-muted); font-size:max(13px,29rpx); }
+.staff-filter.current { font-weight:600; color:#343331; border-bottom:3rpx solid #393939; }
 .care-work .symbol { width:21px; height:21px; flex:none; }
 .staff-profile { padding:20px 16px 6px; }
 .staff-meta { flex:1; min-width:0; overflow-wrap:anywhere; }
