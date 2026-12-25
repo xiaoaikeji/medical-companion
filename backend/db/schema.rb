@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_24_100100) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_25_101100) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -531,10 +531,19 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_24_100100) do
     t.string "number", null: false
     t.bigint "paid"
     t.datetime "paid_at"
+    t.string "payment_no"
+    t.jsonb "payment", default: {}, null: false
+    t.jsonb "refund", default: {}, null: false
+    t.bigint "refunded", default: 0, null: false
+    t.string "refund_status", default: "none", null: false
+    t.integer "lock_version", default: 0, null: false
+    t.index "((payment ->> 'mch_id'::text)), ((payment ->> 'transaction_no'::text))", name: "unique_pass_transaction", unique: true
     t.index ["app_id"], name: "index_pass_purchases_on_app_id"
     t.index ["marketing_offer_id"], name: "index_pass_purchases_on_marketing_offer_id"
     t.index ["number"], name: "index_pass_purchases_on_number", unique: true
+    t.index ["payment_no"], name: "index_pass_purchases_on_payment_no", unique: true
     t.index ["user_id"], name: "index_pass_purchases_on_user_id"
+    t.check_constraint "refunded >= 0 AND refunded <= COALESCE(paid, 0::bigint) AND (NOT refund ? 'items'::text OR jsonb_typeof(refund -> 'items'::text) = 'array'::text)", name: "pass_transaction_balance"
   end
 
   create_table "patients", force: :cascade do |t|

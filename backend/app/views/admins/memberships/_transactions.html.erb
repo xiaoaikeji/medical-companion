@@ -11,12 +11,18 @@
   <tbody>
     <% @transactions.each do |row| %>
       <% redemption = row.kind == "redemption" || row.parent&.kind == "redemption"
-         original = redemption && @pass_orders&.fetch(row.parent&.number || row.number, nil) %>
+         original = redemption && @pass_orders&.fetch(row.parent&.number || row.number, nil)
+         sale = @card_sales&.fetch(row.parent&.number || row.number, nil) if (row.parent || row).kind == "card"
+         url = if sale
+           admins_benefit_path("plan", sale, anchor: row.parent_id ? "pass-refund-#{row.number}" : "pass-refunds")
+         elsif original
+           admins_order_path(original, anchor: "pass-returns")
+         end %>
       <tr>
         <%= admin_list_id(row.id) %>
         <td class="px-2"><%= render "admins/shared/list_text", text: row.parent&.kind == "redemption" ? "退次" : member_transaction_kind(row) %></td>
         <td class="px-2" data-label="交易单号"><%= render "admins/shared/list_text", text: row.number,
-              url: (admins_order_path(original, anchor: "pass-returns") if original), target: "_blank", rel: "noopener" %></td>
+              url: url, target: "_blank", rel: "noopener" %></td>
         <td class="px-2 marketing-summary" data-label="金额"><%= render "admins/shared/list_text", text: redemption ? "—" : financial_amount(row.cents) %></td>
         <td class="px-2 marketing-status" data-label="状态"><%= render "admins/shared/list_text", text: member_transaction_state(row) %></td>
         <td class="px-2 text-nowrap" data-label="记录时间"><%= admin_list_time(row.created_at) %></td>
@@ -28,7 +34,7 @@
             "原交易" => row.parent&.number || row.data.dig("previous","purchase"),
             "目标等级" => row.data["title"], "升级时已抵扣" => (financial_amount(row.data["credit"]) if row.data["credit"]),
             "累计已退" => (financial_amount(row.cents - row.net) unless row.parent_id || redemption),
-            "退款处理中" => (financial_amount(row.net - row.available) unless row.parent_id || redemption),
+            "退款处理中" => (financial_amount(sale ? sale.pending_refunds.sum { |r| r["amount_cents"] } : row.net - row.available) unless row.parent_id || redemption),
             "剩余实付" => (financial_amount(row.net) if row.kind == "purchase" && row.state.in?(%w[active ended reconcile])),
             "关联购买" => (@purchases[row.number]&.map(&:number)&.join("、") if row.kind == "purchase"),
             "处理方式" => member_intent(row),

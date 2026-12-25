@@ -46,6 +46,12 @@ module Admins::RecordHistoryHelper
 
   def record_target_path(log)
     id = log.target_id
+    if log.action == "plan.refund" && log.details["card_action"] && Marketing.log_scope("plan", current_admin, user_access).exists?(log.id)
+      sale = PassPurchase.where(user_id: id, app_id: user_access.apps.select(:id)).find_by(number: log.details["number"])
+      if sale && user_access.users.exists?(sale.pass_card&.holder_id)
+        return admins_benefit_path("plan", sale, anchor: "pass-refund-#{log.details['refund_no']}")
+      end
+    end
     if log.category == "membership" && Memberships.log_scope(current_admin, user_access).exists?(log.id)
       return admins_membership_levels_path if log.target_type == "Setting" && log.details["level_change"]
 

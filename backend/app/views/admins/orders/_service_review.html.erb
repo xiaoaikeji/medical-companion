@@ -1,5 +1,15 @@
 <% data = quote.basis
    cash = data.fetch("cash")
+   sale = data["card"]
+   if sale
+     request = @sale
+     times = { "购卡单号" => order.number, "购卡时间" => admin_list_time(order.paid_at), "售后编号" => @review_number }
+     status = PassSales::Plan::ACTIONS[sale.fetch("action")]
+     reason = PassSales::Request.note(order, request)
+     url = pass_review_admins_benefit_path("plan", order, @detail_context)
+     reference = { "建议退款" => financial_amount(cash["suggested_cents"], fallback: "待客服定额"),
+                   "份额参考" => financial_amount(cash["reference_cents"], fallback: "待核实") }
+   else
    service = data.fetch("service")
    request = order.service_refunds.find { |row| row["refund_no"] == @review_number }
    time = ->(key) { admin_list_time(Time.zone.iso8601(service.fetch(key))) }
@@ -9,13 +19,16 @@
              "原支付单号" => data["payment_no"], "退款单号" => @review_number }
    status = data["interruption"] ? "部分履约结案" : Order::STATES[data["status"]]
    reason = Appointments::ServiceRefund.reason_for(order, request)
+   url = service_review_admins_order_path(order, @context)
+   end
    applied = financial_amount(request["requested_cents"], fallback: "未填写")
    amounts = { "原实付" => cash["paid_cents"], "累计已退" => cash["refunded_cents"],
                "其他申请占用" => cash["reserved_cents"], "可退上限" => cash["ceiling_cents"] }.transform_values { |n| order_amount(n) }
+   unless sale
    reference = { "建议退款" => (cash["suggested_cents"] ? "#{order_amount(cash['suggested_cents'])}（#{quote.suggestion['reason']}）" : "待客服定额"),
                  "中断核退" => (order_amount(data.dig("interruption", "refund_target")) if data["interruption"]),
                  "剩余参考" => (financial_amount(cash["reference_cents"], fallback: "无剩余参考") if data["interruption"]) }.compact
-   url = service_review_admins_order_path(order, @context) %>
+   end %>
 <% if @review_decision == "reject" %>
   <%= render layout: "admins/shared/action_dialog", locals: { modal_id: "service-review", title: "驳回服务退款",
         scope: :service_review, reopen: true, scrollable: true, disabled: data["blocked"].present? || @service_draft.present?,
@@ -47,11 +60,11 @@
   <% plan = quote.actions
      suggested = quote.suggestion["actions"]
      edits = @service_draft || @service_edits || {}
-     project = order.item["name"]
-     parties = Appointments::Cancellation::PARTIES
+     project = sale ? order.snapshot["name"] : order.item["name"]
+     parties = sale ? { "unknown" => "请选择责任" }.merge(PassSales::Review::PARTIES) : Appointments::Cancellation::PARTIES
      initial_step = service_review_step(flash[:alert], @service_draft)
      amount_error = @service_draft && initial_step == 1 && parties.key?(edits["party"].presence || data["party"])
-     blocked = data["blocked"].present? || @service_draft.present? || !plan["amount_cents"]
+     blocked = data["blocked"].present? || @service_draft.present? || (!plan["amount_cents"] && cash["paid_cents"].positive?)
      help = { "其他申请占用" => "同一笔支付还有其他退款未办完，这部分暂时不能再退。", "可退上限" => "原实付减去累计已退和其他申请占用，本笔预留的金额不用再扣。" } %>
   <%= render "admins/shared/enhanced_select_assets" %>
   <% content_for :head do %><%= javascript_include_tag "admins/service_review", defer: true %><% end %>
@@ -63,7 +76,7 @@
         <%= f.hidden_field :number, value: @review_number %>
         <%= f.hidden_field :decision, value: @review_decision %>
         <header class="modal-header py-2 gap-2 px-3 px-lg-4">
-          <h2 class="modal-title" id="service-review-title">审核服务退款</h2>
+          <h2 class="modal-title" id="service-review-title"><%= sale ? "审核购卡售后" : "审核服务退款" %></h2>
           <span class="badge bg-secondary-lt d-none d-sm-inline-flex"><%= status %></span>
           <span class="spinner-border spinner-border-sm ms-auto text-primary invisible" role="status" data-loading>
             <span class="visually-hidden">正在试算</span>
@@ -75,7 +88,7 @@
         </header>
         <nav class="pt-3 pb-2 px-lg-4 border-bottom" aria-label="审核步骤">
           <ol class="steps steps-counter mb-0">
-            <% ["金额与责任", "权益与佣金", "确认方案"].each.with_index(1) do |title, step| %>
+            <% ["金额与责任", sale ? "购买权益" : "权益与佣金", "确认方案"].each.with_index(1) do |title, step| %>
               <li class="step-item">
                 <button type="button" data-to="<%= step %>" class="w-100 border-0 bg-transparent mt-1 px-0"><%= title %></button>
               </li>
@@ -88,15 +101,15 @@
             <% if data["blocked"] %><div class="mx-3 mt-3 alert alert-warning" role="alert"><%= data["blocked"] %>，暂不能核准。</div><% end %>
             <div class="row g-0 justify-content-center min-h-100">
               <section class="col-12 col-xl-11 p-3 px-md-4 py-xl-4" aria-label="金额与责任" data-panel="1">
-                <%= render "service_amount", f: f, project: project, times: times, reason: reason, applied: applied, amounts: amounts, help: help,
+                <%= render "admins/orders/service_amount", f: f, project: project, times: times, reason: reason, applied: applied, amounts: amounts, help: help,
                       reference: reference, edits: edits, plan: plan, parties: parties, data: data, request: request %>
               </section>
-              <section class="col-12 col-xl-11 p-3 px-md-4 py-xl-4" aria-label="权益与佣金" data-panel="2" hidden>
-                <%= render "service_impacts", f: f, data: data, plan: plan, edits: edits, suggested: suggested %>
+              <section class="col-12 col-xl-11 p-3 px-md-4 py-xl-4" aria-label="<%= sale ? '购买权益' : '权益与佣金' %>" data-panel="2" hidden>
+                <%= render "admins/orders/service_impacts", f: f, data: data, plan: plan, edits: edits, suggested: suggested %>
               </section>
               <section class="col-12" aria-label="确认方案" data-panel="3" hidden>
-                <%= render "service_confirmation", f: f, project: project, times: times, reason: reason, applied: applied, amounts: amounts,
-                      reference: reference, held: order_amount(request["amount_cents"]), data: data, plan: plan, mandatory: suggested != plan %>
+                <%= render "admins/orders/service_confirmation", f: f, project: project, times: times, reason: reason, applied: applied, amounts: amounts,
+                      reference: reference, held: order_amount(request["amount_cents"]), data: data, plan: plan, mandatory: suggested != plan || data["adjusted_shares"] %>
               </section>
             </div>
           </div>

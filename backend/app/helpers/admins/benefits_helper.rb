@@ -1,7 +1,7 @@
 module Admins::BenefitsHelper
   STATES = { "used" => "已使用", "held" => "已冻结", "expired" => "已过期", "available" => "可用",
     "future" => "未生效", "replaced" => "已补券", "paid" => "已付款", "closed" => "已关闭", "reserved" => "待付款",
-    "active" => "使用中", "inactive" => "待激活", "gifting" => "转赠中", "refunded" => "已退款", "exhausted" => "已用完",
+    "active" => "使用中", "inactive" => "待激活", "gifting" => "转赠中", "refunded" => "已作废", "reviewing" => "售后待审核", "exhausted" => "已用完",
     "confirmed" => "已确认", "returned" => "已退次", "failed" => "退款失败" }.freeze
   SOURCES = { "admin" => "后台发放", "claim" => "主动领取", "newcomer" => "新人领券", "replacement" => "售后补券" }.freeze
   EVENTS = { "replace" => "补券", "return" => "返券", "reserve" => "提交购卡订单", "gift" => "发起转赠",
@@ -40,10 +40,17 @@ module Admins::BenefitsHelper
 
   def benefit_entry_status(entry)
     if entry.kind == "refund"
+      if entry.cents.zero?
+        return { "held" => "售后锁定", "confirmed" => "已作废", "failed" => "已释放", "closed" => "已调整" }.fetch(entry.state)
+      end
       return { "held" => "退款处理中", "confirmed" => "已退款", "failed" => "退款失败" }.fetch(entry.state)
     end
 
     { "held" => "已预约", "confirmed" => "已核销", "returned" => "已退次", "closed" => "已取消" }.fetch(entry.state)
+  end
+
+  def pass_counts(groups, counts)
+    counts.map { |k, n| "#{groups.fetch(k)['title']} #{n} 次" }.join("、").presence || "不扣次数"
   end
 
   def benefit_event_action(event)

@@ -282,6 +282,14 @@ class OperationLogDetails
         value = log.details[key]
         [ label, value ] if value.is_a?(Integer) || value.is_a?(String)
       end.to_h
+      if log.action == "plan.refund" && log.details["card_action"]
+        facts = log.details
+        rows["售后编号"] = facts["refund_no"]
+        rows["处理范围"] = PassSales::Plan::ACTIONS[facts["card_action"]]
+        rows["本次份额"] = "#{facts['units']} 次"
+        rows["办理结果"] = PassSales::Plan::STATES[facts["step"]]
+        rows["本笔金额"] = Yuan.format(facts["cents"]) if facts["cents"]
+      end
       { "name" => "名称", "enabled" => "启用", "stock" => "总量", "per_user" => "每人上限", "category_id" => "分类",
         "terms" => "权益条件", "days" => "默认天数", "reissue_days" => "补发券有效期（天）",
         "activate_by" => "激活截止时间", "expires_at" => "到期时间" }.each do |key, label|

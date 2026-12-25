@@ -558,6 +558,47 @@ class OrderConcurrencyTest < ActiveSupport::TestCase
     clear_desk
   end
 
+  test "pass purchase double intake and competing reviews only retire or release one set of shares" do
+    arrival_setup
+    other = create_authorized_admin!(username: "card_reviewer", role: "operator")
+    group = { title: "门诊", items: [ @service.code ], units: 3, durations: { @service.code => @service.duration } }
+    plan = MarketingOffer.create!(kind: "plan", enabled: true, name: "陪诊三次卡",
+      terms: { groups: { office: group }, price: 90000, activation: "first", days: 60 })
+    offer = MarketingOffer.create!(name: "购卡抵扣券", kind: "coupon", enabled: true, terms: {})
+    coupon = Coupon.create!(user: @buyer, app: @apps.first, marketing_offer: offer, state: "available", source: "claim",
+      starts_at: 1.day.ago, expires_at: 2.days.from_now,
+      snapshot: { name: offer.name, scope: "plans", plans: [ plan.id ], minimum: 0, discount: 90000, points: false })
+    options = { user: @buyer, offer: plan, coupon: coupon }
+    row = Marketing::Passes.reserve!(**options, version: plan.lock_version, number: SecureRandom.hex, app: @apps.first,
+      expected: Marketing::Passes.price(**options))
+    card = Marketing::Passes.settle!(purchase: row, outcome: "paid", cents: 0, paid_at: Time.current)
+    intake = PassSales::Request
+    ticket = intake.preview(@a, row.id, action: "void")["ticket"]
+    first = nil
+    claim = ->(session) { intake.request!(session, row.id, ticket: ticket, reason: "近期不便使用") }
+    race(-> { first = claim.call(@a) }) { assert_equal first, claim.call(@b) }
+    assert_equal 1, row.reload.refund_items.size
+    assert_equal "held", card.reload.status
+    args = { number: first.fetch("refund_no"), changes: { "party" => "user" } }
+    desk = PassSales::Review.preview(@desk, row.id, **args)
+    rival = PassSales::Review.preview(other, row.id, **args)
+    race(-> { PassSales::Review.decide!(@desk, row.id, ticket: desk.ticket, **args) }) do
+      assert_raises(Catalog::Error) { PassSales::Review.decide!(other, row.id, ticket: rival.ticket, **args) }
+    end
+    assert_equal 1, card.pass_entries.where(state: "confirmed").count
+    assert_equal 1, MarketingEvent.where(coupon: coupon, action: "return").count
+    assert_equal "available", coupon.reload.status
+    assert_equal "none", row.reload.refund_status
+    assert_equal "retired", row.state
+  ensure
+    if other
+      Setting.where(key: "admin_user_access:#{other.id}").delete_all
+      other.delete
+    end
+    Log.where(category: "plan", target_id: @buyer.id, target_type: "User").delete_all
+    clear_desk
+  end
+
   test "two handlers and a card refund serialize on the original redemption" do
     arrival_setup
     sample = pass_card.pass_purchase

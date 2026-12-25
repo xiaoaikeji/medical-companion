@@ -4,11 +4,12 @@
    selects = { enhanced_select: "single", inline_dropdown: true }
    choices = Appointments::RefundReview::COUPONS
    sections = { points: ([:gift, "积分"] if points || grant), coupon: ([:templates, "优惠券"] if coupon),
-                level: ([:user, "会员"] if level), commission: [:wallet, "佣金"] } %>
+                level: ([:user, "会员"] if level), commission: ([:wallet, "佣金"] if commission) } %>
 <div class="d-flex flex-column min-h-100">
   <div class="d-flex align-items-center gap-2 flex-wrap pb-3">
     <% if @service_draft %>
       <strong>请核对调整项</strong>
+    <% elsif data["cash"]["paid_cents"].zero? %><strong>仅退购卡权益</strong>
     <% else %>
       <span>拟退<span class="d-none d-sm-inline">金额</span></span><strong class="h3 mb-0"><%= order_amount(plan["amount_cents"]) %></strong>
       <span class="text-secondary border-start ps-2"><%= data["party"] == "unknown" ? "责任待核实" : Appointments::Cancellation::PARTIES[data["party"]] %></span>
@@ -17,6 +18,31 @@
     <button type="button" data-recalculate class="btn btn-sm ms-auto ms-md-0 px-2"><span class="d-none d-sm-inline-flex"><%= render "layouts/admins/icon", name: :calculator %></span>重新试算</button>
   </div>
   <div class="list-group list-group-flush border-top flex-grow-1">
+    <% if data["card"] && data["card"]["state"] == "paid" && data.dig("cash", "paid_cents").positive? %>
+      <div class="list-group-item px-0 py-3 bg-transparent" data-shares>
+        <div class="row g-2 align-items-start">
+          <div class="col-md-6">
+            <h3 class="h4 mb-1">卡内次数</h3>
+            <div>原申请 · <%= PassSales::Plan::ACTIONS[@sale.dig("input", "action")] %> <%= pass_counts(@card.groups, @sale.dig("input", "counts")) if @sale.dig("input", "counts").any? %></div>
+            <div>本次<%= PassSales::Plan::ACTIONS[data["card"]["action"]] %> · <%= pass_counts(@card.groups, data["card"]["counts"]) %></div>
+            <div class="text-secondary">累计退清或整卡退出会作废全部余次。</div>
+          </div>
+          <div class="col-md-6">
+            <%= f.label :card_action, "处理方式", class: "form-label mb-1" %>
+            <%= f.select :card_action, PassSales::Plan::ACTIONS.invert, { selected: edits["card_action"] || data.dig("selection", "action") }, class: "form-select", data: selects %>
+            <div class="row g-2 mt-1" data-units>
+              <% @card.groups.keys.sort.each_with_index do |key, i| %>
+                <div class="col-sm-6">
+                  <%= f.label "units_#{i}", "#{@card.groups[key]['title']}（最多 #{data['card']['remaining'][key]} 次）", class: "form-label mb-1" %>
+                  <%= f.number_field "units_#{i}", min: 0, max: data["card"]["remaining"][key], inputmode: "numeric", class: "form-control",
+                        value: edits.fetch("units_#{i}", data["selection"]["counts"][key]) %>
+                </div>
+              <% end %>
+            </div>
+          </div>
+        </div>
+      </div>
+    <% end %>
     <% sections.compact.each do |key, (icon, title)| %>
       <div class="list-group-item bg-transparent px-0 py-3 py-md-2 d-flex flex-column flex-grow-1 justify-content-center">
         <div class="row align-items-center gy-2 gx-3 gx-xl-4">

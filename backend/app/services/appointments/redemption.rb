@@ -14,7 +14,7 @@ module Appointments
       hold = MarketingEvent.lock.find_by!(kind: "plan", action: "hold", pass_entry: entry, pass_card: card,
         user_id: order.user_id, number: order.order_no)
       unless Marketing.plans == PeizhenMarketing && terms["units"] == 1 && item == order.item["code"] &&
-          purchase.state == "paid" && !card.gifting? && !card.pass_entries.exists?(kind: "refund", state: "held") &&
+          purchase.state == "paid" && !card.gifting? && !card.refund_frozen? &&
           card.groups.fetch(bucket).fetch("items").include?(item) && card.remaining.fetch(bucket) >= 0 &&
           hold.facts.values_at("card", "bucket", "item", "beneficiary") == [ card.id, bucket, item, order.user_id ] &&
           hold.facts.dig("slot", "selected_skill_ids") == order.snapshot["selected_skill_ids"] &&

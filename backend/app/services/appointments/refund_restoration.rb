@@ -53,11 +53,16 @@ module Appointments
     def return_number = @item["refund_no"]
     def return_remark = @item["kind"] == "service" ? "服务售后退款" : "取消预约退款"
 
-    def points!
-      facts = @basis.fetch("points")
+    def original_spend(facts)
       original = PointOperation.find_by!(id: facts["spend_id"], user: @user, order_id: @order.id,
         kind: "spend", source: "checkout", number: @order.order_no)
       raise Points::Mismatch unless original.allocation == @order.checkout["allocations"] && original.amount == facts["spent"]
+      original
+    end
+
+    def points!
+      facts = @basis.fetch("points")
+      original = original_spend(facts)
       if facts["expired_point_days"]
         setting = Setting.lock("FOR SHARE").find_by(key: "marketing")
         raise Points::Mismatch unless (setting&.settings&.fetch("expired_point_days", 7) || 7) == facts["expired_point_days"]

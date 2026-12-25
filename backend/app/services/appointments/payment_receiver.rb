@@ -30,29 +30,41 @@ module Appointments
       END AS segment_number
     SQL
 
+    # The public finance table remains read-only. Resolve access before the
+    # union and keep the source explicit even when primary keys overlap.
+    def self.finance_scope(access)
+      appointments = access.orders.select("id, user_id, app_id, order_no, payment_no, payment, refund, paid, payable, refunded, details")
+      purchases = PassPurchase.where(user_id: access.users.select(:id), app_id: access.apps.select(:id)).where.not(payment_no: nil)
+        .select("id, user_id, app_id, number AS order_no, payment_no, payment, refund, paid, (snapshot->>'due')::bigint AS payable,
+          refunded, jsonb_build_object('kind','pass') AS details")
+      Order.unscoped.from("(#{appointments.to_sql} UNION ALL #{purchases.to_sql}) orders")
+    end
+
     def self.financial_records(kind:, admin:)
       actor = Admin.find_by(id: admin.id, enabled: true)
-      scope = actor&.view_financial_records? ? Admins::UserAccess.new(actor).orders : Order.none
+      scope = actor&.view_financial_records? ? finance_scope(Admins::UserAccess.new(actor)) : Order.none
       if kind == "refunds"
         unless Order.column_names.include?("refund")
           return Order.none.select("id, order_no, payment_no, status, NULL::text AS refund_no, NULL::timestamp AS recorded_at")
         end
         return scope.joins("CROSS JOIN LATERAL jsonb_array_elements(orders.refund->'items') AS requests(item)")
           .where("item->>'payment_no' = orders.payment_no AND (
-            (details->>'kind' IS DISTINCT FROM 'overtime' AND item->>'kind' IN ('cancellation', 'service')) OR
+            (details->>'kind' = 'pass' AND item->>'kind' = 'pass' AND item->>'applicant_id' = user_id::text
+              AND item->>'transaction_no' = payment->>'transaction_no') OR
+            (COALESCE(details->>'kind','') NOT IN ('pass','overtime') AND item->>'kind' IN ('cancellation', 'service')) OR
             (details->>'kind' = 'overtime' AND item->>'kind' = 'overtime' AND item->>'applicant_id' = orders.user_id::text
               AND item->>'transaction_no' = payment->>'transaction_no'))").select(<<~SQL.squish)
             details->>'parent_order_id' AS original_id, details->>'extra_minutes' AS extra_minutes, #{SEGMENT_NUMBER},
             (SELECT parent.order_no FROM orders parent WHERE parent.id::text = orders.details->>'parent_order_id'
               AND parent.user_id = orders.user_id AND parent.app_id = orders.app_id) AS original_number,
-            id, order_no, payment_no, payment->>'transaction_no' AS transaction_no, item->>'refund_no' AS refund_no,
+            details->>'kind' AS sale_kind, id, order_no, payment_no, payment->>'transaction_no' AS transaction_no, item->>'refund_no' AS refund_no,
             item->>'channel_refund_no' AS channel_refund_no, item->>'previous_refund_no' AS previous_refund_no,
             (item->>'refunded_at')::timestamptz AS refunded_at, (item->>'verified_at')::timestamptz AS verified_at,
             item->>'failure_reason' AS failure_reason, item->>'issue' AS refund_issue,
             item->'follow_up' <> '{}'::jsonb AS benefits_pending,
             (item->>'reviewed_at')::timestamptz AS reviewed_at, item->>'status' AS status, item->>'kind' AS request_kind,
-            CASE item->>'kind' WHEN 'overtime' THEN '加时退款' WHEN 'service' THEN '服务售后' ELSE '预约取消' END AS refund_kind,
-            CASE WHEN item->>'kind' IN ('service', 'overtime') THEN (item->>'requested_cents')::bigint
+            CASE item->>'kind' WHEN 'pass' THEN '购卡退款' WHEN 'overtime' THEN '加时退款' WHEN 'service' THEN '服务售后' ELSE '预约取消' END AS refund_kind,
+            CASE WHEN item->>'kind' IN ('service', 'overtime', 'pass') THEN (item->>'requested_cents')::bigint
               ELSE COALESCE(item#>>'{suggestion,basis,applied_cents}', item->>'amount_cents')::bigint END AS amount_cents,
             (item->>'amount_cents')::bigint AS reserved_cents, (item->>'suggested_cents')::bigint AS suggested_cents,
             (item#>>'{suggestion,basis,cash,ceiling_cents}')::bigint AS ceiling_cents,
@@ -63,16 +75,16 @@ module Appointments
           SQL
       end
       scope.where.not(payment_no: nil).where("payment->>'transaction_no' IS NOT NULL").select(<<~SQL.squish)
-        id, order_no, payment_no, payment->>'transaction_no' AS transaction_no, payable AS amount_cents,
+        details->>'kind' AS sale_kind, id, order_no, payment_no, payment->>'transaction_no' AS transaction_no, payable AS amount_cents,
         (payment->>'paid_cents')::bigint AS cash_cents, (payment->>'paid_at')::timestamptz AS recorded_at,
         payment->>'issue' AS payment_issue, details->>'parent_order_id' AS original_id, details#>>'{cancellation,route}' AS cancel_route,
         (SELECT item->>'status' FROM jsonb_array_elements(orders.refund->'items') WITH ORDINALITY AS entries(item, pos)
           WHERE item->>'kind' = 'cancellation' ORDER BY pos DESC LIMIT 1) AS cancellation_status,
         (SELECT SUM((item->>'amount_cents')::bigint)::bigint FROM jsonb_array_elements(orders.refund->'items') item
-          WHERE item->>'kind' = CASE WHEN details->>'kind' = 'overtime' THEN 'overtime' ELSE 'service' END AND item->>'status' IN ('requested', 'approved', 'processing', 'unknown') AND item->>'payment_no' = orders.payment_no) AS service_reserved,
+          WHERE item->>'kind' = CASE WHEN details->>'kind' = 'overtime' THEN 'overtime' WHEN details->>'kind' = 'pass' THEN 'pass' ELSE 'service' END AND item->>'status' IN ('requested', 'approved', 'processing', 'unknown') AND item->>'payment_no' = orders.payment_no) AS service_reserved,
         (SELECT CASE WHEN item->>'issue' IS NOT NULL THEN 'verify' WHEN item->'follow_up' <> '{}'::jsonb THEN 'restore'
           ELSE item->>'status' END FROM jsonb_array_elements(orders.refund->'items') WITH ORDINALITY AS entries(item, pos)
-          WHERE item->>'kind' = CASE WHEN details->>'kind' = 'overtime' THEN 'overtime' ELSE 'service' END AND item->>'payment_no' = orders.payment_no
+          WHERE item->>'kind' = CASE WHEN details->>'kind' = 'overtime' THEN 'overtime' WHEN details->>'kind' = 'pass' THEN 'pass' ELSE 'service' END AND item->>'payment_no' = orders.payment_no
           ORDER BY CASE WHEN item->>'issue' IS NOT NULL THEN 0 WHEN item->'follow_up' <> '{}'::jsonb THEN 1
             WHEN item->>'status' IN ('processing','unknown') THEN 2 WHEN item->>'status' IN ('requested','approved') THEN 3
             ELSE 4 END, pos DESC LIMIT 1) AS service_state,
@@ -98,6 +110,10 @@ module Appointments
     end
 
     def self.with_payment(number, session: nil)
+      if !session && PassPurchase.exists?(payment_no: number)
+        raise Payments::InvalidResult if Order.exists?(payment_no: number)
+        return PassSales::Payment.with_payment(number) { |payment| yield payment }
+      end
       scope = Order.where(payment_no: number)
       receiver = nil
       if session
@@ -253,6 +269,7 @@ module Appointments
     private
 
     def receipt(result)
+      PassSales::Payment.check_reference!(@order, @payment, result.fetch(:transaction_id))
       @payment.except("issue", "closing").merge("transaction_no" => result.fetch(:transaction_id),
         "paid_cents" => result.fetch(:paid_cents), "paid_at" => result.fetch(:paid_at).floor(6).iso8601(6))
     end

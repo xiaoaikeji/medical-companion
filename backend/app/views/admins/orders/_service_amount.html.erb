@@ -1,14 +1,19 @@
-<% cash = data.fetch("cash") %>
-<div class="d-flex flex-column gap-3 gap-md-4 gap-xl-5">
+<% cash = data.fetch("cash")
+   sale = data["card"]
+   covered = cash["paid_cents"].zero?
+   summary = sale ? { "购卡方案" => project, "处理范围" => PassSales::Plan::ACTIONS[sale["action"]],
+     "拟作废" => pass_counts(@card.groups, sale["counts"]), "份额参考" => (reference["份额参考"] unless covered) }.compact :
+     { "服务项目" => project, "服务时间" => times["服务时间"] } %>
+<div class="d-flex flex-column gap-3 gap-md-4 <%= "gap-xl-5" unless sale %>">
   <div>
     <div class="d-flex align-items-center mb-3 gap-2 flex-wrap">
       <h3 class="h3 mb-0">退款申请</h3>
       <div class="d-flex align-items-baseline ms-auto gap-2">
-        <span class="text-secondary">申请金额</span><strong class="h1 mb-0"><%= applied %></strong>
+        <span class="text-secondary">申请金额</span><strong class="h1 mb-0"><%= covered ? "仅退权益" : applied %></strong>
       </div>
     </div>
     <dl class="row gy-2 mb-0">
-      <% { "服务项目" => project, "服务时间" => times["服务时间"], "申请理由" => reason }.each do |label, value| %>
+      <% summary.merge("申请理由" => reason).each do |label, value| %>
         <div class="col-12 <%= "col-md-6" unless label == "申请理由" %> d-flex gap-2 gap-sm-3">
           <dt class="text-secondary fw-normal text-nowrap"><%= label %></dt>
           <dd class="mb-0 text-break"><%= value %></dd>
@@ -16,6 +21,17 @@
       <% end %>
     </dl>
   </div>
+  <% if sale %>
+    <div class="d-flex gap-2 flex-wrap text-secondary">
+      <% if sale["holder"] != data["user_id"] %><strong class="text-warning">已赠出，请核对双方及实际用次。</strong><% end %>
+      <% if sale["expired"] %><span>已过期，退回不延长原期限。</span><% end %>
+      <% if sale["missing"].any? %><span>缺少参考价值 · <%= sale["missing"].join("、") %>，请核实定额。</span><% end %>
+      <% if cash["previous_reference"] && cash["refunded_cents"] != cash["previous_reference"] %><span>此前份额参考 <%= financial_amount(cash["previous_reference"]) %>，累计已退 <%= financial_amount(cash["refunded_cents"]) %>。</span><% end %>
+      <span>购买人 <%= @record.user.display_name %> · <%= @record.user_id == @card.holder_id ? "本人持有" : "持有人 #{@card.holder.display_name}" %></span>
+      <span><%= sale["action"] == "void" ? "本次整卡退出，成功后作废全部余次。" : "累计退清购卡款将作废全部余次。" unless sale["state"] == "retired" %></span>
+    </div>
+  <% end %>
+  <% unless covered %>
   <div>
     <h3 class="h3 mb-2 mb-sm-3">可退金额明细</h3>
     <div class="row g-0 gy-2 gy-sm-0 align-items-center bg-gray-50 rounded p-2 p-sm-3 p-lg-4">
@@ -31,7 +47,7 @@
       <% end %>
     </div>
     <% if request["requested_cents"].to_i > cash["ceiling_cents"] %>
-      <div class="text-secondary mt-2">原申请金额超过可退上限，建议按上限 <%= amounts["可退上限"] %> 办理。</div>
+      <div class="text-secondary mt-2">原申请金额超过可退上限，最多可退 <%= amounts["可退上限"] %>。</div>
     <% end %>
     <% if data["interruption"] %>
       <div class="d-flex gap-3 flex-wrap mt-2">
@@ -39,9 +55,11 @@
       </div>
     <% end %>
   </div>
+  <% end %>
   <div>
     <h3 class="h3 mb-2 mb-sm-3">核定退款</h3>
     <div class="row g-2 g-sm-3 g-lg-4">
+      <% unless covered %>
       <div class="col-sm-6">
         <%= f.label :amount, "拟退金额", class: "form-label required" %>
         <div class="input-group input-group-flat">
@@ -61,11 +79,12 @@
           <% end %>
         </div>
       </div>
+      <% end %>
       <div class="col-sm-6">
-        <%= f.label :party, "责任归属", class: "form-label" %>
+        <%= f.label :party, "责任归属", class: class_names("form-label", required: sale.present?) %>
         <%= f.select :party, parties.invert, { selected: edits["party"].presence || data["party"] },
-              class: "form-select", data: { enhanced_select: "single", inline_dropdown: true } %>
-        <div class="form-hint">责任归属会影响服务人员的佣金结算。</div>
+              class: "form-select", data: { enhanced_select: "single", inline_dropdown: true, sale_party: sale.present? } %>
+        <div class="form-hint"><%= sale ? "责任影响过期抵扣积分和优惠券的处理。" : "责任归属会影响服务人员的佣金结算。" %></div>
       </div>
     </div>
     <div class="alert alert-danger py-2 px-2 px-sm-3 mt-2 mb-0 text-danger" role="status" id="review-amount-feedback" hidden>

@@ -44,6 +44,7 @@ module Admins
       @pagy, @records = pagy(:offset, rows, limit: 20)
       # Only this receiver projects the actual appointment primary key as the row id.
       if provider == Appointments::PaymentReceiver
+        @card_links = Marketing.access("plan", current_admin, user_access).include?(:records)
         @appointment_ids = user_access.orders.appointments.where(id: @records.map { |r| r[:original_id] || r.id }).ids
       end
       if @pagy.page > @pagy.last

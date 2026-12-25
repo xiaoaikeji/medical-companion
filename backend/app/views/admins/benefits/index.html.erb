@@ -93,7 +93,7 @@
             <td class="px-1 marketing-status"><%= benefit_badge(row) %></td>
             <td class="px-1 text-nowrap" data-label="<%= @coupon ? '领取时间' : '购卡确认时间' %>"><%= admin_list_time(row.created_at) %></td>
             <td class="px-1 text-nowrap" data-label="<%= benefit_deadline_label(row) %>"><%= benefit_expiry(row) %></td>
-            <td class="px-1 marketing-actions"><%= admin_action_link "详情", admins_benefit_path(@kind, row, @context), icon: :eye, classes: "btn-sm btn-info" %></td>
+            <td class="px-1 marketing-actions"><%= admin_action_link (!@coupon && benefit_order_visible?(row) && row.pending_refunds.any? { |i| i["status"] == "requested" } ? "待审核" : "详情"), admins_benefit_path(@kind, row, @context), icon: :eye, classes: "btn-sm btn-info" %></td>
             <%= render "admins/shared/record_toggle" %>
           </tr>
         <% end %>

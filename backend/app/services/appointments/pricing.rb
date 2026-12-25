@@ -123,7 +123,7 @@ module Appointments
     def pass(selection)
       raise Changed, "用卡需先确定服务开始时间" unless @at
       card = PassCard.where(holder: @user).lock.find(selection.card_id)
-      if card.pass_purchase.state != "paid" || card.pass_entries.exists?(kind: "refund", state: "held")
+      if card.pass_purchase.state != "paid" || card.refund_frozen?
         raise Changed, "次卡正在售后或不可用"
       end
       error = Marketing::Passes.preview(card: card, user: @user, bucket: selection.bucket, item: @service.code, at: @at)

@@ -37,7 +37,7 @@ module Appointments
 
       card = PassCard.lock.find_by!(id: terms.fetch("card_id"), holder_id: order.user_id)
       purchase = PassPurchase.lock.find(card.pass_purchase_id)
-      if purchase.state != "paid" || card.gifting? || card.pass_entries.exists?(kind: "refund", state: "held")
+      if purchase.state != "paid" || card.gifting? || card.refund_pending?
         raise Catalog::Error, "请先核实转赠、退卡或冻结状态，作废卡不可恢复"
       end
       Settlement.new(order).verify_settled!(redeemed: true)

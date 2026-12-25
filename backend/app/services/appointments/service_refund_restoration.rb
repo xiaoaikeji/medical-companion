@@ -43,10 +43,17 @@ module Appointments
       { "event_id" => event.id }
     end
 
-    def recover!
-      facts = @basis.fetch("grant")
+    def original_grant(facts)
       grant = PointOperation.find_by!(id: facts["id"], user: @user, number: @order.order_no, kind: "grant", source: "service")
       raise Points::Mismatch unless grant.amount == facts["issued"] && @order.checkout.dig("point_rules", "reward").to_i == facts["rate"]
+      grant
+    end
+
+    def return_remark = "服务售后退款"
+
+    def recover!
+      facts = @basis.fetch("grant")
+      grant = original_grant(facts)
       waived = @order.refund_items.excluding(@item).sum do |row|
         row["status"] == "succeeded" ? (row.dig("applied", "grant", "waived") || row["waived_points"]).to_i : 0
       end
@@ -59,7 +66,7 @@ module Appointments
       end
       if amount.positive?
         op = Points::Ledger.new(@user).revoke!(grant: grant, key: "refund:#{@number}:#{grant.id}", number: @number,
-          amount: amount, remark: "服务售后扣回赠分")
+          amount: amount, remark: "#{return_remark}扣回赠分")
       end
       { "operation_id" => op&.id, "revoked" => amount, "waived" => @plan["waived_points"] }.compact
     end
@@ -70,8 +77,12 @@ module Appointments
       grant.amount - book.recoverable(grant) - previous
     end
 
+    def original_member_record
+      MembershipRecord.lock.find_by!(user: @user, number: @order.order_no, kind: "service", state: "completed")
+    end
+
     def progress!
-      record = MembershipRecord.lock.find_by!(user: @user, number: @order.order_no, kind: "service", state: "completed")
+      record = original_member_record
       amount = @item.fetch("amount_cents")
       raise Memberships::Conflict unless record.available == @order.paid - @order.refunded + amount
       PeizhenMemberships.request_refund!(buyer: @user, original: record.number, number: @number, cents: amount)
@@ -96,7 +107,7 @@ module Appointments
           raise Memberships::Conflict unless row.data["follow_up"] && writer.revision == basis["revision"] &&
             (keep || (proposal["review"] && writer.rules.eligible(writer.progress)["rank"] < writer.level["rank"]))
           writer.review!(number: @number, expected: proposal, choice: keep ? "keep" : "manual",
-            target: target, reason: "按原服务退款核准方案复核")
+            target: target, reason: "按#{return_remark}核准方案复核")
         end
       end
       { "level" => target }

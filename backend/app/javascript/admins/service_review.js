@@ -83,6 +83,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function amountFeedback(touched = false) {
     const input = field("amount");
+    if (!input) return true;
     const value = cents(input.value);
     const limit = BigInt(input.dataset.ceilingCents);
     const requested = input.dataset.requestedCents ? BigInt(input.dataset.requestedCents) : null;
@@ -156,10 +157,18 @@ document.addEventListener("DOMContentLoaded", () => {
     return;
   }
 
+  function shareOptions() {
+    const units = find("[data-units]");
+    if (!units) return;
+    units.hidden = field("card_action").value !== "revoke_groups";
+    units.querySelectorAll("input").forEach(input => input.disabled = units.hidden);
+  }
+
   function init(number) {
     window.initializeAdminSelects(form);
     form.querySelectorAll("select").forEach(initSelect);
     form.querySelectorAll(tips).forEach(button => window.tabler.Tooltip.getOrCreateInstance(button));
+    shareOptions();
     show(number || Number(form.dataset.reviewStep));
     amountFeedback();
     reviewed = step === 3 ? signature() : null;
@@ -181,6 +190,12 @@ document.addEventListener("DOMContentLoaded", () => {
       find("#review-amount-feedback").scrollIntoView({ block: "nearest" });
       return;
     }
+    if (field("party")?.dataset.saleParty === "true" && field("party").value === "unknown") {
+      show(1);
+      fail("请先选择本次责任归属。");
+      field("party").tomselect?.focus();
+      return;
+    }
     // Recalculate through the existing endpoint. Only a fresh, complete form can replace the draft.
     for (const input of form.querySelectorAll("input:not([type=hidden])")) {
       if (input.validity.valid) continue;
@@ -196,6 +211,11 @@ document.addEventListener("DOMContentLoaded", () => {
       return;
     }
     const body = new FormData(form);
+    // An untouched suggestion follows the newly selected shares. A manual
+    // amount stays in the form and is compared to the new server estimate.
+    const amount = field("amount");
+    if (find("[data-shares]")?.dataset.changed && amount && !amount.dataset.edited &&
+        amount.value === find("[data-suggestion]")?.dataset.suggestion) body.delete(amount.name);
     body.set("recalculate", "1");
     const controller = new AbortController();
     request = controller;
@@ -217,6 +237,11 @@ document.addEventListener("DOMContentLoaded", () => {
       form.replaceWith(fresh);
       form = fresh;
       init(response.ok ? target : null);
+      if (response.ok && field("amount") && !field("amount").value) {
+        show(1);
+        fail("当前份额没有可用建议，请填写拟退金额。");
+        return;
+      }
       if (response.ok && target === 2) find("[data-trial]").textContent = "已试算，留空按建议";
     } catch (error) {
       if (!controller.signal.aborted) fail("试算未完成，请检查网络后重新试算。");
@@ -231,7 +256,12 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   dialog.addEventListener("input", event => {
-    if (event.target === field("amount")) amountFeedback(true);
+    if (event.target === field("card_action")) shareOptions();
+    if (event.target.closest("[data-shares]")) find("[data-shares]").dataset.changed = "true";
+    if (event.target === field("amount")) {
+      field("amount").dataset.edited = "true";
+      amountFeedback(true);
+    }
     if (event.target.closest("[data-panel='2']")) find("[data-trial]").textContent = "有改动，请重新试算";
   });
 
@@ -247,6 +277,7 @@ document.addEventListener("DOMContentLoaded", () => {
       find("[data-limit]").classList.toggle("d-none", expanded);
     } else if (button.hasAttribute("data-suggestion")) {
       field("amount").value = button.dataset.suggestion;
+      delete field("amount").dataset.edited;
       amountFeedback();
       field("amount").focus();
     } else if (button.hasAttribute("data-admin-submit") && step === 3) {

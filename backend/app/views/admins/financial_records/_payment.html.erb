@@ -1,13 +1,15 @@
 <% original = row[:original_number] if row.has_attribute?(:original_number)
-   service = refund && row.has_attribute?(:request_kind) && row[:request_kind].in?(%w[service overtime])
+   sale = row.has_attribute?(:sale_kind) && row[:sale_kind] == "pass"
+   service = refund && row.has_attribute?(:request_kind) && row[:request_kind].in?(%w[service overtime pass])
    numbers = { order_no: "业务单号", payment_no: "支付单号", transaction_no: "微信交易号" }
    numbers[:refund_no] = "退款单号" if refund
    if refund && row.has_attribute?(:channel_refund_no)
      numbers[:channel_refund_no] = "微信退款号" if row[:channel_refund_no]
      numbers[:previous_refund_no] = "前次退款单号" if row[:previous_refund_no]
    end
-   prefix = refund ? "refund-#{row[:refund_no]}" : "receipt-#{row.id}" %>
+   prefix = refund ? "refund-#{row[:refund_no]}" : (sale ? "receipt-pass-#{row.id}" : "receipt-#{row.id}") %>
 <div class="modal-body px-3 px-sm-4">
+  <% if sale %><div class="mb-3 fw-medium">套餐购卡</div><% end %>
   <% if original %>
     <div class="mb-3 fw-medium">加时补款 · 第 <%= row[:segment_number] %> 段 · <%= row[:extra_minutes] %> 分钟 · 原订单 <%= original %></div>
   <% end %>
@@ -48,13 +50,14 @@
          amounts["状态"] = Appointments::ServiceRefundReview::RESULTS.fetch(row[:status], amounts["状态"])
          amounts["驳回时间"] = admin_list_time(row[:reviewed_at]&.in_time_zone) if row[:status] == "rejected"
          amounts["申请金额"] = "未填写" unless row[:amount_cents]
+         amounts["购卡实付"] = financial_amount(row[:payment_total]) if sale
          amounts["本段实付"] = financial_amount(row[:payment_total]) if original
          amounts["累计已退"] = financial_amount(row[:refunded_total])
          amounts["申请时上限"] = financial_amount(row[:ceiling_cents])
          amounts["本笔占用"] = financial_amount(row[:reserved_cents]) if row[:status].in?(Appointments::RefundBalance::OPEN)
          amounts["试算建议"] = financial_amount(row[:suggested_cents], fallback: "待客服定额")
          labels = original ? Appointments::OvertimeRefund::BASIS : Appointments::ServiceRefund::BASIS
-         amounts["试算依据"] = labels[row[:estimate_reason]] if row[:suggested_cents]
+         amounts["试算依据"] = labels[row[:estimate_reason]] if row[:suggested_cents] && !sale
        end
        if row.has_attribute?(:approved_cents) && row[:approved_cents]
          amounts["核准金额"] = financial_amount(row[:approved_cents])
@@ -70,7 +73,7 @@
      else
        amounts = { "应付金额" => financial_amount(row[:amount_cents]), "实付现金" => financial_amount(row[:cash_cents]), "付款时间" => time }
        if row.has_attribute?(:service_state) && row[:service_state]
-         amounts[original ? "加时退款" : "服务售后"] = Appointments::ServiceRefundReview::RESULTS.fetch(row[:service_state]) do
+         amounts[sale ? "购卡退款" : (original ? "加时退款" : "服务售后")] = Appointments::ServiceRefundReview::RESULTS.fetch(row[:service_state]) do
            { "restore" => (original ? "佣金待复核" : "权益待处理"), "verify" => "退款待核账" }.fetch(row[:service_state], "待人工审核")
          end
          amounts["累计实退现金"] = financial_amount(row[:refunded_cash], fallback: "待核实") if row[:refunded_total].positive?
@@ -88,7 +91,11 @@
 </div>
 <div class="modal-footer">
   <span class="small me-auto" role="status" data-receipt-feedback></span>
-  <% if @appointment_ids&.include?(original ? row[:original_id].to_i : row.id) %>
+  <% if sale && @card_links %>
+    <%= link_to admins_benefit_path("plan", row.id, anchor: refund ? "pass-refund-#{row[:refund_no]}" : "pass-refunds"), target: "_blank", rel: "noopener", class: "btn btn-primary" do %>
+      <%= render "layouts/admins/icon", name: :eye %>查看购卡单
+    <% end %>
+  <% elsif !sale && @appointment_ids&.include?(original ? row[:original_id].to_i : row.id) %>
     <% anchor = if original && refund
          "extra-refund-#{row[:refund_no]}"
        elsif original

@@ -13,17 +13,18 @@
       <tbody>
         <% @entries.each do |entry| %>
           <% original = visible && @people[entry.user_id] && @pass_orders&.fetch(entry.number, nil)
-             linked = original && original.user_id == entry.user_id && original.fulfillment["pass_entry_id"] == entry.id %>
+             linked = original && original.user_id == entry.user_id && original.fulfillment["pass_entry_id"] == entry.id
+             sale = @sales&.find { |item| item["entry_ids"].include?(entry.id) } if entry.kind == "refund" %>
           <tr>
             <%= admin_list_id(entry.id) %>
             <td class="px-2"><%= entry.kind == "refund" ? "退款" : "用次" %></td>
-            <td class="px-2" data-label="业务编号"><%= render "admins/shared/list_text", text: visible && @people[entry.user_id] ? entry.number : "—",
-                  url: (admins_order_path(original, anchor: "pass-returns") if linked), target: "_blank", rel: "noopener" %></td>
+            <td class="px-2" data-label="业务编号"><%= render "admins/shared/list_text", text: visible && @people[entry.user_id] ? (sale ? sale["refund_no"] : entry.number) : "—",
+                  url: (sale ? "#pass-refund-#{sale['refund_no']}" : (admins_order_path(original, anchor: "pass-returns") if linked)), target: "_blank", rel: "noopener" %></td>
             <%= render "admins/shared/list_person", user: @people[entry.user_id], label: entry.kind == "refund" ? "购买人" : "使用人" %>
             <td class="px-2" data-label="兑换组"><%= render "admins/shared/list_text", text: @card.groups.dig(entry.bucket, "title") || entry.bucket %></td>
             <td class="px-2" data-label="服务项目"><%= render "admins/shared/list_text", text: @card.groups.dig(entry.bucket, "names", entry.item) || entry.item || "—" %></td>
             <td class="px-2" data-label="次数"><%= entry.units %></td>
-            <td class="px-2" data-label="申请退款"><%= render "admins/shared/list_text", text: entry.kind == "refund" ? financial_amount(entry.cents) : "—" %></td>
+            <td class="px-2" data-label="申请退款"><%= render "admins/shared/list_text", text: sale ? "见售后" : (entry.kind == "refund" && entry.cents.positive? ? financial_amount(entry.cents) : "—") %></td>
             <td class="px-2 marketing-status"><span class="badge bg-secondary-lt"><%= linked && original.pass_returns.last&.dig("status") == "requested" ? "退次待审核" : benefit_entry_status(entry) %></span></td>
             <td class="px-2 text-nowrap marketing-summary" data-label="申请时间"><%= admin_list_time(entry.created_at) %></td>
             <%= render "admins/shared/record_toggle" %>

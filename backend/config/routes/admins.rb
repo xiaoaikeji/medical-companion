@@ -10,6 +10,7 @@ namespace :admins do
     end
     resources :benefits, only: %i[index show] do
       patch :adjust, on: :member
+      post :pass_review, on: :member
     end
     resource :marketing_settings, only: %i[show update]
   end

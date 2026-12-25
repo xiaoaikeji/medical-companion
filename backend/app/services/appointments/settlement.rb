@@ -158,7 +158,7 @@ module Appointments
         state: "held", units: 1, bucket: bucket, item: code)
       unless at && card.pass_purchase.state == "paid" && !card.gifting? &&
           card.groups.fetch(bucket).fetch("items").include?(code) && card.remaining.fetch(bucket) >= 0 &&
-          !card.pass_entries.exists?(kind: "refund", state: "held") && !PeizhenPlans.eligibility(card, bucket, code, at)
+          !card.refund_frozen? && !PeizhenPlans.eligibility(card, bucket, code, at)
         raise Marketing::Pending, "请核实次卡和本单占用次数"
       end
     end

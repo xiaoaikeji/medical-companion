@@ -17,7 +17,13 @@ module Admins
       rows = rows.where(marketing_offer_id: @filters[:offer_id]) if @filters[:offer_id]
       rows = rows.where(app_id: @filters[:app_id]) if @filters[:app_id]
       if (state = @filters[:state])
-        rows = @coupon ? rows.with_status(state) : rows.where(state: state == "refunded" ? %w[refunded retired] : state)
+        rows = if @coupon
+          rows.with_status(state)
+        elsif state == "reviewing"
+          visible_orders(rows).where("refund->'items' @> ?::jsonb", [ { status: "requested" } ].to_json)
+        else
+          rows.where(state: state == "refunded" ? %w[refunded retired] : state)
+        end
       end
       @pagy, @items = pagy(rows.order(id: :desc))
       load_people(@items)
@@ -25,7 +31,7 @@ module Admins
 
     def show
       load_people([ @record ])
-      @detail_context = @context.merge(params.permit(:entry_page, :event_page).to_h.select { |_, v| v.to_s.match?(/\A[1-9]\d{0,8}\z/) })
+      @detail_context = @context.merge(entry_context)
       events = @record.marketing_events
       if @coupon
         @claim_number = events.where(action: "issue").pick(:number) if @record.source.in?(%w[claim newcomer]) && helpers.benefit_order_visible?(@record)
@@ -47,7 +53,34 @@ module Admins
       ids = @events.map(&:user_id) + Array(@entries).map(&:user_id)
       @people.merge!(user_access.users.where(id: ids).index_by(&:id))
       actor_ids = @events.filter_map { |event| event.actor_id if helpers.benefit_actor_visible?(event) }
+      prepare_pass_review if @card && helpers.benefit_order_visible?(@record) && @people[@card.holder_id]
       @actors = Admin.where(id: actor_ids).select(:id, :name, :username).index_by(&:id)
+    end
+
+    def pass_review
+      return head :forbidden if @coupon || !@rights.include?(:refund)
+      input = params.require(:service_review)
+      keys = PassSales::Review.inputs(@record)
+      return head :bad_request unless input.is_a?(ActionController::Parameters) &&
+        (input.keys - keys - %w[ticket decision review_note number]).empty? && input.values.all? { |v| v.is_a?(String) }
+      @service_edits = input.permit(*keys).to_h.stringify_keys
+      @review_number, @review_decision, @service_note = input.values_at(:number, :decision, :review_note)
+      unless params[:recalculate] == "1"
+        result = PassSales::Review.decide!(current_admin, @record.id, number: @review_number, decision: @review_decision,
+          ticket: input[:ticket], changes: @service_edits, note: @service_note)
+        @review_number = result.fetch("refund_no")
+        notice = result["follow_up"].present? ? "仍有权益待核实" : pass_result(result)
+        return redirect_to admins_benefit_path(@kind, @record, @context.merge(entry_context, anchor: "pass-refund-#{@review_number}")),
+          notice: notice, status: :see_other
+      end
+      show
+      render :show, status: flash.now[:alert] ? :unprocessable_content : :ok
+    rescue Patients::Denied, Memberships::Denied
+      head :forbidden
+    rescue Catalog::Error => error
+      flash.now[:alert] = error.message
+      show
+      render :show, status: :unprocessable_content
     end
 
     def adjust
@@ -70,6 +103,32 @@ module Admins
 
     private
 
+    def pass_result(item)
+      { "approved" => "已核准，待原路退款", "requested" => "已关联原退款，新申请待审核", "rejected" => "已驳回，已解除本次限制" }.fetch(item["status"], "权益已处理")
+    end
+
+    def entry_context
+      params.permit(:entry_page, :event_page).to_h.select { |_, v| v.to_s.match?(/\A[1-9]\d{0,8}\z/) }
+    end
+
+    def prepare_pass_review
+      @sales = @record.refund_items.reverse
+      @reviewers = Admin.where(id: @sales.pluck("reviewer_id")).index_by(&:id)
+      @review_number ||= params[:review_number]
+      @review_decision ||= params[:review_decision]
+      return unless @review_number && @rights.include?(:refund)
+      @sale = @sales.find { |item| item["refund_no"] == @review_number }
+      @pass_quote = PassSales::Review.preview(current_admin, @record.id, number: @review_number, decision: @review_decision, changes: @service_edits || {})
+    rescue Catalog::Error => error
+      flash.now[:alert] = error.message
+      if @service_edits.present?
+        @service_draft, @service_edits = @service_edits, {}
+        retry
+      end
+    rescue Patients::Denied, Memberships::Denied
+      raise Marketing::Denied
+    end
+
     def visible_orders(rows)
       permitted = rows.where(user_id: user_access.users.select(:id))
       permitted.where(app_id: nil).or(permitted.where(app_id: @apps.keys))
@@ -86,7 +145,7 @@ module Admins
         ids = PassCard.where(holder_id: users).select(:pass_purchase_id)
         @records = PassPurchase.where(user_id: users).or(PassPurchase.where(id: ids)).preload(pass_card: :pass_entries)
         @records = @records.where(id: PassCard.where(holder: @owner).select(:pass_purchase_id)) if @owner
-        @states = %w[reserved paid closed refunded]
+        @states = %w[reserved paid closed refunded reviewing]
       end
       @apps = user_access.apps.order(:id).index_by(&:id)
       raise ActiveRecord::RecordNotFound if params[:app_id].present? && !@apps.key?(user_app_filter_id.to_i)

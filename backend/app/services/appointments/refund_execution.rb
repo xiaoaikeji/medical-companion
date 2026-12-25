@@ -20,6 +20,8 @@ module Appointments
       end
     end
 
+    private def locked(scope, &block) = PaymentReceiver.locked(scope, &block)
+
     def run!
       raise Payments::DeliveryError, "请在核准事务提交后办理" if Order.current_transaction.open?
       number = orders.pick(:payment_no)
@@ -27,7 +29,7 @@ module Appointments
       acquired = false
       synchronize(number) do
         acquired = true
-        request = PaymentReceiver.locked(orders.where(payment_no: number)) do |row|
+        request = locked(orders.where(payment_no: number)) do |row|
           receipt_class.new(row, @number).item
         end
         if request["attempted"]

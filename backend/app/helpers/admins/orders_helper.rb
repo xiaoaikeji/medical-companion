@@ -84,7 +84,8 @@ module Admins::OrdersHelper
 
   def service_review_changes(data, plan)
     cash = data.fetch("cash")
-    rows = [ [ "用户净实付", order_amount(cash["paid_cents"] - cash["refunded_cents"]), order_amount(data["net"]) ] ]
+    rows = []
+    rows << [ "用户净实付", order_amount(cash["paid_cents"] - cash["refunded_cents"]), order_amount(data["net"]) ] if cash["paid_cents"].positive?
     available = data.dig("grant", "available") || data.dig("points", "available")
     if available && plan["expected_points"]
       details = []
@@ -103,7 +104,23 @@ module Admins::OrdersHelper
     if (level = data["level"])
       before, after = %w[before after].map { |key| service_level_progress(level, level[key][level["metric"]]) }
       warning = "会员进度有差异，需复核" if level["uncertain"] || level.dig("evidence", "missing").positive?
-      rows << [ "会员进度", "#{before} · #{level['name']}", "#{after} · #{level['options'][plan['level']]}", warning, warning.present? ]
+      if data["card"] && level["booked"] && plan["amount_cents"] && level["before"]["amount"] - level["after"]["amount"] != plan["amount_cents"]
+        projection = "含同账号其他退款影响"
+      end
+      detail = warning || (projection if level["metric"] == "amount")
+      rows << [ "会员进度", "#{before} · #{level['name']}", "#{after} · #{level['options'][plan['level']]}", detail, warning.present? ]
+    end
+    if (card = data["card"])
+      card["counts"].each do |key, count|
+        left = card["remaining"].fetch(key)
+        rows << [ @card.groups[key]["title"], "#{left} 次", "#{left - count} 次", "本次作废 #{count} 次" ]
+      end
+      rows << [ "卡状态", card["state"] == "retired" ? "已作废" : "原卡",
+        card["action"] == "void" || card["state"] == "retired" ? "已作废" : "保留原卡" ]
+      if data.dig("level", "booked") && data.dig("level", "metric") != "amount"
+        rows << [ "累计消费", order_amount(data.dig("level", "before", "amount")), order_amount(data.dig("level", "after", "amount")), projection ]
+      end
+      return rows
     end
     commission = data.fetch("commission")
     current = commission["original"] ? order_amount(commission["original"]) : financial_amount(commission["estimate"], fallback: "待核实")
@@ -124,7 +141,7 @@ module Admins::OrdersHelper
       summary << "#{action}#{review.dig('level', 'options', plan['level'])}"
     end
     commission = plan["commission_cents"]
-    summary << (commission ? "佣金拟保留 #{order_amount(commission)}" : "佣金待复核")
+    summary << (commission ? "佣金拟保留 #{order_amount(commission)}" : "佣金待复核") unless review["card"]
     summary.join("，")
   end
 

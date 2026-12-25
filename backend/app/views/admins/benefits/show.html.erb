@@ -29,6 +29,8 @@
         <% if @card %>
           <% entries = @card.pass_entries.select { |entry| entry.bucket == key } %>
           <% available = @card.status.in?(%w[expired refunded]) ? "账面剩余" : "可用" %>
+          <% retired = entries.select { |entry| entry.kind == "refund" && entry.state == "confirmed" }.sum(&:units) %>
+          <% details << "售后作废 #{retired} 次" if retired.positive? %>
           <% details << "#{available} #{@card.remaining[key]} 次，冻结 #{entries.select { |entry| entry.state == 'held' }.sum(&:units)} 次，已核销 #{entries.select { |entry| entry.kind == 'use' && entry.state == 'confirmed' }.sum(&:units)} 次" %>
         <% end %>
         <% fields["兑换组 · #{group['title'] || key}"] = details.join(" · ") %>
@@ -39,10 +41,11 @@
     <%= render "admins/shared/field_rows", columns: 3, fields: fields.compact, hints: hints %>
   </div>
 </section>
+<%= render "pass_refunds" if @sales %>
 <%= render "entries", visible: visible if @card %>
 <%= render "events" %>
 <% replace = @coupon && visible && @rights.include?(:replace) && @record.status == "expired" && !@record.replacement_for_id && @returned %>
-<% extendable = @card && visible && @rights.include?(:extend) && @people[@card.holder_id] && !@card.gifting? && @record.state == "paid" %>
+<% extendable = @card && visible && @rights.include?(:extend) && @people[@card.holder_id] && !@card.gifting? && !@card.refund_frozen? && @record.state == "paid" %>
 <% if replace || (extendable && (@card.expires_at || @card.activate_by)) %>
   <% action = @coupon ? "补券" : "延期" %>
   <%= form_with scope: :adjustment, url: adjust_admins_benefit_path(@kind, @record, @context), method: :patch, class: "card", data: { admin_form: true } do |f| %>

@@ -21,7 +21,7 @@ module Appointments
       current = totals(after)
       metric = @rules.basis
       eligible = @rules.eligible(after)
-      uncertain = @evidence["missing"].positive? || (!current && @order.details.dig("benefits", "membership")) ||
+      uncertain = @evidence["missing"].positive? || (!current && @order.is_a?(Order) && @order.details.dig("benefits", "membership")) ||
         !source.in?(%w[basic paid auto gift manual])
       decline = after[metric] < before[metric] && source == "auto" && level[metric] &&
         after[metric] < level[metric] && eligible["rank"] < level["rank"]
@@ -54,7 +54,7 @@ module Appointments
 
     def totals(after)
       @evidence = { "discount" => 0, "pending" => 0, "partial" => 0, "missing" => 0, "reserved" => 0, "orders" => [] }
-      pending_uses = Order.appointments.where(user_id: @order.user_id).where.not(id: @order.id)
+      pending_uses = Order.appointments.where(user_id: @order.user_id).where.not(id: @order.is_a?(Order) ? @order.id : -1)
         .where("details#>>'{redemption,state}' = 'requested'").pluck(Arel.sql("details#>>'{fulfillment,pass_entry_id}'"))
       if pending_uses.any?
         rows = @account.records.where(kind: "redemption", state: "completed", number: pending_uses.map { |id| "use.#{id}" })
@@ -107,7 +107,8 @@ module Appointments
         next unless snapshot && snapshot["acquisition"] == acquisition && snapshot["discount"].to_i.positive?
         @evidence["pending"] += 1
       end
-      records.key?(@order.order_no)
+      card = PassSales::Benefits.project_progress!(@account, @order, @basis, @amount, after, @evidence)
+      @order.is_a?(PassPurchase) ? card : records.key?(@order.order_no)
     end
   end
 end

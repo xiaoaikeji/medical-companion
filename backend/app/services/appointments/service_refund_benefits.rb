@@ -4,7 +4,7 @@ module Appointments
   class ServiceRefundBenefits < RefundBenefits
     def project(changes, amount)
       @net = @order.paid - @order.refunded - amount.to_i
-      @held = @order.refund_items.select { |r| r["status"].in?(%w[approved processing unknown]) }
+      @held = @order.refund_items.select { |r| r["refund_no"] != @basis["refund_no"] && r["status"].in?(%w[approved processing unknown]) }
       @settled = @order.refund_items.select { |r| r["status"] == "succeeded" }
       @basis["net"] = @net if amount
       redemption = changes.slice("return_points", "coupon_action")
@@ -51,22 +51,28 @@ module Appointments
       end.tap { |n| @basis["held_returns"] = n }
     end
 
-    def reward(input)
-      rate = @terms.dig("point_rules", "reward").to_i
+    def reward_source
       event = @events.find_by(kind: "checkout", action: "complete")
       id = event&.result&.fetch("grant", nil)
       grant = PointOperation.find_by(user_id: @order.user_id, number: @order.order_no, kind: "grant", source: "service")
       raise Points::Mismatch unless grant&.id == id
+      rate = @terms.dig("point_rules", "reward").to_i
+      [ grant, rate, (event&.result&.fetch("net") if rate.positive?) ]
+    end
+
+    def reward(input)
+      grant, rate, original_net = reward_source
+      id = grant&.id
       unless grant
         raise Catalog::Error, "本单没有已发赠分" if input
         if rate.positive?
-          raise Points::Mismatch if event && PeizhenPoints.reward(event.result.fetch("net"), rate).positive?
+          raise Points::Mismatch if original_net && PeizhenPoints.reward(original_net, rate).positive?
           @basis["grant"] = { "issued" => 0, "rate" => rate, "retained" => PeizhenPoints.reward(@net, rate) }
           @defaults["revoke_points"] = @plan["revoke_points"] = 0
         end
         return
       end
-      raise Points::Mismatch unless rate.positive? && grant.amount == PeizhenPoints.reward(event.result.fetch("net"), rate)
+      raise Points::Mismatch unless rate.positive? && grant.amount == PeizhenPoints.reward(original_net, rate)
       book = Points::Book.read(@order.user)
       waived = @settled.sum { |r| actions(r).fetch("waived_points", 0) }
       reserved = @held.sum { |r| actions(r).fetch("revoke_points", 0) + actions(r).fetch("waived_points", 0) }

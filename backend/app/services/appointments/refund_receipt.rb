@@ -136,14 +136,20 @@ module Appointments
       Order.connection.execute(Order.sanitize_sql_array([ "SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", key ]))
       # Check every attempt, including old transactions, not just the latest
       # cancellation in the current projection.
-      duplicate = Order.where(<<~SQL.squish, merchant: merchant, id: @order.id, number: @number, reference: reference)
+      duplicate = Order.where(<<~SQL.squish, merchant: merchant, id: @order.is_a?(Order) ? @order.id : -1, number: @number, reference: reference)
         EXISTS (SELECT 1 FROM jsonb_array_elements(COALESCE(refund->'items','[]') ||
           COALESCE(details#>'{refund,items}','[]')) prior
         WHERE (orders.id <> :id OR prior->>'refund_no' IS DISTINCT FROM :number)
           AND (prior->>'refund_no' = :number OR
            (payment->>'mch_id' = :merchant AND COALESCE(prior->>'channel_refund_no',prior->>'refund_id') = :reference)))
       SQL
-      raise Payments::InvalidResult if duplicate.exists? || @order.refund_items.count { |entry| entry["refund_no"] == @number } != 1
+      cards = PassPurchase.where(<<~SQL.squish, merchant: merchant, id: @order.is_a?(PassPurchase) ? @order.id : -1, number: @number, reference: reference)
+        EXISTS (SELECT 1 FROM jsonb_array_elements(refund->'items') prior
+        WHERE (pass_purchases.id <> :id OR prior->>'refund_no' IS DISTINCT FROM :number)
+          AND (prior->>'refund_no' = :number OR
+           (payment->>'mch_id' = :merchant AND prior->>'channel_refund_no' = :reference)))
+      SQL
+      raise Payments::InvalidResult if cards.exists? || duplicate.exists? || @order.refund_items.count { |entry| entry["refund_no"] == @number } != 1
       @item["channel_refund_no"] = reference
     end
 

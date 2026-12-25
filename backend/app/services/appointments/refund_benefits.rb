@@ -46,15 +46,20 @@ module Appointments
       end
     end
 
-    def points!(input)
-      raise Points::Mismatch unless Points.policy == PeizhenPoints
-      book = Points::Book.read(@order.user)
+    def original_spend(book)
       event = @events.find_by!(kind: "checkout", action: "settle")
       spend = book.operations.fetch(event.result.fetch("operation"))
       unless spend.kind == "spend" && spend.source == "checkout" && spend.number == @order.order_no &&
           spend.order_id == @order.id && spend.allocation == @terms["allocations"] && spend.amount == @terms["points"]
         raise Points::Mismatch
       end
+      spend
+    end
+
+    def points!(input)
+      raise Points::Mismatch unless Points.policy == PeizhenPoints
+      book = Points::Book.read(@order.user)
+      spend = original_spend(book)
       maximum = spend.entries.sum { |entry| -entry.points - book.returned[entry.id] }
       previous = @order.refund_items.select { |item| item["status"] == "succeeded" }
       claimed = previous.sum { |item| item.fetch("return_points", 0) }

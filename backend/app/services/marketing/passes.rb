@@ -50,12 +50,15 @@ module Marketing
       end.pass_purchase
     end
 
-    def settle!(purchase:, outcome:, cents:, paid_at: nil)
+    def settle!(purchase:, outcome:, cents:, paid_at: nil, receiver: nil)
       raise Pending, "购卡结果未明，继续保留库存" unless outcome.in?(%w[paid closed])
       Marketing.run("plan", "settle", user: purchase.user, number: purchase.number, id: purchase.id, active: false,
         outcome: outcome, cents: cents, paid_at: paid_at) do
         order = PassPurchase.lock.find(purchase.id)
         raise Denied unless order.user_id == purchase.user_id && order.state == "reserved" && order.number == purchase.number
+        if order.payment_no && !(receiver.is_a?(PassSales::Payment) && receiver.settling?(order, outcome, cents, paid_at))
+          raise Denied, "请按原支付凭证核实购卡款"
+        end
         rules = order.snapshot
         if Marketing.plans == PeizhenMarketing && outcome == "paid"
           deadline = rules["payment_deadline"] || MarketingEvent.find_by(kind: "plan", action: "reserve", pass_purchase: order)&.facts&.dig("deadline")
@@ -169,7 +172,7 @@ module Marketing
     def return_use!(entry:, actor: nil, reason: nil, review_actor: nil, review: nil)
       change_entry(entry, "return_use", "returned", actor: actor, permission: :refund, reason: reason, reviewer: review_actor) do |card, row|
         raise Denied unless row.kind == "use" && row.state == "confirmed"
-        raise Error, "转赠或退款处理中" if card.pass_purchase.state != "paid" || card.gifting? || card.pass_entries.exists?(kind: "refund", state: "held")
+        raise Error, "转赠或退款处理中" if card.pass_purchase.state != "paid" || card.gifting? || card.refund_pending?
         if Marketing.plans == PeizhenMarketing
           PeizhenPlans.verify_return!(row, actor, review)
         end
@@ -200,6 +203,7 @@ module Marketing
         card: card.id, bucket: bucket, units: units, cents: cents, others: [ card.holder_id ]) do
         order = PassPurchase.lock.find(card.pass_purchase_id)
         locked = PassCard.lock.find(card.id)
+        raise Denied if order.payment_no || order.refund.present?
         raise Denied unless order.user_id == user.id && order.state == "paid" && locked.holder_id == card.holder_id && !locked.gifting?
         if Marketing.plans == PeizhenMarketing
           raise Denied, "转赠已领取，请先由客服核对购买人与持有人" if locked.holder_id != order.user_id && !actor
@@ -222,6 +226,7 @@ module Marketing
     def resolve_refund!(entry:, outcome:, cents:, responsibility: :user)
       raise Pending unless outcome.in?(%w[success failed])
       change_entry(entry, "refund", outcome, cents: cents, responsibility: responsibility) do |card, row|
+        raise Denied if card.pass_purchase.payment_no || card.pass_purchase.refund.present?
         raise Error, "请按原退款份额核对" unless cents.is_a?(Integer) && cents == (outcome == "success" ? row.cents : 0)
         row.update!(state: outcome == "success" ? "confirmed" : "failed")
         if outcome == "success"
@@ -280,7 +285,7 @@ module Marketing
         actor: actor, permission: :extend, reason: reason) do
         row = PassCard.lock.find(card.id)
         raise Denied unless row.holder_id == user.id && !row.gifting? && row.pass_purchase.state == "paid"
-        raise Error, "请先处理退款" if row.pass_entries.exists?(kind: "refund", state: "held")
+        raise Error, "请先处理退款" if row.refund_frozen?
         raise Error, "没有激活期限，无需延期" unless row.expires_at || row.activate_by
         raise Error, "新期限须晚于原期限和当前时间" unless until_time > [ Time.current, row.expires_at || row.activate_by ].max
         PeizhenPlans.check_order_access!(row.pass_purchase, actor) if Marketing.plans == PeizhenMarketing
@@ -295,7 +300,7 @@ module Marketing
       Marketing.run("plan", "gift", user: user, number: number, card: card.id, deadline: deadline) do
         row = PassCard.lock.find(card.id)
         raise Denied unless row.holder_id == user.id && row.pass_purchase.snapshot["gift"] && row.status.in?(%w[active inactive])
-        raise Error, "请先处理占用或退款" if row.pass_entries.exists?(state: "held")
+        raise Error, "请先处理占用或退款" if row.refund_pending? || row.pass_entries.exists?(state: "held")
         if Marketing.plans == PeizhenMarketing
           raise Denied unless row.pass_purchase.user_id == user.id && !row.activated_at && row.status == "inactive"
           raise Denied if row.pass_entries.where(kind: "use", state: %w[confirmed returned]).exists?

@@ -14,6 +14,10 @@ module Admins
         @pass_orders = user_access.orders.appointments.where(user_id: @user.id).where("details->'redemption' IS NOT NULL")
           .index_by { |order| "use.#{order.fulfillment['pass_entry_id']}" }
       end
+      if Marketing.access("plan", current_admin, user_access).include?(:records)
+        @card_sales = PassPurchase.where(user: @user, app_id: user_access.apps.select(:id))
+          .where.not(payment_no: nil).index_by { |sale| "card.#{sale.id}" }
+      end
       @purchases = @transactions.select { |row| row.kind == "purchase" }.group_by { |row| row.data.dig("previous", "purchase") }
       @pending = @account.records.where(kind: "refund").where("state = 'pending' OR data ->> 'follow_up' = 'true'").order(:id)
       @gift_key = SecureRandom.uuid

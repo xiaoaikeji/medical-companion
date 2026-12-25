@@ -1,0 +1,527 @@
+require "test_helper"
+%w[appointment_setup appointment_benefits appointment_arrival appointment_cash wechat_http_test wechat_pay_protocol
+  appointment_service appointment_refund_channel].each { |name| require_relative "../support/#{name}" }
+
+class PassSaleRefundTest < ActionDispatch::IntegrationTest
+  include AppointmentService
+  include AppointmentRefundChannel
+  Request = PassSales::Request
+  Review = PassSales::Review
+
+  setup do
+    @sent = 0
+    @reference = "500000000000000000011"
+    @operator = create_authorized_admin!(username: "pass_ops", role: "operator")
+    @admin = create_authorized_admin!(username: "pass_admin", role: "super_admin")
+  end
+
+  def purchase(price: 90000, combo: true, version: "v3", legacy: false, points: false, discount: nil, missing: false)
+    @version = version
+    group = { "title" => "陪诊", "items" => [ @service.code ], "units" => combo ? 3 : 6,
+      "names" => { @service.code => @service.name }, "durations" => { @service.code => @service.duration } }
+    groups = { "office" => group }
+    if combo
+      group["reference_cents"] = 30000 unless missing
+      groups["pickup"] = group.merge("title" => "代取", "reference_cents" => 5000, "units" => 2)
+    end
+    @plan = MarketingOffer.create!(name: "安心门诊卡", kind: "plan", enabled: true, terms: { groups: groups, price: price,
+      unequal: combo, activation: "first", gift: true, days: 90, activate_days: 30, redeem: true, reward_enabled: true })
+    if discount
+      @coupon = Coupon.create!(user: @buyer, app: @mini_program, state: "available", source: "claim",
+        marketing_offer: MarketingOffer.create!(name: "购卡礼遇", kind: "coupon", enabled: true, terms: {}),
+        starts_at: 1.day.ago, expires_at: 2.days.from_now,
+        snapshot: { name: "购卡礼遇", scope: "plans", plans: [ @plan.id ], minimum: 0, discount: discount, points: true })
+    end
+    options = { offer: @plan, user: @buyer, use_points: points, coupon: @coupon }
+    @row = Marketing::Passes.reserve!(**options, app: @mini_program, number: "P#{Payments.generate_number}",
+      version: @plan.lock_version, expected: Marketing::Passes.price(**options), deadline: 30.minutes.from_now)
+    travel 2.seconds
+    if legacy || @row.payable.zero?
+      Marketing::Passes.settle!(purchase: @row, outcome: "paid", cents: @row.payable, paid_at: Time.current)
+    else
+      generate_payment_keys
+      configure(version)
+      stub_wechat(version, :post, version == "v2" ? "/pay/unifiedorder" : "/v3/pay/transactions/jsapi") do
+        { "trade_type" => "JSAPI", "prepay_id" => "wx_test_prepay" }
+      end
+      PassSales::Checkout.new(@a, http: HttpConnection).checkout!(@row.id, client_ip: "127.0.0.1")
+      notify(@row.reload, data(@row))
+      assert_response :success
+    end
+    @card = @row.reload.pass_card
+    assert @card
+  end
+
+  def request_card(action = "void", amount = nil, counts = {})
+    @preview = Request.preview(@a, @row.id, action: action, requested_cents: amount, counts: counts)
+    @params = { ticket: @preview["ticket"], reason: "后续安排有变" }
+    @number = Request.request!(@b, @row.id, **@params).fetch("refund_no")
+  end
+
+  def approve(changes = {})
+    options = { number: @number, changes: { "party" => "user" }.merge(changes) }
+    @quote = Review.preview(@desk, @row.id, **options)
+    Review.decide!(@desk, @row.id, ticket: @quote.ticket, note: "已核实履约与购卡约定", **options)
+    runner
+  end
+
+  def runner
+    @amount = channel_item["amount_cents"]
+    @runner = PassSales::Execution.new(@row.id, refund_no: @number, http: HttpConnection)
+  end
+
+  def channel_item = @row.reload.refund_items.find { |r| r["refund_no"] == @number }
+
+  def refund_success
+    send_once
+    lookup { receipt("SUCCESS", cash: @amount, query: true) }
+    @runner.run!
+    assert_equal "succeeded", channel_item["status"]
+    assert_empty channel_item["follow_up"]
+  end
+
+  test "only selected shares are held and retired while appointments can use the rest" do
+    purchase
+    request_card("revoke_groups", 9000, { "pickup" => 2 })
+    assert_equal 9000, @preview.dig("cash", "reference_cents")
+    assert_equal({ "office" => 3, "pickup" => 0 }, @card.reload.remaining)
+    assert_not @card.refund_frozen?
+    assert_equal @number, Request.request!(@a, @row.id, **@params)["refund_no"]
+    approve
+    refund_success
+    assert_equal 9000, @row.refunded
+    assert_equal "paid", @row.state
+    assert_equal 81000, Memberships::Account.read(@buyer).progress["amount"]
+    assert_equal 1, @sent
+  end
+
+  test "whole card exit followed by cash only does not restore stock or retire twice" do
+    purchase(price: 200000, combo: false)
+    request_card("void", 195000)
+    approve
+    refund_success
+    assert_equal "retired", @row.state
+    assert_equal 5000, Memberships::Account.read(@buyer).progress["amount"]
+    @reference = @reference.succ
+    request_card("keep", 5000)
+    approve("amount" => "50")
+    refund_success
+    assert_equal "refunded", @row.state
+    assert_equal 0, Memberships::Account.read(@buyer).progress["amount"]
+    assert_equal 1, @card.pass_entries.count
+  end
+
+  test "shared marketing detail and finance projections keep the approval signed and scoped" do
+    purchase
+    request_card("revoke_groups", 7500, { "pickup" => 2 })
+    sign_in @desk
+    path = admins_benefit_path("plan", @row, owner: @buyer, review_number: @number, review_decision: "approve")
+    get path
+    assert_response :success
+    assert_select "#service-review form[data-review-step]"
+    assert_select "[data-panel='2']", text: /会员/
+    assert_not_includes response.body, "核定保留"
+    get admins_refund_records_path
+    assert_response :forbidden
+    options = { service_review: { number: @number, amount: "90", party: "user", decision: "approve" } }
+    url = pass_review_admins_benefit_path("plan", @row, owner: @buyer, page: 2)
+    post url, params: options.merge(recalculate: "1")
+    assert_response :success
+    ticket = css_select("#service-review input[name='service_review[ticket]']").first["value"]
+    options[:service_review].merge!(ticket: ticket, review_note: "与双方确认按原约定处理")
+    post url, params: options
+    assert_response :see_other
+    assert_includes response.location, "owner=#{@buyer.id}"
+    post url, params: options
+    assert_response :unprocessable_content
+    sign_in @operator
+    get admins_refund_records_path(q: @row.number)
+    assert_response :success
+    assert_includes response.body, "购卡退款"
+    assert_includes response.body, @number
+    assert_not_includes response.body, "后续安排有变"
+    get admins_payment_records_path(q: @row.payment_no)
+    assert_response :success
+    assert_includes response.body, "查看购卡单"
+    assert_not_includes response.body, @identity.openid
+  end
+
+  test "cumulative theoretical rounding ignores a negotiated adjustment and restores the tail" do
+    purchase(combo: false, price: 100000, version: "v2")
+    request_card("revoke_groups", 70000, { "office" => 4 })
+    assert_equal 66667, @preview.dig("cash", "reference_cents")
+    approve("amount" => "650")
+    refund_success
+    @reference = @reference.succ
+    request_card("revoke_groups", 34000, { "office" => 2 })
+    assert_equal [ 33333, 35000 ], @preview["cash"].values_at("reference_cents", "ceiling_cents")
+    approve("amount" => "350")
+    assert_equal "void", channel_item["card_action"]
+    refund_success
+    assert_equal 100000, @row.refunded
+    assert_equal "refunded", @row.state
+  end
+
+  test "only the original buyer can request after receipt and gift transfer" do
+    purchase
+    assert_raises(Patients::Denied) { Request.preview(@c, @row.id, action: "void") }
+    assert_raises(Patients::Denied) { Request.preview(@buyer, @row.id, action: "void") }
+    token = Marketing::Passes.gift!(card: @card, user: @buyer, number: "friend", deadline: 1.hour.from_now)
+    assert_raises(Catalog::Error) { request_card }
+    Marketing::Passes.receive!(token: token, user: @other)
+    assert_raises(Patients::Denied) { Request.preview(@c, @row.id, action: "void") }
+    request_card
+    assert_equal "manual", channel_item["decision"]
+    approve
+    refund_success
+    assert_equal 0, @buyer.reload.points
+    assert_equal 0, @other.reload.points
+    assert_equal 0, Memberships::Account.read(@buyer).progress["amount"]
+    assert_not MembershipRecord.exists?(user: @other)
+  end
+
+  test "an old payment flag is not channel evidence" do
+    purchase(legacy: true)
+    assert_raises(Catalog::Error) { request_card }
+    assert_empty @row.reload.refund_items
+    assert_empty @card.pass_entries
+  end
+
+  test "unknown outcomes retain the original shares, audit rollback never leads to a second send" do
+    grant_points(500)
+    purchase(points: true)
+    request_card
+    approve
+    send_once
+    lookup { receipt("ABNORMAL") }
+    @runner.run!
+    assert_equal "abnormal", channel_item["issue"]
+    assert_equal "held", @card.reload.status
+    assert_raises(Marketing::Error) { Marketing::Passes.resolve_refund!(entry: @card.pass_entries.first, outcome: "success", cents: 0) }
+    callback = ->(log) { raise "audit" if log.details["operation"] == "refund_succeeded" }
+    begin
+      Log.set_callback(:create, :before, callback)
+      lookup { receipt("SUCCESS", cash: @amount) }
+      assert_raises(RuntimeError) { @runner.run! }
+      assert_equal "processing", channel_item["status"]
+      assert_equal "held", @card.reload.status
+    ensure
+      Log.skip_callback(:create, :before, callback)
+    end
+    notice(receipt("SUCCESS", cash: @amount))
+    assert_response :success
+    assert_equal "succeeded", channel_item["status"]
+    assert_empty channel_item["follow_up"]
+    notice(receipt("SUCCESS", cash: @amount))
+    @runner.run!
+    assert_equal 1, @sent
+    assert_equal 500, @buyer.reload.points
+    assert_equal 1, PointOperation.where(user: @buyer, kind: "return").count
+  end
+
+  test "stale and denied decisions, manual adjustment, rejection and other shares" do
+    purchase
+    request_card("revoke_groups", 8000, { "pickup" => 2 })
+    first = @number
+    quote = Review.preview(@desk, @row.id, number: first, decision: "reject")
+    Marketing::Passes.extend!(card: @card, user: @buyer, actor: @desk, number: "extend", reason: "协商延期", until_time: 60.days.from_now)
+    request_card("keep", 5000)
+    assert_raises(Catalog::Error) { Review.decide!(@desk, @row.id, number: first, decision: "reject", ticket: quote.ticket, note: "不符合条件") }
+    assert_equal 82000, @preview.dig("cash", "ceiling_cents")
+    assert_raises(Catalog::Error) { approve("amount" => "820.01") }
+    assert_raises(Marketing::Error) { Marketing::Passes.gift!(card: @card, user: @buyer, number: "busy", deadline: 1.hour.from_now) }
+    quote = Review.preview(@desk, @row.id, number: first, decision: "reject")
+    Review.decide!(@desk, @row.id, number: first, decision: "reject", ticket: quote.ticket, note: "该组仍将按约使用")
+    assert_equal 2, @card.reload.remaining["pickup"]
+    assert_equal 5000, channel_item["amount_cents"]
+    approve("amount" => "40")
+    @desk.update!(enabled: false)
+    assert_raises(Catalog::Error) { @runner.run! }
+    assert_equal "blocked", channel_item["issue"]
+    assert_not channel_item["attempted"]
+    assert_equal 0, @sent
+  end
+
+  test "auto unused requires fresh, independent evidence on both sides of approval" do
+    purchase
+    evidence = { payment_no: @row.payment_no, purchase_id: @row.id, reference: "policy", party: "user",
+      no_dispute: true, no_complaint: true, no_compensation: true, no_anomaly: true }
+    Request.evidence_reader = ->(_) { evidence }
+    request_card
+    assert_equal "auto_unused", channel_item["decision"]
+    runner
+    evidence[:no_dispute] = false
+    assert_raises(Catalog::Error) { @runner.run! }
+    assert_not channel_item["attempted"]
+    assert @card.reload.refund_frozen?
+    evidence[:no_dispute] = true
+    refund_success
+  ensure
+    Request.evidence_reader = nil
+  end
+
+  test "zero paid restores actual spent points once without payment or cash records" do
+    Setting.find_or_initialize_by(key: "points").update!(settings: { "cap" => 100 })
+    grant_points(90000)
+    purchase(points: true)
+    assert_nil @row.payment_no
+    request_card
+    assert_equal "pass_benefit", channel_item["kind"]
+    sign_in @desk
+    get admins_benefit_path("plan", @row, review_number: @number, review_decision: "approve")
+    assert_response :success
+    assert_select "#service-review [name='service_review[amount]']", count: 0
+    assert_select "#service-review [data-panel='3']", text: /仅退购卡权益/
+    assert_not_includes css_select("#service-review").text, "待客服定额"
+    changes = { "party" => "platform" }
+    quote = Review.preview(@desk, @row.id, number: @number, changes: changes)
+    Review.decide!(@desk, @row.id, number: @number, changes: changes, ticket: quote.ticket)
+    assert_equal "succeeded", channel_item["status"]
+    assert_nil channel_item["amount_cents"]
+    assert_equal "none", @row.refund_status
+    assert_equal 90000, @buyer.reload.points
+    assert_raises(Catalog::Error) { request_card }
+  end
+
+  test "unresolved transfer prevents the next approval, closed releases only this share" do
+    purchase
+    request_card("revoke_groups", 9000, { "pickup" => 2 })
+    first = @number
+    approve
+    send_once
+    request_card("keep", 3500)
+    second = @number
+    assert_raises(Catalog::Error) { approve("amount" => "35") }
+    @number = first
+    notice(receipt("CLOSED"))
+    assert_response :success
+    assert_equal "failed", channel_item["status"]
+    assert_equal 2, @card.reload.remaining["pickup"]
+    @number = second
+    assert_equal "requested", channel_item["status"]
+    assert_equal 3500, channel_item["amount_cents"]
+    approve("amount" => "35")
+  end
+
+  test "a real redemption leaves the other two visits usable, a once-used card cannot restock" do
+    purchase
+    appointment = booked(card: @card)
+    assert_raises(Catalog::Error) { request_card }
+    travel_to @at
+    confirmed(appointment)
+    as_worker { verify(appointment, read_code(appointment)) }
+    assert_raises(Catalog::Error) { request_card }
+    travel 4.hours
+    as_worker { Appointments::Completion.submit!(@session, appointment.id, **current(appointment.reload)) }
+    Appointments::Completion.confirm!(@a, appointment.id, version: appointment.reload.lock_version)
+    request_card("revoke_groups", 9000, { "pickup" => 2 })
+    assert_raises(Catalog::Error) { Appointments::PassReturn.preview(@a, appointment.id) }
+    assert_equal({ "office" => 2, "pickup" => 0 }, @card.reload.remaining)
+    approve
+    refund_success
+    assert_equal 2, @card.reload.remaining.fetch("office")
+    proof = Appointments::PassReturn.preview(@a, appointment.id)
+    claim = Appointments::PassReturn.request!(@a, appointment.id, ticket: proof["ticket"], reason: "与客服核对履约")
+    assert_raises(Catalog::Error) { request_card }
+    quote = Appointments::PassReturnReview.preview(@desk, appointment.id, number: claim["number"])
+    Appointments::PassReturnReview.decide!(@desk, appointment.id, number: claim["number"], ticket: quote.ticket)
+    @reference = @reference.succ
+    request_card("void", 81000)
+    assert @preview.dig("card", "used")
+    approve
+    refund_success
+    assert_equal "retired", @row.state
+    assert_equal 1, @plan.allocations.count
+    assert_equal 0, @card.reload.remaining.values.sum
+  end
+
+  test "other appointments can settle and start while selected shares remain held" do
+    purchase
+    request_card("revoke_groups", 9000, { "pickup" => 2 })
+    appointment = booked(card: @card)
+    travel_to @at
+    confirmed(appointment)
+    as_worker { assert_equal :started, verify(appointment, read_code(appointment)) }
+    assert_equal 2, @card.reload.remaining["office"]
+    assert_equal "held", @card.pass_entries.find_by!(kind: "refund").state
+    assert_equal "in_service", appointment.reload.status
+  end
+
+  test "adjusted group counts are repriced by the server and an obsolete quote cannot approve" do
+    purchase
+    request_card("revoke_groups", nil, { "pickup" => 2 })
+    options = { number: @number, changes: { "party" => "user" } }
+    original = Review.preview(@desk, @row.id, **options)
+    changes = options[:changes].merge("card_action" => "revoke_groups", "units_1" => "1")
+    recalculated = Review.preview(@desk, @row.id, number: @number, changes: changes)
+    assert_equal 4500, recalculated.actions["amount_cents"]
+    assert_raises(Catalog::Error) do
+      Review.decide!(@desk, @row.id, number: @number, changes: changes, ticket: original.ticket, note: "核对一次")
+    end
+    assert_raises(Catalog::Error) do
+      Review.decide!(@desk, @row.id, number: @number, changes: changes, ticket: recalculated.ticket)
+    end
+    assert_equal 0, @card.reload.remaining["pickup"]
+    approve(changes)
+    assert_equal 1, @card.reload.remaining["pickup"]
+    refund_success
+    assert_equal 1, @card.reload.remaining["pickup"]
+    assert_equal 4500, @row.refunded
+  end
+
+  test "an excessive request does not convert a selected group into an exit until the reviewer proposes full payment" do
+    purchase
+    request_card("revoke_groups", 95000, { "pickup" => 2 })
+    assert_equal [ 95000, 90000, 9000, 9000 ], @preview["cash"].values_at("requested_cents", "ceiling_cents", "reference_cents", "suggested_cents")
+    assert_equal 90000, channel_item["amount_cents"]
+    assert_not @card.reload.refund_frozen?
+    assert_equal 3, @card.remaining.fetch("office")
+    changes = { "party" => "user", "amount" => "900" }
+    full = Review.preview(@desk, @row.id, number: @number, changes: changes)
+    assert_equal "void", full.basis.dig("card", "action")
+    assert full.basis["adjusted_shares"]
+    assert_raises(Catalog::Error) { Review.decide!(@desk, @row.id, number: @number, changes: changes, ticket: full.ticket) }
+    assert_not @card.reload.refund_frozen?
+    approve(changes)
+    assert @card.reload.refund_frozen?
+    assert_equal 0, @card.remaining.values.sum
+    refund_success
+    assert_equal "refunded", @card.reload.status
+  end
+
+  test "missing unequal group valuation needs a reason and a manual amount" do
+    purchase(missing: true)
+    request_card("revoke_groups", 8000, { "pickup" => 2 })
+    assert_nil @preview.dig("cash", "reference_cents")
+    assert_equal [ "陪诊" ], @preview.dig("card", "missing")
+    assert_raises(Catalog::Error) { approve }
+    approve("amount" => "80")
+    refund_success
+  end
+
+  test "confirmed terminal failure may be linked once by an authorized reviewer, never resubmitted" do
+    purchase
+    request_card
+    approve
+    send_once
+    notice(receipt("CLOSED"))
+    args = { number: @number, decision: "reapply" }
+    q = Review.preview(@desk, @row.id, **args)
+    replacement = Review.decide!(@desk, @row.id, **args, ticket: q.ticket, note: "原渠道确认终止，按原申请另提")
+    assert_not_equal @number, replacement["refund_no"]
+    assert_equal "requested", replacement["status"]
+    assert_equal @number, replacement["previous_refund_no"]
+    assert_equal "failed", channel_item["status"]
+    assert_raises(Catalog::Error) { Review.decide!(@desk, @row.id, **args, ticket: q.ticket, note: "重复操作") }
+    assert_equal 1, @sent
+  end
+
+  test "signed mismatch and duplicate success never reissue the coupon or debit a second grant" do
+    purchase(discount: 3000)
+    request_card
+    approve
+    send_once
+    lookup { receipt("SUCCESS", cash: @amount).merge("transaction_id" => "900001") }
+    assert_raises(Payments::InvalidResult) { @runner.run! }
+    assert_equal "mismatch", channel_item["issue"]
+    assert_equal 0, @row.refunded
+    assert_equal "used", @coupon.reload.status
+    notice(receipt("SUCCESS", cash: @amount))
+    notice(receipt("SUCCESS", cash: @amount))
+    assert_equal "succeeded", channel_item["status"]
+    assert_empty channel_item["follow_up"]
+    assert_equal 1, @coupon.marketing_events.where(action: "return").count
+    assert_equal 1, PointOperation.where(user: @buyer, kind: "revoke").count
+    assert_equal 1, @sent
+  end
+
+  test "later coupon conflict leaves successful cash in place until a scoped benefit retry" do
+    purchase(discount: 3000)
+    request_card
+    approve
+    send_once
+    @coupon.reload.update!(order_number: "subsequent")
+    notice(receipt("SUCCESS", cash: @amount))
+    assert_equal "succeeded", channel_item["status"]
+    assert_equal [ "coupon" ], channel_item["follow_up"].keys
+    @coupon.update!(order_number: @row.number)
+    args = { number: @number, decision: "retry" }
+    q = Review.preview(@desk, @row.id, **args)
+    Review.decide!(@desk, @row.id, **args, ticket: q.ticket)
+    assert_empty channel_item["follow_up"]
+    assert_equal "available", @coupon.reload.status
+    assert_equal 1, PointOperation.where(user: @buyer, kind: "revoke").count
+    assert_equal 1, @sent
+  end
+
+  test "amount-based qualification changes only on receipt and new independent qualification wins" do
+    levels = %w[silver gold diamond].each_with_index.map do |code, i|
+      { "code" => code, "name" => %w[银卡 金卡 钻石卡][i], "enabled" => true, "rank" => i + 1, "auto" => true,
+        "count" => i + 1, "amount" => (i + 1) * 100000, "plan" => code, "price" => (i + 1) * 3900 }
+    end
+    Memberships::Rules.publish!(actor: @admin, version: 0, basis: "amount", mode: "difference", levels: levels, reason: "按消费升级")
+    purchase(price: 200000, combo: false)
+    request_card("void", 195000)
+    approve
+    assert_equal "basic", @quote.actions["level"]
+    assert_equal "gold", Memberships::Account.read(@buyer).level["code"]
+    send_once
+    Memberships::Account.write(@buyer, actor: @admin, action: :gift) do |a|
+      a.gift!(code: "diamond", reason: "独立活动获赠资格", expected: a.revision, key: "later")
+    end
+    notice(receipt("SUCCESS", cash: @amount))
+    assert_equal "succeeded", channel_item["status"]
+    assert_equal [ "level" ], channel_item["follow_up"].keys
+    assert_equal "gift", Memberships::Account.read(@buyer).current["source"]
+    assert_equal 5000, Memberships::Account.read(@buyer).progress["amount"]
+    assert_equal 50, @buyer.reload.points
+  end
+
+  test "stock and individual limits only reopen when an unused pass is fully refunded" do
+    purchase
+    @plan.update!(stock: 1, per_user: 1)
+    request_card("void", 89000)
+    assert_raises(Marketing::Error) { @plan.check_capacity!(@buyer) }
+    approve
+    refund_success
+    assert_raises(Marketing::Error) { @plan.check_capacity!(@buyer) }
+    request_card("keep", 1000)
+    @reference = @reference.succ
+    approve("amount" => "10")
+    refund_success
+    @plan.check_capacity!(@buyer)
+    assert_equal 0, @plan.allocations.where(user: @buyer).count
+    assert_not @card.reload.refund_pending?
+    assert_equal "refunded", @card.status
+  end
+
+  test "same channel id on a second application remains reserved and stale expiry is not automatic" do
+    purchase
+    travel 31.days
+    @a, @b = @apps.map do |app|
+      identity = UserApp.for_app(app).find_by!(user: @buyer)
+      Patients::Session.new(app: app, token: MiniProgramSession.issue!(identity)[:token])
+    end
+    request_card("keep", 1400)
+    approve("amount" => "14")
+    refund_success
+    request_card("keep", 1200)
+    assert @preview.dig("card", "expired")
+    approve("amount" => "12")
+    assert_raises(Payments::InvalidResult) { send_once }
+    assert_equal "processing", channel_item["status"]
+    assert_equal "mismatch", channel_item["issue"]
+    assert_equal 1400, @row.refunded
+    assert_equal 1200, @row.pending_refunds.sole["amount_cents"]
+  end
+
+  test "unknown payment prevents a second checkout, wrong notification never changes a successful sale" do
+    purchase
+    notify(@row, data(@row).merge("transaction_id" => "420000000000000009999"))
+    assert_not response.successful?
+    assert_equal "invalid", @row.reload.payment["issue"]
+    assert_raises(Catalog::Error) { request_card }
+    assert_raises(Marketing::Denied) { PassSales::Checkout.new(@a, http: HttpConnection).checkout!(@row.id) }
+    assert_equal 1, PassCard.where(pass_purchase: @row).count
+  end
+end
