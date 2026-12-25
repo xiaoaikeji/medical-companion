@@ -121,6 +121,12 @@ class OperationLogDetails
       { "order_no" => "原订单编号", "number" => "补款单号" }.each do |key, label|
         fields[label] = data[key] if data[key].is_a?(String) && BusinessNumber::FORMAT.match?(data[key])
       end
+      if data["refund_no"].is_a?(String) && Payments::NUMBER.match?(data["refund_no"])
+        fields["退款单号"] = data["refund_no"]
+        fields["申请金额"] = data["requested_cents"].is_a?(Integer) ? Yuan.format(data["requested_cents"]) : "未填写"
+        fields["申请时建议"] = Yuan.format(data["suggested_cents"]) if data["suggested_cents"].is_a?(Integer)
+        fields["本笔占用"] = Yuan.format(data["amount_cents"]) if data["amount_cents"].is_a?(Integer)
+      end
       fields["加时时长"] = "#{data['minutes']} 分钟" if data["minutes"].is_a?(Integer)
       fields["本段应付"] = Yuan.format(data["cents"]) if data["cents"].is_a?(Integer) && data["cents"] >= 0
       return Projection.new(fields, false)

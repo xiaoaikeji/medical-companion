@@ -1,0 +1,106 @@
+<% data = quote.basis
+   cash = data.fetch("cash")
+   plan = quote.actions
+   edits = @extra_draft || @extra_edits || {}
+   reject = @extra_decision == "reject"
+   unused = cash["usage"] == "unused"
+   required = reject || quote.suggestion["actions"] != plan
+   disabled = !reject && (data["blocked"] || @extra_draft || !plan["amount_cents"])
+   status = { "unused" => "已核实未使用", "partial" => "部分履行", "full" => "已履行" }.fetch(cash["usage"])
+   times = data["service"].values_at("started_at", "ended_at").compact.map { |s| admin_list_time(Time.zone.iso8601(s)) }
+   times[1] = times.last.last(5) if times.size == 2 && times.first.first(10) == times.last.first(10)
+   details = { "补款单号" => row.order_no, "支付单号" => row.payment_no,
+     "退款单号" => item["refund_no"], "实际履行" => unused ? "未进入本段" : times.join(" 至 "),
+     "申请金额" => financial_amount(item["requested_cents"], fallback: "未填写"),
+     "本笔占用" => order_amount(item["amount_cents"]), "本段实付" => order_amount(row.paid),
+     "累计已退" => order_amount(row.refunded), "其他占用" => order_amount(cash["reserved_cents"]),
+     "可退上限" => order_amount(cash["ceiling_cents"]), "申请理由" => Appointments::OvertimeRefund.reason_for(row, item),
+     "核定依据" => row.details.dig("extra_review", "finding", "evidence") || row.details.dig("extra_review", "note") }
+   if data.dig("finding", "refund_target")
+     details["核定退款"] = order_amount(data.dig("finding", "refund_target"))
+     details["剩余参考"] = financial_amount(cash["reference_cents"], fallback: "无剩余参考")
+   end %>
+<%= render "admins/shared/enhanced_select_assets" unless reject %>
+<% content_for :head do %><%= javascript_include_tag "admins/service_review", defer: true %><% end %>
+<%= render layout: "admins/shared/action_dialog", locals: { modal_id: "extra-review",
+      title: reject ? "驳回加时退款" : "审核加时退款", scope: :extra_review, reopen: true, scrollable: true,
+      url: overtime_refund_review_admins_order_path(order, @context), icon: reject ? :close : :check,
+      danger: reject, disabled: !!disabled, submit_label: reject ? "确认驳回" : "确认核准" } do |f| %>
+  <%= f.hidden_field :ticket, value: quote.ticket %>
+  <%= f.hidden_field :number, value: item["refund_no"] %>
+  <%= f.hidden_field :segment, value: row.id %>
+  <%= f.hidden_field :decision, value: @extra_decision %>
+  <div class="d-flex align-items-center flex-wrap gap-2 mb-3">
+    <h3 class="mb-0">第 <%= index + 1 %> 段 · <%= row.details["extra_minutes"] %> 分钟</h3>
+    <span class="badge bg-blue-lt"><%= status %></span>
+    <strong class="ms-sm-auto"><%= reject ? "将释放 #{order_amount(item['amount_cents'])}" : quote.suggestion["reason"] %></strong>
+  </div>
+  <%= render "admins/shared/field_rows", fields: details.compact, full: ["申请理由", "核定依据"],
+        hints: { "可退上限" => "本段实付减去累计已退和其他申请占用，本笔占用不用再扣。", "其他占用" => "同一笔补款还有退款未办完，这部分暂时不能再退。" } %>
+  <% if reject %>
+    <div class="text-secondary mt-3">仅释放这次申请的占用，保留原核定和其他未结事项。</div>
+  <% elsif unused %>
+    <div class="alert alert-info mt-3 mb-0">本段未使用，核准后待原路退清 <%= order_amount(plan["amount_cents"]) %>，不计佣金。</div>
+  <% else %>
+    <% commission = data.fetch("commission")
+       amount = edits.fetch("amount") { Yuan.format(plan["amount_cents"], unit: false) } %>
+    <div class="border-top mt-3 pt-3">
+      <div class="row g-3">
+        <div class="col-sm-6">
+          <%= f.label :amount, "拟退金额（元）", class: "form-label required" %>
+          <%= f.text_field :amount, value: amount, class: "form-control", inputmode: "decimal", required: true,
+                autocomplete: "off", data: { requested_cents: item["requested_cents"], ceiling_cents: cash["ceiling_cents"] } %>
+        </div>
+        <div class="col-sm-6">
+          <%= f.label :party, "责任归属", class: "form-label" %>
+          <%= f.select :party, Appointments::Cancellation::PARTIES.invert, { selected: edits["party"].presence || data["party"] },
+                class: "form-select", data: { enhanced_select: "single", inline_dropdown: true } %>
+        </div>
+      </div>
+      <div class="alert alert-danger text-danger mt-2 mb-0 py-2" id="review-amount-feedback" role="status" hidden>
+        <div class="d-flex gap-2"><%= render "layouts/admins/icon", name: :alert %><span></span></div>
+      </div>
+      <div class="row g-3 align-items-start mt-0">
+        <div class="col-sm-6">
+          <div class="form-label d-flex gap-1">
+            <%= f.label :commission, "拟保留佣金（元）" %>
+            <%= render "admins/shared/field_help", label: "查看拟保留佣金说明", text: "填写本段最终保留总额，不按退款比例扣减。责任未明时先暂停未结算款。" %>
+          </div>
+          <%= f.text_field :commission, value: edits["commission"], class: "form-control", inputmode: "decimal",
+                disabled: !commission["cap"], placeholder: "留空按试算建议" %>
+          <% if commission["cap"] && !commission["paid"] %>
+            <label class="form-check mt-2 mb-0">
+              <%= f.check_box :pause_commission, { checked: edits["pause_commission"] == "1", class: "form-check-input" }, "1", nil %>
+              <span class="form-check-label">暂缓结算</span>
+            </label>
+          <% end %>
+        </div>
+        <div class="col-sm-6">
+          <div class="form-label">本段试算</div>
+          <div>建议退款 <%= financial_amount(cash["suggested_cents"], fallback: "待客服定额") %></div>
+          <div>原应得 <%= financial_amount(commission["cap"], fallback: "待核实") %> · <%= cash["usage"] == "partial" ? "按本段核定" : "按成交比例" %></div>
+          <% if commission["paid"] %><div>已到账，调整另核。</div><% end %>
+          <% if commission["reserved"].any? %><div>在途已核准保留 <%= commission["reserved"].map { |n| order_amount(n) }.join("、") %></div><% end %>
+        </div>
+      </div>
+    </div>
+  <% end %>
+  <% if (issues = data["blocks"] - ["refund"]).any? %>
+    <div class="text-warning mt-2"><%= issues.map { |key| Appointments::CompletionClock::LABELS[key] }.join("、") %>，本段结算另核。</div>
+  <% end %>
+  <% if data["blocked"] %><div class="text-danger mt-2"><%= data["blocked"] %></div><% end %>
+  <% unless reject || unused %>
+    <div class="d-flex flex-wrap gap-2 align-items-center bg-light rounded p-2 mt-3">
+      <span data-extra-summary><%= @extra_draft ? "请修改后重新试算" : "拟退 #{financial_amount(plan['amount_cents'], fallback: '待定')} · #{plan['commission_cents'] ? "拟保留佣金 #{order_amount(plan['commission_cents'])}" : '佣金待核实'}" %></span>
+      <%= button_tag name: "recalculate", value: "1", class: "btn btn-sm ms-sm-auto", formnovalidate: true do %>
+        <%= render "layouts/admins/icon", name: :calculator %>重新试算
+      <% end %>
+    </div>
+  <% end %>
+  <div class="mt-3">
+    <%= f.label :review_note, reject ? "驳回原因" : "审核说明", class: class_names("form-label", required: required) %>
+    <%= f.text_area :review_note, rows: 2, maxlength: 300, value: @extra_note, class: "form-control", required: required,
+          placeholder: required ? "填写处理依据，勿写个人敏感信息" : "按建议核准可留空" %>
+    <% unless reject %><div class="form-hint">核准仅保留本段额度，实际出款另行办理。</div><% end %>
+  </div>
+<% end %>

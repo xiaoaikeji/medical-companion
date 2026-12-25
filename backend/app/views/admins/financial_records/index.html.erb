@@ -64,7 +64,7 @@
           <% time = admin_list_time(row[:recorded_at]&.in_time_zone) || "—" %>
           <% state = Admins::FinancialRecordsController::REFUND_LABELS.fetch(row[:status], "—") if @refunds %>
           <% if @refunds
-               service = row.has_attribute?(:request_kind) && row[:request_kind] == "service"
+               service = row.has_attribute?(:request_kind) && row[:request_kind].in?(%w[service overtime])
                state = Appointments::ServiceRefundReview::RESULTS.fetch(row[:status], state) if service
                amount = financial_amount(row[:amount_cents], fallback: (service ? "未填写" : "—"))
              end %>

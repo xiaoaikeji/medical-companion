@@ -25,6 +25,7 @@ namespace :admins do
     post :cancellation_review, on: :member
     post :termination, on: :member
     post :overtime_review, on: :member
+    post :overtime_refund_review, on: :member
     post :fulfillment, on: :member
     post :arrival_evidence, on: :member
     post :change_arrangement, on: :member

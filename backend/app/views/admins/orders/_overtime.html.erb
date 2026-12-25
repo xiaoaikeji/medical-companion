@@ -46,6 +46,9 @@
               </div>
               <% if item["minutes"] %><%= item["minutes"] %> 分钟 · <%= order_amount(item["cents"]) %><% end %>
               <% if item["number"] %> · 补款单 <%= item["number"] %><% end %>
+              <% if item["refund_no"] %>
+                <%= link_to "退款单 #{item['refund_no']}", "#extra-refund-#{item['refund_no']}" %>
+              <% end %>
               <% if item["actor_id"] %>
                 · <%= item["actor"] == "Admin" ? "经办人" : (item["actor_id"] == order.user_id ? "下单人" : "服务人员") %> #<%= item["actor_id"] %>
               <% end %>

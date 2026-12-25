@@ -64,6 +64,7 @@ class Order < ApplicationRecord
   end
   def cancellation = details.fetch("cancellation", {})
   def refund_items = self[:refund].to_h.fetch("items", [])
+  def overtime_refunds = refund_items.select { |item| item.is_a?(Hash) && item["kind"] == "overtime" }
   def service_refunds = refund_items.select { |item| item.is_a?(Hash) && item["kind"] == "service" }
   def service_refund_pending? = service_refunds.any? { |item| item["status"] == "requested" }
   def service_refund_approved? = service_refunds.any? { |item| item["status"] == "approved" }
@@ -135,7 +136,7 @@ class Order < ApplicationRecord
     end
   end
 
-  def preserved_service_request?(entry, item)
+  def preserved_refund_request?(entry, item)
     return true if entry == item
     return false unless entry["status"] == "requested" && item["status"].in?(%w[approved rejected]) &&
       item["review_note"].present? && item["reviewer_id"].present? && item["reviewed_at"].present? &&
@@ -152,9 +153,9 @@ class Order < ApplicationRecord
 
   def preserve_refund_approval
     refund_in_database.fetch("items", []).each do |entry|
-      if entry.is_a?(Hash) && entry["kind"] == "service" && !entry["approval"]
-        matches = service_refunds.select { |item| item["refund_no"] == entry["refund_no"] }
-        unless matches.one? && preserved_service_request?(entry, matches.first)
+      if entry.is_a?(Hash) && (entry["kind"] == "overtime" || (entry["kind"] == "service" && !entry["approval"]))
+        matches = refund_items.select { |item| item.is_a?(Hash) && item["refund_no"] == entry["refund_no"] }
+        unless matches.one? && preserved_refund_request?(entry, matches.first)
           errors.add(:base, "请保留服务退款原申请和依据")
         end
         next

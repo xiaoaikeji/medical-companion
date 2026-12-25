@@ -3,6 +3,8 @@ module Appointments
   # decisions, the buyer's purchase and the creation of exactly one hold.
   class Overtime
     ACTIONS = {
+      "appointment.extra_refund" => "申请加时退款", "appointment.extra_approved" => "核准加时退款",
+      "appointment.extra_rejected" => "驳回加时退款",
       "appointment.extra_problem" => "原服务待核实", "appointment.extra_proposed" => "提出加时", "appointment.extra_agreed" => "同意加时",
       "appointment.extra_declined" => "放弃加时", "appointment.extra_reserved" => "确认加时补款",
       "appointment.extra_paid" => "加时补款到账", "appointment.extra_closed" => "关闭加时补款",
@@ -12,17 +14,21 @@ module Appointments
     }.freeze
     REVIEWS = %w[appointment.extra_unused appointment.extra_partial].freeze
 
-    def self.record!(parent, action, actor: nil, row: nil, plan: nil, note: nil)
+    def self.record!(parent, action, actor: nil, row: nil, plan: nil, note: nil, refund: nil)
       plan ||= row ? row.checkout.fetch("agreement").fetch("plan") : {}
       info = { "action" => action, "at" => Time.current.iso8601(6), "actor" => actor&.class&.name,
         "actor_id" => actor&.id, "number" => row&.order_no, "minutes" => plan["minutes"], "cents" => plan["payable"],
         "note" => note }.compact
+      if refund
+        info = info.except("minutes", "cents").merge(refund.slice("refund_no", "requested_cents", "amount_cents", "suggested_cents"))
+        info["amount_cents"] = 0 if refund["status"] == "rejected"
+      end
       events = parent.details.fetch("overtime_events", []) + [ info ]
       parent.update!(details: parent.details.merge("overtime_events" => events))
-      Completion.recheck!(parent.id) if parent.status.in?(%w[pending_completion completed])
+      Completion.recheck!(parent.id) if parent.status == "pending_completion" || (!refund && parent.status == "completed")
       Log.record!(actor: actor, source: actor ? (actor.is_a?(Admin) ? "admin" : "user") : "system",
         category: "appointment", action: "appointment.#{action}", target: parent,
-        details: info.slice("number", "minutes", "cents").merge("order_no" => parent.order_no))
+        details: info.slice("number", "minutes", "cents", "refund_no", "requested_cents", "suggested_cents", "amount_cents").merge("order_no" => parent.order_no))
     end
 
     def initialize(session)

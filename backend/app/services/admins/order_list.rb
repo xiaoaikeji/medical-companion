@@ -81,7 +81,8 @@ module Admins
     end
 
     EXTRAS = { "offer" => "待确认", "pending" => "待补款", "scheduled" => "已付待履行",
-      "active" => "加时中", "ended" => "本段已结束", "review" => "待核实", "refund" => "待退费", "completed" => "加时已完成", "closed" => "已关闭" }.freeze
+      "active" => "加时中", "ended" => "本段已结束", "review" => "待核实", "refund" => "待退费",
+      "requested" => "退款待审", "approved" => "待出款", "rejected" => "已驳回", "completed" => "加时已完成", "closed" => "已关闭" }.freeze
 
     def self.by_segment(scope, children)
       scope.where("orders.id::text IN (?)", children.select("details->>'parent_order_id'"))
@@ -98,8 +99,10 @@ module Admins
       elsif key == "completed"
         subset.where(status: "completed")
       elsif key == "refund"
-        subset.where("details->'extra_review' IS NOT NULL AND (details#>>'{extra_review,refund_due}' IS NULL OR
-          (details#>>'{extra_review,refund_due}')::bigint > refunded)")
+        subset.where("refund_status = 'processing' OR (details->'extra_review' IS NOT NULL AND
+          (details#>>'{extra_review,refund_due}' IS NULL OR (details#>>'{extra_review,refund_due}')::bigint > refunded))")
+      elsif key.in?(%w[requested approved rejected])
+        subset.where("refund->'items' @> ?::jsonb", [ { kind: "overtime", status: key } ].to_json)
       else
         state = { "pending" => "pending_payment", "active" => "in_service", "closed" => "cancelled",
           "scheduled" => "scheduled", "ended" => "pending_completion" }.fetch(key)

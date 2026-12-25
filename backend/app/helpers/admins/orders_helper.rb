@@ -226,6 +226,11 @@ module Admins::OrdersHelper
     return if rows.blank?
     states = rows.map { |row| segment_status(row) }
     return "加时待核实" if states.any? { |s| s.match?(/待核/) }
+    refunds = rows.flat_map(&:overtime_refunds)
+    return "加时退款待核账" if refunds.any? { |item| item["issue"] || item["status"].in?(%w[processing unknown pending]) }
+    return "加时退款待审" if refunds.any? { |item| item["status"] == "requested" }
+    return "加时待出款" if refunds.any? { |item| item["status"] == "approved" }
+    return "加时已驳回" if refunds.last&.dig("status") == "rejected"
     return "加时待退费" if rows.any? { |r| (review = r.details["extra_review"]) && (!review["refund_due"] || review["refund_due"] > r.refunded) }
     return "加时待补款" if states.include?("待补款")
     return "加时中" if states.include?("加时中")

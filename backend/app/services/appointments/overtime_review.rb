@@ -15,6 +15,11 @@ module Appointments
               checks.is_a?(Array) && (%w[receipt usage] - checks).empty?
             raise Catalog::Error, "请逐项核实本段收款和实际履行"
           end
+          Completion.verify_round!(parent)
+          OvertimeRules.verify_segment!(parent, row)
+          balance = RefundBalance.new(row)
+          raise Catalog::Error, "请先核实本段收款与退款记录" if balance.reconcile || row.refund_items.any?
+          balance.verify_receipt!
           reason = Change.note(note)
           review = { "decision" => decision, "at" => Time.current.iso8601(6), "admin_id" => actor.id, "note" => reason,
             "payment_no" => row.payment_no, "number" => row.order_no }

@@ -1,0 +1,70 @@
+<% balance = Appointments::RefundBalance.new(row)
+   issue = balance.reconcile(allow_pending: true)
+   checked = !issue || issue == "refunded"
+   unused = row.details.dig("extra_review", "decision") == "unused" %>
+<% row.overtime_refunds.reverse_each do |item| %>
+  <% number = item["refund_no"]
+     pending = item["status"] == "requested"
+     current = @extra_quote && @extra_number == number && Directory.id(@extra_segment) == row.id
+     progress = pending ? "待人工审核" : Appointments::ServiceRefundReview::RESULTS.fetch(item["status"], "待核账")
+     fields = { "退款单号" => number, "申请时间" => (admin_list_time(Time.zone.iso8601(item["requested_at"])) if item["requested_at"]),
+       "申请金额" => financial_amount(item["requested_cents"], fallback: "未填写"),
+       "本笔占用" => (order_amount(item["amount_cents"]) if Appointments::RefundBalance::OPEN.include?(item["status"])),
+       "申请时建议" => financial_amount(item["suggested_cents"], fallback: item["suggestion"] ? "待客服定额" : "待核实") }
+     if pending && checked
+       fields["其他占用"] = order_amount(balance.reserved - item["amount_cents"])
+       fields["当前上限"] = order_amount(balance.available + item["amount_cents"])
+     end
+     fields["申请理由"] = Appointments::OvertimeRefund.reason_for(row, item) || "待核实"
+     if item["status"] == "succeeded"
+       fields["本次实退现金"] = financial_amount(item["payer_refund_cents"], fallback: "待核实")
+     end
+     if item["reviewed_at"]
+       fields["经办人"] = @reviewers[item["reviewer_id"]] || "经办人 ##{item['reviewer_id']}"
+       fields["办理时间"] = admin_list_time(Time.zone.iso8601(item["reviewed_at"]))
+       fields["办理理由"] = Appointments::RefundReview.note_for(row, item)
+     end
+     if (actions = item.dig("approval", "actions"))
+       fields["核准金额"] = order_amount(actions["amount_cents"])
+       fields["责任归属"] = Appointments::Cancellation::PARTIES[item["responsibility"]]
+       fields["佣金方案"] = case actions["commission_action"]
+       when "void" then "未履行，不计佣"
+       when "retain" then "拟保留 #{order_amount(actions['commission_cents'])}"
+       when "proposal" then "建议保留 #{order_amount(actions['commission_cents'])}，已到账另核"
+       else "暂缓结算，待核实"
+       end
+     end %>
+  <div class="border-top mt-3 pt-3" id="extra-refund-<%= number %>">
+    <div class="d-flex align-items-center flex-wrap gap-2 mb-3">
+      <h4 class="mb-0">加时退款</h4>
+      <span class="badge bg-yellow-lt"><%= progress %></span>
+      <% if current_admin.view_financial_records? %>
+        <%= link_to admins_refund_records_path(q: number), target: "_blank", rel: "noopener" do %>退款记录<% end %>
+      <% end %>
+      <% if pending && checked %>
+        <div class="ms-sm-auto d-flex gap-2">
+          <% [["reject", "驳回", :close], ["approve", "审核加时退款", :check]].each do |decision, label, icon| %>
+            <% next if unused && decision == "reject" %>
+            <% style = class_names("btn btn-sm", "btn-primary" => decision == "approve") %>
+            <% if current && @extra_decision == decision %>
+              <button type="button" class="<%= style %>" data-bs-toggle="modal" data-bs-target="#extra-review">
+                <%= render "layouts/admins/icon", name: icon %><%= label %>
+              </button>
+            <% else %>
+              <%= button_to admins_order_path(order), method: :get, class: style,
+                    params: @context.merge(segment: row.id, extra_number: number, extra_decision: decision) do %>
+                <%= render "layouts/admins/icon", name: icon %><%= label %>
+              <% end %>
+            <% end %>
+          <% end %>
+        </div>
+      <% end %>
+    </div>
+    <% if !checked %><div class="text-danger mb-2"><%= Appointments::CancellationRefund::REASONS[issue] %></div><% end %>
+    <%= render "admins/shared/field_rows", fields: fields.compact, columns: 3, full: ["申请理由", "办理理由"],
+          hints: { "本笔占用" => "预留给本次申请的金额，核准后仍需另行出款。" } %>
+  </div>
+  <% if current %>
+    <%= render "overtime_refund_review", order: order, row: row, index: index, item: item, quote: @extra_quote %>
+  <% end %>
+<% end %>

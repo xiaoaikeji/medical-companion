@@ -33,7 +33,8 @@ module Admins
         original = @scope.appointments.find_by!(id: @order.parent_order_id, user_id: @order.user_id, app_id: @order.app_id)
         return redirect_to admins_order_path(original, @base.merge(list_page_params, anchor: "extra-#{@order.id}"))
       end
-      @ledger = Appointments::OvertimeLedger.new(@order, @scope.for_parents(@order.id).order(:id).to_a)
+      @ledger = Appointments::OvertimeLedger.new(@order, @scope.for_parents(@order.id)
+        .where(user_id: @order.user_id, app_id: @order.app_id, patient_id: @order.patient_id).order(:id).to_a)
       @buyer = buyers_for(@order.user_id).first!
       if (quote = @order.checkout) && quote["choice"] == "card"
         @redemption = PassEntry.where(kind: "use", number: @order.order_no, user_id: @order.user_id,
@@ -51,12 +52,43 @@ module Admins
       end
       prepare_dispatch if @order.assignment["status"] || @order.assignment["handoff"].in?(%w[dispatch review notify])
       prepare_change if user_access.coordinate_orders?
-      prepare_service_review if user_access.coordinate_orders?
+      if user_access.coordinate_orders?
+        prepare_service_review
+        prepare_extra_review unless @review_number
+      end
       prepare_refund if user_access.coordinate_orders? && @order.cancellation_request&.dig("status") == "requested"
       prepare_coordination if Appointments::Coordination.open?(@order) && user_access.coordinate_orders?
       if user_access.coordinate_orders? && Appointments::Scheduling.waiting(@scope).exists?(id: @order.id)
         prepare_time
       end
+    end
+
+    def overtime_refund_review
+      return head :forbidden unless user_access.coordinate_orders?
+      row = @scope.appointments.find(Directory.id(params[:id]))
+      input = params.require(:extra_review)
+      keys = Appointments::OvertimeRefundReview::INPUTS
+      return head :bad_request unless input.is_a?(ActionController::Parameters) &&
+        (input.keys - keys - %w[ticket segment decision review_note number]).empty? && input.values.all? { |v| v.is_a?(String) }
+      @extra_edits = input.permit(*keys).to_h.stringify_keys
+      @extra_segment, @extra_number, @extra_decision, @extra_note = input.values_at(:segment, :number, :decision, :review_note)
+      location = admins_order_path(row, @base.merge(list_page_params, anchor: "extra-refund-#{@extra_number}"))
+      unless params[:recalculate] == "1"
+        result = Appointments::OvertimeRefundReview.decide!(current_admin, row.id, segment: @extra_segment,
+          number: @extra_number, decision: @extra_decision, ticket: input[:ticket], changes: @extra_edits, note: @extra_note)
+        message = result["status"] == "approved" ? "本段退款已核准，待出款" : "已驳回，已释放本笔占用"
+        return redirect_to location, notice: message, status: :see_other
+      end
+      show
+      render :show, status: flash.now[:alert] ? :unprocessable_content : :ok
+    rescue Patients::Denied
+      head :forbidden
+    rescue Catalog::Error => error
+      flash.now[:alert] = error.message
+      show
+      render :show, status: :unprocessable_content
+    rescue ActiveRecord::StaleObjectError, ActiveRecord::LockWaitTimeout, ActiveRecord::Deadlocked
+      redirect_to location, alert: "本段已更新，请核对最新进度", status: :see_other
     end
 
     def service_review
@@ -317,8 +349,30 @@ module Admins
       params[:version].to_i if params[:version].is_a?(String) && params[:version].match?(/\A\d+\z/)
     end
 
+    def prepare_extra_review
+      @extra_number ||= params[:extra_number]
+      return unless @extra_number
+      @extra_segment ||= params[:segment]
+      @extra_decision ||= params[:extra_decision]
+      raise ActiveRecord::RecordNotFound unless @ledger.rows.any? { |row| row.id == Directory.id(@extra_segment) }
+      quote = Appointments::OvertimeRefundReview.preview(current_admin, @order.id, segment: @extra_segment,
+        number: @extra_number, decision: @extra_decision, changes: @extra_edits || {})
+      if @ledger.rows.any? { |row| row.id == Directory.id(@extra_segment) && row.lock_version == quote.basis.dig("cash", "version") }
+        @extra_quote = quote
+      else
+        flash.now[:alert] = "本段已更新，请刷新后核对最新进度"
+      end
+    rescue Catalog::Error => error
+      flash.now[:alert] = error.message
+      if @extra_edits.present?
+        @extra_draft = @extra_edits
+        @extra_edits = {}
+        retry
+      end
+    end
+
     def prepare_service_review
-      ids = @order.service_refunds.filter_map { |item| item["reviewer_id"] }
+      ids = (@order.service_refunds + @ledger.rows.flat_map(&:overtime_refunds)).filter_map { |item| item["reviewer_id"] }
       @reviewers = Admin.where(id: ids).pluck(:id, :name).to_h.compact_blank
       @review_number ||= params[:review_number]
       @review_decision ||= params[:review_decision]

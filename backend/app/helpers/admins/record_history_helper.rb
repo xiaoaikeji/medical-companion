@@ -69,7 +69,9 @@ module Admins::RecordHistoryHelper
         return admins_order_path(id, anchor: "completion")
       end
       if Appointments::Overtime::ACTIONS.key?(log.action) && user_access.orders.appointments.exists?(id)
-        return admins_order_path(id, anchor: "overtime")
+        number = log.details["refund_no"]
+        anchor = number.is_a?(String) && Payments::NUMBER.match?(number) ? "extra-refund-#{number}" : "overtime"
+        return admins_order_path(id, anchor: anchor)
       end
       if (Appointments::Change::ACTIONS.key?(log.action) || Appointments::Fulfillment::ACTIONS.key?(log.action)) && user_access.orders.exists?(id)
         admins_order_path(id, anchor: Appointments::Fulfillment::ACTIONS.key?(log.action) ? "fulfillment" : "change")

@@ -1,13 +1,15 @@
 // The order page supplies the form, effects and signed ticket as one unit.
 document.addEventListener("DOMContentLoaded", () => {
-  const dialog = document.getElementById("service-review");
-  let form = dialog?.querySelector("form[data-review-step]");
+  const extra = document.getElementById("extra-review");
+  const dialog = extra || document.getElementById("service-review");
+  let form = dialog?.querySelector(extra ? "form" : "form[data-review-step]");
   if (!form) return;
 
   const find = selector => form.querySelector(selector);
-  const field = key => form.elements.namedItem("service_review[" + key + "]");
+  const scope = extra ? "extra_review" : "service_review";
+  const field = key => form.elements.namedItem(scope + "[" + key + "]");
   const tips = "[data-bs-toggle='tooltip']";
-  const signature = () => JSON.stringify([...new FormData(form)].filter(([name]) => name !== "service_review[review_note]"));
+  const signature = () => JSON.stringify([...new FormData(form)].filter(([name]) => name !== scope + "[review_note]"));
   let step, reviewed, request, confirming = false;
 
   function dismissTips(except) {
@@ -105,6 +107,36 @@ document.addEventListener("DOMContentLoaded", () => {
     banner.hidden = !error && !warning;
     if (!banner.hidden && step === 1) banner.scrollIntoView({ block: "nearest" });
     return !error;
+  }
+
+  // The single-segment dialog shares the amount and select controls, but
+  // changes require a new server preview before its single confirmation.
+  if (extra) {
+    dialog.addEventListener("keydown", event => {
+      if (event.key === "Enter" && event.target.matches("input")) event.preventDefault();
+    });
+    if (!field("amount")) return;
+    window.initializeAdminSelects(form);
+    form.querySelectorAll("select").forEach(initSelect);
+    const submit = find("[data-admin-submit]");
+    const disabled = submit.disabled;
+    const summary = find("[data-extra-summary]");
+    const text = summary.textContent;
+    reviewed = signature();
+    function update() {
+      const dirty = reviewed !== signature();
+      const valid = amountFeedback();
+      submit.disabled = disabled || dirty || !valid;
+      summary.textContent = dirty ? "方案已修改，请重新试算" : text;
+    }
+    form.addEventListener("input", update);
+    form.addEventListener("change", update);
+    form.addEventListener("submit", event => {
+      if (event.submitter?.name !== "recalculate" && (submit.disabled || reviewed !== signature())) event.preventDefault();
+    }, true);
+    dialog.addEventListener("hide.bs.modal", () => dismissTips());
+    update();
+    return;
   }
 
   function init(number) {

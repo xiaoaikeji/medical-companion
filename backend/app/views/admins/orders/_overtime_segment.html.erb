@@ -9,11 +9,16 @@
    end
    fields["正式完单"] = admin_list_time(row.completed_at) if row.completed_at
    fields.merge!(commission_fields(row))
-   if review
+   if review && row.overtime_refunds.empty?
      due = review["refund_due"]
      fields["退款进度"] = due.nil? ? "按实际履行协商定额，待办理" : (due > row.refunded ? "待办理 #{order_amount(due - row.refunded)}" : "无待退金额")
    end
-   fields["核实意见"] = review["note"] if review && user_access.coordinate_orders?
+   fields["核定退款"] = order_amount(review["refund_due"]) if review && review["refund_due"] && row.overtime_refunds.any?
+   fields["累计已退"] = order_amount(row.refunded) if row.overtime_refunds.any?
+   if review && user_access.coordinate_orders?
+     fields["核实意见"] = review["note"]
+     fields["核定依据"] = review.dig("finding", "evidence")
+   end
    warning = Appointments::PaymentReceiver::ISSUES[row.payment["issue"]] || (row.details["reason"] unless review)
    if !warning && row.status == "pending_payment" && row.expires_at && row.expires_at <= Time.current
      warning = "补款期限已过，占位保留至确认支付结果"
@@ -57,6 +62,9 @@
     </div>
   </div>
   <%= render "admins/shared/field_rows", fields: fields.compact, columns: 3, spacious: true %>
+  <% if row.overtime_refunds.any? && user_access.coordinate_orders? %>
+    <%= render "overtime_refunds", order: order, row: row, index: index %>
+  <% end %>
   <% if warning %><div class="text-danger mt-2"><%= warning %>。请核实原交易。</div><% end %>
   <% if available && unused && later %><div class="text-secondary mt-2">有后续加时，退费前请从最后一段核实。</div><% end %>
 </div>

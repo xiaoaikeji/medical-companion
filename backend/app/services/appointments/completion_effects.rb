@@ -53,7 +53,7 @@ module Appointments
 
     def complete(row, now, finding)
       terms = row.checkout["commission"] || {}
-      amount = finding["commission_cents"] || calculated(row, terms)
+      amount = finding["commission_cents"] || calculated(row)
       adjustment = service_adjustment(row)
       amount = adjustment["commission_cents"] if adjustment["commission_action"] == "retain"
       days = terms.fetch("settle_days", 3)
@@ -65,11 +65,8 @@ module Appointments
       row.assign_attributes(status: "completed", completed_at: now)
     end
 
-    def calculated(row, terms)
-      return InvitationAccess.estimate(row)&.fetch(:cents) unless row.supplement?
-      rate = terms["overtime_bps"]
-      return unless rate.is_a?(Integer) && rate.between?(0, 10000)
-      Rational(row.item.fetch("price") * rate, 10000).round
+    def calculated(row)
+      row.supplement? ? OvertimeLedger.estimated_commission(row) : InvitationAccess.estimate(row)&.fetch(:cents)
     end
 
     def outstanding?(row, finding)

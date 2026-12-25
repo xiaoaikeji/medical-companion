@@ -9,6 +9,12 @@ module Appointments
       @rows = rows || Order.for_parents(order.id).order(:id).lock.to_a
     end
 
+    def self.estimated_commission(row)
+      rate = row.checkout.dig("commission", "overtime_bps")
+      return unless rate.is_a?(Integer) && rate.between?(0, 10000)
+      Rational(row.item.fetch("price") * rate, 10000).round
+    end
+
     def paid
       rows.select { |r| r.payment_status == "paid" && r.status.in?(%w[scheduled in_service pending_completion completed]) &&
         r.details["extension_state"] != "review" }

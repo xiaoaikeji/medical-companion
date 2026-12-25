@@ -558,6 +558,53 @@ class OrderConcurrencyTest < ActiveSupport::TestCase
     clear_desk
   end
 
+  test "two apps and two reviewers serialize one overtime reservation and decision" do
+    arrival_setup
+    @service.update!(rules: @service.rules.merge("overtime" => { unit_minutes: 60, unit_cents: 5000 }))
+    row = booked
+    travel_to @at
+    confirmed(row)
+    handle(row, "assist")
+    owner = Appointments::Overtime.new(@a)
+    args = { version: row.reload.lock_version, minutes: 60 }
+    proposed = owner.propose!(row.id, **args, ticket: owner.preview(row.id, **args)["ticket"])
+    worker = Appointments::Overtime.new(@session)
+    agreed = as_worker { worker.agree!(row.id, version: proposed) }
+    segment = received(Order.find(owner.purchase!(row.id, version: agreed)))
+    travel_to segment.scheduled_at
+    as_worker { worker.enter!(row.id, version: row.reload.lock_version, segment: segment.id) }
+    travel 1.hour
+    as_worker { Appointments::Completion.submit!(@session, row.id, **current(row.reload)) }
+    flow = Appointments::OvertimeRefund
+    quote = flow.preview(@a, row.id, segment: segment.id, requested_cents: 4000)
+    rival = flow.preview(@b, row.id, segment: segment.id, requested_cents: 3000)
+    send_claim = ->(session, plan) { flow.request!(session, row.id, segment: segment.id, ticket: plan["ticket"], reason: "请核对加时") }
+    accepted = nil
+    race(-> { accepted = send_claim.call(@a, quote) }) do
+      assert_raises(Catalog::Error) { send_claim.call(@b, rival) }
+      assert_equal accepted, send_claim.call(@b, quote)
+    end
+    second = create_authorized_admin!(username: "extra_approval", role: "operator")
+    review = Appointments::OvertimeRefundReview
+    request = { segment: segment.id, number: accepted.fetch("refund_no") }
+    approve = review.preview(@desk, row.id, **request)
+    reject = review.preview(second, row.id, **request, decision: "reject")
+    race(-> { review.decide!(@desk, row.id, **request, ticket: approve.ticket) }) do
+      assert_raises(Catalog::Error) do
+        review.decide!(second, row.id, **request, decision: "reject", ticket: reject.ticket, note: "已核实")
+      end
+    end
+    assert_equal [ "approved", 4000 ], segment.reload.overtime_refunds.sole.values_at("status", "amount_cents")
+    assert_equal 1, Log.where(target_id: row.id, action: "appointment.extra_refund").count
+    assert_equal 1, Log.where(target_id: row.id, action: %w[appointment.extra_approved appointment.extra_rejected]).count
+  ensure
+    if second
+      Setting.where(key: "admin_user_access:#{second.id}").delete_all
+      second.delete
+    end
+    clear_desk
+  end
+
   private
 
   def clear_desk

@@ -34,7 +34,7 @@ module Admins
         term = "%#{ApplicationRecord.sanitize_sql_like(@filters[:q].strip)}%"
         columns = %w[order_no payment_no] + [ @refunds ? "refund_no" : "transaction_no" ]
         columns << "channel_refund_no" if @refunds && provider == Appointments::PaymentReceiver
-        columns << "original_number" if !@refunds && provider == Appointments::PaymentReceiver
+        columns << "original_number" if provider == Appointments::PaymentReceiver
         rows = rows.where(columns.map { |column| "#{table}.#{column} LIKE :term" }.join(" OR "), term: term)
       end
       rows = rows.where("recorded_at >= ?", days.begin.in_time_zone.utc) if days.begin
