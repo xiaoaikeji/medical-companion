@@ -49,6 +49,8 @@
      edits = @service_draft || @service_edits || {}
      project = order.item["name"]
      parties = Appointments::Cancellation::PARTIES
+     initial_step = service_review_step(flash[:alert], @service_draft)
+     amount_error = @service_draft && initial_step == 1 && parties.key?(edits["party"].presence || data["party"])
      blocked = data["blocked"].present? || @service_draft.present? || !plan["amount_cents"]
      help = { "其他申请占用" => "同一笔支付还有其他退款未办完，这部分暂时不能再退。", "可退上限" => "原实付减去累计已退和其他申请占用，本笔预留的金额不用再扣。" } %>
   <%= render "admins/shared/enhanced_select_assets" %>
@@ -56,7 +58,7 @@
   <div class="modal modal-blur fade" id="service-review" tabindex="-1" aria-labelledby="service-review-title" aria-hidden="true"
        data-action-dialog data-reopen>
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-xl modal-fullscreen-lg-down">
-      <%= form_with scope: :service_review, url: url, class: "modal-content", data: { admin_form: true, review_step: service_review_step(flash[:alert], @service_draft) } do |f| %>
+      <%= form_with scope: :service_review, url: url, class: "modal-content", data: { admin_form: true, review_step: initial_step } do |f| %>
         <%= f.hidden_field :ticket, value: quote.ticket %>
         <%= f.hidden_field :number, value: @review_number %>
         <%= f.hidden_field :decision, value: @review_decision %>
@@ -66,8 +68,10 @@
           <span class="spinner-border spinner-border-sm ms-auto text-primary invisible" role="status" data-loading>
             <span class="visually-hidden">正在试算</span>
           </span>
-          <button type="button" class="btn btn-sm btn-ghost-secondary me-2 invisible" data-to="1">返回首步</button>
-          <button type="button" class="btn-close m-0" data-bs-dismiss="modal" aria-label="关闭"></button>
+          <button type="button" class="btn btn-sm btn-ghost-secondary invisible" data-to="1">返回首步</button>
+          <button type="button" class="btn btn-icon btn-ghost-secondary" data-bs-dismiss="modal" aria-label="关闭">
+            <%= render "layouts/admins/icon", name: :close %>
+          </button>
         </header>
         <nav class="pt-3 pb-2 px-lg-4 border-bottom" aria-label="审核步骤">
           <ol class="steps steps-counter mb-0">
@@ -80,7 +84,7 @@
         </nav>
         <div class="ratio ratio-2x1 min-h-0 flex-grow-1 pt-lg-3">
           <div class="modal-body p-0 position-absolute">
-            <div class="mx-3 mt-3 alert alert-danger" role="alert" data-review-error <%= "hidden" if flash[:alert].blank? %>><%= flash[:alert] %></div>
+            <div class="mx-3 mt-3 alert alert-danger" role="alert" data-review-error <%= "hidden" if flash[:alert].blank? || amount_error %>><%= flash[:alert] unless amount_error %></div>
             <% if data["blocked"] %><div class="mx-3 mt-3 alert alert-warning" role="alert"><%= data["blocked"] %>，暂不能核准。</div><% end %>
             <div class="row g-0 justify-content-center min-h-100">
               <section class="col-12 col-xl-11 p-3 px-md-4 py-xl-4" aria-label="金额与责任" data-panel="1">

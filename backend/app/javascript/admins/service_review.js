@@ -65,17 +65,54 @@ document.addEventListener("DOMContentLoaded", () => {
     if (dialog.classList.contains("show")) find("[aria-current]").focus({ preventScroll: true });
   }
 
-  function suggestion() {
+  // Compare decimal input to the original request and current cap without rounding.
+  // Only the server preview determines the signed plan.
+  function cents(value) {
+    const match = /^(\d{1,17})(?:\.(\d{1,2}))?$/.exec(value);
+    return match ? BigInt(match[1] + (match[2] || "").padEnd(2, "0")) : null;
+  }
+
+  function yuan(value) {
+    const fraction = (value % 100n).toString().padStart(2, "0").replace(/0+$/, "");
+    return String(value / 100n) + (fraction ? "." + fraction : "") + " 元";
+  }
+
+  function amountFeedback(touched = false) {
+    const input = field("amount");
+    const value = cents(input.value);
+    const limit = BigInt(input.dataset.ceilingCents);
+    const requested = input.dataset.requestedCents ? BigInt(input.dataset.requestedCents) : null;
     const button = find("[data-suggestion]");
-    if (button) button.hidden = field("amount").value === button.dataset.suggestion;
+    if (button) button.classList.toggle("invisible", value === cents(button.dataset.suggestion));
+
+    let error = "", warning = "";
+    if (!input.value) {
+      if (touched) error = "请填写拟退金额。";
+    } else if (value === null) {
+      error = "请按元填写金额，最多两位小数。";
+    } else if (!value) {
+      error = "拟退金额必须大于 0 元。";
+    } else if (value > limit) {
+      error = "最多可退 " + yuan(limit) + "，已超出 " + yuan(value - limit) + "，请修改拟退金额。";
+    } else if (requested !== null && value > requested) {
+      warning = "申请 " + yuan(requested) + "，拟退 " + yuan(value) + "，多退 " + yuan(value - requested) + "，请核对。";
+    }
+
+    input.setCustomValidity(error);
+    input.setAttribute("aria-invalid", String(!!error));
+    const banner = find("#review-amount-feedback");
+    banner.querySelector("span").textContent = error || warning;
+    banner.hidden = !error && !warning;
+    if (!banner.hidden && step === 1) banner.scrollIntoView({ block: "nearest" });
+    return !error;
   }
 
   function init(number) {
     window.initializeAdminSelects(form);
     form.querySelectorAll("select").forEach(initSelect);
     form.querySelectorAll(tips).forEach(button => window.tabler.Tooltip.getOrCreateInstance(button));
-    suggestion();
     show(number || Number(form.dataset.reviewStep));
+    amountFeedback();
     reviewed = step === 3 ? signature() : null;
   }
 
@@ -89,6 +126,12 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   async function preview(target) {
+    if (!amountFeedback(true)) {
+      if (step !== 1) show(1);
+      field("amount").focus({ preventScroll: true });
+      find("#review-amount-feedback").scrollIntoView({ block: "nearest" });
+      return;
+    }
     // Recalculate through the existing endpoint. Only a fresh, complete form can replace the draft.
     for (const input of form.querySelectorAll("input:not([type=hidden])")) {
       if (input.validity.valid) continue;
@@ -139,7 +182,7 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   dialog.addEventListener("input", event => {
-    if (event.target === field("amount")) suggestion();
+    if (event.target === field("amount")) amountFeedback(true);
     if (event.target.closest("[data-panel='2']")) find("[data-trial]").textContent = "有改动，请重新试算";
   });
 
@@ -155,7 +198,7 @@ document.addEventListener("DOMContentLoaded", () => {
       find("[data-limit]").classList.toggle("d-none", expanded);
     } else if (button.hasAttribute("data-suggestion")) {
       field("amount").value = button.dataset.suggestion;
-      suggestion();
+      amountFeedback();
       field("amount").focus();
     } else if (button.hasAttribute("data-admin-submit") && step === 3) {
       if (event.detail > 1) return;
@@ -167,7 +210,11 @@ document.addEventListener("DOMContentLoaded", () => {
       preview(2);
     } else {
       const target = button.hasAttribute("data-prev") ? step - 1 : button.hasAttribute("data-next") ? step + 1 : Number(button.dataset.to);
-      if (target < step) show(target);
+      if (target < step) {
+        find("[data-review-error]").hidden = true;
+        show(target);
+        if (target === 1) amountFeedback();
+      }
       if (target > step) preview(target);
     }
   });
@@ -195,5 +242,6 @@ document.addEventListener("DOMContentLoaded", () => {
       show(1);
     }
   });
+  dialog.addEventListener("shown.bs.modal", () => amountFeedback());
   init();
 });

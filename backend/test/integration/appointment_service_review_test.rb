@@ -218,6 +218,40 @@ class AppointmentServiceReviewTest < ActionDispatch::IntegrationTest
     Log.skip_callback(:create, :before, callback) if callback
   end
 
+  test "the request is a warning threshold, while the live payment ceiling still blocks approval" do
+    complete
+    previous(9000, "succeeded")
+    claim(10000)
+    sign_in @desk
+    get admins_order_path(@row, review_number: @number, review_decision: "approve")
+    assert_select "#service_review_amount[data-requested-cents='10000'][data-ceiling-cents='20800']"
+    assert_select "#service-review [data-over-request]", count: 0
+    assert_select "#service-review .form-hint button[data-suggestion='100']"
+
+    url = service_review_admins_order_path(@row)
+    edits = { number: @number, decision: "approve", amount: "120", review_note: NOTE }
+    post url, params: { service_review: edits.merge(amount: "210"), recalculate: "1" }
+    assert_response :unprocessable_content
+    assert_select "#service-review [data-review-error][hidden]"
+    assert_select "#service_review_amount[value='210'][data-ceiling-cents='20800']"
+    assert_select "#service-review [data-admin-submit][disabled]"
+    post url, params: { service_review: edits.merge(amount: "100.01"), recalculate: "1" }
+    assert_response :success
+    assert_select "#service-review [data-over-request]", text: /多退 0\.01 元/
+    post url, params: { service_review: edits, recalculate: "1" }
+    assert_response :success
+    assert_select "#service-review [data-panel='3'] [data-over-request]", text: /申请的 100 元多退 20 元/
+    assert_select "#service-review textarea[required]", text: NOTE
+    proof = css_select("#service-review input[name='service_review[ticket]']").first["value"]
+    post url, params: { service_review: edits.merge(ticket: proof, amount: "208.01") }
+    assert_response :unprocessable_content
+    assert_equal "requested", @row.reload.service_refunds.sole["status"]
+    post url, params: { service_review: edits.merge(ticket: proof) }
+    assert_response :see_other
+    assert_equal [ "approved", 12000 ], @row.reload.service_refunds.sole.values_at("status", "amount_cents")
+    assert_equal 9000, @row.refunded
+  end
+
   test "review steps use server projections and keep zero overrides and the note through a failed preview" do
     discounts
     claim(20000)

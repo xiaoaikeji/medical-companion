@@ -39,6 +39,13 @@
       拟退金额<strong class="h1 mb-0"><%= order_amount(plan["amount_cents"]) %></strong>
       <span class="ms-auto text-body">责任归属 <b class="ms-1"><%= Appointments::Cancellation::PARTIES[data["party"]] %></b></span>
     </div>
+    <% requested = data.dig("cash", "requested_cents") %>
+    <% if requested && plan["amount_cents"] && plan["amount_cents"] > requested %>
+      <div class="d-flex gap-2 align-items-start text-danger mb-3" role="status" data-over-request>
+        <%= render "layouts/admins/icon", name: :alert, icon_class: "flex-shrink-0" %>
+        <span class="text-balance">比用户申请的 <%= order_amount(requested) %>多退 <%= order_amount(plan["amount_cents"] - requested) %>，请核对。</span>
+      </div>
+    <% end %>
     <div class="d-flex align-items-center gap-2 mb-2 flex-wrap">
       <h4 class="mb-0">预计变化</h4>
       <button type="button" class="ms-auto btn btn-link btn-sm p-0" data-to="2">调整权益与佣金</button>
