@@ -57,6 +57,9 @@ module Admins::RecordHistoryHelper
         admins_user_patient_path(owner, id, from_log: log.id, back: @list_context)
       end
     when "Order"
+      if Appointments::ServiceRefund::ACTIONS.key?(log.action) && user_access.orders.appointments.exists?(id)
+        return admins_order_path(id, anchor: "service-refunds")
+      end
       if Appointments::Cancellation::ACTIONS.key?(log.action) && user_access.orders.appointments.exists?(id)
         return admins_order_path(id, anchor: "cancellation")
       end

@@ -52,6 +52,15 @@ module Appointments
     end
     private_class_method :participant
 
+    def self.verify_round!(order)
+      data = order.fulfillment
+      fact = PatientOrders.facts(order)
+      scope = PatientOrders.fulfillment_scope(order, fact)
+      raise Patients::Denied unless order.assignment["status"] == "accepted" && fact.taker_user_id &&
+        fact.taker_user_id != order.user_id && order.assignment["accepted_scope"] == fact.assignment_key &&
+        data["scope"] == scope && data["attempt_no"] == fact.attempt_no && data["taker_id"] == order.taker_id
+    end
+
     def self.submit!(session, id, attempt:, version:, feedback: nil, photos: [])
       raise Patients::Denied unless attempt.present? && photos.is_a?(Array)
       blobs = []
@@ -142,7 +151,7 @@ module Appointments
     def active!
       raise Catalog::Error, "请核实服务状态" unless order.status == "in_service" && @data["state"] == "started" &&
         !@data["ended_at"] && @data["started_at"] && Time.zone.iso8601(@data["started_at"]) <= Time.current
-      verify_round!
+      self.class.verify_round!(order)
     end
 
     def agree_early!
@@ -200,7 +209,7 @@ module Appointments
     end
 
     def finalize!(event, now)
-      verify_round!
+      self.class.verify_round!(order)
       raise Catalog::Error, "请先核实未结事项" unless order.status == "pending_completion" &&
         @data["ended_at"] && @clock.blockers.empty?
       Settlement.new(order).verify_settled!(redeemed: true)
@@ -246,14 +255,6 @@ module Appointments
     end
 
     private
-
-    def verify_round!
-      fact = PatientOrders.facts(order)
-      scope = PatientOrders.fulfillment_scope(order, fact)
-      raise Patients::Denied unless order.assignment["status"] == "accepted" && fact.taker_user_id &&
-        fact.taker_user_id != order.user_id && order.assignment["accepted_scope"] == fact.assignment_key &&
-        @data["scope"] == scope && @data["attempt_no"] == fact.attempt_no && @data["taker_id"] == order.taker_id
-    end
 
     def stop!(now, event)
       ledger.rows.select { |row| row.status == "in_service" }.each do |row|

@@ -30,13 +30,19 @@ module Appointments
           return Order.none.select("id, order_no, payment_no, status, NULL::text AS refund_no, NULL::timestamp AS recorded_at")
         end
         return scope.appointments.joins("CROSS JOIN LATERAL jsonb_array_elements(orders.refund->'items') AS requests(item)")
-          .where("item->>'kind' = 'cancellation' AND item->>'payment_no' = orders.payment_no").select(<<~SQL.squish)
+          .where("item->>'kind' IN ('cancellation', 'service') AND item->>'payment_no' = orders.payment_no").select(<<~SQL.squish)
             id, order_no, payment_no, payment->>'transaction_no' AS transaction_no, item->>'refund_no' AS refund_no,
             item->>'channel_refund_no' AS channel_refund_no, item->>'previous_refund_no' AS previous_refund_no,
             (item->>'refunded_at')::timestamptz AS refunded_at, (item->>'verified_at')::timestamptz AS verified_at,
             item->>'failure_reason' AS failure_reason, item->>'issue' AS refund_issue,
             item->'follow_up' <> '{}'::jsonb AS benefits_pending,
-            item->>'status' AS status, '预约取消' AS refund_kind, COALESCE(item#>>'{suggestion,basis,applied_cents}', item->>'amount_cents')::bigint AS amount_cents,
+            item->>'status' AS status, item->>'kind' AS request_kind,
+            CASE WHEN item->>'kind' = 'service' THEN '服务售后' ELSE '预约取消' END AS refund_kind,
+            CASE WHEN item->>'kind' = 'service' THEN (item->>'requested_cents')::bigint
+              ELSE COALESCE(item#>>'{suggestion,basis,applied_cents}', item->>'amount_cents')::bigint END AS amount_cents,
+            (item->>'amount_cents')::bigint AS reserved_cents, (item->>'suggested_cents')::bigint AS suggested_cents,
+            (item#>>'{suggestion,basis,cash,ceiling_cents}')::bigint AS ceiling_cents,
+            item#>>'{suggestion,basis,cash,reason}' AS estimate_reason, refunded AS refunded_total,
             (item#>>'{approval,actions,amount_cents}')::bigint AS approved_cents, (item#>>'{approval,approved_at}')::timestamptz AS approved_at,
             CASE WHEN item->>'status' = 'succeeded' THEN (item->>'payer_refund_cents')::bigint END AS cash_cents,
             (item->>'requested_at')::timestamptz AS recorded_at, item->>'decision' AS decision
@@ -48,7 +54,9 @@ module Appointments
         payment->>'issue' AS payment_issue, details->>'parent_order_id' AS original_id, details#>>'{cancellation,route}' AS cancel_route,
         (SELECT item->>'status' FROM jsonb_array_elements(orders.refund->'items') WITH ORDINALITY AS entries(item, pos)
           WHERE item->>'kind' = 'cancellation' ORDER BY pos DESC LIMIT 1) AS cancellation_status,
-        details->>'extra_minutes' AS extra_minutes,
+        (SELECT SUM((item->>'amount_cents')::bigint)::bigint FROM jsonb_array_elements(orders.refund->'items') item
+          WHERE item->>'kind' = 'service' AND item->>'status' = 'requested' AND item->>'payment_no' = orders.payment_no) AS service_reserved,
+        refunded AS refunded_total, details->>'extra_minutes' AS extra_minutes,
         (SELECT parent.order_no FROM orders parent WHERE parent.id::text = orders.details->>'parent_order_id'
           AND parent.user_id = orders.user_id AND parent.app_id = orders.app_id) AS original_number
       SQL

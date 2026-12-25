@@ -28,7 +28,9 @@
        fields["中断原因"] = term["reason"]
        fields["核实依据"] = term["evidence"]
        fields["次卡处理"] = { "return" => "已退次", "keep" => "保留核销" }[term["pass"]]
-       fields["本单核退"] = "#{order_amount(term['refund_target'] - order.refunded)} 待办理" if term["refund_target"].to_i > order.refunded
+       if term["refund_target"].to_i > order.refunded
+         fields["本单核退"] = "#{order_amount(term['refund_target'] - order.refunded)} #{order.service_refund_pending? ? '售后待审核' : '待办理'}"
+       end
        fields["佣金处理"] = "未履约，不计佣" if term["result"] == "not_started"
      end
      if (benefits = order.details["benefits"])

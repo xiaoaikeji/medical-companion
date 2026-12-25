@@ -64,6 +64,8 @@ class Order < ApplicationRecord
   end
   def cancellation = details.fetch("cancellation", {})
   def refund_items = self[:refund].to_h.fetch("items", [])
+  def service_refunds = refund_items.select { |item| item.is_a?(Hash) && item["kind"] == "service" }
+  def service_refund_pending? = service_refunds.any? { |item| item["status"] == "requested" }
   def cancellation_request = refund_items.reverse_each.find { |item| item.is_a?(Hash) && item["kind"] == "cancellation" }
 
   def cash_refund_pending?
@@ -133,6 +135,15 @@ class Order < ApplicationRecord
 
   def preserve_refund_approval
     refund_in_database.fetch("items", []).each do |entry|
+      if entry.is_a?(Hash) && entry["kind"] == "service"
+        saved = entry.except("status")
+        matches = service_refunds.select { |item| item["refund_no"] == entry["refund_no"] }
+        unless matches.one? && matches.first.slice(*saved.keys) == saved &&
+            matches.first["requested_cents"] == entry["requested_cents"]
+          errors.add(:base, "请保留服务退款原申请和依据")
+        end
+        next
+      end
       next unless entry.is_a?(Hash) && entry["approval"] && entry["kind"] == "cancellation"
       matches = refund_items.select { |row| row.is_a?(Hash) && row["refund_no"] == entry["refund_no"] }
       saved = entry.except("status", "issue", "follow_up")

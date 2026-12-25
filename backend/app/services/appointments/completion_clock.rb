@@ -60,8 +60,9 @@ module Appointments
         Array(records).each do |item|
           next if item["closed_at"] || item["withdrawn_at"] || item["status"].in?(%w[withdrawn rejected success succeeded failed cancelled closed])
           next unless item["submitted_at"] || (kind == "refund" && item["status"].in?(CancellationRefund::OPEN))
-          if item["submitted_at"]
-            at = Time.zone.iso8601(item["submitted_at"])
+          submitted = kind == "refund" && item["kind"] == "service" ? item["requested_at"] : item["submitted_at"]
+          if submitted
+            at = Time.zone.iso8601(submitted)
             @first = [ @first, at, Time.current ].compact.min
           end
           reasons << kind

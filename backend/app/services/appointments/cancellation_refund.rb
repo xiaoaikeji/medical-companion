@@ -1,8 +1,8 @@
 module Appointments
   # Original service receipts only. An application reserves capacity, never cash.
   class CancellationRefund
-    OPEN = %w[requested approved processing unknown pending].freeze
-    TERMINAL = %w[succeeded rejected failed].freeze
+    OPEN = RefundBalance::OPEN
+    TERMINAL = RefundBalance::TERMINAL
     REASONS = {
       "payment" => "请先核实原收款", "records" => "请核实退款明细与占用", "pending" => "先查清其他在途退款",
       "history" => "已有其他退款记录", "arrival" => "到场或签到记录待核实", "exception" => "履约或补偿情况待核实",
@@ -34,6 +34,7 @@ module Appointments
     def initialize(order)
       @order, @case = order, order.cancellation
       @items = order.refund_items
+      @balance = RefundBalance.new(order)
     end
 
     def reapply!(actor)
@@ -41,7 +42,7 @@ module Appointments
       unless prior && prior["status"] == "failed" && prior["channel_state"] == "CLOSED" &&
           prior["verified_at"] && prior["failure_reason"] && !prior["issue"] && !prior["refunded_at"] &&
           prior["payer_refund_cents"].to_i.zero? && prior["attempted"] && prior["channel_refund_no"].present? &&
-          valid_chain?(prior) && unique_number?(prior) && !reconcile
+          valid_chain?(prior) && @balance.unique_number?(prior) && !@balance.reconcile
         raise Catalog::Error, "仅原渠道确认终止且未退款的申请可重新提交"
       end
       item = reserve!(previous: prior)
@@ -61,17 +62,17 @@ module Appointments
       return current if current && !previous
 
       @case.except!("reserved_elsewhere", "available_cents")
-      issue = reconcile
+      issue = @balance.reconcile
       @case["route"] = issue || "applied"
-      @case["reserved_elsewhere"] = @reserved if @available
-      @case["available_cents"] = @available if @available
+      @case["reserved_elsewhere"] = @balance.reserved if @balance.available
+      @case["available_cents"] = @balance.available if @balance.available
       return if issue
 
       reason = previous ? "history" : manual_reason
-      item = { "kind" => "cancellation", "status" => "requested", "refund_no" => number!,
+      item = { "kind" => "cancellation", "status" => "requested", "refund_no" => @balance.number!,
         "payment_no" => @order.payment_no, "transaction_no" => @order.payment.fetch("transaction_no"),
         "requested_at" => Time.current.iso8601(6), "reason" => @case.fetch("reason"),
-        "amount_cents" => @available, "decision" => reason ? "manual" : "auto_service",
+        "amount_cents" => @balance.available, "decision" => reason ? "manual" : "auto_service",
         "review_reason" => reason, "responsibility" => @case["party"] }.compact
       @order.refund = @order.refund.merge("items" => @items + [ item ])
       @order.refund_status = "processing"
@@ -101,26 +102,26 @@ module Appointments
     end
 
     def review_basis!(item)
-      issue = reconcile(item)
+      issue = @balance.reconcile(item)
       raise Catalog::Error, REASONS.fetch(issue) if issue
       unless @order.refund_status == "processing" && valid_chain?(item) &&
           item["transaction_no"] == @order.payment["transaction_no"] && item["requested_at"].present? &&
           (!item.key?("requested_cents") || (item["requested_cents"].is_a?(Integer) && item["requested_cents"].positive?)) &&
-          unique_number?(item)
+          @balance.unique_number?(item)
         raise Catalog::Error, REASONS.fetch("records")
       end
-      { "paid_cents" => @order.paid, "refunded_cents" => @order.refunded, "reserved_cents" => @reserved,
-        "applied_cents" => item["amount_cents"], "requested_cents" => item["requested_cents"], "ceiling_cents" => @available }
+      { "paid_cents" => @order.paid, "refunded_cents" => @order.refunded, "reserved_cents" => @balance.reserved,
+        "applied_cents" => item["amount_cents"], "requested_cents" => item["requested_cents"], "ceiling_cents" => @balance.available }
     end
 
     def execution_block(item)
-      issue = reconcile(item)
+      issue = @balance.reconcile(item)
       return issue if issue
       return "records" unless @case["closed_at"] && @case["reason"] == item["reason"] &&
         @case["party"] == "user" && @case["basis"].present? && item["responsibility"] == "user" &&
-        item["amount_cents"] == @available && item["payment_no"] == @order.payment_no &&
+        item["amount_cents"] == @balance.available && item["payment_no"] == @order.payment_no &&
         item["transaction_no"] == @order.payment["transaction_no"] && @order.refund_status == "processing" &&
-        unique_number?(item)
+        @balance.unique_number?(item)
 
       Settlement.new(@order).verify_settled!
       manual_reason(item)
@@ -129,43 +130,6 @@ module Appointments
     end
 
     private
-
-    def reconcile(current = nil)
-      p = @order.payment
-      return "payment" unless @order.payment_status == "paid" && !@order.payment_review? && !p["issue"] &&
-        @order.payment_no && p["transaction_no"] && p["paid_cents"] == @order.paid && @order.paid == @order.payable &&
-        p["paid_at"].is_a?(String) && Time.iso8601(p["paid_at"]) == @order.paid_at && p["channel"] == "wechat"
-      return "records" unless @items.all? { |item| item.is_a?(Hash) }
-      return "records" if @order.details.dig("refund", "items").present? || @items.pluck("refund_no").uniq.size != @items.size
-
-      paid_back = 0
-      @reserved = 0
-      @items.each do |item|
-        return "records" unless item["payment_no"] == @order.payment_no && item["refund_no"].to_s.match?(/\A\d{20}\z/) &&
-          item["amount_cents"].is_a?(Integer) && item["amount_cents"].positive? && (OPEN + TERMINAL).include?(item["status"])
-        return "records" if item["transaction_no"] && item["transaction_no"] != p["transaction_no"]
-        next if item == current
-        return "records" if item["issue"] || item["follow_up"].present?
-        cash = item["payer_refund_cents"]
-        return "records" unless cash.nil? || (cash.is_a?(Integer) && cash.between?(0, item["amount_cents"]))
-        paid_back += item["amount_cents"] if item["status"] == "succeeded"
-        @reserved += item["amount_cents"] if OPEN.include?(item["status"])
-      end
-      return "records" unless @order.refunded == paid_back && paid_back + @reserved <= @order.paid
-      @available = @order.paid - paid_back - @reserved
-      return "pending" if @reserved.positive?
-      expected = if paid_back == @order.paid
-        "full"
-      elsif paid_back.positive?
-        "partial"
-      else
-        "none"
-      end
-      return "records" unless current || @order.refund_status == expected
-      "refunded" if @available.zero?
-    rescue ArgumentError, TypeError
-      "records"
-    end
 
     def manual_reason(current = nil)
       return "source" unless @case["initiator_type"] == "user" && @case["initiator_id"] == @order.user_id &&
@@ -199,22 +163,6 @@ module Appointments
         prior["status"] == "failed" && prior["channel_state"] == "CLOSED" && !prior["issue"] &&
           prior["verified_at"] && prior["refund_no"] == other["previous_refund_no"] && other["decision"] == "manual"
       end
-    end
-
-    def unique_number?(item)
-      Order.where("refund->'items' @> :key::jsonb OR details#>'{refund,items}' @> :key::jsonb",
-        key: [ { refund_no: item["refund_no"] } ].to_json).count == 1
-    end
-
-    def number!
-      5.times do
-        number = Payments.generate_number
-        Order.connection.execute(Order.sanitize_sql_array([ "SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", "refund:#{number}" ]))
-        used = Order.where("refund->'items' @> :key::jsonb OR details#>'{refund,items}' @> :key::jsonb",
-          key: [ { refund_no: number } ].to_json)
-        return number unless used.exists?
-      end
-      raise Catalog::Error, "退款编号冲突，请重试"
     end
   end
 end

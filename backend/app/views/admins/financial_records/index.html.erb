@@ -63,6 +63,10 @@
         <% @records.each do |row| %>
           <% time = admin_list_time(row[:recorded_at]&.in_time_zone) || "—" %>
           <% state = Admins::FinancialRecordsController::REFUND_LABELS.fetch(row[:status], "—") if @refunds %>
+          <% if @refunds
+               service = row.has_attribute?(:request_kind) && row[:request_kind] == "service"
+               amount = financial_amount(row[:amount_cents], fallback: (service ? "未填写" : "—"))
+             end %>
           <% if @refunds && row.has_attribute?(:refund_issue)
                state = "退款待核账" if row[:refund_issue]
                state = "权益待处理" if !row[:refund_issue] && row[:benefits_pending]
@@ -73,11 +77,19 @@
               <td class="px-2">
                 <%= render "admins/shared/list_text", text: row[:order_no] %>
                 <div class="d-lg-none small text-secondary"><%= render "admins/shared/list_text", text: time %></div>
-                <div class="d-xl-none small"><%= state %></div>
+                <div class="d-xl-none small d-flex flex-wrap gap-2">
+                  <span><%= state %></span>
+                  <% if row.has_attribute?(:request_kind) %>
+                    <span><%= row[:refund_kind] %></span>
+                    <% if service %>
+                      <span class="d-md-none text-break">申请 <%= amount %></span>
+                    <% end %>
+                  <% end %>
+                </div>
               </td>
               <td class="d-none d-lg-table-cell px-2"><%= render "admins/shared/list_text", text: row[:refund_no] %></td>
               <td class="d-none d-xl-table-cell px-2"><%= render "admins/shared/list_text", text: row[:refund_kind] %></td>
-              <td class="d-none d-md-table-cell financial-amount text-nowrap px-2"><%= financial_amount(row[:amount_cents]) %></td>
+              <td class="d-none d-md-table-cell financial-amount text-truncate px-2" title="<%= amount %>"><%= amount %></td>
               <td class="financial-amount px-2" data-label="实退"><%= financial_amount(row[:cash_cents]) %></td>
               <td class="d-none d-xl-table-cell px-2"><%= state %></td>
               <td class="d-none d-lg-table-cell text-nowrap px-2"><%= time %></td>

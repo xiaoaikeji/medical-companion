@@ -94,6 +94,16 @@ class OperationLogDetails
   end
 
   def self.for(log)
+    if log.category == "appointment" && Appointments::ServiceRefund::ACTIONS.key?(log.action)
+      data = log.details
+      fields = { "办理结果" => "服务售后待人工审核", "试算依据" => Appointments::ServiceRefund::BASIS[data["basis"]] }
+      fields["原订单编号"] = data["order_no"] if data["order_no"].is_a?(String) && BusinessNumber::FORMAT.match?(data["order_no"])
+      fields["退款单号"] = data["refund_no"] if data["refund_no"].is_a?(String) && Payments::NUMBER.match?(data["refund_no"])
+      fields["申请金额"] = data["requested_cents"].is_a?(Integer) ? Yuan.format(data["requested_cents"]) : "未填写"
+      fields["本笔占用"] = Yuan.format(data["amount_cents"]) if data["amount_cents"].is_a?(Integer)
+      fields["试算金额"] = Yuan.format(data["suggested_cents"]) if data["suggested_cents"].is_a?(Integer)
+      return Projection.new(fields.compact, false)
+    end
     if log.category == "appointment" && Appointments::Completion::ACTIONS.key?(log.action)
       fields = { "办理结果" => Appointments::Completion::ACTIONS.fetch(log.action) }
       number = log.details["order_no"]

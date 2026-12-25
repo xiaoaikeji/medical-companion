@@ -90,7 +90,7 @@ primary, more = rows.partition { |row| row[:key].in?(%i[status material]) || row
             <td data-label="支付状态">
               <span class="d-inline-flex flex-wrap flex-xxl-nowrap gap-1 align-items-center">
                 <%= order_badge(order.payment_label_key, Order::PAYMENT_LABELS) %>
-                <% if order.cash_refund_pending? || order.cancellation_request&.dig("status").in?(%w[approved failed]) %>
+                <% if order.service_refund_pending? || order.cash_refund_pending? || order.cancellation_request&.dig("status").in?(%w[approved failed]) %>
                   <span class="badge bg-warning-lt"><%= appointment_refund_label(order) %></span>
                 <% elsif order.refund_status != "none" %>
                   <%= order_badge(order.refund_status, Order::REFUNDS) %>

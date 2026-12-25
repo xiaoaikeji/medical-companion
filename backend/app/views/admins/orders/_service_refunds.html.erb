@@ -1,0 +1,54 @@
+<% balance = Appointments::RefundBalance.new(order)
+   issue = balance.reconcile(allow_pending: true)
+   checked = issue.nil? || issue == "refunded"
+   requests = order.service_refunds
+   uncertain = order.refund_items.any? { |row| row.is_a?(Hash) && row["status"].in?(%w[unknown processing]) } %>
+<section class="card mb-3" id="service-refunds">
+  <div class="card-header gap-2 flex-wrap">
+    <h2 class="card-title mb-0">服务售后</h2>
+    <%= render "admins/shared/field_help", label: "查看可退上限说明",
+          text: "每笔上限从原实付扣除累计已退和其他申请占用。本笔占用只预留额度，审核后才确定退款金额。" %>
+    <% if current_admin.view_financial_records? %>
+      <%= link_to admins_refund_records_path(q: order.payment_no), class: "btn btn-sm ms-auto", target: "_blank", rel: "noopener" do %>
+        <%= render "layouts/admins/icon", name: :eye %>退款记录
+      <% end %>
+    <% end %>
+  </div>
+  <div class="card-body">
+    <% if !checked %>
+      <div class="text-warning mb-3"><%= Appointments::CancellationRefund::REASONS[issue] %>，保留原申请和占用</div>
+    <% elsif uncertain %>
+      <div class="text-warning mb-3">前笔退款结果待核实，已保留占用。</div>
+    <% end %>
+    <%= render "admins/shared/field_rows", columns: 3, fields: {
+      "原实付" => order_amount(order.paid), "累计已退" => order_amount(order.refunded),
+      "在途占用" => (checked ? order_amount(balance.reserved) : "待核实") } %>
+  </div>
+  <% requests.reverse_each do |item| %>
+    <% cash = item.dig("suggestion", "basis", "cash") || {}
+       pending = item["status"] == "requested"
+       reason = Appointments::ServiceRefund.reason_for(order, item)
+       fields = { "退款单号" => item["refund_no"], "申请金额" => financial_amount(item["requested_cents"], fallback: "未填写"),
+         "本笔占用" => (order_amount(item["amount_cents"]) if Appointments::RefundBalance::OPEN.include?(item["status"])) }
+       if pending && checked
+         fields["其他占用"] = order_amount(balance.reserved - item["amount_cents"])
+         fields["当前上限"] = order_amount(balance.available + item["amount_cents"])
+       end
+       fields["试算建议"] = case cash["reason"]
+       when nil then "待核实"
+       when "manual" then "待客服定额"
+       else "#{order_amount(item['suggested_cents'])}（#{Appointments::ServiceRefund::BASIS[cash['reason']]}）"
+       end
+       fields["申请理由"] = reason || "待核实"
+    %>
+    <div class="card-body border-top" id="service-refund-<%= item["refund_no"] %>">
+      <div class="d-flex align-items-center flex-wrap gap-2 mb-3">
+        <strong>下单人申请退款</strong>
+        <span class="badge <%= pending ? "bg-warning-lt" : "bg-secondary-lt" %>"><%= pending ? "待人工审核" : Admins::FinancialRecordsController::REFUND_LABELS[item["status"]] %></span>
+        <span class="text-secondary ms-sm-auto"><%= admin_list_time(Time.zone.iso8601(item["requested_at"])) %></span>
+      </div>
+      <%= render "admins/shared/field_rows", columns: 3, fields: fields.compact, full: ["申请理由"],
+            hints: { "试算建议" => "保留原申请。未填金额时先按上限占用，有中断核退依据时另列试算金额。" } %>
+    </div>
+  <% end %>
+</section>

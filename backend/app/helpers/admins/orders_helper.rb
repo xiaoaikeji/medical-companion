@@ -51,6 +51,7 @@ module Admins::OrdersHelper
   end
 
   def appointment_refund_label(order)
+    return "售后待审核" if order.service_refund_pending?
     return "退款失败" if order.cancellation_request&.dig("status") == "failed"
     return "全退已核准" if order.cancellation_request&.dig("status") == "approved"
     return "全退待办理" if order.cash_refund_pending?

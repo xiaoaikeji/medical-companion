@@ -170,7 +170,7 @@ module Appointments
         order.checkout&.fetch("choice", nil).in?(%w[none member coupon])
       raise Catalog::Error, "请核对取消发起人和原单承接账号" unless valid_parties?
       raise Catalog::Error, "请先核实本单未结的投诉、争议或风险" if disputed?
-      verify_receipt!
+      RefundBalance.new(order).verify_receipt!
       Settlement.new(order).verify_settled!
     end
 
@@ -187,22 +187,6 @@ module Appointments
       else
         @facts["initiator_type"] == "admin" && @facts["initiator_id"].present? && @facts["note"].present? &&
           @facts["reason"].in?(Change::REASONS.keys + %w[cancel_before_start absent])
-      end
-    end
-
-    def verify_receipt!
-      p = @order.payment
-      source = @order.source
-      apps = App.where(id: [ @order.app_id, p["app_id"] ]).order(:id).lock("FOR SHARE").index_by(&:id)
-      origin = apps[@order.app_id]
-      merchant = apps[p["app_id"]]
-      unless origin && merchant && origin.provider == "wechat" && source["appid"] == origin.appid &&
-          source["platform"] == origin.provider && merchant.appid == p["appid"] && merchant.provider == "wechat" &&
-          UserApp.for_app(origin).lock("FOR SHARE").find_by(user_id: @order.user_id) &&
-          UserApp.for_app(merchant).lock("FOR SHARE").find_by(id: p["identity_id"], user_id: @order.user_id, openid: p["payer_id"]) &&
-          p["version"].in?(%w[v2 v3]) && %w[mch_id config_ref transaction_no].all? { |key| p[key].present? } &&
-          p["trade_state"] == "SUCCESS" && p["prepay_attempted"] == true && !p["closed_at"] && @order.payment_no&.match?(Payments::NUMBER)
-        raise Catalog::Error, "请核对下单来源、原付款账号与渠道凭据"
       end
     end
 

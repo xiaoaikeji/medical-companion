@@ -474,6 +474,37 @@ class OrderConcurrencyTest < ActiveSupport::TestCase
     clear_desk
   end
 
+  test "service refund replays wait for the same owner lock and a rival cannot reserve the same capacity" do
+    arrival_setup
+    @service.update!(price: 29800)
+    row = received(record(@a, "after", service_version: @service.lock_version, requested_taker_id: @taker.id))
+    Appointments::Dispatch.direct!(row.id)
+    as_worker { Appointments::Dispatch.respond!(@session, id: row.id, **current(row.reload), answer: :accept) }
+    travel_to @at
+    confirmed(row.reload)
+    as_worker { verify(row, read_code(row)) }
+    travel_to @at + 5.hours
+    as_worker { Appointments::Completion.submit!(@session, row.id, **current(row.reload)) }
+    flow = Appointments::ServiceRefund
+    first = flow.preview(@a, row.id, requested_cents: 9800).fetch("ticket")
+    submit = ->(actor, ticket) { flow.request!(actor, row.id, ticket: ticket, reason: "核对实际服务情况") }
+    accepted = nil
+    travel 24.hours
+    race(-> { accepted = submit.call(@a, first) }) { Appointments::Completion.recheck!(row.id, automatic: true) }
+    assert_equal "pending_completion", row.reload.status
+    assert_equal 0, row.fulfillment["completion_remaining_seconds"]
+    second_key = flow.preview(@a, row.id, requested_cents: 1).fetch("ticket")
+    race(-> { accepted = submit.call(@a, second_key) }) { assert_equal accepted, submit.call(@b, second_key) }
+    second = flow.preview(@b, row.id).fetch("ticket")
+    rival = flow.preview(@a, row.id, requested_cents: 20001).fetch("ticket")
+    race(-> { submit.call(@b, second) }) { assert_raises(Catalog::Error) { submit.call(@a, rival) } }
+    assert_equal [ 9800, 1, 19999 ], row.reload.service_refunds.pluck("amount_cents")
+    assert_equal 3, Log.where(action: "appointment.service_refund", target_type: "Order", target_id: row.id).count
+    assert_equal 1, Log.where(action: "appointment.completion_paused", target_type: "Order", target_id: row.id).count
+  ensure
+    clear_desk
+  end
+
   private
 
   def clear_desk
