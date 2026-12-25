@@ -1,10 +1,13 @@
-<% covered = cash["paid_cents"].zero? %>
+<% covered = cash["paid_cents"].zero?
+   action_class = "d-inline-flex align-items-center gap-1 py-2 px-0 fs-5 lh-1 text-nowrap link-primary text-decoration-none bg-transparent border-0 rounded-1 focus-ring" %>
 <div class="row g-0 min-h-100">
   <aside class="col-md-5 p-3 p-lg-4 bg-gray-50 border-end text-break">
     <div class="d-flex align-items-center gap-2 mb-3">
       <h3 class="h3 mb-0 text-nowrap">原单与申请</h3>
       <span class="text-secondary ms-auto"><%= project %></span>
-      <button class="btn btn-sm btn-link d-md-none p-0" type="button" data-details aria-expanded="false" aria-controls="review-details">展开明细</button>
+      <button class="<%= action_class %> d-md-none" type="button" data-details aria-expanded="false" aria-controls="review-details">
+        <%= render "layouts/admins/icon", name: :eye, icon_class: "icon-sm" %><span>展开明细</span>
+      </button>
     </div>
     <div class="text-secondary small mb-1">申请理由</div>
     <p class="h3"><%= reason %></p>
@@ -36,7 +39,9 @@
   <div class="col-md-7 p-3 p-lg-4">
     <div class="d-flex align-items-center gap-2 mb-3 flex-wrap">
       <h3 class="h3 mb-0"><%= covered ? "本次处理方案" : "本次退款方案" %></h3>
-      <button type="button" class="ms-auto btn btn-link btn-sm p-0" data-to="1"><%= edit_label %></button>
+      <button type="button" class="<%= action_class %> ms-auto" data-to="1">
+        <%= render "layouts/admins/icon", name: local_assigns.fetch(:edit_icon, :edit), icon_class: "icon-sm" %><%= edit_label %>
+      </button>
     </div>
     <div class="bg-blue-lt rounded p-3 mb-3 d-flex align-items-center gap-2 flex-wrap">
       <% if covered %><%= covered_label %><% else %>拟退金额<strong class="h1 mb-0"><%= financial_amount(amount) %></strong><% end %>
@@ -50,7 +55,9 @@
     <% end %>
     <div class="d-flex align-items-center gap-2 mb-2 flex-wrap">
       <h4 class="mb-0">预计变化</h4>
-      <button type="button" class="ms-auto btn btn-link btn-sm p-0" data-to="2"><%= impacts_label %></button>
+      <button type="button" class="<%= action_class %> ms-auto" data-to="2">
+        <%= render "layouts/admins/icon", name: local_assigns.fetch(:impacts_icon, :edit), icon_class: "icon-sm" %><%= impacts_label %>
+      </button>
     </div>
     <div role="table" aria-label="<%= covered ? "办理后" : "退款成功后" %>的预计变化">
       <% [["项目", "当前", covered ? "办理后" : "退款成功后"], *changes].each_with_index do |(label, before, after, detail, warning), index| %>

@@ -67,7 +67,7 @@
       <%= render "admins/shared/review_confirmation", common.merge(f: f, project: row.data["title"], times: times,
             detail_title: "购买与申请记录", held: financial_amount(item["amount_cents"]), mandatory: quote.suggestion["actions"] != plan,
             edit_label: paid ? "修改金额与处理方式" : "核对申请", choice_label: "会员处理", choice: choice, covered_label: "仅撤销升级",
-            impacts_label: "查看资格与优惠", changes: changes,
+            edit_icon: paid ? :edit : :eye, impacts_icon: :eye, impacts_label: "查看资格与优惠", changes: changes,
             notice: paid ? "审核通过后待出款，退款成功后再处理资格。" : "通过后立即撤销升级，不产生退款单。") %>
     <% end %>
   <% end %>

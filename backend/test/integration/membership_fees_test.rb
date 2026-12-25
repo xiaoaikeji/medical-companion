@@ -198,6 +198,11 @@ class MembershipFeesTest < ActionDispatch::IntegrationTest
     assert_select "#service-review [data-panel='2'] .list-group-item", count: 3
     assert_select "#service-review [data-panel='3'] aside", text: /原单与申请/
     assert_select "#service-review [data-panel='3'] [role=table]", text: /升级可抵/
+    assert_select "#service-review [data-panel='3']" do
+      assert_select "button[type=button][data-to].link-primary svg", count: 2
+      assert_select "button[type=button][data-details][aria-controls=review-details] span", text: "展开明细"
+      assert_select ".btn-link", count: 0
+    end
     assert_select "#service-review [data-over-request]", count: 0
     token = css_select('#service-review input[name="service_review[ticket]"]').first["value"]
     path = fee_review_admins_user_membership_path(@buyer, **args)

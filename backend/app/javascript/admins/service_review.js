@@ -258,7 +258,7 @@ document.addEventListener("DOMContentLoaded", () => {
     if (button.hasAttribute("data-details")) {
       const expanded = find("#review-details").classList.toggle("d-none") === false;
       button.setAttribute("aria-expanded", expanded);
-      button.textContent = expanded ? "收起明细" : "展开明细";
+      button.querySelector("span").textContent = expanded ? "收起明细" : "展开明细";
       find("[data-limit]").classList.toggle("d-flex", !expanded);
       find("[data-limit]").classList.toggle("d-none", expanded);
     } else if (button.hasAttribute("data-suggestion")) {
