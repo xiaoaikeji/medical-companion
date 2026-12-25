@@ -1,6 +1,6 @@
 <script setup>
 // #ifdef PEIZHEN_PREVIEW
-import { careAppearance } from '@/store/appearance.js'
+import { careAppearance, secondAppearance } from '@/store/appearance.js'
 import { preview } from '@/store/catalog.js'
 // #endif
 import { appearanceClass } from '@/store/appearance.js'
@@ -11,7 +11,22 @@ import { checkAppAccess } from '@/utils/app-access.js'
 import { callOrganization } from '@/utils/call-organization.js'
 import { locationPoint, openLocation } from '@/utils/location.js'
 
+// #ifdef PEIZHEN_PREVIEW
+const orgTheme = computed(() => secondAppearance.value ? 'care-page care-second about-b' : appearanceClass.value)
+const organization = computed(() => {
+  if (!secondAppearance.value) return organizationProfile.value
+  // 配置读取中或失败时，不能继续展示上次的机构、号码或导航点。
+  if (configurationStatus.value !== 'ready') return {}
+  const data = { ...organizationProfile.value }
+  for (const key of ['company_name', 'mobile', 'time_range', 'introduction', 'image_url', 'address'])
+    data[key] = typeof data[key] === 'string' ? data[key].trim() : ''
+  return data
+})
+// #endif
+// #ifndef PEIZHEN_PREVIEW
+const orgTheme = appearanceClass
 const organization = organizationProfile
+// #endif
 const imageRatio = ref(1)
 watch(() => organization.value.image_url, () => { imageRatio.value = 1 })
 const showImage = computed(() => organization.value.image_url && imageRatio.value > 0)
@@ -22,6 +37,12 @@ function sizeImage({ detail: { width, height } }) {
   imageRatio.value = height > 0 ? width / height : 1
 }
 // #ifdef PEIZHEN_PREVIEW
+const aboutState = computed(() => {
+  if (configurationStatus.value === 'loading') return 'loading'
+  if (configurationStatus.value === 'error') return 'error'
+  if (configurationStatus.value === 'disabled') return 'pause'
+  return hasIdentity.value || hasContact.value || organization.value.introduction ? 'profile' : 'empty'
+})
 function leaveOrganization() {
   if (getCurrentPages().length > 1) uni.navigateBack()
   else uni.switchTab({ url: '/pages/ucenter/index' })
@@ -32,17 +53,30 @@ onShow(checkAppAccess)
 
 <template>
   <!-- #ifdef PEIZHEN_PREVIEW -->
-  <view v-if="preview && careAppearance && !hasIdentity && !hasContact && !organization.introduction" class="care-page">
+  <view v-if="secondAppearance && aboutState !== 'profile'" class="care-page care-second">
+    <view class="care-header"><custom-page-header title="关于我们" back /></view>
+    <custom-page-status v-if="aboutState === 'loading'" class="entry" theme-class="entry-second" kind="loading" title="正在读取机构资料…" />
+    <custom-page-status v-else-if="aboutState === 'error'" class="entry" theme-class="entry-second" kind="error"
+      title="暂时无法读取机构资料" description="请稍后重试。" primary="重试" secondary="返回"
+      @primary="checkAppAccess()" @secondary="leaveOrganization" />
+    <custom-service-paused v-else-if="aboutState === 'pause'" />
+    <custom-page-status v-else class="entry" theme-class="entry-second" kind="empty" title="暂无机构资料"
+      description="机构简介和联系方式尚未发布" primary="返回" @primary="leaveOrganization" />
+  </view>
+  <view v-else-if="preview && careAppearance && !hasIdentity && !hasContact && !organization.introduction" class="care-page">
     <view class="care-header"><custom-page-header title="关于我们" inverse back /></view>
     <custom-page-status theme-class="care-state" kind="empty" title="暂无机构资料"
       description="机构简介和联系方式尚未发布" primary="返回" @primary="leaveOrganization" />
   </view>
   <template v-else>
   <!-- #endif -->
-  <view class="organization-page" :class="appearanceClass">
+  <view class="organization-page" :class="orgTheme">
     <view class="organization-header"><custom-page-header title="关于我们" back /></view>
     <view v-if="hasIdentity || hasContact" class="organization-card">
       <view v-if="hasIdentity" class="organization-identity" :class="{ 'wide-image': showImage && imageRatio >= 1.5 }">
+        <!-- #ifdef PEIZHEN_PREVIEW -->
+        <image v-if="secondAppearance && !showImage" class="about-icon" src="/static/care/info.svg" aria-hidden="true" />
+        <!-- #endif -->
         <view v-if="organization.company_name" class="organization-name">{{ organization.company_name }}</view>
         <image v-if="showImage" :key="organization.image_url" class="organization-image" :src="organization.image_url"
           mode="aspectFit" aria-label="机构图片" :style="imageRatio >= 1.5 ? { aspectRatio: String(imageRatio) } : {}"
@@ -106,4 +140,24 @@ onShow(checkAppAccess)
 .appearance-themed.organization-page { background: var(--appearance-surface); }
 .appearance-themed .organization-card { border-radius: var(--appearance-radius); }
 .appearance-themed .route-link { color: var(--appearance-accent); background: var(--appearance-tint); }
+/* #ifdef PEIZHEN_PREVIEW */
+.organization-page.about-b { background:var(--care-background); color:var(--care-text); }
+.about-b .organization-card { margin:18rpx 0 0; border-radius:0; padding:0 32rpx; font-size:14px; }
+.about-b .organization-header + .organization-card { margin-top:0; }
+.about-b .organization-identity { justify-content:flex-start; gap:16rpx; padding:32rpx 0; }
+.about-b .organization-name { font-size:18px; line-height:1.5; }
+.about-icon { filter:hue-rotate(232deg) saturate(1.25); flex:none; width:22px; height:22px; }
+.about-b .location,.about-b .organization-field { gap:16rpx; min-height:50px; border-color:var(--care-border); }
+.about-b .location { position:relative; }
+.about-b .address-copy { flex:1; }
+.about-b .address-copy .field-label { padding-right:96px; }
+.about-b .address-value { margin-top:14rpx; }
+.about-b .address-copy + .route-link { position:absolute; top:0; right:0; }
+.about-b .field-label { color:var(--care-muted); font-size:14px; }
+.about-b .phone-field { color:var(--care-link); font-size:15px; font-weight:500; line-height:1.55; }
+.about-b .route-link { min-height:44px; background:transparent; color:var(--care-link); font-size:14px; padding:0 4px; }
+.about-b .intro-title { font-size:15px; }
+.about-b .organization-introduction { color:var(--care-text); }
+.about-b .link-pressed { background:var(--care-tint); }
+/* #endif */
 </style>

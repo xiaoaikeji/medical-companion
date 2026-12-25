@@ -18,7 +18,7 @@ const emit = defineEmits(['primary', 'secondary'])
     <view class="status-card">
       <view class="status-message" role="status">
         <!-- #ifdef PEIZHEN_PREVIEW -->
-        <view v-if="themeClass === 'care-state' && kind !== 'loading'" class="illustration" aria-hidden="true">
+        <view v-if="(themeClass === 'care-state' || themeClass === 'entry-second') && kind !== 'loading'" class="illustration" aria-hidden="true">
           <view class="leaf" />
           <view class="sheet"><view class="clip" /><view class="cross" /><view class="lines" /></view>
           <view class="seal" :class="kind"><view class="seal-mark" /></view>
@@ -174,5 +174,26 @@ const emit = defineEmits(['primary', 'secondary'])
 .seal.empty .seal-mark::after { content: ''; position: absolute; width: 9px; height: 2px; right: -7px; bottom: -4px; transform: rotate(45deg); background: white; border-radius: 2px; }
 .seal.error { background: #bd7636; }
 .seal.error .seal-mark::after { content: '!'; color: white; font-weight: 700; font-size: 22px; }
+.page-status.entry-second {
+  --status-action:var(--care-action);
+  --status-ink:var(--care-link);
+  --status-tint:var(--care-tint);
+  padding:clamp(68px, 15vh, 136px) 32rpx calc(28px + env(safe-area-inset-bottom));
+  min-height:0;
+  background:transparent;
+}
+.entry-second .status-card { padding:0; border:0; background:transparent; }
+.entry-second .status-title { color:var(--care-text); font-size:17px; }
+.entry-second .status-description { font-size:13px; color:var(--care-muted); max-width:265px; }
+.entry-second .status-actions { max-width:176px; gap:4px; }
+.entry-second .status-action { font-size:14px; min-height:44px; line-height:44px; border-radius:9rpx; }
+.entry-second .status-secondary { background:transparent; color:var(--care-muted); }
+.entry-second .seal.pause .seal-mark { box-sizing:content-box; width:6px; height:15px; border:solid white; border-width:0 4px; }
+.entry-second .illustration { filter:none; transform:scale(.84); margin-bottom:4px; background:radial-gradient(ellipse closest-side,#ffe7ca,transparent); }
+.entry-second .sheet { background:linear-gradient(130deg,#fff,#fff9f1); border-color:#e3a16e; box-shadow:0 8px 18px #bc733b24; }
+.entry-second .cross,.entry-second .cross::after,.entry-second .seal { background:var(--care-brand); }
+.entry-second .lines,.entry-second .illustration::after { background:#f7d8be; box-shadow:0 9px #f7d8be; }
+.entry-second .illustration::after { box-shadow:none; }
+.entry-second .leaf,.entry-second .leaf::after { background:#f6c592; }
 /* #endif */
 </style>
