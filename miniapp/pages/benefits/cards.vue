@@ -19,12 +19,15 @@ import { secondAppearance } from '@/store/appearance.js'
 import {
   cardLabel,
   isPlanOnSale,
+  isValidCents,
+  passCardSummary,
   planActivationText,
   planCardTheme,
   planGroupSummary,
   planListQuotaTag,
   planSavings,
   planStockText,
+  saleRecordAmountText,
 } from '@/utils/benefit-display.js'
 import { demoMode } from '@/store/session.js'
 import { money, localTime } from '@/utils/format.js'
@@ -49,7 +52,9 @@ const q = ref({}),
   at = ref(businessTime()),
   result = ref(''),
   selectedId = ref(''),
-  showBottomDock = ref(false)
+  showBottomDock = ref(false),
+  mineTab = ref('cards'),
+  mineFilter = ref('all')
 const navBottomPx = (() => {
   try {
     const info = typeof uni !== 'undefined' && uni.getWindowInfo ? uni.getWindowInfo() : {}
@@ -99,6 +104,8 @@ onLoad((args) => {
   selectedId.value = q.value.plan || ''
   lastScrollTop = 0
   showBottomDock.value = false
+  mineTab.value = 'cards'
+  mineFilter.value = 'all'
 })
 onPageScroll((e) => {
   syncBottomDock(e?.scrollTop ?? 0)
@@ -107,6 +114,7 @@ onShow(() => {
   if (!valid.value) return
   refreshBenefits()
   at.value = businessTime()
+  if (!showMineFilters.value) mineFilter.value = 'all'
 })
 const view = computed(() =>
   q.value.key ? 'receive' : q.value.card ? 'card' : q.value.plan ? 'plan' : q.value.tab || 'list',
@@ -114,6 +122,8 @@ const view = computed(() =>
 const secondCatalog = computed(
   () => secondAppearance.value && (view.value === 'list' || view.value === 'plan'),
 )
+const secondMine = computed(() => secondAppearance.value && view.value === 'mine')
+const secondPage = computed(() => secondCatalog.value || secondMine.value)
 const title = {
   list: '优惠套餐',
   plan: '套餐详情',
@@ -136,7 +146,45 @@ const incoming = computed(
   () => round.value?.status === '待领取' && sender.value?.passes.find((c) => c.gift === round.value.no),
 )
 const product = computed(() => (view.value === 'receive' ? incoming.value : plan.value))
-const sales = computed(() => (owner.value ? mine(a.value).filter((x) => x.kind === 'card') : []))
+const sales = computed(() =>
+  valid.value && owner.value ? mine(a.value).filter((x) => x.kind === 'card') : [],
+)
+const ownedSummaries = computed(() =>
+  owned.value.map((c) => passCardSummary(c, at.value, owner.value, m.gifts, service)),
+)
+const activeCount = computed(() => ownedSummaries.value.filter((c) => c.active).length)
+const endedCount = computed(() => ownedSummaries.value.filter((c) => !c.active).length)
+const showMineFilters = computed(() => activeCount.value > 0 && endedCount.value > 0)
+const effectiveMineFilter = computed(() => (showMineFilters.value ? mineFilter.value : 'all'))
+const filteredOwned = computed(() => {
+  if (effectiveMineFilter.value === 'active') return ownedSummaries.value.filter((c) => c.active)
+  if (effectiveMineFilter.value === 'ended') return ownedSummaries.value.filter((c) => !c.active)
+  return ownedSummaries.value
+})
+const saleRows = computed(() =>
+  sales.value.map((o) => {
+    const giftedOut = Boolean(o.card && !owned.value.some((x) => x.id === o.card))
+    const amountInvalid = !isValidCents(o.amount)
+    let statusText = o.status
+    if (o.busy || o.payment === '核实中') statusText = '支付核实中'
+    else if (amountInvalid && o.status === '待付款') statusText = '金额待核对'
+    else if (o.status === '已完成' && o.payment === '权益结清') statusText = '权益结清'
+    return {
+      no: o.no,
+      name: o.name,
+      created: o.created || '',
+      status: o.status,
+      payment: o.payment,
+      amount: o.amount,
+      amountInvalid,
+      statusText,
+      amountText: saleRecordAmountText(o),
+      giftedOut,
+      pending: o.status === '待付款',
+      verifying: Boolean(o.busy || o.payment === '核实中'),
+    }
+  }),
+)
 const service = (id) => services.find((x) => x.id === id)
 const names = (g) => g.ids.map((id) => service(id)?.name || g.name || '体验陪诊').join(' / ')
 const supply = (p) => {
@@ -225,6 +273,17 @@ function openMine() {
   if (!valid.value) return
   if (requireUser()) open({ tab: 'mine' })
 }
+function openOwnedCard(id) {
+  if (!valid.value || !owner.value || !owned.value.some((x) => x.id === id)) return
+  open({ card: id })
+}
+function openPurchaseRecord(no) {
+  if (!valid.value || !owner.value || !sales.value.some((x) => x.no === no)) return
+  go('benefits/purchase', { no })
+}
+function goHomeFresh() {
+  uni.reLaunch({ url: '/pages/index/index' })
+}
 function start() {
   if (!owner.value || !card.value) return
   const r = gift(a.value, card.value)
@@ -266,10 +325,10 @@ onShareAppMessage(() => ({
   <view
     v-if="valid"
     class="care-page bc care-equity"
-    :class="{ 'care-second': secondCatalog, 'cards-b-page': secondCatalog }"
+    :class="{ 'care-second': secondPage, 'cards-b-page': secondPage }"
   >
     <view class="care-header"
-      ><custom-page-header :inverse="!secondCatalog" back :title="title[view]"
+      ><custom-page-header :inverse="!secondPage" back :title="title[view]"
     /></view>
     <template v-if="view === 'list'">
       <template v-if="secondCatalog">
@@ -701,6 +760,233 @@ onShareAppMessage(() => ({
       >
     </template>
     <template v-else-if="view === 'mine' || view === 'gift'">
+      <template v-if="secondMine">
+        <view v-if="!owner" class="cm-guest-wrap">
+          <view class="cm-empty-stage">
+            <image class="cm-empty-crown" src="/static/care/member-crown.svg" mode="aspectFit" />
+            <view class="cm-empty-title">登录后查看我的套餐</view>
+            <view class="cm-empty-desc">登录后可查看本人持有的套餐卡、余次、有效期与购卡记录。</view>
+            <view id="b-mine-login" class="cm-cta-solid" hover-class="cb-tap" aria-role="button" @tap="requireUser()">
+              立即登录
+            </view>
+            <view class="cm-guest-secondary" hover-class="cb-tap" aria-role="button" @tap="openAllPlans">
+              先逛在售套餐
+            </view>
+          </view>
+        </view>
+        <template v-else>
+          <view class="cm-top-bar">
+            <view v-if="ownedSummaries.length || saleRows.length" class="cm-top-head">
+              <view class="cm-top-title-wrap">
+                <text class="cm-top-title">我的套餐卡</text>
+              </view>
+              <view
+                id="b-mine-shop"
+                class="cm-shop-link"
+                hover-class="cb-tap"
+                aria-role="button"
+                @tap="openAllPlans"
+                >选购套餐 ›</view
+              >
+            </view>
+            <view v-if="ownedSummaries.length || saleRows.length" class="cm-tabs">
+              <view
+                id="b-mine-tab-cards"
+                class="cm-tab"
+                :class="{ 'is-active': mineTab === 'cards' }"
+                hover-class="cb-tap"
+                aria-role="tab"
+                :aria-selected="mineTab === 'cards'"
+                @tap="mineTab = 'cards'"
+              >
+                <text>我的持卡</text>
+                <text v-if="ownedSummaries.length" class="cm-tab-count">{{ ownedSummaries.length }}</text>
+              </view>
+              <view
+                id="b-mine-tab-sales"
+                class="cm-tab"
+                :class="{ 'is-active': mineTab === 'sales' }"
+                hover-class="cb-tap"
+                aria-role="tab"
+                :aria-selected="mineTab === 'sales'"
+                @tap="mineTab = 'sales'"
+              >
+                <text>购卡记录</text>
+                <text v-if="saleRows.length" class="cm-tab-count">{{ saleRows.length }}</text>
+              </view>
+            </view>
+          </view>
+
+          <view class="cm-body">
+            <template v-if="mineTab === 'cards'">
+              <view v-if="!ownedSummaries.length" class="cm-empty-stage">
+                <image class="cm-empty-crown" src="/static/care/member-crown.svg" mode="aspectFit" />
+                <view class="cm-empty-title">还没有套餐卡</view>
+                <view class="cm-empty-desc">购买套餐后可在此查看余次、有效期并直接预约。</view>
+                <view
+                  id="b-mine-empty-shop"
+                  class="cm-cta-solid"
+                  hover-class="cb-tap"
+                  aria-role="button"
+                  @tap="openAllPlans"
+                  >选购套餐</view
+                >
+                <view
+                  v-if="saleRows.length"
+                  id="b-mine-empty-sales"
+                  class="cm-empty-link"
+                  hover-class="cb-tap"
+                  aria-role="button"
+                  @tap="mineTab = 'sales'"
+                  >查看 {{ saleRows.length }} 笔购卡记录 ›</view
+                >
+              </view>
+              <template v-else>
+                <view class="cm-helper-row">
+                  <text class="cm-helper-text">点开单张卡可预约使用，本人和家人都可用</text>
+                </view>
+                <view v-if="showMineFilters" class="cm-filter-row">
+                  <view
+                    v-for="f in [
+                      { id: 'all', label: '全部 ' + ownedSummaries.length },
+                      { id: 'active', label: '生效中 ' + activeCount },
+                      { id: 'ended', label: '已结束 ' + endedCount },
+                    ]"
+                    :key="f.id"
+                    :id="'b-mine-filter-' + f.id"
+                    class="cm-filter-chip"
+                    :class="{ 'is-active': effectiveMineFilter === f.id }"
+                    hover-class="cb-tap"
+                    aria-role="button"
+                    @tap="mineFilter = f.id"
+                    >{{ f.label }}</view
+                  >
+                </view>
+
+                <view v-if="!filteredOwned.length" class="cm-filter-empty">
+                  该分类暂无套餐卡
+                </view>
+                <view v-else class="cm-pass-list">
+                  <view
+                    v-for="item in filteredOwned"
+                    :key="item.id"
+                    :id="'b-pass-' + item.id"
+                    class="cm-pass-card"
+                    :class="{ 'is-ended': !item.active }"
+                    hover-class="cb-tap"
+                    aria-role="button"
+                    @tap="openOwnedCard(item.id)"
+                  >
+                    <view class="cm-pass-head" :class="item.theme">
+                      <view class="cm-pass-head-main">
+                        <view class="cm-pass-name">{{ item.name }}</view>
+                        <view class="cm-pass-sub">
+                          <text class="cm-pass-label">{{ item.label }}</text>
+                          <text
+                            class="cm-source-tag"
+                            :class="{ 'is-gift': item.isGiftedIn }"
+                            >{{ item.sourceLabel }}</text
+                          >
+                        </view>
+                      </view>
+                      <text
+                        class="cm-state-pill"
+                        :class="{
+                          'is-waiting': item.state === '待激活',
+                          'is-frozen': item.isFrozen,
+                          'is-muted': !item.active,
+                        }"
+                        >{{ item.state }}</text
+                      >
+                    </view>
+
+                    <view class="cm-pass-body">
+                      <view v-for="g in item.groups" :key="g.key" class="cm-group-row">
+                        <view class="cm-group-left">
+                          <view class="cm-group-title-line">
+                            <text class="cm-group-name">{{ g.name }}</text>
+                            <text v-if="g.scopeTag" class="cm-group-scope">{{ g.scopeTag }}</text>
+                          </view>
+                          <view v-if="g.serviceHint" class="cm-group-services">{{ g.serviceHint }}</view>
+                        </view>
+                        <view class="cm-group-right">
+                          <text
+                            class="cm-group-primary"
+                            :class="{ 'is-frozen': item.isFrozen, 'is-muted': !item.active }"
+                            >{{ g.primaryText }}</text
+                          >
+                          <text v-if="g.secondaryText" class="cm-group-secondary">{{ g.secondaryText }}</text>
+                        </view>
+                      </view>
+
+                      <view
+                        v-if="item.statusNotice"
+                        class="cm-freeze-notice"
+                        :class="{ 'is-refund': item.state === '退款中' }"
+                        >{{ item.statusNotice }}</view
+                      >
+
+                      <view class="cm-pass-foot">
+                        <text class="cm-pass-period">{{ item.periodText }}</text>
+                        <text class="cm-pass-action" :class="{ 'is-muted': !item.active }">{{
+                          item.actionText
+                        }}</text>
+                      </view>
+                    </view>
+                  </view>
+                </view>
+              </template>
+            </template>
+
+            <template v-else>
+              <view v-if="!saleRows.length" class="cm-sales-empty">
+                <view class="cm-sales-empty-text">暂无购卡记录</view>
+                <view class="cm-empty-link" hover-class="cb-tap" @tap="openAllPlans">去选购套餐 ›</view>
+              </view>
+              <view v-else class="cm-sales-list">
+                <view
+                  v-for="o in saleRows"
+                  :key="o.no"
+                  :id="'b-sale-' + o.no"
+                  class="cm-sale-row"
+                  hover-class="cb-tap"
+                  aria-role="button"
+                  @tap="openPurchaseRecord(o.no)"
+                >
+                  <view class="cm-sale-top">
+                    <text class="cm-sale-name">{{ o.name }}</text>
+                    <text
+                      class="cm-sale-status"
+                      :class="{ 'is-pending': o.pending || o.verifying, 'is-cancelled': o.status === '已取消' }"
+                      >{{ o.statusText }} ›</text
+                    >
+                  </view>
+                  <view class="cm-sale-bottom">
+                    <view class="cm-sale-meta">
+                      <text>{{ o.no }}</text>
+                      <text v-if="o.created"> · {{ o.created }}</text>
+                      <text v-if="o.giftedOut" class="cm-gifted-flag"> · 已赠出</text>
+                    </view>
+                    <text class="cm-sale-amount" :class="{ 'is-warn': o.amountInvalid }">{{
+                      o.amountText
+                    }}</text>
+                  </view>
+                </view>
+              </view>
+            </template>
+
+            <view
+              v-if="demoMode && owner === 'other'"
+              id="b-mine-return-demo"
+              class="cm-lab-return"
+              hover-class="cb-tap"
+              @tap="accountSlot('demo')"
+              >开发预览 · 返回原购买账号 ›</view
+            >
+          </view>
+        </template>
+      </template>
+      <template v-else>
       <view class="bc-hero"
         ><view class="bc-between"
           ><view class="bc-head">{{ view === 'gift' ? '可赠整卡' : '本人持有' }} · {{ cards.length }} 张</view
@@ -744,6 +1030,7 @@ onShareAppMessage(() => ({
       <view v-if="demoMode && owner === 'other'" class="lab return" @tap="accountSlot('demo')"
         >开发预览 · 返回原购买账号 ›</view
       >
+      </template>
     </template>
     <template v-else-if="card">
       <view class="bc-hero"
@@ -816,6 +1103,17 @@ onShareAppMessage(() => ({
       >
     </template>
     <view v-else class="bc-card" @tap="back">无权使用此卡，返回查看最新记录 ›</view>
+  </view>
+  <view v-else-if="secondAppearance" class="care-page cards-b-page cb-stale-page">
+    <view class="cb-list-shell">
+      <view class="cb-empty">
+        <view class="cb-empty-title">当前页面已失效</view>
+        <view class="cb-empty-desc">登录账号或身份已发生变化，请返回首页重新查看。</view>
+        <view class="cb-empty-actions">
+          <view class="cm-cta-solid cm-stale-btn" hover-class="cb-tap" @tap="goHomeFresh">返回首页</view>
+        </view>
+      </view>
+    </view>
   </view>
 </template>
 <style scoped lang="scss">
@@ -1597,6 +1895,493 @@ onShareAppMessage(() => ({
   font-size: max(15px, 29rpx);
   font-weight: 650;
   user-select: none;
+}
+
+/* 外观 B · E08 我的套餐（复刻图 06/16 空态与图 07 记录切换，沿用 E06 暖色卡面） */
+.cm-top-bar {
+  background: #ffffff;
+  border-bottom: 1px solid #f2ebe1;
+}
+.cm-top-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16rpx;
+  padding: 18rpx 28rpx 8rpx;
+}
+.cm-top-title-wrap {
+  display: flex;
+  align-items: baseline;
+  gap: 12rpx;
+  min-width: 0;
+}
+.cm-top-title {
+  font-size: max(18px, 36rpx);
+  font-weight: 700;
+  color: var(--cb-ink);
+}
+.cm-top-count {
+  font-size: max(12px, 23rpx);
+  color: var(--cb-muted);
+}
+.cm-shop-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 6rpx;
+  font-size: max(13px, 26rpx);
+  font-weight: 600;
+  color: var(--cb-accent);
+  white-space: nowrap;
+  flex-shrink: 0;
+  user-select: none;
+}
+.cm-tabs {
+  display: flex;
+  padding: 0 28rpx;
+  gap: 36rpx;
+}
+.cm-tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 8rpx;
+  min-height: 44px;
+  font-size: max(14px, 28rpx);
+  color: var(--cb-muted);
+  font-weight: 500;
+  user-select: none;
+}
+.cm-tab.is-active {
+  color: var(--cb-accent);
+  font-weight: 650;
+}
+.cm-tab.is-active::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 5rpx;
+  border-radius: 999rpx;
+  background: var(--cb-cta-end);
+}
+.cm-tab-count {
+  font-size: max(11px, 21rpx);
+  color: inherit;
+  opacity: 0.85;
+}
+.cm-guest-wrap {
+  padding: 40rpx 28rpx;
+}
+.cm-body {
+  padding: 18rpx 28rpx 48rpx;
+  padding-bottom: calc(48rpx + constant(safe-area-inset-bottom));
+  padding-bottom: calc(48rpx + env(safe-area-inset-bottom));
+}
+.cm-empty-stage {
+  padding: 86rpx 36rpx 60rpx;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+}
+.cm-empty-crown {
+  width: 108rpx;
+  height: 104rpx;
+  opacity: 0.72;
+  margin-bottom: 24rpx;
+}
+.cm-empty-title {
+  font-size: max(16px, 32rpx);
+  font-weight: 650;
+  color: var(--cb-ink);
+}
+.cm-empty-desc {
+  margin-top: 12rpx;
+  font-size: max(13px, 25rpx);
+  line-height: 1.6;
+  color: var(--cb-muted);
+  max-width: 520rpx;
+}
+.cm-cta-solid {
+  margin-top: 40rpx;
+  width: 100%;
+  max-width: 580rpx;
+  min-height: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999rpx;
+  background: linear-gradient(90deg, var(--cb-cta-start) 0%, var(--cb-cta-end) 100%);
+  color: #ffffff;
+  font-size: max(15px, 30rpx);
+  font-weight: 650;
+  box-shadow: 0 8rpx 20rpx rgba(231, 111, 40, 0.22);
+  user-select: none;
+}
+.cm-stale-btn {
+  margin-top: 0;
+  max-width: 320rpx;
+}
+.cm-guest-secondary {
+  margin-top: 18rpx;
+  min-height: 44px;
+  padding: 0 28rpx;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: max(13px, 26rpx);
+  font-weight: 550;
+  color: var(--cb-accent);
+  user-select: none;
+}
+.cm-empty-link {
+  margin-top: 18rpx;
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: max(13px, 26rpx);
+  font-weight: 550;
+  color: var(--cb-accent);
+  user-select: none;
+}
+.cm-helper-row {
+  padding: 0 4rpx 14rpx;
+}
+.cm-helper-text {
+  font-size: max(12px, 23rpx);
+  color: var(--cb-muted);
+  line-height: 1.5;
+}
+.cm-filter-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12rpx;
+  margin-bottom: 18rpx;
+}
+.cm-filter-chip {
+  min-height: 36px;
+  padding: 0 22rpx;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 999rpx;
+  background: #ffffff;
+  border: 1px solid #e7ddd0;
+  color: #5d4f43;
+  font-size: max(12px, 23rpx);
+  font-weight: 500;
+  user-select: none;
+}
+.cm-filter-chip.is-active {
+  background: #fff2e3;
+  border-color: #e99a62;
+  color: var(--cb-accent);
+  font-weight: 650;
+}
+.cm-filter-empty {
+  padding: 72rpx 24rpx;
+  text-align: center;
+  color: var(--cb-muted);
+  font-size: max(13px, 26rpx);
+}
+.cm-pass-list {
+  display: flex;
+  flex-direction: column;
+  gap: 20rpx;
+}
+.cm-pass-card {
+  background: #ffffff;
+  border-radius: 26rpx;
+  overflow: hidden;
+  box-shadow: var(--cb-shadow);
+}
+.cm-pass-card.is-ended {
+  opacity: 0.9;
+}
+.cm-pass-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14rpx;
+  padding: 22rpx 24rpx 20rpx;
+  background: linear-gradient(135deg, #f5cfb0 0%, #f9e4d1 58%, #f3d2b6 100%);
+  color: var(--cb-ink-strong);
+}
+.cm-pass-head.theme-gold {
+  background: linear-gradient(135deg, #f8e4a8 0%, #fcf2cf 56%, #f2d48c 100%);
+}
+.cm-pass-head.theme-honey {
+  background: linear-gradient(135deg, #f2d4a6 0%, #faf0db 52%, #e9c58e 100%);
+}
+.cm-pass-head.theme-peach {
+  background: linear-gradient(135deg, #f7cfc2 0%, #fde9e1 55%, #f2c3b3 100%);
+}
+.cm-pass-head.theme-sand {
+  background: linear-gradient(135deg, #e9dac5 0%, #f7efe2 58%, #dfcbb0 100%);
+}
+.cm-pass-head.theme-gift {
+  background: linear-gradient(135deg, #f5e2c6 0%, #fcf4e8 58%, #edd4b2 100%);
+}
+.cm-pass-head.theme-refund {
+  background: linear-gradient(135deg, #f3dad2 0%, #fbefeb 58%, #ebd0c7 100%);
+}
+.cm-pass-head.theme-muted {
+  background: linear-gradient(135deg, #e9e5df 0%, #f3f0ec 58%, #e2ddd7 100%);
+  color: #544d46;
+}
+.cm-pass-head-main {
+  flex: 1;
+  min-width: 0;
+}
+.cm-pass-name {
+  font-size: max(16px, 32rpx);
+  font-weight: 700;
+  line-height: 1.3;
+}
+.cm-pass-sub {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8rpx;
+  margin-top: 8rpx;
+}
+.cm-pass-label {
+  font-size: max(11px, 21rpx);
+  opacity: 0.85;
+}
+.cm-source-tag {
+  font-size: max(10px, 20rpx);
+  font-weight: 600;
+  padding: 2rpx 10rpx;
+  border-radius: 6rpx;
+  background: rgba(255, 255, 255, 0.72);
+  color: #6b411c;
+  white-space: nowrap;
+}
+.cm-source-tag.is-gift {
+  background: #fff2d6;
+  color: #8f470c;
+}
+.cm-state-pill {
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-size: max(11px, 21rpx);
+  font-weight: 650;
+  padding: 6rpx 14rpx;
+  border-radius: 999rpx;
+  background: rgba(255, 253, 249, 0.92);
+  color: #a1440d;
+}
+.cm-state-pill.is-waiting {
+  color: #8d4b0f;
+}
+.cm-state-pill.is-frozen {
+  background: #fff0e2;
+  color: #9e3d0a;
+}
+.cm-state-pill.is-muted {
+  background: rgba(255, 255, 255, 0.78);
+  color: #635b54;
+}
+.cm-pass-body {
+  padding: 16rpx 24rpx 10rpx;
+}
+.cm-group-row {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16rpx;
+  padding: 10rpx 0;
+}
+.cm-group-row + .cm-group-row {
+  border-top: 0.5px solid #f4eee6;
+}
+.cm-group-left {
+  flex: 1;
+  min-width: 0;
+}
+.cm-group-title-line {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6rpx 10rpx;
+}
+.cm-group-name {
+  font-size: max(14px, 27rpx);
+  font-weight: 600;
+  color: var(--cb-ink);
+}
+.cm-group-scope {
+  font-size: max(10px, 20rpx);
+  color: #8d4914;
+  background: #fff4e6;
+  padding: 2rpx 8rpx;
+  border-radius: 6rpx;
+  white-space: nowrap;
+}
+.cm-group-services {
+  margin-top: 4rpx;
+  font-size: max(11px, 22rpx);
+  color: var(--cb-muted);
+  line-height: 1.45;
+}
+.cm-group-right {
+  flex-shrink: 0;
+  text-align: right;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2rpx;
+}
+.cm-group-primary {
+  font-size: max(14px, 27rpx);
+  font-weight: 700;
+  color: #c24b12;
+  white-space: nowrap;
+}
+.cm-group-primary.is-frozen {
+  color: #9b4512;
+}
+.cm-group-primary.is-muted {
+  color: #6b6259;
+}
+.cm-group-secondary {
+  font-size: max(11px, 21rpx);
+  color: var(--cb-muted);
+  white-space: nowrap;
+}
+.cm-freeze-notice {
+  margin: 8rpx 0 4rpx;
+  padding: 10rpx 14rpx;
+  border-radius: 12rpx;
+  background: #fff6ea;
+  color: #8b4212;
+  font-size: max(11px, 22rpx);
+  line-height: 1.45;
+}
+.cm-freeze-notice.is-refund {
+  background: #fdf1ec;
+  color: #8f3a1d;
+}
+.cm-pass-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14rpx;
+  margin-top: 10rpx;
+  padding-top: 14rpx;
+  border-top: 0.5px solid #f4eee6;
+  min-height: 44px;
+}
+.cm-pass-period {
+  flex: 1;
+  min-width: 0;
+  font-size: max(11px, 22rpx);
+  color: var(--cb-muted);
+  line-height: 1.45;
+}
+.cm-pass-action {
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-size: max(13px, 25rpx);
+  font-weight: 600;
+  color: var(--cb-accent);
+}
+.cm-pass-action.is-muted {
+  color: #6c6259;
+}
+
+/* 购卡记录页签 */
+.cm-sales-empty {
+  padding: 112rpx 24rpx 48rpx;
+  text-align: center;
+}
+.cm-sales-empty-text {
+  font-size: max(14px, 27rpx);
+  color: var(--cb-muted);
+}
+.cm-sales-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16rpx;
+}
+.cm-sale-row {
+  background: #ffffff;
+  border-radius: 22rpx;
+  padding: 24rpx 24rpx;
+  box-shadow: var(--cb-shadow);
+}
+.cm-sale-top {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14rpx;
+}
+.cm-sale-name {
+  flex: 1;
+  min-width: 0;
+  font-size: max(15px, 29rpx);
+  font-weight: 650;
+  color: var(--cb-ink);
+  line-height: 1.35;
+}
+.cm-sale-status {
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-size: max(12px, 24rpx);
+  font-weight: 600;
+  color: #6a5b4e;
+}
+.cm-sale-status.is-pending {
+  color: #c24b12;
+}
+.cm-sale-status.is-cancelled {
+  color: #7b7269;
+}
+.cm-sale-bottom {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 14rpx;
+  margin-top: 10rpx;
+}
+.cm-sale-meta {
+  flex: 1;
+  min-width: 0;
+  font-size: max(11px, 22rpx);
+  color: var(--cb-muted);
+  line-height: 1.5;
+}
+.cm-gifted-flag {
+  color: #9e4b11;
+  font-weight: 600;
+}
+.cm-sale-amount {
+  flex-shrink: 0;
+  white-space: nowrap;
+  font-size: max(15px, 30rpx);
+  font-weight: 700;
+  color: var(--cb-ink);
+}
+.cm-sale-amount.is-warn {
+  color: #b43c12;
+  font-size: max(12px, 24rpx);
+  font-weight: 600;
+}
+.cm-lab-return {
+  margin-top: 28rpx;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: max(12px, 24rpx);
+  color: var(--cb-muted);
+}
+.cb-stale-page {
+  min-height: 100vh;
 }
 
 @media (max-width: 340px) {

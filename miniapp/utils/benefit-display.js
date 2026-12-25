@@ -1,4 +1,5 @@
-import { money } from './format.js'
+import { money, localTime } from './format.js'
+import { groups as cardGroups, left, limitOf, passState, remaining, validity } from './benefits.js'
 
 // 保留原流水类型和金额，只转换用户看到的说明。
 export function pointEntry(row) {
@@ -182,4 +183,288 @@ export function planSavings(plan, serviceById) {
 
 export function planCardTheme(plan, index = 0) {
   return PLAN_THEME_MAP[plan?.id] || PLAN_THEMES[Math.abs(Number(index) || 0) % PLAN_THEMES.length]
+}
+
+export const isValidPlanPrice = (v) => Number.isSafeInteger(v) && v > 0
+export const isValidCents = (v) => Number.isSafeInteger(v) && v >= 0
+
+export function saleRecordAmountText(o) {
+  if (!o || !isValidCents(o.amount)) return '金额待核对'
+  if (o.payment === '权益结清' && o.amount === 0) return '权益结清 ¥0'
+  if (o.amount === 0) return o.status === '待付款' ? '待权益结清 ¥0' : '¥0'
+  return '¥' + money(o.amount)
+}
+
+export function cardPointsUnavailable(planQuote, item, balance) {
+  if (!planQuote || planQuote.reason) return '请先重新选择优惠'
+  if (item?.pointsEnabled === false || item?.pointsCap === 0 || item?.pointsRate === 0)
+    return '本套餐未开放积分抵扣'
+  if (!planQuote.combine) return '当前优惠券不可与积分同用'
+  if ((balance || 0) <= 0) return '暂无可用积分'
+  if (!planQuote.max) return planQuote.amount ? '本次可抵金额不足 0.01 元' : '优惠已全额抵扣，无需使用积分'
+  return ''
+}
+
+export function purchaseFeeState(sale, quoteObj, choices, item, balance) {
+  const rawOriginal = sale ? (sale.price ?? sale.quote?.price ?? item?.price) : item?.price
+  const originalInvalid = !isValidPlanPrice(rawOriginal)
+  const originalPrice = originalInvalid ? null : rawOriginal
+  const originalPriceText = originalInvalid ? '价格待核对' : '¥' + money(rawOriginal)
+
+  if (sale) {
+    const rawPayable = sale.amount
+    const amountInvalid = !isValidCents(rawPayable)
+    const unknown = amountInvalid
+    const couponOff = isValidCents(sale.quote?.off) ? sale.quote.off : 0
+    const pointsUsed = isValidCents(sale.quote?.points) ? sale.quote.points : 0
+    const pointsCredit = isValidCents(sale.quote?.credit) ? sale.quote.credit : 0
+    const totalDiscount = couponOff + pointsCredit
+    const payable = amountInvalid ? null : rawPayable
+    const zeroDue = !amountInvalid && rawPayable === 0
+
+    let offerSummary = '暂无可用优惠'
+    if (amountInvalid) offerSummary = '原单金额待核对'
+    else if (couponOff > 0 && pointsCredit > 0) offerSummary = '已选套餐券与积分'
+    else if (couponOff > 0) offerSummary = sale.quote?.label || '已选指定套餐券'
+    else if (pointsCredit > 0) offerSummary = '已用积分抵扣'
+
+    let payableLabel = '应付金额'
+    if (amountInvalid) payableLabel = '原单金额'
+    else if (sale.busy || sale.payment === '核实中') payableLabel = '原单金额'
+    else if (sale.payment === '已关闭') payableLabel = '原应付'
+    else if (sale.payment === '权益结清') payableLabel = '权益结清'
+    else if (sale.payment === '已付款') payableLabel = '实付金额'
+    else payableLabel = rawPayable === 0 ? '待权益结清' : '待付金额'
+
+    return {
+      unknown,
+      priceInvalid: false,
+      originalInvalid,
+      amountInvalid,
+      originalPrice,
+      originalPriceText,
+      couponOff,
+      pointsUsed,
+      pointsCredit,
+      totalDiscount,
+      payable,
+      zeroDue,
+      eligibleCoupons: 0,
+      canUsePoints: false,
+      offerSummary,
+      payableLabel,
+      payableText: amountInvalid ? '金额待核对' : '¥' + money(rawPayable),
+    }
+  }
+
+  const priceInvalid = !isValidPlanPrice(item?.price)
+  const quoteInvalid =
+    !quoteObj ||
+    Boolean(quoteObj.reason) ||
+    !isValidPlanPrice(quoteObj.price) ||
+    !isValidCents(quoteObj.amount) ||
+    quoteObj.amount > quoteObj.price ||
+    !isValidCents(quoteObj.off ?? 0) ||
+    !isValidCents(quoteObj.credit ?? 0)
+  const unknown = priceInvalid || quoteInvalid
+  const couponOff = unknown ? 0 : (quoteObj.off || 0)
+  const pointsUsed = unknown ? 0 : (quoteObj.points || 0)
+  const pointsCredit = unknown ? 0 : (quoteObj.credit || 0)
+  const totalDiscount = couponOff + pointsCredit
+  const payable = unknown ? null : quoteObj.amount
+  const zeroDue = !unknown && payable === 0
+  const eligibleCoupons = (choices || []).filter((c) => c.coupon && !c.reason).length
+  const canUsePoints = !unknown && !cardPointsUnavailable(quoteObj, item, balance)
+
+  let offerSummary = '暂无可用优惠'
+  if (priceInvalid) offerSummary = '套餐价格异常，暂不可购'
+  else if (unknown) offerSummary = '原优惠不可用，请重选'
+  else if (couponOff > 0 && pointsCredit > 0) offerSummary = '已选套餐券与积分'
+  else if (couponOff > 0) offerSummary = quoteObj?.label || '已选指定套餐券'
+  else if (pointsCredit > 0) offerSummary = '已用积分抵扣'
+  else if (eligibleCoupons > 0) offerSummary = '未选优惠 · ' + eligibleCoupons + ' 张可用券'
+  else if (canUsePoints) offerSummary = '未选优惠 · 可抵积分'
+
+  const payableLabel = zeroDue ? '权益结清' : '应付金额'
+  const payableText = priceInvalid ? '金额待核对' : unknown ? '待核对' : '¥' + money(payable)
+
+  return {
+    unknown,
+    priceInvalid,
+    originalInvalid,
+    amountInvalid: false,
+    originalPrice,
+    originalPriceText,
+    couponOff,
+    pointsUsed,
+    pointsCredit,
+    totalDiscount,
+    payable,
+    zeroDue,
+    eligibleCoupons,
+    canUsePoints,
+    offerSummary,
+    payableLabel,
+    payableText,
+  }
+}
+
+export function passCardTheme(card, index = 0) {
+  const name = String(card?.name || '')
+  if (name.includes('孝心') || name.includes('6次') || name.includes('六次')) return 'theme-gold'
+  if (name.includes('体验')) return 'theme-peach'
+  if (name.includes('探访') || name.includes('年')) return 'theme-honey'
+  if (name.includes('组合')) return 'theme-sand'
+  if (name.includes('3次') || name.includes('三次')) return 'theme-apricot'
+  return planCardTheme(card, index)
+}
+
+export function passCardSummary(card, at, ownerId, gifts = [], serviceById = null) {
+  const rawGroups = cardGroups(card)
+  const totalHeld = rawGroups.reduce((n, g) => n + (g.held || 0), 0)
+  const totalLocked = rawGroups.reduce((n, g) => n + (g.locked || 0), 0)
+  const expired = !card?.void && limitOf(card) < at
+  const rawState = passState(card, at)
+  const hasTempHold = !card?.void && (totalHeld > 0 || totalLocked > 0)
+
+  let state = rawState
+  if (!card?.void && !card?.frozen && !card?.gift && !expired && remaining(card) === 0) {
+    if (totalLocked > 0 && totalHeld === 0) state = '售后冻结'
+    else if (totalHeld > 0) state = '预约占用中'
+  }
+
+  const active = ['可使用', '待激活', '赠送中', '退款中'].includes(rawState) || hasTempHold
+  const bookable = ['可使用', '待激活'].includes(rawState)
+  const hasFullLock = !card?.void && remaining(card) === 0 && totalLocked > 0
+  const isFrozen = Boolean(card?.gift || card?.frozen || hasFullLock)
+  const isGiftedIn = Boolean(card?.buyer && ownerId && card.buyer !== ownerId)
+  const sourceLabel = isGiftedIn ? '好友赠送' : '本人购买'
+  const theme = active
+    ? (card?.gift ? 'theme-gift' : (card?.frozen || hasFullLock) ? 'theme-refund' : passCardTheme(card))
+    : 'theme-muted'
+  const giftRound = card?.gift ? (gifts || []).find((g) => g.no === card.gift) || null : null
+
+  let periodText = ''
+  if (card?.void) {
+    periodText = '本卡已作废'
+  } else if (card?.expires) {
+    periodText = expired
+      ? '已于 ' + localTime(card.expires) + ' 过期'
+      : '有效至 ' + localTime(card.expires)
+  } else if (card?.activateBy) {
+    periodText = expired
+      ? '已超激活期限（' + localTime(card.activateBy) + '）'
+      : '首用起 ' + validity(card) + ' · ' + localTime(card.activateBy) + ' 前激活'
+  } else {
+    periodText = '首次核销激活 · 激活后有效 ' + validity(card)
+  }
+
+  let statusNotice = ''
+  if (card?.gift) {
+    statusNotice = '赠送中已冻结' + (giftRound?.end ? ' · 领取截止 ' + localTime(giftRound.end) : '') + ' · 暂不可预约'
+  } else if (card?.frozen) {
+    statusNotice = '整卡退款处理中 · 已冻结，暂不可预约或赠送'
+  } else if (!card?.void && !expired && remaining(card) === 0 && totalLocked > 0 && totalHeld === 0) {
+    statusNotice = '当前剩余次数均处于售后冻结中，结案或驳回后更新'
+  } else if (!card?.void && !expired && remaining(card) === 0 && totalHeld > 0) {
+    statusNotice = '次数已被预约占用，服务开始前取消可释放恢复'
+  } else if (!card?.void && totalLocked > 0) {
+    statusNotice = '其中 ' + totalLocked + ' 次处于售后冻结中'
+  }
+
+  const multi = rawGroups.length > 1
+  const groups = rawGroups.map((g, idx) => {
+    const ids = Array.isArray(g.ids) ? g.ids : []
+    const shared = ids.length > 1
+    const available = left(g)
+    const held = g.held || 0
+    const used = g.used || 0
+    const locked = g.locked || 0
+    const voided = g.voided || g.revoked || 0
+    const serviceHint = shared
+      ? ids
+          .map((id) => (typeof serviceById === 'function' ? serviceById(id)?.name : '') || g.name || g.group || '体验陪诊')
+          .join(' / ')
+      : ''
+
+    let primaryText = '可用 ' + available + ' 次'
+    let primaryShowsLocked = false
+    let primaryShowsHeld = false
+
+    if (card?.void) {
+      primaryText = '已作废'
+    } else if (card?.gift) {
+      primaryText = '赠送冻结 ' + available + ' 次'
+    } else if (card?.frozen) {
+      if (locked > 0) {
+        primaryText = '售后冻结 ' + locked + ' 次'
+        primaryShowsLocked = true
+      } else if (available > 0) {
+        primaryText = '冻结余 ' + available + ' 次'
+      } else {
+        primaryText = used > 0 ? '本组已用完' : voided > 0 ? '本组已退清' : '无剩余次数'
+      }
+    } else if (available === 0 && locked > 0) {
+      primaryText = '售后冻结 ' + locked + ' 次'
+      primaryShowsLocked = true
+    } else if (expired) {
+      if (available > 0) {
+        primaryText = '余 ' + available + ' 次（已过期）'
+      } else if (held > 0) {
+        primaryText = '预约占用 ' + held + ' 次'
+        primaryShowsHeld = true
+      } else {
+        primaryText = used > 0 ? '已用完' : voided > 0 ? '已退清' : '无剩余次数'
+      }
+    } else if (available === 0 && held > 0) {
+      primaryText = '预约占用 ' + held + ' 次'
+      primaryShowsHeld = true
+    } else if (available === 0) {
+      primaryText = voided > 0 && !used ? '本组已退清' : '暂无可用次数'
+    }
+
+    const secondaryParts = []
+    if (card?.frozen && available > 0 && primaryShowsLocked) secondaryParts.push('余 ' + available)
+    if (held > 0 && !primaryShowsHeld) secondaryParts.push('已占 ' + held)
+    if (used > 0) secondaryParts.push('已用 ' + used)
+    if (locked > 0 && !primaryShowsLocked) secondaryParts.push('售后冻结 ' + locked)
+    if (voided > 0) secondaryParts.push('已退 ' + voided)
+    if (!secondaryParts.length && bookable && available > 0) secondaryParts.push('暂未使用')
+    if (!secondaryParts.length && primaryShowsHeld && !expired) secondaryParts.push('开始前取消可释放')
+
+    return {
+      key: g.key || g.id || String(idx),
+      name: g.group || g.name || '套餐服务',
+      shared,
+      scopeTag: shared ? ids.length + '项共用' : multi ? '独立计次' : '',
+      serviceHint,
+      available,
+      held,
+      used,
+      locked,
+      voided,
+      primaryText,
+      secondaryParts,
+      secondaryText: secondaryParts.join(' · '),
+    }
+  })
+
+  return {
+    id: card.id,
+    name: card.name,
+    label: cardLabel(card),
+    state,
+    active,
+    bookable,
+    isFrozen,
+    isGiftedIn,
+    sourceLabel,
+    theme,
+    giftRound,
+    periodText,
+    statusNotice,
+    actionText: bookable ? '去使用 ›' : card?.gift ? '查看赠送 ›' : '查看详情 ›',
+    remaining: remaining(card),
+    groups,
+  }
 }
