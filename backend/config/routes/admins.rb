@@ -161,6 +161,7 @@ namespace :admins do
     resource :membership, only: :show do
       post :gift
       post :review
+      post :fee_review
     end
     resources :points, only: %i[index new create] do
       get :correct, on: :member

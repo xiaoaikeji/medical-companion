@@ -798,6 +798,74 @@ class OrderConcurrencyTest < ActiveSupport::TestCase
     clear_desk
   end
 
+  test "fee confirmations, upgrade against a refund and two reviewers serialize on the buyer" do
+    %w[appointment_cash wechat_http_test wechat_pay_protocol].each { |name| require_relative "../support/#{name}" }
+    extend AppointmentCash, WechatHttpTest, WechatPayProtocol
+    install_wechat_stubs
+    settings = Setting.where("key = 'membership' OR key LIKE 'wechat_pay%'")
+    previous = settings.pluck(:id, :settings).to_h
+    prior_log = Log.maximum(:id).to_i
+    arrival_setup
+    manager = create_authorized_admin!(username: "fee_super", role: "super_admin")
+    levels = %w[silver gold].each_with_index.map do |code, i|
+      { "code" => code, "name" => %w[白银 黄金][i], "enabled" => true, "rank" => i + 1,
+        "auto" => false, "plan" => "vip-#{code}", "price" => [ 3900, 9900 ][i] }
+    end
+    Memberships::Rules.publish!(actor: manager, version: Memberships::Rules.current.version,
+      basis: "count", mode: "difference", levels: levels, reason: "升级")
+    @mini_program = @apps.first
+    @identity = UserApp.for_app(@mini_program).find_by!(user: @buyer)
+    @identity.update!(last_sign_in_at: Time.current)
+    @transaction = "420000000000000000127"
+    generate_payment_keys
+    configure("v3")
+    sale = MembershipFees::Purchase
+    request = MembershipFees::Request
+    review = MembershipFees::Review
+    offer = sale.quote(@a, "silver")
+    row = nil
+    buy = -> { sale.confirm!(@a, ticket: offer.fetch("ticket")) }
+    race(-> { row = buy.call }) { assert_equal row.id, buy.call.id }
+    stub_wechat("v3", :post, "/v3/pay/transactions/jsapi") { { "prepay_id" => "wx_test_upgrade" } }
+    MembershipFees::Checkout.new(@a, http: HttpConnection).checkout!(row.id, client_ip: "127.0.0.1")
+    travel 2.seconds do
+      row.reload
+      body, headers = notification_packet("v3", "payment", data(row))
+      Payments.new.receive(version: "v3", config_ref: row.payment["config_ref"], kind: "payment", body: body, headers: headers)
+    end
+    assert_equal "active", row.reload.state
+    upgrade = sale.quote(@a, "gold")
+    claim = request.preview(@b, row.id, intent: "end")
+    number = nil
+    race(-> { number = request.request!(@b, row.id, ticket: claim["ticket"], reason: "取消升级")["refund_no"] }) do
+      assert_raises(Memberships::Conflict) { sale.confirm!(@a, ticket: upgrade["ticket"]) }
+    end
+    one = review.preview(@desk, row.id, number: number)
+    two = review.preview(manager, row.id, number: number)
+    race(-> { review.decide!(@desk, row.id, number: number, ticket: one.ticket) }) do
+      assert_raises(Catalog::Error) { review.decide!(manager, row.id, number: number, ticket: two.ticket) }
+    end
+    assert_equal 1, row.refunds.where(state: "approved").count
+    assert_equal 1, MembershipRecord.fees.where(user: @buyer).count
+    assert_equal 1, MembershipEvent.where(action: "review", user: @buyer).count
+  ensure
+    remove_wechat_stubs
+    Log.where(category: "membership", target_type: "User", target_id: @buyer.id).delete_all
+    MembershipEvent.where(user: @buyer).delete_all
+    MembershipRecord.where(user: @buyer).delete_all
+    if previous
+      Log.where(target_type: "Setting", target_id: settings.select(:id), action: %w[membership.configure wechat_pay.update])
+        .where("id > ?", prior_log).delete_all
+      settings.where.not(id: previous.keys).delete_all
+      previous.each { |id, data| Setting.where(id: id).update_all(settings: data) }
+    end
+    if manager
+      Setting.where(key: "admin_user_access:#{manager.id}").delete_all
+      manager.delete
+    end
+    clear_desk
+  end
+
   private
 
   def clear_desk

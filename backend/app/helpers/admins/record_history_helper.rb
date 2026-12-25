@@ -53,6 +53,12 @@ module Admins::RecordHistoryHelper
       end
     end
     if log.category == "membership" && Memberships.log_scope(current_admin, user_access).exists?(log.id)
+      if log.action == "membership.fee"
+        row = MembershipRecord.fees.where(app_id: user_access.apps.select(:id)).find_by(user_id: id,
+          id: log.details["record_id"], number: log.details["number"])
+        return admins_user_membership_path(id, fee_id: row.id, anchor: "fee-#{row.id}") if row
+        return
+      end
       return admins_membership_levels_path if log.target_type == "Setting" && log.details["level_change"]
 
       return log.target_type == "Setting" ? admins_membership_settings_path : admins_user_membership_path(id)

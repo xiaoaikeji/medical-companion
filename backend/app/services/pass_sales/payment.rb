@@ -39,8 +39,12 @@ module PassSales
       merchant = payment.fetch("mch_id")
       key = "wechat-transaction:#{merchant}:#{reference}"
       Order.connection.execute(Order.sanitize_sql_array([ "SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", key ]))
-      other = order.is_a?(PassPurchase) ? Order : PassPurchase
-      raise Payments::InvalidResult if other.exists?([ "payment->>'mch_id' = ? AND payment->>'transaction_no' = ?", merchant, reference ])
+      [ Order, PassPurchase, MembershipRecord ].each do |model|
+        # The appointment unique index has its own conflict/late-payment handling.
+        next if model == Order && order.is_a?(Order)
+        rows = order.is_a?(model) ? model.where.not(id: order.id) : model
+        raise Payments::InvalidResult if rows.exists?([ "payment->>'mch_id' = ? AND payment->>'transaction_no' = ?", merchant, reference ])
+      end
     end
 
     def initialize(order, checkout: false, execution: nil)

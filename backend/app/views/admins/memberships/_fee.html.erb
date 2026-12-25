@@ -1,0 +1,77 @@
+<% context = @context.merge(fee_id: row.id)
+   links = @purchases[row.number].to_a
+   other = @fees.select { |r| r != row && r.pending_refunds.any? } %>
+<section id="fee-<%= row.id %>" class="card mb-3">
+  <div class="card-header flex-wrap gap-2">
+    <h2 class="card-title">会员购买单</h2>
+    <span class="badge bg-blue-lt"><%= row.payment["issue"] ? "待核账" : member_transaction_state(row) %></span>
+    <span class="text-secondary"><%= row.number %></span>
+    <% other.each do |r| %>
+      <%= link_to "待办 · #{r.data['title']}", admins_user_membership_path(@user, @context.merge(fee_id: r.id, anchor: "fee-#{r.id}")), class: "ms-auto" %>
+    <% end %>
+  </div>
+  <div class="card-body">
+    <%= render "admins/shared/field_rows", columns: 3, fields: {
+      "购买等级" => row.data["title"], "原资格" => fee_level(row.data["previous"]), "来源应用" => @origins[row.data["appid"]],
+      "购买原价" => financial_amount(row.data["price"]), "升级时抵扣" => financial_amount(row.data["credit"]),
+      "实付会费" => row.data["covered"] ? "零差价，已确认结清" : financial_amount(row.paid, fallback: "未确认"),
+      "购买时间" => admin_list_time(row.created_at), "支付时间" => (admin_list_time(row.paid_at) if row.paid_at),
+      "累计已退" => (financial_amount(row.refunded) if row.paid.to_i.positive?),
+      "在途占用" => (financial_amount(row.net - row.available) if row.paid.to_i.positive?),
+      "剩余可退" => (financial_amount(row.available) if row.paid.to_i.positive?),
+      "上笔购买" => row.data.dig("previous", "purchase"), "后续购买" => links.map(&:number).join("、").presence,
+      "支付单号" => row.payment_no, "核账提示" => Appointments::PaymentReceiver::ISSUES[row.payment["issue"]]
+    }.compact, hints: { "升级时抵扣" => "来自上一笔付费资格，只能抵升级费用，不能退成现金。" } %>
+    <% if links.any? { |r| r.state.in?(%w[active paying created]) } %>
+      <div class="text-warning mt-3">后续购买仍依赖这笔资格，请先处理后单。</div>
+    <% end %>
+  </div>
+  <% row.refund_items.reverse_each do |item| %>
+    <% cash = item["kind"] == "fee"
+       status = item["status"]
+       labels = Appointments::ServiceRefundReview::RESULTS.merge("approved" => "核准待退款", "requested" => "待人工审核")
+       state = item["follow_up"].present? ? "资格待补办" : (item["issue"] ? "待核实" : labels[status])
+       state = "已撤销升级" if !cash && status == "succeeded"
+       review = @rights.include?(:review)
+       actions = if status == "requested"
+         { "approve" => "审核", "reject" => "驳回" }
+       elsif item["follow_up"].present? && !item["issue"]
+         { "retry" => "补办资格" }
+       elsif MembershipFees::Request.reapplicable?(row, item)
+         { "reapply" => "重新申请" }
+       else
+         {}
+       end %>
+    <div class="card-body border-top">
+      <div class="d-flex gap-2 align-items-center flex-wrap mb-3">
+        <h3 class="mb-0"><%= cash ? "会费售后" : "撤销升级" %></h3>
+        <span class="badge bg-secondary-lt"><%= state %></span>
+        <% if review %>
+          <div class="ms-auto d-flex gap-2">
+            <% actions.each do |key, label| %>
+              <%= link_to admins_user_membership_path(@user, context.merge(review_number: item["refund_no"], review_decision: key)),
+                    class: class_names("btn btn-sm", "btn-primary" => key == "approve") do %>
+                <%= render "layouts/admins/icon", name: key == "reject" ? :close : :check %><%= label %>
+              <% end %>
+            <% end %>
+          </div>
+        <% end %>
+      </div>
+      <%= render "admins/shared/field_rows", columns: 3, fields: {
+        "申请方式" => MembershipFees::Plan::INTENTS[item["intent"]], "申请时间" => admin_list_time(Time.zone.iso8601(item["requested_at"])),
+        "售后编号" => item["refund_no"], "前次退款" => item["previous_refund_no"],
+        "申请金额" => (financial_amount(item["requested_cents"], fallback: "未填写") if cash),
+        "本笔占用" => (financial_amount(item["amount_cents"]) if cash && status.in?(Appointments::RefundBalance::OPEN)),
+        "核准金额" => (financial_amount(item["amount_cents"]) if cash && item["approval"]),
+        "实退现金" => (financial_amount(item["payer_refund_cents"], fallback: "待核实") if cash && status == "succeeded"),
+        "核准方式" => MembershipFees::Plan::INTENTS[item.dig("approval","actions","intent")],
+        "办理后资格" => (fee_level(item["effect"]) if item["effect"]),
+        "处理提示" => item.dig("follow_up","level") || Appointments::RefundReceipt::ISSUES[item["issue"]] || item["failure_reason"],
+        "申请理由" => (MembershipFees::Request.note(row,item) if review),
+        "审核说明" => (MembershipFees::Request.note(row,item,"review_note") if review),
+        "重提原因" => (MembershipFees::Request.note(row,item,"reapply_note") if review)
+      }.compact, full: %w[申请理由 审核说明 重提原因] %>
+    </div>
+  <% end %>
+</section>
+<%= render "fee_review", row: row, item: @application, quote: @fee_quote, url: fee_review_admins_user_membership_path(@user, context) if @fee_quote %>

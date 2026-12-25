@@ -143,13 +143,16 @@ module Appointments
           AND (prior->>'refund_no' = :number OR
            (payment->>'mch_id' = :merchant AND COALESCE(prior->>'channel_refund_no',prior->>'refund_id') = :reference)))
       SQL
-      cards = PassPurchase.where(<<~SQL.squish, merchant: merchant, id: @order.is_a?(PassPurchase) ? @order.id : -1, number: @number, reference: reference)
-        EXISTS (SELECT 1 FROM jsonb_array_elements(refund->'items') prior
-        WHERE (pass_purchases.id <> :id OR prior->>'refund_no' IS DISTINCT FROM :number)
-          AND (prior->>'refund_no' = :number OR
-           (payment->>'mch_id' = :merchant AND prior->>'channel_refund_no' = :reference)))
-      SQL
-      raise Payments::InvalidResult if cards.exists? || duplicate.exists? || @order.refund_items.count { |entry| entry["refund_no"] == @number } != 1
+      other = [ PassPurchase, MembershipRecord ].any? do |model|
+        rows = model.where(<<~SQL.squish, merchant: merchant, id: @order.is_a?(model) ? @order.id : -1, number: @number, reference: reference)
+          EXISTS (SELECT 1 FROM jsonb_array_elements(refund->'items') prior
+          WHERE (#{model.table_name}.id <> :id OR prior->>'refund_no' IS DISTINCT FROM :number)
+            AND (prior->>'refund_no' = :number OR
+             (payment->>'mch_id' = :merchant AND prior->>'channel_refund_no' = :reference)))
+        SQL
+        rows.exists?
+      end
+      raise Payments::InvalidResult if other || duplicate.exists? || @order.refund_items.count { |entry| entry["refund_no"] == @number } != 1
       @item["channel_refund_no"] = reference
     end
 

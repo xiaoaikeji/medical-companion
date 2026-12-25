@@ -46,6 +46,7 @@
     <%= f.text_field :reason, value: @gift_reason, required: true, size: nil, maxlength: 300, class: "form-control", placeholder: "请填写赠送原因" %>
   <% end %>
 <% end %>
+<%= render "fee", row: @fee if @fee %>
 <% if @rights.include?(:review) && @pending.any? %>
   <%= render "review" %>
 <% end %>

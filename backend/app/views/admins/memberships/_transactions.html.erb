@@ -12,8 +12,11 @@
     <% @transactions.each do |row| %>
       <% redemption = row.kind == "redemption" || row.parent&.kind == "redemption"
          original = redemption && @pass_orders&.fetch(row.parent&.number || row.number, nil)
-         sale = @card_sales&.fetch(row.parent&.number || row.number, nil) if (row.parent || row).kind == "card"
-         url = if sale
+         sale = (row.parent || row).kind == "card" && @card_sales&.fetch(row.parent&.number || row.number, nil)
+         fee = (row.parent || row).fee_purchase? ? (row.parent || row) : nil
+         url = if fee
+           admins_user_membership_path(@user, @context.merge(fee_id: fee.id, anchor: "fee-#{fee.id}"))
+         elsif sale
            admins_benefit_path("plan", sale, anchor: row.parent_id ? "pass-refund-#{row.number}" : "pass-refunds")
          elsif original
            admins_order_path(original, anchor: "pass-returns")
@@ -30,6 +33,12 @@
       </tr>
       <tr id="<%= dom_id(row) %>" class="transaction-details">
         <td colspan="7" class="grid-cols-fill text-wrap text-break bg-light py-3">
+          <% if (row.parent || row).kind == "purchase" && !fee && Memberships.policy == PeizhenMemberships %>
+            <p class="text-secondary">历史购买记录未关联渠道凭证，需核实原交易。</p>
+          <% end %>
+          <% if fee %>
+            <%= admin_action_link "查看会员购买单", url, icon: :eye %>
+          <% end %>
           <%= render "admins/shared/field_rows", columns: 3, fields: {
             "原交易" => row.parent&.number || row.data.dig("previous","purchase"),
             "目标等级" => row.data["title"], "升级时已抵扣" => (financial_amount(row.data["credit"]) if row.data["credit"]),

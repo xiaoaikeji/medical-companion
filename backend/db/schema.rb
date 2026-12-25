@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_25_101100) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_25_101200) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -314,12 +314,26 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_101100) do
     t.jsonb "data", default: {}, null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.bigint "app_id"
+    t.jsonb "fee", default: {}, null: false
+    t.string "payment_no", limit: 20
+    t.jsonb "payment", default: {}, null: false
+    t.bigint "paid"
+    t.datetime "paid_at"
+    t.datetime "expires_at"
+    t.jsonb "refund", default: {}, null: false
+    t.bigint "refunded", default: 0, null: false
+    t.string "refund_status", default: "none", null: false
+    t.index "((payment ->> 'mch_id'::text)), ((payment ->> 'transaction_no'::text))", name: "unique_fee_transaction", unique: true, where: "(payment_no IS NOT NULL)"
+    t.index ["app_id"], name: "index_membership_records_on_app_id"
     t.index ["number"], name: "index_membership_records_on_number", unique: true
     t.index ["parent_id"], name: "index_membership_records_on_parent_id"
+    t.index ["payment_no"], name: "index_membership_records_on_payment_no", unique: true, where: "(payment_no IS NOT NULL)"
     t.index ["user_id", "kind", "state"], name: "index_membership_records_on_user_id_and_kind_and_state"
     t.index ["user_id"], name: "index_membership_records_on_user_id"
     t.check_constraint "(kind::text = 'refund'::text) = (parent_id IS NOT NULL)", name: "membership_parent"
     t.check_constraint "cents >= 0 AND jsonb_typeof(data) = 'object'::text", name: "membership_amount"
+    t.check_constraint "refunded >= 0 AND refunded <= COALESCE(paid, 0::bigint) AND (payment_no IS NULL OR payment_no::text ~ '^[0-9]{20}$'::text AND cents > 0 AND app_id IS NOT NULL AND kind::text = 'purchase'::text) AND (NOT refund ? 'items'::text OR jsonb_typeof(refund -> 'items'::text) = 'array'::text)", name: "membership_payment_balance"
   end
 
   create_table "notifications", force: :cascade do |t|
@@ -832,6 +846,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_101100) do
   add_foreign_key "marketing_offers", "categories"
   add_foreign_key "membership_events", "admins", column: "actor_id"
   add_foreign_key "membership_events", "users"
+  add_foreign_key "membership_records", "apps"
   add_foreign_key "membership_records", "membership_records", column: "parent_id"
   add_foreign_key "membership_records", "users"
   add_foreign_key "official_account_callbacks", "apps"

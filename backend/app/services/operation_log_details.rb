@@ -384,6 +384,12 @@ class OperationLogDetails
         value = log.details[key]
         [ title, value ] if value.is_a?(Integer) || value.is_a?(String)
       end
+      if log.action == "membership.fee"
+        fields = log.details
+        rows << [ "售后编号", fields["refund_no"] ]
+        rows << [ "办理方式", { "approve" => "核准", "reject" => "驳回", "retry" => "补办资格", "requested" => "重提申请" }[fields["operation"]] ]
+        rows << [ "本笔金额", Yuan.format(fields["cents"]) ] if fields["cents"]
+      end
       rows << [ "生效时间", log.created_at.strftime("%Y-%m-%d %H:%M:%S") ] if log.action == "membership.configure"
       decision = { "approve" => "审核通过", "reject" => "已驳回", "manual" => "指定等级", "recommended" => "采纳建议",
         "keep" => "保留当前等级" }[log.details["decision"]]

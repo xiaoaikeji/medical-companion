@@ -10,6 +10,15 @@ module Admins
       @origins = user_access.apps.where(provider: @user.platform).pluck(:appid, :nickname).to_h
       @pagy, @history = pagy(@account.events.order(id: :desc))
       @transactions = @account.records.order(id: :desc).includes(:parent, :refunds)
+      if Memberships.policy == PeizhenMemberships
+        visible = user_access.apps.ids
+        @transactions = @transactions.reject do |row|
+          purchase = row.parent || row
+          purchase.fee_purchase? && !visible.include?(purchase.app_id)
+        end
+        @fees = @transactions.select(&:fee_purchase?)
+        prepare_fee
+      end
       if user_access.coordinate_orders?
         @pass_orders = user_access.orders.appointments.where(user_id: @user.id).where("details->'redemption' IS NOT NULL")
           .index_by { |order| "use.#{order.fulfillment['pass_entry_id']}" }
@@ -19,8 +28,31 @@ module Admins
           .where.not(payment_no: nil).index_by { |sale| "card.#{sale.id}" }
       end
       @purchases = @transactions.select { |row| row.kind == "purchase" }.group_by { |row| row.data.dig("previous", "purchase") }
-      @pending = @account.records.where(kind: "refund").where("state = 'pending' OR data ->> 'follow_up' = 'true'").order(:id)
+      @pending = @account.records.where(kind: "refund").where.not(parent_id: @account.records.fees.select(:id)).where("state = 'pending' OR data ->> 'follow_up' = 'true'").order(:id)
       @gift_key = SecureRandom.uuid
+    end
+
+    def fee_review
+      row = MembershipRecord.fees.find_by(id: params[:fee_id], user: @user)
+      return head :forbidden unless row && user_access.apps.exists?(row.app_id)
+      input = params.require(:service_review)
+      return head :bad_request unless input.is_a?(ActionController::Parameters) &&
+        (input.keys - %w[number decision amount intent review_note ticket]).empty? && input.values.all? { |v| v.is_a?(String) }
+      @review_number, @review_decision, @service_note = input.values_at(:number, :decision, :review_note)
+      @service_edits = input.permit(:amount, :intent).to_h.stringify_keys
+      unless params[:recalculate] == "1"
+        result = MembershipFees::Review.decide!(current_admin, row.id, number: @review_number, decision: @review_decision,
+          changes: @service_edits, ticket: input[:ticket], note: @service_note)
+        notice = { "approved" => "已核准，待原路退款", "rejected" => "已驳回", "requested" => "已重新提交审核" }
+        return redirect_to admins_user_membership_path(@user, @context.merge(fee_id: row.id, anchor: "fee-#{row.id}")),
+          notice: notice.fetch(result["status"], "资格已处理"), status: :see_other
+      end
+      show
+      render :show, status: @fee_quote && !flash.now[:alert] ? :ok : :unprocessable_content
+    rescue Catalog::Error, Memberships::Conflict => error
+      flash.now[:alert] = error.message
+      show
+      render :show, status: :unprocessable_content
     end
 
     def gift
@@ -52,6 +84,23 @@ module Admins
 
     private
 
+    def prepare_fee
+      @fee = @fees.find { |row| row.id.to_s == params[:fee_id] }
+      @fee ||= @fees.find { |row| row.pending_refunds.present? || row.refund_items.any? { |r| r["follow_up"].present? } } if params[:fee_id].nil?
+      @review_number ||= params[:review_number]
+      @review_decision ||= params[:review_decision]
+      return unless @fee && @review_number && @rights.include?(:review)
+      @application = @fee.refund_items.find { |item| item["refund_no"] == @review_number }
+      @fee_quote = MembershipFees::Review.preview(current_admin, @fee.id, number: @review_number, decision: @review_decision,
+        changes: @service_edits || {})
+    rescue Catalog::Error, Memberships::Conflict => error
+      flash.now[:alert] = error.message
+      if @service_edits.present?
+        @service_draft, @service_edits = @service_edits, {}
+        retry
+      end
+    end
+
     def load_account
       return head :not_found unless Memberships.enabled?
 
@@ -59,7 +108,7 @@ module Admins
       return head :not_found unless @user
 
       @rights = Memberships.access(current_admin, user_access)
-      required = { "gift" => :gift, "review" => :review }.fetch(action_name, :read)
+      required = { "gift" => :gift, "review" => :review, "fee_review" => :review }.fetch(action_name, :read)
       return head :forbidden unless Memberships.allowed?(current_admin, user_access, required, @user)
 
       raise ActionController::BadRequest if params[:gift] && !params[:gift].is_a?(ActionController::Parameters)

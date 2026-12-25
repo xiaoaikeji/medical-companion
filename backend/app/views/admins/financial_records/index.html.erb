@@ -64,7 +64,7 @@
           <% time = admin_list_time(row[:recorded_at]&.in_time_zone) || "—" %>
           <% state = Admins::FinancialRecordsController::REFUND_LABELS.fetch(row[:status], "—") if @refunds %>
           <% if @refunds
-               service = row.has_attribute?(:request_kind) && row[:request_kind].in?(%w[service overtime pass])
+               service = row.has_attribute?(:request_kind) && row[:request_kind].in?(%w[service overtime pass fee])
                state = Appointments::ServiceRefundReview::RESULTS.fetch(row[:status], state) if service
                amount = financial_amount(row[:amount_cents], fallback: (service ? "未填写" : "—"))
              end %>
@@ -115,7 +115,7 @@
               <td class="receipt-time px-2" data-label="付款时间"><%= time %></td>
             <% end %>
             <td class="px-2">
-              <button class="btn btn-sm btn-info text-nowrap" data-bs-toggle="modal" data-bs-target="#record-<%= @refunds ? row[:refund_no] : (row.has_attribute?(:sale_kind) && row[:sale_kind] == "pass" ? "pass-#{row.id}" : row.id) %>">
+              <button class="btn btn-sm btn-info text-nowrap" data-bs-toggle="modal" data-bs-target="#record-<%= @refunds ? row[:refund_no] : (row.has_attribute?(:sale_kind) && row[:sale_kind].in?(%w[pass fee]) ? "#{row[:sale_kind]}-#{row.id}" : row.id) %>">
                 <%= render "layouts/admins/icon", name: :eye %>查看
               </button>
             </td>
@@ -127,7 +127,7 @@
   <% end %>
 </section>
 <% @records&.each do |row| %>
-  <div id="record-<%= @refunds ? row[:refund_no] : (row.has_attribute?(:sale_kind) && row[:sale_kind] == "pass" ? "pass-#{row.id}" : row.id) %>" class="modal modal-blur fade" tabindex="-1" aria-label="<%= title %>详情">
+  <div id="record-<%= @refunds ? row[:refund_no] : (row.has_attribute?(:sale_kind) && row[:sale_kind].in?(%w[pass fee]) ? "#{row[:sale_kind]}-#{row.id}" : row.id) %>" class="modal modal-blur fade" tabindex="-1" aria-label="<%= title %>详情">
     <div class="modal-dialog modal-dialog-centered"><div class="modal-content">
       <div class="modal-header"><h2 class="modal-title"><%= title %>详情</h2>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>

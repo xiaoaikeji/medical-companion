@@ -105,6 +105,7 @@ module Appointments
         Order.connection.execute(Order.sanitize_sql_array([ "SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", "refund:#{number}" ]))
         used = Order.where("refund->'items' @> :key::jsonb OR details#>'{refund,items}' @> :key::jsonb",
           key: [ { refund_no: number } ].to_json)
+        next if MembershipRecord.exists?(number: number) || MembershipRecord.fees.where("refund->'items' @> ?::jsonb", [ { refund_no: number } ].to_json).exists?
         return number unless used.exists? || PassPurchase.where("refund->'items' @> ?::jsonb", [ { refund_no: number } ].to_json).exists?
       end
       raise Catalog::Error, "退款编号冲突，请重试"

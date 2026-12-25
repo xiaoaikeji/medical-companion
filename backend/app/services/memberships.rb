@@ -42,6 +42,7 @@ module Memberships
       actions = {}
       actions["membership.configure"] = "修改#{label}设置" if rights.include?(:configure) || rights.include?(:manage_levels)
       actions["membership.gift"] = "赠送#{label}等级" if rights.include?(:gift)
+      actions["membership.fee"] = "办理会费售后" if policy == PeizhenMemberships && rights.include?(:review)
       actions["membership.review"] = "复核#{label}资格" if rights.include?(:review)
       actions
     end

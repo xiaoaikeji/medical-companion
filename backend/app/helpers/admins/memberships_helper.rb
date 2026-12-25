@@ -36,7 +36,21 @@ module Admins::MembershipsHelper
     { "approve" => "审核通过", "reject" => "已驳回", "manual" => "指定等级", "recommended" => "采纳建议", "keep" => "保留当前等级" }[choice]
   end
 
+  def fee_level(fact)
+    "#{@account.rules.level(fact.fetch('level'))['name']}（#{member_source(fact['source'])}）"
+  end
+
+  def fee_outcome(basis)
+    before = basis.fetch("current")
+    after = basis.fetch("after")
+    effect = before == after ? "仍为#{fee_level(before)}" : "#{fee_level(before)} → #{fee_level(after)}"
+    credit = basis["mode"] == "full" ? "当前按全价升级，不抵扣" :
+      "下次升级最多抵 #{financial_amount(basis['after_credit'])}"
+    { "会员变化" => effect, "以后抵扣" => credit }
+  end
+
   def member_intent(row)
+    return MembershipFees::Plan::INTENTS[row.data["intent"]] if row.parent&.fee_purchase?
     return "退回次数" if row.parent&.kind == "redemption"
     return "撤销升级" if row.parent&.kind == "purchase" && row.cents.zero?
 

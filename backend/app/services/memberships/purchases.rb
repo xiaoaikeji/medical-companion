@@ -39,6 +39,7 @@ module Memberships
     def prepare!(number:)
       ensure_writer!
       order = records.find_by!(number: number, kind: "purchase")
+      raise Denied if order.fee_purchase? && !is_a?(MembershipFees::Account)
       raise Conflict, "请先核实支付状态" unless order.state.in?(%w[created paying]) && order.cents.positive?
       raise Conflict, "价格或资格已变化，请重新确认" unless valid_offer?(order)
 
@@ -53,6 +54,7 @@ module Memberships
 
       once("settle", number, { "outcome" => outcome, "cents" => cents }) do
         order = records.find_by!(number: number, kind: "purchase")
+        raise Denied if order.fee_purchase? && !is_a?(MembershipFees::Account)
         raise Conflict, "支付状态不符" unless order.state.in?(%w[created paying])
         if outcome == "closed"
           raise Error, "关单金额不符" unless cents.zero?

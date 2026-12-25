@@ -1,0 +1,50 @@
+  <% content_for :head do %><%= javascript_include_tag "admins/service_review", defer: true %><% end %>
+  <div class="modal modal-blur fade" id="service-review" tabindex="-1" aria-labelledby="service-review-title" aria-hidden="true"
+       data-action-dialog data-reopen>
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-xl modal-fullscreen-lg-down">
+      <%= form_with scope: :service_review, url: url, class: "modal-content", data: { admin_form: true, review_step: initial_step } do |f| %>
+        <%= f.hidden_field :ticket, value: quote.ticket %>
+        <%= f.hidden_field :number, value: @review_number %>
+        <%= f.hidden_field :decision, value: @review_decision %>
+        <header class="modal-header py-2 gap-2 px-3 px-lg-4">
+          <h2 class="modal-title" id="service-review-title"><%= heading %></h2>
+          <span class="badge bg-secondary-lt d-none d-sm-inline-flex"><%= status %></span>
+          <span class="spinner-border spinner-border-sm ms-auto text-primary invisible" role="status" data-loading>
+            <span class="visually-hidden">正在试算</span>
+          </span>
+          <button type="button" class="btn btn-sm btn-ghost-secondary invisible" data-to="1">返回首步</button>
+          <button type="button" class="btn btn-icon btn-ghost-secondary" data-bs-dismiss="modal" aria-label="关闭">
+            <%= render "layouts/admins/icon", name: :close %>
+          </button>
+        </header>
+        <nav class="pt-3 pb-2 px-lg-4 border-bottom" aria-label="审核步骤">
+          <ol class="steps steps-counter mb-0">
+            <% steps.each.with_index(1) do |title, step| %>
+              <li class="step-item">
+                <button type="button" data-to="<%= step %>" class="w-100 border-0 bg-transparent mt-1 px-0"><%= title %></button>
+              </li>
+            <% end %>
+          </ol>
+        </nav>
+        <div class="ratio ratio-2x1 min-h-0 flex-grow-1 pt-lg-3">
+          <div class="modal-body p-0 position-absolute">
+            <div class="mx-3 mt-3 alert alert-danger" role="alert" data-review-error <%= "hidden" if flash[:alert].blank? || amount_error %>><%= flash[:alert] unless amount_error %></div>
+            <% if data["blocked"] %><div class="mx-3 mt-3 alert alert-warning" role="alert"><%= data["blocked"] %>，暂不能核准。</div><% end %>
+            <div class="row g-0 justify-content-center min-h-100">
+              <%= yield f %>
+            </div>
+          </div>
+        </div>
+        <footer class="modal-footer py-2 px-2 justify-content-center gap-2">
+          <div class="d-flex gap-3 col-11 col-sm-6 col-md-4 col-xl-3 px-2">
+            <button type="button" class="btn px-2 w-50" data-bs-dismiss="modal"><%= render "layouts/admins/icon", name: :close %>取消</button>
+            <button type="button" class="btn px-2 w-50" data-prev hidden><%= render "layouts/admins/icon", name: :chevron_left %>上一步</button>
+            <button type="button" class="btn btn-primary px-2 w-50" data-next>下一步<%= render "layouts/admins/icon", name: :chevron_right, icon_class: "icon ms-1 me-0" %></button>
+            <div class="w-50" data-finish hidden>
+              <%= render "admins/shared/submit_button", label: "通过审核", icon: :check, disabled: blocked, type: "button", button_class: "btn btn-primary w-100 px-2" %>
+            </div>
+          </div>
+        </footer>
+      <% end %>
+    </div>
+  </div>

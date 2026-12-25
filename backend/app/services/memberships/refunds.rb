@@ -29,6 +29,7 @@ module Memberships
       amount!(cents)
       once("request", number, { "original" => original, "cents" => cents, "intent" => intent }) do
         order = records.find_by!(number: original)
+        raise Denied if order.fee_purchase?
         raise Error, "超过本单可退金额" if cents > order.available
 
         if order.kind == "purchase"
@@ -75,6 +76,7 @@ module Memberships
       raise Denied unless @action == :review && actor
 
       row = records.find_by!(number: number, kind: "refund")
+      raise Denied if row.parent.fee_purchase?
       late = row.state == "success" && row.data["follow_up"]
       raise Conflict, "此单已处理，请刷新" unless row.state == "pending" || late
       proposal = suggestion(row)
@@ -116,7 +118,7 @@ module Memberships
       once("refund", number, { "outcome" => outcome, "cents" => cents }) do
         row = records.find_by!(number: number, kind: "refund")
         parent = row.parent
-        raise Denied unless parent.user_id == user.id
+        raise Denied unless parent.user_id == user.id && !parent.fee_purchase?
         raise Conflict, "请核实审核和退款状态" unless row.state.in?(%w[pending approved])
         if outcome == "failed"
           raise Error, "失败时不能登记退款" unless cents.zero?
