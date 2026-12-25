@@ -28,6 +28,7 @@ import {
   withdrawFunds,
   withdrawEvent,
   correct,
+  recoveryCases,
   recoverIncome,
   receiveAs,
 } from '@/utils/income.js'
@@ -250,7 +251,20 @@ function demoResult({ no, event }) {
 }
 const key = 'withdraw-' + Date.now()
 const channel = ['通过', '开始打款', '未知', '核实成功', '核实失败', '驳回']
-const dev = ['推进至下一结算日', '业务时间前进 1 天', '核准追回 100 元', '冲正原扣款', '下一次提交失败']
+const dev = ref([])
+const eventSources = new Map()
+function refreshEvents() {
+  if (!demoMode || !a.value) return
+  // 保存选择器打开前的原单与依据，执行时再查原记录，避免按新列表位置核错单。
+  eventSources.clear()
+  const labels = ['推进至下一结算日', '业务时间前进 1 天', '核准追回 100 元', '冲正原扣款', '下一次提交失败']
+  for (const d of recoveryCases(a.value)) {
+    const index = eventSources.size ? labels.length : 2
+    labels[index] = '核准追回 100 元 · ' + d.no + ' · ' + d.kind + d.ref
+    eventSources.set(index, d)
+  }
+  dev.value = labels
+}
 onLoad((args) => {
   if (!a.value) return
   tab.value = Object.hasOwn(tabs, args.tab) ? args.tab : 'summary'
@@ -261,13 +275,15 @@ onLoad((args) => {
 })
 onShow(() => {
   if (a.value) synchronizeOrders()
+  refreshEvents()
 })
 function open(t, i = 0) {
   if (a.value) go('staff/income', { tab: t, index: i })
 }
 function simulate(i) {
   if (!a.value || !demoMode) return
-  const x = w.value.commission.find((c) => c.status === '已到账')
+  const event = dev.value[i]
+  if (!event) return
   const f = w.value.log.find((f) => f.kind === '追回')
   let failure = ''
   if (i === 0) {
@@ -275,13 +291,17 @@ function simulate(i) {
     if (!next.length) return toast('暂无待结算')
     advanceTo(Math.min(...next.map((c) => c.settleAt)))
   } else if (i === 1) advanceTo(businessTime() + day)
-  else if (i === 2)
-    failure = x ? recoverIncome(a.value, x.no, x.amount - 10000, '本地运营按原佣金核准追回') : '暂无到账佣金'
-  else if (i === 3)
+  else if (i === 2 || eventSources.has(i)) {
+    const source = eventSources.get(i)
+    const x = source && w.value.commission.find(c => c.no === source.no && c.base === source.base)
+    failure = x ? recoverIncome(a.value, x.no, x.amount - 10000, '本地运营按原佣金核准追回', source)
+      : '暂无关联原服务或加时的争议依据'
+  } else if (i === 3)
     failure = f ? correct(a.value, f.id, 'fix-' + f.id, -f.free, '本地运营核实误扣') : '无原扣款'
   else lab.fault = '提交失败'
   synchronizeOrders()
-  toast(failure || dev[i])
+  refreshEvents()
+  toast(failure || event)
 }
 function filterBy(i) {
   index.value = i

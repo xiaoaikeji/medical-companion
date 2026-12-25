@@ -18,6 +18,8 @@ import {
   withdrawFunds,
   withdrawEvent,
 } from '../utils/income.js'
+import { complain, complaintEvent } from '../utils/reviews.js'
+import { applyRefund } from '../utils/refunds.js'
 import { clearance, closeAccount } from '../utils/closure.js'
 const profile = (id = 'u', m = createMarket()) => initBenefits(localAccount(id), m)
 function fixture(post = true) {
@@ -177,6 +179,166 @@ test('E20 只补核准差额，依据原负向流水冲正且幂等', () => {
   assert.equal(totals(a).owed, 0)
   assert.equal(w.commission[0].target, 5000)
 })
+// 原服务 A 和加时 B 均已到账，先把可用余额全部冻结，再由买家在对应原单发起争议。
+function disputes(reverse = false) {
+  const data = fixture(false)
+  const { a, o, w, sync, cash } = data
+  let clock = now + 4 * day
+  a.time = () => clock
+  a.agenda = () => [o]
+  o.payment = '权益结清'
+  const extra = { no: 'B', started: o.started, ended: o.ended, staff: 'p', status: '已履行', amount: 15000 }
+  o.segments.push(extra)
+  sync()
+  assert.ok(cash(w.free).row)
+  const buyer = profile(o.owner, a.market)
+  buyer.orders = [o]
+  buyer.time = a.time
+  const open = {
+    A: () => complain(buyer, o, { type: '服务', key: 'A', text: '仅供模拟' }),
+    B: () => applyRefund(buyer, o, extra, { key: 'B', reason: '核对加时' }),
+  }
+  for (const no of reverse ? ['B', 'A'] : ['A', 'B']) {
+    clock++
+    open[no]()
+  }
+  const cases = {
+    A: { kind: '投诉', ref: o.complaints[0].no },
+    B: { kind: '售后', ref: extra.refunds[0].no },
+  }
+  const approve = (no, amount = no === 'A' ? 8000 : 6000, source = cases[no]) => {
+    clock++
+    return recoverIncome(a, no, (no === 'A' ? 24000 : 15000) - amount, '本地核准', source)
+  }
+  const credit = (no, fixed = 10000) => {
+    const order = { ...o, no, commission: { fixed }, posted: false, earning: null, segments: [], complaints: [] }
+    const post = () => reconcile([{ order }], a.team, () => a, clock)
+    post()
+    post()
+  }
+  const debits = () => w.log.filter(f => f.kind === '追回').reverse().map(f => [f.no, -f.free])
+  return { ...data, buyer, approve, cases, credit, extra, debits }
+}
+
+test('E20 A 先争议、B 先核准，两次到账按争议先后扣回，重放不重扣', () => {
+  const { a, o, w, approve, credit, debits } = disputes()
+  assert.equal(totals(a).owed, 0)
+  assert.equal(approve('B'), undefined)
+  assert.equal(approve('A'), undefined)
+  assert.ok(approve('A'))
+  const approval = w.commission.find(x => x.no === 'A').approvals[0]
+  assert.equal(approval.dispute.at, o.complaints[0].at)
+  assert.ok(approval.at > approval.dispute.at)
+  assert.equal(totals(a).owed, 14000)
+  credit('C')
+  assert.deepEqual(debits(), [['A', 8000], ['B', 2000]])
+  assert.deepEqual([w.free, totals(a).owed, w.frozen], [0, 4000, 39000])
+  assert.deepEqual(w.log.slice(0, 3).reverse().map(f => [f.free, f.available]), [[10000, 10000], [-8000, 2000], [-2000, 0]])
+  credit('D')
+  assert.deepEqual(debits(), [['A', 8000], ['B', 2000], ['B', 4000]])
+  assert.deepEqual([w.free, totals(a).owed, w.frozen], [6000, 0, 39000])
+  assert.equal(w.log.find(f => f.disputeRef === approval.dispute.ref).free, -8000)
+})
+
+test('E20 早争议未核准时只扣 B，A 后核准不回滚 B，误扣按原笔冲正', () => {
+  const { a, w, approve, credit, debits } = disputes()
+  approve('B')
+  credit('C')
+  assert.deepEqual([w.free, totals(a).owed], [4000, 0])
+  approve('A')
+  assert.deepEqual(debits(), [['B', 6000], ['A', 4000]])
+  assert.equal(totals(a).owed, 4000)
+  const id = w.log.find(f => f.kind === '追回' && f.no === 'B').id
+  correct(a, id, 'fix', 3011, '复核')
+  correct(a, id, 'fix', 3011, '重试')
+  assert.ok(approve('B'))
+  assert.ok(correct(a, id, 'over', 2990, '超额'))
+  assert.deepEqual([w.free, totals(a).owed, w.frozen], [0, 989, 39000])
+  assert.deepEqual(w.log.slice(0, 2).map(f => [f.no, f.free]), [['A', -3011], ['B', 3011]])
+  credit('D', 990)
+  assert.deepEqual([w.free, totals(a).owed], [1, 0])
+})
+
+test('E20 反转争议顺序，忽略更早的无关记录，补核只扣增量，补偿先全额入账', () => {
+  const { a, o, w, approve, debits } = disputes(true)
+  o.complaints.unshift({ no: 'C0', at: now, status: '已结案' })
+  w.commission.reverse()
+  approve('A')
+  approve('B', 5001)
+  approve('B')
+  assert.ok(approve('B'))
+  const cancelled = { no: 'P', owner: o.owner, assigned: 'p', status: '已取消', cancelReason: '取消',
+    cancelledAt: now, compensation: { staff: 'p', user: a.id, status: '待审核',
+      departure: now - 1, journey: '出发', photo: '示例' } }
+  compensationResult(a, cancelled, 10000, '已核实')
+  compensationResult(a, cancelled, 10000, '重试')
+  assert.deepEqual(debits(), [['B', 6000], ['A', 4000]])
+  assert.deepEqual(w.log.slice(0, 3).reverse().map(f => f.free), [10000, -6000, -4000])
+  assert.deepEqual([w.free, w.frozen, totals(a).owed], [0, 39000, 4000])
+})
+
+test('E20 同一服务第二次争议的新增部分独立排序，同编号的另一收款账号不受影响', () => {
+  const { a, o, w, buyer, approve, credit, debits } = disputes()
+  const other = disputes()
+  other.approve('B')
+  const before = JSON.stringify(other.w)
+  approve('A')
+  approve('B')
+  complaintEvent(buyer, o, o.complaints[0].no, '结案')
+  assert.equal(complain(buyer, o, { key: 'A2', type: '服务', text: '第二次' }), undefined)
+  assert.equal(approve('A', 10000, { kind: '投诉', ref: o.complaints[0].no }), undefined)
+  credit('C', 14001)
+  assert.deepEqual(debits(), [['A', 8000], ['B', 6000], ['A', 1]])
+  assert.deepEqual([w.free, totals(a).owed], [0, 1999])
+  assert.equal(JSON.stringify(other.w), before)
+  assert.equal(totals(other.a).owed, 6000)
+})
+
+test('E20 失败、驳回或撤回只解冻一次，打款成功不解冻', () => {
+  for (const end of ['撤回', '驳回', '核实失败', '核实成功']) {
+    const { a, w, approve, event, debits } = disputes()
+    approve('B')
+    approve('A')
+    if (end.startsWith('核实')) {
+      for (const e of ['通过', '开始打款', '未知']) event(e)
+      assert.equal(w.frozen, 39000)
+    }
+    event(end, { reason: '已核实' })
+    event(end, { reason: '重试' })
+    assert.equal(w.frozen, 0)
+    if (end === '核实成功') {
+      assert.deepEqual([w.free, totals(a).owed], [0, 14000])
+      assert.deepEqual(debits(), [])
+    } else {
+      assert.deepEqual(w.log.slice(0, 3).reverse().map(f => f.free), [39000, -8000, -6000])
+      assert.deepEqual([w.free, totals(a).owed], [25000, 0])
+    }
+  }
+})
+
+test('E20 错单、跨账号、错误时间或加时串用原单投诉都不核准，旧账不补造时间', () => {
+  const { a, w, cases, approve, credit, extra, debits } = disputes()
+  assert.ok(approve('A', 8000, cases.B))
+  assert.ok(approve('B', 6000, cases.A))
+  assert.ok(approve('A', 8000, { ...cases.A, at: now }))
+  assert.ok(approve('B', 60.5))
+  const r = extra.refunds[0]
+  r.payment = 'A'
+  assert.ok(approve('B'))
+  r.payment = 'B'
+  r.at = a.time() + day
+  assert.ok(approve('B'))
+  delete r.at
+  assert.ok(approve('B'))
+  assert.ok(recoverIncome({ ...a, id: 'other' }, 'A', 16000, '越权', cases.A))
+  assert.equal(totals(a).owed, 0)
+  recoverIncome(a, 'B', 9000, '旧记录')
+  approve('A')
+  credit('C')
+  assert.deepEqual(debits(), [])
+  assert.deepEqual([w.free, totals(a).owed], [10000, 14000])
+})
+
 test('E21 禁止越权、限额限次、手续费、收款方式和重试，人员停用保留资金', () => {
   const { a, w, cash } = fixture()
   a.application.disabled = true

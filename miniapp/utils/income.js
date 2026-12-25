@@ -58,33 +58,96 @@ export function totals(a) {
     owed: total(w.commission, (x) => due(w, x)),
   }
 }
+// 只从原到账对应的服务或加时取依据。发起投诉、售后本身并不产生追回。
+export function recoveryCases(a) {
+  const choices = []
+  const now = when(a)
+  for (const order of a.agenda?.() || []) {
+    if (order.owner === a.id || order.legacy || order.kind) continue
+    for (const part of payments(order)) {
+      if (!part.posted || part.earning?.owner !== a.id || part.earning.no !== part.no) continue
+      const add = (kind, r) => {
+        if (typeof r.no === 'string' && r.no && positive(r.at) && r.at <= now)
+          choices.push({ base: order.no, no: part.no, kind, ref: r.no, at: r.at })
+      }
+      if (part === order)
+        for (const c of order.complaints || []) if (c.status !== '已撤销') add('投诉', c)
+      for (const r of part.refunds || [])
+        if (r.payment === part.no && r.status !== '已驳回') add('售后', r)
+    }
+  }
+  return choices
+}
 function offset(a) {
   const w = wallet(a)
-  const pending = w.commission.filter((x) => due(w, x) > 0)
-  // No implicit priority between simultaneous recoveries if available funds cannot cover all of them.
-  if (pending.length > 1 && totals(a).owed > w.free) return
-  for (const x of pending) {
-    const k = Math.min(w.free, due(w, x))
-    if (k) move(a, '追回', x.no, -k, 0, { basis: x.reason })
+  if (!positive(w.free)) return
+  const pending = []
+  for (const x of w.commission) {
+    if (x.owner !== a.id || x.status !== '已到账' || !x.approvals?.length) continue
+    let left = due(w, x)
+    if (left <= 0) continue
+    // 同一争议的补核只累加增量。冲正同步减少目标和净扣，不会把已扣部分重新列为待扣。
+    const byRef = new Map()
+    for (const { dispute, increase, reason } of x.approvals) {
+      if (!positive(dispute?.at) || !dispute.ref || !positive(increase)) continue
+      const amount = (byRef.get(dispute.ref)?.amount || 0) + increase
+      byRef.set(dispute.ref, { no: x.no, amount, dispute, reason })
+    }
+    for (const f of w.log) {
+      if (f.no === x.no && f.kind === '追回' && byRef.has(f.disputeRef))
+        byRef.get(f.disputeRef).amount += f.free
+    }
+    for (const item of byRef.values()) {
+      if (item.amount < 0 || item.amount > left) return
+      if (item.amount > 0) pending.push(item)
+      left -= item.amount
+    }
+    if (left > 0) pending.push({ no: x.no, amount: left, reason: x.reason })
+  }
+  // 单笔旧账或余额足够时可照常扣清。缺少原争议依据的旧账不能臆定先后。
+  if (pending.some(p => !p.dispute)) {
+    if (pending.length > 1 && total(pending, p => p.amount) > w.free) return
+  } else {
+    // 同毫秒的模拟投诉和售后共用 nextId 的创建序号。
+    pending.sort(({ dispute: a }, { dispute: b }) => a.at - b.at || a.ref.slice(1) - b.ref.slice(1))
+  }
+  for (const { no, amount, dispute, reason } of pending) {
+    if (!w.free) break
+    move(a, '追回', no, -Math.min(w.free, amount), 0, { basis: reason, disputeRef: dispute?.ref })
   }
 }
-export function recoverIncome(a, no, retain, reason) {
+export function recoverIncome(a, no, retain, reason, source) {
   const w = wallet(a),
-    x = w.commission.find((c) => c.no === no && c.status === '已到账')
-  if (!x || !reason?.trim() || !Number.isSafeInteger(retain) || retain < 0 || retain > x.amount)
+    x = w.commission.find((c) => c.owner === a.id && c.no === no && c.status === '已到账')
+  if (!x || !reason?.trim() || !Number.isSafeInteger(retain) || retain < 0 || retain > x.amount ||
+      !w.log.some(f => f.id === x.fund && f.no === no && f.kind === x.kind && f.free === x.amount))
     return '须按原单和原到账核实'
+  let dispute
+  if (source !== undefined) {
+    dispute = recoveryCases(a).find(d => d.base === x.base && d.no === no &&
+      d.kind === source?.kind && d.ref === source.ref &&
+      (source.base === undefined || d.base === source.base) &&
+      (source.no === undefined || d.no === source.no) &&
+      (source.at === undefined || d.at === source.at))
+    if (!dispute || x.approvals?.some(p => p.dispute?.ref === dispute.ref && p.dispute.at !== dispute.at))
+      return '请核对原单和争议依据'
+  }
   const target = x.amount - retain
   if (target < netRecovered(w, no)) return '已扣部分须走冲正'
-  if (target <= (x.target || 0)) return '没有新增追回额'
+  const increase = target - (x.target || 0)
+  if (increase <= 0 || x.approvals?.some(p => p.dispute?.ref === dispute?.ref && p.target === target))
+    return '没有新增追回额'
   x.target = target
   x.reason = reason
-  ;(x.approvals ??= []).push({ target, reason, at: when(a), by: '本地运营' })
+  ;(x.approvals ??= []).push({
+    target, increase, dispute, reason, at: when(a), by: '本地运营',
+  })
   offset(a)
 }
 export function correct(a, id, key, amount, reason) {
   const w = wallet(a),
     row = w.log.find((f) => f.kind === '追回' && f.id === id)
-  const x = w.commission.find((c) => c.no === row?.no)
+  const x = w.commission.find((c) => c.owner === a.id && c.no === row?.no)
   if (!key || !x || !positive(amount) || !reason) return '请核对原扣款'
   const prior = w.log.filter((f) => f.original === id)
   if (prior.some((f) => f.key === key)) return

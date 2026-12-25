@@ -18,7 +18,7 @@ const at = Date.UTC(2026, 11, 25, 2)
 const facts = bill => Object.fromEntries(bill.details)
 
 // 运行页面脚本和原结算、权限函数。时钟、页面生命周期与导航使用本地替身。
-function mount({ role = '服务人员', disabled = false, second = true, demoMode = false, tab = 'ledger', index = 0 } = {}) {
+function mount({ role = '服务人员', disabled = false, second = true, demoMode = false, extraAmount = 5012, tab = 'ledger', index = 0 } = {}) {
   const account = initBenefits(localAccount('worker'), createMarket())
   const p = { id: 'chen', user: account.id, bound: true, status: '已通过', disabled, rest: true }
   account.team = [p]
@@ -33,10 +33,11 @@ function mount({ role = '服务人员', disabled = false, second = true, demoMod
     start: at - 6 * day, started: at - 6 * day, ended: at - 5 * day, completedAt: at - 4 * day,
     phone: '不传电话', patient: '不传客户', location: '不传门牌', segments: [] }
   const order = { ...base, segments: [{ no: 'EX1', started: base.started, ended: base.ended,
-    status: '已履行', staff: p.id, amount: 5012 }] }
+    status: '已履行', staff: p.id, amount: extraAmount }] }
   const rows = [order, { ...base, no: 'S2', risk: true }, { ...base, no: 'S3', completedAt: at },
     { ...base, no: 'S4', status: '待服务', started: 0, ended: 0, completedAt: 0 },
   ].map(order => ({ account: customer, order }))
+  account.agenda = () => rows.map(r => r.order)
   const routes = []
   let load, show, hide
   const watchers = [], notices = []
@@ -62,7 +63,7 @@ function mount({ role = '服务人员', disabled = false, second = true, demoMod
   const page = runInNewContext(script + `
     ;({ a, balance, estimates, secondIncome, bills, expanded, panel, tx, agreed, amount, query, ask, confirm,
       use, secondWithdrawal, tab, form, history, editAmount, editTail, acknowledge, dismiss, demoResult, all, error,
-      open, viewOrder, toggleEntry, filterBy, simulate, entries })`, bindings)
+      open, viewOrder, toggleEntry, filterBy, simulate, dev, entries })`, bindings)
   load({ tab, index })
   show()
   return { ...page, account, p, order, rows, active, user, lab, flush, show, hide, w, routes, notices }
@@ -438,4 +439,37 @@ test('E22 · 非演示模式不可通过旧操作模拟运营审批', () => {
   v.demoResult({ no: row.no, event: '通过' })
   assert.equal(row.status, '待审核')
   assert.equal(v.history.value[0].events.length, 0)
+})
+
+test('E20 · 开发预览选择原单和加时各自的争议，按原时间扣回，迟到操作不串单', () => {
+  const v = mount({ demoMode: true, extraAmount: 12000 })
+  const { order, account, w } = v
+  const extra = order.segments[0]
+  w.dest = { method: '微信' }
+  const quote = income.cashQuote(account, w.free, '微信')
+  assert.ok(income.withdrawFunds(account, account, quote, 'freeze').row)
+  order.complaints = [{ no: 'C9', at: at - 100, text: '不传投诉内容' }, { no: 'C1', at: at - day }]
+  extra.refunds = [{ payment: extra.no, no: 'R5', at: at - 200 }]
+  v.show()
+  const index = ref => v.dev.value.findIndex(label => label.includes(ref))
+  assert.ok(index('C9') >= 0 && index('R5') >= 0)
+  order.complaints.reverse()
+  v.simulate(index('C9'))
+  const line = w.commission.find(x => x.no === 'S1')
+  assert.equal(line.approvals[0].dispute.at, at - 100)
+  assert.doesNotMatch(JSON.stringify([v.bills.value, line.approvals]), /不传投诉内容/)
+  extra.refunds[0].at++
+  v.simulate(index('R5'))
+  assert.match(v.notices.at(-1), /争议依据/)
+  assert.equal(v.balance.value.owed, 10000)
+  v.simulate(index('R5'))
+  v.simulate(index('R5'))
+  assert.equal(v.balance.value.owed, 20000)
+  v.rows[1].order.risk = false
+  v.show()
+  assert.deepEqual(w.log.slice(0, 3).reverse().map(f => [f.no, f.free]), [['S2', 24000], ['EX1', -10000], ['S1', -10000]])
+  assert.deepEqual([w.free, w.frozen, v.balance.value.owed], [4000, 36000, 0])
+  v.lab.epoch++
+  v.simulate(3)
+  assert.equal(w.free, 4000)
 })
