@@ -6,7 +6,7 @@
     option_hints: { "materials" => "包括待核清单、待补材料和待逐项授权，含补交超时的订单" } },
   { label: "到场跟进", key: :arrival, options: Admins::OrderList::ARRIVAL, selected: @filters[:arrival] },
   { label: "完单跟进", key: :completion, options: Admins::OrderList::COMPLETIONS, selected: @filters[:completion] },
-  { label: "加时补款", key: :extra, options: Admins::OrderList::EXTRAS, selected: @filters[:extra] },
+  { label: "加时补款", key: :extra, options: Admins::OrderList::EXTRAS, selected: @filters[:extra], display: :pills },
   { label: "变更跟进", key: :follow_up, options: Admins::OrderList::FOLLOW_UP, selected: @filters[:follow_up] },
   { label: "取消跟进", key: :cancellation, options: Admins::OrderList::CANCELLATIONS, selected: @filters[:cancellation] },
   { label: "支付状态", key: :payment_status, options: Order::PAYMENT_LABELS, selected: @filters[:payment_status] },

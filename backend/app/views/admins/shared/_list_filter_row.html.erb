@@ -4,7 +4,7 @@
     <div class="<%= class_names("col-12 col-md-2 col-xl-1 py-md-2", text_color_class || "text-secondary") %>"><%= label %></div>
     <div class="col min-w-0">
       <% choices = local_assigns.fetch(:include_all, true) ? { nil => "全部" }.merge(options) : options %>
-      <% if options.count { |value, _| !value.nil? } > AdminsHelper::LIST_FILTER_LIMIT %>
+      <% if local_assigns[:display] != :pills && options.count { |value, _| !value.nil? } > AdminsHelper::LIST_FILTER_LIMIT %>
         <%= render "admins/shared/enhanced_select_assets" %>
         <% destinations = choices.map { |value, title| [title, filter_url.call(key => value)] } %>
         <div class="col-12 col-md-6 col-xl-4">

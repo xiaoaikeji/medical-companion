@@ -16,10 +16,14 @@
     <span class="badge bg-<%= { "pending" => "blue", "approved" => "success" }.fetch(claim["status"], "secondary") %>-lt"><%= flow::STATES[claim["status"]] %></span>
     <div class="ms-sm-auto d-flex flex-wrap gap-2">
       <% if refund %>
-        <button class="btn btn-sm" data-bs-toggle="modal" data-bs-target="#compensation-refund">核实原单全退</button>
+        <button type="button" class="btn btn-sm" data-bs-toggle="modal" data-bs-target="#compensation-refund">
+          <%= render "layouts/admins/icon", name: :check %>核实原单全退
+        </button>
       <% end %>
       <% if pending %>
-        <button class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#compensation-decision">审核补偿</button>
+        <button type="button" class="btn btn-sm btn-primary" data-bs-toggle="modal" data-bs-target="#compensation-decision">
+          <%= render "layouts/admins/icon", name: :wallet %>审核补偿
+        </button>
       <% elsif claim["status"] == "approved" && user_access.compensation_orders.exists?(order.id) %>
         <%= admin_action_link "补偿明细", admins_commissions_path(income: "compensation", q: order.order_no), icon: :wallet %>
       <% end %>

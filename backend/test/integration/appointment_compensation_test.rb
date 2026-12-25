@@ -83,6 +83,10 @@ class AppointmentCompensationTest < ActionDispatch::IntegrationTest
       claim
       assert_raises(Catalog::Error) { Refund.verify_approval!(@row.reload) }
       sign_in @desk
+      get admins_order_path(@row)
+      %w[refund decision].each do |action|
+        assert_select "button[type=button][data-bs-target=?] svg.icon", "#compensation-#{action}"
+      end
       post compensation_review_admins_order_path(@row), params: {
         compensation_review: { version: @row.lock_version, decision: "refund", checked: "1" }
       }
