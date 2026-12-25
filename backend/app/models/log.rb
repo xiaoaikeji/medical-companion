@@ -106,7 +106,14 @@ class Log < ApplicationRecord
       appointments = where(category: "appointment", target_type: "Order", target_id: access.orders.select(:id),
         action: Appointments::Compensation::ACTIONS.keys + Appointments::CommissionSettlement::ACTIONS.keys + Appointments::PassReturn::ACTIONS.keys + Appointments::BenefitRequest::ACTIONS.keys + Appointments::ServiceRefund::ACTIONS.keys + Appointments::Cancellation::ACTIONS.keys + Appointments::Coordination::ACTIONS.keys + Appointments::PaymentReceiver::ACTIONS.keys + Appointments::Scheduling::ACTIONS.keys + Appointments::Dispatch::HISTORY.keys + Appointments::Change::ACTIONS.keys + Appointments::Fulfillment::ACTIONS.keys + Appointments::Overtime::ACTIONS.keys + Appointments::Completion::ACTIONS.keys)
       appointments = appointments.where(source: "admin", actor_type: "Admin", actor_id: admin.id) unless access.global_admin?
-      business = business.or(appointments)
+      financial = Appointments::CommissionRecovery::ACTIONS.keys.excluding("appointment.commission_proposed")
+      ordinary = appointments.where.not(action: financial)
+      if access.read_commissions?
+        original = access.commission_orders.select("orders.id::text")
+        ordinary = ordinary.or(appointments.where(action: financial)
+          .where("COALESCE(logs.details->>'segment_id', logs.target_id::text) IN (?)", original))
+      end
+      business = business.or(ordinary)
     end
     if access.global_admin?
       patients = where(source: "user", category: "patients", actor_type: "User", target_type: "Patient",

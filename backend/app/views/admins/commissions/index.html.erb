@@ -2,8 +2,10 @@
 <% empty = @records&.empty? %>
 <% content_for :fill_content, "true" if empty %>
 <%= render layout: "admins/shared/list_page_header", locals: { title: @title, icon: :wallet } do %>
-  <%= admin_action_link(@compensations ? "佣金明细" : "补偿明细",
-        admins_commissions_path(@origin.merge(income: (@compensations ? nil : "compensation"))), icon: :wallet) %>
+  <% { nil => "佣金明细", "compensation" => "补偿明细", "recovery" => "追回明细" }.each do |mode, label| %>
+    <% next if mode == @origin[:income] %>
+    <%= admin_action_link label, admins_commissions_path(@origin.merge(income: mode)), icon: :wallet %>
+  <% end %>
   <% if @return %><%= admin_action_link(*@return, icon: :arrow_left) %><% end %>
 <% end %>
 <% if @payee || @person %>
@@ -24,7 +26,12 @@
   </section>
 <% end %>
 <% filters = [{ label: "所属应用", key: :app_id, options: @apps, selected: @filters[:app_id] }]
-   filters.unshift({ label: "佣金进度", key: :status, options: @states, selected: @filters[:status] }) unless @compensations %>
+   if @recoveries
+     filters.unshift({ label: "资金类型", key: :kind, options: @kinds, selected: @filters[:kind] })
+   elsif !@compensations
+     filters.unshift({ label: "佣金进度", key: :status, options: @states, selected: @filters[:status] })
+     filters << { label: "追回进度", key: :recovery, options: @recovery_states, selected: @filters[:recovery] }
+   end %>
 <%= render "admins/shared/list_filters", id: "commission-filters", label: "#{@title}筛选", rows: filters,
       filter_url: ->(changes) { admins_commissions_path(@base.merge(changes).compact) } %>
 <section class="<%= class_names("card financial-list contains-inline", "flex-fill" => empty) %>" aria-label="<%= @title %>">
@@ -37,13 +44,15 @@
       <div class="list-keyword">
         <%= form.search_field :q, value: @filters[:q], size: nil, class: "form-control", placeholder: "单号/收款用户编号", aria: { label: "单号或收款用户编号" } %>
       </div>
-      <%= render "admins/shared/list_date_range", id: "commission-range", name: :date_range, label: (@compensations ? "到账日期" : "完单日期"), value: @filters[:date_range], error: @date_errors[:date_range] %>
+      <%= render "admins/shared/list_date_range", id: "commission-range", name: :date_range, label: (@recoveries ? "记账日期" : (@compensations ? "到账日期" : "完单日期")), value: @filters[:date_range], error: @date_errors[:date_range] %>
       <%= render "admins/shared/list_search_actions", reset_url: (admins_commissions_path(@origin) if @filters.any?) %>
       <%= render "admins/shared/list_date_feedback" %>
     <% end %>
   </div>
   <% if empty %>
     <%= render "admins/shared/list_empty", icon: :wallet, title: "暂无#{@title}", description: ("可调整筛选条件后重新搜索。" if @filters.any?) %>
+  <% elsif @records && @recoveries %>
+    <%= render "recoveries" %>
   <% elsif @records && @compensations %>
     <%= render "compensations" %>
   <% elsif @records %>
@@ -97,6 +106,8 @@
     <%= render "admins/shared/pagination", pagy: @pagy, url: ->(page) { admins_commissions_path(@base.merge(page: page)) } %>
   <% end %>
 </section>
-<% @records&.each do |row| %>
-  <%= render (@compensations ? "compensation" : "record"), row: row, fund: @funds[row.id], parent: (row.supplement? ? @parents[row.parent_order_id] : row) %>
+<% unless @recoveries %>
+  <% @records&.each do |row| %>
+    <%= render (@compensations ? "compensation" : "record"), row: row, fund: @funds[row.id], parent: (row.supplement? ? @parents[row.parent_order_id] : row) %>
+  <% end %>
 <% end %>

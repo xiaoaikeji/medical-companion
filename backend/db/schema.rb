@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_25_110200) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_25_110300) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -178,11 +178,15 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_110200) do
     t.bigint "frozen_balance", null: false
     t.string "idempotency_key", null: false
     t.datetime "created_at", null: false
+    t.bigint "original_fund_id"
+    t.jsonb "recovery_parts"
     t.index ["idempotency_key"], name: "index_funds_on_idempotency_key", unique: true
-    t.index ["order_id"], name: "commission_once", unique: true, where: "(kind = 1)"
-    t.index ["user_id"], name: "index_funds_on_user_id"
     t.index ["order_id", "user_id"], name: "compensation_once", unique: true, where: "(kind = 6)"
-    t.check_constraint "(kind = ANY (ARRAY[1, 6])) AND amount > 0 AND frozen_change = 0 AND balance >= amount AND frozen_balance >= 0", name: "commission_credit"
+    t.index ["order_id"], name: "commission_once", unique: true, where: "(kind = 1)"
+    t.index ["original_fund_id"], name: "index_funds_on_original_fund_id"
+    t.index ["user_id", "order_id"], name: "commission_account_orders", where: "(kind = 1)"
+    t.index ["user_id"], name: "index_funds_on_user_id"
+    t.check_constraint "balance >= 0 AND frozen_balance >= 0 AND frozen_change = 0 AND ((kind = ANY (ARRAY[1, 6])) AND amount > 0 AND balance >= amount AND original_fund_id IS NULL AND recovery_parts IS NULL OR kind = 5 AND amount < 0 AND original_fund_id IS NULL AND recovery_parts IS NOT NULL AND jsonb_typeof(recovery_parts) = 'object'::text AND recovery_parts <> '{}'::jsonb OR kind = 7 AND amount > 0 AND balance >= amount AND original_fund_id IS NOT NULL AND original_fund_id < id AND recovery_parts IS NULL)", name: "service_fund_changes"
   end
 
   create_table "group_notice_templates", force: :cascade do |t|
@@ -855,6 +859,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_110200) do
   add_foreign_key "coupons", "coupons", column: "replacement_for_id"
   add_foreign_key "coupons", "marketing_offers"
   add_foreign_key "coupons", "users"
+  add_foreign_key "funds", "funds", column: "original_fund_id"
   add_foreign_key "funds", "orders"
   add_foreign_key "funds", "users"
   add_foreign_key "hospitals", "areas", on_delete: :restrict

@@ -84,3 +84,6 @@
     <p class="text-secondary mb-0">只复核本笔应得。待结算款仍按原到期日核实，确认复核不会立即入账。</p>
   <% end %>
 <% end %>
+<% if entry["status"].in?(%w[paid settled]) && (row.details["recovery_events"] || row.refund_items.any? { |refund| refund["status"] == "succeeded" }) %>
+  <%= render "admins/orders/recovery", order: order, row: row, book: Appointments::RecoveryBook.read(row) %>
+<% end %>

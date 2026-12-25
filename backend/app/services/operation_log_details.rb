@@ -142,7 +142,10 @@ class OperationLogDetails
         fields[label] = data[key] if data[key].is_a?(String) && BusinessNumber::FORMAT.match?(data[key])
       end
       fields["原应得"] = Yuan.format(data["before_cents"]) if data["before_cents"].is_a?(Integer)
-      fields[data["fund_id"] ? "到账金额" : "复核后应得"] = Yuan.format(data["amount_cents"]) if data["amount_cents"].is_a?(Integer)
+      amount_label = { "appointment.commission_proposed" => "拟新增追回", "appointment.commission_approved" => "新增核准",
+        "appointment.commission_debited" => "本次扣回", "appointment.commission_corrected" => "冲正退回" }[log.action]
+      fields[amount_label || (data["fund_id"] ? "到账金额" : "复核后应得")] = Yuan.format(data["amount_cents"]) if data["amount_cents"].is_a?(Integer)
+      fields["原扣款 ID"] = data["debit_id"] if data["debit_id"].is_a?(Integer)
       fields["资金记录 ID"] = data["fund_id"] if data["fund_id"].is_a?(Integer)
       return Projection.new(fields.compact, false)
     end

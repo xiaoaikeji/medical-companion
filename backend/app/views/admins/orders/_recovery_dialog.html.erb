@@ -1,0 +1,54 @@
+<% row = book.row
+   review = action == "approved"
+   correction = action == "corrected"
+   reference = correction ? source.id : (review ? source["sequence"] : source["refund_no"])
+   title = { "proposed" => "提交追回依据", "approved" => "审核佣金追回", "corrected" => "误扣冲正" }.fetch(action)
+   icon = review ? :check : (correction ? :history : :edit)
+   dialog = "recovery-#{row.id}-#{action}-#{reference}"
+   input = @recovery_id == row.id && @recovery_input[:reference] == reference.to_s &&
+     (@recovery_input[:decision] == action || (review && @recovery_input[:decision] == "rejected")) ? @recovery_input : {}
+   fields = { "业务单号" => row.order_no, "原到账" => financial_amount(book.receipt.amount),
+     "追回情况" => recovery_summary(book) }
+   if correction
+     fields.merge!("原扣款凭证" => "资金记录 ##{source.id} · #{admin_list_time(source.created_at)} · #{financial_amount(-source.amount)}",
+       "可冲正上限" => financial_amount(book.correctable(source)))
+   else
+     fields.merge!("原始争议" => "#{commission_time(source['disputed_at'])} · 申请 #{source['first_no']}",
+       "责任归属" => Appointments::Cancellation::PARTIES[source["party"]], "售后提议保留" => financial_amount(source["suggested_cents"]))
+     fields["退款单号"] = source["refund_no"] if source["first_no"] != source["refund_no"]
+     if review
+       fields.merge!("应保留总额" => financial_amount(source["retain"]), "本次新增" => financial_amount(source["amount"]),
+         "核准后累计" => financial_amount(book.approved + source["amount"]), "提交依据" => Appointments::RecoveryBook.note(row, source))
+     end
+   end %>
+<button type="button" class="btn btn-sm mt-2" data-bs-toggle="modal" data-bs-target="#<%= dialog %>">
+  <%= render "layouts/admins/icon", name: icon %><%= title %>
+</button>
+<%= render "admins/shared/enhanced_select_assets" if review %>
+<%= render layout: "admins/shared/action_dialog", locals: { modal_id: dialog, title: title, fields: fields, scope: :recovery_review,
+      url: recovery_review_admins_order_path(order, @context), icon: icon, scrollable: true, reopen: input.present?,
+      submit_label: review ? "确认办理" : (correction ? "确认冲正" : "提交核准") } do |f| %>
+  <% { row_id: row.id, version: row.lock_version, reference: reference }.each do |key, value| %>
+    <%= f.hidden_field key, value: value, id: nil %>
+  <% end %>
+  <% if review %>
+    <%= f.label :decision, "审核结果", class: "form-label required", for: "#{dialog}-decision" %>
+    <%= f.select :decision, options_for_select({ "核准追回" => "approved", "退回提议" => "rejected" }, input[:decision]),
+          { include_blank: true }, placeholder: "请选择审核结果", id: "#{dialog}-decision", required: true,
+          class: "form-select", data: { enhanced_select: "single", inline_dropdown: true } %>
+    <p class="mt-2 text-secondary">核准后系统按争议先后扣回。只扣原账号可用余额，不足部分待后续到账再扣。</p>
+  <% else %>
+    <%= f.hidden_field :decision, value: action, id: nil %>
+    <%= f.label :amount, correction ? "本次冲正金额（元）" : "核实应保留总额（元）", class: "form-label required", for: "#{dialog}-amount" %>
+    <%= f.number_field :amount, id: "#{dialog}-amount", value: input[:amount], required: true, step: "0.01", min: correction ? "0.01" : "0",
+          inputmode: "decimal", class: "form-control" %>
+    <p class="mt-2 text-secondary"><%= correction ? "冲正等额调减已扣和累计核准。退回可用余额后，系统继续扣回其他已核准待扣款项。" : "填写本笔佣金最终应保留的总额。提交仅供审核，不扣款。" %></p>
+  <% end %>
+  <%= f.label :reason, correction ? "误扣原因和凭据" : "办理依据", for: "#{dialog}-reason", class: "form-label required" %>
+  <%= f.text_area :reason, value: input[:reason], rows: 2, maxlength: 300, id: "#{dialog}-reason",
+        class: "form-control", placeholder: "说明核实的事实，勿填联系方式和证件号", required: true %>
+  <label class="form-check mt-3 mb-0">
+    <%= f.check_box :checked, id: "#{dialog}-check", class: "form-check-input", required: true %>
+    <span class="form-check-label"><%= correction ? "已核对原扣款、误扣凭据和本次退回金额" : "已核实本笔责任、争议起点、原到账和保留总额" %></span>
+  </label>
+<% end %>

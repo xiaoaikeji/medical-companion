@@ -167,6 +167,14 @@ class Order < ApplicationRecord
     original = details_in_database["commission"]
     return unless original
 
+    events = details.fetch("recovery_events", [])
+    previous = details_in_database.fetch("recovery_events", [])
+    if events != previous || details["recovery_approved_cents"] != details_in_database["recovery_approved_cents"]
+      unless original["status"].in?(%w[paid settled]) && events.is_a?(Array) && events.length == previous.length + 1 &&
+          events.take(previous.length) == previous && Appointments::RecoveryBook.read(self)
+        errors.add(:base, "请保留核准、扣款和冲正依据")
+      end
+    end
     current = details["commission"]
     history = details_in_database.fetch("commission_adjustments", [])
     if !current || original.slice("basis", "settle_at", "taker_id") != current.slice("basis", "settle_at", "taker_id") ||

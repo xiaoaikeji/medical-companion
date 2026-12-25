@@ -109,6 +109,35 @@ module Admins
       head :not_found
     end
 
+    def recovery_review
+      return head :forbidden unless user_access.coordinate_orders?
+      parent = @scope.appointments.find(Directory.id(params[:id]))
+      input = params.require(:recovery_review)
+      return head :bad_request unless input.is_a?(ActionController::Parameters) &&
+        (input.keys - %w[row_id version decision amount reference reason checked]).empty? &&
+        input.values.all? { |value| value.is_a?(String) } && input[:version]&.match?(/\A\d{1,18}\z/)
+      @recovery_id = Directory.id(input[:row_id])
+      @recovery_input = input
+      location = admins_order_path(parent, @base.merge(list_page_params, anchor: "recovery-#{@recovery_id}"))
+      result = Appointments::CommissionRecovery.call(current_admin, parent.id, row_id: @recovery_id, version: input[:version].to_i,
+        action: input[:decision], reference: input[:reference], amount: input[:amount], reason: input[:reason], checked: input[:checked])
+      message = case input[:decision]
+      when "approved" then "已核准，本单实扣 #{Yuan.format(result[:deducted])}，待追回 #{Yuan.format(result[:pending])}"
+      when "corrected" then "已记录冲正并重新核对本账号待扣款项"
+      when "rejected" then "已退回提议，未扣款"
+      else "依据已提交，待运营或超管核准，未扣款"
+      end
+      redirect_to location, notice: message, status: :see_other
+    rescue Patients::Denied
+      head :forbidden
+    rescue Catalog::Error => error
+      flash.now[:alert] = error.message
+      show
+      render :show, status: :unprocessable_content
+    rescue ActiveRecord::StaleObjectError, ActiveRecord::LockWaitTimeout, ActiveRecord::Deadlocked, ActiveRecord::RecordNotUnique
+      redirect_to location, alert: "本笔办理中，请核对最新记录", status: :see_other
+    end
+
     def commission_review
       return head :forbidden unless user_access.coordinate_orders?
       row = @scope.appointments.find(Directory.id(params[:id]))

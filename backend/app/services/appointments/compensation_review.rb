@@ -5,7 +5,7 @@ module Appointments
         rows = scope.appointments.where(id: Directory.id(id), status: "cancelled")
         hint = rows.take!
         payee = hint.cancellation["taker_user_id"]
-        accounts = Income.lock_accounts(hint.user_id, payee)
+        accounts = Income.lock_accounts(hint.user_id, payee, order_ids: [ hint.id ])
         row = rows.lock.take!
         claim = row.compensation
         raise Patients::Denied unless claim && payee == claim["user_id"] && payee == row.cancellation["taker_user_id"] &&

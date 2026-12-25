@@ -9,6 +9,8 @@ module Admins
     class_attribute :policy, instance_accessor: false, default: DEFAULT_POLICY
 
     def initialize(admin)
+      @approve_recovery = admin.enabled? && admin.approve_commission_recovery?
+      @correct_recovery = admin.enabled? && admin.correct_commission_recovery?
       @financial = admin.enabled? && admin.view_financial_records?
       @order_handler = admin.enabled? && admin.role.in?(%w[customer_service operator super_admin])
       @statistics = true
@@ -59,6 +61,8 @@ module Admins
       end
     end
 
+    def approve_recovery? = @approve_recovery && coordinate_orders?
+    def correct_recovery? = @correct_recovery && coordinate_orders?
     def read_commissions? = @financial && read_orders?
 
     def compensation_orders

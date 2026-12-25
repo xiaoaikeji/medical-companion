@@ -1,0 +1,50 @@
+<section id="recovery-<%= row.id %>" class="mt-3 border-top pt-3">
+  <% finance = @finance_ids&.include?(row.id) %>
+  <div class="d-flex align-items-center flex-wrap gap-2 mb-3">
+    <h3 class="m-0 h4">佣金追回</h3>
+    <%= render "admins/shared/field_help", label: "查看追回说明", text: "退款不自动扣佣金。按原到账减应保留总额计算，核准时只增加差额。可用余额不足时按争议先后继续扣回，不动冻结款。" %>
+    <% if book&.proposal %><span class="badge bg-orange-lt">待核准</span><% end %>
+    <% if finance && book&.changes&.any? %>
+      <%= admin_action_link "追回明细", admins_commissions_path(income: "recovery", q: row.order_no), icon: :wallet %>
+    <% end %>
+  </div>
+  <% if !book %>
+    <div class="text-warning">到账和追回凭据待核账，暂不能办理。</div>
+  <% else %>
+    <%= render "admins/shared/field_rows", fields: recovery_totals(book), columns: 3 %>
+    <% if (proposal = book.proposal) %>
+      <div class="mt-3 text-break">争议始于 <%= commission_time(proposal["disputed_at"]) %> · <%= Appointments::Cancellation::PARTIES[proposal["party"]] %> ·
+        应保留 <%= financial_amount(proposal["retain"]) %> · 拟新增追回 <strong><%= financial_amount(proposal["amount"]) %></strong></div>
+      <% if finance && user_access.approve_recovery? %>
+        <%= render "admins/orders/recovery_dialog", order: order, book: book, action: "approved", source: proposal %>
+      <% end %>
+    <% elsif book.approved < book.receipt.amount %>
+      <% available = book.available %>
+      <% if available.empty? && book.events.empty? %>
+        <div class="text-secondary mt-2">请核实本笔售后、责任、保留提议和争议发生依据，凭据不足不能追回。</div>
+      <% end %>
+      <% available.each do |source| %>
+        <div class="mt-2 text-break">退款单 <%= source["refund_no"] %> · <%= Appointments::Cancellation::PARTIES[source["party"]] %> · 提议保留 <%= financial_amount(source["suggested_cents"]) %></div>
+        <%= render "admins/orders/recovery_dialog", order: order, book: book, action: "proposed", source: source %>
+      <% end %>
+    <% end %>
+    <% if book.events.any? %>
+      <ol class="timeline mt-3 mb-0">
+        <% recovery_history(book).each do |time, title, detail, debit| %>
+          <li class="timeline-event">
+            <div class="timeline-event-icon rounded-circle bg-blue-lt"><%= render "layouts/admins/icon", name: :history %></div>
+            <div class="timeline-event-card text-break">
+              <div class="d-flex justify-content-between flex-wrap gap-1">
+                <strong><%= title %></strong><span class="text-secondary"><%= admin_list_time(time) %></span>
+              </div>
+              <div class="mt-1"><%= detail %></div>
+              <% if finance && debit && user_access.correct_recovery? && book.correctable(debit).positive? %>
+                <%= render "admins/orders/recovery_dialog", order: order, book: book, action: "corrected", source: debit %>
+              <% end %>
+            </div>
+          </li>
+        <% end %>
+      </ol>
+    <% end %>
+  <% end %>
+</section>

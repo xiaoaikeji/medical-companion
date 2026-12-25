@@ -6,6 +6,9 @@
   <% end %>
   <% if user_access.read_commissions? && user_access.commission_orders.where("details#>>'{commission,taker_id}' = ?", row.id.to_s).exists? %>
     <%= admin_action_link "佣金明细", admins_commissions_path(taker_id: row.id, back: @context), icon: :wallet %>
+    <% if user_access.commission_orders.where("details#>>'{commission,taker_id}' = ?", row.id.to_s).where(id: Fund.where(kind: [ Fund::RECOVERY, Fund::CORRECTION ]).select(:order_id)).exists? %>
+      <%= admin_action_link "追回明细", admins_commissions_path(income: "recovery", taker_id: row.id, back: @context), icon: :wallet %>
+    <% end %>
   <% end %>
   <%= admin_action_link "查可约时段", admins_availability_path(person: row.id, back: @context), icon: :search %>
   <%= admin_action_link "编辑", edit_admins_taker_path(row, @context.merge(via: "detail")), icon: :edit, classes: "btn-primary" %>

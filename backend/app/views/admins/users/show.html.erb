@@ -6,6 +6,9 @@
   <% end %>
   <% if user_access.read_commissions? && user_access.commission_orders.where("details->>'commission_payee_id' = ?", @user.id.to_s).exists? %>
     <%= admin_action_link "佣金明细", admins_commissions_path(payee_id: @user.id, back: back), icon: :wallet %>
+    <% if user_access.commission_orders.where("details->>'commission_payee_id' = ?", @user.id.to_s).where(id: Fund.where(kind: [ Fund::RECOVERY, Fund::CORRECTION ]).select(:order_id)).exists? %>
+      <%= admin_action_link "追回明细", admins_commissions_path(income: "recovery", payee_id: @user.id, back: back), icon: :wallet %>
+    <% end %>
   <% end %>
   <% if user_access.orders.exists?(user_id: @user.id) %>
     <%= admin_action_link "预约订单", admins_orders_path(owner: @user.id, back: back), icon: :calendar %>

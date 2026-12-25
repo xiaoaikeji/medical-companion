@@ -1,0 +1,83 @@
+<table class="table table-fixed table-vcenter card-table table-hover admin-list-table mb-0 refund-table">
+  <thead>
+    <tr>
+      <th scope="col" class="list-column-id px-2">ID</th>
+      <th scope="col" class="list-column-number px-2">业务单号</th>
+      <th scope="col" class="d-none d-md-table-cell px-2">资金类型</th>
+      <th scope="col" class="d-none d-xl-table-cell px-2">所属应用</th>
+      <th scope="col" class="d-none d-xl-table-cell px-2">收款用户编号</th>
+      <th scope="col" class="financial-amount px-2">可用变动</th>
+      <th scope="col" class="d-none d-md-table-cell list-column-time px-2">记账时间</th>
+      <th scope="col" class="list-column-action px-2">操作</th>
+    </tr>
+  </thead>
+  <tbody>
+    <% @records.each do |fund| %>
+      <% row = fund.order
+         label = @kinds.fetch(fund.kind.to_s) %>
+      <tr>
+        <%= admin_list_id(fund.id) %>
+        <td class="px-2"><%= render "admins/shared/list_text", text: row.order_no %></td>
+        <td class="d-none d-md-table-cell px-2"><%= label %></td>
+        <td class="d-none d-xl-table-cell px-2"><%= order_source(row) %></td>
+        <td class="d-none d-xl-table-cell px-2"><%= @accounts[fund.user_id] %></td>
+        <td class="financial-amount px-2 text-break" data-label="变动">
+          <%= "+" if fund.amount.positive? %><%= financial_amount(fund.amount) %>
+          <div class="d-md-none"><%= label %></div>
+        </td>
+        <td class="d-none d-md-table-cell text-nowrap px-2"><%= admin_list_time(fund.created_at) %></td>
+        <td class="px-2">
+          <button type="button" class="btn btn-sm btn-info text-nowrap" data-bs-toggle="modal" data-bs-target="#movement-<%= fund.id %>">
+            <%= render "layouts/admins/icon", name: :eye %>查看
+          </button>
+        </td>
+      </tr>
+    <% end %>
+  </tbody>
+</table>
+<% @records.each do |fund| %>
+  <% row = fund.order
+     parent = row.supplement? ? @parents[row.parent_order_id] : row
+     book = @books[row.id]
+     fields = { "资金记录 ID" => fund.id, "业务单号" => row.order_no, "佣金来源" => commission_source(row),
+       "所属应用" => order_source(row), "收款用户编号" => @accounts[fund.user_id], "记账时间" => admin_list_time(fund.created_at),
+       "可用变动" => "#{fund.amount.positive? ? '+' : ''}#{financial_amount(fund.amount)}" }
+     if book
+       fields["原到账"] = "#{financial_amount(book.receipt.amount)} · 记录 ##{book.receipt.id}"
+       if fund.kind == Fund::RECOVERY
+         fields["核准记录"] = fund.recovery_parts.map { |seq, cents| "第 #{seq} 笔 · #{financial_amount(cents)}" }.join("、")
+         fields["已冲正"] = financial_amount(-fund.amount - book.correctable(fund))
+       else
+         fields["原扣款 ID"] = fund.original_fund_id
+         fields["更正业务号"] = book.events.find { |e| e["fund_id"] == fund.id }&.dig("number")
+       end
+       fields["当前进度"] = recovery_summary(book)
+     else
+       fields["核对情况"] = "请核对本笔佣金、核准记录与流水"
+     end
+     if user_access.global?
+       fields["可用余额"] = "#{financial_amount(fund.balance - fund.amount)} → #{financial_amount(fund.balance)}"
+       fields["冻结余额"] = "#{financial_amount(fund.frozen_balance)}（未变动）"
+     end %>
+  <div class="modal modal-blur fade" id="movement-<%= fund.id %>" tabindex="-1" aria-label="追回明细">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header">
+          <h2 class="modal-title"><%= @kinds.fetch(fund.kind.to_s) %></h2>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
+        </div>
+        <div class="modal-body">
+          <%= render "admins/shared/field_rows", fields: fields, full: fields.keys,
+                hints: { "可用变动" => "扣回记在原佣金名下，误扣冲正单列退回。原到账记录保持不变。" } %>
+        </div>
+        <% if parent && parent.user_id == row.user_id && parent.app_id == row.app_id %>
+          <div class="modal-footer">
+            <%= link_to admins_order_path(parent, anchor: "recovery-#{row.id}"), class: "btn btn-primary", target: "_blank", rel: "noopener" do %>
+              <%= render "layouts/admins/icon", name: :eye %><%= row.supplement? ? "查看本段" : "查看原单" %>
+            <% end %>
+          </div>
+        <% end %>
+      </div>
+    </div>
+  </div>
+<% end %>

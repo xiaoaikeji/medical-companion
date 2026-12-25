@@ -73,7 +73,9 @@
         <div class="col-sm-6">
           <div class="form-label">本段试算</div>
           <div>原应得 <%= financial_amount(commission["cap"], fallback: "待核实") %> · <%= cash["usage"] == "partial" ? "按本段核定" : "按成交比例" %></div>
-          <% if commission["paid"] %><div>已到账，调整另核。</div><% end %>
+          <% if commission["paid"] %>
+            <div>已到账，调整另核。<%= recovery_summary(Appointments::RecoveryBook.read(row)) %></div>
+          <% end %>
           <% if commission["reserved"].any? %><div>在途已核准保留 <%= commission["reserved"].map { |n| order_amount(n) }.join("、") %></div><% end %>
         </div>
       </div>

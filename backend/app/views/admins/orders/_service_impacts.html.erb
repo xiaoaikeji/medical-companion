@@ -70,7 +70,10 @@
                   <% if level["uncertain"] || evidence["missing"].positive? %><div class="text-warning">会员进度有差异，请复核</div><% end %>
                 <% else %>
                   <div><%= commission["original"] ? "服务人员原应得 #{order_amount(commission['original'])}" : "按成交约定预计 #{financial_amount(commission['estimate'], fallback: '待核实')}" %></div>
-                  <% if commission["paid"] %><div class="text-warning">佣金已到账，仅提议保留金额，追回另核。</div><% end %>
+                  <% if commission["paid"] %>
+                    <div class="text-warning">佣金已到账，仅提议保留金额，追回另核。</div>
+                    <div><%= recovery_summary(Appointments::RecoveryBook.read(@order)) %></div>
+                  <% end %>
                   <div class="text-secondary">
                     <% if commission["reserved"].any? %>在途拟保留 <%= commission["reserved"].map { |n| order_amount(n) }.join("、") %>
                     <% elsif suggested["commission_cents"] %>按履约情况建议保留 <%= order_amount(suggested["commission_cents"]) %>

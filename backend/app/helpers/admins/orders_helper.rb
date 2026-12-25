@@ -54,6 +54,33 @@ module Admins::OrdersHelper
     tag.span(Appointments::CommissionCheck::STATES.fetch(status, "待核实"), class: "badge bg-#{color}-lt")
   end
 
+  def recovery_totals(book)
+    { "累计核准" => financial_amount(book.approved), "已扣净额" => financial_amount(book.net), "待追回" => financial_amount(book.pending) }
+  end
+
+  def recovery_summary(book)
+    return "请核实原到账和追回凭据" unless book
+    recovery_totals(book).map { |label, text| "#{label} #{text}" }.join(" · ")
+  end
+
+  def recovery_history(book)
+    events = book.events.map do |event|
+      title = Appointments::CommissionRecovery::ACTIONS.fetch("appointment.commission_#{event['action']}")
+      title += " #{financial_amount(event['amount'])}" if event["amount"]
+      detail = [ "经办人 ##{event['actor_id']}" ]
+      detail << "退款单 #{event['refund_no']}" if event["refund_no"]
+      detail << "争议 #{commission_time(event['disputed_at'])}" if event["disputed_at"]
+      detail << "原扣款 ##{event['debit_id']} · 冲正 ##{event['fund_id']}" if event["debit_id"]
+      detail << Appointments::RecoveryBook.note(book.row, event)
+      [ Time.iso8601(event["at"]), title, detail.join(" · "), nil ]
+    end
+    book.changes.each do |fund|
+      next unless fund.kind == Fund::RECOVERY
+      events << [ fund.created_at, "系统扣回 #{financial_amount(-fund.amount)}", "本笔扣款 ##{fund.id}", fund ]
+    end
+    events.sort_by(&:first).reverse
+  end
+
   def commission_source(row) = row.supplement? ? "加时服务" : "预约服务"
 
   def commission_calculation(row)

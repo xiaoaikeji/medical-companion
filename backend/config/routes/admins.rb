@@ -26,6 +26,7 @@ namespace :admins do
     post :refund_follow_up, on: :member
     post :cancellation_review, on: :member
     post :commission_review, on: :member
+    post :recovery_review, on: :member
     post :compensation_review, on: :member
     post :compensation_photo, on: :member
     post :termination, on: :member

@@ -1,7 +1,7 @@
 module Appointments
   class CommissionSettlement
-    ACTIONS = { "appointment.commission_paid" => "服务佣金到账", "appointment.commission_held" => "暂停服务佣金",
-      "appointment.commission_review" => "复核未到账佣金" }.freeze
+    ACTIONS = CommissionRecovery::ACTIONS.merge("appointment.commission_paid" => "服务佣金到账", "appointment.commission_held" => "暂停服务佣金",
+      "appointment.commission_review" => "复核未到账佣金").freeze
     private_class_method :new
 
     # One order ID, including a supplement's own ID. Never accept an amount,
@@ -13,8 +13,8 @@ module Appointments
           next :ineligible unless hint.status == "completed" && hint.details["commission"].is_a?(Hash)
 
           payee = hint.details["commission_payee_id"]
-          accounts = Income.lock_accounts(hint.user_id, payee)
           parent_id = hint.supplement? ? hint.parent_order_id : hint.id
+          accounts = Income.lock_accounts(hint.user_id, payee, order_ids: [ parent_id, hint.id ])
           parent = Order.appointments.lock.find(parent_id)
           row = hint.supplement? ? Order.for_parents(parent.id).lock.find(hint.id) : parent
           raise Catalog::Error, "请核对原单与收款账号" unless row.user_id == hint.user_id && payee == row.details["commission_payee_id"]

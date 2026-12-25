@@ -5,6 +5,10 @@
      "正式完单" => admin_list_time(row.completed_at), **commission_calculation(row),
      "当前应得" => financial_amount(entry["cents"], fallback: "待核实"),
      "约定结算时间" => commission_time(entry["settle_at"]) }.compact
+   if row.details["recovery_events"]
+     book = @books[row.id]
+     fields["追回进度"] = "#{book&.proposal ? '待核准 · ' : ''}#{recovery_summary(book)}"
+   end
    if fund && fund.user_id == row.details["commission_payee_id"] && fund.amount == entry["cents"]
      fields.merge!("资金记录 ID" => fund.id, "实际到账" => "+#{financial_amount(fund.amount)}", "到账时间" => admin_list_time(fund.created_at))
      if user_access.global?

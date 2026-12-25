@@ -75,6 +75,10 @@ module Admins::RecordHistoryHelper
       if Appointments::CommissionSettlement::ACTIONS.key?(log.action) && user_access.orders.appointments.exists?(id)
         segment = log.details["segment_id"]
         return unless !segment || user_access.orders.for_parents(id).exists?(id: segment)
+        if Appointments::CommissionRecovery::ACTIONS.key?(log.action)
+          return admins_order_path(id, anchor: "recovery-#{segment || id}") if user_access.coordinate_orders?
+          return
+        end
         return admins_order_path(id, anchor: segment ? "extra-#{segment}" : "completion")
       end
       if Appointments::PassReturn::ACTIONS.key?(log.action) && user_access.orders.appointments.exists?(id)
