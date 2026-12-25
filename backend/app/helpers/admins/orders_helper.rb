@@ -45,7 +45,8 @@ module Admins::OrdersHelper
   def commission_fields(row)
     commission = row.details["commission"]
     return {} unless commission && user_access.coordinate_orders?
-    status = { "pending" => "待结算", "review" => "缺少成交依据，待核实", "paused" => "暂停，待复核" }
+    status = { "pending" => "待结算", "review" => "缺少成交依据，待核实", "paused" => "暂停，待复核",
+      "paid" => "已到账", "settled" => "已到账", "void" => "已作废" }
     { "佣金进度" => status[commission["status"]], "核定佣金" => (order_amount(commission["cents"]) if commission["cents"]),
       "约定结算日" => (admin_list_time(Time.zone.iso8601(commission["settle_at"])) if commission["settle_at"]) }.compact
   end
@@ -64,7 +65,40 @@ module Admins::OrdersHelper
     summary.join("，")
   end
 
+  def service_applied_summary(item)
+    done = item["applied"]
+    return unless done
+    facts = []
+    facts << "抵扣分已返 #{done.dig('points', 'credited')} 分" if done["points"]
+    facts << Appointments::RefundReview::COUPONS[done.dig("coupon", "action")] if done["coupon"]
+    if (grant = done["grant"])
+      facts << "赠分扣回 #{grant['revoked']} 分"
+      facts << "豁免 #{grant['waived']} 分" if grant["waived"].positive?
+    end
+    facts << "消费进度已冲减 #{order_amount(done.dig('progress', 'cents'))}" if done["progress"]
+    facts << "资格已复核" if done["level"]
+    if (decision = done["commission"])
+      facts << case decision["commission_action"]
+      when "retain" then "佣金核定保留 #{order_amount(decision['commission_cents'])}"
+      when "proposal" then "已到账佣金另核追回"
+      else "佣金待复核"
+      end
+    end
+    facts.compact.join("，").presence
+  end
+
+  def service_follow_up(order, item)
+    return if item["issue"]
+    return "service_benefits" if item["status"] == "succeeded" && item["follow_up"].present?
+    if item["status"] == "failed" && item["channel_state"] == "CLOSED" && item["verified_at"] &&
+        order.service_refunds.none? { |row| row["previous_refund_no"] == item["refund_no"] } &&
+        order.refund_items.none? { |row| row["issue"] || row["status"].in?(%w[processing unknown pending]) }
+      "service_reapply"
+    end
+  end
+
   def appointment_refund_label(order)
+    return "退款中" if order.service_refunds.any? { |row| row["status"].in?(%w[processing unknown]) }
     return "售后待审核" if order.service_refund_pending?
     return "核准待出款" if order.service_refund_approved?
     return "售后已驳回" if order.service_refund_rejected? && order.refund_status == "none"
@@ -77,6 +111,10 @@ module Admins::OrdersHelper
   end
 
   def order_list_progress(order)
+    items = order.service_refunds
+    return "退款待核账" if items.any? { |r| r["issue"] }
+    return "权益待处理" if items.any? { |r| r["follow_up"].present? }
+    return "退款失败" if items.last&.dig("status") == "failed"
     progress = completion_progress(order)
     return progress if progress
     return "取消待核账" if order.cancellation.present? && order.payment["issue"]

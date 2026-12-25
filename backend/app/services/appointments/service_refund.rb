@@ -62,8 +62,61 @@ module Appointments
       end
     end
 
-    # Called under the same buyer and order locks as intake. Re-evaluate
-    # today's limit without charging the application against itself.
+    def self.follow_up!(admin, id, version:, refund_no:, action:)
+      Admins::UserAccess.with_order_handler(admin) do |scope, actor|
+        row = scope.appointments.where(id: Directory.id(id))
+        raise Patients::Denied unless row.exists?
+        PaymentReceiver.locked(row) do |order|
+          raise Catalog::Error, "请核对原退款单号" unless refund_no.is_a?(String) && Payments::NUMBER.match?(refund_no)
+          request = ServiceRefundReceipt.new(order, refund_no).item
+          balance = RefundBalance.new(order)
+          unless version == order.lock_version && !request["issue"] && balance.unique_number?(request) &&
+              order.status.in?(%w[pending_completion completed]) && !order.payment_review? && order.cancellation.blank?
+            raise Catalog::Error, "原单办理进度已变化，请刷新核实"
+          end
+          Completion.verify_round!(order)
+          balance.verify_receipt!
+          Settlement.new(order).verify_settled!
+          case action
+          when "service_reapply"
+            reapply!(order, request, actor)
+          when "service_benefits"
+            raise Catalog::Error, "请核实未完成项" unless request["follow_up"].present? && request["status"] == "succeeded"
+            ServiceRefundRestoration.new(order, request).apply!
+            order.save!
+            Completion.recheck!(order.id, review_only: true)
+            Log.record!(source: "admin", actor: actor, target: order, category: "appointment", action: "appointment.refund_benefits",
+              details: { kind: "service", order_no: order.order_no, refund_no: refund_no, benefits: request["follow_up"].keys })
+            request["follow_up"].empty?
+          else
+            raise Catalog::Error, "请核对服务售后办理方式"
+          end
+        end
+      end
+    end
+
+    # Only the authorized original-order follow-up may derive a new
+    # application, explicitly attributed to staff and linked to its predecessor.
+    def self.reapply!(order, prior, actor)
+      unless order.service_refunds.include?(prior) && !prior["issue"] &&
+          prior["status"] == "failed" && prior["channel_state"] == "CLOSED" && prior["verified_at"] &&
+          prior["failure_reason"] && prior["attempted"] && prior["channel_refund_no"].present? &&
+          !prior["refunded_at"] && prior["payer_refund_cents"].to_i.zero? && prior["applicant_id"] == order.user_id &&
+          order.service_refunds.none? { |item| item["previous_refund_no"] == prior["refund_no"] } &&
+          order.refund_items.none? { |row| row["status"].in?(%w[processing unknown pending]) }
+        raise Catalog::Error, "请先核实原渠道终止且未退款，不能重复发起"
+      end
+      identity = UserApp.lock("FOR SHARE").find_by!(id: prior["identity_id"], user_id: order.user_id, status: "active")
+      flow = new(order, identity)
+      reason = reason_for(order, prior)
+      cash = flow.quote(prior.fetch("amount_cents"))
+      raise Catalog::Error, "原申请依据或余额已变化" if reason.blank? || cash["amount_cents"] != prior["amount_cents"]
+      flow.submit!(cash, reason, previous: prior, actor: actor)
+    end
+
+    private_class_method :reapply!
+
+    # Re-evaluate today's limit without charging the application against itself.
     def self.review_basis!(order, item)
       identity = UserApp.lock("FOR SHARE").find_by(id: item["identity_id"], user_id: order.user_id)
       unless identity && order.refund_status == "processing" && item["applicant_id"] == order.user_id &&
@@ -104,7 +157,7 @@ module Appointments
         "reference_cents" => (reference if current) }.compact
     end
 
-    def submit!(preview, reason)
+    def submit!(preview, reason, previous: nil, actor: nil)
       # Replays return the accepted application even after later reservations
       # exhaust the balance. A changed request must obtain a fresh preview.
       existing = @order.service_refunds.find { |item| item["version"] == preview["version"] }
@@ -127,11 +180,12 @@ module Appointments
         "applicant_id" => @order.user_id, "identity_id" => @identity.id, "reason" => encrypted,
         "payment_no" => @order.payment_no, "transaction_no" => @order.payment.fetch("transaction_no"), "refund_no" => number,
         "suggestion" => { "calculated_at" => now, "basis" => { "cash" => cash, "termination" => evidence }.compact })
+      item.merge!("previous_refund_no" => previous["refund_no"], "reapplied_by" => actor.id) if previous
       @order.update!(refund: @order.refund.merge("items" => @order.refund_items + [ item ]), refund_status: "processing")
       Completion.recheck!(@order.id)
-      Log.record!(source: "user", category: "appointment", actor: @order.user, target: @order,
-        action: "appointment.service_refund", details: item.slice("refund_no", "requested_cents", "amount_cents",
-          "suggested_cents").merge("order_no" => @order.order_no, "basis" => preview["basis"]))
+      Log.record!(source: actor ? "admin" : "user", category: "appointment", actor: actor || @order.user, target: @order,
+        action: actor ? "appointment.refund_reapplied" : "appointment.service_refund", details: item.slice("refund_no", "requested_cents", "amount_cents",
+          "suggested_cents").merge("order_no" => @order.order_no, "kind" => "service", "basis" => preview["basis"]))
       result(item)
     end
 

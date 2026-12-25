@@ -2,7 +2,10 @@ module Appointments
   # Isolate business conflicts by benefit. Unexpected failures, including an
   # audit failure, must roll back the receipt so a query can replay it.
   class RefundRestoration
-    LABELS = { "points" => "积分批次或可退份额已变化", "coupon" => "原券状态或补券依据已变化" }.freeze
+    LABELS = { "points" => "积分批次或可退份额已变化", "coupon" => "原券状态或补券依据已变化",
+      "checkout" => "原单营销结清记录待核实", "grant" => "原赠分批次、扣回或豁免份额已变化",
+      "progress" => "会员进度与原服务记录不一致", "level" => "会员资格已变化，保留现级待复核",
+      "commission" => "佣金收款人、金额或结算状态已变化" }.freeze
 
     def initialize(order, item)
       @order, @item = order, item
@@ -18,25 +21,33 @@ module Appointments
           @basis["payment_no"] == @order.payment_no && @item.slice(*@plan.keys) == @plan
         raise Payments::InvalidResult
       end
+      apply_redemption!
+    end
+
+    private
+
+    def apply_redemption!
       @item["applied"] ||= {}
       @item["follow_up"] ||= {}
       restore("points") { points! } if @plan["return_points"].to_i.positive?
       restore("coupon") { coupon! } if @plan["coupon_action"].in?(%w[return reissue])
     end
 
-    private
-
     def restore(key)
       return if @item["applied"].key?(key)
       record = Order.transaction(requires_new: true) do
-        raise Marketing::Pending unless @order.paid == @order.refunded &&
-          @order.cancellation["party"] == @item["responsibility"] && !@order.fulfillment["started_at"]
+        verify_source!
         yield
       end
       @item["applied"][key] = record.merge("at" => Time.current.iso8601(6))
       @item["follow_up"].delete(key)
-    rescue Marketing::Error, Points::Error, ActiveRecord::RecordNotFound, Cancellation::BenefitReview
+    rescue Marketing::Error, Points::Error, ActiveRecord::RecordNotFound, Memberships::Error
       @item["follow_up"][key] = LABELS.fetch(key)
+    end
+
+    def verify_source!
+      raise Marketing::Pending unless @order.paid == @order.refunded &&
+        @order.cancellation["party"] == @item["responsibility"] && !@order.fulfillment["started_at"]
     end
 
     def points!
@@ -50,7 +61,7 @@ module Appointments
       end
       ledger = Points::Ledger.new(@user)
       op = ledger.return!(key: "checkout.return.#{@item['refund_no']}", spend: original, number: @item["refund_no"],
-        amount: @plan["return_points"], responsibility: @item["responsibility"].to_sym, remark: "取消预约退款")
+        amount: @plan["return_points"], responsibility: @item["responsibility"].to_sym, remark: @item["kind"] == "service" ? "服务售后退款" : "取消预约退款")
       credits = op.entries.to_h { |entry| [ entry.source_id.to_s, entry.points ] }
       raise Points::Mismatch unless credits == @plan["credits"] && op.discarded == @plan["discarded"] &&
         op.extensions.keys.sort == @plan["extension_roots"].sort

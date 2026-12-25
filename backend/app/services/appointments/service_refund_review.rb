@@ -3,7 +3,8 @@ module Appointments
   # a payment receiver or settles a benefit.
   class ServiceRefundReview
     INPUTS = %w[amount party return_points coupon_action revoke_points level commission pause_commission].freeze
-    RESULTS = { "approved" => "核准待出款", "rejected" => "已驳回" }.freeze
+    RESULTS = { "approved" => "核准待出款", "rejected" => "已驳回", "processing" => "退款中",
+      "succeeded" => "已退款", "failed" => "退款失败", "unknown" => "待核账" }.freeze
 
     def self.preview(admin, id, number:, decision: "approve", changes: {})
       locked(admin, id, number, decision) { |flow| flow.preview(changes) }
@@ -11,6 +12,14 @@ module Appointments
 
     def self.decide!(admin, id, number:, ticket:, decision: "approve", changes: {}, note: nil)
       locked(admin, id, number, decision) { |flow| flow.decide!(ticket, changes, note) }
+    end
+
+    # Replay an immutable application on a fresh, locked projection. Later
+    # approvals reserve cash but cannot take the earlier plan's batch shares.
+    def self.verify_approval!(order, item)
+      ServiceRefundCheck.new(order, item).verify! do |row, actor, changes|
+        new(row, actor, item["refund_no"], "approve").preview(changes)
+      end
     end
 
     def self.locked(admin, id, number, decision)
@@ -125,6 +134,7 @@ module Appointments
         "request" => digest(@item), "applied_cents" => @item.fetch("amount_cents"), "status" => @order.status, "taker_id" => @order.taker_id,
         "service" => data.slice("attempt_no", "checked_in_at", "started_at", "ended_at", "completion_method"),
         "interruption" => data["termination"]&.slice("refund_target", "commission_cents", "reviewer_id", "closed_at"),
+        "service_proof" => digest([ @order.completed_at, data["termination"], @order.assignment["taker_user_id"] ]),
         "uncertain" => @order.refund_items.any? { |other| other["status"].in?(%w[unknown processing]) },
         "blocks" => CompletionClock.new(@order, []).cases(@order).uniq.sort,
         "prior" => @order.refund_items.excluding(@item).map { |r| r.slice("refund_no", "status", "amount_cents") } }

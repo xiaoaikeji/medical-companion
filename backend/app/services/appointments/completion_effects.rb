@@ -54,11 +54,14 @@ module Appointments
     def complete(row, now, finding)
       terms = row.checkout["commission"] || {}
       amount = finding["commission_cents"] || calculated(row, terms)
+      adjustment = service_adjustment(row)
+      amount = adjustment["commission_cents"] if adjustment["commission_action"] == "retain"
       days = terms.fetch("settle_days", 3)
       valid = amount.is_a?(Integer) && amount >= 0 && days.is_a?(Integer) && days >= 0
       row.details["commission_payee_id"] = @order.assignment.fetch("taker_user_id")
       row.details["commission"] = { "status" => valid ? "pending" : "review", "cents" => amount,
         "taker_id" => @order.taker_id, "basis" => row.item["price"], "settle_at" => ((now + days.days).iso8601(6) if valid) }.compact
+      row.details["commission"]["status"] = "void" if adjustment["commission_cents"] == 0
       row.assign_attributes(status: "completed", completed_at: now)
     end
 
@@ -73,11 +76,25 @@ module Appointments
       row.refunded < finding["refund_target"].to_i || CompletionClock.new(row, []).cases(row).any?
     end
 
+    def service_adjustment(row)
+      # Applications may be approved out of submission order. Each successful
+      # transfer strictly increases the original's cumulative refunded amount.
+      entries = row.service_refunds.filter_map { |r| r.dig("applied", "commission") if r["status"] == "succeeded" }
+      entries.max_by { |entry| entry.fetch("refunded_cents") } || {}
+    end
+
     def pause!(row, finding)
       commission = row.details["commission"]
       # A later dispute requires a settlement review even after withdrawal.
-      return unless commission && commission["status"] == "pending"
-      commission["status"] = "paused" if outstanding?(row, finding) || (row.refunded.positive? && !finding.key?("commission_cents"))
+      return unless commission && commission["status"].in?(%w[pending paused])
+      decision = service_adjustment(row)
+      if outstanding?(row, finding) || decision["commission_action"] == "review"
+        commission["status"] = "paused"
+      elsif decision["commission_action"] == "retain" && commission["cents"] == decision["commission_cents"]
+        commission["status"] = "pending"
+      elsif row.refunded.positive? && !finding.key?("commission_cents")
+        commission["status"] = "paused"
+      end
     end
 
     def apply_benefits!

@@ -55,10 +55,15 @@ module Appointments
         (SELECT item->>'status' FROM jsonb_array_elements(orders.refund->'items') WITH ORDINALITY AS entries(item, pos)
           WHERE item->>'kind' = 'cancellation' ORDER BY pos DESC LIMIT 1) AS cancellation_status,
         (SELECT SUM((item->>'amount_cents')::bigint)::bigint FROM jsonb_array_elements(orders.refund->'items') item
-          WHERE item->>'kind' = 'service' AND item->>'status' IN ('requested', 'approved') AND item->>'payment_no' = orders.payment_no) AS service_reserved,
-        (SELECT item->>'status' FROM jsonb_array_elements(orders.refund->'items') item
+          WHERE item->>'kind' = 'service' AND item->>'status' IN ('requested', 'approved', 'processing', 'unknown') AND item->>'payment_no' = orders.payment_no) AS service_reserved,
+        (SELECT CASE WHEN item->>'issue' IS NOT NULL THEN 'verify' WHEN item->'follow_up' <> '{}'::jsonb THEN 'restore'
+          ELSE item->>'status' END FROM jsonb_array_elements(orders.refund->'items') WITH ORDINALITY AS entries(item, pos)
           WHERE item->>'kind' = 'service' AND item->>'payment_no' = orders.payment_no
-          ORDER BY CASE item->>'status' WHEN 'requested' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END LIMIT 1) AS service_state,
+          ORDER BY CASE WHEN item->>'issue' IS NOT NULL THEN 0 WHEN item->'follow_up' <> '{}'::jsonb THEN 1
+            WHEN item->>'status' IN ('processing','unknown') THEN 2 WHEN item->>'status' IN ('requested','approved') THEN 3
+            ELSE 4 END, pos DESC LIMIT 1) AS service_state,
+        (SELECT CASE WHEN COUNT(*) = COUNT(item->>'payer_refund_cents') THEN SUM((item->>'payer_refund_cents')::bigint)::bigint END
+          FROM jsonb_array_elements(orders.refund->'items') item WHERE item->>'status' = 'succeeded') AS refunded_cash,
         refunded AS refunded_total, details->>'extra_minutes' AS extra_minutes,
         (SELECT parent.order_no FROM orders parent WHERE parent.id::text = orders.details->>'parent_order_id'
           AND parent.user_id = orders.user_id AND parent.app_id = orders.app_id) AS original_number
@@ -93,7 +98,7 @@ module Appointments
       raise Payments::InvalidResult
     rescue Payments::InvalidResult
       if receiver&.refund_number
-        RefundReceipt.flag(number, receiver.refund_number, "mismatch")
+        receiver.flag_refund!(number)
       else
         flag(number, "invalid")
       end
@@ -119,7 +124,8 @@ module Appointments
 
     attr_reader :refund_number
 
-    def initialize(order, checkout: false, execution: nil)
+    def initialize(order, checkout: false, execution: nil, receipt_class: nil)
+      @receipt_class = receipt_class
       @execution = execution
       @order, @payment, @checkout = order, order.payment, checkout
     end
@@ -134,12 +140,19 @@ module Appointments
 
     def refund(number)
       @refund_number = number
-      RefundReceipt.new(@order, number).context(@execution)
+      # For notices, the persisted application selects the receiver. Only
+      # the explicit execution path can start a previously unattempted item.
+      @receipt = (@receipt_class || RefundReceipt.receiver(@order, number)).new(@order, number)
+      @receipt.context(@execution)
+    end
+
+    def flag_refund!(number)
+      RefundReceipt.receiver(@order, @refund_number).flag(number, @refund_number, "mismatch")
     end
 
     def mark_refund_attempted!(number)
       raise Payments::DeliveryError unless @execution && @execution == number
-      RefundReceipt.new(@order, number).attempt!
+      @receipt_class.new(@order, number).attempt!
     end
 
     def save_checkout!(attributes)
@@ -161,7 +174,7 @@ module Appointments
     def apply!(result)
       if result[:kind] == :refund
         raise Payments::InvalidResult unless @refund_number && @refund_number == result[:refund_no]
-        return RefundReceipt.new(@order, @refund_number).apply!(result)
+        return @receipt.apply!(result)
       end
       raise Payments::InvalidResult unless result[:kind] == :payment && @payment["prepay_attempted"]
       state = result.fetch(:state)

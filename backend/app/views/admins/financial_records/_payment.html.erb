@@ -50,7 +50,7 @@
          amounts["申请金额"] = "未填写" unless row[:amount_cents]
          amounts["累计已退"] = financial_amount(row[:refunded_total])
          amounts["申请时上限"] = financial_amount(row[:ceiling_cents])
-         amounts["本笔占用"] = financial_amount(row[:reserved_cents]) if row[:status].in?(%w[requested approved])
+         amounts["本笔占用"] = financial_amount(row[:reserved_cents]) if row[:status].in?(Appointments::RefundBalance::OPEN)
          amounts["试算建议"] = financial_amount(row[:suggested_cents], fallback: "待客服定额")
          amounts["试算依据"] = Appointments::ServiceRefund::BASIS[row[:estimate_reason]] if row[:suggested_cents]
        end
@@ -68,7 +68,10 @@
      else
        amounts = { "应付金额" => financial_amount(row[:amount_cents]), "实付现金" => financial_amount(row[:cash_cents]), "付款时间" => time }
        if row.has_attribute?(:service_state) && row[:service_state]
-         amounts["服务售后"] = Appointments::ServiceRefundReview::RESULTS.fetch(row[:service_state], "待人工审核")
+         amounts["服务售后"] = Appointments::ServiceRefundReview::RESULTS.fetch(row[:service_state]) do
+           { "restore" => "权益待处理", "verify" => "退款待核账" }.fetch(row[:service_state], "待人工审核")
+         end
+         amounts["累计实退现金"] = financial_amount(row[:refunded_cash], fallback: "待核实") if row[:refunded_total].positive?
          amounts["累计已退"] = financial_amount(row[:refunded_total])
          amounts["售后占用"] = financial_amount(row[:service_reserved].to_i)
        elsif row.has_attribute?(:cancellation_status) && row[:cancellation_status] && row[:cancellation_status] != "requested"

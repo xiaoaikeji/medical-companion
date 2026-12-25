@@ -115,10 +115,16 @@ module Admins
     def refund_follow_up
       return head :forbidden unless user_access.coordinate_orders?
       row = @scope.appointments.find(Directory.id(params[:id]))
-      location = admins_order_path(row, @base.merge(list_page_params, anchor: "cancellation"))
-      result = Appointments::RefundExecution.follow_up!(current_admin, row.id, version: arrival_version,
+      service = params[:operation].in?(%w[service_reapply service_benefits])
+      anchor = service ? "service-refunds" : "cancellation"
+      if service && params[:refund_no].is_a?(String) && Payments::NUMBER.match?(params[:refund_no])
+        anchor = "service-refund-#{params[:refund_no]}"
+      end
+      location = admins_order_path(row, @base.merge(list_page_params, anchor: anchor))
+      handler = service ? Appointments::ServiceRefundExecution : Appointments::RefundExecution
+      result = handler.follow_up!(current_admin, row.id, version: arrival_version,
         refund_no: params[:refund_no], action: params[:operation])
-      if params[:operation] == "reapply"
+      if params[:operation].in?(%w[reapply service_reapply])
         redirect_to location, notice: "已关联前次退款，新申请待审核", status: :see_other
       elsif result
         redirect_to location, notice: "未完成的权益已处理", status: :see_other

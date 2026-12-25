@@ -530,6 +530,25 @@ class OrderConcurrencyTest < ActiveSupport::TestCase
     end
     assert_equal "approved", row.reload.service_refunds.sole["status"]
     assert_equal @desk.id, row.service_refunds.sole["reviewer_id"]
+    runner = Appointments::ServiceRefundExecution.new(row.id, refund_no: number, http: Object.new)
+    Payments::OrderLock.try_synchronize(:refund, row.payment_no) do
+      Thread.new do
+        ApplicationRecord.connection_pool.with_connection do
+          assert_raises(Payments::Unavailable) { runner.run! }
+        end
+      end.value
+      runner.with_payment(row.payment_no) { |record| record.mark_refund_attempted!(number) }
+    end
+    action = lambda do
+      Appointments::PaymentReceiver.with_payment(row.payment_no) do |record|
+        record.refund(number)
+        record.apply!(kind: :refund, refund_no: number, refund_cents: 3500, payer_refund_cents: 3500,
+          state: "SUCCESS", refund_id: "500000000000102")
+      end
+    end
+    race(action) { action.call }
+    assert_equal 3500, row.reload.refunded
+    assert_equal 1, Log.where(target_id: row.id, action: "appointment.refund_succeeded").count
     assert_equal 1, Log.where(action: %w[appointment.service_approved appointment.service_rejected], target_type: "Order", target_id: row.id).count
   ensure
     if second

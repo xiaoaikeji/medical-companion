@@ -131,6 +131,10 @@ class OperationLogDetails
         "取消原因" => Appointments::Cancellation::LABELS[data["reason"]],
         "责任" => Appointments::Cancellation::PARTIES[data["party"]],
         "退款跟进" => Appointments::CancellationRefund::REASONS[data["route"]] }
+      if data["kind"] == "service"
+        fields["退款类型"] = "服务售后"
+        fields["退款单号"] = data["refund_no"] if data["refund_no"].is_a?(String) && Payments::NUMBER.match?(data["refund_no"])
+      end
       if log.action.in?(%w[appointment.refund_pending appointment.refund_sent appointment.refund_failed appointment.refund_checked appointment.refund_succeeded])
         fields["退款金额"] = Yuan.format(data["cents"]) if data["cents"].is_a?(Integer)
         fields["核账提示"] = Appointments::RefundReceipt::ISSUES[data["issue"]]

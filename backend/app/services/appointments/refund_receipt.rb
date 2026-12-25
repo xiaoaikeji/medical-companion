@@ -5,9 +5,15 @@ module Appointments
     ISSUES = { "blocked" => "出款前复核未通过，请核实原单、核准权限和渠道配置", "unknown" => "尚未查到确定结果", "abnormal" => "渠道异常，待查账", "cash" => "实退现金待核实",
       "mismatch" => "退款凭据或金额不符", "closed" => "渠道受理结果待确认" }.freeze
 
+    def self.kind = "cancellation"
+
+    def self.receiver(order, number)
+      order.service_refunds.any? { |item| item["refund_no"] == number } ? ServiceRefundReceipt : self
+    end
+
     def self.flag(payment_no, number, issue)
       PaymentReceiver.locked(Order.appointments.where(payment_no: payment_no)) do |row|
-        item = row.refund_items.find { |entry| entry["refund_no"] == number && entry["kind"] == "cancellation" }
+        item = row.refund_items.find { |entry| entry["refund_no"] == number && entry["kind"] == kind }
         next unless item
         if !item["attempted"]
           next unless item["status"] == "approved" && issue.in?(%w[blocked mismatch])
@@ -19,7 +25,13 @@ module Appointments
         next if item["issue"] == issue
         item["issue"] = issue
         row.save!
-        Cancellation.audit!(row, nil, "refund_checked")
+        if kind == "service"
+          Completion.recheck!(row.id, review_only: true) if item["status"].in?(%w[succeeded failed])
+          Log.record!(source: "system", category: "appointment", action: "appointment.refund_checked", target: row,
+            details: { order_no: row.order_no, refund_no: number, kind: kind, issue: issue, cents: item["amount_cents"] })
+        else
+          Cancellation.audit!(row, nil, "refund_checked")
+        end
       end
     end
 
@@ -27,7 +39,7 @@ module Appointments
 
     def initialize(order, number)
       @order, @number = order, number
-      @item = order.refund_items.find { |entry| entry.is_a?(Hash) && entry["refund_no"] == number && entry["kind"] == "cancellation" }
+      @item = order.refund_items.find { |entry| entry.is_a?(Hash) && entry["refund_no"] == number && entry["kind"] == self.class.kind }
       raise Payments::InvalidResult unless @item && !order.supplement? && order.status == "cancelled" &&
         !order.fulfillment["started_at"] && !order.completed_at && order.payment_status == "paid" &&
         @item["payment_no"] == order.payment_no && @item["transaction_no"] == order.payment["transaction_no"] &&
@@ -54,6 +66,10 @@ module Appointments
         raise Payments::InvalidResult
       end
       RefundReview.verify_approval!(@order)
+      mark_attempt!
+    end
+
+    private def mark_attempt!
       @item.merge!("status" => "processing", "attempted" => true, "attempted_at" => Time.current.iso8601(6), "issue" => "unknown")
       persist!("refund_sent")
     end
@@ -137,7 +153,11 @@ module Appointments
       @item["verified_at"] ||= Time.current.iso8601(6)
       @item["issue"] = "cash" unless @item.key?("payer_refund_cents")
       summarize!
-      RefundRestoration.new(@order, @item).apply! if first
+      restore! if first
+    end
+
+    def restore!
+      RefundRestoration.new(@order, @item).apply!
     end
 
     def summarize!
@@ -165,6 +185,7 @@ module Appointments
         @order.save!
         Log.record!(source: "system", category: "appointment", action: "appointment.#{event}", target: @order,
           details: { order_no: @order.order_no, version: @order.lock_version, cents: @item["amount_cents"],
+            kind: @item["kind"], refund_no: @number,
             step: @item["status"], issue: @item["issue"], benefits: @item["follow_up"]&.keys }.compact)
       end
       true

@@ -8,6 +8,8 @@ module Appointments
       @payments = Payments.new(receiver: self, http: http)
     end
 
+    def receipt_class = RefundReceipt
+
     def run!
       raise Payments::DeliveryError, "请在核准事务提交后办理" if Order.current_transaction.open?
       number = Order.appointments.where(id: @id).pick(:payment_no)
@@ -16,7 +18,7 @@ module Appointments
       Payments::OrderLock.try_synchronize(:refund, number) do
         acquired = true
         request = PaymentReceiver.locked(Order.appointments.where(id: @id, payment_no: number)) do |row|
-          RefundReceipt.new(row, @number).item
+          receipt_class.new(row, @number).item
         end
         if request["attempted"]
           return request if request["status"].in?(%w[succeeded failed]) && !request["issue"]
@@ -26,13 +28,13 @@ module Appointments
         end
       end || raise(Payments::Unavailable, "本单退款正在核对")
     rescue Catalog::Error, Patients::Denied, WechatPaySettings::Invalid
-      RefundReceipt.flag(number, @number, "blocked") if number
+      receipt_class.flag(number, @number, "blocked") if number
       raise
     rescue Payments::InvalidResult
-      RefundReceipt.flag(number, @number, "mismatch") if number
+      receipt_class.flag(number, @number, "mismatch") if number
       raise
     rescue Payments::Unavailable, Payments::ChannelError
-      RefundReceipt.flag(number, @number, "unknown") if acquired
+      receipt_class.flag(number, @number, "unknown") if acquired
       raise
     end
 
@@ -40,7 +42,7 @@ module Appointments
     # across the request, and never turn a lookup into a second submission.
     def with_payment(number)
       PaymentReceiver.locked(Order.appointments.where(id: @id, payment_no: number)) do |order|
-        yield PaymentReceiver.new(order, execution: @number)
+        yield PaymentReceiver.new(order, execution: @number, receipt_class: receipt_class)
       end
     end
 

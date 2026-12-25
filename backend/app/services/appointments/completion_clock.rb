@@ -52,7 +52,8 @@ module Appointments
     def cases(row)
       reasons = []
       reasons << "receipt" if row.payment_review?
-      reasons << "refund" if row.refund_status == "processing"
+      reasons << "refund" if row.refund_status == "processing" || row.service_refunds.any? { |r| r["issue"] }
+      reasons << "benefits" if row.service_refunds.any? { |r| r["follow_up"].present? }
       %w[complaints disputes risks refund].each do |kind|
         records = kind == "refund" ? row.details.dig("refund", "items") : row.details[kind]
         if records.is_a?(Hash)
