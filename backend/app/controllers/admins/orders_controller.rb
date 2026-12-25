@@ -51,11 +51,40 @@ module Admins
       end
       prepare_dispatch if @order.assignment["status"] || @order.assignment["handoff"].in?(%w[dispatch review notify])
       prepare_change if user_access.coordinate_orders?
+      prepare_service_review if user_access.coordinate_orders?
       prepare_refund if user_access.coordinate_orders? && @order.cancellation_request&.dig("status") == "requested"
       prepare_coordination if Appointments::Coordination.open?(@order) && user_access.coordinate_orders?
       if user_access.coordinate_orders? && Appointments::Scheduling.waiting(@scope).exists?(id: @order.id)
         prepare_time
       end
+    end
+
+    def service_review
+      return head :forbidden unless user_access.coordinate_orders?
+      row = @scope.appointments.find(Directory.id(params[:id]))
+      input = params.require(:service_review)
+      keys = Appointments::ServiceRefundReview::INPUTS
+      return head :bad_request unless input.is_a?(ActionController::Parameters) &&
+        (input.keys - keys - %w[ticket decision review_note number]).empty? && input.values.all? { |v| v.is_a?(String) }
+      @service_edits = input.permit(*keys).to_h.stringify_keys
+      @review_number, @review_decision, @service_note = input.values_at(:number, :decision, :review_note)
+      location = admins_order_path(row, @base.merge(list_page_params, anchor: "service-refund-#{@review_number}"))
+      unless params[:recalculate] == "1"
+        result = Appointments::ServiceRefundReview.decide!(current_admin, row.id, number: @review_number, decision: @review_decision,
+          ticket: input[:ticket], changes: @service_edits, note: @service_note)
+        message = result["status"] == "approved" ? "退款已核准，待出款" : "已驳回，已释放本笔占用"
+        return redirect_to location, notice: message, status: :see_other
+      end
+      show
+      render :show, status: flash.now[:alert] ? :unprocessable_content : :ok
+    rescue Patients::Denied
+      head :forbidden
+    rescue Catalog::Error => error
+      flash.now[:alert] = error.message
+      show
+      render :show, status: :unprocessable_content
+    rescue ActiveRecord::StaleObjectError, ActiveRecord::LockWaitTimeout, ActiveRecord::Deadlocked
+      redirect_to location, alert: "审核信息已更新，请核对最新进度", status: :see_other
     end
 
     def refund_review
@@ -280,6 +309,23 @@ module Admins
 
     def arrival_version
       params[:version].to_i if params[:version].is_a?(String) && params[:version].match?(/\A\d+\z/)
+    end
+
+    def prepare_service_review
+      ids = @order.service_refunds.filter_map { |item| item["reviewer_id"] }
+      @reviewers = Admin.where(id: ids).pluck(:id, :name).to_h.compact_blank
+      @review_number ||= params[:review_number]
+      @review_decision ||= params[:review_decision]
+      return unless @review_number
+      @service_quote = Appointments::ServiceRefundReview.preview(current_admin, @order.id,
+        number: @review_number, decision: @review_decision, changes: @service_edits || {})
+    rescue Catalog::Error => error
+      flash.now[:alert] = error.message
+      if @service_edits.present?
+        @service_draft = @service_edits
+        @service_edits = {}
+        retry
+      end
     end
 
     def prepare_refund

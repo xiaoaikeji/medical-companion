@@ -19,7 +19,7 @@
   </div>
   <% if extra.any? %>
     <div id="<%= id %>" class="<%= class_names("collapse", show: expanded) %>">
-      <div class="list-group list-group-flush border-top">
+      <div class="<%= class_names("list-group list-group-flush", "border-top" => local_assigns.fetch(:extra_border, true)) %>">
         <% extra.each do |row| %>
           <%= render "admins/shared/list_filter_row", **row, filter_url: filter_url %>
         <% end %>

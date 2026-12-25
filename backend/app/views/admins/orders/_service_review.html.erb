@@ -1,0 +1,74 @@
+<% data = quote.basis
+   cash = data.fetch("cash")
+   service = data.fetch("service")
+   reject = @review_decision == "reject"
+   request = order.service_refunds.find { |row| row["refund_no"] == @review_number }
+   plan = quote.actions
+   suggested = quote.suggestion["actions"]
+   edits = @service_draft || @service_edits || {}
+   mandatory = reject || suggested != plan || !plan["amount_cents"]
+   labels = Appointments::Cancellation::PARTIES
+   time = ->(key) { admin_list_time(Time.zone.iso8601(service.fetch(key))) }
+   started, ended = time.call("started_at"), time.call("ended_at")
+   ended = ended.last(5) if started.first(10) == ended.first(10) %>
+<%= render "admins/shared/enhanced_select_assets" unless reject %>
+<%= render layout: "admins/shared/action_dialog", locals: { modal_id: "service-review", title: reject ? "驳回服务退款" : "审核服务退款",
+      scope: :service_review, reopen: true, scrollable: true, disabled: data["blocked"].present? || @service_draft.present?, url: service_review_admins_order_path(order, @context), danger: reject,
+      icon: reject ? :close : :check, submit_label: reject ? "确认驳回" : "确认核准" } do |f| %>
+  <%= f.hidden_field :ticket, value: quote.ticket %>
+  <%= f.hidden_field :number, value: @review_number %>
+  <%= f.hidden_field :decision, value: @review_decision %>
+  <div class="d-flex align-items-center flex-wrap gap-2 mb-3">
+    <span class="text-secondary"><%= reject ? "本笔将释放" : "可核准上限" %></span>
+    <strong class="h2 mb-0"><%= order_amount(reject ? request["amount_cents"] : cash["ceiling_cents"]) %></strong>
+    <%= render "admins/shared/field_help", label: "查看额度说明", text: "原实付扣除已退和其他在途，不重复扣本笔。核准只保留额度，出款另办。" %>
+    <span class="badge bg-warning-lt ms-auto"><%= data["interruption"] ? "部分履约结案" : Order::STATES[data["status"]] %></span>
+  </div>
+  <% unless reject %>
+    <div class="border-bottom mb-3 pb-3 row g-2">
+      <div class="col-sm-6">
+        <%= f.label :amount, "拟退金额（元）", class: "form-label required" %>
+        <%= f.text_field :amount, value: edits["amount"].presence || Yuan.format(plan["amount_cents"], unit: false), size: nil, class: "form-control",
+              inputmode: "decimal", maxlength: 20, required: true, placeholder: "请核实后填写" %>
+      </div>
+      <div class="col-sm-6">
+        <%= f.label :party, "核定责任", class: "form-label" %>
+        <%= f.select :party, labels.invert, { selected: edits["party"].presence || data["party"] }, class: "form-select", data: { enhanced_select: "single", inline_dropdown: true } %>
+      </div>
+    </div>
+  <% end %>
+  <%= render "admins/shared/field_rows", fields: {
+      "原支付单号" => order.payment_no, "退款单号" => @review_number,
+      "原实付" => order_amount(order.paid), "累计已退" => order_amount(order.refunded),
+      "其他占用" => order_amount(cash["reserved_cents"]), "本笔占用" => order_amount(request["amount_cents"]),
+      "申请金额" => financial_amount(request["requested_cents"], fallback: "未填写"),
+      "现金建议" => (cash["suggested_cents"] ? "#{order_amount(cash['suggested_cents'])}（#{quote.suggestion['reason']}）" : "待客服定额"),
+      "中断核退" => (order_amount(data.dig("interruption", "refund_target")) if data["interruption"]),
+      "剩余参考" => (financial_amount(cash["reference_cents"], fallback: "无剩余参考") if data["interruption"]),
+      "实际签到" => time.call("checked_in_at"), "实际履行" => "#{started} 至 #{ended}",
+      "申请理由" => Appointments::ServiceRefund.reason_for(order, request) }.compact, full: ["实际履行", "申请理由"] %>
+  <% if data["uncertain"] %><div class="text-warning mt-2">前笔退款结果未明，暂不能核准。查清后请重新试算。</div><% end %>
+  <% if reject %>
+    <div class="text-secondary mt-3">仅释放本次申请的占用，其他争议和申请保留。</div>
+  <% else %>
+    <div class="d-flex align-items-center gap-2 my-3">
+      <h3 class="mb-0">预计影响</h3>
+      <%= render "admins/shared/field_help", label: "查看试算说明", text: "按本笔退款成功后试算，未调整的项目随金额重算。改动后先重新试算，核准时不入账。" %>
+      <%= button_tag name: "recalculate", value: "1", class: "btn btn-sm ms-auto", formnovalidate: true do %>
+        <%= render "layouts/admins/icon", name: :calculator %>重新试算
+      <% end %>
+    </div>
+    <% if data["blocked"] && !data["uncertain"] %><div class="text-warning mb-2"><%= data["blocked"] %></div><% end %>
+    <% if @service_draft %>
+      <div class="text-warning mb-2">本次改动未能试算，以下仍显示原建议。请核对填写项后重新试算。</div>
+    <% elsif data["net"] %>
+      <div class="mb-2">本次拟退 <strong><%= order_amount(plan["amount_cents"]) %></strong>，预计净实付 <%= order_amount(data["net"]) %></div>
+    <% else %><div class="mb-2 text-secondary">填写拟退金额后重新试算。</div><% end %>
+    <%= render "service_impacts", f: f, data: data, plan: plan, edits: edits, suggested: suggested %>
+  <% end %>
+  <div class="mt-3">
+    <%= f.label :review_note, reject ? "驳回原因" : "办理理由", class: class_names("form-label", required: mandatory) %>
+    <%= f.text_area :review_note, value: @service_note, rows: 2, maxlength: 300, required: mandatory, class: "form-control",
+          placeholder: reject ? "说明驳回依据，勿填写个人敏感信息" : "按建议核准可留空，人工定额或调整时须写明依据" %>
+  </div>
+<% end %>

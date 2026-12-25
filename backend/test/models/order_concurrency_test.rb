@@ -505,6 +505,40 @@ class OrderConcurrencyTest < ActiveSupport::TestCase
     clear_desk
   end
 
+  test "two staff race to approve or reject the same service refund" do
+    arrival_setup
+    @service.update!(price: 29800)
+    row = received(record(@a, "review", service_version: @service.lock_version, requested_taker_id: @taker.id))
+    Appointments::Dispatch.direct!(row.id)
+    as_worker { Appointments::Dispatch.respond!(@session, id: row.id, **current(row.reload), answer: :accept) }
+    travel_to @at
+    confirmed(row.reload)
+    as_worker { verify(row, read_code(row)) }
+    travel_to @at + 5.hours
+    as_worker { Appointments::Completion.submit!(@session, row.id, **current(row.reload)) }
+    flow = Appointments::ServiceRefund
+    proof = flow.preview(@a, row.id, requested_cents: 3500).fetch("ticket")
+    number = flow.request!(@a, row.id, ticket: proof, reason: "核实检查环节").fetch("refund_no")
+    second = create_authorized_admin!(username: "second_review", role: "operator")
+    review = Appointments::ServiceRefundReview
+    approve = review.preview(@desk, row.id, number: number)
+    reject = review.preview(second, row.id, number: number, decision: "reject")
+    race(-> { review.decide!(@desk, row.id, number: number, ticket: approve.ticket) }) do
+      assert_raises(Catalog::Error) do
+        review.decide!(second, row.id, number: number, decision: "reject", ticket: reject.ticket, note: "已核实")
+      end
+    end
+    assert_equal "approved", row.reload.service_refunds.sole["status"]
+    assert_equal @desk.id, row.service_refunds.sole["reviewer_id"]
+    assert_equal 1, Log.where(action: %w[appointment.service_approved appointment.service_rejected], target_type: "Order", target_id: row.id).count
+  ensure
+    if second
+      Setting.where(key: "admin_user_access:#{second.id}").delete_all
+      second.delete
+    end
+    clear_desk
+  end
+
   private
 
   def clear_desk

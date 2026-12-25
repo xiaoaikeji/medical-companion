@@ -2,7 +2,8 @@ module Appointments
   # Intake on the base service payment. A signed preview binds the buyer,
   # original transaction and version. Opening a preview reserves nothing.
   class ServiceRefund
-    ACTIONS = { "appointment.service_refund" => "申请服务售后退款" }.freeze
+    ACTIONS = { "appointment.service_refund" => "申请服务售后退款", "appointment.service_approved" => "核准服务售后退款",
+      "appointment.service_rejected" => "驳回服务售后退款" }.freeze
     BASIS = { "request" => "按申请试算", "limit" => "按可退上限试算", "partial" => "按中断核退试算",
       "manual" => "待客服定额" }.freeze
 
@@ -61,16 +62,30 @@ module Appointments
       end
     end
 
-    def quote(cents)
+    # Called under the same buyer and order locks as intake. Re-evaluate
+    # today's limit without charging the application against itself.
+    def self.review_basis!(order, item)
+      identity = UserApp.lock("FOR SHARE").find_by(id: item["identity_id"], user_id: order.user_id)
+      unless identity && order.refund_status == "processing" && item["applicant_id"] == order.user_id &&
+          item["transaction_no"] == order.payment["transaction_no"] && reason_for(order, item).present?
+        raise Catalog::Error, "请核实原申请、下单账号及付款凭据"
+      end
+      new(order, identity).quote(item["requested_cents"], current: item)
+    end
+
+    def quote(cents, current: nil)
       unless cents.nil? || (cents.is_a?(Integer) && cents.positive? && cents < 2**63)
         raise Catalog::Error, "申请金额请按正整数分填写，或留空"
       end
       verify_service!
-      issue = @balance.reconcile(allow_pending: true)
+      issue = @balance.reconcile(current, allow_pending: true)
       raise Catalog::Error, "本笔实付已退清或已全部占用" if issue == "refunded"
       raise Catalog::Error, CancellationRefund::REASONS.fetch(issue) if issue
       @balance.verify_receipt!
       Settlement.new(@order).verify_settled!
+      if current && current["amount_cents"] > @balance.available
+        raise Catalog::Error, "原申请占用与剩余额度不符，请先核账"
+      end
       available = @balance.available
       reserved = [ cents || available, available ].min
       reference = interruption_amount
@@ -85,7 +100,8 @@ module Appointments
       end
       { "version" => @order.lock_version, "requested_cents" => cents, "amount_cents" => reserved,
         "paid_cents" => @order.paid, "refunded_cents" => @order.refunded, "reserved_cents" => @balance.reserved,
-        "ceiling_cents" => available, "suggested_cents" => suggested, "basis" => basis }.compact
+        "ceiling_cents" => available, "suggested_cents" => suggested, "basis" => basis,
+        "reference_cents" => (reference if current) }.compact
     end
 
     def submit!(preview, reason)

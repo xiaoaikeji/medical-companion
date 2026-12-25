@@ -40,15 +40,49 @@
        else "#{order_amount(item['suggested_cents'])}（#{Appointments::ServiceRefund::BASIS[cash['reason']]}）"
        end
        fields["申请理由"] = reason || "待核实"
+       if (review = item["review"])
+         if review.dig("cash", "suggested_cents") != item["suggested_cents"]
+           fields["申请时建议"] = fields.delete("试算建议")
+           fields["审核时建议"] = financial_amount(review.dig("cash", "suggested_cents"), fallback: "待客服定额")
+         end
+         fields["申请时占用"] = order_amount(item["applied_cents"])
+         fields["审核时上限"] = order_amount(review.dig("cash", "ceiling_cents"))
+         fields["经办人"] = @reviewers[item["reviewer_id"]] || "管理员 ##{item['reviewer_id']}"
+         fields["审核时间"] = admin_list_time(Time.zone.iso8601(item["reviewed_at"]))
+         fields["办理理由"] = Appointments::RefundReview.note_for(order, item)
+         if (plan = item.dig("approval", "actions"))
+           fields["核准金额"] = order_amount(plan["amount_cents"])
+           fields["核定责任"] = Appointments::Cancellation::PARTIES[item["responsibility"]]
+           fields["核准方案"] = service_plan_summary(review, plan)
+         end
+       end
     %>
     <div class="card-body border-top" id="service-refund-<%= item["refund_no"] %>">
       <div class="d-flex align-items-center flex-wrap gap-2 mb-3">
         <strong>下单人申请退款</strong>
-        <span class="badge <%= pending ? "bg-warning-lt" : "bg-secondary-lt" %>"><%= pending ? "待人工审核" : Admins::FinancialRecordsController::REFUND_LABELS[item["status"]] %></span>
-        <span class="text-secondary ms-sm-auto"><%= admin_list_time(Time.zone.iso8601(item["requested_at"])) %></span>
+        <span class="badge <%= pending ? "bg-warning-lt" : "bg-secondary-lt" %>"><%= pending ? "待人工审核" : Appointments::ServiceRefundReview::RESULTS[item["status"]] %></span>
+        <span class="text-secondary"><%= admin_list_time(Time.zone.iso8601(item["requested_at"])) %></span>
+        <% if pending %>
+          <div class="ms-sm-auto d-flex gap-2">
+            <% [["reject", "驳回", :close], ["approve", "审核退款", :check]].each do |decision, label, icon| %>
+              <% style = class_names("btn btn-sm", "btn-primary" => decision == "approve") %>
+              <% if @service_quote && @review_number == item["refund_no"] && @review_decision == decision %>
+                <button type="button" class="<%= style %>" data-bs-toggle="modal" data-bs-target="#service-review">
+                  <%= render "layouts/admins/icon", name: icon %><%= label %>
+                </button>
+              <% else %>
+                <%= button_to admins_order_path(order), method: :get, class: style,
+                      params: @context.merge(review_number: item["refund_no"], review_decision: decision) do %>
+                  <%= render "layouts/admins/icon", name: icon %><%= label %>
+                <% end %>
+              <% end %>
+            <% end %>
+          </div>
+        <% end %>
       </div>
-      <%= render "admins/shared/field_rows", columns: 3, fields: fields.compact, full: ["申请理由"],
+      <%= render "admins/shared/field_rows", columns: 3, fields: fields.compact, full: ["申请理由", "办理理由", "核准方案"],
             hints: { "试算建议" => "保留原申请。未填金额时先按上限占用，有中断核退依据时另列试算金额。" } %>
     </div>
   <% end %>
 </section>
+<%= render "service_review", order: order, quote: @service_quote if @service_quote %>

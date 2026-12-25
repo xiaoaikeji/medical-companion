@@ -36,7 +36,7 @@ module Appointments
             (item->>'refunded_at')::timestamptz AS refunded_at, (item->>'verified_at')::timestamptz AS verified_at,
             item->>'failure_reason' AS failure_reason, item->>'issue' AS refund_issue,
             item->'follow_up' <> '{}'::jsonb AS benefits_pending,
-            item->>'status' AS status, item->>'kind' AS request_kind,
+            (item->>'reviewed_at')::timestamptz AS reviewed_at, item->>'status' AS status, item->>'kind' AS request_kind,
             CASE WHEN item->>'kind' = 'service' THEN '服务售后' ELSE '预约取消' END AS refund_kind,
             CASE WHEN item->>'kind' = 'service' THEN (item->>'requested_cents')::bigint
               ELSE COALESCE(item#>>'{suggestion,basis,applied_cents}', item->>'amount_cents')::bigint END AS amount_cents,
@@ -55,7 +55,10 @@ module Appointments
         (SELECT item->>'status' FROM jsonb_array_elements(orders.refund->'items') WITH ORDINALITY AS entries(item, pos)
           WHERE item->>'kind' = 'cancellation' ORDER BY pos DESC LIMIT 1) AS cancellation_status,
         (SELECT SUM((item->>'amount_cents')::bigint)::bigint FROM jsonb_array_elements(orders.refund->'items') item
-          WHERE item->>'kind' = 'service' AND item->>'status' = 'requested' AND item->>'payment_no' = orders.payment_no) AS service_reserved,
+          WHERE item->>'kind' = 'service' AND item->>'status' IN ('requested', 'approved') AND item->>'payment_no' = orders.payment_no) AS service_reserved,
+        (SELECT item->>'status' FROM jsonb_array_elements(orders.refund->'items') item
+          WHERE item->>'kind' = 'service' AND item->>'payment_no' = orders.payment_no
+          ORDER BY CASE item->>'status' WHEN 'requested' THEN 0 WHEN 'approved' THEN 1 ELSE 2 END LIMIT 1) AS service_state,
         refunded AS refunded_total, details->>'extra_minutes' AS extra_minutes,
         (SELECT parent.order_no FROM orders parent WHERE parent.id::text = orders.details->>'parent_order_id'
           AND parent.user_id = orders.user_id AND parent.app_id = orders.app_id) AS original_number

@@ -58,7 +58,9 @@ module Admins::RecordHistoryHelper
       end
     when "Order"
       if Appointments::ServiceRefund::ACTIONS.key?(log.action) && user_access.orders.appointments.exists?(id)
-        return admins_order_path(id, anchor: "service-refunds")
+        number = log.details["refund_no"]
+        anchor = log.action != "appointment.service_refund" && number.is_a?(String) && Payments::NUMBER.match?(number) ? "service-refund-#{number}" : "service-refunds"
+        return admins_order_path(id, anchor: anchor)
       end
       if Appointments::Cancellation::ACTIONS.key?(log.action) && user_access.orders.appointments.exists?(id)
         return admins_order_path(id, anchor: "cancellation")

@@ -113,11 +113,11 @@ module Appointments
 
     # Case writers call this inside the same transaction after saving the
     # associated case. The periodic worker uses the identical locked path.
-    def self.recheck!(id, automatic: false)
+    def self.recheck!(id, automatic: false, review_only: false)
       PaymentReceiver.locked(Order.appointments.where(id: id)) do |order|
         flow = new(order)
         if order.status == "completed"
-          flow.revisit!
+          flow.revisit!(review_only: review_only)
         elsif order.status == "pending_completion"
           automatic ? flow.confirm! : flow.sync!
         end
@@ -223,9 +223,9 @@ module Appointments
       :completed
     end
 
-    def revisit!
+    def revisit!(review_only: false)
       return unless @data["completion_method"]
-      refresh!
+      refresh!(review_only: review_only)
       record!("effects") if order.changed?
     end
 

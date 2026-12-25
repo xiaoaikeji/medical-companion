@@ -94,6 +94,7 @@ class OrdersFlowTest < ActionDispatch::IntegrationTest
       get admins_orders_path(scope)
       assert_select "button[aria-controls=order-filters][aria-expanded=false]"
       assert_select "#order-filters nav", count: 7
+      assert_select "#order-filters > .list-group.border-top", count: 0
       assert_select "#order-filters nav[aria-label=履约状态], #order-filters nav[aria-label=材料进度]", count: 0
       assert_select "td.order-buyer", count: scope.empty? ? 4 : 0
       assert_select "td.order-service [data-list-text]", text: @service.name

@@ -54,12 +54,13 @@ module Admins
 
     COMPLETIONS = { "waiting" => "待确认计时", "paused" => "确认已暂停", "interrupt" => "中断待核实",
       "partial" => "部分履约结案", "corrected" => "误触已更正",
-      "service_refund" => "售后待审核", "pricing" => "待客服定额", "benefits" => "权益待复核", "commission" => "待核佣金" }.freeze
+      "service_refund" => "售后待审核", "pricing" => "待客服定额",
+      "approved" => "核准待出款", "rejected" => "售后已驳回", "benefits" => "权益待复核", "commission" => "待核佣金" }.freeze
 
     def self.completion(scope, key)
       case key
-      when "service_refund", "pricing"
-        pattern = { kind: "service", status: "requested" }
+      when "service_refund", "pricing", "approved", "rejected"
+        pattern = { kind: "service", status: key.in?(%w[approved rejected]) ? key : "requested" }
         pattern[:suggestion] = { basis: { cash: { reason: "manual" } } } if key == "pricing"
         scope.where("refund->'items' @> ?::jsonb", [ pattern ].to_json)
       when "waiting" then scope.where(status: "pending_completion").where("details#>>'{fulfillment,completion_due_at}' IS NOT NULL")

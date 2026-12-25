@@ -33,7 +33,11 @@ module Appointments
       Marketing::Passes.return_use!(entry: entry, actor: @actor, review_actor: (@actor if progressed), reason: "核实原单履约后退次")
     end
 
-    def refresh!
+    def refresh!(review_only: false)
+      # A base-service review rechecks only its own unsettled commission.
+      # Existing completion jobs own all other effects.
+      return pause!(@order, finding) if review_only
+
       @ledger.rows.select { |row| row.status == "completed" }.each do |row|
         OvertimeRules.verify_segment!(@order, row)
         pause!(row, row.details["extra_review"] || {})

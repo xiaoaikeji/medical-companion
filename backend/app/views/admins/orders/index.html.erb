@@ -14,7 +14,7 @@
 ]
 primary, more = rows.partition { |row| row[:key].in?(%i[status material]) || row[:selected].present? } %>
 <%= render layout: "admins/shared/list_filters", locals: { id: "order-filters", label: "预约订单筛选",
-      rows: primary + more, visible_count: primary.size, toggle_in_header: true,
+      rows: primary + more, visible_count: primary.size, toggle_in_header: true, extra_border: false,
       filter_url: ->(changes) { admins_orders_path(@base.merge(changes).compact) } } do |toggle| %>
   <%= render layout: "admins/shared/list_page_header", locals: { title: "预约订单", icon: :calendar } do %>
     <%= toggle %>
@@ -90,7 +90,7 @@ primary, more = rows.partition { |row| row[:key].in?(%i[status material]) || row
             <td data-label="支付状态">
               <span class="d-inline-flex flex-wrap flex-xxl-nowrap gap-1 align-items-center">
                 <%= order_badge(order.payment_label_key, Order::PAYMENT_LABELS) %>
-                <% if order.service_refund_pending? || order.cash_refund_pending? || order.cancellation_request&.dig("status").in?(%w[approved failed]) %>
+                <% if order.service_refund_pending? || order.service_refund_approved? || (order.service_refund_rejected? && order.refund_status == "none") || order.cash_refund_pending? || order.cancellation_request&.dig("status").in?(%w[approved failed]) %>
                   <span class="badge bg-warning-lt"><%= appointment_refund_label(order) %></span>
                 <% elsif order.refund_status != "none" %>
                   <%= order_badge(order.refund_status, Order::REFUNDS) %>

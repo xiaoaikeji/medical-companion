@@ -96,11 +96,16 @@ class OperationLogDetails
   def self.for(log)
     if log.category == "appointment" && Appointments::ServiceRefund::ACTIONS.key?(log.action)
       data = log.details
-      fields = { "办理结果" => "服务售后待人工审核", "试算依据" => Appointments::ServiceRefund::BASIS[data["basis"]] }
+      result = { "appointment.service_approved" => "核准待出款", "appointment.service_rejected" => "已驳回，释放本笔占用" }
+      fields = { "办理结果" => result.fetch(log.action, "服务售后待人工审核"), "试算依据" => Appointments::ServiceRefund::BASIS[data["basis"]] }
       fields["原订单编号"] = data["order_no"] if data["order_no"].is_a?(String) && BusinessNumber::FORMAT.match?(data["order_no"])
       fields["退款单号"] = data["refund_no"] if data["refund_no"].is_a?(String) && Payments::NUMBER.match?(data["refund_no"])
       fields["申请金额"] = data["requested_cents"].is_a?(Integer) ? Yuan.format(data["requested_cents"]) : "未填写"
       fields["本笔占用"] = Yuan.format(data["amount_cents"]) if data["amount_cents"].is_a?(Integer)
+      if log.action == "appointment.service_approved"
+        fields["核准金额"] = fields["本笔占用"]
+        fields["办理方式"] = data["adjusted"] ? "人工定额或调整" : "按建议核准"
+      end
       fields["试算金额"] = Yuan.format(data["suggested_cents"]) if data["suggested_cents"].is_a?(Integer)
       return Projection.new(fields.compact, false)
     end

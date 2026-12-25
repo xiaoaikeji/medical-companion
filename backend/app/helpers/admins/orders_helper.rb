@@ -50,8 +50,24 @@ module Admins::OrdersHelper
       "约定结算日" => (admin_list_time(Time.zone.iso8601(commission["settle_at"])) if commission["settle_at"]) }.compact
   end
 
+  def service_plan_summary(review, plan)
+    summary = []
+    summary << "返抵扣分 #{plan['return_points']} 分" if plan.key?("return_points")
+    summary << "扣赠分 #{plan['revoke_points']} 分" if plan.key?("revoke_points")
+    summary << Appointments::RefundReview::COUPONS[plan["coupon_action"]] if plan["coupon_action"]
+    if plan["level"]
+      action = plan["level"] == review.dig("level", "code") ? "保留" : "拟调整至"
+      summary << "#{action}#{review.dig('level', 'options', plan['level'])}"
+    end
+    commission = plan["commission_cents"]
+    summary << (commission ? "佣金拟保留 #{order_amount(commission)}" : "佣金待复核")
+    summary.join("，")
+  end
+
   def appointment_refund_label(order)
     return "售后待审核" if order.service_refund_pending?
+    return "核准待出款" if order.service_refund_approved?
+    return "售后已驳回" if order.service_refund_rejected? && order.refund_status == "none"
     return "退款失败" if order.cancellation_request&.dig("status") == "failed"
     return "全退已核准" if order.cancellation_request&.dig("status") == "approved"
     return "全退待办理" if order.cash_refund_pending?

@@ -2,7 +2,7 @@ module Appointments
   # Always read the underlying cases under the order locks. A cached list of
   # reasons is for display only. Opening a form never creates a case.
   class CompletionClock
-    LABELS = { "interruption" => "中断待核实", "complaints" => "投诉处理中", "risks" => "风险待处理",
+    LABELS = { "interruption" => "中断待核实", "complaints" => "投诉处理中", "disputes" => "争议待处理", "risks" => "风险待处理",
       "refund" => "退款处理中", "receipt" => "收款待核实", "extra" => "加时待核实",
       "handover" => "交接待核实", "benefits" => "权益记录待核实" }.freeze
 
@@ -53,9 +53,11 @@ module Appointments
       reasons = []
       reasons << "receipt" if row.payment_review?
       reasons << "refund" if row.refund_status == "processing"
-      %w[complaints risks refund].each do |kind|
+      %w[complaints disputes risks refund].each do |kind|
         records = kind == "refund" ? row.details.dig("refund", "items") : row.details[kind]
-        records = records.values if records.is_a?(Hash)
+        if records.is_a?(Hash)
+          records = records.key?("submitted_at") ? [ records ] : records.values
+        end
         records = Array(records) + row.refund_items if kind == "refund"
         Array(records).each do |item|
           next if item["closed_at"] || item["withdrawn_at"] || item["status"].in?(%w[withdrawn rejected success succeeded failed cancelled closed])

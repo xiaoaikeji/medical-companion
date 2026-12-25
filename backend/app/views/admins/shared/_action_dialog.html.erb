@@ -1,7 +1,7 @@
-<%# locals: (modal_id:, title:, url:, submit_label:, icon:, fields: {}, reopen: false, method: :post, scope: nil, settings: false, danger: false) %>
+<%# locals: (modal_id:, title:, url:, submit_label:, icon:, fields: {}, reopen: false, method: :post, scope: nil, settings: false, danger: false, scrollable: false, disabled: false) %>
 <div class="modal modal-blur fade" id="<%= modal_id %>" tabindex="-1" aria-labelledby="<%= modal_id %>-title" aria-hidden="true"
      data-action-dialog <%= "data-plugin-dialog" unless scope %> <%= "data-reopen" if reopen %>>
-  <div class="modal-dialog modal-lg modal-dialog-centered">
+  <div class="<%= class_names("modal-dialog modal-lg modal-dialog-centered", "modal-dialog-scrollable" => scrollable) %>">
     <%= form_with scope: scope, url: url, method: method, class: class_names("modal-content", "settings-sheet": settings),
           data: { admin_form: true, unsaved: (reopen if settings) } do |form| %>
       <div class="modal-header">
@@ -18,7 +18,7 @@
       <div class="modal-footer">
         <div class="<%= admin_form_actions_class("w-100") %>">
           <button type="button" class="btn" data-bs-dismiss="modal"><%= render "layouts/admins/icon", name: :close %>取消</button>
-          <%= render "admins/shared/submit_button", label: submit_label, icon: icon, button_class: danger ? "btn btn-danger" : "btn btn-primary" %>
+          <%= render "admins/shared/submit_button", label: submit_label, icon: icon, disabled: disabled, button_class: danger ? "btn btn-danger" : "btn btn-primary" %>
         </div>
       </div>
     <% end %>

@@ -68,9 +68,10 @@ class AppointmentServiceRefundTest < ActionDispatch::IntegrationTest
     update_dispute("withdrawn_at")
     assert_equal [ "refund" ], @row.fulfillment["completion_blocks"]
     assert_equal 22.hours.to_i, @row.fulfillment["completion_remaining_seconds"]
-    # Existing case writer contract, simulate only the downstream end of a dispute.
-    @row.refund_items.first["status"] = "rejected"
-    @row.update!(refund_status: "none")
+    review = Appointments::ServiceRefundReview
+    number = item["refund_no"]
+    proof = review.preview(@desk, @row.id, number: number, decision: "reject")
+    review.decide!(@desk, @row.id, number: number, decision: "reject", ticket: proof.ticket, note: "已核对服务记录")
     2.times { Completion.recheck!(@row.id) }
     assert_equal (Time.current + 22.hours).iso8601(6), @row.reload.fulfillment["completion_due_at"]
   end

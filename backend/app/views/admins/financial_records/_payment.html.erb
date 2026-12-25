@@ -45,10 +45,12 @@
        amounts = { "退款类型" => row[:refund_kind], "状态" => Admins::FinancialRecordsController::REFUND_LABELS[row[:status]],
          "申请金额" => financial_amount(row[:amount_cents]), "实退现金" => financial_amount(row[:cash_cents]), "发起时间" => time }
        if service
+         amounts["状态"] = Appointments::ServiceRefundReview::RESULTS.fetch(row[:status], amounts["状态"])
+         amounts["驳回时间"] = admin_list_time(row[:reviewed_at]&.in_time_zone) if row[:status] == "rejected"
          amounts["申请金额"] = "未填写" unless row[:amount_cents]
          amounts["累计已退"] = financial_amount(row[:refunded_total])
          amounts["申请时上限"] = financial_amount(row[:ceiling_cents])
-         amounts["本笔占用"] = financial_amount(row[:reserved_cents]) if row[:status] == "requested"
+         amounts["本笔占用"] = financial_amount(row[:reserved_cents]) if row[:status].in?(%w[requested approved])
          amounts["试算建议"] = financial_amount(row[:suggested_cents], fallback: "待客服定额")
          amounts["试算依据"] = Appointments::ServiceRefund::BASIS[row[:estimate_reason]] if row[:suggested_cents]
        end
@@ -65,10 +67,10 @@
        end
      else
        amounts = { "应付金额" => financial_amount(row[:amount_cents]), "实付现金" => financial_amount(row[:cash_cents]), "付款时间" => time }
-       if row.has_attribute?(:service_reserved) && row[:service_reserved]
-         amounts["服务售后"] = "待人工审核"
+       if row.has_attribute?(:service_state) && row[:service_state]
+         amounts["服务售后"] = Appointments::ServiceRefundReview::RESULTS.fetch(row[:service_state], "待人工审核")
          amounts["累计已退"] = financial_amount(row[:refunded_total])
-         amounts["售后占用"] = financial_amount(row[:service_reserved])
+         amounts["售后占用"] = financial_amount(row[:service_reserved].to_i)
        elsif row.has_attribute?(:cancellation_status) && row[:cancellation_status] && row[:cancellation_status] != "requested"
          amounts["取消后退款"] = Admins::FinancialRecordsController::REFUND_LABELS[row[:cancellation_status]]
        elsif row.has_attribute?(:cancel_route) && row[:cancel_route]
@@ -88,7 +90,7 @@
          "service-refund-#{row[:refund_no]}"
        elsif refund
          "cancellation"
-       elsif row.has_attribute?(:service_reserved) && row[:service_reserved]
+       elsif row.has_attribute?(:service_state) && row[:service_state]
          "service-refunds"
        end %>
     <%= link_to admins_order_path(original ? row[:original_id] : row.id, anchor: anchor), target: "_blank", rel: "noopener noreferrer", class: "btn btn-primary" do %>

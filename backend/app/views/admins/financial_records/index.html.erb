@@ -65,6 +65,7 @@
           <% state = Admins::FinancialRecordsController::REFUND_LABELS.fetch(row[:status], "—") if @refunds %>
           <% if @refunds
                service = row.has_attribute?(:request_kind) && row[:request_kind] == "service"
+               state = Appointments::ServiceRefundReview::RESULTS.fetch(row[:status], state) if service
                amount = financial_amount(row[:amount_cents], fallback: (service ? "未填写" : "—"))
              end %>
           <% if @refunds && row.has_attribute?(:refund_issue)

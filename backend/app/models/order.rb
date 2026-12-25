@@ -66,6 +66,8 @@ class Order < ApplicationRecord
   def refund_items = self[:refund].to_h.fetch("items", [])
   def service_refunds = refund_items.select { |item| item.is_a?(Hash) && item["kind"] == "service" }
   def service_refund_pending? = service_refunds.any? { |item| item["status"] == "requested" }
+  def service_refund_approved? = service_refunds.any? { |item| item["status"] == "approved" }
+  def service_refund_rejected? = service_refunds.any? { |item| item["status"] == "rejected" }
   def cancellation_request = refund_items.reverse_each.find { |item| item.is_a?(Hash) && item["kind"] == "cancellation" }
 
   def cash_refund_pending?
@@ -133,13 +135,26 @@ class Order < ApplicationRecord
     end
   end
 
+  def preserved_service_request?(entry, item)
+    return true if entry == item
+    return false unless entry["status"] == "requested" && item["status"].in?(%w[approved rejected]) &&
+      item["review_note"].present? && item["reviewer_id"].present? && item["reviewed_at"].present? &&
+      item["applied_cents"] == entry["amount_cents"]
+    original = entry.except("status", "amount_cents")
+    return false unless item.except("status", "amount_cents", "applied_cents", "approval", "review",
+      "reviewer_id", "review_note", "reviewed_at", "responsibility") == original
+    return item["amount_cents"] == entry["amount_cents"] && !item["approval"] if item["status"] == "rejected"
+
+    item["amount_cents"].is_a?(Integer) && item["amount_cents"].positive? &&
+      item["amount_cents"] == item.dig("approval", "actions", "amount_cents") &&
+      item["amount_cents"] <= item.dig("review", "cash", "ceiling_cents").to_i
+  end
+
   def preserve_refund_approval
     refund_in_database.fetch("items", []).each do |entry|
       if entry.is_a?(Hash) && entry["kind"] == "service"
-        saved = entry.except("status")
         matches = service_refunds.select { |item| item["refund_no"] == entry["refund_no"] }
-        unless matches.one? && matches.first.slice(*saved.keys) == saved &&
-            matches.first["requested_cents"] == entry["requested_cents"]
+        unless matches.one? && preserved_service_request?(entry, matches.first)
           errors.add(:base, "请保留服务退款原申请和依据")
         end
         next

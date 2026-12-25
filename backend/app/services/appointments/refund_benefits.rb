@@ -2,6 +2,8 @@ module Appointments
   # A read-only projection of the original checkout. The spend and coupon
   # stay consumed until a verified successful refund is applied separately.
   class RefundBenefits
+    class ResponsibilityRequired < Catalog::Error; end
+
     def initialize(order, basis, defaults)
       @order, @basis, @defaults = order, basis, defaults
       @terms = order.checkout
@@ -14,6 +16,12 @@ module Appointments
         raise Catalog::Error, "本单须退清剩余实付，不能调整现金或驳回"
       end
       check_unperformed!
+      checkout_plan(changes)
+    end
+
+    private
+
+    def checkout_plan(changes)
       @settings = Setting.lock("FOR SHARE").find_by(key: "marketing")&.settings || {}
       @plan = @defaults.dup
       points!(changes["return_points"]) if @terms["points"].to_i.positive?
@@ -21,12 +29,10 @@ module Appointments
       raise Catalog::Error, "请核实本单实际抵扣的权益" unless (changes.keys - @defaults.keys).empty?
       @plan
     rescue Points::Pending
-      raise Catalog::Error, "原抵扣积分已过期，请先核实取消责任和补用期限"
+      raise ResponsibilityRequired, "原抵扣积分已过期，请先核实取消责任和补用期限"
     rescue Points::Error, Marketing::Error, KeyError, TypeError, ActiveRecord::RecordNotFound, ActiveRecord::SoleRecordExceeded
       raise Catalog::Error, "请核实原单的积分批次、用券记录和已退份额"
     end
-
-    private
 
     def check_unperformed!
       if @events.exists?(kind: "checkout", action: "complete") || MembershipRecord.exists?(number: @order.order_no) ||
@@ -53,6 +59,8 @@ module Appointments
       previous = @order.refund_items.select { |item| item["status"] == "succeeded" }
       claimed = previous.sum { |item| item.fetch("return_points", 0) }
       raise Points::Mismatch unless claimed.is_a?(Integer) && claimed.between?(0, spend.amount - maximum)
+      maximum -= held_returns(book, spend)
+      raise Points::Mismatch if maximum.negative?
       unless input.nil? || (input.is_a?(String) && input.match?(/\A\d{1,10}\z/) && input.to_i <= maximum)
         raise Catalog::Error, "返还积分应为 0 到 #{maximum} 之间的整数"
       end
@@ -61,9 +69,13 @@ module Appointments
       if spend.entries.any? { |entry| book.batches.fetch(entry.source_id).expired?(book.now) }
         @basis["points"]["expired_point_days"] = @settings.fetch("expired_point_days", 7)
       end
-      @defaults.merge!(allocation(book, spend, maximum))
-      @plan.merge!(allocation(book, spend, input ? input.to_i : maximum))
+      @defaults.merge!(allocation(book, spend, full_return? ? maximum : 0))
+      @plan.merge!(allocation(book, spend, input ? input.to_i : @defaults.fetch("return_points")))
     end
+
+    def full_return? = true
+    def held_returns(_book, _spend) = 0
+    def held_coupon? = false
 
     def allocation(book, spend, amount)
       credits, skipped, extensions = book.return_plan(spend, amount, @party)
@@ -82,13 +94,14 @@ module Appointments
       raise Marketing::Pending if prior && !used
       raise Marketing::Pending unless used || (row.state == "used" && row.order_number == @order.order_no)
       expired = row.expires_at <= Time.current
-      if expired && !used && @party == :unknown
-        raise Catalog::Error, "原券已过期，请先核实取消责任再试算补券"
+      held = held_coupon?
+      if expired && !used && !held && full_return? && @party == :unknown
+        raise ResponsibilityRequired, "原券已过期，请先核实取消责任再试算补券"
       end
       available = [ "none" ]
-      available << "return" unless expired || used
-      available << "reissue" unless used
-      suggested = if used
+      available << "return" unless expired || used || held
+      available << "reissue" unless used || held
+      suggested = if used || held || !full_return?
         "none"
       elsif expired
         @party == :platform ? "reissue" : "none"
@@ -101,6 +114,7 @@ module Appointments
       @basis["coupon"] = { "id" => row.id, "name" => row.snapshot["name"], "discount" => @terms["discount"],
         "expired" => expired, "expires_at" => row.expires_at.iso8601(6), "handled" => used, "options" => available,
         "reissue_days" => days }
+      @basis["coupon"]["reserved"] = true if held
       @defaults["coupon_action"] = suggested
       @plan["coupon_action"] = input || suggested
     end
