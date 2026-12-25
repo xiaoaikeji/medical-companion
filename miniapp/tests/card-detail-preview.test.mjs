@@ -58,6 +58,7 @@ function mountCards({
     .replace(/^import [\s\S]*? from '[^']+'$/gm, '')
   const calls = []
   const toasts = []
+  let share
   const shows = []
   const backs = []
   const lab = { epoch: 1, role }
@@ -71,7 +72,9 @@ function mountCards({
     'owned', 'card', 'round', 'cardDetail', 'activeGiftRound', 'isOriginalBuyer',
     'cardSale', 'canGiftCard', 'cardSalePendingRefund', 'sales', 'ownedSummaries',
     'panel', 'result', 'at', 'start', 'respond', 'openCardReceipt', 'openCardAfterSale',
-    'book', 'openOwnedCard', 'openMine', 'localReceive',
+    'book', 'openOwnedCard', 'openMine', 'localReceive', 'giftNo', 'secondGift', 'giftChoices',
+    'giftSource', 'giftFace', 'giftTitle', 'giftStatus', 'giftError', 'giftHint', 'giftEnd',
+    'selectGift', 'viewRound', 'myRounds', 'showGiftPanel', 'shareKey', 'closePanel', 'requestLogin',
   ].join(', ')
 
   const vm = runInNewContext(script + '\n;({' + keys + '})', {
@@ -94,8 +97,9 @@ function mountCards({
     computed: (fn) => ({ get value() { return fn() } }),
     onLoad: (fn) => { load = fn },
     onShow: (fn) => shows.push(fn),
+    onHide: () => {}, onUnload: () => {}, setTimeout: () => 0,
     onPageScroll: () => {},
-    onShareAppMessage: () => {},
+    onShareAppMessage: fn => { share = fn },
     businessTime: () => benefits.when(owner),
     refreshBenefits: () => { if (a.value) benefits.refreshAccount(a.value) },
     localAccountById: (id) => (id === owner.id ? owner : id === otherAccount?.id ? otherAccount : null),
@@ -119,7 +123,7 @@ function mountCards({
   const show = () => shows.forEach((fn) => fn())
   load(query)
   show()
-  return { ...vm, lab, currentOwner, a, catalog, catalogError, calls, toasts, backs, show }
+  return { ...vm, share, lab, currentOwner, a, catalog, catalogError, calls, toasts, backs, show }
 }
 
 function mountBooking(owner, query, catalogItems = services) {
@@ -584,7 +588,7 @@ test('外观 A/C 与 E10/E11 隔离不串入 secondCardDetail，E08/E09 卡面�
   assert.equal(mountCards({ owner: a, isSecond: true, query: { card: c.id } }).secondCardDetail.value, true)
 
   const cardsSrc = readCards()
-  const mineHeadTpl = cardsSrc.split('<view class="cm-pass-head"')[1].split('<view class="cm-pass-body">')[0]
+  const mineHeadTpl = cardsSrc.split('<template v-if="secondMine">')[1].split('<view class="cm-pass-head"')[1].split('<view class="cm-pass-body">')[0]
   assert.match(mineHeadTpl, /cm-pass-sheen/)
   assert.match(mineHeadTpl, /\/static\/care\/member-crown\.svg/)
   assert.doesNotMatch(mineHeadTpl, /¥|立即购卡|立即购买/)
@@ -727,4 +731,158 @@ test('当前目录缺失、点击前移除、加载中/失败均拦截跳转且�
   assert.equal(d6Missing.groups[0].items.find((s) => s.id === 'halfday').name, '半天陪诊')
   assert.equal(d6Missing.groups[0].items.find((s) => s.id === 'halfday').bookable, false)
   assert.equal(d6Missing.groups[0].items.find((s) => s.id === 'halfday').actionText, '暂不可约')
+})
+
+test('E10 首页选中同款第二张，重分享不续期，旧确认、旧撤回与旧凭据都不作用于新轮', () => {
+  const a = account()
+  const b = account('other', a.market)
+  let clock = now
+  a.time = () => clock
+  a.market.giftHours = 5
+  const first = buyAndSettle(a, 'three', 'k1').card
+  const c = buyAndSettle(a, 'three', 'k2').card
+  const open = query => mountCards({ owner: a, query: { tab: 'gift', ...query } })
+  const list = open({})
+  assert.ok(list.secondGift.value)
+  assert.equal(list.giftChoices.value.length, 2)
+  list.selectGift(c.id)
+  assert.equal(list.calls[0][1].send, c.id)
+  const stale = open({ send: c.id })
+  const confirm = open({ send: c.id })
+  assert.equal(confirm.giftEnd.value, now + 5 * 60 * minute)
+  confirm.start()
+  confirm.start()
+  const r = confirm.round.value
+  assert.equal(a.market.gifts.length, 1)
+  assert.equal(c.gift, r.no)
+  assert.ok(!first.gift)
+  assert.ok(!benefits.giftReason(a, first))
+  clock += minute
+  const path = '/pages/benefits/cards?key=' + encodeURIComponent(r.key)
+  assert.equal(confirm.share().path, path)
+  confirm.showGiftPanel('分享赠卡')
+  confirm.localReceive(false)
+  assert.equal(confirm.calls[0][4], r.key)
+  assert.equal(confirm.share().path, path)
+  assert.equal(r.end, now + 5 * 60 * minute)
+  const old = mountCards({ owner: a, query: { card: c.id } })
+  old.showGiftPanel('撤回赠送')
+  const link = mountCards({ owner: b, otherAccount: a, query: { key: r.key } })
+  confirm.showGiftPanel('撤回赠送')
+  confirm.respond('撤回')
+  assert.equal(link.giftStatus.value, '已撤回')
+  assert.equal(benefits.remaining(c), 3)
+  stale.start()
+  assert.ok(!c.gift)
+  const fresh = open({ send: c.id })
+  fresh.start()
+  const r2 = fresh.round.value
+  assert.notEqual(r2.key, r.key)
+  assert.equal(old.share().path, '/pages/index/index')
+  old.respond('撤回')
+  link.respond('领取')
+  confirm.respond('撤回')
+  assert.equal(c.gift, r2.no)
+  assert.equal(r2.status, '待领取')
+  clock = r2.end
+  assert.equal(fresh.share().path, '/pages/index/index')
+  assert.equal(benefits.transfer(a, b, r2.key, '领取'), '已超时')
+  assert.ok(!c.gift)
+  assert.equal(a.passes.filter(x => x.id === c.id).length, 1)
+  const renewed = benefits.gift(a, c)
+  benefits.transfer(a, a, r2.key, '到期')
+  assert.equal(c.gift, renewed.no)
+})
+
+test('E11 登录回跳只核对，领取后仍为原卡，拒绝自领、旧账号、再次领取与再赠', () => {
+  const a = account()
+  const b = account('other', a.market)
+  const c = buyAndSettle(a, 'three', 'new').card
+  const r = benefits.gift(a, c)
+  const query = { key: r.key }
+  const self = mountCards({ owner: a, query })
+  self.respond('领取')
+  assert.equal(self.giftStatus.value, '不能自领')
+  const guest = mountCards({ owner: b, otherAccount: a, query, loggedIn: false })
+  guest.requestLogin()
+  assert.equal(guest.calls[0][0], 'ucenter/login')
+  guest.lab.epoch++
+  guest.currentOwner.value = b.id
+  guest.a.value = b
+  guest.show()
+  assert.equal(guest.giftSource.value.id, c.id)
+  assert.equal(c.owner, a.id)
+  const stale = mountCards({ owner: b, otherAccount: a, query })
+  stale.lab.epoch++
+  stale.respond('领取')
+  assert.equal(r.status, '待领取')
+  const before = [c.issued, c.activateBy, c.activated, benefits.remaining(c), a.points, b.points]
+  guest.respond('领取')
+  guest.respond('领取')
+  assert.equal(guest.giftStatus.value, '领取成功')
+  assert.equal(b.passes.filter(x => x === c).length, 1)
+  assert.deepEqual([c.issued, c.activateBy, c.activated, benefits.remaining(c), a.points, b.points], before)
+  assert.equal(guest.share().path, '/pages/index/index')
+  assert.equal(guest.sales.value.length, 0)
+  assert.ok(benefits.gift(b, c).error)
+  const stranger = account('outside', a.market)
+  const outside = mountCards({ owner: stranger, otherAccount: a, query })
+  assert.ok(!outside.giftSource.value)
+  assert.match(outside.giftHint.value, /其他账号/)
+  assert.ok(!mountCards({ owner: stranger, query: { tab: 'gift', round: r.no } }).round.value)
+  const invalid = mountCards({ owner: b, query: { key: '' } })
+  assert.equal(invalid.view.value, 'receive')
+  assert.match(invalid.giftError.value, /失效/)
+})
+
+test('E10/E11 发起及领取均复核归属、占用、激活和在途退款，B 两页不带付款及就医信息', () => {
+  const a = account()
+  const b = account('other', a.market)
+  const { card: c, order } = buyAndSettle(a, 'three', 'gift')
+  const row = c.groups[0]
+  const confirm = mountCards({ owner: a, query: { tab: 'gift', send: c.id } })
+  for (const [obj, field, value] of [
+    [row, 'held', 1], [row, 'locked', 1], [row, 'used', 1], [row, 'count', 2],
+    [c, 'buyer', b.id], [c, 'owner', b.id], [c, 'giftable', false], [c, 'activated', now],
+    [c, 'pendingRefund', true], [c, 'void', true], [a, 'accountDisabled', true], [order, 'refunds', [{ closed: false }]],
+  ]) {
+    const prev = obj[field]
+    obj[field] = value
+    confirm.start()
+    assert.equal(a.market.gifts.length, 0, field)
+    obj[field] = prev
+  }
+  c.activateBy = now + minute
+  confirm.start()
+  const r = confirm.round.value
+  assert.equal(r.end, c.activateBy)
+  for (const [obj, field, value] of [[b, 'disabled', true], [a, 'closed', true], [row, 'held', 1],
+    [c, 'giftable', false], [c, 'buyer', b.id], [c, 'frozen', true], [order, 'refunds', [{}]]]) {
+    const prev = obj[field]
+    obj[field] = value
+    assert.ok(benefits.transfer(a, b, r.key, '领取'), field)
+    assert.equal(c.owner, a.id)
+    assert.equal(r.status, '待领取')
+    obj[field] = prev
+  }
+  const source = readCards().split('<template v-if="secondGift">')[1].split('<template v-else-if="view === \'list\'">')[0]
+  assert.match(source, /赠送记录/)
+  assert.doesNotMatch(source, /¥|立即购卡|购卡单|\.price|\.buyer|\.order\b|\.patient|\.phone/)
+  assert.equal(mountCards({ owner: a, isSecond: false, query: { tab: 'gift' } }).secondGift.value, false)
+})
+
+test('原外观持卡页仍提示冻结成功，B 整页显示进度无需重复提示', () => {
+  const a = account()
+  const { card: c } = buyAndSettle(a, 'three', 'old-gift')
+  const old = mountCards({ owner: a, isSecond: false, query: { card: c.id } })
+  old.start()
+  assert.deepEqual(old.toasts, ['已冻结本卡，等待领取'])
+  old.showGiftPanel('撤回赠送')
+  old.respond('撤回')
+  assert.equal(c.gift, '')
+  const current = mountCards({ owner: a, query: { tab: 'gift', send: c.id } })
+  current.start()
+  assert.equal(current.round.value.no, c.gift)
+  assert.equal(current.giftStatus.value, '待领取')
+  assert.deepEqual(current.toasts, [])
 })

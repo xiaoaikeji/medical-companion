@@ -1,0 +1,72 @@
+/* B 赠送、领取共用持卡页的卡面、本卡标识、按钮和空态。 */
+.cg-head,.cg-choice-foot,.cg-line,.cg-options,.cg-actions {
+  display:flex;
+  align-items:center;
+  justify-content:space-between;
+  gap:20rpx;
+}
+.cg-head { padding:22rpx 28rpx 0; background:white; }
+.cg-head .cd-card-title { font-size:max(18px,36rpx); }
+.cg-head + .cm-tabs { background:white; }
+.cg-intro,.cg-hint,.cg-note {
+  color:var(--cb-muted);
+  font-size:max(12px,24rpx);
+  line-height:1.6;
+}
+.cg-intro { padding:0 0 18rpx; }
+.cg-choice + .cg-choice { margin-top:22rpx; }
+.cg-choice-foot { padding:22rpx 24rpx; }
+.cg-name { font-size:max(14px,28rpx); font-weight:600; }
+.cg-note { margin-top:6rpx; }
+.cg-accent { color:var(--cb-accent); font-size:max(14px,27rpx); font-weight:600; flex:none; }
+.cg-sent:first-child { margin-top:0; }
+.cg-detail { padding-top:34rpx; }
+.cg-face { margin:0 40rpx; min-height:322rpx; display:flex; flex-direction:column; justify-content:space-between; }
+.cg-face .cd-hero-crown { width:130rpx; height:126rpx; }
+.cg-direction {
+  display:inline-block;
+  padding:4rpx 15rpx;
+  border-radius:20rpx;
+  color:#7c4211;
+  background:#fff5db;
+  font-size:max(12px,24rpx);
+  font-weight:600;
+}
+.cg-quota {
+  margin-top:10rpx;
+  font-size:max(20px,42rpx);
+  font-weight:750;
+  text { margin-left:12rpx; font-size:max(13px,26rpx); font-weight:550; }
+}
+.cg-face .cg-state { font-size:max(12px,24rpx); }
+.cg-end { font-size:max(14px,27rpx); color:var(--cb-muted); margin:24rpx auto 0; text-align:center; }
+.cg-end text { font-weight:600; color:var(--cb-ink); margin-left:10rpx; }
+.cg-actions { margin-top:22rpx; }
+.cg-actions .cd-btn-primary,.cg-actions .cd-btn-outline {
+  min-height:max(46px,92rpx);
+  font-size:max(15px,30rpx);
+}
+.cg-hint { font-size:max(13px,25rpx); text-align:center; margin:22rpx 18rpx 28rpx; }
+.cg-line { margin-top:20rpx; min-height:74rpx; font-size:max(13px,26rpx); }
+.cg-line + .cg-line { border-top:1px solid var(--cb-line); padding-top:16rpx; }
+.cg-ending { text-align:center; padding:58rpx 0 22rpx; }
+.cg-ending image { width:130rpx; height:120rpx; }
+.cg-sharing,.cg-no { text-align:center; }
+.cg-sharing { padding:0 0 12rpx; }
+.cg-options { justify-content:space-evenly; padding:35rpx 0; }
+.cg-option { min-width:200rpx; font-size:max(13px,25rpx); color:var(--cb-ink); }
+.cg-tile {
+  display:flex; align-items:center; justify-content:center; margin:0 auto 18rpx;
+  width:114rpx; height:114rpx; border-radius:20rpx; background:#f7f7f7;
+}
+.cg-tile image { width:70rpx; height:70rpx; }
+
+@media (max-width:350px) {
+  .cg-choice-foot { display:block; position:relative; }
+  .cg-choice-foot .cg-name { padding-right:76px; }
+  .cg-choice-foot .cg-accent { position:absolute; top:22rpx; right:24rpx; }
+  .cg-face { margin:0 14rpx; padding:24rpx; }
+  .cg-face .cd-hero-crown { width:105rpx; height:100rpx; }
+  .cg-quota text { display:block; margin:4rpx 0 0; }
+  .cg-actions { gap:14rpx; }
+}

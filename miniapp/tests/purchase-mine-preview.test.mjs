@@ -133,6 +133,7 @@ function mountCards({
     computed: (fn) => ({ get value() { return fn() } }),
     onLoad: (fn) => { load = fn },
     onShow: (fn) => shows.push(fn),
+    onHide: () => {}, onUnload: () => {}, setTimeout: () => 0,
     onPageScroll: () => {},
     onShareAppMessage: () => {},
     businessTime: () => benefits.when(owner),

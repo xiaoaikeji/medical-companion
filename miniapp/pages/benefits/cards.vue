@@ -1,6 +1,6 @@
 <script setup>
 import { computed, nextTick, ref } from 'vue'
-import { onLoad, onShow, onPageScroll, onShareAppMessage } from '@dcloudio/uni-app'
+import { onLoad, onShow, onHide, onUnload, onPageScroll, onShareAppMessage } from '@dcloudio/uni-app'
 import {
   businessTime,
   lab,
@@ -40,6 +40,8 @@ import {
   mine,
   gift,
   giftReason,
+  giftDeadline,
+  giftCard,
   transfer,
   validity,
   groups,
@@ -47,8 +49,13 @@ import {
   passState,
   remaining,
 } from '@/utils/benefits.js'
-const epoch = lab.epoch,
-  valid = computed(() => epoch === lab.epoch && lab.role === '用户')
+const epoch = ref(lab.epoch)
+const valid = computed(() => epoch.value === lab.epoch && lab.role === '用户')
+const giftNo = ref('')
+const panelNo = ref('')
+const history = ref(false)
+const latestRound = id => myRounds.value.find(r => r.card === id)?.no
+let lastRound, giftTimer, resumeLogin
 const q = ref({}),
   panel = ref(''),
   at = ref(businessTime()),
@@ -103,6 +110,10 @@ function syncBottomDock(scrollTop = 0) {
 }
 onLoad((args) => {
   q.value = args || {}
+  if (view.value === 'gift') {
+    giftNo.value = q.value.round || ''
+    lastRound = q.value.send && latestRound(q.value.send)
+  }
   selectedId.value = q.value.plan || ''
   lastScrollTop = 0
   showBottomDock.value = false
@@ -113,20 +124,23 @@ onPageScroll((e) => {
   syncBottomDock(e?.scrollTop ?? 0)
 })
 onShow(() => {
+  if (resumeLogin && owner.value && lab.role === '用户' && (receiving.value || giftList.value))
+    epoch.value = lab.epoch
+  resumeLogin = false
   if (!valid.value) return
-  refreshBenefits()
-  at.value = businessTime()
+  syncGifts()
   if (!showMineFilters.value) mineFilter.value = 'all'
 })
 const view = computed(() =>
-  q.value.key ? 'receive' : q.value.card ? 'card' : q.value.plan ? 'plan' : q.value.tab || 'list',
+  'key' in q.value ? 'receive' : q.value.card ? 'card' : q.value.plan ? 'plan' : q.value.tab || 'list',
 )
 const secondCatalog = computed(
   () => secondAppearance.value && (view.value === 'list' || view.value === 'plan'),
 )
 const secondMine = computed(() => secondAppearance.value && view.value === 'mine')
 const secondCardDetail = computed(() => secondAppearance.value && view.value === 'card')
-const secondPage = computed(() => secondCatalog.value || secondMine.value || secondCardDetail.value)
+const secondGift = computed(() => secondAppearance.value && (view.value === 'gift' || view.value === 'receive'))
+const secondPage = computed(() => secondCatalog.value || secondMine.value || secondCardDetail.value || secondGift.value)
 const title = {
   list: '优惠套餐',
   plan: '套餐详情',
@@ -138,16 +152,132 @@ const title = {
 const plan = computed(() => view.value === 'plan' && m.plans.find((p) => p.id === q.value.plan))
 const owned = computed(() => (valid.value && owner.value ? a.value.passes : []))
 const cards = computed(() =>
-  owned.value.filter((c) => view.value !== 'gift' || c.gift || !giftReason(a.value, c)),
+  owned.value.filter((c) => view.value !== 'gift' || (c.gift
+    ? c.owner === owner.value && c.buyer === owner.value
+    : !giftReason(a.value, c, null, at.value))),
 )
 const card = computed(() => owned.value.find((c) => c.id === q.value.card))
-const round = computed(() =>
-  m.gifts.find((r) => (view.value === 'receive' ? r.key === q.value.key : r.no === card.value?.gift)),
+// E10 只按持卡号发起，进度绑定赠送编号。E11 只接受原分享入口的凭据。
+const sending = computed(() => view.value === 'gift' && !!q.value.send)
+const receiving = computed(() => view.value === 'receive')
+const giftList = computed(() => view.value === 'gift' && !sending.value && !giftNo.value)
+const myRounds = computed(() =>
+  valid.value && owner.value ? m.gifts.filter(r => r.owner === owner.value).reverse() : [],
 )
-const sender = computed(() => localAccountById(round.value?.owner))
-const incoming = computed(
-  () => round.value?.status === '待领取' && sender.value?.passes.find((c) => c.gift === round.value.no),
+const round = computed(() => {
+  if (!valid.value) return
+  if (receiving.value) return q.value.key && m.gifts.find(r => r.key === q.value.key)
+  const no = view.value === 'gift' ? giftNo.value : card.value?.gift
+  return no && myRounds.value.find(r => r.no === no)
+})
+const sender = computed(() => round.value && localAccountById(round.value.owner))
+const incoming = computed(() => giftCard(sender.value, round.value))
+const selfLink = computed(() => receiving.value && owner.value && round.value?.owner === owner.value)
+const claimedHere = computed(() =>
+  receiving.value && owner.value && round.value?.status === '已领取' && round.value.to === owner.value,
 )
+const giftSource = computed(() => {
+  if (round.value?.status === '待领取') return incoming.value
+  if (claimedHere.value) return owned.value.find(c => c.id === round.value.card && c.owner === owner.value)
+  if (sending.value && !giftNo.value) return owned.value.find(c => c.id === q.value.send && c.owner === owner.value)
+})
+const giftError = computed(() => {
+  if (!valid.value) return '当前页面已失效'
+  if (giftList.value) return ''
+  if (sending.value && !giftNo.value) {
+    if (lastRound !== latestRound(q.value.send)) return '赠送记录已变化，请重新选择这张卡'
+    return giftReason(a.value, giftSource.value, null, at.value) || ''
+  }
+  if (!round.value) return '赠卡入口已失效'
+  if (round.value.status !== '待领取') return ''
+  if (!incoming.value) return '本轮赠送已失效'
+  return giftReason(sender.value, incoming.value, round.value) || ''
+})
+const giftStatus = computed(() => {
+  if (giftError.value) return '暂不可办理'
+  if (claimedHere.value) return '领取成功'
+  if (selfLink.value && round.value?.status === '待领取') return '不能自领'
+  return round.value?.status || '待确认'
+})
+const hasOriginalCard = computed(() => round.value && owned.value.some(c => c.id === round.value.card && c.owner === owner.value))
+const giftTitle = computed(() => {
+  if (giftList.value) return '赠送套餐'
+  if (receiving.value) return '领取赠卡'
+  return giftNo.value ? '赠送进度' : '确认赠送'
+})
+const giftFace = computed(() => {
+  const c = giftSource.value
+  if (!c || giftError.value) return null
+  return passCardSummary(c, at.value, c.owner, [], service)
+})
+const giftEnd = computed(() => round.value?.end || (giftSource.value && giftDeadline(a.value, giftSource.value, at.value)))
+const giftHint = computed(() => {
+  if (giftError.value) return giftError.value
+  if (claimedHere.value) return '已存入我的套餐，可为自己或家人预约，不可再赠送。'
+  if (round.value?.status === '已领取') {
+    if (!owner.value) return '请登录原领取账号查看。'
+    return receiving.value && !selfLink.value
+      ? '已被其他账号领取，不能重复领取。' : '好友已领取，本卡已转出，不能再使用或取回。'
+  }
+  if (round.value?.status === '已撤回') return receiving.value ? '赠送人已撤回，本次入口已失效。' : '本轮已撤回，原分享入口已失效。'
+  if (round.value?.status === '已超时') return '已过领取截止时间，本轮入口已失效。'
+  if (selfLink.value) return '这是您送出的卡，请由好友使用自己的账号确认领取。'
+  if (receiving.value) return '确认后整卡转入当前账号。领卡不激活，不可再次赠送。'
+  if (round.value) return '本卡已冻结，双方暂不可用。再次分享不延长领取时间。'
+  return '确认后整卡冻结。好友领取后，您将不能再使用或取回。'
+})
+const giftChoices = computed(() =>
+  cards.value.map(c => passCardSummary(c, at.value, owner.value, m.gifts, service)),
+)
+function selectGift(id) {
+  if (!valid.value || !owner.value) return
+  refreshBenefits()
+  const c = owned.value.find(c => c.id === id)
+  if (!c || c.owner !== owner.value || c.buyer !== owner.value) return toast('请重新核对持卡记录')
+  open(c.gift ? { tab: 'gift', round: c.gift } : { tab: 'gift', send: c.id })
+}
+function viewRound(no) {
+  if (myRounds.value.some(r => r.no === no)) open({ tab: 'gift', round: no })
+}
+function requestLogin() {
+  if (!valid.value || owner.value) return
+  resumeLogin = true
+  requireUser()
+}
+function syncGifts() {
+  if (!valid.value) return
+  refreshBenefits()
+  at.value = businessTime()
+  if (panelNo.value && round.value?.status !== '待领取') closePanel()
+  stopGiftTimer()
+  if (!secondGift.value && !secondCardDetail.value && !secondMine.value && !receiving.value) return
+  const ends = m.gifts.filter(r => r.status === '待领取' &&
+    (r.owner === owner.value || r.key === q.value.key)).map(r => r.end)
+  if (secondGift.value || secondCardDetail.value)
+    for (const c of owned.value) if (c.activateBy > at.value && !c.activated) ends.push(c.activateBy)
+  const end = Math.min(...ends)
+  if (end > at.value && Number.isFinite(end))
+    giftTimer = setTimeout(syncGifts, Math.min(2147483647, end - at.value + 10))
+}
+function stopGiftTimer() {
+  if (giftTimer) clearTimeout(giftTimer)
+  giftTimer = null
+}
+onHide(stopGiftTimer)
+onUnload(stopGiftTimer)
+function closePanel() {
+  panelNo.value = ''
+  panel.value = ''
+}
+function showGiftPanel(title) {
+  if (!valid.value || !owner.value) return
+  syncGifts()
+  const r = round.value
+  if (!r || !r.key || r.owner !== owner.value || r.status !== '待领取' || !incoming.value)
+    return toast('赠送状态已变化，请查看最新进度')
+  panelNo.value = r.no
+  panel.value = title
+}
 const product = computed(() => (view.value === 'receive' ? incoming.value : plan.value))
 const sales = computed(() =>
   valid.value && owner.value ? mine(a.value).filter((x) => x.kind === 'card') : [],
@@ -235,7 +365,7 @@ const cardSale = computed(() =>
   isOriginalBuyer.value ? sales.value.find((x) => x.no === card.value.order) || null : null,
 )
 const canGiftCard = computed(() =>
-  Boolean(valid.value && owner.value && card.value && !giftReason(a.value, card.value)),
+  Boolean(valid.value && owner.value && card.value && !giftReason(a.value, card.value, null, at.value)),
 )
 const cardSalePendingRefund = computed(() =>
   Boolean(cardSale.value?.refunds?.some((r) => !r.closed)),
@@ -339,22 +469,36 @@ function goHomeFresh() {
   uni.reLaunch({ url: '/pages/index/index' })
 }
 function start() {
-  if (!valid.value || !owner.value || !card.value) return
-  refreshBenefits()
-  const nowAt = businessTime()
-  at.value = nowAt
-  const r = gift(a.value, card.value)
-  panel.value = ''
-  toast(r.error || '已冻结本卡，等待领取')
+  if (!valid.value || !owner.value || a.value?.id !== owner.value || giftNo.value) return
+  const c = sending.value ? giftSource.value : card.value
+  if (!c) return
+  syncGifts()
+  if (sending.value && (c !== giftSource.value || lastRound !== latestRound(c.id))) {
+    closePanel()
+    return toast('赠送记录已变化，请重新选择这张卡')
+  }
+  const r = gift(a.value, c)
+  closePanel()
+  if (r.error) return toast(r.error)
+  if (sending.value) giftNo.value = r.no
+  else toast('已冻结本卡，等待领取')
+  syncGifts()
 }
 function respond(action) {
-  if (!valid.value || !requireUser() || !round.value) return
-  refreshBenefits()
+  if (!valid.value || !round.value) return
+  if (!owner.value) return requestLogin()
+  if (owner.value !== a.value?.id) return
   const r = round.value
+  const expected = panelNo.value
+  syncGifts()
+  closePanel()
+  if (expected && r.no !== expected) return toast('本轮赠送已结束')
+  if (r.status !== '待领取' || round.value !== r) return
+  if (action === '领取' && (!receiving.value || selfLink.value)) return toast('不能领取自己赠送的卡')
+  if (action === '撤回' && (receiving.value || r.owner !== owner.value)) return
   result.value = transfer(sender.value, a.value, r.key, action) || r.status
-  at.value = businessTime()
-  panel.value = ''
-  toast(result.value)
+  syncGifts()
+  if (!secondGift.value || r.status === '待领取') toast(result.value)
 }
 function openCardReceipt() {
   if (!isOriginalBuyer.value || !cardSale.value) return
@@ -392,17 +536,32 @@ function book(g, id) {
   if (liveGroup.key) params.group = liveGroup.key
   go('booking/index', params)
 }
-function localReceive() {
-  if (demoMode && round.value && owner.value === round.value.owner)
-    accountSlot(owner.value === 'demo' ? 'other' : 'demo', false, '', round.value.key)
+function shareKey() {
+  if (!valid.value || !owner.value || owner.value !== a.value?.id || receiving.value) return
+  const r = round.value
+  if (r?.owner !== owner.value || r.status !== '待领取' || r.end <= businessTime() ||
+      (panelNo.value && panelNo.value !== r.no) || !incoming.value ||
+      giftReason(a.value, incoming.value, r)) return
+  return r.key
 }
-onShareAppMessage(() => ({
-  title: '送你一张陪诊服务卡',
-  path:
-    round.value && round.value.owner === owner.value && round.value.status === '待领取'
-      ? '/pages/benefits/cards?key=' + encodeURIComponent(round.value.key)
-      : '/pages/index/index',
-}))
+function localReceive(asSelf = false) {
+  if (!demoMode) return
+  const key = shareKey()
+  closePanel()
+  if (!key) {
+    syncGifts()
+    return toast('本次分享已失效')
+  }
+  if (asSelf === true) return open({ key })
+  accountSlot(owner.value === 'demo' ? 'other' : 'demo', false, '', key)
+}
+onShareAppMessage(() => {
+  const key = shareKey()
+  return {
+    title: '送你一张陪诊服务卡',
+    path: key ? '/pages/benefits/cards?key=' + encodeURIComponent(key) : '/pages/index/index',
+  }
+})
 </script>
 <template>
   <page-meta :page-style="panel ? 'overflow:hidden' : ''" />
@@ -412,9 +571,120 @@ onShareAppMessage(() => ({
     :class="{ 'care-second': secondPage, 'cards-b-page': secondPage }"
   >
     <view class="care-header"
-      ><custom-page-header :inverse="!secondPage" back :title="title[view]"
+      ><custom-page-header :inverse="!secondPage" back :title="secondGift ? giftTitle : title[view]"
     /></view>
-    <template v-if="view === 'list'">
+    <template v-if="secondGift">
+      <template v-if="giftList">
+        <view class="cg-head">
+          <view class="cd-card-title">我的赠卡</view>
+          <view class="cm-shop-link" hover-class="cb-tap" @tap="openMine">我的套餐 ›</view>
+        </view>
+        <view class="cm-tabs">
+          <view id="gift-select" class="cm-tab" :class="{ 'is-active': !history }" @tap="history = false">选择整卡</view>
+          <view id="gift-history" class="cm-tab" :class="{ 'is-active': history }" @tap="history = true">赠送记录</view>
+        </view>
+        <view v-if="!owner || !(history ? myRounds : giftChoices).length" class="cm-empty-stage">
+          <image class="cm-empty-crown" src="/static/care/member-crown.svg" mode="aspectFit" />
+          <view class="cm-empty-title">{{ !owner ? '登录后查看赠卡' : history ? '暂无赠送记录' : '暂无可赠送的卡' }}</view>
+          <view v-if="!history" class="cm-empty-desc">仅限本人购买、支持赠送的未激活整卡。已使用、有占用或售后中的卡暂不可赠送。</view>
+          <view v-if="!owner" class="cm-cta-solid" @tap="requestLogin">立即登录</view>
+          <view v-else-if="!history" id="gift-buy" class="cm-cta-solid" hover-class="cb-tap" @tap="openAllPlans">选购套餐</view>
+        </view>
+        <view v-else class="cd-shell">
+          <template v-if="history">
+            <view v-for="r in myRounds" :id="'sent-' + r.no" :key="r.no" class="cd-card cg-sent"
+              hover-class="cb-tap" aria-role="button" @tap="viewRound(r.no)">
+              <view class="cd-card-head">
+                <text class="cd-card-title">{{ r.name || '赠送套餐' }}</text>
+                <text class="cg-accent">{{ r.status }} ›</text>
+              </view>
+              <view class="cg-note">卡号 {{ r.card }}　赠送编号 {{ r.no }}</view>
+              <view v-if="r.status === '待领取'" class="cg-note">领取截止 {{ localTime(r.end) }}</view>
+            </view>
+          </template>
+          <template v-else>
+            <view class="cg-intro">核对卡号，选择送给亲友的整张卡</view>
+            <view v-for="item in giftChoices" :id="'gift-' + item.id" :key="item.id"
+              class="cm-pass-card cg-choice" hover-class="cb-tap" aria-role="button" @tap="selectGift(item.id)">
+              <view class="cm-pass-head" :class="item.theme">
+                <view class="cm-pass-sheen" />
+                <view class="cm-pass-head-main">
+                  <view class="cm-pass-name">{{ item.name }}</view>
+                  <view class="cm-pass-sub"><text class="cm-pass-label">{{ item.label }}</text></view>
+                </view>
+                <view class="cm-pass-side">
+                  <text class="cm-state-pill">{{ item.giftRound ? '赠送中' : '待激活' }}</text>
+                  <image class="cm-pass-crown" src="/static/care/member-crown.svg" mode="aspectFit" />
+                </view>
+              </view>
+              <view class="cg-choice-foot">
+                <view class="bc-grow">
+                  <view class="cg-name">{{ item.totalAvailable }} 次 · {{ item.multi ? '分组独立计次' : item.groups[0].name }}</view>
+                  <view class="cg-note">{{ item.giftRound ? '领取截止 ' + localTime(item.giftRound.end) : item.periodText }}</view>
+                </view>
+                <view class="cg-accent">{{ item.giftRound ? '查看进度' : '去赠送' }} ›</view>
+              </view>
+            </view>
+          </template>
+        </view>
+      </template>
+      <view v-else class="cd-shell cg-detail">
+        <view v-if="giftFace" class="cd-hero-card cg-face" :class="giftFace.theme">
+          <view class="cd-hero-sheen" />
+          <view class="cd-hero-top">
+            <view class="cd-hero-main">
+              <view class="cd-hero-name">{{ giftFace.name }}</view>
+              <view class="cd-hero-tags"><text class="cd-card-no">{{ giftFace.label }}</text></view>
+            </view>
+            <text class="cd-state-pill cg-state">{{ giftStatus }}</text>
+          </view>
+          <view class="cd-hero-bottom">
+            <view class="cd-hero-foot">
+              <view class="cg-direction">{{ claimedHere ? '好友赠送' : receiving ? (selfLink ? '您送出的卡' : '好友赠给您') : '送给亲友' }}</view>
+              <view class="cg-quota">{{ giftSource.unit || giftFace.totalAvailable + ' 次' }}<text>{{ giftFace.multi ? '分组使用' : giftFace.groups[0].name }}</text></view>
+            </view>
+            <image class="cd-hero-crown" src="/static/care/member-crown.svg" mode="aspectFit" />
+          </view>
+        </view>
+        <view v-else class="cg-ending">
+          <image src="/static/care/gift.png" mode="aspectFit" />
+          <view class="cm-empty-title">{{ giftStatus }}</view>
+          <view v-if="!receiving && round" class="cg-note">{{ round.name }} · 卡号 {{ round.card }}</view>
+        </view>
+        <view v-if="giftFace && !claimedHere" class="cg-end">
+          {{ round ? '领取截止' : '预计领取截止' }} <text>{{ localTime(giftEnd) }}</text>
+        </view>
+        <view class="cg-actions">
+          <view v-if="!owner && !giftError && (!round || round.status === '待领取' || round.status === '已领取')"
+            id="gift-login" class="cd-btn-primary" @tap="requestLogin">登录后核对</view>
+          <view v-else-if="claimedHere && giftFace" id="gift-use" class="cd-btn-primary" @tap="openOwnedCard(round.card)">查看并使用本卡</view>
+          <view v-else-if="selfLink && round.status === '待领取'" class="cd-btn-primary" @tap="viewRound(round.no)">查看赠送进度</view>
+          <view v-else-if="receiving && giftFace" id="gift-claim" class="cd-btn-primary receive" hover-class="cb-tap" @tap="respond('领取')">确认领取</view>
+          <view v-else-if="sending && !giftNo && giftFace" id="b-card-panel-confirm" class="cd-btn-primary" hover-class="cb-tap" @tap="start">确认赠送</view>
+          <template v-else-if="!receiving && round && round.status === '待领取' && incoming">
+            <view v-if="!giftError" id="gift-share" class="cd-btn-primary" hover-class="cb-tap" @tap="showGiftPanel('分享赠卡')">分享给好友</view>
+            <view id="gift-withdraw" class="cd-btn-outline" hover-class="cb-tap" @tap="showGiftPanel('撤回赠送')">撤回赠送</view>
+          </template>
+          <view v-else-if="!receiving && round && hasOriginalCard" class="cd-btn-primary" @tap="openOwnedCard(round.card)">查看原卡</view>
+          <view v-else class="cd-btn-outline" @tap="openMine">我的套餐</view>
+        </view>
+        <view class="cg-hint">{{ giftHint }}</view>
+        <view v-if="giftFace && !claimedHere" class="cd-card">
+          <view class="cd-card-title">适用服务</view>
+          <view v-for="g in giftSource.groups" :key="g.key" class="cg-line">
+            <view class="bc-grow">
+              <view class="cg-name">{{ names(g) }}</view>
+              <view v-if="g.minutes" class="cg-note">每次 {{ g.minutes }} 分钟</view>
+            </view>
+            <text class="cg-accent">{{ g.ids.length > 1 ? '共用 ' : '' }}{{ g.total }} 次</text>
+          </view>
+          <view class="cg-line">使用有效期<text>首次核销后 {{ validity(giftSource) }}</text></view>
+          <view class="cg-line">最晚激活<text>{{ giftSource.activateBy ? localTime(giftSource.activateBy) : '不限激活时间' }}</text></view>
+        </view>
+        <view v-if="!receiving && round" class="cg-note cg-no">赠送编号 {{ round.no }}</view>
+      </view>
+    </template>
+    <template v-else-if="view === 'list'">
       <template v-if="secondCatalog">
         <view class="cb-list-shell">
           <view class="cb-list-head">
@@ -1260,7 +1530,7 @@ onShareAppMessage(() => ({
               <button
                 id="b-card-share"
                 class="cd-btn-primary"
-                open-type="share"
+                @tap="showGiftPanel('分享赠卡')"
                 hover-class="cb-tap"
                 >微信分享给好友</button
               >
@@ -1269,7 +1539,7 @@ onShareAppMessage(() => ({
                 class="cd-btn-outline"
                 hover-class="cb-tap"
                 aria-role="button"
-                @tap="panel = '撤回赠送'"
+                @tap="showGiftPanel('撤回赠送')"
                 >撤回赠送</view
               >
             </view>
@@ -1354,7 +1624,7 @@ onShareAppMessage(() => ({
               class="cd-action-row"
               hover-class="cb-tap"
               aria-role="button"
-              @tap="panel = '确认赠送'"
+              @tap="selectGift(card.id)"
             >
               <view class="cd-action-left">
                 <text class="cd-action-title">整卡赠送</text>
@@ -1411,34 +1681,7 @@ onShareAppMessage(() => ({
             </view>
           </view>
 
-          <custom-panel v-if="panel" second :title="panel" @close="panel = ''">
-            <view class="cd-panel-body">
-              <view class="cd-panel-summary">{{ cardDetail.name }} · {{ cardDetail.label }}</view>
-              <view class="cd-panel-note">{{
-                activeGiftRound
-                  ? '撤回后原分享链接立即失效，本卡解除冻结，归属不变。'
-                  : '发起赠送后本卡立即冻结，暂不可预约。对方领取后您不能再使用，也不能自行取回。'
-              }}</view>
-              <view class="cd-panel-actions">
-                <view
-                  id="b-card-panel-cancel"
-                  class="cd-btn-outline"
-                  hover-class="cb-tap"
-                  aria-role="button"
-                  @tap="panel = ''"
-                  >取消</view
-                >
-                <view
-                  id="b-card-panel-confirm"
-                  class="cd-btn-primary"
-                  hover-class="cb-tap"
-                  aria-role="button"
-                  @tap="activeGiftRound ? respond('撤回') : start()"
-                  >{{ panel }}</view
-                >
-              </view>
-            </view>
-          </custom-panel>
+
         </view>
       </template>
       <template v-else-if="card">
@@ -1482,7 +1725,7 @@ onShareAppMessage(() => ({
           <view class="bc-title">赠送中 · {{ round.no }}</view
           ><view class="bc-note">领取截止 {{ localTime(round.end) }}，再次分享不会延期。</view>
           <button class="bc-primary" open-type="share">微信分享</button
-          ><view class="bc-row withdraw" @tap="panel = '撤回赠送'">撤回赠送<text>›</text></view>
+          ><view class="bc-row withdraw" @tap="showGiftPanel('撤回赠送')">撤回赠送<text>›</text></view>
           <view class="lab preview" v-if="demoMode" @tap="localReceive"
             >开发预览 · 用另一个账号打开 ›</view
           ></view
@@ -1501,12 +1744,12 @@ onShareAppMessage(() => ({
             ><view class="bc-row">延期与售后咨询<text>联系客服 ›</text></view></custom-consultation
           ></view
         >
-        <custom-panel v-if="panel" :title="panel" @close="panel = ''">
+        <custom-panel v-if="panel" :title="panel" @close="closePanel">
           <view class="bc-note">{{ card.name }} · 共 {{ remaining(card) }} 次</view>
           <view class="bc-note">{{
             round ? '撤回后原分享入口立即失效。' : '发起后本卡冻结。对方领取后您不能再使用，也不能自行取回。'
           }}</view>
-          <view class="bc-primary confirm" @tap="round ? respond('撤回') : start()">{{
+          <view class="bc-primary confirm" @tap="panel === '撤回赠送' ? respond('撤回') : start()">{{
             panel
           }}</view></custom-panel
         >
@@ -1514,6 +1757,30 @@ onShareAppMessage(() => ({
       <view v-else class="bc-card" @tap="back">无权使用此卡，返回查看最新记录 ›</view>
     </template>
     <view v-else class="bc-card" @tap="back">无权使用此卡，返回查看最新记录 ›</view>
+    <custom-panel v-if="secondPage && panel" second :title="panel" @close="closePanel">
+      <view v-if="panel === '分享赠卡'" class="cg-sharing">
+        <view class="cg-options">
+          <view id="gift-friend" class="cg-option" hover-class="cb-tap" @tap="localReceive(false)">
+            <view class="cg-tile"><image src="/static/care/gift-friend.svg" mode="aspectFit" /></view>
+            模拟好友打开
+          </view>
+          <view id="gift-self" class="cg-option" hover-class="cb-tap" @tap="localReceive(true)">
+            <view class="cg-tile"><image src="/static/care/gift-preview.svg" mode="aspectFit" /></view>
+            本人预览
+          </view>
+        </view>
+        <view class="cg-note">仅本机预览，好友打开会切换到另一个测试账号</view>
+      </view>
+      <view v-else-if="incoming" class="cd-panel-body">
+        <view class="cd-panel-summary">{{ incoming.name }} · {{ cardLabel(incoming) }}</view>
+        <view class="cd-panel-note">撤回后原分享链接立即失效，本卡解除冻结，归属不变。</view>
+        <view class="cd-panel-actions">
+          <view id="b-card-panel-cancel" class="cd-btn-outline" hover-class="cb-tap" @tap="closePanel">取消</view>
+          <view id="gift-revoke" class="cd-btn-primary" hover-class="cb-tap" @tap="respond('撤回')">确认撤回</view>
+        </view>
+      </view>
+      <view v-else class="cg-hint">本轮赠送已结束，请查看最新进度。</view>
+    </custom-panel>
   </view>
   <view v-else-if="secondAppearance" class="care-page cards-b-page cb-stale-page">
     <view class="cb-list-shell">
@@ -1529,6 +1796,7 @@ onShareAppMessage(() => ({
 </template>
 <style scoped lang="scss">
 @import "./benefits.scss";
+@import "./gift.scss";
 .cover {
   background: linear-gradient(145deg, var(--care-brand), #123d30 25%, var(--care-accent));
   border-radius: 0 !important;

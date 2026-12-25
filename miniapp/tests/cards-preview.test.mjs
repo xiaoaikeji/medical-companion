@@ -84,6 +84,7 @@ function mountCards({ owner = account(), query = {}, isSecond = true, role = 'ç”
     computed: (fn) => ({ get value() { return fn() } }),
     onLoad: (fn) => { load = fn },
     onShow: (fn) => shows.push(fn),
+    onHide: () => {}, onUnload: () => {}, setTimeout: () => 0,
     onPageScroll: (fn) => scrolls.push(fn),
     onShareAppMessage: () => {},
     businessTime: () => benefits.when(owner),

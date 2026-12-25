@@ -343,21 +343,32 @@ export function issue(a, o) {
   o.card = c.id
   a.passes.unshift(c)
 }
-export function giftReason(a, c) {
-  if (!c || !a.passes.includes(c) || c.owner !== a.id || c.buyer !== a.id) return '仅原购买人可赠送'
-  if (
-    !c.giftable ||
-    c.activated ||
-    c.void ||
-    c.gift ||
-    c.frozen ||
-    c.everUsed ||
-    c.pendingRefund ||
-    limitOf(c) <= when(a) ||
-    groups(c).some((g) => g.held || g.locked || g.used || g.count !== g.total)
-  )
-    return '仅可赠送未激活、未占用且无售后的整卡'
+const unavailable = a => !a?.id || a.closed || a.disabled || a.accountDisabled
+export const giftDeadline = (a, c, at = when(a)) =>
+  Math.min(c.activateBy ?? Infinity, limitOf(c), at + a.market.giftHours * 3600000)
+
+export function giftReason(a, c, current = null, at = a && when(a)) {
+  if (unavailable(a)) return '当前账号不可办理赠送'
+  if (!c || !a.passes.includes(c) || c.owner !== a.id) return '已不再持有这张卡'
+  if (c.buyer !== a.id) return '好友赠送的卡不能再次赠送'
+  if (c.gift && c.gift !== current?.no) return '这张卡已在赠送中'
+  if (!c.giftable) return '此套餐不支持赠送'
+  if (c.void) return '这张卡已失效'
+  if (c.activated || c.everUsed) return '已激活或使用过的卡不能赠送'
+  if (Math.min(c.activateBy ?? Infinity, limitOf(c)) <= at) return '已过最晚激活时间'
+  if (c.frozen || c.pendingRefund || c.returnPending ||
+      mine(a).some(o => o.kind === 'card' && o.card === c.id && o.refunds?.some(r => !r.closed)))
+    return '售后处理中，暂不能赠送'
+  if (groups(c).some(g => g.held || g.locked)) return '次数被占用或冻结，暂不能赠送'
+  if (!groups(c).length || groups(c).some(g => g.used || g.voided || g.revoked || !g.total || g.count !== g.total))
+    return '只有次数完整的卡可以赠送'
 }
+
+export function giftCard(sender, r) {
+  if (!sender || !r || !r.key || r.status !== '待领取' || r.owner !== sender.id) return
+  return sender.passes.find(c => c.id === r.card && c.gift === r.no && c.owner === sender.id)
+}
+
 export function gift(a, c) {
   const error = giftReason(a, c)
   if (error) return { error }
@@ -366,10 +377,11 @@ export function gift(a, c) {
   const row = {
     no,
     card: c.id,
+    name: c.name,
     owner: a.id,
     status: '待领取',
     key: no + '-' + Math.random().toString(36).slice(2),
-    end: Math.min(limitOf(c), when(a) + m.giftHours * 3600000),
+    end: giftDeadline(a, c),
   }
   c.gift = no
   m.gifts.push(row)
@@ -377,13 +389,14 @@ export function gift(a, c) {
 }
 export function transfer(sender, target, key, action) {
   const r = sender?.market.gifts.find((g) => g.key === key && g.owner === sender.id)
-  const c = sender?.passes.find((x) => x.id === r?.card && x.gift === r.no)
-  if (!r || !c || r.status !== '待领取' || c.owner !== sender.id || sender.closed) return '本轮赠送已结束'
-  if (r.end <= when(sender)) {
+  const c = giftCard(sender, r)
+  if (!c) return '本轮赠送已结束'
+  if (Math.min(r.end, c.activateBy ?? Infinity, limitOf(c)) <= when(sender)) {
     c.gift = ''
     r.status = '已超时'
     return r.status
   }
+  if (unavailable(sender) || unavailable(target)) return '当前账号不可办理赠送'
   if (action === '撤回' && target === sender) r.status = '已撤回'
   else if (
     action === '领取' &&
@@ -391,6 +404,8 @@ export function transfer(sender, target, key, action) {
     !target.closed &&
     target.market === sender.market
   ) {
+    const reason = giftReason(sender, c, r)
+    if (reason) return reason
     c.owner = target.id
     sender.passes.splice(sender.passes.indexOf(c), 1)
     target.passes.unshift(c)
