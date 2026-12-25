@@ -1,0 +1,38 @@
+<% entry = row.details["commission"]
+   parent = nil unless parent && parent.user_id == row.user_id && parent.app_id == row.app_id
+   fields = { "业务单号" => row.order_no, "原订单编号" => (parent&.order_no if row.supplement?),
+     "服务项目" => row.item["name"], "来源应用" => order_source(row), "收款用户编号" => @accounts[row.details["commission_payee_id"]] || "待核实",
+     "正式完单" => admin_list_time(row.completed_at), "计佣依据" => commission_basis(row),
+     "应得佣金" => financial_amount(entry["cents"], fallback: "待核实"),
+     "约定结算时间" => commission_time(entry["settle_at"]) }.compact
+   if fund && fund.user_id == row.details["commission_payee_id"] && fund.amount == entry["cents"]
+     fields.merge!("资金记录 ID" => fund.id, "实际到账" => "+#{financial_amount(fund.amount)}", "到账时间" => admin_list_time(fund.created_at))
+     if user_access.global?
+       fields["可用余额"] = "#{financial_amount(fund.balance - fund.amount)} → #{financial_amount(fund.balance)}"
+       fields["冻结余额"] = "#{financial_amount(fund.frozen_balance)}（未变动）"
+     end
+   elsif entry["status"].in?(%w[paid settled])
+     fields["到账凭证"] = "与原应得未核对，请查账"
+   end %>
+<div class="modal modal-blur fade" id="commission-<%= row.id %>" tabindex="-1" aria-label="佣金明细">
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 class="modal-title"><%= row.supplement? ? "加时佣金" : "基础服务佣金" %></h2>
+        <span class="badge bg-blue-lt ms-2"><%= Appointments::CommissionCheck::STATES[entry["status"]] %></span>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
+      </div>
+      <div class="modal-body">
+        <%= render "admins/shared/field_rows", fields: fields, full: fields.keys,
+              hints: { "约定结算时间" => "到期还要核实履约和售后。暂停不改原到期日，实际到账看资金记录。" } %>
+      </div>
+      <% if parent %>
+        <div class="modal-footer">
+          <%= link_to admins_order_path(parent, anchor: row.supplement? ? "extra-#{row.id}" : "completion"), class: "btn btn-primary", target: "_blank", rel: "noopener" do %>
+            <%= render "layouts/admins/icon", name: :eye %><%= row.supplement? ? "查看本段" : "查看原单" %>
+          <% end %>
+        </div>
+      <% end %>
+    </div>
+  </div>
+</div>

@@ -203,8 +203,9 @@ class AppointmentOvertimeRefundTest < ActionDispatch::IntegrationTest
   test "manual amounts require fresh cents, paid commission remains a proposal" do
     used
     confirm
-    @first.reload.details["commission"]["status"] = "paid"
-    @first.save!
+    travel 3.days
+    assert_equal :paid, AppointmentCommissionWorker.new.perform(@first.id)
+    @first.reload
     number = submit_claim(@first, estimate(@first))
     [ "", "0", "0.001", "-0.01", "50.01" ].each do |amount|
       assert_raises(Catalog::Error) { audit(@first, number, changes: { "amount" => amount }) }

@@ -152,6 +152,8 @@ module Appointments
       estimate ||= OvertimeLedger.estimated_commission(@row)
       prior = OvertimeLedger.adjustment(@row)
       estimate = prior["commission_cents"] if prior["commission_action"] == "retain"
+      adjustment = @row.details.fetch("commission_adjustments", []).last
+      estimate = adjustment["amount_cents"] if adjustment && adjustment["refunded"] == @row.refunded
       if record
         valid = @row.details["commission_payee_id"] == @parent.assignment["taker_user_id"] &&
           record["taker_id"] == @parent.taker_id && record["cents"] == estimate && record["status"].in?(%w[pending paused paid settled])

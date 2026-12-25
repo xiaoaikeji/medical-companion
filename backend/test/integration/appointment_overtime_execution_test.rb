@@ -109,6 +109,11 @@ class AppointmentOvertimeExecutionTest < ActionDispatch::IntegrationTest
     assert_equal [ 29800, 3500, 5000 ], [ @parent.paid, @first.reload.refunded, @last.refunded ]
     assert_equal original, @parent.reload.attributes.slice(*original.keys)
     assert_equal 9500, @parent.details.dig("commission", "cents")
+    travel 3.days
+    assert_equal :ineligible, AppointmentCommissionWorker.new.perform(@last.id)
+    assert_equal :paid, AppointmentCommissionWorker.new.perform(@first.id)
+    assert_equal :paid, AppointmentCommissionWorker.new.perform(@parent.id)
+    assert_equal 11500, @worker.reload.balance
     assert_equal 2, @sent
   end
 
@@ -162,14 +167,14 @@ class AppointmentOvertimeExecutionTest < ActionDispatch::IntegrationTest
     approve(@first, 2000, commission: "15")
     send_once
     @row.reload.details["commission"]["status"] = "paid"
-    @row.save!
+    @row.update_column(:details, @row.details) # Simulate an inconsistent external legacy write.
     settle_refund
     assert_equal [ "paid", 5000 ], @row.details["commission"].values_at("status", "cents")
     assert_equal 2000, @row.refunded
     assert channel_item["follow_up"].present?
     assert_not follow("restore")
     @row.reload.details["commission"]["status"] = "paused"
-    @row.save!
+    @row.update_column(:details, @row.details) # Simulate an inconsistent external legacy write.
     assert follow("restore")
     assert_equal [ "pending", 1500 ], @row.reload.details["commission"].values_at("status", "cents")
     assert_raises(Catalog::Error) { follow("restore") }
@@ -283,10 +288,10 @@ class AppointmentOvertimeExecutionTest < ActionDispatch::IntegrationTest
     assert_raises(Catalog::Error) { @runner.run! }
     @row.reload.details["extra_review"]["commission_cents"] = 2000
     @row.details["commission"]["status"] = "paid"
-    @row.save!
+    @row.update_column(:details, @row.details) # Simulate an inconsistent external legacy write.
     assert_raises(Catalog::Error) { @runner.run! }
     @row.reload.details["commission"]["status"] = "paused"
-    @row.save!
+    @row.update_column(:details, @row.details) # Simulate an inconsistent external legacy write.
     assert_equal 0, @sent
     send_once
     @desk.update!(enabled: false)
@@ -317,8 +322,9 @@ class AppointmentOvertimeExecutionTest < ActionDispatch::IntegrationTest
 
   test "paid commissions remain proposals and no cash is assumed before confirmation" do
     used(completed: true)
-    @first.reload.details["commission"]["status"] = "paid"
-    @first.save!
+    travel 3.days
+    assert_equal :paid, AppointmentCommissionWorker.new.perform(@first.id)
+    @first.reload
     approve(@first, 900, commission: "20")
     send_once
     settle_refund(nil)

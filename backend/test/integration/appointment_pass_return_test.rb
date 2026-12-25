@@ -11,6 +11,7 @@ class AppointmentPassReturnTest < ActionDispatch::IntegrationTest
   NOTE = "已核对本次服务范围"
 
   test "restore the booked group and offset only the original completed redemption once" do
+    Setting.create!(key: "commission", settings: { rate_bps: 8000, settle_days: 3 })
     complete
     original = @row.attributes.slice("status", "checkout", "completed_at", "paid", "refund", "payment")
     history = @row.details
@@ -43,6 +44,9 @@ class AppointmentPassReturnTest < ActionDispatch::IntegrationTest
     assert_equal 1, MarketingEvent.where(action: "return_use", pass_entry: @entry).count
     assert_equal 1, account.records.where(number: "undo.#{@entry.id}", state: "success").count
     assert_raises(ActiveRecord::RecordInvalid) { @row.update!(details: history) }
+    travel 3.days
+    assert_equal :paid, AppointmentCommissionWorker.new.perform(@row.id)
+    assert_equal 23840, @worker.reload.balance
   end
 
   test "gifted to the person booking for family, neither buyer nor patient receives a reversal" do

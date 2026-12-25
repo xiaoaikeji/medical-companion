@@ -36,6 +36,11 @@ module Admins
       @ledger = Appointments::OvertimeLedger.new(@order, @scope.for_parents(@order.id)
         .where(user_id: @order.user_id, app_id: @order.app_id, patient_id: @order.patient_id).order(:id).to_a)
       @buyer = buyers_for(@order.user_id).first!
+      if user_access.coordinate_orders?
+        rows = [ @order, *@ledger.rows ].select { |r| r.details["commission"].is_a?(Hash) }
+        @commission_funds = Fund.where(kind: Fund::COMMISSION, order_id: rows.map(&:id)).index_by(&:order_id)
+        @finance_ids = user_access.commission_orders.where(id: rows.map(&:id)).ids if user_access.read_commissions?
+      end
       if (quote = @order.checkout) && quote["choice"] == "card"
         @redemption = PassEntry.where(kind: "use", number: @order.order_no, user_id: @order.user_id,
           pass_card_id: quote.fetch("card_id"), bucket: quote.fetch("bucket"), item: quote.fetch("item"),
@@ -63,6 +68,32 @@ module Admins
       if user_access.coordinate_orders? && Appointments::Scheduling.waiting(@scope).exists?(id: @order.id)
         prepare_time
       end
+    end
+
+    def commission_review
+      return head :forbidden unless user_access.coordinate_orders?
+      row = @scope.appointments.find(Directory.id(params[:id]))
+      input = params.require(:commission_review)
+      return head :bad_request unless input.is_a?(ActionController::Parameters) &&
+        (input.keys - %w[row_id version row_version decision amount reason checked]).empty? &&
+        input.values.all? { |value| value.is_a?(String) } &&
+        %w[version row_version].all? { |key| input[key]&.match?(/\A\d{1,18}\z/) }
+      @commission_input = input
+      @commission_id = Directory.id(input[:row_id])
+      anchor = row.id == @commission_id ? "completion" : "extra-#{@commission_id}"
+      location = admins_order_path(row, @base.merge(list_page_params, anchor: anchor))
+      Appointments::CommissionReview.call(current_admin, row.id, row_id: @commission_id, version: input[:version].to_i,
+        row_version: input[:row_version].to_i, decision: input[:decision], amount: input[:amount],
+        reason: input[:reason], checked: input[:checked])
+      redirect_to location, notice: "已记录本笔复核结果，未变动余额", status: :see_other
+    rescue Patients::Denied
+      head :forbidden
+    rescue Catalog::Error => error
+      flash.now[:alert] = error.message
+      show
+      render :show, status: :unprocessable_content
+    rescue ActiveRecord::StaleObjectError, ActiveRecord::LockWaitTimeout, ActiveRecord::Deadlocked
+      redirect_to location, alert: "原单已更新，请核对最新进度", status: :see_other
     end
 
     def pass_return

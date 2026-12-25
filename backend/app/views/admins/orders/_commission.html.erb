@@ -1,0 +1,86 @@
+<% entry = row.details["commission"]
+   open = Appointments::CommissionCheck::OPEN.include?(entry["status"])
+   check = Appointments::CommissionCheck.new(order, row) if open
+   history = row.details.fetch("commission_adjustments", [])
+   dialog = "commission-review-#{row.id}"
+   reviewable = open && entry["status"] != "review" && entry["cents"].is_a?(Integer) && !@commission_funds[row.id]
+   input = @commission_id == row.id ? @commission_input : {}
+   hints = check ? (check.problems + check.blocks).uniq : []
+   hints << row.details["commission_issue"] if open && row.details["commission_issue"] && !hints.include?(row.details["commission_issue"])
+   hints << "需核实责任和应得金额" if check&.needs_review? && hints.empty?
+   hints << "请核实原收款账号及履行依据" if entry["status"] == "review" && hints.empty? %>
+<div class="d-flex flex-wrap align-items-center gap-2 mt-3">
+  <% if hints.any? %><span class="text-warning"><%= hints.join("、") %></span><% end %>
+  <% if reviewable %>
+    <button type="button" class="btn btn-sm" data-bs-toggle="modal" data-bs-target="#<%= dialog %>">
+      <%= render "layouts/admins/icon", name: :edit %><%= row.supplement? ? "复核本段佣金" : "复核本单佣金" %>
+    </button>
+  <% end %>
+  <% if @finance_ids&.include?(row.id) %>
+    <%= link_to admins_commissions_path(q: row.order_no), class: "btn btn-sm", target: "_blank", rel: "noopener" do %>
+      <%= render "layouts/admins/icon", name: :wallet %>佣金明细
+    <% end %>
+  <% end %>
+</div>
+<% if history.any? %>
+  <details class="mt-3">
+    <summary class="text-secondary">佣金复核记录（<%= history.size %>）</summary>
+    <ol class="timeline mt-3 mb-0">
+      <% history.reverse_each do |change| %>
+        <li class="timeline-event">
+          <div class="timeline-event-icon rounded-circle bg-blue-lt"><%= render "layouts/admins/icon", name: :history %></div>
+          <div class="timeline-event-card text-break">
+            <div class="d-flex gap-2 flex-wrap justify-content-between">
+              <strong><%= Appointments::CommissionReview::DECISIONS[change["decision"]] %> · <%= financial_amount(change["before_cents"]) %> → <%= financial_amount(change["amount_cents"]) %></strong>
+              <span class="text-secondary">经办人 #<%= change["reviewer_id"] %> · <%= commission_time(change["at"]) %></span>
+            </div>
+            <%= Appointments::CommissionReview.reason(row, change) || "复核依据待核实" %>
+          </div>
+        </li>
+      <% end %>
+    </ol>
+  </details>
+<% end %>
+<% if reviewable %>
+  <%= render "admins/shared/enhanced_select_assets" %>
+  <%= render layout: "admins/shared/action_dialog", locals: { modal_id: dialog, title: row.supplement? ? "复核本段佣金" : "复核本单佣金",
+        url: commission_review_admins_order_path(order, @context), scope: :commission_review, icon: :check, scrollable: true,
+        reopen: @commission_id == row.id, submit_label: "确认复核" } do |f| %>
+    <% { row_id: row.id, version: order.lock_version, row_version: row.lock_version }.each do |key, value| %>
+      <%= f.hidden_field key, value: value, id: nil %>
+    <% end %>
+    <%= render "admins/shared/field_rows", fields: {
+          (row.supplement? ? "补款单号" : "原订单号") => row.order_no, "当前应得" => financial_amount(entry["cents"]),
+          "实际开始" => commission_time(row.fulfillment["started_at"]), "实际结束" => commission_time(row.fulfillment["ended_at"]),
+          "计佣依据" => commission_basis(row), "约定结算日" => commission_time(entry["settle_at"]) } %>
+    <% if hints.any? %><div class="mt-3 text-warning" role="status"><%= hints.join("、") %></div><% end %>
+    <div class="row g-3 my-1">
+      <div class="col-sm-6">
+        <%= f.label :decision, "复核结果", for: "#{dialog}-decision", class: "form-label required" %>
+        <% choices = Appointments::CommissionReview::DECISIONS
+           choices = choices.slice("pause") unless check.clear? %>
+        <%= f.select :decision, options_for_select(choices.invert, input[:decision]), { include_blank: true },
+              id: "#{dialog}-decision", placeholder: "请选择复核结果", class: "form-select", required: true,
+              data: { enhanced_select: "single", inline_dropdown: true } %>
+      </div>
+      <div class="col-sm-6">
+        <%= f.label :amount, "调整后应得", for: "#{dialog}-amount", class: "form-label" %>
+        <div class="input-group input-group-flat">
+          <%= f.number_field :amount, value: input[:amount], id: "#{dialog}-amount", min: "0.01", step: "0.01", inputmode: "decimal",
+                placeholder: "仅调整时填写", class: "form-control", disabled: !check.clear? %>
+          <span class="input-group-text">元</span>
+        </div>
+      </div>
+    </div>
+    <div class="my-3">
+      <%= f.label :reason, "复核依据", for: "#{dialog}-reason", class: "form-label required" %>
+      <%= f.text_area :reason, value: input[:reason], id: "#{dialog}-reason", rows: 2, maxlength: 300, class: "form-control", required: true,
+            placeholder: "写明履约、责任、金额依据或缺项，勿填隐私" %>
+    </div>
+    <label class="form-check">
+      <%= f.check_box :checked, checked: input[:checked] == "1", required: true, class: "form-check-input", id: "#{dialog}-checked" %>
+      <span class="form-check-label">已核对本笔约定、承接与交接、签到、反馈、加时、售后和责任情况</span>
+    </label>
+    <p class="text-secondary mb-0">只复核本笔应得。待结算款仍按原到期日核实，确认复核不会立即入账。</p>
+  <% end %>
+<% end %>

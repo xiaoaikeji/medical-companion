@@ -482,6 +482,42 @@ class OrderConcurrencyTest < ActiveSupport::TestCase
     clear_desk
   end
 
+  test "two commission jobs wait on the same account and post one credit" do
+    arrival_setup
+    policy = Setting.create!(key: "commission", settings: { rate_bps: 8000, settle_days: 0 })
+    row = booked
+    travel_to @at
+    confirmed(row)
+    as_worker { verify(row, read_code(row)) }
+    travel 5.hours
+    as_worker { Appointments::Completion.submit!(@session, row.id, **current(row.reload)) }
+    scheduled = []
+    worker = AppointmentCommissionWorker
+    original = worker.method(:perform_at)
+    begin
+      worker.define_singleton_method(:perform_at) { |due, id| scheduled << [ due, id ] }
+      Order.transaction do
+        Appointments::Completion.confirm!(@a, row.id, version: row.reload.lock_version)
+        assert_empty scheduled
+        raise ActiveRecord::Rollback
+      end
+      assert_empty scheduled
+      Appointments::Completion.confirm!(@a, row.id, version: row.reload.lock_version)
+      assert_equal [ [ row.reload.completed_at, row.id ] ], scheduled
+    ensure
+      worker.define_singleton_method(:perform_at, original)
+    end
+    job = -> { worker.new.perform(row.id) }
+    race(job, &job)
+    fund = Fund.where(order: row).sole
+    assert_equal fund.amount, @worker.reload.balance
+    assert_equal 1, Log.where(target_type: "Order", target_id: row.id, action: "appointment.commission_paid").count
+  ensure
+    Fund.where(user: @worker).delete_all
+    policy&.delete
+    clear_desk
+  end
+
   test "worker completion competes with interruption and the due task competes with manual confirmation" do
     arrival_setup
     flow = Appointments::Completion

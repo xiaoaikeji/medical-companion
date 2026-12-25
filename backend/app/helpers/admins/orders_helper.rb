@@ -42,13 +42,41 @@ module Admins::OrdersHelper
     "到期自动完成" if data["completion_method"] == "auto_completed"
   end
 
+  def commission_time(stamp)
+    stamp ? admin_list_time(Time.zone.iso8601(stamp)) : "待核实"
+  rescue ArgumentError, TypeError
+    "待核实"
+  end
+
+  def commission_basis(row)
+    terms = row.checkout&.dig("commission") || {}
+    if !row.supplement? && terms["mode"] == "fixed"
+      return "固定 #{financial_amount(terms["fixed_cents"], fallback: "待核实")}"
+    end
+    rate = terms[row.supplement? ? "overtime_bps" : "rate_bps"]
+    return "待核实" unless rate.is_a?(Integer) && rate.between?(0, 10000)
+    "#{financial_amount(row.details.dig("commission", "basis"))} × #{number_with_precision(rate.to_d / 100, precision: 2, strip_insignificant_zeros: true)}%"
+  end
+
   def commission_fields(row)
-    commission = row.details["commission"]
-    return {} unless commission && user_access.coordinate_orders?
-    status = { "pending" => "待结算", "review" => "缺少成交依据，待核实", "paused" => "暂停，待复核",
-      "paid" => "已到账", "settled" => "已到账", "void" => "已作废" }
-    { "佣金进度" => status[commission["status"]], "核定佣金" => (order_amount(commission["cents"]) if commission["cents"]),
-      "约定结算日" => (admin_list_time(Time.zone.iso8601(commission["settle_at"])) if commission["settle_at"]) }.compact
+    return {} unless user_access.coordinate_orders?
+    entry = row.details["commission"]
+    if !entry && row.status.in?(%w[in_service pending_completion])
+      estimate = row.supplement? ? Appointments::OvertimeLedger.estimated_commission(row) : Appointments::InvitationAccess.estimate(row)&.fetch(:cents)
+      return { "预估佣金" => financial_amount(estimate, fallback: "待核实") }
+    end
+    return {} unless entry
+    fields = { "佣金进度" => Appointments::CommissionCheck::STATES[entry["status"]], "计佣依据" => commission_basis(row),
+      "核定佣金" => financial_amount(entry["cents"], fallback: "待核实"), "约定结算日" => commission_time(entry["settle_at"]) }
+    if entry["status"].in?(%w[paid settled])
+      fund = @commission_funds[row.id]
+      if fund && fund.user_id == row.details["commission_payee_id"] && fund.amount == entry["cents"]
+        fields["实际到账"] = "#{financial_amount(fund.amount)} · #{admin_list_time(fund.created_at)}"
+      else
+        fields["到账凭证"] = "待核账"
+      end
+    end
+    fields
   end
 
   def service_review_step(error, draft)
@@ -287,6 +315,7 @@ module Admins::OrdersHelper
     return "加时待退费" if rows.any? { |r| (review = r.details["extra_review"]) && (!review["refund_due"] || review["refund_due"] > r.refunded) }
     return "加时待补款" if states.include?("待补款")
     return "加时中" if states.include?("加时中")
+    return "加时佣金待复核" if rows.any? { |row| row.details.dig("commission", "status").in?(%w[paused review]) }
     return "加时已退款" if refunds.any? { |item| item["status"] == "succeeded" }
     minutes = Appointments::OvertimeLedger.new(order, rows).minutes
     minutes.positive? ? "加时 #{minutes} 分钟" : "补款已关闭"

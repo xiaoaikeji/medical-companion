@@ -56,7 +56,7 @@ module Appointments
       amount = finding["commission_cents"] || calculated(row)
       adjustment = service_adjustment(row)
       amount = adjustment["commission_cents"] if adjustment["commission_action"] == "retain"
-      days = terms.fetch("settle_days", 3)
+      days = terms["settle_days"]
       valid = amount.is_a?(Integer) && amount >= 0 && days.is_a?(Integer) && days >= 0
       row.details["commission_payee_id"] = @order.assignment.fetch("taker_user_id")
       row.details["commission"] = { "status" => valid ? "pending" : "review", "cents" => amount,
@@ -85,6 +85,11 @@ module Appointments
       commission = row.details["commission"]
       # A later dispute requires a settlement review even after withdrawal.
       return unless commission && commission["status"].in?(%w[pending paused])
+      last = row.details.fetch("commission_adjustments", []).last
+      if last && (last["refunded"] == row.refunded || last["decision"] == "pause")
+        commission["status"] = "paused" if last["decision"] == "pause" || outstanding?(row, finding)
+        return
+      end
       decision = service_adjustment(row)
       if outstanding?(row, finding) || decision["commission_action"] == "review"
         commission["status"] = "paused"

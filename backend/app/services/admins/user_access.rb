@@ -9,6 +9,7 @@ module Admins
     class_attribute :policy, instance_accessor: false, default: DEFAULT_POLICY
 
     def initialize(admin)
+      @financial = admin.enabled? && admin.view_financial_records?
       @order_handler = admin.enabled? && admin.role.in?(%w[customer_service operator super_admin])
       @statistics = true
       @super_admin = admin.enabled? && admin.super_admin?
@@ -56,6 +57,15 @@ module Admins
           yield access.orders, actor
         end
       end
+    end
+
+    def read_commissions? = @financial && read_orders?
+
+    def commission_orders
+      return Order.none unless read_commissions?
+      scope = orders.where(status: "completed").where("jsonb_typeof(details->'commission') = 'object'")
+      return scope if global?
+      scope.where("details->>'commission_payee_id' IN (?)", users.select("users.id::text"))
     end
 
     def coordinate_orders? = @order_handler && read_orders?

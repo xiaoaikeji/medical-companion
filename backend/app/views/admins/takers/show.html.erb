@@ -1,6 +1,9 @@
 <% row = @taker; content_for :title, "服务人员详情" %>
 <%= render layout: "admins/shared/list_page_header", locals: { title: "服务人员详情", icon: :user } do %>
   <%= admin_action_link(*@back, icon: :arrow_left) %>
+  <% if user_access.read_commissions? && user_access.commission_orders.where("details#>>'{commission,taker_id}' = ?", row.id.to_s).exists? %>
+    <%= admin_action_link "佣金明细", admins_commissions_path(taker_id: row.id, back: @context), icon: :wallet %>
+  <% end %>
   <%= admin_action_link "查可约时段", admins_availability_path(person: row.id, back: @context), icon: :search %>
   <%= admin_action_link "编辑", edit_admins_taker_path(row, @context.merge(via: "detail")), icon: :edit, classes: "btn-primary" %>
 <% end %>

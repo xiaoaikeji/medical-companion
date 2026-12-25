@@ -70,6 +70,7 @@
     </div>
   </div>
   <%= render "admins/shared/field_rows", fields: fields.compact, columns: 3, spacious: true %>
+  <%= render "commission", order: order, row: row if user_access.coordinate_orders? && row.details["commission"] %>
   <% if row.overtime_refunds.any? && user_access.coordinate_orders? %>
     <%= render "overtime_refunds", order: order, row: row, index: index %>
   <% end %>

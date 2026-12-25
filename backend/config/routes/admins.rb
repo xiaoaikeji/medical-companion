@@ -17,6 +17,7 @@ namespace :admins do
   get "leaves", to: "leaves#index", as: :leaves
   get "leaves/:id", to: "leaves#show", as: :leave
   post "leaves/:id/review", to: "leaves#review", as: :review_leave
+  resources :commissions, only: :index
   resources :orders, only: %i[index show] do
     post :coordinate, on: :member
     post :schedule, on: :member
@@ -24,6 +25,7 @@ namespace :admins do
     post :refund_review, on: :member
     post :refund_follow_up, on: :member
     post :cancellation_review, on: :member
+    post :commission_review, on: :member
     post :termination, on: :member
     post :overtime_review, on: :member
     post :overtime_refund_review, on: :member

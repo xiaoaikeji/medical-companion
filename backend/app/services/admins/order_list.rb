@@ -124,6 +124,7 @@ module Admins
         subset.where(status: state).where("details->>'extension_state' IS DISTINCT FROM 'review' AND details->'extra_review' IS NULL
           AND details->>'partial' IS DISTINCT FROM 'true' AND (payment->>'issue' IS NULL OR payment->>'issue' = 'processing')")
       end
+      rows = rows.or(subset.where("details#>>'{commission,status}' IN ('paused', 'review')")) if key == "restore"
       result = by_segment(scope, rows)
       return result unless key == "review"
 

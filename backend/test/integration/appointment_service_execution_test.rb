@@ -130,6 +130,9 @@ class AppointmentServiceExecutionTest < ActionDispatch::IntegrationTest
     assert_empty channel_item["follow_up"]
     assert_equal 1015, @buyer.reload.points
     assert_equal 1, @coupon.marketing_events.where(action: "return").count
+    travel 3.days
+    assert_equal :paid, AppointmentCommissionWorker.new.perform(@row.id)
+    assert_equal 15000, Fund.find_by!(order: @row).amount
   end
 
   test "waiting for completion resumes remaining time and credits only later net earnings" do
@@ -146,6 +149,9 @@ class AppointmentServiceExecutionTest < ActionDispatch::IntegrationTest
     assert_equal 200, @buyer.reload.points
     assert_equal 20000, account.progress["amount"]
     assert_equal [ "pending", 12500 ], @row.reload.details["commission"].values_at("status", "cents")
+    travel 3.days
+    assert_equal :paid, AppointmentCommissionWorker.new.perform(@row.id)
+    assert_equal 12500, @worker.reload.balance
   end
 
   def follow(operation)
@@ -260,7 +266,7 @@ class AppointmentServiceExecutionTest < ActionDispatch::IntegrationTest
       basis: "amount", mode: "difference", reason: "设置消费门槛")
     Memberships::Account.write(@buyer) { |writer| writer.promote!("new_policy") }
     @row.reload.details["commission"]["status"] = "paid"
-    @row.save!
+    @row.update_column(:details, @row.details) # Simulate an inconsistent external legacy write.
     settle_refund
     assert_equal %w[commission level], channel_item["follow_up"].keys.sort
     assert_equal [ "paid", 23840 ], @row.details["commission"].values_at("status", "cents")

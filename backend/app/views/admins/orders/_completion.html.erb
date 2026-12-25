@@ -64,6 +64,7 @@
       <div class="text-warning mb-3"><%= Appointments::CompletionClock::LABELS.values_at(*data["completion_blocks"]).join("、") %>，暂不完单</div>
     <% end %>
     <%= render "admins/shared/field_rows", spacious: true, columns: 3, fields: fields.compact %>
+    <%= render "commission", order: order, row: order if user_access.coordinate_orders? && order.details["commission"] %>
   </div>
   <% if events.any? %>
     <details class="card-body border-top">

@@ -125,6 +125,18 @@ class OperationLogDetails
       fields["试算金额"] = Yuan.format(data["suggested_cents"]) if data["suggested_cents"].is_a?(Integer)
       return Projection.new(fields.compact, false)
     end
+    if log.category == "appointment" && Appointments::CommissionSettlement::ACTIONS.key?(log.action)
+      data = log.details
+      fields = { "办理结果" => Appointments::CommissionSettlement::ACTIONS.fetch(log.action),
+        "复核方式" => Appointments::CommissionReview::DECISIONS[data["decision"]] }
+      { "order_no" => "原订单编号", "number" => "补款单号" }.each do |key, label|
+        fields[label] = data[key] if data[key].is_a?(String) && BusinessNumber::FORMAT.match?(data[key])
+      end
+      fields["原应得"] = Yuan.format(data["before_cents"]) if data["before_cents"].is_a?(Integer)
+      fields[data["fund_id"] ? "到账金额" : "复核后应得"] = Yuan.format(data["amount_cents"]) if data["amount_cents"].is_a?(Integer)
+      fields["资金记录 ID"] = data["fund_id"] if data["fund_id"].is_a?(Integer)
+      return Projection.new(fields.compact, false)
+    end
     if log.category == "appointment" && Appointments::Completion::ACTIONS.key?(log.action)
       fields = { "办理结果" => Appointments::Completion::ACTIONS.fetch(log.action) }
       number = log.details["order_no"]

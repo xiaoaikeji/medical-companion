@@ -35,7 +35,9 @@ class Order < ApplicationRecord
   validate :preserve_refund_approval, on: :update, if: -> { has_attribute?(:refund) && will_save_change_to_refund? }
   validate :check_people
   validate :preserve_supplement, on: :update
+  validate :preserve_commission, on: :update, if: :will_save_change_to_details?
   validate :preserve_start, on: :update
+  after_update :schedule_commission, if: :saved_change_to_details?
   before_destroy { throw :abort }
 
   def self.origin_for(app)
@@ -123,6 +125,29 @@ class Order < ApplicationRecord
     keys = %w[kind parent_order_id extra_minutes]
     if details.slice(*keys) != details_in_database.slice(*keys) || will_save_change_to_scheduled_at? || taker_id
       errors.add(:base, "请保留原补款单、时段和承接依据")
+    end
+  end
+
+  def schedule_commission
+    return if Rails.env.development? || status != "completed"
+    previous, current = saved_change_to_details.map { |data| data["commission"] }
+    return unless current && current["status"] == "pending" && current != previous
+
+    AppointmentCommissionWorker.enqueue(id, current["settle_at"])
+  end
+
+  def preserve_commission
+    original = details_in_database["commission"]
+    return unless original
+
+    current = details["commission"]
+    history = details_in_database.fetch("commission_adjustments", [])
+    if !current || original.slice("basis", "settle_at", "taker_id") != current.slice("basis", "settle_at", "taker_id") ||
+        details_in_database["commission_payee_id"] != details["commission_payee_id"] ||
+        details.fetch("commission_adjustments", []).take(history.length) != history ||
+        (original["status"].in?(%w[paid settled void]) && original != current) ||
+        (current["status"].in?(%w[paid settled]) && original["status"] != current["status"] && !Fund.exists?(order_id: id, user_id: details["commission_payee_id"], amount: current["cents"]))
+      errors.add(:base, "请保留原佣金依据、收款账号和到账记录")
     end
   end
 
@@ -254,6 +279,11 @@ class Order < ApplicationRecord
 
   def check_people
     errors.add(:base, "请核对服务对象") unless patient && patient.user_id == user_id && !(new_record? && patient.deleted_at)
+    # A later rebind cannot change or invalidate an already completed assignment.
+    if completed_at_in_database
+      errors.add(:base, "完单后不能更换承接人") if will_save_change_to_taker_id?
+      return
+    end
     if taker_id && (!taker&.user_id || taker.user_id == user_id)
       errors.add(:base, "下单用户不能承接本单")
     end

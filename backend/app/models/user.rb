@@ -1,5 +1,11 @@
 class User < ApplicationRecord
   include BusinessReferences
+  attr_readonly :balance, :frozen_balance
+  validate :empty_wallet, on: :create
+  protect_business_reference("已有服务佣金或余额记录") do |user|
+    User.where(id: user.id).where("balance <> 0 OR frozen_balance <> 0").exists? ||
+      Fund.exists?(user_id: user.id) || Order.where(status: "completed").where("details->>'commission_payee_id' = ?", user.id.to_s).exists?
+  end
   protect_business_reference("已有预约订单") { |user| Order.exists?(user_id: user.id) }
   protect_business_reference("已有家庭档案") { |user| Patient.exists?(user_id: user.id) }
   protect_business_reference("已有服务人员档案") { |user| Taker.exists?(user_id: user.id) }
@@ -66,6 +72,10 @@ class User < ApplicationRecord
   end
 
   private
+
+  def empty_wallet
+    errors.add(:base, "新账号余额应为零") unless balance == 0 && frozen_balance == 0
+  end
 
   def protect_business_history
     lock! if persisted?

@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_25_101200) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_25_110100) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -166,6 +166,22 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_101200) do
     t.index ["replacement_for_id"], name: "index_coupons_on_replacement_for_id", unique: true
     t.index ["user_id"], name: "index_coupons_on_user_id"
     t.check_constraint "expires_at > starts_at AND (state::text = ANY (ARRAY['available'::character varying, 'held'::character varying, 'used'::character varying, 'expired'::character varying, 'replaced'::character varying]::text[]))", name: "coupon_period"
+  end
+
+  create_table "funds", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.bigint "order_id", null: false
+    t.integer "kind", null: false
+    t.bigint "amount", null: false
+    t.bigint "frozen_change", null: false
+    t.bigint "balance", null: false
+    t.bigint "frozen_balance", null: false
+    t.string "idempotency_key", null: false
+    t.datetime "created_at", null: false
+    t.index ["idempotency_key"], name: "index_funds_on_idempotency_key", unique: true
+    t.index ["order_id"], name: "commission_once", unique: true, where: "(kind = 1)"
+    t.index ["user_id"], name: "index_funds_on_user_id"
+    t.check_constraint "kind = 1 AND amount > 0 AND frozen_change = 0 AND balance >= amount AND frozen_balance >= 0", name: "commission_credit"
   end
 
   create_table "group_notice_templates", force: :cascade do |t|
@@ -479,6 +495,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_101200) do
     t.string "payment_no", limit: 20
     t.jsonb "payment", default: {}, null: false
     t.jsonb "refund", default: {}, null: false
+    t.index "((details ->> 'commission_payee_id'::text))", name: "commission_owner", where: "((status)::text = 'completed'::text)"
     t.index "((payment ->> 'channel'::text)), ((payment ->> 'mch_id'::text)), ((payment ->> 'transaction_no'::text))", name: "unique_appointment_transaction", unique: true, where: "((payment ->> 'transaction_no'::text) IS NOT NULL)"
     t.index ["app_id", "id"], name: "index_orders_on_app_id_and_id"
     t.index ["area_id", "scheduled_at"], name: "index_orders_on_area_id_and_scheduled_at"
@@ -792,9 +809,12 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_101200) do
     t.string "user_no", limit: 8, null: false
     t.integer "session_version", default: 0, null: false
     t.integer "points", default: 0, null: false
+    t.bigint "balance", default: 0, null: false
+    t.bigint "frozen_balance", default: 0, null: false
     t.index ["id"], name: "users_pending_ip_location", where: "((login_profile ? 'first_ip'::text) AND (NOT (login_profile ? 'region'::text)))"
     t.index ["user_no"], name: "index_users_on_user_no", unique: true
     t.check_constraint "(platform::text = ANY (ARRAY['wechat'::character varying::text, 'douyin'::character varying::text])) AND (status::text = ANY (ARRAY['active'::character varying::text, 'disabled'::character varying::text])) AND user_no::text ~ '^[1-9][0-9]{7}$'::text", name: "valid_terminal_user"
+    t.check_constraint "balance >= 0 AND frozen_balance >= 0", name: "nonnegative_wallet"
     t.check_constraint "jsonb_typeof(login_profile) = 'object'::text", name: "user_login_profile_object"
   end
 
@@ -834,6 +854,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_101200) do
   add_foreign_key "coupons", "coupons", column: "replacement_for_id"
   add_foreign_key "coupons", "marketing_offers"
   add_foreign_key "coupons", "users"
+  add_foreign_key "funds", "orders"
+  add_foreign_key "funds", "users"
   add_foreign_key "hospitals", "areas", on_delete: :restrict
   add_foreign_key "links", "apps", on_delete: :restrict
   add_foreign_key "marketing_events", "admins", column: "actor_id"

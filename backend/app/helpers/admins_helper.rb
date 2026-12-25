@@ -116,10 +116,12 @@ module AdminsHelper
     groups = [ [ "用户管理", :users, [ [ "用户列表", admins_users_path, [ "admins/users", (controller_path if user_page) ].compact ] ] ] ]
     if current_admin.view_financial_records?
       kind = request.path_parameters[:kind]
-      groups << [ "财务管理", :wallet, [
+      finance = [
         [ "收款记录", admins_payment_records_path, ("admins/financial_records" if kind == "payments") ],
         [ "退款记录", admins_refund_records_path, ("admins/financial_records" if kind == "refunds") ]
-      ] ]
+      ]
+      finance << [ "佣金明细", admins_commissions_path, "admins/commissions" ] if user_access.read_commissions?
+      groups << [ "财务管理", :wallet, finance ]
     end
     business = []
     business << [ "预约订单", admins_orders_path, "admins/orders" ] if user_access.read_orders?
@@ -240,8 +242,8 @@ module AdminsHelper
   def log_action_options
     actions = LOG_ACTIONS.merge(Memberships.log_actions(current_admin, user_access))
     if user_access.read_orders?
-      labels = Appointments::Coordination::ACTIONS.merge(Appointments::PassReturn::ACTIONS, Appointments::BenefitRequest::ACTIONS, Appointments::ServiceRefund::ACTIONS, Appointments::Cancellation::ACTIONS, Appointments::PaymentReceiver::ACTIONS, Appointments::Scheduling::ACTIONS, Appointments::Dispatch::HISTORY, Appointments::Change::ACTIONS, Appointments::Fulfillment::ACTIONS, Appointments::Overtime::ACTIONS, Appointments::Completion::ACTIONS)
-      actions.merge!(user_access.global_admin? ? labels : labels.slice(*Appointments::PassReturn::ACTIONS.keys.excluding("appointment.pass_return_requested"), *Appointments::BenefitRequest::ACTIONS.keys.excluding("appointment.benefit_requested"), "appointment.proposed", "appointment.unable", "appointment.time_set",
+      labels = Appointments::Coordination::ACTIONS.merge(Appointments::CommissionSettlement::ACTIONS, Appointments::PassReturn::ACTIONS, Appointments::BenefitRequest::ACTIONS, Appointments::ServiceRefund::ACTIONS, Appointments::Cancellation::ACTIONS, Appointments::PaymentReceiver::ACTIONS, Appointments::Scheduling::ACTIONS, Appointments::Dispatch::HISTORY, Appointments::Change::ACTIONS, Appointments::Fulfillment::ACTIONS, Appointments::Overtime::ACTIONS, Appointments::Completion::ACTIONS)
+      actions.merge!(user_access.global_admin? ? labels : labels.slice("appointment.commission_review", *Appointments::PassReturn::ACTIONS.keys.excluding("appointment.pass_return_requested"), *Appointments::BenefitRequest::ACTIONS.keys.excluding("appointment.benefit_requested"), "appointment.proposed", "appointment.unable", "appointment.time_set",
         "appointment.cancel_reviewed", "appointment.refund_approved", "appointment.refund_reapplied", "appointment.refund_benefits", "appointment.invited", "appointment.withdrawn", "appointment.checklist", "appointment.change_proposed",
         "appointment.change_closed", "appointment.exit_approved", "appointment.exit_rejected", "appointment.refund_review", "appointment.handover", *Appointments::Fulfillment::STAFF.keys, *Appointments::Overtime::REVIEWS, *Appointments::Completion::STAFF.keys))
       if Appointments::Leave.permitted?(user_access)
