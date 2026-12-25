@@ -310,11 +310,13 @@ export function purchaseFeeState(sale, quoteObj, choices, item, balance) {
 }
 
 export function passCardTheme(card, index = 0) {
+  const planId = String(card?.planId || '')
+  if (planId && PLAN_THEME_MAP[planId]) return PLAN_THEME_MAP[planId]
   const name = String(card?.name || '')
   if (name.includes('孝心') || name.includes('6次') || name.includes('六次')) return 'theme-gold'
   if (name.includes('体验')) return 'theme-peach'
   if (name.includes('探访') || name.includes('年')) return 'theme-honey'
-  if (name.includes('组合')) return 'theme-sand'
+  if (name.includes('组合') || (Array.isArray(card?.groups) && card.groups.length > 1)) return 'theme-sand'
   if (name.includes('3次') || name.includes('三次')) return 'theme-apricot'
   return planCardTheme(card, index)
 }
@@ -323,40 +325,47 @@ export function passCardSummary(card, at, ownerId, gifts = [], serviceById = nul
   const rawGroups = cardGroups(card)
   const totalHeld = rawGroups.reduce((n, g) => n + (g.held || 0), 0)
   const totalLocked = rawGroups.reduce((n, g) => n + (g.locked || 0), 0)
+  const totalVoided = rawGroups.reduce((n, g) => n + (g.voided || g.revoked || 0), 0)
   const expired = !card?.void && limitOf(card) < at
   const rawState = passState(card, at)
   const hasTempHold = !card?.void && (totalHeld > 0 || totalLocked > 0)
+  const totalAvailable = card?.void ? 0 : remaining(card)
 
   let state = rawState
-  if (!card?.void && !card?.frozen && !card?.gift && !expired && remaining(card) === 0) {
+  if (!card?.void && !card?.frozen && !card?.gift && !expired && totalAvailable === 0) {
     if (totalLocked > 0 && totalHeld === 0) state = '售后冻结'
     else if (totalHeld > 0) state = '预约占用中'
   }
 
   const active = ['可使用', '待激活', '赠送中', '退款中'].includes(rawState) || hasTempHold
   const bookable = ['可使用', '待激活'].includes(rawState)
-  const hasFullLock = !card?.void && remaining(card) === 0 && totalLocked > 0
+  const hasFullLock = !card?.void && totalAvailable === 0 && totalLocked > 0
   const isFrozen = Boolean(card?.gift || card?.frozen || hasFullLock)
   const isGiftedIn = Boolean(card?.buyer && ownerId && card.buyer !== ownerId)
   const sourceLabel = isGiftedIn ? '好友赠送' : '本人购买'
-  const theme = active
-    ? (card?.gift ? 'theme-gift' : (card?.frozen || hasFullLock) ? 'theme-refund' : passCardTheme(card))
-    : 'theme-muted'
+  const theme = passCardTheme(card)
   const giftRound = card?.gift ? (gifts || []).find((g) => g.no === card.gift) || null : null
 
   let periodText = ''
+  let periodParts = []
   if (card?.void) {
     periodText = '本卡已作废'
+    periodParts = ['本卡已作废']
   } else if (card?.expires) {
     periodText = expired
       ? '已于 ' + localTime(card.expires) + ' 过期'
       : '有效至 ' + localTime(card.expires)
+    periodParts = [periodText]
   } else if (card?.activateBy) {
     periodText = expired
       ? '已超激活期限（' + localTime(card.activateBy) + '）'
       : '首用起 ' + validity(card) + ' · ' + localTime(card.activateBy) + ' 前激活'
+    periodParts = expired
+      ? ['已超激活期限', localTime(card.activateBy)]
+      : ['首用起 ' + validity(card), localTime(card.activateBy) + ' 前激活']
   } else {
     periodText = '首次核销激活 · 激活后有效 ' + validity(card)
+    periodParts = ['首用起 ' + validity(card), '不限激活期']
   }
 
   let statusNotice = ''
@@ -364,9 +373,9 @@ export function passCardSummary(card, at, ownerId, gifts = [], serviceById = nul
     statusNotice = '赠送中已冻结' + (giftRound?.end ? ' · 领取截止 ' + localTime(giftRound.end) : '') + ' · 暂不可预约'
   } else if (card?.frozen) {
     statusNotice = '整卡退款处理中 · 已冻结，暂不可预约或赠送'
-  } else if (!card?.void && !expired && remaining(card) === 0 && totalLocked > 0 && totalHeld === 0) {
+  } else if (!card?.void && !expired && totalAvailable === 0 && totalLocked > 0 && totalHeld === 0) {
     statusNotice = '当前剩余次数均处于售后冻结中，结案或驳回后更新'
-  } else if (!card?.void && !expired && remaining(card) === 0 && totalHeld > 0) {
+  } else if (!card?.void && !expired && totalAvailable === 0 && totalHeld > 0) {
     statusNotice = '次数已被预约占用，服务开始前取消可释放恢复'
   } else if (!card?.void && totalLocked > 0) {
     statusNotice = '其中 ' + totalLocked + ' 次处于售后冻结中'
@@ -376,7 +385,7 @@ export function passCardSummary(card, at, ownerId, gifts = [], serviceById = nul
   const groups = rawGroups.map((g, idx) => {
     const ids = Array.isArray(g.ids) ? g.ids : []
     const shared = ids.length > 1
-    const available = left(g)
+    const available = card?.void ? 0 : Math.max(0, left(g))
     const held = g.held || 0
     const used = g.used || 0
     const locked = g.locked || 0
@@ -456,15 +465,272 @@ export function passCardSummary(card, at, ownerId, gifts = [], serviceById = nul
     state,
     active,
     bookable,
+    expired,
     isFrozen,
     isGiftedIn,
     sourceLabel,
     theme,
     giftRound,
     periodText,
+    periodParts,
     statusNotice,
     actionText: bookable ? '去使用 ›' : card?.gift ? '查看赠送 ›' : '查看详情 ›',
-    remaining: remaining(card),
+    remaining: totalAvailable,
+    totalAvailable,
+    totalHeld,
+    totalLocked,
+    totalVoided,
+    multi,
+    activated: Boolean(card?.activated),
+    firstUse: Boolean(card?.groups && (card?.giftable || card?.firstUse || !card?.activated)),
+    groups,
+  }
+}
+
+export function passCardDetail(card, at, ownerId, gifts = [], serviceById = null, liveServiceById = null, catalogState = null) {
+  if (!card) return null
+  const summary = passCardSummary(card, at, ownerId, gifts, serviceById)
+  const rawGroups = cardGroups(card)
+  const expired = summary.expired
+  const totalAvailable = summary.totalAvailable
+
+  const periodParts = card.void
+    ? ['本卡已作废']
+    : card.expires
+      ? [
+          expired
+            ? '已于 ' + localTime(card.expires) + ' 过期'
+            : '有效至 ' + localTime(card.expires),
+        ]
+      : card.activateBy
+        ? expired
+          ? ['已超激活期限', localTime(card.activateBy)]
+          : ['首次核销起 ' + validity(card), localTime(card.activateBy) + ' 前激活']
+        : ['首次核销起 ' + validity(card), '不限激活期']
+
+  let statusNotice = summary.statusNotice
+  if (!statusNotice) {
+    if (card.void) {
+      statusNotice = '本卡已作废，不可继续预约或延期'
+    } else if (expired) {
+      statusNotice = card.expires
+        ? '本卡已过有效期，已保留历史与售后入口'
+        : '已超激活期限，暂停新预约与赠送，保留售后与记录'
+    } else if (totalAvailable === 0 && !summary.totalHeld && !summary.totalLocked) {
+      statusNotice = summary.totalVoided > 0 && rawGroups.every((g) => !(g.used || 0))
+        ? '本卡次数已全部退清，已保留历史记录'
+        : '本卡次数已全部用完，已保留历史记录'
+    }
+  }
+
+  let activationHint = ''
+  if (summary.bookable) {
+    if (!summary.activated && summary.isGiftedIn) {
+      activationHint = '受赠不重置激活期，验证开始才激活'
+    } else if (!summary.activated && summary.firstUse) {
+      activationHint = '预约占用不激活，验证开始才激活'
+    } else {
+      activationHint = '本人和家人都可用，验证开始才核销'
+    }
+  }
+
+  const groups = rawGroups.map((g, idx) => {
+    const ids = Array.isArray(g.ids) ? g.ids : []
+    const shared = ids.length > 1
+    const available = card.void ? 0 : Math.max(0, left(g))
+    const held = g.held || 0
+    const used = g.used || 0
+    const locked = g.locked || 0
+    const voided = g.voided || g.revoked || 0
+    const minutes = Number.isSafeInteger(g.minutes) && g.minutes > 0 ? g.minutes : 0
+    const scopeTag = shared
+      ? ids.length + '项共用'
+      : summary.multi
+        ? '独立计次'
+        : ''
+    const scopeDesc = shared
+      ? '组内 ' + ids.length + ' 项共用剩余次数，不累加'
+      : ''
+
+    const metrics = []
+    if (card.gift) {
+      metrics.push({ label: '赠送冻结', value: available, tone: 'frozen' })
+    } else if (card.frozen && locked === 0 && available > 0) {
+      metrics.push({ label: '冻结余次', value: available, tone: 'frozen' })
+    } else if (!card.void && expired && available > 0) {
+      metrics.push({ label: '已过期余次', value: available, tone: 'muted' })
+    } else {
+      metrics.push({
+        label: '可用',
+        value: available,
+        tone: available > 0 && summary.bookable ? 'accent' : 'muted',
+      })
+    }
+    metrics.push({ label: '已占', value: held, tone: held > 0 ? 'warm' : 'muted' })
+    metrics.push({ label: '已用', value: used, tone: 'muted' })
+    if (locked > 0) metrics.push({ label: '售后冻结', value: locked, tone: 'refund' })
+    if (voided > 0) metrics.push({ label: '已退', value: voided, tone: 'muted' })
+
+    const fallbackDisabled = card.gift
+      ? '赠送中'
+      : card.frozen || (available === 0 && locked > 0)
+        ? '售后冻结'
+        : card.void
+          ? '已作废'
+          : expired
+            ? '已过期'
+            : available === 0 && held > 0
+              ? '预约占用中'
+              : available === 0 && voided > 0 && !used
+                ? '已退清'
+                : '暂无余次'
+
+    const items = ids.map((id) => {
+      const hasLiveLookup = typeof liveServiceById === 'function'
+      const base = typeof serviceById === 'function' ? serviceById(id) : null
+      const baseName = base?.name || ''
+      const itemBookableBase =
+        summary.bookable &&
+        available > 0 &&
+        !card.gift &&
+        !card.frozen &&
+        !card.void &&
+        !expired
+
+      if (catalogState === 'error') {
+        return {
+          id,
+          valid: true,
+          stopped: false,
+          offSale: false,
+          name: baseName || '未匹配服务',
+          note: itemBookableBase ? '服务目录加载失败，请稍后重试' : '',
+          bookable: false,
+          actionText: itemBookableBase ? '目录异常' : fallbackDisabled,
+        }
+      }
+      if (catalogState === 'loading') {
+        return {
+          id,
+          valid: true,
+          stopped: false,
+          offSale: false,
+          name: baseName || '未匹配服务',
+          note: itemBookableBase ? '服务目录加载中，请稍候再试' : '',
+          bookable: false,
+          actionText: itemBookableBase ? '目录加载中' : fallbackDisabled,
+        }
+      }
+      if (hasLiveLookup) {
+        const live = liveServiceById(id) || null
+        if (!live) {
+          if (!base) {
+            return {
+              id,
+              valid: false,
+              stopped: false,
+              offSale: false,
+              name: '未匹配服务',
+              note: '该项目已下架或不存在，暂不可预约',
+              bookable: false,
+              actionText: '项目异常',
+            }
+          }
+          return {
+            id,
+            valid: true,
+            stopped: false,
+            offSale: false,
+            unavailable: true,
+            name: base.name,
+            note: '当前服务目录暂未开放此项目，原卡权益保留',
+            bookable: false,
+            actionText: itemBookableBase ? '暂不可约' : fallbackDisabled,
+          }
+        }
+        if (live.stopped) {
+          return {
+            id,
+            valid: true,
+            stopped: true,
+            offSale: Boolean(live.offSale),
+            name: live.name || baseName || '未匹配服务',
+            note: '该项目已停止履约，请联系客服处理',
+            bookable: false,
+            actionText: '停止履约',
+          }
+        }
+        return {
+          id,
+          valid: true,
+          stopped: false,
+          offSale: Boolean(live.offSale),
+          name: live.name || baseName || '未匹配服务',
+          note: live.offSale ? '已停售 · 本卡仍可兑换' : '',
+          bookable: itemBookableBase,
+          actionText: itemBookableBase ? '去预约' : fallbackDisabled,
+        }
+      }
+      if (!base) {
+        return {
+          id,
+          valid: false,
+          stopped: false,
+          offSale: false,
+          name: '未匹配服务',
+          note: '该项目已下架或不存在，暂不可预约',
+          bookable: false,
+          actionText: '项目异常',
+        }
+      }
+      if (base.stopped) {
+        return {
+          id,
+          valid: true,
+          stopped: true,
+          offSale: Boolean(base.offSale),
+          name: base.name,
+          note: '该项目已停止履约，请联系客服处理',
+          bookable: false,
+          actionText: '停止履约',
+        }
+      }
+      return {
+        id,
+        valid: true,
+        stopped: false,
+        offSale: Boolean(base.offSale),
+        name: base.name,
+        note: base.offSale ? '已停售 · 本卡仍可兑换' : '',
+        bookable: itemBookableBase,
+        actionText: itemBookableBase ? '去预约' : fallbackDisabled,
+      }
+    })
+
+    return {
+      key: g.key || '',
+      renderKey: g.key || g.id || String(idx),
+      name: g.group || g.name || '套餐服务',
+      shared,
+      scopeTag,
+      scopeDesc,
+      minutes,
+      available,
+      held,
+      used,
+      locked,
+      voided,
+      metrics,
+      items,
+      raw: g,
+    }
+  })
+
+  return {
+    ...summary,
+    periodParts,
+    statusNotice,
+    activationHint,
     groups,
   }
 }

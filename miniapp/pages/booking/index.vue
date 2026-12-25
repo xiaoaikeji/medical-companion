@@ -4,7 +4,7 @@ import { addPoints, claim, refreshAccount } from '@/utils/benefits.js'
 import { careIcons } from '@/config/care-icons.js'
 import { ref, computed, reactive, watch } from 'vue'
 import { onLoad, onShow, onUnload } from '@dcloudio/uni-app'
-import { privatePage, user, go, selection, toast, lab, businessTime, bookingTeam, selectableWorkers } from '@/store/local.js'
+import { privatePage, user, go, back, selection, toast, lab, businessTime, bookingTeam, selectableWorkers } from '@/store/local.js'
 import { binding, needsMobile, verifyPhone } from '@/store/account.js'
 import { catalog, region, regions } from '@/store/catalog.js'
 import { place } from '@/store/booking.js'
@@ -82,6 +82,18 @@ const careLabel = computed(() => {
 let baseItem
 const trial = ref(null)
 const total = computed(() => quote(user.value, d))
+const selectedPass = computed(() =>
+  total.value?.pass ? user.value?.passes?.find((c) => c.id === total.value.pass) || null : null,
+)
+const planDisplay = computed(() => {
+  const t = total.value
+  if (!t) return ''
+  const labelFn = typeof cardLabel === 'function' ? cardLabel : (c) => '卡号 ' + c.id
+  const passTag = selectedPass.value ? ' · ' + labelFn(selectedPass.value) : ''
+  if (t.reason === '请先确认时间' && t.pass) return t.label + passTag + '（选时间后确认）'
+  if (t.reason) return t.reason
+  return t.label + passTag
+})
 // 勾选只针对当前显示的费用和方案，变价或重选权益需要再次核对。
 watch(() => valid.value && d.item && [total.value.id, total.value.amount, total.value.reason].join('|'), () => {
   reviewed.value = false
@@ -170,7 +182,12 @@ onLoad((q) => {
   d.days = catalog.value.days
   if (q.pass) {
     d.plan = q.group ? q.pass + '-' + q.group : q.pass
-    d.item.minutes = previewPlan(user.value, d, baseItem).minutes
+    const p = previewPlan(user.value, d, baseItem)
+    if (p.total.pass === q.pass && (!p.total.reason || p.total.reason === '请先确认时间')) {
+      d.item.minutes = p.minutes
+    } else {
+      message.value = '所选套餐卡当前不可用（' + (p.total.reason || '权益已变更') + '），请重新选择结算方式'
+    }
   }
   d.requested = old?.assigned || old?.requested || q.person || ''
   if (old) {
@@ -397,8 +414,8 @@ function again() {
       kind="error"
       title="预约资料暂不可用"
       description="请返回重选或重试"
-      primary="重新加载"
-      @primary="error = false"
+      :primary="d.item ? '重新加载' : '返回上一页'"
+      @primary="d.item ? (error = false) : back()"
     />
     <template v-else>
       <view v-if="busy" class="sending" @touchmove.stop.prevent>正在核对预约，请稍候</view>
@@ -471,7 +488,7 @@ function again() {
             constraints.error || '当前时段暂时无人可接，可改时间或提交客服协调' }}</view>
           <view class="bc-between base-price">服务基础费用<text>{{ currency(d.price) }}</text></view>
           <view class="bc-between plan" hover-class="bc-press" @tap="openPlans">
-            会员 / 次卡<text class="bc-val">{{ total.reason || total.label }} ›</text>
+            会员 / 次卡<text class="bc-val">{{ planDisplay }} ›</text>
           </view>
           <view class="bc-between bill" hover-class="bc-press" @tap="panel = '费用明细'">
             <text>{{ constraints.empty ? '预估金额' : '应付金额' }} ⓘ</text>
@@ -574,7 +591,7 @@ function again() {
           >服务费用<text>¥{{ money(d.price) }}</text></view
         >
         <view class="bc-row plan" hover-class="bc-press" @tap="openPlans"
-          >结算与优惠<text class="bc-val">{{ total.reason || total.label }} ›</text></view
+          >结算与优惠<text class="bc-val">{{ planDisplay }} ›</text></view
         >
         <view class="bc-row" v-if="total.off"
           >{{ total.pass ? '占用1次' : '优惠' }}<text>−¥{{ money(total.off) }}</text></view
@@ -652,7 +669,7 @@ function again() {
             <view class="bc-row">办理事项<text class="bc-val">{{ d.task }}</text></view>
             <view class="bc-row">交接方式<text class="bc-val">{{ d.delivery }}</text></view>
           </template>
-          <view class="bc-row">{{ d.item.name }} · {{ serviceDuration(d.item) }}<text class="bc-val">{{ total.label }}</text></view>
+          <view class="bc-row">{{ d.item.name }} · {{ serviceDuration(d.item) }}<text class="bc-val">{{ planDisplay }}</text></view>
           <view class="bc-between bill">{{ constraints.empty ? '预估金额' : '应付金额' }}<text>{{ total.reason || currency(total.amount) }}</text></view>
           <view class="bc-note">{{ constraints.empty ? '暂时无人可接，客服协调前不收费。' : total.pass ? '确认后占用 1 次卡次，不发起支付。' : notice }}</view>
           <view class="bc-between">
