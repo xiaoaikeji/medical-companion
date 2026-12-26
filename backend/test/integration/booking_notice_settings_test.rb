@@ -20,7 +20,13 @@ class BookingNoticeSettingsTest < ActionDispatch::IntegrationTest
     assert_select "#booking-settings-form [data-admin-submit]", count: 1
     assert_select "#buyer-notices input[value='0'][checked]", count: 8
     assert_select "#buyer-notices input[value='1'][checked]", count: 0
-    assert_select "#buyer-notices", /未指定公众号、未绑定对应模板或下单人未关注/
+    help = css_select("#buyer-notices-title button[data-bs-toggle=tooltip]").sole["title"]
+    assert_match(/下单小程序指定的公众号只提醒下单人，代家人预约也一样/, help)
+    assert_match(/未指定公众号、未绑定模板或下单人未关注时不发/, help)
+    assert_match(/重新开启只提醒新事项.*重要性只影响新提醒，不改变开关/, help)
+    assert_match(/重试用尽仍失败或发送结果不明时，客服在共享待办跟进/, help)
+    assert_select "#buyer-notices > p", count: 0
+    assert_select "#buyer-notices-title + .settings-row", /服务人员已接单/
     submit(state)
     assert_redirected_to admins_booking_settings_path
     assert_empty Setting.where(key: %w[notifications booking])

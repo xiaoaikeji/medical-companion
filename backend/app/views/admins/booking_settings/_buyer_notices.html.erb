@@ -2,12 +2,10 @@
 <% settings = Setting.find_or_initialize_by(key: "notifications") unless form
    fields = @notice_fields %>
 <section id="buyer-notices" class="border-top mt-3 pt-4" aria-labelledby="buyer-notices-title">
-  <h2 class="card-title mb-1 d-flex align-items-center gap-1" id="buyer-notices-title">
+  <h2 class="card-title mb-2 d-flex align-items-center gap-1" id="buyer-notices-title">
     下单人公众号提醒
-    <%= render "admins/shared/field_help", label: "查看下单人公众号提醒说明", text: "按下单时的小程序发送，代家人预约也只提醒下单人。重新开启后只提醒新发生的事项。" %>
+    <%= render "admins/shared/field_help", label: "查看下单人公众号提醒说明", text: "下单小程序指定的公众号只提醒下单人，代家人预约也一样。未指定公众号、未绑定模板或下单人未关注时不发。重新开启只提醒新事项。修改重要性只影响新提醒，不改变开关。重要提醒重试用尽仍失败或发送结果不明时，客服在共享待办跟进。" %>
   </h2>
-  <p class="text-secondary mb-1">未指定公众号、未绑定对应模板或下单人未关注时，不发送提醒。</p>
-  <p class="text-secondary mb-2">重要提醒用完重试次数仍未发出，或发送结果不明时，客服可在共享待办跟进。修改重要性只影响之后进入发送队列的提醒，不改变开关。</p>
   <% Directory::Change::NOTICE_LABELS.each do |key, label| %>
     <% kind = key.sub("notice_", "notice_important_")
        help = key == "notice_material_reminder" ? "还需设置上方的补交提醒提前量，且本单有补交截止时间。" : nil %>
