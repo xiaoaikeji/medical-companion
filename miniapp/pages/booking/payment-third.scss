@@ -1,0 +1,31 @@
+/* 预约收款和结果共用的原单摘要，样式只进入本目录两页。 */
+.cashier-c {
+  --care-brand:#14817f;
+  --care-background:#f4f5f9;
+  --care-price:#df6019;
+  --care-muted:#636d78;
+  --care-text:#21242a;
+  --care-action:#ed742b;
+  font-size:max(14px,28rpx);
+  line-height:1.5;
+  padding-bottom:calc(168rpx + env(safe-area-inset-bottom));
+  overflow-wrap:anywhere;
+  .care-header { background:#fff; color:var(--care-text); }
+  .amount { color:var(--care-price); font-weight:650; font-variant-numeric:tabular-nums; }
+  .receipt { background:white; border-radius:30rpx; }
+  .tear { border-top:2rpx dashed #dce4e8; position:relative; margin:0 -12rpx; }
+  .tear::before,.tear::after { content:''; position:absolute; top:-14rpx; width:28rpx; height:28rpx; background:var(--care-background); border-radius:50%; }
+  .tear::before { left:-36rpx; }
+  .tear::after { right:-36rpx; }
+  .row { display:flex; align-items:baseline; justify-content:space-between; gap:18rpx; color:var(--care-muted); padding:12rpx 0; }
+  .row text { max-width:72%; min-width:0; color:var(--care-text); text-align:right; }
+  .muted,.preview { color:var(--care-muted); font-size:max(13px,26rpx); }
+  .preview { display:flex; justify-content:center; align-items:center; min-height:44px; margin:10rpx 0; }
+  button { display:flex; align-items:center; justify-content:center; margin:0 auto; min-height:max(44px,92rpx); font-size:max(15px,31rpx); line-height:1.4; font-weight:500; border-radius:60rpx; background:none; padding:12rpx 30rpx; color:#116f71; }
+  button::after { border:0; }
+  .primary { background:var(--care-action); color:white; }
+  .primary[disabled] { background:#e1e5e8; color:#646e79; }
+  .button-hover { opacity:.72; }
+  .missing { text-align:center; padding:30vh 40rpx 0; font-size:32rpx; }
+  .missing button { margin-top:40rpx; width:280rpx; }
+}

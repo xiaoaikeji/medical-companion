@@ -2,13 +2,15 @@
 import { ref, computed } from 'vue'
 import { onShow, onHide, onUnload } from '@dcloudio/uni-app'
 import { careIcons } from '@/config/care-icons.js'
-import { secondAppearance } from '@/store/appearance.js'
+import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
 import { localTime, money } from '@/utils/format.js'
 import { currentOrder } from '@/store/booking.js'
-import { user,go } from '@/store/local.js'
+import { user, go, back } from '@/store/local.js'
 import { checkout, channels, queryOriginal, queryChannels } from '@/utils/settlement.js'
 const { order: o, open } = currentOrder(true)
 const queryChoice = ref(0)
+const imageError = ref(false)
+const coverError = ref('')
 const modes = [...channels, '模拟付款期限已到']
 function simulate(e) {
   if (!o.value || o.value.busy) return
@@ -21,30 +23,118 @@ function simulate(e) {
 }
 const tick = ref(Date.now()),
   choice = ref(0)
-let timer
+let timer, active = false
 function stop() {
+  active = false
   clearInterval(timer)
 }
 onShow(() => {
   stop()
+  active = true
   tick.value = Date.now()
   timer = setInterval(() => (tick.value = Date.now()), 1000)
 })
 onHide(stop)
 onUnload(stop)
-const left = computed(() => Math.max(0, Math.ceil((o.value.deadline - tick.value) / 1000)))
+const left = computed(() => Math.max(0, Math.ceil(((o.value?.deadline || 0) - tick.value) / 1000)))
 const countdown = computed(() => Math.floor(left.value / 60) + ':' + String(left.value % 60).padStart(2, '0'))
-const querying = computed(() => o.value.status === '待付款' && (o.value.payment === '核实中' || !left.value))
-async function pay() {
-  if (!o.value || o.value.busy) return
+const querying = computed(() => o.value?.status === '待付款' && (o.value.payment === '核实中' || !left.value))
+const step = computed(() => {
+  const x = o.value
+  if (!x || x.status !== '待付款' || !Number.isSafeInteger(x.amount) || x.amount < 0) return 'detail'
+  if (x.payment === '核实中') return 'query'
+  if (x.payment !== '未付') return 'detail'
+  if (x.amount && !left.value) return 'query'
+  if (x.review) return 'detail'
+  return x.amount ? 'pay' : 'cover'
+})
+const photo = computed(() => {
+  const src = o.value?.item?.photo
+  return src?.startsWith('/static/care/') ? src : ''
+})
+const paymentLabel = computed(() => {
+  const x = o.value
+  if (step.value === 'pay') return '应付金额'
+  if (step.value === 'cover') return '无需现金支付'
+  if (x?.payment === '已付款') return '原实付金额'
+  if (x?.payment === '权益结清') return '权益已结清'
+  if (x?.payment === '已关闭') return '交易已关闭'
+  if (x?.status === '待客服协调') return '待客服协调'
+  return '原单金额'
+})
+function detail() {
+  const x = o.value
+  if (!x || x.busy) return
+  if (x.kind) go('benefits/purchase', { no: x.no }, true)
+  else open('orders/detail', true)
+}
+async function pay(intent) {
+  if (!o.value || o.value.busy || !active) return
   const current = o.value
-  if (querying.value) await queryOriginal(user.value, current, queryChoice.value)
+  const third = thirdAppearance.value
+  if (third) {
+    tick.value = Date.now()
+    // 旧的查款按钮不能在状态变化后变成一次新付款。
+    if (intent !== step.value || intent === 'detail') return
+  }
+  if (third ? intent === 'query' : querying.value) await queryOriginal(user.value, current, queryChoice.value)
   else await checkout(user.value, current, choice.value)
-  if (o.value === current && !current.review) open('booking/result', true)
+  if (!active || o.value !== current) return
+  if (third && current.status === '待付款' && !current.amount) {
+    coverError.value = '暂时无法确认权益，请返回订单核对安排'
+    return
+  }
+  if (!current.review || (third && current.status !== '待付款')) open('booking/result', true)
 }
 </script>
 <template>
-  <view v-if="o" class="bc care-page" :class="{ 'care-second': secondAppearance }">
+  <view v-if="thirdAppearance" class="care-page cashier-c">
+    <view class="care-header"><custom-page-header back :title="!o || step === 'detail' ? '订单信息' : step === 'query' ? '查询原单' : step === 'cover' ? '确认权益' : '支付订单'" /></view>
+    <template v-if="o">
+      <view class="aqua">
+        <view class="receipt">
+          <view class="balance">
+            <view class="label">{{ paymentLabel }}</view>
+            <view v-if="o.amount > 0 && o.status !== '待客服协调'" class="amount"><text>¥</text>{{ money(o.amount) }}</view>
+            <template v-if="step === 'pay'">
+              <view class="remaining"><view class="clock" />剩余付款时间 <text>{{ countdown }}</text></view>
+              <view v-if="o.hold" class="muted reserved">该时段为你保留至付款截止时间</view>
+            </template>
+            <view v-else-if="step === 'query'" class="hint">{{ o.payment === '核实中' ? '款项核实中，请勿重复支付' : '付款时间已到，请查询原单' }}</view>
+            <view v-else-if="o.status === '待客服协调'" class="hint">安排确认前暂不收费</view>
+            <view v-else-if="o.review || coverError" class="hint">{{ o.review || coverError }}</view>
+          </view>
+          <view class="tear" />
+          <view class="subject">
+            <image v-if="photo && !imageError" :src="photo" mode="aspectFill" aria-hidden="true" @error="imageError = true" />
+            <view class="caption">
+              <view class="name">{{ o.name }}</view>
+              <view class="muted">{{ o.kind === 'fee' ? '会员等级' : o.kind ? '所购套餐' : localTime(o.start) }}</view>
+            </view>
+          </view>
+          <view class="row" v-if="!o.kind">服务人员<text>{{ o.person || o.requestedPerson || '平台安排' }}</text></view>
+          <view class="row" v-if="o.quote?.label && !o.kind">结算方式<text>{{ o.quote.label }}{{ o.quote.points ? ' · 用 ' + o.quote.points + ' 积分' : '' }}</text></view>
+          <view class="row">订单号<text selectable>{{ o.no }}</text></view>
+          <view v-if="o.paymentNo" class="row">支付单号<text selectable>{{ o.paymentNo }}</text></view>
+        </view>
+      </view>
+      <view v-if="step === 'pay'" class="method-c">
+        <image :src="careIcons.payment" aria-hidden="true" />微信支付<view class="check" />
+      </view>
+      <picker v-if="step === 'pay' || (step === 'query' && o.paymentNo)" class="channel"
+        :disabled="o.busy" :range="step === 'query' ? queryChannels : modes" :value="step === 'query' ? queryChoice : choice" @change="simulate">
+        <view class="preview">开发预览 · {{ step === 'query' ? queryChannels[queryChoice] : modes[choice] }} ›</view>
+      </picker>
+      <view class="dock">
+        <button v-if="step === 'query'" class="primary query" :disabled="o.busy" @tap="pay('query')">{{ o.busy ? '正在查询…' : '查询原单' }}</button>
+        <button v-else-if="step === 'pay'" class="primary pay" :disabled="o.busy" @tap="pay('pay')">{{ o.busy ? '正在核对…' : '确认支付' }}</button>
+        <button v-else-if="step === 'cover' && !coverError" class="primary cover" :disabled="o.busy" @tap="pay('cover')">确认使用权益</button>
+        <button v-else class="primary detail" :disabled="o.busy" @tap="detail">查看订单</button>
+      </view>
+    </template>
+    <view v-else class="missing">当前无法查看这笔订单<button class="primary" @tap="back">返回</button></view>
+  </view>
+  <view v-else-if="o" class="bc care-page" :class="{ 'care-second': secondAppearance }">
     <view class="care-header"><custom-page-header :inverse="!secondAppearance" back :title="querying ? '查询原单' : '支付订单'" /></view>
     <view class="sum"
       ><view>{{ querying ? '原单金额' : '支付金额' }}</view>
@@ -137,4 +227,31 @@ async function pay() {
 .care-second .bc-money { font-size:35rpx; }
 .care-second .channel { min-height:44px; display:block; }
 .care-second .bc-row text { min-width:0; max-width:70%; overflow-wrap:anywhere; text-align:right; }
+</style>
+
+<style scoped lang="scss" src="./payment-third.scss"></style>
+<style scoped>
+.aqua { background:linear-gradient(180deg,#d4f6f2,#f4f5f9 345rpx); padding:28rpx 24rpx 0; }
+.receipt { padding:0 34rpx 30rpx; }
+.balance { padding:46rpx 0 38rpx; text-align:center; }
+.label { font-size:30rpx; font-weight:500; }
+.amount { font-size:80rpx; line-height:1.3; margin:8rpx 0 20rpx; }
+.amount text { font-size:42rpx; margin-right:6rpx; }
+.remaining { display:inline-flex; align-items:center; gap:12rpx; background:#eaf9f7; color:#126e6e; padding:9rpx 22rpx; border-radius:40rpx; font-size:max(13px,26rpx); }
+.remaining text { font-variant-numeric:tabular-nums; font-weight:600; }
+.clock { width:26rpx; height:26rpx; border:3rpx solid; border-radius:50%; position:relative; }
+.clock::after { content:''; position:absolute; top:14%; left:43%; width:28%; height:32%; border:solid currentColor; border-width:0 0 2rpx 2rpx; transform:skewY(22deg); }
+.reserved,.hint { margin-top:18rpx; }
+.hint { font-size:27rpx; color:#a74717; }
+.subject,.method-c { display:flex; align-items:center; gap:22rpx; }
+.subject { margin:30rpx 0 14rpx; }
+.subject image { width:104rpx; height:104rpx; flex:none; border-radius:20rpx; }
+.caption { min-width:0; }
+.name { font-size:33rpx; font-weight:600; margin-bottom:8rpx; }
+.method-c { margin:22rpx 24rpx 0; padding:30rpx 34rpx; background:white; border-radius:28rpx; font-size:30rpx; }
+.method-c image { width:48rpx; height:48rpx; }
+.check { width:36rpx; height:36rpx; background:#269f99; border-radius:50%; margin-left:auto; }
+.check::after { content:''; display:block; width:15rpx; height:8rpx; border:solid white; border-width:0 0 3rpx 3rpx; transform:rotate(-45deg); margin:9rpx auto; }
+.dock { position:fixed; bottom:0; left:0; right:0; background:white; border-radius:32rpx 32rpx 0 0; padding:16rpx 42rpx calc(16rpx + env(safe-area-inset-bottom)); }
+.dock .primary { width:100%; padding:0 32rpx; }
 </style>

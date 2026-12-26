@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { onShow, onHide, onUnload } from '@dcloudio/uni-app'
-import { secondAppearance } from '@/store/appearance.js'
+import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
 import { currentOrder, returnToMember } from '@/store/booking.js'
 import { user, fallback,go } from '@/store/local.js'
 import { settled, queryOriginal, queryChannels } from '@/utils/settlement.js'
@@ -19,7 +19,50 @@ onShow(() => {
 })
 onHide(stop)
 onUnload(stop)
-const querying = computed(() => o.value.payment === '核实中' || (expired.value && o.value.status === '待付款'))
+const querying = computed(() => {
+  const x = o.value
+  return x?.status === '待付款' && (!thirdAppearance.value || x.amount > 0) && (x.payment === '核实中' || expired.value)
+})
+const canRetry = computed(() => {
+  const x = o.value
+  return x?.status === '待付款' && x.payment === '未付' && x.amount > 0 && !x.review && !expired.value
+})
+const outcome = computed(() => {
+  const x = o.value
+  if (!x) return {}
+  if (x.payment === '已关闭') return { tone: 'closed', heading: '交易已关闭', note: '本单未付款，相关占用已释放' }
+  if (settled(x)) {
+    const covered = x.payment === '权益结清'
+    let note
+    if (x.kind) note = x.card ? '新卡已发放，可在卡片详情中查看' : '新等级已生效，可在会员中心查看'
+    else if (x.status === '已取消') note = '预约已取消，请在原订单查看处理进度'
+    else if (x.status !== '待确认') note = x.status
+    else if (x.review) note = x.review
+    else if (x.assigned) note = '服务人员已接单，请查看待补资料'
+    else if (!x.start) note = '请在订单中补充服务时间'
+    else if (x.invitation) note = '已邀请' + x.invitation.name + '，等待接单'
+    else note = '等待平台安排服务人员'
+    return { tone: 'success', heading: covered ? '权益已确认' : '支付成功', note }
+  }
+  if (x.status !== '待付款') return { tone: 'waiting', heading: x.status, note: '请在原订单查看进度' }
+  if (x.payment === '核实中') return { tone: 'waiting', heading: '款项核实中', note: x.review || '请查询原单，勿重复支付' }
+  if (!x.amount) return { tone: 'waiting', heading: '待确认权益', note: '请返回原订单核对，无需现金支付' }
+  if (expired.value) return { tone: 'waiting', heading: '付款时间已到', note: '请查询原单确认交易结果' }
+  if (x.review) return { tone: 'waiting', heading: '暂不能付款', note: x.review }
+  return {
+    tone: x.result === '支付失败' ? 'failed' : 'waiting',
+    heading: x.result || '尚未付款',
+    note: (x.kind ? '订单' : '预约') + '仍保留，请在付款期限内完成支付',
+  }
+})
+function retry() {
+  if (!o.value || o.value.busy || !canRetry.value) return
+  if (Date.now() >= o.value.deadline) {
+    expired.value = true
+    return
+  }
+  open('booking/pay', true)
+}
 const title = computed(
   () =>
     ({ 已付款: '支付成功', 权益结清: '权益已确认', 核实中: '支付结果核实中', 已关闭: '交易已关闭' })[
@@ -43,23 +86,63 @@ const hint = computed(() =>
 )
 function detail(){
  const x=o.value
- if(!x)return
+ if(!x || (thirdAppearance.value && x.busy))return
  if(!x.kind)return open('orders/detail',true)
  if(!settled(x))return go('benefits/purchase',{no:x.no},true)
- if(secondAppearance.value && x.kind==='fee')return returnToMember()
+ if((secondAppearance.value || thirdAppearance.value) && x.kind==='fee')return returnToMember()
  return x.card?go('benefits/cards',{card:x.card},true):go('benefits/index',{},true)
 }
 function home() {
   uni.switchTab({ url: fallback })
 }
 function query() {
-  if (!o.value || o.value.busy) return
+  if (!o.value || o.value.busy || !querying.value) return
   queryOriginal(user.value, o.value, queryChoice.value)
   queryChoice.value = 0
 }
 </script>
 <template>
-  <view v-if="o" class="care-page bc" :class="{ 'care-second': secondAppearance }">
+  <view v-if="thirdAppearance" class="care-page cashier-c result-c">
+    <view class="care-header"><custom-page-header back title="支付结果" /></view>
+    <template v-if="o">
+      <view class="status" role="status">
+        <view class="scene" aria-hidden="true">
+          <image src="/static/care/c-clinic.svg" mode="aspectFit" />
+          <view class="seal" :class="outcome.tone"><view /></view>
+        </view>
+        <view class="heading">{{ outcome.heading }}</view>
+        <view class="message">{{ outcome.note }}</view>
+      </view>
+      <view class="receipt">
+        <view class="summary">
+          <view class="name">{{ o.name }}</view>
+          <view v-if="o.amount > 0 && o.status !== '待客服协调'" class="figure">
+            <text>{{ settled(o) ? '实付' : canRetry ? '待付' : '原单' }}</text>
+            <text class="amount">¥{{ money(o.amount) }}</text>
+          </view>
+          <text v-else-if="o.amount === 0 && o.payment === '权益结清'" class="benefit">无需支付</text>
+        </view>
+        <view class="tear" />
+        <view v-if="o.quote?.pass" class="row">本次用卡<text>{{ o.quote.label }}</text></view>
+        <view v-if="o.quote?.pass && o.occupied && !o.used && o.payment === '权益结清'" class="muted pass">已占用 1 次，服务开始后核销</view>
+        <view class="row">订单号<text selectable>{{ o.no }}</text></view>
+        <view v-if="o.paymentNo" class="row">支付单号<text selectable>{{ o.paymentNo }}</text></view>
+      </view>
+      <view class="result-actions">
+        <button v-if="querying" class="primary query" :disabled="o.busy" @tap="query">{{ o.busy ? '正在查询…' : '查询原单' }}</button>
+        <button v-else-if="canRetry" class="primary retry" :disabled="o.busy" @tap="retry">继续支付</button>
+        <button class="detail" :class="{ primary: !querying && !canRetry }" :disabled="o.busy" @tap="detail">
+          {{ o.kind && settled(o) ? o.card ? '查看新卡' : '会员中心' : '查看订单' }}
+        </button>
+        <button v-if="!querying && !canRetry" class="home" @tap="home">返回首页</button>
+      </view>
+      <picker v-if="querying && o.paymentNo" class="query-channel" :disabled="o.busy" :range="queryChannels" :value="queryChoice" @change="queryChoice = +$event.detail.value">
+        <view class="preview">开发预览 · {{ queryChannels[queryChoice] }} ›</view>
+      </picker>
+    </template>
+    <view v-else class="missing">当前无法查看这笔订单<button class="primary home" @tap="home">返回首页</button></view>
+  </view>
+  <view v-else-if="o" class="care-page bc" :class="{ 'care-second': secondAppearance }">
     <view class="care-header"><custom-page-header :inverse="!secondAppearance" back title="支付结果" /></view>
     <view v-if="secondAppearance" class="band" />
     <view class="wrap">
@@ -123,4 +206,36 @@ function query() {
 .service { margin-top:35rpx; padding:24rpx 16rpx; background:var(--care-tint); font-size:27rpx; overflow-wrap:anywhere; }
 .care-second .actions { gap:20rpx; margin-top:52rpx; }
 .care-second .actions .bc-grow { flex:1; min-height:44px; box-sizing:border-box; }
+</style>
+
+<style scoped lang="scss" src="./payment-third.scss"></style>
+<style scoped>
+.result-c { padding-bottom:calc(26rpx + env(safe-area-inset-bottom)); }
+.status { text-align:center; padding:clamp(42rpx,7vh,128rpx) 48rpx 44rpx; }
+.scene { position:relative; width:280rpx; height:218rpx; margin:0 auto 28rpx; }
+.scene image { width:100%; height:100%; }
+.seal { width:90rpx; height:90rpx; position:absolute; right:17rpx; bottom:0; border:7rpx solid #f4f5f9; border-radius:50%; display:flex; justify-content:center; align-items:center; color:#fff; }
+.success { background:linear-gradient(130deg,#49c5ad,#29a8b4); }
+.success view { width:36rpx; height:20rpx; margin-bottom:8rpx; border:solid; border-width:0 0 6rpx 6rpx; transform:rotate(-45deg); }
+.waiting { background:#ee8137; }
+.waiting view { border:4rpx solid; width:46rpx; height:46rpx; border-radius:50%; position:relative; }
+.waiting view::before { content:''; position:absolute; top:15%; left:43%; width:26%; height:34%; border:solid; border-width:0 0 4rpx 4rpx; transform:skewY(22deg); }
+.closed { background:#82929f; }
+.closed view { background:currentColor; width:34rpx; height:5rpx; border-radius:6rpx; }
+.failed { background:#dc6936; }
+.failed view { width:6rpx; height:26rpx; border-radius:6rpx; margin-bottom:10rpx; position:relative; background:currentColor; }
+.failed view::after { content:''; position:absolute; top:32rpx; left:0; width:6rpx; height:6rpx; background:currentColor; border-radius:50%; }
+.heading { font-size:max(21px,44rpx); font-weight:600; }
+.message { font-size:max(14px,28rpx); color:var(--care-muted); margin-top:10rpx; }
+.receipt { margin:0 36rpx; padding:28rpx 34rpx 22rpx; }
+.summary { display:flex; align-items:center; justify-content:space-between; gap:22rpx; flex-wrap:wrap; padding-bottom:24rpx; }
+.name { flex:1 1 48%; min-width:0; font-size:max(15px,31rpx); font-weight:600; }
+.figure { display:flex; gap:10rpx; align-items:baseline; color:var(--care-muted); font-size:25rpx; }
+.amount { font-size:38rpx; }
+.benefit { color:#116f71; }
+.tear { margin-bottom:14rpx; }
+.pass { text-align:right; margin-bottom:12rpx; }
+.result-actions { margin:50rpx auto 0; width:340rpx; min-width:158px; }
+.result-actions button { margin:8rpx auto; width:100%; }
+.result-c .query-channel { padding:0; }
 </style>
