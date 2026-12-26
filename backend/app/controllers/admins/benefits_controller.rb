@@ -5,7 +5,9 @@ module Admins
 
     def index
       rows = @records
-      if (query = @filters[:q])
+      if @number_lookup
+        rows = @number_lookup
+      elsif (query = @filters[:q])
         people = user_access.users.matching_identity(query, verified_mobile: user_access.mobile?).select(:id)
         matches = rows.where(user_id: people)
         if @coupon
@@ -14,19 +16,11 @@ module Admins
           rows = matches.or(rows.where(id: PassCard.where(holder_id: people).select(:pass_purchase_id))).or(visible_orders(rows).where(number: query))
         end
       end
-      rows = rows.where(marketing_offer_id: @filters[:offer_id]) if @filters[:offer_id]
-      rows = rows.where(app_id: @filters[:app_id]) if @filters[:app_id]
-      if (state = @filters[:state])
-        rows = if @coupon
-          rows.with_status(state)
-        elsif state == "reviewing"
-          visible_orders(rows).where("refund->'items' @> ?::jsonb", [ { status: "requested" } ].to_json)
-        else
-          rows.where(state: state == "refunded" ? %w[refunded retired] : state)
-        end
-      end
-      @pagy, @items = pagy(rows.order(id: :desc))
+      @pagy, @items = pagy(filtered_records(rows).order(id: :desc))
       load_people(@items)
+      if @number_lookup && (sale = @items.first) && helpers.benefit_order_visible?(sale)
+        @filters[:q] = @context[:q] = sale.number
+      end
     end
 
     def show
@@ -129,6 +123,33 @@ module Admins
       raise Marketing::Denied
     end
 
+    def filtered_records(rows)
+      rows = rows.where(marketing_offer_id: @filters[:offer_id]) if @filters[:offer_id]
+      rows = rows.where(app_id: @filters[:app_id]) if @filters[:app_id]
+      if (state = @filters[:state])
+        rows = if @coupon
+          rows.with_status(state)
+        elsif state == "reviewing"
+          visible_orders(rows).where("refund->'items' @> ?::jsonb", [ { status: "requested" } ].to_json)
+        else
+          rows.where(state: state == "refunded" ? %w[refunded retired] : state)
+        end
+      end
+      rows
+    end
+
+    # A purchase number can look like a phone. Never send protected searches
+    # (including a mask from an old link) to buyer or holder matching.
+    def purchase_number_lookup
+      return if @coupon || params[:desk].present? || user_access.mobile? || !params[:q].is_a?(String)
+
+      number = params[:q].strip
+      return unless number == "••••" || number.count("0-9") >= 11
+      return @records.none unless BusinessNumber::FORMAT.match?(number)
+
+      visible_orders(@records).where(number: number)
+    end
+
     def visible_orders(rows)
       permitted = rows.where(user_id: user_access.users.select(:id))
       permitted.where(app_id: nil).or(permitted.where(app_id: @apps.keys))
@@ -157,6 +178,12 @@ module Admins
       end
       @filters = { origin: @origin, q: user_list_query&.first(100), owner: @owner&.id, back: @back, state: params[:state].presence_in(@states),
         offer_id: params[:offer_id].to_s[/\A[1-9]\d{0,17}\z/], app_id: @apps.keys.find { |id| id.to_s == params[:app_id] } }.compact
+      @number_lookup = purchase_number_lookup
+      if @number_lookup
+        # Only carry the displayed purchase's own number back to its filtered list.
+        number = filtered_records(@number_lookup).where(id: params[:id]).pick(:number) if params[:id]
+        @filters[:q] = number || "••••"
+      end
       @context = @filters.merge(list_page_params)
       if params[:desk].present?
         return head :forbidden unless @kind == "plan" && action_name.in?(%w[show pass_review])

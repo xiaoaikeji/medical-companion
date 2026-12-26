@@ -346,6 +346,100 @@ class MarketingAdminTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "pass number without mobile access searches only the exact visible purchase and survives return" do
+    plan = offer("plan")
+    number = BusinessNumber.generate
+    sale = Marketing::Passes.reserve!(offer: plan, user: @user, number: number, app: @origin_app, version: plan.lock_version)
+    @other.update!(nickname: "旁人#{number}")
+    another = reserve(plan, "other", user: @other)
+    Admins::UserAccess.policy = ->(_) { { app_ids: :all, user_ids: :all, fields: [] } }
+    filters = { app_id: @origin_app.id, state: "reserved", offer_id: plan.id, q: number, page: 1 }
+    get admins_benefits_path("plan", filters)
+    assert_response :ok
+    assert_select "input[name=q][value=?]", number
+    assert_select "tbody tr", count: 1, text: /#{number}/
+    link = css_select("tbody a").sole["href"]
+    assert_equal admins_benefit_path("plan", sale, filters), link
+    get link
+    assert_select "a[href=?]", admins_benefits_path("plan", filters), text: "返回列表"
+    get css_select("a").find { |a| a.text.include?("返回列表") }["href"]
+    assert_select "tbody tr", count: 1, text: /#{number}/
+
+    get admins_benefit_path("plan", another, q: number)
+    assert_select "a[href=?]", admins_benefits_path("plan", q: "••••"), text: "返回列表"
+
+    other = App.create!(provider: "wechat", appid: "alternate", nickname: "分店", status: "active")
+    UserApp.create!(user: @user, app: other, openid: "different")
+    [ { app_id: other.id }, { state: "paid" }, { offer_id: plan.id + 1 }, { owner: @user.id } ].each do |change|
+      get admins_benefits_path("plan", filters.merge(change))
+      assert_select "tbody tr", count: 0
+      refute_includes response.body, number
+    end
+    Admins::UserAccess.policy = ->(_) { { app_ids: [ other.id ], user_ids: :all, fields: [] } }
+    get link
+    assert_response :not_found
+    get admins_benefit_path("plan", sale, q: number)
+    assert_response :ok
+    refute_includes response.body, number
+    get admins_benefits_path("plan", q: number)
+    assert_select "tbody tr", count: 0
+    refute_includes response.body, number
+  end
+
+  test "pass search does not match masked nicknames or reveal long inputs from old links" do
+    phone = "13000000123"
+    number = "261226458219"
+    @user.update!(mobile: phone, mobile_verified_at: Time.current, nickname: "••••")
+    sale = buy(offer("plan"), number).pass_purchase
+    Admins::UserAccess.policy = ->(_) { { app_ids: :all, user_ids: :all, fields: [ :mobile ] } }
+    get admins_benefits_path("plan", q: phone)
+    link = css_select("tbody a").sole["href"]
+    assert_includes link, phone
+    Admins::UserAccess.policy = ->(_) { { app_ids: :all, user_ids: :all, fields: [] } }
+    get link
+    refute_includes response.body, phone
+    [ phone, "+86 130-0000-0123", "130.0000.0123", number.first(11), "#{number}0", "261226458218",
+      "261226-458219", "••••" ].each do |q|
+      get admins_benefits_path("plan", q: q)
+      assert_response :ok
+      assert_select "input[name=q][value=?]", "••••"
+      assert_select "tbody tr", count: 0
+      refute_includes response.body, q unless q == "••••"
+    end
+    get admins_benefits_path("plan", q: @user.user_no)
+    assert_select "tbody tr", count: 1, text: /#{number}/
+    get admins_benefit_path("plan", sale, q: "261226458218")
+    refute_includes response.body, "261226458218"
+    get admins_benefits_path("coupon", q: number)
+    refute_includes response.body, number
+  end
+
+  test "pass search rechecks the original buyer and current holder on old links" do
+    number = BusinessNumber.generate
+    card = buy(offer("plan"), number)
+    token = Marketing::Passes.gift!(card: card, user: @user, number: "transfer", deadline: 1.hour.from_now)
+    Marketing::Passes.receive!(token: token, user: @other)
+    Admins::UserAccess.policy = ->(_) { { app_ids: :all, user_ids: :all, fields: [] } }
+    filters = { q: number, owner: @other.id, back: { q: number, page: 2 }, origin: { from: "offers", q: number, page: 3 } }
+    get admins_benefits_path("plan", filters)
+    assert_select "tbody tr", count: 1, text: /#{number}/
+    link = css_select("tbody a").sole["href"]
+    assert_includes link, "q=#{number}"
+    assert_select "input[name='back[q]'], input[name='origin[q]']", count: 0
+    assert_select "a[href=?]", admins_user_path(@other, page: 2)
+    assert_select "a[href=?]", admins_offers_path("plan", page: 3)
+    get admins_benefits_path("plan", q: number, owner: @user.id)
+    assert_select "tbody tr", count: 0
+    refute_includes response.body, number
+    Admins::UserAccess.policy = ->(_) { { app_ids: :all, user_ids: [ @other.id ], fields: [] } }
+    get link
+    assert_response :ok
+    refute_includes response.body, number
+    get admins_benefits_path("plan", q: number, owner: @other.id)
+    assert_select "tbody tr", count: 0
+    refute_includes response.body, number
+  end
+
   test "transferred purchase is listed for its holder and masks the original customer outside scope" do
     card = buy(offer("plan"))
     token = Marketing::Passes.gift!(card: card, user: @user, number: "gift", deadline: 1.hour.from_now)
