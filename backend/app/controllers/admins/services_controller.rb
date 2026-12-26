@@ -60,6 +60,14 @@ module Admins
       @estimate_error = error.is_a?(ArgumentError) ? "请核对预约日期、时间和加时数量" : error.message
     end
 
+    def image
+      return head :not_found unless @service.image.attached?
+
+      send_data @service.image.download, type: @service.image.content_type, disposition: "inline"
+    rescue ActiveStorage::FileNotFoundError
+      head :not_found
+    end
+
     def estimate_users
       raise Catalog::Denied unless @manage && Marketing.checkout
 
@@ -90,21 +98,32 @@ module Admins
       redirect_to admins_service_path(@service, @context), notice: "服务项目已保存", status: :see_other
     rescue PeizhenForecast::Review => error
       @forecast = error
-      @service.reload if @service.persisted?
+      reset_form
       render :form, status: error.token ? :unprocessable_content : :ok
     rescue Catalog::Denied
       raise
+    rescue MediaUpload::Invalid, MediaUpload::Failed => e
+      reset_form
+      @service.errors.add(:image, e.message)
+      render :form, status: :unprocessable_content
     rescue Catalog::Error, ActiveRecord::ActiveRecordError => e
       flash.now[:alert] = case e
       when Catalog::Error then e.message
       when ActiveRecord::RecordInvalid then e.record.errors.full_messages.join("，")
       else "保存失败，原设置未变化，请刷新重试"
       end
-      @service.reload if @service.persisted?
+      reset_form
       render :form, status: :unprocessable_content
     end
 
     private
+
+    def reset_form
+      @service = @service.persisted? ? @service.reload : Service.new
+      # A stale form must not carry an old removal into the newly loaded version.
+      params[:service].delete(:remove_image)
+      @reselect_cover = @input[:image].present? || @input[:remove_image] == "1"
+    end
 
     def load_benefits
       if Memberships.allowed?(current_admin, user_access, :levels)
@@ -157,7 +176,7 @@ module Admins
     def load_scope
       rights = Catalog.access(current_admin, "service", user_access)
       @manage = rights.include?(:manage)
-      raise Catalog::Denied unless rights.include?(:read) && (@manage || action_name.in?(%w[index show]))
+      raise Catalog::Denied unless rights.include?(:read) && (@manage || action_name.in?(%w[index show image]))
 
       @tree = Catalog.tree("service", admin: current_admin)
       @filters = { q: user_list_query&.first(80), category_id: Directory.id(params[:category_id]),

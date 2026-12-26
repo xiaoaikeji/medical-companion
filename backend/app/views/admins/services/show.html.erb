@@ -1,5 +1,6 @@
 <% content_for :title, "服务详情" %>
-<% s = @service; r = s.rules %>
+<% s = @service; r = s.rules; cover = service_cover(s) %>
+<%= render "admins/shared/image_modal", image: cover, modal_id: "service-cover" if cover %>
 <%= render "admins/shared/enhanced_select_assets" %>
 <%= render layout: "admins/shared/list_page_header", locals: { title: "服务详情", icon: :settings } do %>
   <% if (skill_id = Directory.id(params[:skill_id])) %>
@@ -14,6 +15,12 @@
 <% end %>
 <section class="card mb-3">
   <%= render layout: "admins/shared/form_section", locals: { title: s.name, first: true } do %>
+    <% if cover %>
+      <div class="col-12">
+        <div class="form-label">项目封面</div>
+        <%= render "admins/shared/image_thumbnail", image: cover, modal_id: "service-cover", size: "avatar-xl", fit: "object-contain" %>
+      </div>
+    <% end %>
     <% fields = { "服务编号" => s.code, "所属分类" => @tree.path(s.category_id), "服务状态" => Service::STATES[s.state],
          "平台售价" => financial_amount(s.price), "预计时长" => (s.duration && "#{s.duration} 分钟"), "服务地点" => Service::LOCATIONS[s.location_type],
          "预约提前量" => "#{r['advance_booking'].to_i} 分钟", "加时费用" => (r["overtime"] ? "每 #{r.dig('overtime','unit_minutes')} 分钟 #{financial_amount(r.dig('overtime','unit_cents'))}" : "不提供"),

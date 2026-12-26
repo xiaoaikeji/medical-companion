@@ -442,7 +442,8 @@ class OperationLogDetails
       return Projection.new(rows.merge(subsidy(log)), false)
     end
     if log.category == "catalog" && log.action == "service.save"
-      rows = { "原因" => log.details["reason"], "版本" => log.details["version"] }.compact
+      cover = { "add" => "上传", "replace" => "更换", "remove" => "移除" }[log.details["cover_change"]]
+      rows = { "原因" => log.details["reason"], "版本" => log.details["version"], "项目封面" => cover }.compact
       { "name" => "名称", "category_id" => "分类", "code" => "服务编号", "duration" => "分钟", "enabled" => "履约",
         "location_type" => "地点", "sort" => "排序", "price" => "售价（分）", "original_price" => "划线价（分）",
         "deleted_at" => "归档时间", "recommend" => "推荐", "details" => "介绍与须知", "rules" => "预约和权益条件", "requirements" => "技能和资质", "note" => "内部备注" }.each do |key, label|

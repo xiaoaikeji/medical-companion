@@ -36,7 +36,7 @@ class MiniProgramServicesTest < ActionDispatch::IntegrationTest
       assert_equal [ false, true ], items.first.values_at("on_homepage", "recommend")
       assert_equal({ "id" => @row.id, "category_id" => @root.id, "name" => "半日陪诊", "price_cents" => 29800,
         "original_price_cents" => 32800, "advance_minutes" => 120, "duration_minutes" => 240, "location_type" => "hospital",
-        "on_homepage" => true, "recommend" => false, "intro" => "协助办理手续", "tags" => "门诊陪同" }, items.last)
+        "on_homepage" => true, "recommend" => false, "intro" => "协助办理手续", "tags" => "门诊陪同", "cover_url" => nil }, items.last)
       item = read(@row.id)["item"]
       assert_equal items.last, item.slice(*items.last.keys)
       assert_equal [ "会合", "请带就诊材料", "陪同就诊", "检查费", true ],
@@ -171,6 +171,74 @@ class MiniProgramServicesTest < ActionDispatch::IntegrationTest
     read(@row.id, app: @b, headers: { "REMOTE_ADDR" => ip })
   ensure
     store&.singleton_class&.remove_method(:increment)
+  end
+
+  test "public covers bind the current app, area, service and attachment and respect the new sale scope" do
+    other = service("取报告", @home)
+    @row.image.attach(fixture_file_upload("storage.png", "image/png"))
+    other.image.attach(@row.image.blob)
+    url = read(@row.id).fetch("item").fetch("cover_url")
+    assert_equal url, read["items"].find { |item| item["id"] == @row.id }["cover_url"]
+    assert_equal "http://www.example.com", url.split("/api/").first
+    refute_includes url, @row.image.blob.key
+    refute_includes url, "storage.png"
+    get url
+    assert_response :ok
+    assert_includes response.headers["Cache-Control"], "no-store"
+    assert_equal "image/png", response.media_type
+    assert_equal @row.image.download, response.body.b
+    get url, headers: { "Authorization" => "Bearer expired" }
+    assert_response :unauthorized
+    get url.sub(@a.appid, @b.appid)
+    assert_response :not_found
+    get url.sub("area_id=#{@area.id}", "area_id=#{@other.id}")
+    assert_response :not_found
+    get url.sub("/services/#{@row.id}/", "/services/#{other.id}/")
+    assert_response :not_found
+    get url + "&target=elsewhere"
+    assert_response :bad_request
+
+    @row.image.attach(fixture_file_upload("cover.jpg", "image/jpeg"))
+    get url
+    assert_response :not_found
+    fresh = read(@row.id)["item"]["cover_url"]
+    get fresh
+    assert_response :ok
+    assert_equal "image/jpeg", response.media_type
+    @area.update!(enabled: false)
+    get fresh
+    assert_response :unprocessable_content
+    @area.update!(enabled: true)
+    @branch.update_columns(state: "disabled")
+    get fresh
+    assert_response :not_found
+    @branch.update_columns(state: "active")
+    @row.update!(rules: @row.rules.merge("sale_closed" => true))
+    get fresh
+    assert_response :not_found
+    @row.update!(rules: @row.rules.merge("sale_closed" => false), enabled: false)
+    get fresh
+    assert_response :not_found
+    @row.update!(enabled: true)
+    @row.image.detach
+    get fresh
+    assert_response :not_found
+    assert_nil read(@row.id)["item"]["cover_url"]
+    @a.update!(status: "disabled")
+    get fresh
+    assert_response :forbidden
+  end
+
+  test "cover attachments and blobs are preloaded for the whole page" do
+    4.times do |index|
+      row = service("陪诊#{index}", @home)
+      row.image.attach(fixture_file_upload("storage.png", "image/png"))
+    end
+    assert_queries_match(/FROM "active_storage_attachments"/i, count: 1) do
+      assert_queries_match(/FROM "active_storage_blobs"/i, count: 1) do
+        assert_equal 4, read["items"].count { |row| row["cover_url"] }
+      end
+    end
   end
 
   private

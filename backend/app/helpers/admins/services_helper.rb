@@ -1,4 +1,8 @@
 module Admins::ServicesHelper
+  def service_cover(service)
+    { asset: image_admins_service_path(service), title: "项目封面" } if service.image.attached?
+  end
+
   def service_requirements(service, skills)
     return @input[:requirements].to_h.values if @input
 

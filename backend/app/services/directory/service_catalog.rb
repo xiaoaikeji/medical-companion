@@ -4,7 +4,8 @@ module Directory
     PAGE_SIZE = 20
     FEE_NOTICE = "平台只收约定的服务费和已确认的加时费。挂号、检查、药品、停车等费用请直接付给收费方，平台和服务人员不垫付。".freeze
 
-    def initialize(area)
+    def initialize(area, cover_url:)
+      @cover_url = cover_url
       days = Directory.booking.settings["max_days"]
       @context = { area_id: area.id, max_days: (days if days.is_a?(Integer) && days.positive?) }
       @categories = []
@@ -41,6 +42,10 @@ module Directory
       @context.merge(item: item)
     end
 
+    def cover(id)
+      services.find_by(id: id)&.image_attachment&.blob
+    end
+
     private
 
     # Match Service#bookable! before pagination without loading each service's skills.
@@ -56,12 +61,13 @@ module Directory
         .where.not(id: ServiceSkill.select(:service_id))
       required = scope.where("rules->'no_skill_required' IS NULL OR rules @> ?", { no_skill_required: false }.to_json)
         .where(id: ServiceSkill.select(:service_id)).where.not(id: unusable)
-      exempt.or(required)
+      exempt.or(required).preload(image_attachment: :blob)
     end
 
     def summary(row)
       details = row.details
       { id: row.id, category_id: @roots.fetch(row.category_id), name: row.name,
+        cover_url: (@cover_url.call(row.id, row.image.blob) if row.image.attached?),
         price_cents: row.price, original_price_cents: row.original_price, duration_minutes: row.duration,
         advance_minutes: row.rules.fetch("advance_booking", 0), location_type: row.location_type,
         on_homepage: details.is_a?(Hash) && details["homepage"].is_a?(Hash) && details["homepage"]["position"] == "首页",

@@ -75,6 +75,7 @@ namespace :admins do
   end
   resources :services, except: :destroy do
     get :estimate_users, on: :member
+    get :image, on: :member
   end
   resources :categories, except: %i[show destroy] do
     patch :status, on: :member

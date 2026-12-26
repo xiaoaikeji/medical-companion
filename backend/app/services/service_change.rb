@@ -2,13 +2,30 @@ class ServiceChange
   TEXT = %w[intro steps tags notice included excluded].freeze
   FIELDS = %i[name category_id legacy_code duration price original_price location_type recommend sort note state
               advance_booking overtime_minutes overtime_price position redeem per_yuan cap reward
-              lock_version archive_reason reason acknowledge] + TEXT.map(&:to_sym) + Service::FLAGS.map(&:to_sym)
+              lock_version archive_reason reason acknowledge image remove_image] + TEXT.map(&:to_sym) + Service::FLAGS.map(&:to_sym)
 
   def initialize(record, actor, input)
     @record, @actor, @input = record, actor, input.to_h.with_indifferent_access
   end
 
   def save!(confirmation: nil, preview: false)
+    # Keep uploads outside the catalog lock. A forecast never writes to storage.
+    if !preview && @input[:image].present?
+      raise MediaUpload::Invalid, "请分别选择更换或移除封面" if @input[:remove_image] == "1"
+
+      MediaUpload.attach(@input[:image], as: :content_image) do |blob|
+        # Finish metadata before attaching so a later analysis cannot bump the service version.
+        blob.analyze unless blob.analyzed?
+        persist!(confirmation, preview, blob)
+      end
+    else
+      persist!(confirmation, preview)
+    end
+  end
+
+  private
+
+  def persist!(confirmation, preview, blob = nil)
     Service.transaction(requires_new: true) do
       admin = Admin.lock.find(@actor.id)
       PeizhenCatalog.lock_grant(admin)
@@ -25,18 +42,33 @@ class ServiceChange
       reason = Catalog.archive_reason!(@input[:archive_reason] || @input[:reason],
         was_archived: before["deleted_at"].present?, archived: @record.deleted_at.present?)
       @record.updated_at = Time.current if groups != prior
-      @record.save!
+      cover_change = change_cover(blob) unless preview
+      if cover_change
+        # Version this edit once, including cover-only edits and removals.
+        @record.updated_at_will_change!
+        @record.updated_at = Time.current
+        Service.no_touching { @record.save! }
+      else
+        @record.save!
+      end
       ServiceSkill.replace!(@record, groups)
       subsidy = PeizhenForecast.check!(@record, admin, confirmation, preview: preview, reason: @input[:reason]) if preview || @record.state == "selling"
       Log.record!(actor: admin, category: "catalog", action: "service.save", target: @record,
-        details: { reason: reason || subsidy&.dig(:reason), version: @record.lock_version, before: before, subsidy: subsidy,
+        details: { reason: reason || subsidy&.dig(:reason), version: @record.lock_version, before: before, subsidy: subsidy, cover_change: cover_change,
           after: @record.attributes.slice(*Service::FIELDS).merge("requirements" => groups), effective_at: Time.current.iso8601(6) }.compact)
     end
   rescue Points::Error, Marketing::Error => error
     raise Catalog::Error, error.message
   end
 
-  private
+  def change_cover(blob)
+    return unless blob || @input[:remove_image] == "1"
+    return if !blob && !@record.image.attached?
+
+    action = blob ? (@record.image.attached? ? "replace" : "add") : "remove"
+    @record.image = blob
+    action
+  end
 
   def apply!
     state = @input[:state]

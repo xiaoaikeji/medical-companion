@@ -4,7 +4,7 @@ module Api
       wrap_parameters false
 
       # A supplied credential must pass the normal account and app checks, even on public reads.
-      skip_before_action :require_session, if: -> { action_name.in?(%w[index show]) && request.authorization.nil? }
+      skip_before_action :require_session, if: -> { action_name.in?(%w[index show cover]) && request.authorization.nil? }
       rate_limit to: 600, within: 1.minute, by: -> { "#{@app.id}:#{IpLocation.client_address(request)}" },
         with: -> {
           response.set_header("Retry-After", "60")
@@ -31,7 +31,30 @@ module Api
         render json: item
       end
 
+      def cover
+        id = Directory.id(params[:id])
+        blob = @catalog.cover(id)
+        return head :not_found unless blob && ActiveSupport::SecurityUtils.secure_compare(cover_key(id, blob), params[:key])
+
+        StorageConfiguration.refresh!
+        send_data blob.download, type: blob.content_type, disposition: "inline"
+      rescue ActiveStorage::FileNotFoundError
+        head :not_found
+      rescue IntegrationSettings::ConfigurationError
+        head :service_unavailable
+      end
+
       private
+
+      def cover_url(id, blob)
+        api_mini_program_service_cover_url(@app.appid, id, cover_key(id, blob), area_id: @area.id)
+      end
+
+      # Bind the public URL to one installation, open area and current service attachment.
+      def cover_key(id, blob)
+        secret = Rails.application.key_generator.generate_key("service-cover")
+        OpenSSL::HMAC.hexdigest("SHA256", secret, [ @app.id, @app.appid, @area.id, id, blob.id, blob.key ].to_json)
+      end
 
       def load_catalog
         keys = action_name == "index" ? %w[area_id category_id page] : %w[area_id]
@@ -39,10 +62,10 @@ module Api
           return render_error(:bad_request, "invalid_query", "请核对服务查询条件")
         end
 
-        area = Area.opened.find_by(id: Directory.id(params[:area_id]))
-        return render_error(:unprocessable_content, "area_unavailable", "地区未开放，请重新选择") unless area
+        @area = Area.opened.find_by(id: Directory.id(params[:area_id]))
+        return render_error(:unprocessable_content, "area_unavailable", "地区未开放，请重新选择") unless @area
 
-        @catalog = Directory::ServiceCatalog.new(area)
+        @catalog = Directory::ServiceCatalog.new(@area, cover_url: method(:cover_url))
       end
     end
   end

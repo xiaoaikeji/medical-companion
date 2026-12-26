@@ -1,5 +1,6 @@
 <% s = @service; r = s.rules; d = s.details; title = s.persisted? ? "编辑服务" : "新增服务" %>
 <% content_for :title, title %>
+<% cover = service_cover(s) %>
 <%= render "admins/shared/enhanced_select_assets" %>
 <% if s.persisted? %>
   <% impact = "已关联 #{s.level_rules.size} 个会员等级和 #{s.offers.size} 个在用活动或方案。还有 #{s.outstanding_cards} 张套餐卡没用完。改价只影响新交易。停售前请先下架关联套餐，已购套餐仍可预约。暂停服务后，已购套餐也不能再预约这项服务。" %>
@@ -95,6 +96,17 @@
     <% end %>
   <% end %>
   <%= render layout: "admins/shared/form_section", locals: { title: "介绍与须知" } do %>
+    <div class="col-12">
+      <div class="col-12 col-sm-8 col-lg-6">
+        <%= render "admins/shared/single_image_field", form: f, image: cover, label: "项目封面",
+              limit: MediaUpload::PURPOSES.fetch(:content_image).fetch(:limit) / 1.megabyte,
+              modal_id: "service-cover", variant: :tile, ratio: "ratio-1x1", fit: "object-contain",
+              inline: true, compact_picker: true, size_hint: "小程序按正方形展示，建议使用方图。" %>
+      </div>
+      <% if @reselect_cover %>
+        <div class="form-hint">封面未保存。如需更改，请重新选择图片或移除。</div>
+      <% end %>
+    </div>
     <% { intro: "服务介绍", steps: "服务步骤", included: "费用包含", excluded: "费用不含", notice: "预约须知", tags: "展示标签" }.each do |key, label| %>
       <%= render "field", f: f, field: key, label: label, value: d[key.to_s], area: true %>
     <% end %>
@@ -106,3 +118,4 @@
     <%= render "admins/shared/submit_button", label: "保存", icon: :save %>
   </div>
 <% end %>
+<%= render "admins/shared/image_modal", image: cover, modal_id: "service-cover" if cover %>

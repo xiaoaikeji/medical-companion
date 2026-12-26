@@ -1,5 +1,6 @@
 class Service < ApplicationRecord
   belongs_to :category
+  has_one_attached :image
   has_many :service_skills, dependent: :restrict_with_error
   attr_writer :pending_requirements
 
