@@ -1,7 +1,7 @@
 module Directory
   class Options
-    def initialize(user)
-      @previous = user.login_profile["last_area_id"]
+    def initialize(user = nil)
+      @previous = user.login_profile["last_area_id"] if user
     end
 
     def result

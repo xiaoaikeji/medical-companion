@@ -18,6 +18,7 @@ namespace :api do
     end
     resource :phone_binding, only: :create
     resources :entry_scenes, only: :create
+    resources :public_areas, only: :index
     resources :areas, only: :index
     patch "area_selection", to: "areas#select_area", as: :area_selection
     resources :hospitals, only: :index
