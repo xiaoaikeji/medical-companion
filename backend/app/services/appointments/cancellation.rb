@@ -120,10 +120,10 @@ module Appointments
         (!row.fulfillment["started_at"] || row.fulfillment.dig("termination", "result") == "not_started")
       row.cancellation["closed_at"] = stamp
       row.cancellation["notice"] = "pending" if row.cancellation["taker_id"]
-      CancellationRefund.new(row).register! if row.paid.positive?
+      registration = CancellationRefund.new(row).register! if row.paid.positive? && !row.cancellation_request
       restore!(row)
       row.save!
-      log = audit!(row, nil, "cancel_confirmed")
+      log = audit!(row, nil, "cancel_confirmed", refund_no: registration&.fetch("refund_no"))
       InvitationNotice.enqueue(log) if row.cancellation["taker_id"]
     end
 
@@ -161,12 +161,13 @@ module Appointments
       end
     end
 
-    def self.audit!(row, actor, event)
+    def self.audit!(row, actor, event, refund_no: nil)
       facts = row.cancellation
       source = actor ? (actor.is_a?(User) ? "user" : "admin") : "system"
-      Log.record!(source: source, actor: actor, target: row, category: "appointment", action: "appointment.#{event}",
-        details: facts.slice("reason", "party", "route", "attempt_no", "taker_id").merge("order_no" => row.order_no,
-          "result" => row.status, "version" => row.lock_version))
+      details = facts.slice("reason", "party", "route", "attempt_no", "taker_id").merge("order_no" => row.order_no,
+        "result" => row.status, "version" => row.lock_version)
+      details["refund_no"] = refund_no if refund_no
+      Log.record!(source: source, actor: actor, target: row, category: "appointment", action: "appointment.#{event}", details: details)
     end
 
     def self.stamp = Time.current.iso8601(6)

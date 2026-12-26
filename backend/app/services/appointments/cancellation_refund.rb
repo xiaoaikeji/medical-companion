@@ -25,7 +25,7 @@ module Appointments
         item = new(order).register!
         if order.changed?
           order.save!
-          Cancellation.audit!(order, nil, "refund_reserved")
+          Cancellation.audit!(order, nil, "refund_reserved", refund_no: item&.fetch("refund_no"))
         end
         item
       end
@@ -48,7 +48,7 @@ module Appointments
       item = reserve!(previous: prior)
       item.merge!("previous_refund_no" => prior.fetch("refund_no"), "applicant_id" => actor.id)
       @order.save!
-      Cancellation.audit!(@order, actor, "refund_reapplied")
+      Cancellation.audit!(@order, actor, "refund_reapplied", refund_no: item.fetch("refund_no"))
     end
 
     def register!
