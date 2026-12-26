@@ -41,6 +41,32 @@ class AppointmentRecoveryTest < ActionDispatch::IntegrationTest
     end
   end
 
+  %w[reject failed].each do |outcome|
+    test "withdrawal #{outcome} releases first and collects approved debts once" do
+      a, b = disputes
+      approve(b)
+      approve(a)
+      row = Withdrawal.sole
+      service = Withdrawals::Handling.new(@supervisor, row.id)
+      args = { checked: "1" }
+      if outcome == "failed"
+        ticket = Withdrawals::Handling.ticket(row, @supervisor)
+        service.call(args.merge(decision: "approve", ticket: ticket, stamp: service.verify!(ticket)[:stamp]))
+        service.call(args.merge(decision: "start", ticket: Withdrawals::Handling.ticket(row.reload, @supervisor)))
+      end
+      args.merge!(decision: outcome, ticket: Withdrawals::Handling.ticket(row.reload, @supervisor),
+        reason: "核对收款信息不符，已确认未转出", confirmed_failure: "1")
+      fail_log("debited") { service.call(args) }
+      assert_equal [ 0, 20000 ], wallet
+      assert_equal(outcome == "failed" ? 5 : 0, row.reload.status)
+      assert_equal :recorded, service.call(args)
+      assert_equal :replayed, service.call(args)
+      assert_equal [ [ 3, nil, 20000, -20000 ], [ 5, a.id, -8000, 0 ], [ 5, b.id, -6000, 0 ] ],
+        Fund.order(:id).last(3).map { |entry| entry.values_at(:kind, :order_id, :amount, :frozen_change) }
+      assert_equal [ 6000, 0 ], wallet
+    end
+  end
+
   test "first dispute takes priority even when the second is approved first and the trigger is replayed" do
     a, b = disputes
     approve(b)

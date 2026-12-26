@@ -18,7 +18,8 @@ class AdminSettingsPermissionsTest < ActionDispatch::IntegrationTest
       navigation = groups.to_h { |group| [ group.at_css(".dropdown-toggle").text.strip, group.css(".dropdown-item").map { |a| a["href"] } ] }
       assert_equal %w[用户管理 财务管理 区域管理 业务管理 人员管理 营销管理 应用管理 运营管理 系统管理], navigation.keys
       assert_equal [ admins_takers_path ], navigation.fetch("人员管理")
-      assert_equal [ admins_payment_records_path, admins_refund_records_path ], navigation.fetch("财务管理")
+      assert_equal [ admins_payment_records_path, admins_refund_records_path, admins_commissions_path,
+        admins_withdrawals_path, admins_withdrawal_settings_path ], navigation.fetch("财务管理")
       assert_equal [ admins_users_path ], navigation.fetch("用户管理")
       assert_equal [ admins_areas_path, admins_hospitals_path ], navigation.fetch("区域管理")
       assert_equal [ admins_orders_path, admins_categories_path, admins_skills_path, admins_services_path, admins_booking_settings_path ], navigation.fetch("业务管理")

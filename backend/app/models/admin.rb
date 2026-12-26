@@ -36,6 +36,8 @@ class Admin < ApplicationRecord
   validate :ensure_secure_super_admin_update, on: :update, if: :production_super_admin?
   validate :retain_enabled_super_admin, on: :update
 
+  def review_withdrawals? = role.in?(%w[super_admin operator])
+  def handle_transfers? = role.in?(%w[super_admin operator])
   def configure_withdrawals? = role.in?(%w[super_admin operator])
   def view_withdrawals? = role.in?(%w[super_admin operator])
   def approve_commission_recovery? = role.in?(%w[super_admin operator])

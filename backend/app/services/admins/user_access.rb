@@ -11,6 +11,8 @@ module Admins
     def initialize(admin)
       @approve_recovery = admin.enabled? && admin.approve_commission_recovery?
       @correct_recovery = admin.enabled? && admin.correct_commission_recovery?
+      @review_withdrawals = admin.enabled? && admin.review_withdrawals?
+      @handle_transfers = admin.enabled? && admin.handle_transfers?
       @withdrawals = admin.enabled? && admin.view_withdrawals?
       @configure_withdrawals = admin.enabled? && admin.configure_withdrawals?
       @financial = admin.enabled? && admin.view_financial_records?
@@ -68,6 +70,8 @@ module Admins
     def read_commissions? = @financial && read_orders?
 
     def read_withdrawals? = @withdrawals && @financial && read_orders?
+    def review_withdrawals? = @review_withdrawals && read_withdrawals?
+    def handle_transfers? = @handle_transfers && read_withdrawals?
     def manage_withdrawals? = @configure_withdrawals && global?
 
     def withdrawals

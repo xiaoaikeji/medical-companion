@@ -97,6 +97,8 @@ class Log < ApplicationRecord
     if access.read_withdrawals?
       business = business.or(where(category: "withdrawal", source: "user", actor_type: "User", action: Withdrawal::ACTIONS.keys,
         target_type: "Withdrawal", target_id: access.withdrawals.select(:id)).where("actor_id = (SELECT user_id FROM withdrawals WHERE id = logs.target_id)"))
+      business = business.or(where(category: "withdrawal", source: "admin", actor_type: "Admin", action: Withdrawal::HANDLING.keys,
+        target_type: "Withdrawal", target_id: access.withdrawals.select(:id)))
     end
     if access.manage_withdrawals?
       business = business.or(where(category: "settings", source: "admin", actor_type: "Admin", action: Withdrawals::Rules::ACTION,

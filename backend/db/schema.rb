@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_26_110400) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_26_110500) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -188,7 +188,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_110400) do
     t.index ["user_id", "order_id"], name: "commission_account_orders", where: "(kind = 1)"
     t.index ["user_id"], name: "index_funds_on_user_id"
     t.index ["withdrawal_id", "kind"], name: "index_funds_on_withdrawal_id_and_kind", unique: true, where: "(withdrawal_id IS NOT NULL)"
-    t.check_constraint "order_id IS NOT NULL AND withdrawal_id IS NULL AND balance >= 0 AND frozen_balance >= 0 AND frozen_change = 0 AND ((kind = ANY (ARRAY[1, 6])) AND amount > 0 AND balance >= amount AND original_fund_id IS NULL AND recovery_parts IS NULL OR kind = 5 AND amount < 0 AND original_fund_id IS NULL AND recovery_parts IS NOT NULL AND jsonb_typeof(recovery_parts) = 'object'::text AND recovery_parts <> '{}'::jsonb OR kind = 7 AND amount > 0 AND balance >= amount AND original_fund_id IS NOT NULL AND original_fund_id < id AND recovery_parts IS NULL) OR order_id IS NULL AND withdrawal_id IS NOT NULL AND original_fund_id IS NULL AND recovery_parts IS NULL AND balance >= 0 AND frozen_balance >= 0 AND frozen_change = (- amount) AND (kind = 2 AND amount < 0 AND frozen_balance >= frozen_change OR kind = 3 AND amount > 0 AND balance >= amount)", name: "wallet_changes"
+    t.index ["withdrawal_id"], name: "one_withdrawal_outcome", unique: true, where: "(kind = ANY (ARRAY[3, 4]))"
+    t.check_constraint "order_id IS NOT NULL AND withdrawal_id IS NULL AND balance >= 0 AND frozen_balance >= 0 AND frozen_change = 0 AND ((kind = ANY (ARRAY[1, 6])) AND amount > 0 AND balance >= amount AND original_fund_id IS NULL AND recovery_parts IS NULL OR kind = 5 AND amount < 0 AND original_fund_id IS NULL AND recovery_parts IS NOT NULL AND jsonb_typeof(recovery_parts) = 'object'::text AND recovery_parts <> '{}'::jsonb OR kind = 7 AND amount > 0 AND balance >= amount AND original_fund_id IS NOT NULL AND original_fund_id < id AND recovery_parts IS NULL) OR order_id IS NULL AND withdrawal_id IS NOT NULL AND original_fund_id IS NULL AND recovery_parts IS NULL AND balance >= 0 AND frozen_balance >= 0 AND frozen_change = (- amount) AND (kind = 2 AND amount < 0 AND frozen_balance >= frozen_change OR kind = 3 AND amount > 0 AND balance >= amount) OR kind = 4 AND amount = 0 AND frozen_change < 0 AND balance >= 0 AND frozen_balance >= 0 AND withdrawal_id IS NOT NULL AND order_id IS NULL AND recovery_parts IS NULL AND original_fund_id IS NULL", name: "wallet_with_transfers"
   end
 
   create_table "group_notice_templates", force: :cascade do |t|
@@ -861,13 +862,25 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_110400) do
     t.jsonb "details", null: false
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.integer "lock_version", default: 0, null: false
+    t.bigint "reviewer_id"
+    t.bigint "handler_id"
+    t.datetime "reviewed_at"
+    t.datetime "started_at"
+    t.datetime "paid_at"
+    t.string "transfer_no"
+    t.string "proof_digest"
     t.index ["app_id"], name: "index_withdrawals_on_app_id"
+    t.index ["handler_id"], name: "index_withdrawals_on_handler_id"
     t.index ["id", "user_id"], name: "index_withdrawals_on_id_and_user_id", unique: true
+    t.index ["proof_digest"], name: "index_withdrawals_on_proof_digest", unique: true
+    t.index ["reviewer_id"], name: "index_withdrawals_on_reviewer_id"
+    t.index ["transfer_no"], name: "index_withdrawals_on_transfer_no", unique: true
     t.index ["user_id", "created_at"], name: "index_withdrawals_on_user_id_and_created_at"
     t.index ["user_id", "request_key"], name: "index_withdrawals_on_user_id_and_request_key", unique: true
     t.index ["user_id"], name: "index_withdrawals_on_user_id"
     t.index ["withdrawal_no"], name: "index_withdrawals_on_withdrawal_no", unique: true
-    t.check_constraint "(jsonb_typeof(details -> 'rules'::text) = 'object'::text AND length(details #>> '{account,encrypted_ref}'::text[]) > 0 AND length(details #>> '{account,channel}'::text[]) > 0 AND (status = 0 AND NOT details ? 'withdrawn_at'::text OR status = 6 AND length(details ->> 'withdrawn_at'::text) > 0)) IS TRUE", name: "withdrawal_snapshot"
+    t.check_constraint "(jsonb_typeof(details -> 'rules'::text) = 'object'::text AND length(details #>> '{account,encrypted_ref}'::text[]) > 0 AND length(details #>> '{account,channel}'::text[]) > 0 AND (status = ANY (ARRAY[0, 1, 2, 3, 4, 5, 6])) AND (status = 6) = (length(COALESCE(details ->> 'withdrawn_at'::text, ''::text)) > 0) AND (status = ANY (ARRAY[1, 2, 3, 4, 5])) = (reviewer_id IS NOT NULL) AND (reviewer_id IS NOT NULL) = (reviewed_at IS NOT NULL) AND (status = ANY (ARRAY[2, 4, 5])) = (handler_id IS NOT NULL) AND (handler_id IS NOT NULL) = (started_at IS NOT NULL) AND (status = ANY (ARRAY[3, 4])) = (length(COALESCE(details ->> 'reason'::text, ''::text)) > 0) AND (status = 2) = (paid_at IS NOT NULL) AND (status = 2) = (transfer_no IS NOT NULL) AND (status = 2) = (proof_digest IS NOT NULL) AND (status = 2) = (details ? 'proof_id'::text) AND (status <> 2 OR length(TRIM(BOTH FROM transfer_no)) > 0 AND length(proof_digest::text) = 64 AND ((details ->> 'proof_id'::text)::bigint) > 0 AND ((details ->> 'net_cents'::text)::bigint) = (amount - fee))) IS TRUE", name: "withdrawal_processing"
     t.check_constraint "amount > fee AND fee >= 0 AND withdrawal_no::text ~ '^[0-9]{20}$'::text", name: "withdrawal_terms"
   end
 
@@ -945,6 +958,8 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_110400) do
   add_foreign_key "user_apps", "users"
   add_foreign_key "wechat_notification_events", "apps"
   add_foreign_key "wechat_plugin_updates", "apps", on_delete: :cascade
+  add_foreign_key "withdrawals", "admins", column: "handler_id"
+  add_foreign_key "withdrawals", "admins", column: "reviewer_id"
   add_foreign_key "withdrawals", "apps"
   add_foreign_key "withdrawals", "users"
 end

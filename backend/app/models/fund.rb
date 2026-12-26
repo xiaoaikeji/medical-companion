@@ -2,6 +2,7 @@ class Fund < ApplicationRecord
   COMMISSION = 1
   FREEZE = 2
   RELEASE = 3
+  TRANSFER = 4
   RECOVERY = 5
   COMPENSATION = 6
   CORRECTION = 7

@@ -257,7 +257,7 @@ module AdminsHelper
         actions.merge!(user_access.global_admin? ? leaves : leaves.except("taker.leave_requested", "taker.leave_withdrawn"))
       end
     end
-    actions.merge!(Withdrawal::ACTIONS) if user_access.read_withdrawals?
+    actions.merge!(Withdrawal::ACTIONS).merge!(Withdrawal::HANDLING) if user_access.read_withdrawals?
     actions[Withdrawals::Rules::ACTION] = "修改提现设置" if user_access.manage_withdrawals?
     actions.merge!(Patients::Audit::ACTIONS) if user_access.global_admin?
     actions.merge!(TakerChange::ACTIONS) if Taker.manage?(current_admin, user_access)
@@ -307,7 +307,8 @@ module AdminsHelper
   end
 
   def withdrawal_badge(row)
-    tag.span(Withdrawal::STATES.fetch(row.status), class: "badge #{row.pending? ? 'bg-blue-lt' : 'bg-secondary-lt'}")
+    color = { 0 => "blue", 1 => "azure", 5 => "orange", 2 => "green", 3 => "secondary", 4 => "red", 6 => "secondary" }.fetch(row.status)
+    tag.span(Withdrawal::STATES.fetch(row.status), class: "badge bg-#{color}-lt")
   end
 
   def app_status_badge(status)

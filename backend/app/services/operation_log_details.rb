@@ -94,12 +94,15 @@ class OperationLogDetails
   end
 
   def self.for(log)
-    if log.category == "withdrawal" && Withdrawal::ACTIONS.key?(log.action)
+    if log.category == "withdrawal" && (Withdrawal::ACTIONS.key?(log.action) || Withdrawal::HANDLING.key?(log.action))
       data = log.details
       fields = {}
       fields["提现单号"] = data["number"] if data["number"].is_a?(String) && Payments::NUMBER.match?(data["number"])
       fields["申请金额"] = Yuan.format(data["amount_cents"]) if data["amount_cents"].is_a?(Integer)
       fields["资金记录 ID"] = data["fund_id"] if data["fund_id"].is_a?(Integer)
+      fields["实转金额"] = Yuan.format(data["net_cents"]) if data["net_cents"].is_a?(Integer)
+      fields["办理前"] = Withdrawal::STATES[data["before"]] if Withdrawal::STATES.key?(data["before"])
+      fields["办理后"] = Withdrawal::STATES[data["after"]] if Withdrawal::STATES.key?(data["after"])
       return Projection.new(fields, false)
     end
     if log.category == "settings" && log.action == Withdrawals::Rules::ACTION

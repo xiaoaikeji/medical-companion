@@ -51,11 +51,19 @@ module Appointments
     end
 
     def release!(application)
-      raise Catalog::Error, "请核实提现冻结记录" unless application.withdrawn? && application.user_id == @user.id &&
+      raise Catalog::Error, "请核实提现冻结记录" unless application.released? && application.user_id == @user.id &&
         application.funds.where(kind: Fund::FREEZE, amount: -application.amount).exists?
       fund = post!(nil, Fund::RELEASE, application.amount, "release:#{application.id}", withdrawal: application)
       collect!("release:#{fund.id}")
       fund
+    end
+
+    def transfer!(application)
+      unless application.paid? && application.user_id == @user.id &&
+          application.funds.where(kind: Fund::FREEZE, amount: -application.amount).exists?
+        raise Catalog::Error, "请核实提现打款和冻结记录"
+      end
+      post!(nil, Fund::TRANSFER, 0, "transfer:#{application.id}", withdrawal: application)
     end
 
     private def allocations
@@ -108,7 +116,7 @@ module Appointments
     end
 
     private def post!(row, kind, amount, key, withdrawal: nil, **links)
-      frozen = withdrawal ? -amount : 0
+      frozen = kind == Fund::TRANSFER ? -withdrawal.amount : (withdrawal ? -amount : 0)
       raise Catalog::Error, "请在原单事务内核账" unless Order.current_transaction.open? && @user.balance + amount >= 0 && @user.frozen_balance + frozen >= 0
       reconcile!(transition: withdrawal)
       fund = Fund.create!(user: @user, order: row, withdrawal: withdrawal, kind: kind, amount: amount, frozen_change: frozen,

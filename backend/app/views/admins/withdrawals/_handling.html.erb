@@ -1,0 +1,84 @@
+<% content_for :head do %><%= javascript_include_tag "admins/withdrawals", defer: true %><% end %>
+<%= render "admins/shared/enhanced_select_assets" unless row.payable? %>
+<% fields = { "提现单号" => row.withdrawal_no, "收款用户编号" => row.user.user_no,
+              "收款方式" => Withdrawals::Rules::CHANNELS.fetch(row.channel), "申请金额" => financial_amount(row.amount),
+              "手续费" => financial_amount(row.fee), "预计实到" => financial_amount(row.net) }
+   if row.pending?
+     rules = row.details.fetch("rules")
+     fields["申请时规则"] = "最低 #{financial_amount(rules['min_cents'])} · 每日 #{rules['daily_limit']} 次"
+     if user_access.global?
+       fields["当日申请"] = "第 #{Withdrawal.where(user_id: row.user_id, created_at: row.created_at.all_day, id: ..row.id).count} 次"
+       fields["当前可用"] = financial_amount(row.user.balance)
+       fields["当前冻结"] = financial_amount(row.user.frozen_balance)
+     end
+   end
+   back = @base.merge(page: (@pagy.page if @pagy.page > 1)).compact
+   retrying = params[:retry_action].present? && flash[:alert].present? %>
+<%= render layout: "admins/shared/action_dialog", locals: { modal_id: "withdrawal-handling", title: @operation,
+      url: handle_admins_withdrawal_path(row, back), scope: :transfer_review, icon: :check, scrollable: true,
+      submit_label: row.pending? ? "确认审核" : (row.payable? ? "确认由我办理" : "确认登记"), reopen: retrying } do |f| %>
+  <%= f.hidden_field :ticket, value: Withdrawals::Handling.ticket(row, current_admin) %>
+  <%= render "admins/shared/field_rows", fields: fields, full: ["申请时规则"],
+        hints: { "预计实到" => "申请金额减手续费。确认打款成功才扣冻结款，可用余额不会再扣一次。" } %>
+  <% if row.payable? %>
+    <%= f.hidden_field :decision, value: "start" %>
+    <p class="mt-3 mb-0">标记后仍冻结 <%= financial_amount(row.amount) %>，仅你能查看收款信息、核实并登记结果。系统不会转账。</p>
+  <% else %>
+    <div class="my-3">
+      <button type="button" data-verify-account="<%= verify_account_admins_withdrawal_path(row) %>"
+              class="d-inline-flex align-items-center gap-1 link-primary text-decoration-none bg-transparent border-0 p-0 rounded-1 focus-ring">
+        <%= render "layouts/admins/icon", name: :eye, icon_class: "icon-sm" %>查看本人收款信息
+      </button>
+      <%= f.hidden_field :stamp, value: "", autocomplete: "off" %>
+      <div class="text-break mt-2" data-account-output role="status"></div>
+    </div>
+    <% if row.processing? %>
+      <p class="text-orange">转账结果未明，请保留打款中。若已转账，只补登记，切勿再次转账或更换渠道。</p>
+    <% end %>
+    <% choices = row.pending? ? { "审核通过" => "approve", "驳回申请" => "reject" } : { "已核实成功" => "paid", "已确认失败" => "failed" } %>
+    <%= f.label :decision, row.pending? ? "审核结论" : "原转账结果", class: "form-label required" %>
+    <%= f.select :decision, options_for_select(choices), { include_blank: true }, required: true, placeholder: "请选择核实结果",
+          class: "form-select", data: { enhanced_select: "single", inline_dropdown: true } %>
+    <% if row.pending? %>
+      <p data-outcome="approve" hidden class="mt-3 mb-0">通过后等待人工打款，<%= financial_amount(row.amount) %> 继续冻结。</p>
+    <% else %>
+      <fieldset data-outcome="paid" disabled hidden class="mt-3">
+        <div class="row g-3">
+          <% inputs = { recipient: "实转收款账号" }
+             inputs[:recipient_name] = "实转收款人姓名" if row.details.dig("rules", "required").include?("name")
+             inputs.merge!(amount: "实转金额", transfer_no: "转账凭证号") %>
+          <% inputs.each do |key, label| %>
+            <div class="col-sm-6">
+              <%= f.label key, label, class: "form-label required" %>
+              <div class="input-group">
+                <%= f.text_field key, required: true, class: "form-control", autocomplete: "off", inputmode: key == :amount ? "decimal" : "text", data: { sensitive: true } %>
+                <% if key == :amount %><span class="input-group-text">元</span><% end %>
+              </div>
+            </div>
+          <% end %>
+          <div class="col-12">
+            <%= f.label :proof, "转账凭证", class: "form-label required" %>
+            <%= f.file_field :proof, accept: MediaUpload::IMAGES.values.uniq.join(","), required: true, class: "form-control", data: { sensitive: true } %>
+            <div class="form-hint">请上传本笔原转账凭证，支持 JPG、PNG、WebP，最大 10 MB。</div>
+          </div>
+        </div>
+        <p class="mt-3 mb-0">确认成功后扣除冻结款 <%= financial_amount(row.amount) %>，可用余额不变。</p>
+      </fieldset>
+    <% end %>
+    <fieldset data-outcome="<%= row.pending? ? "reject" : "failed" %>" hidden disabled class="mt-3">
+      <%= f.label :reason, row.pending? ? "驳回原因" : "确认失败的依据", class: "form-label required" %>
+      <%= f.text_area :reason, required: true, maxlength: 300, rows: 2, class: "form-control", placeholder: "申请人可见，请勿填写收款信息或其他隐私" %>
+      <p class="my-2">全额解冻 <%= financial_amount(row.amount) %>，不收手续费。已核准待追回的款项会另行扣回。</p>
+      <% if row.processing? %>
+        <label class="form-check"><%= f.check_box :confirmed_failure, required: true, class: "form-check-input" %>
+          <span class="form-check-label">已查原转账记录，确认失败且款项未转出</span></label>
+      <% end %>
+    </fieldset>
+  <% end %>
+  <label class="form-check mt-3 mb-0">
+    <%= f.check_box :checked, required: true, class: "form-check-input" %>
+    <span class="form-check-label"><%= { 0 => "已核对本人收款信息、余额、当日次数、费用与未决异常",
+        1 => "已核对原单无重复打款，由我负责本次线下转账及结果登记",
+        5 => "已核实本次转账、收款人和金额，所选结果与原始凭证一致" }.fetch(row.status) %></span>
+  </label>
+<% end %>
