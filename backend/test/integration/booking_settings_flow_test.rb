@@ -18,6 +18,20 @@ class BookingSettingsFlowTest < ActionDispatch::IntegrationTest
     })
   end
 
+  test "a signed reminder field must be submitted, while older forms omit both value and token" do
+    state = form(@writer)
+    assert_equal "1440，60", state[:values].delete("booking_leads")
+    submit(state, "complete_hours" => "12")
+    assert_response :unprocessable_content
+    assert_includes response.body, "表单不完整或已失效"
+    assert_nil settings["complete_hours"]
+    state[:tokens].delete("booking_leads")
+    submit(state, "complete_hours" => "12")
+    assert_redirected_to admins_booking_settings_path
+    assert_equal 12, settings["complete_hours"]
+    assert_not Log.exists?(action: "directory.booking_leads")
+  end
+
   test "confirmation hours have their own permission, version and history" do
     state = form(@writer)
     assert_equal "24", state[:values]["complete_hours"]
@@ -370,6 +384,7 @@ class BookingSettingsFlowTest < ActionDispatch::IntegrationTest
     { tokens: Directory::Change::SETTING_KEYS.to_h { |k| [ k, html.at_css("input[name='setting_token[#{k}]']")["value"] ] },
       values: { "material_minutes" => html.at_css("#booking_settings_material_minutes")["value"].to_s,
                 "material_lead" => html.at_css("#booking_settings_material_lead")["value"].to_s,
+                "booking_leads" => html.at_css("#booking_settings_booking_leads")["value"].to_s,
                 "complete_hours" => html.at_css("#booking_settings_complete_hours")["value"].to_s,
                 "wait_minutes" => html.at_css("#booking_settings_wait_minutes")["value"].to_s,
                 "accept_minutes" => html.at_css("#booking_settings_accept_minutes")["value"].to_s,
