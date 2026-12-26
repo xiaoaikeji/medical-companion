@@ -16,6 +16,66 @@ class AppointmentOvertimeRefundTest < ActionDispatch::IntegrationTest
   Intake = Appointments::OvertimeRefund
   Review = Appointments::OvertimeRefundReview
 
+  test "refund review and replay lock the booking, payer and claimant bindings before the buyer" do
+    applicant = App.create!(provider: "wechat", appid: "wx#{SecureRandom.hex(8)}", status: "active")
+    other = App.create!(provider: "wechat", appid: "wx#{SecureRandom.hex(8)}", status: "active")
+    claimant = appointment_session(applicant, @buyer)
+    appointment_session(other, @buyer)
+    serving(cash: true)
+    origin = @identity.id
+    @first = reserve
+    @mini_program = @apps.last
+    @identity = UserApp.for_app(@mini_program).find_by!(user: @buyer)
+    @identity.update!(last_sign_in_at: Time.current)
+    @pay = Appointments::Payment.new(@b)
+    settle(@first, setup: false)
+    travel_to @first.scheduled_at
+    enter(@first)
+    travel 60.minutes
+    finish(@first)
+    submit_end
+
+    ids = [ origin, @identity.id, UserApp.for_app(applicant).find_by!(user: @buyer).id ].sort
+    plan = assert_binding_order(ids, "UPDATE") do
+      Intake.preview(claimant, @row.id, segment: @first.id, requested_cents: 3500)
+    end
+    args = { segment: @first.id, ticket: plan["ticket"], reason: "核实本次服务" }
+    number = Intake.request!(claimant, @row.id, **args).fetch("refund_no")
+    edits = { "party" => "platform", "commission" => "20" }
+    approval = audit(@first, number, changes: edits)
+    assert_binding_order(ids, "SHARE") do
+      decide(@first, number, approval, changes: edits, note: "核实本次服务情况")
+    end
+    replay = assert_binding_order(ids, "UPDATE") { Intake.request!(claimant, @row.id, **args) }
+    assert_equal number, replay.fetch("refund_no")
+    assert_equal [ "approved", 3500 ], @first.reload.overtime_refunds.sole.values_at("status", "amount_cents")
+    assert_equal 1500, estimate(@first, 3500)["ceiling_cents"]
+    assert_equal [ 29800, 0, 0 ], [ @row.reload.paid, @row.refunded, @first.refunded ]
+  end
+
+  test "a binding replacement between the scoped read and the buyer lock invalidates the review" do
+    used
+    number = submit_claim(@first, estimate(@first, 1500))
+    plan = audit(@first, number)
+    binding = UserApp.for_app(@apps.last).find_by!(user: @buyer)
+    swapped = false
+    observer = lambda do |*args|
+      if !swapped && args.last[:sql].match?(/FROM "user_apps" .*FOR SHARE/)
+        swapped = true
+        UserApp.where(id: binding.id).delete_all
+        UserApp.create!(app: @apps.last, user: @buyer, openid: SecureRandom.hex)
+      end
+    end
+    error = assert_raises(Catalog::Error) do
+      ActiveSupport::Notifications.subscribed(observer, "sql.active_record") { decide(@first, number, plan) }
+    end
+    assert swapped
+    assert_match(/账号已变化/, error.message)
+    assert_equal binding.id, UserApp.for_app(@apps.last).find_by!(user: @buyer).id
+    assert_equal "requested", @first.reload.overtime_refunds.sole["status"]
+    assert_equal 0, @first.refunded
+  end
+
   test "each confirmed segment has its own cash limit, purpose, review and commission" do
     split
     original = @row.reload.attributes.slice("status", "payment", "paid", "refund", "completed_at")
@@ -370,6 +430,22 @@ class AppointmentOvertimeRefundTest < ActionDispatch::IntegrationTest
     finish(@first)
     submit_end
     @first.reload
+  end
+
+  def assert_binding_order(ids, mode)
+    locks = []
+    observer = lambda do |*args|
+      payload = args.last
+      sql = payload[:sql]
+      next unless sql.match?(/FROM "(user_apps|users)" .*FOR (UPDATE|SHARE)/)
+
+      locks << [ sql, payload[:binds].select { |bind| bind.name == "id" }.map(&:value_for_database) ]
+    end
+    result = ActiveSupport::Notifications.subscribed(observer, "sql.active_record") { yield }
+    assert_match(/FROM "user_apps" .*ORDER BY "user_apps"."id" ASC.*FOR #{mode}/, locks.first.first)
+    assert_equal ids, locks.first.last.sort
+    assert locks.any? { |sql, _| sql.include?('FROM "users"') && sql.include?("FOR UPDATE") }
+    result
   end
 
   def estimate(row, cents = nil) = Intake.preview(@a, @row.id, segment: row.id, requested_cents: cents)

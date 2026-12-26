@@ -20,11 +20,7 @@ module Appointments
       raise Catalog::Error, "请核对本段退款" unless number.is_a?(String) && Payments::NUMBER.match?(number) &&
         decision.in?(%w[approve reject])
       Admins::UserAccess.with_order_handler(admin) do |scope, actor|
-        orders = scope.appointments.where(id: Directory.id(id))
-        raise Patients::Denied unless orders.exists?
-        PaymentReceiver.locked(orders) do |parent|
-          row = OvertimeLedger.new(parent).rows.find { |r| r.id == Directory.id(segment) }
-          raise Patients::Denied unless row && scope.supplements.exists?(row.id)
+        OvertimeRefundBindings.new(id, segment, number).review(scope) do |parent, row|
           yield new(parent, row, actor, number, decision)
         end
       end

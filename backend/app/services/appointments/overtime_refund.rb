@@ -24,15 +24,8 @@ module Appointments
     end
 
     def self.locked(session, id, segment)
-      raise Patients::Denied unless session.is_a?(Patients::Session)
-      session.transaction do |buyer, identity|
-        scope = Order.appointments.where(id: Directory.id(id), user_id: buyer.id)
-        raise Patients::Denied unless scope.exists?
-        PaymentReceiver.locked(scope) do |parent|
-          row = OvertimeLedger.new(parent).rows.find { |r| r.id == Directory.id(segment) }
-          raise Patients::Denied unless row && row.user_id == buyer.id && row.app_id == parent.app_id
-          yield new(parent, row, identity)
-        end
+      OvertimeRefundBindings.new(id, segment).owned(session) do |parent, row, identity|
+        yield new(parent, row, identity)
       end
     end
 
@@ -111,11 +104,7 @@ module Appointments
 
     def self.follow_up!(admin, id, segment:, version:, refund_no:, action:)
       Admins::UserAccess.with_order_handler(admin) do |scope, actor|
-        orders = scope.appointments.where(id: Directory.id(id))
-        raise Patients::Denied unless orders.exists?
-        PaymentReceiver.locked(orders) do |parent|
-          row = OvertimeLedger.new(parent).rows.find { |r| r.id == Directory.id(segment) }
-          raise Patients::Denied unless row && scope.supplements.exists?(row.id)
+        OvertimeRefundBindings.new(id, segment, refund_no).review(scope) do |parent, row|
           raise Catalog::Error, "本段已变化，请刷新核实" unless row.lock_version == version
           Completion.verify_round!(parent)
           OvertimeRules.verify_segment!(parent, row)
