@@ -35,6 +35,39 @@ class NotificationTemplateMessagesTest < ActionDispatch::IntegrationTest
   end
   teardown { remove_wechat_stubs }
 
+  test "each reminder shows binding and switch separately with one shared editor" do
+    @a.update!(verified_digest: AppConfiguration.new(@a).digest(@a.appsecret))
+    Setting.create!(key: "notifications", settings: { events: { "appointment.material_needed" => { enabled: true } } })
+    patch admins_app_template_message_path(@a), as: :json, params: { template_binding: {
+      event: "appointment.accepted", template_id: "tpl-#{@a.appid}", revision: @config.revision,
+      mapping: { thing1: "tip", time2: "occurred_at" }
+    } }
+    assert_response :success
+    get admins_template_messages_path(app_id: @a.id)
+    assert_response :success
+    assert_select "tr[data-explicit-fields=true]", count: 8
+    assert_select "#template-binding [data-template-choice]", count: 1
+    assert_select "#template-binding [data-template-preview]", count: 1
+    assert_select "a[href=?]", admins_booking_settings_path(anchor: "buyer-notices")
+    assert_select "[data-template-event='appointment.accepted']" do
+      assert_select "td[data-template-title]", text: "活动开始提醒"
+      assert_select "td .badge", text: "已绑定"
+      assert_select "td", text: "已关闭"
+      assert_select "button[data-template-edit]", /修改/
+      assert_select "button[data-template-unbind]:not(.d-none)"
+    end
+    assert_select "[data-template-event='appointment.material_needed']" do
+      assert_select "td .badge", text: "未绑定"
+      assert_select "td", text: "已开启"
+      assert_select "button[data-template-edit]", /绑定/
+      assert_select "button[data-template-unbind]:not(.d-none)", count: 0
+    end
+    assert_select "[data-template-event='activity_start']", text: /已开启|已关闭/, count: 0
+    get admins_template_messages_path(app_id: @b.id)
+    assert_select "[data-template-event='appointment.accepted'] .badge", text: "未绑定"
+    assert_empty @sent
+  end
+
   test "即使微信模板不可读，解除当前事件也保留其他事件和账号的绑定" do
     Notifications::EventCatalog.register("activity_reminder", label: "另一活动", fields: {
       "activity_name" => { label: "活动名称", type: "text" }, "starts_at" => { label: "开始时间", type: "time" }
@@ -53,6 +86,8 @@ class NotificationTemplateMessagesTest < ActionDispatch::IntegrationTest
     assert_equal %w[activity_reminder activity_start], css_select("[data-template-event]").map { |el| el["data-template-event"] }.sort
     assert_select "[data-template-event='activity_start'] [data-template-unbind]:not(.d-none)"
     assert_select "[data-template-event='activity_start'] [data-template-choice]", count: 0
+    assert_select "#template-binding, [data-template-edit]", count: 0
+    assert_select "[data-template-event='activity_start'] .badge", text: "待核对"
     revision = css_select("#unbind-template-activity_start input[name='template_binding[revision]']").sole["value"]
     delete admins_app_template_message_path(@a), params: { template_binding: { event: "activity_start", revision: revision } }
     assert_redirected_to admins_template_messages_path(app_id: @a.id)

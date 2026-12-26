@@ -1,44 +1,95 @@
-<% content_for :title, '微信模板消息' %>
+<% content_for :title, '微信模板绑定' %>
 <% bindings = @config&.data&.fetch('template_bindings', {}) || {} %>
 <% available = @app && (@templates.present? || bindings.any?) %>
-<% no_events = Notifications::EventCatalog.for_templates.empty? %>
+<% events = Notifications::EventCatalog.for_templates %>
+<% no_events = events.empty? %>
 <% content_for :fill_content, "true" if no_events || !available %>
-<%= render layout: 'admins/shared/list_page_header', locals: { title: '微信模板消息', icon: :templates } do %><%= link_to admins_reply_contents_path(app_id: @app&.id), class: 'btn' do %><%= render "layouts/admins/icon", name: :templates %>回复内容<% end %><% end %>
+<%= render layout: 'admins/shared/list_page_header', locals: { title: '微信模板绑定', icon: :templates } do %><%= link_to admins_reply_contents_path(app_id: @app&.id), class: 'btn btn-sm' do %><%= render "layouts/admins/icon", name: :templates %>回复内容<% end %><% end %>
 <%= render 'admins/shared/official_account_filter', accounts: @accounts, selected: @app, path: ->(id) { admins_template_messages_path(app_id: id) } %>
 <% if no_events %>
   <section class="card flex-fill" aria-label="微信模板状态"><%= render "admins/shared/list_empty", title: "暂无可绑定事件", icon: :templates, description: "项目登记通知事件后，可为公众号绑定微信模板。" %></section>
 <% elsif available %>
   <%= render 'admins/shared/enhanced_select_assets' %>
   <% content_for :head do %><%= javascript_include_tag 'admins/template_messages', defer: true %><% end %>
-  <div data-template-editor data-url="<%= admins_app_template_message_path(@app) %>" data-templates="<%= @templates.to_json %>" data-events="<%= Notifications::EventCatalog.for_templates.to_json %>" data-bindings="<%= bindings.to_json %>" data-revision="<%= @config.revision %>">
-    <div class="alert" data-template-feedback hidden role="status"></div>
+  <% offered = events.select { |key, _| @templates.present? || bindings[key] } %>
+  <% templates_by_id = @templates.index_by { |item| item["template_id"] } %>
+  <div data-template-editor data-url="<%= admins_app_template_message_path(@app) %>" data-templates="<%= @templates.to_json %>"
+       data-events="<%= offered.to_json %>" data-bindings="<%= bindings.slice(*offered.keys).transform_values { |item| item.slice("template_id", "mapping") }.to_json %>" data-revision="<%= @config.revision %>">
+    <div class="alert alert-success" data-template-feedback hidden role="status"></div>
     <% if @templates.empty? %>
       <div class="alert alert-warning" role="status"><%= @error || "暂无可选微信模板" %>。仍可解除已有绑定。</div>
     <% end %>
-    <% Notifications::EventCatalog.for_templates.each do |event, definition| %>
-      <% binding = bindings[event]; next if !binding && @templates.empty?; form_id = "unbind-template-#{event.tr('.', '-')}"; buyer = Appointments::BuyerNotice::EVENTS.key?(event) %>
-      <section class="card mb-3" data-template-event="<%= event %>" data-explicit-fields="<%= buyer %>">
-        <div class="card-header"><h2 class="card-title d-flex align-items-center gap-1"><%= definition['label'] %>
-          <% if buyer %><%= render "admins/shared/field_help", label: "查看订单模板说明", text: "请按用途选择本公众号的模板，逐项指定字段。保存只绑定模板，仍须在来源小程序指定该公众号并启用对应提醒。" %><% end %>
-        </h2></div>
-        <div class="card-body">
-          <% if @templates.present? %>
-            <div class="<%= buyer ? "mb-0" : "mb-3" %>">
-              <label class="form-label" for="template-<%= event %>">微信已有模板</label>
-              <%= select_tag "template-#{event}", options_for_select(@templates.map { |t| [t['title'], t['template_id']] }, binding&.fetch('template_id')),
-                    include_blank: '请选择微信模板', class: 'form-select', aria: { label: '微信已有模板' },
-                    data: { template_choice: true, bs_toggle: 'combobox', bs_search_placeholder: '搜索模板名称', bs_no_results_text: '未找到模板' } %>
-            </div>
-            <div class="row g-3<%= " mt-0" if buyer %>"><div class="col-12 col-lg-7" data-template-fields></div><div class="col-12 col-lg-5"><h3>示例预览</h3><div class="card card-body bg-body-tertiary text-break" data-template-preview></div></div></div>
-          <% else %>
-            <%= render "admins/shared/field_rows", fields: { "已绑定模板" => binding["title"].presence || binding["template_id"] } %>
+    <% offered.group_by { |key, _| Appointments::BuyerNotice::EVENTS.key?(key) }.each do |buyer, entries| %>
+      <% settings = Setting.find_or_initialize_by(key: "notifications") if buyer %>
+      <section class="card mb-3">
+        <div class="card-header gap-2 flex-wrap">
+          <h2 class="card-title d-flex align-items-center gap-1">
+            <%= buyer ? "下单人订单提醒" : "业务提醒" %>
+            <% if buyer %>
+              <%= render "admins/shared/field_help", label: "查看订单模板说明", text: "绑定模板后，还需在来源小程序指定本公众号，并在预约设置打开对应提醒。仅向已关注的下单人发送。" %>
+            <% end %>
+          </h2>
+          <% if buyer %>
+            <%= link_to admins_booking_settings_path(anchor: "buyer-notices"), class: "btn btn-sm ms-auto" do %>
+              <%= render "layouts/admins/icon", name: :settings %>提醒设置
+            <% end %>
           <% end %>
         </div>
-        <div class="<%= admin_form_actions_class("card-footer") %>">
-          <button type="button" class="<%= class_names('btn btn-outline-danger', 'd-none' => !binding) %>" data-template-unbind data-bs-toggle="modal" data-bs-target="#<%= form_id %>-confirm"><%= render "layouts/admins/icon", name: :trash %>解除绑定</button>
-          <% if @templates.present? %><%= render "admins/shared/submit_button", label: "确认并保存绑定", icon: :save, type: "button", data: { template_save: true } %><% end %>
-        </div>
+        <table class="table table-vcenter card-table table-hover admin-list-table mb-0">
+          <thead><tr>
+            <th scope="col">提醒事项</th>
+            <th scope="col" class="d-none d-md-table-cell">微信模板</th>
+            <th scope="col" class="d-none d-md-table-cell">绑定状态</th>
+            <% if buyer %><th scope="col" class="d-none d-md-table-cell">提醒开关</th><% end %>
+            <th scope="col" class="w-1">操作</th>
+          </tr></thead>
+          <tbody>
+            <% entries.each do |event, definition| %>
+              <% binding = bindings[event]
+                 template = templates_by_id[binding&.fetch("template_id")]
+                 label = Appointments::BuyerNotice::LABELS.fetch(event, definition["label"])
+                 title = binding&.dig("title").presence || template&.dig("title") || binding&.dig("template_id")
+                 stale = binding && (!template || (buyer && (binding["title"] != template["title"] || binding["content_digest"] != Digest::SHA256.hexdigest(template["content"]))))
+                 status = stale ? "待核对" : binding ? "已绑定" : "未绑定"
+                 color = stale ? "warning" : binding ? "success" : "secondary"
+                 enabled = Directory::Change.values(Directory::Change::NOTICE_EVENTS.key(event), settings).value?(true) if buyer %>
+              <% badge = tag.span(status, class: "badge bg-#{color}-lt", data: { template_status: true }) %>
+              <tr data-template-event="<%= event %>" data-explicit-fields="<%= buyer %>" <%= "data-template-outdated" if stale %>>
+                <td>
+                  <div class="fw-medium text-break"><%= label %></div>
+                  <div class="d-md-none mt-1 d-flex flex-wrap align-items-center gap-2">
+                    <%= badge %>
+                    <% if buyer %><span class="text-secondary"><%= enabled ? "提醒已开启" : "提醒已关闭" %></span><% end %>
+                  </div>
+                  <div class="d-md-none text-break text-secondary" data-template-title><%= title %></div>
+                </td>
+                <td class="d-none d-md-table-cell text-break" data-template-title><%= title || "—" %></td>
+                <td class="d-none d-md-table-cell"><%= badge %></td>
+                <% if buyer %>
+                  <td class="d-none d-md-table-cell <%= enabled ? "text-success" : "text-secondary" %>"><%= enabled ? "已开启" : "已关闭" %></td>
+                <% end %>
+                <td>
+                  <div class="d-flex flex-column flex-md-row gap-2 align-items-start">
+                    <% if @templates.present? %>
+                      <button type="button" class="btn btn-sm text-nowrap" data-template-edit data-bs-toggle="modal" data-bs-target="#template-binding">
+                        <%= render "layouts/admins/icon", name: :edit %><span data-template-edit-label><%= binding ? "修改" : "绑定" %></span>
+                      </button>
+                    <% end %>
+                    <button type="button" class="<%= class_names("btn btn-sm btn-outline-danger text-nowrap", "d-none" => !binding) %>"
+                            data-template-unbind data-bs-toggle="modal" data-bs-target="#unbind-template-<%= event.tr(".", "-") %>-confirm">
+                      <%= render "layouts/admins/icon", name: :trash %>解除
+                    </button>
+                  </div>
+                </td>
+              </tr>
+            <% end %>
+          </tbody>
+        </table>
       </section>
+    <% end %>
+    <%= render "binding_editor" if @templates.present? %>
+    <% offered.each do |event, definition| %>
+      <% form_id = "unbind-template-#{event.tr('.', '-')}"; buyer = Appointments::BuyerNotice::EVENTS.key?(event) %>
       <%= form_with scope: :template_binding, url: admins_app_template_message_path(@app), method: :delete, id: form_id, class: "d-none" do |f| %>
         <%= f.hidden_field :event, value: event, id: nil %>
         <%= f.hidden_field :revision, value: @config.revision, id: nil, data: { template_unbind_revision: true } %>
