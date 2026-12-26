@@ -152,7 +152,9 @@ class TakerSchedulingTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "09:00 – 11:00"
     get admins_availability_path(args.merge(from_user: @user.id, buyer_no: @user.user_no))
     assert_select "#available-starts", text: /09:00 – 11:00/
-    refute_includes response.body, "buyer_no"
+    # The allowed /admins/buyer_notices link shares the same prefix.
+    refute_match(/\bbuyer_no\b/, response.body)
+    refute_includes response.body, @user.user_no
     refute_includes response.body, "本人回避"
     get admins_availability_path(args.merge(from_user: @user.id))
     assert_includes response.body, "已授权"
