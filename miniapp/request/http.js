@@ -47,6 +47,13 @@ export async function requestApp(appId, path, { method = 'GET', data, upload, to
         try { response.data = JSON.parse(response.data) } catch { /* Preserve non-JSON errors for responseData. */ }
       }
     } else {
+      // #ifdef MP-WEIXIN
+      // 微信传输不直接支持 PATCH。Rails 按请求头还原方法，业务 JSON 不增加 _method。
+      if (method === 'PATCH') {
+        options.header['X-HTTP-Method-Override'] = 'PATCH'
+        method = 'POST'
+      }
+      // #endif
       response = await uni.request({ ...options, method, data })
     }
   } catch {

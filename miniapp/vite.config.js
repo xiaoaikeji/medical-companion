@@ -24,8 +24,8 @@ export default defineConfig(() => {
     throw new Error('请在 miniapp/.env.production.local 设置 VITE_PEIZHEN_API_ORIGIN 为本项目的 HTTPS 后台地址')
   }
 
-  // Local business fixtures are independent of the WeChat identity and session transport.
-  const preview = !release && target === 'development'
+  // 配置后台后只编译正式入口，避免模拟业务页使用已登录的接口账号。
+  const preview = !release && target === 'development' && !origin
   initPreContext(process.env.UNI_PLATFORM, { ...JSON.parse(process.env.UNI_CUSTOM_CONTEXT || '{}'), PEIZHEN_PREVIEW: preview })
   return {
     plugins: [uni(), preview && {

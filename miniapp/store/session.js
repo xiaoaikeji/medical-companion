@@ -16,6 +16,7 @@ const storageKey = (demoMode ? 'peizhen-local:' : 'peizhen-session:' + API_ORIGI
 const saved = uni.getStorageSync(storageKey)
 export const signedIn = ref(!!(demoMode ? saved?.user_no : saved?.token))
 export const profile = ref(demoMode && signedIn.value ? { user_no: saved.user_no } : null)
+export const sessionEndReason = ref('')
 let profileVersion = 0
 let handlingAppDisabled = false
 const entries = demoMode ? null : createEntryQueue({ storage: uni, sessionKey: storageKey, submit: postVisit })
@@ -41,6 +42,7 @@ const client = createSessionClient({
   // Let createSessionClient validate request freshness before pausing the app or retiring the session.
   send: (path, options) => requestApp(appId, path, options),
   changed: (active, detail) => {
+    sessionEndReason.value = active ? '' : detail || ''
     signedIn.value = active
     if (active) {
       if (client.userNo) entries?.activate(client.userNo, detail)

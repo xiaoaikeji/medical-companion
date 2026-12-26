@@ -1,7 +1,7 @@
 <script setup>
-import { computed, watch } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { onPullDownRefresh, onShow } from '@dcloudio/uni-app'
-import { appearanceClass, customAppearance, customTabBar, thirdAppearance } from '@/store/appearance.js'
+import { firstAppearance, appearanceClass, customAppearance, customTabBar, thirdAppearance } from '@/store/appearance.js'
 import { appName, configurationStatus, organizationProfile as organization, pageLinks } from '@/store/app-configuration.js'
 import { handleTabShow } from '@/utils/guest-tab.js'
 import { checkAppAccess } from '@/utils/app-access.js'
@@ -9,11 +9,10 @@ import { callOrganization } from '@/utils/call-organization.js'
 import { locationPoint, openLocation } from '@/utils/location.js'
 
 // #ifdef PEIZHEN_PREVIEW
-import { ref } from 'vue'
 import HomeSecond from './components/home_second.vue'
 import { money } from '@/utils/format.js'
 import HomeFirst from './components/home_first.vue'
-import { firstAppearance, secondAppearance } from '@/store/appearance.js'
+import { secondAppearance } from '@/store/appearance.js'
 import {
   preview, startPreview, refreshCatalog, sheet, homeData, pending, openService, serviceCategory, serviceFocus, chooseScenario,
 } from '@/store/catalog.js'
@@ -56,6 +55,39 @@ function shortcut(item) {
 }
 // #endif
 
+// #ifndef PEIZHEN_PREVIEW
+import { shallowRef } from 'vue'
+import { onHide } from '@dcloudio/uni-app'
+import { signedIn } from '@/store/session.js'
+import {
+  serviceAreas, savingArea, areaError, confirmBrowsing, refreshServiceAreas, chooseServiceArea,
+} from '@/store/areas.js'
+
+const visible = ref(false)
+const showAreas = computed(() => firstAppearance.value && configurationStatus.value === 'ready')
+const areaPanel = shallowRef(null)
+const search = ref('')
+const currentArea = computed(() => serviceAreas.value?.areas.find(area => area.id === serviceAreas.value.id))
+const matches = computed(() => areaPanel.value?.areas.filter(area => area.path.includes(search.value.trim())) || [])
+let refreshTask
+function openAreas() {
+  if (!showAreas.value || !serviceAreas.value?.canSwitch || savingArea.value) return
+  search.value = ''
+  areaPanel.value = serviceAreas.value
+}
+function selectArea(id) {
+  const snapshot = areaPanel.value
+  areaPanel.value = null
+  if (showAreas.value && visible.value) return chooseServiceArea(snapshot, id)
+}
+watch([visible, showAreas, signedIn], () => {
+  areaPanel.value = null
+  if (visible.value && showAreas.value) refreshTask = refreshServiceAreas()
+}, { flush: 'sync' })
+watch(serviceAreas, () => { areaPanel.value = null }, { flush: 'sync' })
+onHide(() => { visible.value = false; areaPanel.value = null })
+// #endif
+
 const home = '/pages/index/index'
 const profile = '/pages/ucenter/index'
 const banners = computed(() => pageLinks.value.home_banner.filter(item => item.image_url &&
@@ -63,7 +95,12 @@ const banners = computed(() => pageLinks.value.home_banner.filter(item => item.i
 const showAbout = computed(() => ['company_name', 'address', 'introduction', 'image_url', 'time_range', 'mobile']
   .some(key => organization.value[key]))
 const title = computed(() => organization.value.company_name || appName.value)
-onShow(() => handleTabShow(home))
+onShow(() => {
+  handleTabShow(home)
+  // #ifndef PEIZHEN_PREVIEW
+  visible.value = true
+  // #endif
+})
 onPullDownRefresh(async () => {
   // #ifdef PEIZHEN_PREVIEW
   if (showFirst.value || showSecond.value) {
@@ -71,11 +108,19 @@ onPullDownRefresh(async () => {
     return
   }
   // #endif
-  try { await checkAppAccess() } finally { uni.stopPullDownRefresh() }
+  try {
+    await checkAppAccess()
+    // #ifndef PEIZHEN_PREVIEW
+    if (showAreas.value) await refreshTask
+    // #endif
+  } finally { uni.stopPullDownRefresh() }
 })
 </script>
 
 <template>
+  <!-- #ifndef PEIZHEN_PREVIEW -->
+  <page-meta :page-style="areaPanel ? 'overflow:hidden' : ''" />
+  <!-- #endif -->
   <!-- #ifdef PEIZHEN_PREVIEW -->
   <page-meta :page-style="(showFirst || showSecond) && sheet ? 'overflow:hidden' : ''" />
   <home-first v-if="showFirst" :app-name="appName" :home-data="homeData" :people="people"
@@ -101,6 +146,36 @@ onPullDownRefresh(async () => {
         <text>暂时无法读取应用配置</text>
         <button class="retry" @tap="checkAppAccess()">重新加载</button>
       </view>
+      <!-- #ifndef PEIZHEN_PREVIEW -->
+      <view v-if="showAreas" class="areas">
+        <view v-if="areaError" class="area-row" role="status">
+          <text class="area-value">{{ areaError }}</text>
+          <button class="area-action" @tap="refreshServiceAreas(true)">{{ confirmBrowsing ? '游客浏览' : '重新加载' }}</button>
+        </view>
+        <view v-else class="area-row" :aria-role="serviceAreas?.canSwitch && !savingArea ? 'button' : 'text'" @tap="openAreas">
+          <text class="area-label">服务地区</text>
+          <text class="area-value">{{ savingArea ? '正在切换…' : !serviceAreas ? '加载中…'
+            : currentArea ? currentArea.path : serviceAreas.needsSelection ? '按实际服务地点选择' : serviceAreas.message }}</text>
+          <text v-if="serviceAreas?.canSwitch && !savingArea" class="area-link">{{ currentArea ? '切换' : '' }} ›</text>
+        </view>
+        <view v-if="serviceAreas?.notice && !savingArea" class="area-hint">{{ serviceAreas.notice }}</view>
+        <view v-if="serviceAreas && !serviceAreas.areas.length" class="area-hint">新预约暂未开放，已有订单不受影响</view>
+      </view>
+      <custom-panel v-if="areaPanel && showAreas" title="选择服务地区" @close="areaPanel = null">
+        <view class="area-caption">{{ currentArea ? '当前服务地区 · ' + currentArea.path : '请按实际服务地点选择' }}</view>
+        <view v-if="!signedIn" class="area-caption">游客手选仅用于本次浏览</view>
+        <input v-model="search" class="area-search" placeholder="搜索已开放地区" />
+        <view class="area-list">
+          <view v-for="area in matches" :key="area.id" class="area-item"
+            :class="{ chosen: area.id === areaPanel.id }" aria-role="button" :aria-label="area.path"
+            @tap="selectArea(area.id)">
+            <text>{{ area.name }}</text>
+            <text v-if="area.parent" class="area-path">{{ area.parent }}</text>
+          </view>
+        </view>
+        <view v-if="!matches.length" class="area-caption">未找到已开放地区</view>
+      </custom-panel>
+      <!-- #endif -->
       <swiper v-if="banners.length" class="banner" :indicator-dots="banners.length > 1"
         :autoplay="banners.length > 1" :circular="banners.length > 1">
         <swiper-item v-for="banner in banners" :key="banner.id">
@@ -165,4 +240,20 @@ onPullDownRefresh(async () => {
 .appearance-c .actions { gap: 1rpx; background: var(--appearance-tint); border-radius: 18rpx; overflow: hidden; }
 .appearance-c .action { border-radius: 0; }
 .appearance-c .symbol { border-radius: 50%; }
+/* #ifndef PEIZHEN_PREVIEW */
+.areas { margin: -18rpx 0 18rpx; }
+.area-row { display: flex; align-items: center; min-height: 44px; gap: 20rpx; }
+.area-label, .area-hint, .area-caption { color: #586966; font-size: 26rpx; }
+.area-value { flex: 1; min-width: 0; font-size: 30rpx; font-weight: 600; overflow-wrap: anywhere; }
+.area-action, .area-link { color: var(--ink); font-size: 28rpx; min-height: 44px; line-height: 44px; }
+.area-action { padding: 0 12rpx; margin: 0; background: white; }
+.area-hint { padding: 4rpx 0 14rpx; line-height: 1.5; }
+.area-caption { text-align: center; margin-bottom: 22rpx; }
+.area-search { height: 44px; border-radius: 16rpx; background: #f4f6f7; padding: 0 20rpx; font-size: 28rpx; }
+.area-list { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14rpx; margin: 24rpx 0; }
+.area-item { display: flex; flex-direction: column; justify-content: center; padding: 14rpx 6rpx; box-sizing: border-box;
+  min-height: 44px; text-align: center; font-size: 26rpx; color: #385747; background: #f4f6f7; border-radius: 18rpx; overflow-wrap: anywhere; }
+.area-path { margin-top: 4rpx; font-size: 22rpx; }
+.area-item.chosen { color: white; background: #176b51; }
+/* #endif */
 </style>
