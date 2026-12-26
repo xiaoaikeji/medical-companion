@@ -14,7 +14,10 @@ class MiniProgramPresentation
     "button" => [ "按钮文字", 12 ] }.freeze
   BANNER_FIELDS = [ :enabled, :service_id, *BANNER_TEXT.keys.map(&:to_sym) ].freeze
   SERVICE_SHORTCUTS = { "care" => "护理服务", "agency" => "代办服务", "family" => "长者陪伴" }.freeze
-  attr_accessor :appearance, :tabs, :service_banner, :service_shortcuts
+  # B 原图位的标题可用宽度为 386rpx，字号 39rpx。
+  SECOND_BANNER_TEXT = { "line_one" => [ "第一行标题", 9 ], "line_two" => [ "第二行标题", 9 ] }.freeze
+  SECOND_SHORTCUTS = { "half_day_service_id" => "半天陪诊", "agency" => "代办服务", "care" => "护理服务" }.freeze
+  attr_accessor :appearance, :tabs, :service_banner, :service_shortcuts, :second_banner, :second_shortcuts
 
   def self.shortcut_categories
     Category.where(kind: "service", parent_id: nil, state: "active")
@@ -29,21 +32,27 @@ class MiniProgramPresentation
       end
       [ key, row ]
     end
-    banner = stored["service_banner"]
-    shortcuts = stored["service_shortcuts"]
-    new(appearance: stored.fetch("appearance", "A"), tabs: rows, service_banner: banner.is_a?(Hash) ? banner : {},
-      service_shortcuts: shortcuts.is_a?(Hash) ? shortcuts.slice(*SERVICE_SHORTCUTS.keys) : {})
+    new(appearance: stored.fetch("appearance", "A"), tabs: rows,
+      service_banner: stored["service_banner"].is_a?(Hash) ? stored["service_banner"] : {},
+      service_shortcuts: stored["service_shortcuts"].is_a?(Hash) ? stored["service_shortcuts"].slice(*SERVICE_SHORTCUTS.keys) : {},
+      second_banner: stored["second_banner"].is_a?(Hash) ? stored["second_banner"] : {},
+      second_shortcuts: stored["second_shortcuts"].is_a?(Hash) ? stored["second_shortcuts"].slice(*SECOND_SHORTCUTS.keys) : {})
   end
 
   # 旧表单没有横幅字段。关闭时保留原内容，不能把缺失的开关解释为关闭。
-  def edit_banner(input)
-    @submitted_banner = input
-    @previous_banner = service_banner || {}
-    row = input["enabled"] == "0" ? @previous_banner.merge(input) : input
-    self.service_banner = BANNER_TEXT.keys.to_h { |key| [ key, row[key].to_s ] }.merge(
+  def edit_banner(input, second: false)
+    previous = (second ? second_banner : service_banner) || {}
+    fields = second ? SECOND_BANNER_TEXT : BANNER_TEXT
+    row = input["enabled"] == "0" ? previous.merge(input) : input
+    banner = fields.keys.to_h { |key| [ key, row[key].to_s ] }.merge(
       "enabled" => input["enabled"] == "1", "service_id" => Directory.id(row["service_id"]))
-    self.service_banner = {} if !service_banner["enabled"] && service_banner["service_id"].nil? &&
-      BANNER_TEXT.keys.all? { |key| service_banner[key].blank? }
+    banner = {} if !banner["enabled"] && banner["service_id"].nil? && fields.keys.all? { |key| banner[key].blank? }
+    if second
+      self.second_banner = banner
+    else
+      self.service_banner = banner
+    end
+    (@submitted_banners ||= {})[second] = [ input, previous, banner, fields ]
   end
 
   def public_service_banner
@@ -54,19 +63,45 @@ class MiniProgramPresentation
     { service_id: id, line_one: row["line_one"], line_two: row["line_two"], button: row["button"] }
   end
 
+  # B 单独绑定半天陪诊项目，不能从横幅、时长或项目名称推定。
+  def public_second_home(catalog)
+    return {} unless appearance == "B"
+
+    result = {}
+    row = second_banner.to_h
+    id = row["service_id"]
+    if row["enabled"] == true && id.is_a?(Integer) && Directory.id(id) &&
+        SECOND_BANNER_TEXT.all? { |key, (_, limit)| banner_text?(row[key], limit) } && catalog.available?(id)
+      result[:second_banner] = row.slice("service_id", "line_one", "line_two")
+    end
+    entries = second_shortcuts.to_h.select do |key, target|
+      next false unless target.is_a?(Integer) && Directory.id(target) && SECOND_SHORTCUTS.key?(key)
+
+      key == "half_day_service_id" ? catalog.available?(target) : catalog.category?(target)
+    end
+    result[:second_shortcuts] = entries if entries.present?
+    result
+  end
+
   # 只替换本次表单明确提交的入口。留空单独关闭，不继承其它应用或首页分类。
-  def edit_shortcuts(input)
-    @changed_shortcuts = {}
-    self.service_shortcuts = (service_shortcuts || {}).dup
-    input.slice(*SERVICE_SHORTCUTS.keys).each do |key, raw|
+  def edit_shortcuts(input, second: false)
+    @changed_shortcuts ||= {}
+    entries = (second ? second_shortcuts : service_shortcuts).to_h.dup
+    fields = second ? SECOND_SHORTCUTS : SERVICE_SHORTCUTS
+    input.slice(*fields.keys).each do |key, raw|
       if raw == "" || raw == "off"
-        service_shortcuts.delete(key)
+        entries.delete(key)
         next
       end
       id = Directory.id(raw)
-      next if id && service_shortcuts[key] == id
+      next if id && entries[key] == id
 
-      @changed_shortcuts[key] = service_shortcuts[key] = id
+      @changed_shortcuts[second ? "second_#{key}" : key] = entries[key] = id
+    end
+    if second
+      self.second_shortcuts = entries
+    else
+      self.service_shortcuts = entries
     end
   end
 
@@ -77,7 +112,11 @@ class MiniProgramPresentation
   end
 
   validate :validate_shortcuts, if: -> { @changed_shortcuts.present? }
-  validate :validate_banner, if: -> { @submitted_banner }
+  validate do
+    @submitted_banners&.each do |second, (input, previous, banner, fields)|
+      validate_banner(input, previous, banner, fields, second: second)
+    end
+  end
   validate do
     errors.add(:base, "请选择有效的外观") unless APPEARANCES.include?(appearance)
     unless tabs.is_a?(Hash) && tabs.keys.sort == TABS.keys.sort
@@ -104,6 +143,8 @@ class MiniProgramPresentation
     result = { "appearance" => appearance, "tabs" => rows }
     result["service_banner"] = service_banner if service_banner.present?
     result["service_shortcuts"] = service_shortcuts if service_shortcuts.present?
+    result["second_banner"] = second_banner if second_banner.present?
+    result["second_shortcuts"] = second_shortcuts if second_shortcuts.present?
     result
   end
 
@@ -120,9 +161,13 @@ class MiniProgramPresentation
   private
 
   def validate_shortcuts
-    valid_ids = self.class.shortcut_categories.where(id: @changed_shortcuts.values.compact).pluck(:id)
-    @changed_shortcuts.each do |key, id|
+    categories = @changed_shortcuts.except("second_half_day_service_id")
+    valid_ids = self.class.shortcut_categories.where(id: categories.values.compact).pluck(:id)
+    categories.each do |key, id|
       errors.add(key, "请选择启用中的服务一级分类") unless valid_ids.include?(id)
+    end
+    if @changed_shortcuts.key?("second_half_day_service_id")
+      validate_service(:second_half_day_service_id, @changed_shortcuts["second_half_day_service_id"], "半天陪诊")
     end
   end
 
@@ -130,26 +175,30 @@ class MiniProgramPresentation
     value.is_a?(String) && value.present? && value == value.strip && value.length <= limit && !value.match?(/[[:cntrl:]]|[\u2028\u2029]/)
   end
 
-  def validate_banner
-    unless %w[0 1].include?(@submitted_banner["enabled"])
-      errors.add(:base, "请确认是否启用外观 A 服务横幅")
+  def validate_banner(input, previous, banner, fields, second:)
+    unless %w[0 1].include?(input["enabled"])
+      errors.add(:base, "请确认是否启用外观 #{second ? 'B' : 'A'} 服务横幅")
       return
     end
-    return if service_banner == @previous_banner
+    return if banner == previous
 
-    enabled = service_banner["enabled"] == true
-    BANNER_TEXT.each do |key, (label, limit)|
-      text = service_banner[key]
+    enabled = banner["enabled"] == true
+    fields.each do |key, (label, limit)|
+      text = banner[key]
       next if !enabled && text.blank?
 
-      errors.add(key, "#{label}须为 1 至 #{limit} 个字符，不能换行或在首尾留空") unless banner_text?(text, limit)
+      errors.add(second ? "second_#{key}" : key, "#{label}须为 1 至 #{limit} 个字符，不能换行或在首尾留空") unless banner_text?(text, limit)
     end
-    id = service_banner["service_id"]
-    return if !enabled && (@submitted_banner["service_id"].blank? || (id.present? && id == @previous_banner["service_id"]))
+    id = banner["service_id"]
+    return if !enabled && (input["service_id"].blank? || (id.present? && id == previous["service_id"]))
 
+    validate_service(second ? :second_service_id : :service_id, id, "横幅")
+  end
+
+  def validate_service(key, id, label)
     service = Service.for_sale.find_by(id: id) if id
-    errors.add(:service_id, "请为横幅选择可售服务项目") unless service&.bookable!
+    errors.add(key, "请为#{label}选择可售服务项目") unless service&.bookable!
   rescue Catalog::Error
-    errors.add(:service_id, "横幅关联的服务项目暂不可售，请重新选择")
+    errors.add(key, "#{label}关联的服务项目暂不可售，请重新选择")
   end
 end

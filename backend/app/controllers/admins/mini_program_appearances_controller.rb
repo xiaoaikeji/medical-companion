@@ -12,19 +12,24 @@ module Admins
       tab_keys = MiniProgramPresentation::TABS.keys.index_with { %i[label sort_order enabled] }
       input = params.expect(presentation: [ :appearance, :lock_version,
         { tabs: tab_keys, service_banner: MiniProgramPresentation::BANNER_FIELDS,
-          service_shortcuts: MiniProgramPresentation::SERVICE_SHORTCUTS.keys } ])
+          service_shortcuts: MiniProgramPresentation::SERVICE_SHORTCUTS.keys,
+          second_banner: MiniProgramPresentation::BANNER_FIELDS.excluding(:button),
+          second_shortcuts: MiniProgramPresentation::SECOND_SHORTCUTS.keys } ])
       current = MiniProgramPresentation.for(@app)
       @presentation = MiniProgramPresentation.new(appearance: input[:appearance], tabs: input[:tabs]&.to_h,
-        service_banner: current.service_banner, service_shortcuts: current.service_shortcuts)
+        service_banner: current.service_banner, service_shortcuts: current.service_shortcuts,
+        second_banner: current.second_banner, second_shortcuts: current.second_shortcuts)
       @presentation.edit_shortcuts(input[:service_shortcuts].to_h) if input.key?(:service_shortcuts)
       @presentation.edit_banner(input[:service_banner].to_h) if input.key?(:service_banner)
+      @presentation.edit_shortcuts(input[:second_shortcuts].to_h, second: true) if input.key?(:second_shortcuts)
+      @presentation.edit_banner(input[:second_banner].to_h, second: true) if input.key?(:second_banner)
       # An editor opened before the feedback entry was added only submits the original two rows.
       if @presentation.tabs && !@presentation.tabs.key?("feedback")
         @presentation.tabs["feedback"] = current.tabs.fetch("feedback")
       end
       @presentation_version = input[:lock_version]
       @app.with_lock do
-        Category.synchronize!(shared: true) if input.key?(:service_shortcuts)
+        Category.synchronize!(shared: true) if input.key?(:service_shortcuts) || input.key?(:second_shortcuts)
         next unless @presentation.valid?
 
         raise ActiveRecord::StaleObjectError.new(@app, "update") if @app.lock_version.to_s != @presentation_version.to_s
@@ -54,15 +59,13 @@ module Admins
       [ [ "原分类不可用 · ##{selected}", selected ], *@shortcut_categories ]
     end
 
-    def banner_services
-      selected = Directory.id(@presentation.service_banner["service_id"])
-      choices = Service.for_sale.order(:sort, :id).pluck(:name, :code, :id).map do |name, code, id|
+    def banner_services(selected)
+      @banner_services ||= Service.for_sale.order(:sort, :id).pluck(:name, :code, :id).map do |name, code, id|
         [ "#{name} · #{code}", id ]
       end
-      if selected && choices.none? { |_, id| id == selected }
-        choices.unshift([ "原项目不可售 · ##{selected}", selected ])
-      end
-      choices
+      return @banner_services if !selected || @banner_services.any? { |_, id| id == selected }
+
+      [ [ "原项目不可售 · ##{selected}", selected ], *@banner_services ]
     end
 
     def load_apps

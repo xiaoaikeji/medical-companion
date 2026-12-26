@@ -203,6 +203,81 @@ class PageLinksTest < ActionDispatch::IntegrationTest
     assert_select "form[action=?]", admins_app_page_presentation_path(app)
   end
 
+  test "B banner and shortcuts are separate per-app choices, protected and preserved across old forms" do
+    app = App.create!(provider: "wechat", appid: "wx-second", status: "active")
+    other = App.create!(provider: "wechat", appid: "wx-second-other", status: "active")
+    root = Category.create!(kind: "service", name: "门诊")
+    child = Category.create!(kind: "service", parent: root, name: "下级")
+    project = Service.create!(category: child, name: "项目甲", enabled: true, price: 10000, duration: 240,
+      rules: { requires_presence: true, no_skill_required: true })
+    path = admins_app_page_presentation_path(app)
+    form = MiniProgramPresentation.for(app).settings
+    form["tabs"].each_value { |row| row["enabled"] = row["enabled"] ? "1" : "0" }
+    banner = { enabled: "1", service_id: project.id, line_one: "从取号到就诊取药，", line_two: "小艾陪您一路走！" }
+    choices = { "half_day_service_id" => project.id, "agency" => root.id, "care" => root.id }
+    save = lambda do |**changes|
+      patch path, params: { presentation: form.merge("lock_version" => app.reload.lock_version).merge(changes.stringify_keys) }
+    end
+    sign_in_as("operator")
+    save.call(second_banner: banner)
+    assert_response :forbidden
+    assert_empty app.reload.page_presentation
+    delete destroy_admin_session_path
+    sign_in_as("super_admin")
+    get admins_mini_program_appearance_path(app_id: app.id)
+    assert_select "#second-shortcut-half_day_service_id option[selected][value=off]"
+    assert_select "#second-banner-button", count: 0
+    assert_select "#second-shortcut-care option[value=?]", child.id.to_s, count: 0
+    [ { enabled: nil }, { service_id: "1x" }, { line_one: " 1" }, { line_two: "一" * 10 } ].each do |change|
+      save.call(second_banner: banner.merge(change), second_shortcuts: choices)
+      assert_response :unprocessable_content
+      assert_select "#second-shortcut-agency option[selected][value=?]", root.id.to_s
+      assert_empty app.reload.page_presentation
+    end
+    initial = app.lock_version
+    save.call(appearance: "B", service_banner: banner.merge(button: "查看"), service_shortcuts: { care: root.id },
+      second_banner: banner.merge(button: "私有"), second_shortcuts: choices.merge("family" => root.id))
+    assert_response :see_other
+    saved = app.reload.page_presentation
+    assert_equal choices, saved["second_shortcuts"]
+    assert_equal banner.stringify_keys.merge("enabled" => true), saved["second_banner"]
+    assert_empty other.reload.page_presentation
+    assert_empty config(app).slice("second_shortcuts", "second_banner")
+    assert_equal 1, Log.where(action: "app.page_presentation", target_type: "App", target_id: app.id).count
+    assert_no_changes -> { app.reload.lock_version } do
+      save.call(appearance: "B", second_shortcuts: choices, second_banner: banner)
+      assert_response :see_other
+      save.call(second_shortcuts: { agency: child.id, half_day_service_id: -1 })
+      assert_response :unprocessable_content
+      assert_select "#second-shortcut-agency-error"
+      assert_select "#second-shortcut-half_day_service_id-error"
+      save.call(lock_version: initial, second_shortcuts: { agency: "off" })
+      assert_match(/已变更/, flash[:alert])
+    end
+    %w[A C B].each do |theme|
+      save.call(appearance: theme)
+      assert_response :see_other
+      assert_equal saved.except("appearance"), app.reload.page_presentation.except("appearance")
+    end
+    save.call(appearance: "B", second_banner: { enabled: "0" }, second_shortcuts: { agency: "off" })
+    assert_response :see_other
+    assert_equal saved["second_banner"].merge("enabled" => false), app.reload.page_presentation["second_banner"]
+    assert_equal choices.except("agency"), app.page_presentation["second_shortcuts"]
+    project.update!(enabled: false)
+    get admins_mini_program_appearance_path(app_id: app.id)
+    assert_select "#second-banner-service option[selected]", /原项目不可售/
+    assert_select "#second-shortcut-half_day_service_id option[selected]", /原项目不可售/
+    save.call(appearance: "B", second_shortcuts: { half_day_service_id: "off", care: "off" })
+    assert_response :see_other
+    refute app.reload.page_presentation.key?("second_shortcuts")
+    save.call(second_shortcuts: { half_day_service_id: project.id }, second_banner: banner)
+    assert_response :unprocessable_content
+    assert_select "#second-shortcut-half_day_service_id-error"
+    assert_select "#second-banner-service-error"
+    assert_equal saved["service_banner"], app.reload.page_presentation["service_banner"]
+    assert_equal saved["service_shortcuts"], app.page_presentation["service_shortcuts"]
+  end
+
   test "shortcut slots are selected per application, preserve omitted slots and clear only when requested" do
     app = App.create!(provider: "wechat", appid: "wx-shortcuts", status: "active")
     other = App.create!(provider: "wechat", appid: "wx-other-shortcuts", status: "active")

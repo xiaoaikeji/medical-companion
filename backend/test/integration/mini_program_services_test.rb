@@ -21,6 +21,51 @@ class MiniProgramServicesTest < ActionDispatch::IntegrationTest
         overtime: { unit_minutes: 60, unit_cents: 5000, note: "private" } })
   end
 
+  test "B sends only its own explicit, currently available slots on the first unfiltered page" do
+    target = service("后页项目", @home, sort: 100)
+    20.times { |n| service("项目#{n}", @root) }
+    banner = { "enabled" => true, "service_id" => target.id, "line_one" => "从取号到就诊取药，",
+      "line_two" => "小艾陪您一路走！", "button" => "private" }
+    shortcuts = { "half_day_service_id" => @row.id, "care" => @home.id, "agency" => @root.id }
+    config = { appearance: "B", second_banner: banner, second_shortcuts: shortcuts.merge("family" => @root.id),
+      service_banner: banner, service_shortcuts: { care: @root.id } }
+    @a.update!(page_presentation: config)
+    first = read
+    assert_equal banner.except("enabled", "button"), first.fetch("second_banner")
+    assert_not_includes first["items"].pluck("id"), target.id
+    assert_equal shortcuts, first.fetch("second_shortcuts")
+    assert_empty first.slice("service_banner", "service_shortcuts")
+    [ read(page: 2), read(category_id: @root.id), read(target.id), read(app: @b) ].each do |result|
+      assert_empty result.slice("second_banner", "second_shortcuts")
+    end
+    reject_query(400, "invalid_query", entry: "clock")
+    reject_query(400, "invalid_query", second_shortcuts: "care")
+    %w[A C].each do |theme|
+      @a.update!(page_presentation: config.merge(appearance: theme, service_banner: nil))
+      assert_empty read.slice("second_banner", "second_shortcuts")
+    end
+    @a.update!(page_presentation: config.merge(second_banner: banner.merge("line_two" => " "),
+      second_shortcuts: { care: @branch.id, half_day_service_id: "1", agency: @root.id }))
+    assert_equal({ "agency" => @root.id }, read.fetch("second_shortcuts"))
+    refute read.key?("second_banner")
+    @a.update!(page_presentation: config.except(:second_shortcuts))
+    assert read.key?("second_banner")
+    refute read.key?("second_shortcuts")
+    @a.update!(page_presentation: config)
+    @row.update!(rules: @row.rules.merge("sale_closed" => true))
+    assert_equal shortcuts.except("half_day_service_id"), read.fetch("second_shortcuts")
+    assert read.key?("second_banner")
+    @home.update_column(:state, "disabled")
+    assert_equal({ "agency" => @root.id }, read.fetch("second_shortcuts"))
+    refute read.key?("second_banner")
+    @other.update!(enabled: false)
+    reject_query(422, "area_unavailable", area_id: @other.id)
+    @a.update!(status: "disabled")
+    get path(nil), params: { area_id: @area.id }
+    assert_response :forbidden
+    assert_empty response.parsed_body.slice("second_banner", "second_shortcuts")
+  end
+
   test "only explicitly bound, active first-level service categories appear in the initial A directory" do
     refute read.key?("service_shortcuts")
     plan = Category.create!(kind: "plan", name: "方案")
