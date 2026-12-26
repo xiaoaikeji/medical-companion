@@ -29,6 +29,7 @@ module PassSales
         Receipt.flag(number, receiver.refund_number, "mismatch")
       else
         locked(PassPurchase.where(payment_no: number)) do |row|
+          next if row.payment["transaction_no"] && row.payment["issue"].in?(%w[cash time late])
           row.update!(payment: row.payment.merge("issue" => "invalid"))
         end
       end
@@ -81,8 +82,23 @@ module PassSales
       paid = state == "SUCCESS"
       stamp = result[:paid_at].floor(6) if paid
       amount = paid ? result.fetch(:paid_cents) : 0
+      if @order.state == "closed"
+        if paid && !@payment["transaction_no"]
+          @order.update!(payment: receipt(result).merge("issue" => "late"))
+        elsif paid
+          verify_recorded_receipt!(result)
+        end
+        return true
+      end
       if @order.state != "reserved"
-        raise Payments::InvalidResult unless paid ? @order.paid_at == stamp && @order.paid == amount : @order.state == "closed"
+        raise Payments::InvalidResult unless paid && @order.paid_at == stamp && @order.paid == amount
+        return true
+      end
+      # A successful but disputed charge still owns the reservation. No
+      # subsequent closure or revised timestamp can settle it automatically.
+      if @payment["transaction_no"]
+        raise Payments::InvalidResult unless paid
+        verify_recorded_receipt!(result)
         return true
       end
       if paid
@@ -99,6 +115,14 @@ module PassSales
       true
     ensure
       @settlement = nil
+    end
+
+    private
+
+    def verify_recorded_receipt!(result)
+      prior = @payment.values_at("transaction_no", "paid_cents", "paid_at")
+      current = [ result.fetch(:transaction_id), result.fetch(:paid_cents), result.fetch(:paid_at).floor(6).iso8601(6) ]
+      raise Payments::InvalidResult unless prior == current
     end
   end
 end

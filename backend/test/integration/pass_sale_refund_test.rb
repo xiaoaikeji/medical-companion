@@ -17,7 +17,7 @@ class PassSaleRefundTest < ActionDispatch::IntegrationTest
     @admin = create_authorized_admin!(username: "pass_admin", role: "super_admin")
   end
 
-  def purchase(number: BusinessNumber.generate, price: 90000, combo: true, version: "v3", legacy: false, points: false, discount: nil, missing: false, pay: true)
+  def purchase(number: BusinessNumber.generate, price: 90000, combo: true, stock: nil, version: "v3", legacy: false, points: false, discount: nil, missing: false, pay: true)
     @version = version
     group = { "title" => "陪诊", "items" => [ @service.code ], "units" => combo ? 3 : 6,
       "names" => { @service.code => @service.name }, "durations" => { @service.code => @service.duration } }
@@ -26,7 +26,7 @@ class PassSaleRefundTest < ActionDispatch::IntegrationTest
       group["reference_cents"] = 30000 unless missing
       groups["pickup"] = group.merge("title" => "代取", "reference_cents" => 5000, "units" => 2)
     end
-    @plan = MarketingOffer.create!(name: "安心门诊卡", kind: "plan", enabled: true, terms: { groups: groups, price: price,
+    @plan = MarketingOffer.create!(name: "安心门诊卡", kind: "plan", enabled: true, stock: stock, terms: { groups: groups, price: price,
       unequal: combo, activation: "first", gift: true, days: 90, activate_days: 30, redeem: true, reward_enabled: true })
     if discount
       @coupon = Coupon.create!(user: @buyer, app: @mini_program, state: "available", source: "claim",
@@ -758,6 +758,86 @@ class PassSaleRefundTest < ActionDispatch::IntegrationTest
     assert_equal "mismatch", channel_item["issue"]
     assert_equal 1400, @row.refunded
     assert_equal 1200, @row.pending_refunds.sole["amount_cents"]
+  end
+
+  def reserved_last_pass
+    grant_points(1700)
+    purchase(price: 18000, stock: 1, points: true, discount: 1000, pay: false)
+    assert_equal 15300, @row.payable
+    assert_equal 1700, Points::Book.read(@buyer).held
+    assert_equal "held", @coupon.reload.state
+  end
+
+  def assert_pass_under_review(evidence)
+    assert_equal "reserved", @row.reload.state
+    assert_equal evidence, @row.payment
+    assert_nil @row.pass_card
+    assert_equal 1, @plan.allocations.count
+    assert_raises(Marketing::Error) { Marketing::Passes.price(offer: @plan, user: @other) }
+    assert_equal "held", @coupon.reload.state
+    assert_equal 1700, Points::Book.read(@buyer).held
+    assert_not @row.marketing_events.exists?(action: "settle")
+    assert_receipt_progress "check"
+  end
+
+  %w[CLOSED REVOKED PAYERROR].each do |state|
+    test "disputed pass payment keeps the last unit, coupon and points after #{state}" do
+      reserved_last_pass
+      result = data(@row)
+      result["amount"]["payer_total"] = 15200
+      notify(@row, result)
+      assert_response :success
+      evidence = @row.reload.payment.deep_dup
+      assert_equal [ "cash", @transaction, 15200 ], evidence.values_at("issue", "transaction_no", "paid_cents")
+      travel 31.minutes
+      stub_query(@row) { data(@row, state: state) }
+      assert_raises(Payments::InvalidResult) { Payments.new.query(@row.payment_no) }
+      assert_pass_under_review(evidence)
+      notify(@row, result)
+      assert_response :success
+      assert_pass_under_review(evidence)
+    end
+  end
+
+  test "disputed pass payment time cannot be replaced by a second success or a closure" do
+    reserved_last_pass
+    on_time = data(@row)
+    travel 31.minutes
+    notify(@row, data(@row))
+    assert_response :success
+    evidence = @row.reload.payment.deep_dup
+    assert_equal "time", evidence["issue"]
+    notify(@row, on_time)
+    assert_not response.successful?
+    assert_pass_under_review(evidence)
+    stub_query(@row) { data(@row, state: "CLOSED") }
+    assert_raises(Payments::InvalidResult) { Payments.new.query(@row.payment_no) }
+    assert_pass_under_review(evidence)
+  end
+
+  test "confirmed unpaid pass releases once and a late receipt cannot reclaim sold capacity" do
+    reserved_last_pass
+    result = data(@row)
+    travel 31.minutes
+    stub_query(@row) { data(@row, state: "CLOSED") }
+    2.times { Payments.new.query(@row.payment_no) }
+    assert_equal "closed", @row.reload.state
+    assert_equal 0, @plan.allocations.count
+    assert_equal "available", @coupon.reload.state
+    assert_equal 0, Points::Book.read(@buyer).held
+    other = Marketing::Passes.reserve!(offer: @plan, user: @other, app: @mini_program, number: BusinessNumber.generate,
+      version: @plan.lock_version, expected: Marketing::Passes.price(offer: @plan, user: @other), deadline: 30.minutes.from_now)
+    2.times do
+      notify(@row, result)
+      assert_response :success
+      assert_equal "closed", @row.reload.state
+      assert_equal [ "late", @transaction, 15300 ], @row.payment.values_at("issue", "transaction_no", "paid_cents")
+      assert_nil @row.pass_card
+      assert_equal other, @plan.allocations.sole
+      assert_equal "available", @coupon.reload.state
+      assert_equal 0, Points::Book.read(@buyer).held
+      assert_receipt_progress "check"
+    end
   end
 
   test "only an overdue attempted purchase needs a payment check before card issuance" do
