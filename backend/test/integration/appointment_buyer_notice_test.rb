@@ -512,6 +512,7 @@ class AppointmentBuyerNoticeTest < ActionDispatch::IntegrationTest
     assert_equal 1, @sent.size
     assert_equal "unknown", row.results.sole["buyer_state"]
     assert_predicate row, :uncertain?
+    assert_notice_count(0)
     assert_nil row.scheduled_at
     assert_empty row.retryable_ids
   end
@@ -580,6 +581,8 @@ class AppointmentBuyerNoticeTest < ActionDispatch::IntegrationTest
     assert_equal 1, @sent.size
     assert_nil row.scheduled_at
     assert_nil row.results.sole["buyer_state"]
+    change_rule(EVENT, true)
+    assert_notice_count(0)
     assert_empty Appointments::BuyerNoticeRetry.scheduled
   end
 
@@ -637,7 +640,177 @@ class AppointmentBuyerNoticeTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "notice desk shows exhausted attempts once to order handlers until the original manual retry succeeds" do
+    change_rule(EVENT, true)
+    row = retry_node([ 1 ])
+    @result = 42001
+    attempt(row)
+    assert_notice_count(0)
+    travel_to row.scheduled_at
+    2.times { attempt(row) }
+    assert_notice_count(1)
+    change_rule(EVENT, false)
+    desk = create_authorized_admin!(username: "notice_follow", role: "customer_service")
+    sign_in desk
+    filters = { desk: "notice", issue: EVENT, app_id: @order.app_id, q: @order.order_no }
+    before = [ @order.reload.attributes, row.reload.attributes, Log.count ]
+    get admins_root_path
+    assert_select "[data-task=notice] strong", text: "1"
+    get admins_tasks_path(filters)
+    assert_response :ok
+    assert_select "tbody tr", count: 1
+    assert_select "tbody", /发送失败/
+    link = css_select("tbody a").sole["href"]
+    get link
+    assert_response :ok
+    assert_select "##{URI(link).fragment}", /服务人员已接单/
+    assert_select "a[href=?]", admins_tasks_path(filters), text: "返回共享待办"
+    refute_includes response.body, admins_notification_path(row)
+    refute_includes response.body, row.idempotency_key
+    refute_includes response.body, @fan.openid
+    assert_equal before, [ @order.reload.attributes, row.reload.attributes, Log.count ]
+    get admins_notification_path(row)
+    assert_response :forbidden
+    post retry_failed_admins_notification_path(row), params: { message_ids: [ "template" ], notice_attempt: row.attempt_count }
+    assert_response :forbidden
+    assert_equal 2, @sent.size
+    Notifications.retry_failed!(row, ids: [ "template" ], actor: @admin)
+    @result = 0
+    2.times { attempt(row) }
+    get link
+    assert_select "##{URI(link).fragment}", count: 0
+    get admins_tasks_path(filters.merge(page: 2))
+    assert_response :redirect
+    follow_redirect!
+    assert_select "tbody tr", count: 0
+    assert_equal 3, @sent.size
+    assert_equal before.first, @order.reload.attributes
+  end
+
+  test "notice desk requires a finished unknown result even with no retry schedule and respects revoked scopes" do
+    change_rule(EVENT, true)
+    configure
+    @order = accept
+    row = publish
+    @during_send = -> { raise "stopped" }
+    assert_raises(RuntimeError) { attempt(row) }
+    assert_notice_count(0)
+    @during_send = nil
+    attempt(row)
+    assert_notice_count(1)
+    assert_nil row.scheduled_at
+    assert_empty row.retryable_ids
+    desk = create_authorized_admin!(username: "notice_help", role: "customer_service")
+    sign_in desk
+    get admins_tasks_path(desk: "notice")
+    assert_select "tbody", /发送结果待核实/
+    old = css_select("tbody a").sole["href"]
+    get admins_tasks_path(desk: "notice", app_id: @apps.last.id)
+    assert_select "tbody tr", count: 0
+    grant = Setting.find_by!(key: "admin_user_access:#{desk.id}")
+    grant.update!(settings: grant.settings.merge("app_ids" => [ @apps.last.id ]))
+    get old
+    assert_response :not_found
+    grant.update!(settings: grant.settings.merge("app_ids" => [ @apps.first.id ], "user_ids" => [ @other.id ]))
+    get admins_tasks_path(desk: "notice")
+    assert_select "tbody tr", count: 0
+    get old
+    assert_response :not_found
+    grant.destroy!
+    get admins_tasks_path(desk: "notice")
+    assert_response :forbidden
+    get old
+    assert_response :forbidden
+    assert_equal 1, @sent.size
+  end
+
+  test "notice desk never backfills ordinary messages" do
+    change_rule(EVENT, false)
+    row = retry_node([])
+    @result = 42001
+    change_rule(EVENT, true)
+    attempt(row)
+    assert_equal "exhausted", row.results.sole["buyer_state"]
+    assert_notice_count(0)
+    assert_equal 1, @sent.size
+  end
+
+  test "notice desk requires the original publication and a complete receipt without taking a row lock" do
+    change_rule(EVENT, true)
+    row = retry_node([])
+    @result = 42001
+    attempt(row)
+    locks = []
+    hook = ->(*args) { locks << args.last[:sql] if args.last[:sql].match?(/FOR (?:NO KEY )?(?:UPDATE|SHARE)|pg_.*lock/i) }
+    ActiveSupport::Notifications.subscribed(hook, "sql.active_record") { assert_notice_count(1) }
+    assert_empty locks
+    prior = row.response_data.deep_dup
+    row.update!(response_data: prior.except("finished_at"))
+    assert_notice_count(0)
+    row.update!(response_data: prior.merge("messages" => [ prior["messages"].first.merge("automatic_count" => 4) ]))
+    assert_notice_count(0)
+    row.update!(response_data: prior)
+    @one.create_app_authorization!(revoked_at: Time.current)
+    assert_notice_count(0)
+    assert_equal 1, @sent.size
+  end
+
+  test "notice desk rejects other failures and never grants work based on an error string" do
+    change_rule(EVENT, true)
+    row = retry_node([])
+    @result = 45015
+    attempt(row)
+    assert_equal "rejected", row.results.sole["buyer_state"]
+    assert_notice_count(0)
+    assert_equal 1, @sent.size
+  end
+
+  test "notice desk keeps independent events and removes only invalidated nodes without sending" do
+    material = "appointment.material_needed"
+    enable_events(EVENT, material)
+    [ EVENT, material ].each { |key| change_rule(key, true) }
+    change_rule("retry_minutes", [])
+    @order = accept
+    row = publish
+    @result = 40014
+    attempt(row)
+    Appointments::Materials.confirm!(@admin, @order.id, version: @order.reload.lock_version, required: [ 1 ], to_view: [ 1 ])
+    request = notify_buyer(material)
+    @result = -1
+    attempt(request)
+    assert_notice_count(2)
+    assert_equal row.id, publish.id
+    get admins_tasks_path(desk: "notice")
+    assert_select "tbody tr", count: 2
+    assert_equal 2, css_select("tbody a").map { |a| a["href"] }.uniq.size
+    Appointments::Materials.confirm!(@admin, @order.id, version: @order.reload.lock_version, required: [], to_view: [])
+    assert_notice_count(1)
+    toggle("0")
+    toggle("1")
+    assert_notice_count(0)
+    assert_equal 2, @sent.size
+  end
+
+  test "notice desk rechecks the actual sender and the original permission to use the account" do
+    change_rule(EVENT, true)
+    row = retry_node([])
+    @result = 42001
+    attempt(row)
+    assert_notice_count(1)
+    select_sender(@apps.first, @two)
+    assert_notice_count(0)
+    select_sender(@apps.first, @one)
+    assert_notice_count(0)
+    assert_equal 1, @sent.size
+  end
+
   private
+
+  def assert_notice_count(count)
+    tasks = Admins::SharedTasks.new(Admins::UserAccess.new(@admin))
+    assert_equal count, tasks.summary["notice"]
+    assert_equal count, tasks.list(desk: "notice").count
+  end
 
   def change_rule(key, value)
     rules = Directory::BuyerNoticeRules

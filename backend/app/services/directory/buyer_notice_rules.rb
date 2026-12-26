@@ -44,6 +44,20 @@ module Directory
       end
     end
 
+    # Importance belongs to the new message, independent of its retry schedule.
+    def self.importance(event)
+      kind = EVENTS.key(event)
+      return unless kind
+      Setting.uncached do
+        record = Setting.find_by(key: "notifications")
+        next unless record
+
+        log = Change.history(kind, record).order(id: :desc).first
+        rule = read_rule(kind, record, log, nil)
+        { "publication" => log.id, "important" => rule.value } if rule.published?
+      end
+    end
+
     # Submit only explicitly edited fields, keyed by the exact event or retry_minutes.
     def self.publish!(actor:, edits:)
       raise Change::Denied unless actor.is_a?(Admin) && actor.persisted?

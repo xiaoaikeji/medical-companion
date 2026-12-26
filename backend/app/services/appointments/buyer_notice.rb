@@ -53,7 +53,8 @@ module Appointments
 
       verify!
       Notifications::TemplateMessages.new(@account).deliver(event: @event.action, subject: @order, recipients: [ @recipient ],
-        data: values, idempotency_key: node, order_notice: proof(Directory::BuyerNoticeRules.retry_schedule)).sole
+        data: values, idempotency_key: node, order_notice: proof(Directory::BuyerNoticeRules.retry_schedule,
+          Directory::BuyerNoticeRules.importance(@event.action))).sole
     rescue Notifications::Error, ActiveRecord::RecordNotFound, KeyError, ArgumentError, TypeError => error
       reason = error.is_a?(Skip) ? error.message : "订单提醒配置或收件人待核实"
       skip(reason)
@@ -81,7 +82,8 @@ module Appointments
 
     def check!(row, target, token)
       verify!
-      unless original&.id == row.id && target["order_notice"] == proof(target["order_notice"]["retry"]) && target["channel_type"] == "wechat_official_account" &&
+      snapshot = target.fetch("order_notice")
+      unless original&.id == row.id && snapshot == proof(snapshot["retry"], snapshot["importance"]) && target["channel_type"] == "wechat_official_account" &&
           target["app_id"] == @account.id && target["appid"] == @account.appid && target["user_app_id"] == @recipient.id &&
           row.messages == [ Notifications::TemplateMessages.message(@binding, values) ]
         raise Skip, "原安排、收件人或通知配置已变化"
@@ -156,14 +158,16 @@ module Appointments
       { "status" => status, "tip" => tip, "occurred_at" => @event.created_at }
     end
 
-    def proof(schedule)
+    def proof(schedule, importance)
       stamp = [ @route.version, @binding, @config, @route.peers.sort, @source.open_platform_account_id,
         @source.lock_version, @account.lock_version, @source.app_authorization&.event_at, @account.app_authorization&.event_at,
         @switch_log, @buyer.id, @buyer.openid, @recipient.id, @recipient.openid, @recipient.unionid,
         @fan.subscribed_at, @fan.unsubscribed_at, @fan.event_at,
         @order.details["arrangement_revision"], @order.assignment["attempt_no"], @order.scheduled_at ]
       stamp << schedule.sort if schedule.is_a?(Hash)
-      { "event_id" => @event.id, "node" => node, "version" => AppConfiguration.new(@source).digest(stamp), "retry" => schedule }.compact
+      stamp << [ "importance", importance.sort ] if importance.is_a?(Hash)
+      { "event_id" => @event.id, "node" => node, "version" => AppConfiguration.new(@source).digest(stamp),
+        "retry" => schedule, "importance" => importance }.compact
     end
 
     # A failed preflight has not attempted a send. Only the actual send can

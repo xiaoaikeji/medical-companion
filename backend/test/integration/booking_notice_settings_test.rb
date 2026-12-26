@@ -330,7 +330,94 @@ class BookingNoticeSettingsTest < ActionDispatch::IntegrationTest
     assert_response :forbidden
   end
 
+  IMPORTANT = "notice_important_accepted"
+  INTERVALS = "notice_retry_minutes"
+
+  test "booking reminder fields save importance and ordered minutes in the existing form without enabling anything" do
+    first = reminder_form(@operator)
+    assert_select "#buyer-notices select", count: 8
+    assert_select "#buyer-notices select option[selected]", text: "未设置", count: 8
+    save_reminders(first, {})
+    assert_redirected_to admins_booking_settings_path
+    assert_not Setting.exists?(key: "notifications")
+    save_reminders(first, IMPORTANT => "important", INTERVALS => "9， 2,9")
+    assert_redirected_to admins_booking_settings_path
+    data = Setting.find_by!(key: "notifications").settings
+    assert_equal({ "buyer_importance" => { EVENT => true }, "retry_minutes" => [ 9, 2, 9 ] }, data)
+    second = reminder_form(@operator)
+    assert_equal "important", second[:rule][IMPORTANT]
+    assert_equal "9，2，9", second[:rule][INTERVALS]
+    assert_select "#buyer-notices", /暂停自动重试/
+    save_reminders(second, IMPORTANT => "ordinary", INTERVALS => "0")
+    assert_redirected_to admins_booking_settings_path
+    assert_empty Notification.all
+    sign_in @desk
+    get admins_booking_settings_path
+    assert_response :ok
+    assert_select "#buyer-notices", /不重试/
+    assert_select "#buyer-notices", /普通/
+    assert_select "#buyer-notices input, #buyer-notices select", count: 0
+    save_reminders(second, IMPORTANT => "important")
+    assert_response :forbidden
+  end
+
+  test "booking reminder fields preserve unrelated concurrent edits but reject stale, mixed and revoked forms" do
+    first = reminder_form(@operator)
+    second = reminder_form(@admin)
+    save_reminders(second, INTERVALS => "3")
+    assert_redirected_to admins_booking_settings_path
+    sign_in @operator
+    save_reminders(first, IMPORTANT => "important")
+    assert_redirected_to admins_booking_settings_path
+    save_reminders(first, { INTERVALS => "4" }, KEY => "1")
+    assert_response :unprocessable_content
+    assert_select "#buyer_rule_notice_retry_minutes[value='4']"
+    assert_select "#booking_settings_notice_accepted_1[checked]"
+    save_reminders(second, INTERVALS => "0")
+    assert_response :unprocessable_content
+    data = Setting.find_by!(key: "notifications").settings
+    assert_equal({ "buyer_importance" => { EVENT => true }, "retry_minutes" => [ 3 ] }, data)
+    grant = Setting.find_by!(key: "admin_user_access:#{@operator.id}")
+    grant.update!(settings: grant.settings.merge("user_ids" => []))
+    save_reminders(first, IMPORTANT => "ordinary")
+    assert_response :forbidden
+  end
+
+  test "booking reminder fields reject ambiguous minutes and never publish reserved or malformed data on an unrelated edit" do
+    record = Setting.create!(key: "notifications", settings: { retry_minutes: [ 9 ], buyer_importance: { EVENT => true } })
+    page = reminder_form(@admin)
+    assert_select "#buyer-notices", /原值未发布/
+    assert_equal "", page[:rule][INTERVALS]
+    assert_equal "unset", page[:rule][IMPORTANT]
+    [ "1,0", "1.5", "3,", "8,,2", "-2" ].each do |bad|
+      save_reminders(page, { INTERVALS => bad }, KEY => "1")
+      assert_response :unprocessable_content
+    end
+    save_reminders(page, {}, KEY => "1")
+    assert_redirected_to admins_booking_settings_path
+    assert_nil RULES.retry_schedule
+    assert_nil RULES.importance(EVENT)
+    record.reload.update!(settings: record.settings.merge("retry_minutes" => "hidden"))
+    form(@admin)
+    assert_select "#buyer-notices", /原值待核实/
+    assert_select "#buyer_rule_notice_retry_minutes", count: 0
+    refute_includes css_select("#buyer-notices").sole.text, "hidden"
+  end
+
   private
+
+  def reminder_form(actor)
+    state = form(actor)
+    keys = RULES::FIELDS.keys
+    state[:proof] = keys.to_h { |key| [ key, css_select("input[name='buyer_token[#{key}]']").sole["value"] ] }
+    state[:rule] = keys.to_h { |key| [ key, css_select("#buyer_rule_#{key} option[selected], input#buyer_rule_#{key}").sole["value"].to_s ] }
+    state
+  end
+
+  def save_reminders(page, rules, switches = {})
+    patch admins_booking_settings_path, params: { booking_settings: page[:values].merge(switches), setting_token: page[:tokens],
+      buyer_rule: page[:rule].merge(rules), buyer_token: page[:proof] }
+  end
 
   def publish_rules(actor, state, values)
     edits = values.to_h { |key, value| [ key, { value: value, token: state.fetch(key).token } ] }

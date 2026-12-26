@@ -14,7 +14,8 @@ module Admins
       unless requested.all? { |key| Directory::Change::NOTICE_EVENTS.key?(key) && values[key].is_a?(String) }
         raise Directory::Change::Conflict, "请核对下单人公众号提醒选项"
       end
-      edits = @form.edits!
+      @notice_fields = Directory::BuyerNoticeFields.new(current_admin, values: params[:buyer_rule], tokens: params[:buyer_token])
+      edits = @form.edits!.merge(@notice_fields.edits!)
       change.settings(edits, confirm_close: params[:confirm_close] == "1")
       saved(edits.empty? ? "设置没有变化" : "设置已保存")
     rescue Directory::Change::Conflict => error
@@ -26,6 +27,7 @@ module Admins
     private
 
     def load_effective
+      @notice_fields ||= Directory::BuyerNoticeFields.new(current_admin)
       @effective_default = Area.opened.find_by(id: Directory.id(@booking.settings["default_area_id"]))
       @effective_hospital = @booking.settings["hospital_enabled"] == true
     end

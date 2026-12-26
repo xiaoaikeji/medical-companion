@@ -4,8 +4,10 @@ module Admins
   class SharedTasks
     KINDS = { "complaint" => "订单投诉", "low" => "差评跟进", "appeal" => "评价申诉",
       "booking" => "预约安排", "arrival" => "到场与材料", "leave" => "请假核对",
-      "aftercare" => "售后审核", "compensation" => "补偿申请", "membership" => "会员复核" }.merge(ReceiptTasks::KINDS).freeze
-    ISSUES = FulfillmentTasks::ISSUES.merge("aftercare" => AftercareTasks::REVIEWS).merge(ReceiptTasks::ISSUES).freeze
+      "aftercare" => "售后审核", "compensation" => "补偿申请", "membership" => "会员复核" }
+      .merge(ReceiptTasks::KINDS).merge("notice" => "重要提醒").freeze
+    ISSUES = FulfillmentTasks::ISSUES.merge("aftercare" => AftercareTasks::REVIEWS).merge(ReceiptTasks::ISSUES)
+      .merge("notice" => BuyerNoticeTasks::ISSUES).freeze
     DELAYS = { "overdue" => "已超时", "response" => "首次回应超时", "feedback" => "反馈超时" }.freeze
 
     # Only identifiers and timing reach the caller. An appeal and follow-up
@@ -71,6 +73,7 @@ module Admins
         .select("orders.*, NULL::bigint AS target_id, NULL::text AS related_no, 1::bigint AS related_count")
       @aftercare = AftercareTasks.new(access)
       @receipts = ReceiptTasks.new(access, now)
+      @notices = BuyerNoticeTasks.new(access)
     end
 
     def summary
@@ -102,10 +105,11 @@ module Admins
 
     def cases(filters)
       rows = []
-      unless ReceiptTasks::KINDS.key?(filters[:desk])
+      unless filters[:desk] == "notice" || ReceiptTasks::KINDS.key?(filters[:desk])
         active = [ @original, *@aftercare.sources(filters) ]
         rows << Order.with(active_cases: active).from("active_cases AS orders").select("orders.*, NULL::text AS task_progress")
       end
+      rows << @notices.rows(filters: filters) if filters[:desk].in?([ nil, "all", "notice" ])
       rows << Order.from(@receipts.rows, :orders) if rows.empty? || filters[:desk].in?([ nil, "all" ])
       Order.with(desk_cases: rows).from("desk_cases AS orders").readonly
     end

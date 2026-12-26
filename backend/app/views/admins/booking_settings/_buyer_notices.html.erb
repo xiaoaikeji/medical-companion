@@ -1,21 +1,54 @@
 <%# locals: (form:) %>
-<% settings = Setting.find_or_initialize_by(key: "notifications") unless form %>
+<% settings = Setting.find_or_initialize_by(key: "notifications") unless form
+   fields = @notice_fields %>
 <section id="buyer-notices" class="border-top mt-3 pt-4" aria-labelledby="buyer-notices-title">
   <h2 class="card-title mb-1 d-flex align-items-center gap-1" id="buyer-notices-title">
     下单人公众号提醒
     <%= render "admins/shared/field_help", label: "查看下单人公众号提醒说明", text: "按下单时的小程序发送，代家人预约也只提醒下单人。重新开启后只提醒新发生的事项。" %>
   </h2>
-  <p class="text-secondary mb-2">适用于已配置的小程序。未指定公众号、未绑定对应模板或下单人未关注时，不发送提醒。</p>
+  <p class="text-secondary mb-1">未指定公众号、未绑定对应模板或下单人未关注时，不发送提醒。</p>
+  <p class="text-secondary mb-2">重要提醒用完重试次数仍未发出，或发送结果不明时，客服可在共享待办跟进。修改重要性只影响之后进入发送队列的提醒，不改变开关。</p>
   <% Directory::Change::NOTICE_LABELS.each do |key, label| %>
-    <% help = "还需设置上方的补交提醒提前量，且本单有补交截止时间。" if key == "notice_material_reminder" %>
+    <% kind = key.sub("notice_", "notice_important_")
+       help = key == "notice_material_reminder" ? "还需设置上方的补交提醒提前量，且本单有补交截止时间。" : nil %>
     <%= render layout: "admins/shared/settings_row", locals: { form: form, field: key, label: label, help: help } do %>
-      <% if form %>
-        <%= render "admins/shared/segments", form: form, field: key, label: label,
-              choices: { "1" => "开启", "0" => "关闭" }, value: form.object.public_send(key) %>
-      <% else %>
-        <% enabled = Directory::Change.values(key, settings).fetch(key) %>
-        <span class="badge <%= enabled ? "bg-success-lt" : "bg-secondary-lt" %>"><%= enabled ? "已开启" : "已关闭" %></span>
+      <div class="d-flex gap-2 align-items-center">
+        <div class="col min-w-0">
+          <% if form %>
+            <%= render "admins/shared/segments", form: form, field: key, label: label,
+                  choices: { "1" => "开启", "0" => "关闭" }, value: form.object.public_send(key) %>
+          <% else %>
+            <% enabled = Directory::Change.values(key, settings).fetch(key) %>
+            <span class="badge <%= enabled ? "bg-success-lt" : "bg-secondary-lt" %>"><%= enabled ? "已开启" : "已关闭" %></span>
+          <% end %>
+        </div>
+        <div class="col min-w-0">
+          <% if form && fields.rule(kind).token %>
+            <% choices = Directory::BuyerNoticeFields::IMPORTANCE.invert
+               choices = { fields.status(kind) => "unset" }.merge(choices) if fields.status(kind) %>
+            <%= hidden_field_tag "buyer_token[#{kind}]", fields.token(kind) %>
+            <%= select_tag "buyer_rule[#{kind}]", options_for_select(choices, fields.value(kind).presence || "unset"),
+                  class: "form-select", aria: { label: "#{label}的重要性" }, data: { enhanced_select: "single", inline_dropdown: true } %>
+          <% else %>
+            <%= fields.status(kind) || Directory::BuyerNoticeFields::IMPORTANCE[fields.value(kind)] %>
+          <% end %>
+        </div>
+      </div>
+    <% end %>
+  <% end %>
+  <% kind = Directory::BuyerNoticeRules::RETRY %>
+  <%= render layout: "admins/shared/settings_row", locals: { label: "重试间隔（分钟）", multiline: true,
+        help: "以上提醒共用。每个数字表示距离上次失败要等几分钟，填几个数字就最多重试几次。发送结果不明时不会自动重试。" } do %>
+    <% if form && fields.rule(kind).token %>
+      <%= hidden_field_tag "buyer_token[#{kind}]", fields.token(kind) %>
+      <%= text_field_tag "buyer_rule[#{kind}]", fields.value(kind), class: "form-control", placeholder: fields.status(kind),
+            aria: { label: "重试间隔（分钟）", describedby: "retry-help" }, autocomplete: "off" %>
+      <div id="retry-help" class="form-hint">依次填写，用逗号分隔。不重试填 0。</div>
+      <% if fields.rule(kind).published? %>
+        <div class="mt-1 text-warning">修改间隔后，正在等待重试的提醒将暂停自动重试，已用次数保留。</div>
       <% end %>
+    <% else %>
+      <%= fields.status(kind) || Directory::BuyerNoticeRules.describe(kind, fields.rule(kind).value) %>
     <% end %>
   <% end %>
 </section>

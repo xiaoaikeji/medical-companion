@@ -48,6 +48,7 @@ module Admins
         @reviews = Review.where(order_id: @order.id).includes(:taker).order(:direction)
       end
       if user_access.coordinate_orders?
+        @buyer_notice_tasks = BuyerNoticeTasks.new(user_access).rows(order_id: @order.id).order(:opened_at).to_a
         rows = [ @order, *@ledger.rows ].select { |r| r.details["commission"].is_a?(Hash) }
         @commission_funds = Fund.where(kind: Fund::COMMISSION, order_id: rows.map(&:id)).index_by(&:order_id)
         @finance_ids = user_access.commission_orders.where(id: rows.map(&:id)).ids if user_access.read_commissions?

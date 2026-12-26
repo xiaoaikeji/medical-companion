@@ -37,6 +37,11 @@ module Appointments
       false
     end
 
+    def exhausted?(item)
+      item["status"] == "failed" && item["buyer_state"] == "exhausted" &&
+        item["automatic_count"].eql?(limit) && evidence?(item)
+    end
+
     def check!
       raise Changed, PAUSED unless @schedule == Directory::BuyerNoticeRules.retry_schedule
     end

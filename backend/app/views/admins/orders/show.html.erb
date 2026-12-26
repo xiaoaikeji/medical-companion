@@ -6,6 +6,21 @@
     <%= admin_action_link "返回预约订单", admins_orders_path(@context), icon: :arrow_left %>
   <% end %>
 <% end %>
+<% if @buyer_notice_tasks.present? %>
+  <section class="card mb-3" aria-label="下单人公众号提醒">
+    <div class="card-header"><h2 class="card-title mb-0">下单人公众号提醒</h2></div>
+    <div class="list-group list-group-flush border-top-0">
+      <% @buyer_notice_tasks.each do |notice| %>
+        <div id="<%= notice.task_section %>" class="list-group-item d-flex align-items-center gap-2 flex-wrap">
+          <span class="fw-medium"><%= Appointments::BuyerNotice::LABELS.fetch(notice.task_status) %></span>
+          <span class="badge bg-orange-lt"><%= Admins::BuyerNoticeTasks::STATES.fetch(notice.task_progress) %></span>
+          <span class="text-secondary ms-sm-auto">最近尝试 <%= admin_list_time(Time.zone.iso8601(notice.opened_at)) %></span>
+        </div>
+      <% end %>
+    </div>
+    <div class="card-footer text-secondary">请按本单进度联系下单人，确认是否收到提醒。无需重复办理订单。</div>
+  </section>
+<% end %>
 <% order = @order; item = order.item; location = order.location; requested = order.details.dig("assignment", "requested_taker_id") %>
 <section class="card mb-3">
   <div class="card-header gap-2 flex-wrap">
