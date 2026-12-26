@@ -54,6 +54,32 @@ function runtime(replies, user = null) {
 const list = v => v.readServices({ areaId: 7 })
 const show = v => v.readService({ areaId: 7, id: 15 })
 
+test('B 只接首笔明确的两行、半天项目和真实一级分类，不从 A、名称或时长推导', async () => {
+  const title = { service_id: 98, line_one: '从取号到就诊取药，', line_two: '小艾陪您一路走！', url: 'unused', button: 'unused' }
+  const options = { care: 2, agency: 9, half_day_service_id: 15, family: 2, advisor: 9 }
+  const value = { ...page, categories: [...page.categories, { id: 9, name: '同名', on_homepage: false }],
+    second_banner: title, second_shortcuts: options }
+  const read = async changes => {
+    const data = { ...value, ...changes }
+    return runtime([ok(data)]).readServices({ areaId: 7, categoryId: data.category_id, page: data.page })
+  }
+  const first = await read({})
+  assert.deepEqual(JSON.parse(JSON.stringify(first.secondBanner)), { serviceId: 98, lines: [title.line_one, title.line_two] })
+  assert.deepEqual(JSON.parse(JSON.stringify(first.secondShortcuts)), [
+    { icon: 'clock', target: 15 }, { icon: 'agency', target: 9 }, { icon: 'care', target: 2 },
+  ])
+  assert.equal(first.banner, null)
+  assert.equal(first.shortcuts.length, 0)
+  for (const change of [{ page: 2 }, { category_id: 2 }, { second_banner: undefined, second_shortcuts: undefined,
+    service_banner: { ...title, button: '查看' }, service_shortcuts: options },
+    { second_banner: { ...title, line_two: '字'.repeat(10) }, second_shortcuts: { half_day_service_id: '15', care: 7, agency: '2' } }]) {
+    const v = await read(change)
+    assert.equal(v.secondBanner, null)
+    assert.equal(v.secondShortcuts.length, 0)
+  }
+  assert.deepEqual(Array.from((await read({ second_shortcuts: { care: 2 } })).secondShortcuts, row => row.icon), ['care'])
+})
+
 test('快捷入口按固定图标顺序读取有效一级分类，拒绝无关键、伪目标和非首页响应', async () => {
   const read = async (value, extra = {}) => {
     const categories = [ ...page.categories, { id: 4, name: '同名', on_homepage: false }, { id: 9, name: '同名', on_homepage: false } ]

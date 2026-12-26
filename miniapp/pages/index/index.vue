@@ -99,6 +99,8 @@ const {
   area, directory, category, select, openService, openDirectory, banner, openBanner, shortcuts, openShortcut, retry, refresh,
   location, openAreas, closeAreas, selectArea,
 } = useServiceBrowser('home')
+const secondBanner = computed(() => secondAppearance.value && area.value && banner.value
+  ? { project: banner.value.serviceId, lines: banner.value.lines } : null)
 const showAreas = computed(() => firstAppearance.value && configurationStatus.value === 'ready')
 const shortcutNames = { care: '护理服务', agency: '代办服务', family: '长者陪伴' }
 const homeData = computed(() => {
@@ -169,6 +171,7 @@ onPullDownRefresh(async () => {
   </template>
   <home-second v-else-if="secondAppearance" :app-name="configurationStatus === 'ready' ? appName : ''"
     :location="location" :category="category" :directory="directory"
+    :banner="secondBanner" :entries="shortcuts" @promo="openBanner" @shortcut="openShortcut"
     @region="openAreas" @close-region="closeAreas" @select-area="selectArea"
     @select="select" @service="openService" @retry="retry">
     <view v-if="area && serviceAreas?.notice" class="bc-section bc-note">{{ serviceAreas.notice }}</view>
@@ -190,7 +193,7 @@ onPullDownRefresh(async () => {
     @pending="pending" @scenario="chooseScenario" />
   <home-second v-else-if="showSecond" class="second-home" :app-name="appName" :banner="homeData.banner" :packages="packages"
     :category="secondCategory || 'nursing'" :featured="!secondCategory" :scenarios="scenarios" :show-recruitment="showRecruitment" :applied="!!application"
-    @select="secondCategory = $event" @service="openService" @retry="refreshCatalog" @orders="openOrders('全部')"
+    @select="secondCategory = $event" @service="openService" @promo="openService" @retry="refreshCatalog" @orders="openOrders('全部')"
     @shortcut="shortcut" @plans="go('benefits/cards')" @plan="openPlan"
     @gift="requireUser() && go('benefits/cards', { tab: 'gift' })" @shared="go('people/shared')"
     @join="requireUser() && go('join/index')" @scenario="chooseScenario" />

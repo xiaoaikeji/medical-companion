@@ -49,6 +49,7 @@ onHide(() => {
   }
 })
 const focus = computed(() => secondAppearance.value && serviceFocus.value)
+function showAll() { serviceFocus.value = null }
 watch(secondAppearance, () => { serviceFocus.value = null })
 watch(serviceFocus, () => uni.pageScrollTo({ scrollTop: 0, duration: 0 }))
 watch(configurationStatus, startPreview, { immediate: true })
@@ -63,11 +64,11 @@ import { useServiceBrowser } from './browser.js'
 import { secondAppearance } from '@/store/appearance.js'
 
 const {
-  category: serviceCategory, directory, select, openService, nextPage, retry, refresh,
+  category: serviceCategory, directory, focus, select, openService, nextPage, retry, refresh,
   location, openAreas, closeAreas, selectArea,
 } = useServiceBrowser('list')
 const events = { openAreas, closeAreas, selectArea, nextPage }
-const focus = null
+function showAll() { return select(null) }
 const back = true
 onReachBottom(nextPage)
 onPullDownRefresh(async () => {
@@ -96,15 +97,13 @@ onPullDownRefresh(async () => {
   <!-- #endif -->
   <view class="care-page" :class="{ 'care-second': secondAppearance }">
     <view class="care-header"><custom-page-header :title="focus ? appName : '服务'" :back="back || !!focus" :inverse="!secondAppearance" /></view>
-    <!-- #ifdef PEIZHEN_PREVIEW -->
     <view v-if="focus" class="focused-list">
       <view class="bc-between">
         <text class="list-title">{{ focus.title }}</text>
-        <text class="bc-link all-services" aria-role="button" @tap="serviceFocus = null">全部服务 ›</text>
+        <text class="bc-link all-services" aria-role="button" @tap="showAll">全部服务 ›</text>
       </view>
-      <view class="list-note"><view class="place"><custom-region dark /></view>查看服务内容和预约条件</view>
+      <view class="list-note"><view class="place"><custom-region dark :location="location" @open="events.openAreas" /></view>查看服务内容和预约条件</view>
     </view>
-    <!-- #endif -->
     <view v-if="!focus" class="region">
       <view class="place"><custom-region :second="secondAppearance" :location="location" @open="events.openAreas" /></view>
       <text>请选择服务项目</text>
@@ -134,10 +133,8 @@ onPullDownRefresh(async () => {
 .care-second { background:white; }
 .care-second .region { background:var(--care-brand); color:white; border-radius:0; margin:0; padding:0 20rpx; }
 .care-second .place { background:transparent; }
-/* #ifdef PEIZHEN_PREVIEW */
 .focused-list { padding:12rpx 20rpx 10rpx; font-size:24rpx; color:var(--care-muted); }
 .list-title { font-size:32rpx; font-weight:650; color:var(--care-text); }
 .all-services { line-height:44px; }
 .list-note { display:flex; gap:24rpx; align-items:center; margin-top:-10rpx; }
-/* #endif */
 </style>

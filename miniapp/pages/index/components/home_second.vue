@@ -1,14 +1,12 @@
 <script setup>
-// #ifdef PEIZHEN_PREVIEW
 import { computed } from 'vue'
 import { careIcons } from '@/config/care-icons.js'
-// #endif
 const props = defineProps({
-  appName: String, banner: Object, packages: Array, category: [String, Number], scenarios: Array,
+  appName: String, banner: Object, entries: Array, packages: Array, category: [String, Number], scenarios: Array,
   location: Object, directory: Object, featured: Boolean,
   showRecruitment: Boolean, applied: Boolean,
 })
-const emit = defineEmits(['region', 'closeRegion', 'selectArea', 'service', 'shortcut', 'plan', 'plans', 'gift', 'select', 'orders', 'retry', 'scenario', 'join', 'shared'])
+const emit = defineEmits(['region', 'closeRegion', 'selectArea', 'service', 'promo', 'shortcut', 'plan', 'plans', 'gift', 'select', 'orders', 'retry', 'scenario', 'join', 'shared'])
 const { statusBarHeight = 0, windowWidth } = uni.getWindowInfo()
 const capsule = uni.getMenuButtonBoundingClientRect()
 const navStyle = {
@@ -17,13 +15,18 @@ const navStyle = {
   height: Math.max(statusBarHeight + 44, (capsule.bottom || 0) + 6) + 'px',
 }
 // #ifdef PEIZHEN_PREVIEW
-const shortcuts = computed(() => [
+const lines = ['从取号到就诊取药，', '小艾陪您一路走！']
+const shortcuts = computed(() => props.banner ? [
   { name:'陪诊师', icon:'advisor' },
   { name:'半天陪诊', icon:'clock', category:'accompany', project:props.banner?.project },
   { name:'代办服务', icon:'agency', category:'agency' },
   { name:'护理服务', icon:'care', category:'nursing' },
   { name:'长者陪伴', icon:'family', category:'sharedchild' },
-])
+] : [])
+// #endif
+// #ifndef PEIZHEN_PREVIEW
+const lines = computed(() => props.banner?.lines)
+const shortcuts = computed(() => props.entries || [])
 // #endif
 </script>
 
@@ -34,20 +37,23 @@ const shortcuts = computed(() => [
       <text class="brand">{{ appName }}</text>
     </view>
     <slot />
-    <!-- #ifdef PEIZHEN_PREVIEW -->
-    <view v-if="banner" class="mast">
-      <view class="cover" aria-role="button" hover-class="bc-press" @tap="emit('service', banner.project)">
-        <view class="headline">从取号到就诊取药，<view>小艾陪您一路走！</view></view>
+    <view v-if="banner || shortcuts.length" :class="{ mast: banner }">
+      <view v-if="banner" class="cover" aria-role="button" hover-class="bc-press" @tap="emit('promo', banner.project)">
+        <view class="headline">{{ lines[0] }}<view>{{ lines[1] }}</view></view>
         <view class="sign">{{ appName }}</view>
         <image mode="widthFix" class="guide" src="/static/care/guide.png" />
       </view>
-      <view class="shortcuts">
+      <view v-if="shortcuts.length" class="shortcuts">
         <view v-for="item in shortcuts" :key="item.icon" class="shortcut" :class="item.icon" aria-role="button" hover-class="bc-press" @tap="emit('shortcut', item)">
           <view class="disc"><image :src="careIcons[item.icon]" class="glyph" mode="aspectFit" /></view>
-          <text v-if="item.icon === 'advisor'" class="flag">可指定</text>{{ item.name }}
+          <!-- #ifdef PEIZHEN_PREVIEW -->
+          <text v-if="item.icon === 'advisor'" class="flag">可指定</text>
+          <!-- #endif -->
+          {{ item.name }}
         </view>
       </view>
     </view>
+    <!-- #ifdef PEIZHEN_PREVIEW -->
     <view v-if="packages.length" class="offers">
       <view class="offers-title" aria-role="button" @tap="emit('plans')">优惠套餐<text class="all-plans">查看全部 ›</text></view>
       <scroll-view scroll-x enhanced :show-scrollbar="false" class="rail">
@@ -99,7 +105,6 @@ const shortcuts = computed(() => [
 .city-box { min-width:0; max-width:50%; }
 .brand,.sign,.plan-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:650; }
 .brand { font-size:28rpx; }
-/* #ifdef PEIZHEN_PREVIEW */
 .mast { background:linear-gradient(var(--care-brand) 32rpx,white 32rpx); }
 .cover { position:relative; overflow:hidden; margin:0 17rpx; height:220rpx; border-radius:20rpx; color:#bd481d;
   background:radial-gradient(ellipse 115% 160% at 9% -19%,white 36%,#fcf8eb 57%,#fff4e3 60%,#fffaf1 61%,transparent 67%),linear-gradient(155deg,#fff 25%,#ffebcc 48%,#f2a45f 64%,#fff1d3 83%,white 97%);
@@ -115,6 +120,7 @@ const shortcuts = computed(() => [
 .shortcut.care .disc { background:linear-gradient(140deg,#fff1ae 10%,#ed7637 86%); }
 .glyph { width:50rpx; height:50rpx; filter:brightness(0) invert(1) drop-shadow(0 2rpx 2rpx #96461773); }
 .flag { position:absolute; top:35rpx; left:54rpx; border:1px solid #fff; border-radius:30rpx; color:white; font-size:16rpx; background:#db7029; padding:0 5rpx; }
+/* #ifdef PEIZHEN_PREVIEW */
 .offers { position:relative; padding-bottom:22rpx; }
 .offers-title { display:flex; align-items:center; justify-content:space-between; height:68rpx; padding:0 22rpx; font-weight:650; font-size:29rpx; }
 .all-plans { font-size:22rpx; font-weight:400; color:var(--care-muted); }

@@ -69,11 +69,15 @@ function summary(row, areaId) {
 }
 
 // 可选推广内容不影响原目录。旧响应、缺项和无效绑定均回到普通轮播。
-function serviceBanner(row) {
-  const valid = (value, max) => typeof value === 'string' && value && value.trim() === value &&
-    [...value].length <= max && !/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(value)
-  if (!positive(row?.service_id) || !valid(row.line_one, 11) || !valid(row.line_two, 11) || !valid(row.button, 12)) return null
-  return { serviceId: row.service_id, lines: [row.line_one, row.line_two], button: row.button }
+const validBannerText = (value, max) => typeof value === 'string' && value && value.trim() === value &&
+  [...value].length <= max && !/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(value)
+
+function serviceBanner(row, second = false) {
+  const limit = second ? 9 : 11
+  if (!positive(row?.service_id) || !validBannerText(row.line_one, limit) || !validBannerText(row.line_two, limit)) return null
+  const banner = { serviceId: row.service_id, lines: [row.line_one, row.line_two] }
+  if (second) return banner
+  return validBannerText(row.button, 12) ? { ...banner, button: row.button } : null
 }
 
 export async function readServices({ areaId, categoryId = null, page = 1 }) {
@@ -103,14 +107,20 @@ export async function readServices({ areaId, categoryId = null, page = 1 }) {
   })
   const initial = page === 1 && categoryId === null
   const banner = initial ? serviceBanner(data.service_banner) : null
-  const shortcuts = []
+  const secondBanner = initial ? serviceBanner(data.second_banner, true) : null
+  const shortcuts = [], secondShortcuts = []
   if (initial) {
+    const entries = data.second_shortcuts
+    if (positive(entries?.half_day_service_id)) secondShortcuts.push({ icon: 'clock', target: entries.half_day_service_id })
+    for (const icon of ['agency', 'care']) {
+      if (roots.has(entries?.[icon])) secondShortcuts.push({ icon, target: entries[icon] })
+    }
     for (const icon of ['care', 'agency', 'family']) {
       const category = data.service_shortcuts?.[icon]
       if (roots.has(category)) shortcuts.push({ icon, category })
     }
   }
-  return { areaId, categoryId, page, maxDays: data.max_days, hasMore: data.has_more, categories, items, banner, shortcuts }
+  return { areaId, categoryId, page, maxDays: data.max_days, hasMore: data.has_more, categories, items, banner, shortcuts, secondBanner, secondShortcuts }
 }
 
 export async function readService({ areaId, id }) {

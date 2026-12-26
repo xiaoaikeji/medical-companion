@@ -9,6 +9,8 @@ import { checkAppAccess } from '@/utils/app-access.js'
 import { latestRequest, formatMinutes } from '@/utils/catalog.js'
 import { money } from '@/utils/format.js'
 
+const secondNames = { clock: '半天陪诊', agency: '代办服务', care: '护理服务' }
+
 function routeId(value) {
   return /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value)) ? Number(value) : null
 }
@@ -38,6 +40,8 @@ export function useServiceBrowser(view) {
     serviceAreas.value?.id ? serviceAreas.value : null)
   const area = computed(() => snapshot.value?.areas.find(row => row.id === snapshot.value.id))
   const category = ref(null)
+  const focus = shallowRef(null)
+  let entry
   const categories = shallowRef([])
   const rows = shallowRef([])
   const banner = shallowRef(null)
@@ -88,6 +92,8 @@ export function useServiceBrowser(view) {
     page = 0
     item.value = failure.value = null
     rows.value = []
+    if (focus.value) category.value = null
+    focus.value = null
     clearHomeEntries()
     more.value = busy.value = empty.value = false
     maxDays.value = null
@@ -106,7 +112,7 @@ export function useServiceBrowser(view) {
       failure.value = {
         title: titles[error.code], code: error.code,
         kind: error.code === 'service_unavailable' ? 'empty' : 'error',
-        action: error.code === 'category_unavailable' ? '全部服务' : home ? '重新确认地区' : '返回首页',
+        action: error.code === 'category_unavailable' || (entry && error.code === 'service_unavailable') ? '全部服务' : home ? '重新确认地区' : '返回首页',
       }
       return
     }
@@ -116,6 +122,18 @@ export function useServiceBrowser(view) {
     failure.value = { title, action: '重新加载' }
   }
 
+  // 入口参数只标识点击时的目标。重新进入、换地区后按当前应用的首笔目录重新核对。
+  function readPage(areaId, checking) {
+    if (detail) return readService({ areaId, id })
+    if (checking) return readServices({ areaId, categoryId: null, page: 1 })
+    if (focus.value?.project) {
+      return readService({ areaId, id: focus.value.project }).then(result => ({
+        page: 1, hasMore: false, categories: [], items: [result.item], maxDays: result.maxDays,
+      }))
+    }
+    return readServices({ areaId, categoryId: home ? null : category.value, page: page + 1 })
+  }
+
   function load() {
     if (!area.value || busy.value) return
     if (invalidCategory) return failed({ code: 'category_unavailable' })
@@ -123,9 +141,22 @@ export function useServiceBrowser(view) {
     const areaId = area.value.id
     busy.value = true
     failure.value = null
-    serviceTask = request(() => detail ? readService({ areaId, id })
-      : readServices({ areaId, categoryId: home ? null : category.value, page: page + 1 }), result => {
+    const checking = !focus.value && entry
+    serviceTask = request(() => readPage(areaId, checking), result => {
       busy.value = false
+      if (checking) {
+        const matched = secondAppearance.value && result.secondShortcuts?.some(row =>
+          row.icon === checking.icon && row.target === checking.target)
+        if (matched) {
+          const project = checking.icon === 'clock' ? checking.target : null
+          focus.value = { title: secondNames[checking.icon], project }
+          category.value = project ? null : checking.target
+          return load()
+        }
+        entry = null
+        depth = 1
+        category.value = null
+      }
       maxDays.value = result.maxDays
       if (detail) {
         item.value = {
@@ -139,9 +170,13 @@ export function useServiceBrowser(view) {
       if (home && firstAppearance.value && page === 1) {
         banner.value = result.banner ?? null
         shortcuts.value = result.shortcuts ?? []
+      } else if (home && secondAppearance.value && page === 1) {
+        banner.value = result.secondBanner ?? null
+        shortcuts.value = (result.secondShortcuts || []).map(row => ({ ...row, name: secondNames[row.icon] }))
       } else if (home && shortcuts.value.length) {
         // 后页不能添加入口，当前目录中已失效的分类要立即收回。
-        shortcuts.value = shortcuts.value.filter(item => result.categories.some(root => root.id === item.category))
+        shortcuts.value = shortcuts.value.filter(item => item.icon === 'clock' ||
+          result.categories.some(root => root.id === (item.category ?? item.target)))
       }
       more.value = result.hasMore
       empty.value = page === 1 && !result.items.length
@@ -178,6 +213,7 @@ export function useServiceBrowser(view) {
       return
     }
     clear()
+    entry = null
     invalidCategory = false
     category.value = key
     depth = 1
@@ -204,6 +240,11 @@ export function useServiceBrowser(view) {
 
   function openShortcut(item) {
     if (!home || !ready.value) return
+    if (secondAppearance.value) {
+      const current = shortcuts.value.find(row => row.icon === item?.icon && row.target === item.target)
+      if (current) visit('/pages/service/index?entry=' + current.icon + '&target=' + current.target)
+      return
+    }
     const current = shortcuts.value.find(row => row.icon === item?.icon && row.category === item.category)
     if (current) visit('/pages/service/index?categoryId=' + current.category)
   }
@@ -244,7 +285,8 @@ export function useServiceBrowser(view) {
       return refreshServiceAreas(true)
     }
     if (status.value?.target === 'directory') return openDirectory()
-    if (failure.value?.code === 'category_unavailable') return select(null)
+    if (failure.value?.code === 'category_unavailable' || (entry && failure.value?.code === 'service_unavailable')) return select(null)
+    if (entry && !page && focus.value && area.value && !busy.value) clear()
     if (!area.value || failure.value?.code) {
       if (home) return refreshServiceAreas()
       return uni.switchTab({ url: '/pages/index/index' })
@@ -257,6 +299,8 @@ export function useServiceBrowser(view) {
     if (view === 'list' && options?.categoryId !== undefined) {
       category.value = routeId(options.categoryId)
       invalidCategory = !category.value
+    } else if (view === 'list' && Object.keys(secondNames).includes(options?.entry) && routeId(options.target)) {
+      entry = { icon: options.entry, target: routeId(options.target) }
     }
   })
   onShow(() => {
@@ -269,7 +313,7 @@ export function useServiceBrowser(view) {
   })
   onUnload(() => { visible.value = false; request.invalidate() })
 
-  watch([ready, signedIn], ([active], _, invalidate) => {
+  watch([ready, signedIn, secondAppearance], ([active], _, invalidate) => {
     browsing.value = false
     if (!active) return
     let stale = false
@@ -303,7 +347,7 @@ export function useServiceBrowser(view) {
     tabs: tabs.value, cards: cards.value, status: status.value, more: !home && more.value,
   }))
   return {
-    area, category, categories, cards, item, maxDays, status, more, directory,
+    area, category, categories, cards, item, maxDays, status, more, directory, focus,
     select, openDirectory, openService, banner, openBanner, shortcuts, openShortcut, nextPage, retry, refresh,
     location, openAreas, closeAreas, selectArea,
   }
