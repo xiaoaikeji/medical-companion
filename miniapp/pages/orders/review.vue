@@ -1,5 +1,5 @@
 <script setup>
-import { secondAppearance } from '@/store/appearance.js'
+import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
 import { ref, computed, reactive } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import { records, user, owner, lab, active, allowed, go, toast, consume } from '@/store/local.js'
@@ -21,6 +21,7 @@ const no = ref(''),
   edit = ref(false),
   error = ref(''),
   focus = ref(false)
+const third = computed(() => thirdAppearance.value && !staff)
 const actor = computed(
   () => epoch === lab.epoch && (staff ? allowed.value && active.value : owner.value) && user.value,
 )
@@ -34,7 +35,8 @@ const rows = computed(() =>
 const row = computed(() => rows.value.find((r) => r.order.no === no.value))
 const o = computed(() => row.value?.order)
 const current = computed(() => o.value?.rating)
-const can = computed(() => o.value && !reasonFor(row.value.account, o.value, actor.value))
+const restriction = computed(() => o.value && reasonFor(row.value.account, o.value, actor.value))
+const can = computed(() => o.value && !restriction.value)
 const list = computed(() => rows.value.filter(({ order: o }) => live(o.rating) || o.appeal))
 const avg = computed(() => score(records(), actor.value?.application?.id))
 const events = [
@@ -55,6 +57,7 @@ onLoad((q) => {
   if (o.value && can.value && (staff || !current.value || current.value.state === '需修改')) begin()
 })
 function begin() {
+  if (third.value && !can.value) return
   if (!staff && current.value) {
     const { stars, text, images, version } = current.value
     Object.assign(model, { stars, text, images: [...images], version })
@@ -76,6 +79,8 @@ function simulate(e) {
     return
   }
   if (!current.value) return
+  if (third.value && Number(e.currentTarget?.dataset?.version) !== current.value.version)
+    return toast('评价已更新，请查看当前版本')
   const err = moderate(o.value, current.value.version, event)
   if (err) toast(err)
   if (current.value.state === '需修改') begin()
@@ -96,8 +101,8 @@ function send() {
 </script>
 <template>
   <page-meta :page-style="selected ? 'overflow:hidden' : ''" />
-  <view class="care-page bc care-equity" :class="{ 'care-second': secondAppearance }">
-    <view class="care-header"><custom-page-header :inverse="!secondAppearance" back :title="no ? '服务评价' : '我的评价'" /></view>
+  <view class="care-page bc care-equity" :class="{ 'care-second': secondAppearance, 'adjust-third': third, 'case-third': third }">
+    <view class="care-header"><custom-page-header :inverse="!secondAppearance && !third" back :title="no ? '服务评价' : '我的评价'" /></view>
     <template v-if="staff && !no && actor">
       <view class="bc-hero"
         ><view class="bc-head">{{ avg || '暂无评价' }}</view
@@ -148,19 +153,39 @@ function send() {
       >
     </template>
     <template v-else-if="o">
-      <view class="bc-hero"
+      <view v-if="third" class="current">
+        <view class="lead">{{ o.person || '本次服务' }}<text>{{ o.name }}</text></view>
+        <view>订单号 {{ o.no }}</view>
+      </view>
+      <view v-else class="bc-hero"
         ><view class="bc-head">{{ staff ? '评价下单人' : o.person }}</view
         ><view class="bc-sub">{{ o.name }} · {{ o.no }}</view></view
       >
       <view v-if="!staff && current" class="bc-card">
-        <view class="bc-row"
+        <view v-if="third" class="bc-between case-head">
+          <view class="meta">第 {{ current.version }} 版 · {{ localTime(current.at) }}</view>
+          <text class="bc-link status">{{ current.hidden ? '已隐藏' : current.state }}</text>
+        </view>
+        <view v-else class="bc-row"
           ><text class="stars">{{ current.stars }} 星 · 第 {{ current.version }} 版</text
           ><text class="bc-link status">{{ current.hidden ? '已隐藏' : current.state }}</text></view
         >
-        <view class="bc-note" v-if="current.text">{{ current.text }}</view>
-        <custom-case-images v-if="!edit" :images="current.images" readonly />
+        <view v-if="third && !(edit && can)" class="stars">
+          <text v-for="n in 5" :key="n" class="bc-star" :class="{ filled: n <= current.stars }" /> {{ current.stars }} 星
+        </view>
+        <view :class="third ? 'case-body' : 'bc-note'" v-if="current.text && !(third && edit && can)">{{ current.text }}</view>
+        <custom-case-images v-if="!edit || (third && !can)" :images="current.images" readonly />
         <view v-if="current.reason" class="bc-alert">{{ current.reason }}</view>
-        <view v-if="current.first" class="bc-note">{{
+        <template v-if="third">
+          <view v-if="current.hidden" class="bc-note">暂停公开，等待人工复核。</view>
+          <view v-else-if="current.state === '检测中'" class="bc-note">图文全部通过后匿名公开，等待期间不计分。</view>
+          <view v-else-if="current.first && !edit" class="bc-note">{{
+            current.revised ? '已使用修改机会' : can
+              ? '可修改一次，截止 ' + localTime(current.first + (actor.editHours ?? 24) * 3600000)
+              : '修改期限已过'
+          }}</view>
+        </template>
+        <view v-else-if="current.first" class="bc-note">{{
           current.revised
             ? '已使用修改机会'
             : '可修改一次，截止 ' + localTime(current.first + (actor.editHours ?? 24) * 3600000)
@@ -169,7 +194,11 @@ function send() {
         <view v-if="can && !edit" class="bc-line revise" @tap="begin">修改评价</view>
       </view>
       <view v-if="edit && can" class="bc-card">
-        <view class="bc-title">{{ staff ? '本次配合情况' : '本次服务体验' }}</view>
+        <view v-if="third" class="bc-between rating-head">
+          <view class="bc-title">本次服务体验</view>
+          <view class="meta">{{ model.stars ? model.stars + ' 星' : '请点选星级' }}</view>
+        </view>
+        <view v-else class="bc-title">{{ staff ? '本次配合情况' : '本次服务体验' }}</view>
         <view v-if="secondAppearance" class="rating-label">{{ model.stars ? model.stars + ' 星' : '请选择星级' }}</view>
         <view class="rating-row"
           ><view
@@ -203,9 +232,9 @@ function send() {
         >
       </view>
       <view v-else-if="staff || !current" class="bc-card">{{
-        staff && o.reverse ? '已提交 · 仅授权平台人员可查看' : '暂无可用评价机会'
+        staff && o.reverse ? '已提交 · 仅授权平台人员可查看' : (third && restriction) || '暂无可用评价机会'
       }}</view>
-      <picker v-if="!staff" class="moderation" :range="events" @change="simulate"
+      <picker v-if="!staff" class="moderation" :data-version="current?.version || 0" :range="events" @change="simulate"
         ><view class="dev">开发预览 · 内容检测与样例图 ›</view></picker
       >
       <view v-if="!staff" class="bc-card bc-row profile" @tap="go('people/profile', { id: o.finishedBy })"
@@ -217,6 +246,14 @@ function send() {
 </template>
 <style scoped lang="scss">
 @import "./case.scss";
+@import "./case-third.scss";
+.case-third {
+  .rating-head .bc-title { margin:0; }
+  .star { width:clamp(44px,14vw,54px); }
+  .stars { margin-top:16rpx; font-size:max(15px,31rpx); letter-spacing:3rpx; }
+  .stars,.star { color:#ea792b; }
+  .revise { margin-top:24rpx; }
+}
 .rating-label { text-align:center; margin-top:16rpx; font-size:26rpx; color:var(--care-link); }
 .care-second .star { color:var(--care-brand); }
 .rating-row {

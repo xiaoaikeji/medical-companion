@@ -1,0 +1,18 @@
+@import "./adjust-third.scss";
+
+.case-third {
+  --case-accent:var(--care-link);
+  --case-edge:#85ccc5;
+  --case-paper:#f2fbfa;
+  .meta { font-size:max(12px,25rpx); color:var(--care-muted); line-height:1.6; }
+  .case-head { flex-wrap:wrap; margin-bottom:12rpx; }
+  .case-head .bc-title { margin-bottom:0; }
+  .status { color:var(--care-link); }
+  .case-body { margin:14rpx 0; line-height:1.6; white-space:pre-wrap; }
+  .case-text { background:#f5f6f9; border-radius:16rpx; padding:22rpx; margin:20rpx 0; color:var(--care-text); }
+  .application { padding:20rpx 24rpx; background:var(--care-tint); color:var(--care-link); border-radius:16rpx; }
+  .application .bc-note { margin-bottom:0; }
+  .bc-primary.send,.confirm { margin-top:24rpx; }
+  .bc-bar .bc-muted { background:#eff1f5; color:var(--care-muted); opacity:1; }
+  .dev { color:var(--care-muted); }
+}
