@@ -23,9 +23,9 @@ function initialPresentation() {
 const presentation = shallowRef(initialPresentation())
 export const thirdAppearance = computed(() => presentation.value.appearance === 'C')
 export const firstAppearance = computed(() => presentation.value.appearance === 'A')
+export const secondAppearance = computed(() => presentation.value.appearance === 'B')
 // #ifdef PEIZHEN_PREVIEW
-export const secondAppearance = computed(() => preview && presentation.value.appearance === 'B')
-export const careAppearance = computed(() => firstAppearance.value || secondAppearance.value || (preview && thirdAppearance.value))
+export const careAppearance = computed(() => firstAppearance.value || (preview && (secondAppearance.value || thirdAppearance.value)))
 // #endif
 export const customAppearance = computed(() => !firstAppearance.value)
 export const appearanceClass = computed(() => thirdAppearance.value ? 'appearance-themed appearance-c' : customAppearance.value ? 'appearance-themed' : '')
@@ -33,6 +33,11 @@ export const pausedAppearanceClass = shallowRef('')
 export const appearanceTabBar = computed(() => presentation.value.tab_bar)
 export const homeTabHidden = computed(() => !appearanceTabBar.value.some(tab => tab.icon === 'home'))
 export const customTabBar = computed(() => needsCustomTabBar(presentation.value))
+
+// 跨应用的迟到响应不能改写任一应用的持久缓存。
+export function forgetPresentation() {
+  presentation.value = normalizePresentation(null, preview)
+}
 
 export function clearPresentationForPause() {
   pausedAppearanceClass.value = appearanceClass.value

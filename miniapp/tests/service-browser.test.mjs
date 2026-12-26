@@ -18,7 +18,7 @@ const item = (id, home = false) => ({
 const result = (items, page = 1, hasMore = false) => ({ items, page, hasMore, categories, maxDays: 7 })
 
 // Drive the page hooks and resolve individual reads out of order, without a live session.
-function mount(view, options = {}) {
+function mount(view, options = {}, appearance = 'A') {
   const pending = [], events = [], hooks = {}, watchers = []
   const watch = (source, callback) => {
     const many = Array.isArray(source)
@@ -50,7 +50,7 @@ function mount(view, options = {}) {
     watch, nextTick: () => Promise.resolve(), readService: read, readServices: read,
     onShow: fn => { hooks.show = fn }, onLoad: fn => { hooks.load = fn },
     onHide: fn => { hooks.hide = fn }, onUnload: fn => { hooks.unload = fn },
-    configurationStatus: ref('ready'), firstAppearance: ref(true), serviceAreas: ref(area(3)),
+    configurationStatus: ref('ready'), firstAppearance: ref(appearance === 'A'), secondAppearance: ref(appearance === 'B'), serviceAreas: ref(area(3)),
     signedIn: ref(false), sessionEndReason: ref(''), savingArea: ref(false), confirmBrowsing: ref(false), areaError: ref(''),
     refreshServiceAreas: async () => { events.push('areas') },
     uni: { pageScrollTo() {}, navigateTo: ({ url }) => events.push(url), switchTab: ({ url }) => events.push(url) },
@@ -60,6 +60,153 @@ function mount(view, options = {}) {
   hooks.show()
   return { ...context, ...page, ...hooks, sync, pending, events, ids: () => Array.from(page.cards.value, row => row.id) }
 }
+
+test('B 用真实首页标记和价格，忽略 A 运营目标，切城、停用、返回都重查', async () => {
+  const p = mount('home', {}, 'B')
+  await p.sync()
+  p.serviceAreas.value = area(8)
+  await p.sync()
+  p.pending[0].resolve(result([item(1, true)]))
+  p.pending[1].resolve({ ...result([item(3, true), item(4)]), banner: { serviceId: 3 }, shortcuts: [{ icon: 'care', category: 7 }] })
+  await tick()
+  assert.deepEqual(p.ids(), [3])
+  assert.equal(p.banner.value, null)
+  assert.equal(p.shortcuts.value.length, 0)
+  assert.equal(p.cards.value[0].price, '298.01')
+  p.openService(3)
+  p.openService(3)
+  assert.deepEqual(p.events, ['areas', '/pages/service/detail?id=3'])
+  p.hide()
+  await p.sync()
+  assert.deepEqual(p.ids(), [])
+  p.show()
+  await p.sync()
+  p.configurationStatus.value = 'disabled'
+  await p.sync()
+  p.pending[2].resolve(result([item(5, true)]))
+  await tick()
+  assert.deepEqual(p.ids(), [])
+  p.configurationStatus.value = 'ready'
+  await p.sync()
+  p.pending[3].resolve(result([item(6, true)]))
+  await tick()
+  assert.deepEqual(p.ids(), [6])
+  const c = mount('home', {}, 'C')
+  await c.sync()
+  assert.deepEqual(c.pending, [])
+})
+
+test('B 地区未选可打开原选择层，失败可重试，目录切类和详情停售能正常回退', async () => {
+  const p = mount('home', {}, 'B')
+  p.serviceAreas.value = { id: null, canSwitch: true, needsSelection: true, areas: area(5).areas }
+  await p.sync()
+  assert.equal(p.status.value.action, '选择地区')
+  p.retry()
+  assert.equal(p.location.value.panel, p.serviceAreas.value)
+  p.selectArea(5)
+  assert.equal(p.choices[0][1], 5)
+  p.areaError.value = '请求失败'
+  p.serviceAreas.value = null
+  await p.sync()
+  await p.retry()
+  assert.deepEqual(p.events, ['areas', 'areas'])
+  const list = mount('list', {}, 'B')
+  await list.sync()
+  list.pending[0].resolve(result([item(3)]))
+  await tick()
+  list.select(7)
+  assert.equal(list.pending[1].categoryId, 7)
+  list.pending[1].reject(Error('offline'))
+  await tick()
+  list.retry()
+  list.pending[2].resolve(result([item(4)]))
+  await tick()
+  assert.deepEqual(list.ids(), [4])
+  const d = mount('detail', { id: '4' }, 'B')
+  await d.sync()
+  d.pending[0].reject({ code: 'service_unavailable' })
+  await tick()
+  assert.equal(d.item.value, null)
+  assert.equal(d.status.value.title, '该项目暂不可用')
+})
+
+test('B 有服务却没有任何首页展示时，末页后才可进全部服务，连点只进一次，返回重新判断', async () => {
+  const p = mount('home', {}, 'B')
+  const off = { ...categories[1], onHomepage: false }
+  await p.sync()
+  p.pending[0].resolve({ ...result([item(1)], 1, true), categories: [off] })
+  await tick()
+  assert.equal(p.status.value.kind, 'loading')
+  assert.equal(p.status.value.action, undefined)
+  p.pending[1].reject(Error('offline'))
+  await tick()
+  assert.equal(p.status.value.action, '重新加载')
+  p.retry()
+  assert.equal(p.pending[2].page, 2)
+  p.pending[2].resolve({ ...result([item(2)], 2), categories: [off] })
+  await tick()
+  assert.equal(p.status.value.kind, 'empty')
+  assert.equal(p.status.value.action, '全部服务')
+  p.retry()
+  p.retry()
+  assert.deepEqual(p.events, ['areas', '/pages/service/index'])
+  assert.equal(p.pending.length, 3)
+  p.hide()
+  await p.sync()
+  p.show()
+  await p.sync()
+  assert.equal(p.pending[3].page, 1)
+  p.pending[3].resolve({ ...result([item(1)], 1, true), categories: [off] })
+  await tick()
+  p.pending[4].resolve({ ...result([item(2, true)], 2), categories: [off] })
+  await tick()
+  assert.deepEqual(p.ids(), [2])
+  assert.equal(p.status.value, null)
+})
+
+test('B 有首页分类但没有任何首页项目也可进目录', async () => {
+  const p = mount('home', {}, 'B')
+  await p.sync()
+  p.pending[0].resolve(result([item(1)], 1, true))
+  await tick()
+  assert.equal(p.status.value.kind, 'loading')
+  p.pending[1].resolve(result([item(2)], 2))
+  await tick()
+  assert.equal(p.status.value.kind, 'empty')
+  assert.equal(p.status.value.action, '全部服务')
+  p.retry()
+  assert.deepEqual(p.events, ['areas', '/pages/service/index'])
+})
+
+test('B 地区无服务、未开放、仅分类为空及 A 原首页都不加这个空态按钮', async () => {
+  for (const [theme, items, groups, title] of [
+    ['B', [], [], '该地区暂无服务'],
+    ['A', [item(1)], categories, '此分类暂无服务'],
+    ['A', [item(1)], [{ ...categories[1], onHomepage: false }], '可在全部服务中查看当地项目'],
+  ]) {
+    const p = mount('home', {}, theme)
+    await p.sync()
+    p.pending[0].resolve({ ...result(items), categories: groups })
+    await tick()
+    assert.equal(p.status.value.title, title)
+    assert.equal(p.status.value.action, undefined)
+  }
+  const other = mount('home', {}, 'B')
+  await other.sync()
+  other.pending[0].resolve({ ...result([item(1, true)]), categories: categories.map(row => ({ ...row, onHomepage: true })) })
+  await tick()
+  other.select(5)
+  assert.equal(other.status.value.title, '此分类暂无服务')
+  assert.equal(other.status.value.action, undefined)
+  other.select(7)
+  assert.deepEqual(other.ids(), [1])
+  const p = mount('home', {}, 'B')
+  p.serviceAreas.value = { id: null, areas: [], message: '未开放' }
+  await p.sync()
+  assert.equal(p.status.value.title, '未开放')
+  assert.equal(p.status.value.action, undefined)
+  assert.equal(p.pending.length, 0)
+})
 
 test('首页快捷入口指向绑定的非首页分类，后续页不覆盖，连续点击只开一页，返回后重新核对', async () => {
   const p = mount('home')

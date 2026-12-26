@@ -9,8 +9,8 @@ import { region, regions, selectRegion, sheet } from '@/store/catalog.js'
 const switchable = computed(() => regions.value.length > 1)
 const label = computed(() => region.value ? region.value + (region.value.length === 2 ? '市' : '') : regions.value.length ? '选地区' : '未开放')
 const path = computed(() => region.value || (regions.value.length ? '选择服务地区' : '暂无可预约地区'))
-const matches = computed(() => regions.value.filter(city => city.includes(search.value.trim())))
 const options = computed(() => regions.value.map(name => ({ id: name, name, selected: name === region.value })))
+const matches = computed(() => options.value.filter(city => city.name.includes(search.value.trim())))
 // #endif
 // #ifndef PEIZHEN_PREVIEW
 const switchable = computed(() => props.location?.switchable)
@@ -26,6 +26,7 @@ const options = computed(() => {
   return panel ? panel.areas.filter(city => city.path.includes(search.value.trim()))
     .map(city => ({ ...city, selected: city.id === panel.id })) : []
 })
+const matches = options
 function selectRegion(id) { emit('select', id) }
 // #endif
 watch(sheet, visible => { if (visible) search.value = '' })
@@ -36,20 +37,21 @@ watch(sheet, visible => { if (visible) search.value = '' })
     <image v-if="!dark" class="art" :src="careIcons.pin" /><text class="name">{{ label }}</text>
     <text v-if="switchable" class="i">▾</text>
   </view>
-  <!-- #ifdef PEIZHEN_PREVIEW -->
   <template v-else-if="second">
     <custom-panel v-if="sheet" second title="选择服务地区" @close="sheet = false">
       <input v-model="search" class="bc-input" placeholder="搜索已开放的地区" />
       <view class="cp-grid second-grid">
-        <view v-for="city in matches" :key="city" class="cp-i" hover-class="pressed"
-          :class="{ act: city === region }" aria-role="button" @tap="selectRegion(city)">{{ city }}</view>
+        <view v-for="city in matches" :key="city.id" class="cp-i" hover-class="pressed"
+          :class="{ act: city.selected }" aria-role="button" :aria-label="city.path || city.name" @tap="selectRegion(city.id)">
+          <view>{{ city.name }}<view v-if="city.parent" class="bc-note">{{ city.parent }}</view></view>
+        </view>
       </view>
       <view v-if="!matches.length" class="care-message">未找到已开放地区</view>
       <view class="bc-note">请按实际服务地点选择地区</view>
+      <view v-if="location && location.guest" class="bc-note">游客手选仅用于本次浏览</view>
       <view class="bc-primary" @tap="sheet = false">取消</view>
     </custom-panel>
   </template>
-  <!-- #endif -->
   <view v-else class="overlay" :class="{ visible: sheet }" :aria-hidden="!sheet">
     <view class="mask" @touchmove.stop.prevent @tap="sheet = false" />
     <view class="cp-panel">

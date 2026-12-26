@@ -99,11 +99,11 @@ onPullDownRefresh(async () => {
 // #ifndef PEIZHEN_PREVIEW
 import { onPullDownRefresh } from '@dcloudio/uni-app'
 import { useServiceBrowser } from './browser.js'
+import { secondAppearance } from '@/store/appearance.js'
 import { formatMinutes } from '@/utils/catalog.js'
 import { money } from '@/utils/format.js'
 
 const { area, item, status, maxDays, retry, refresh } = useServiceBrowser('detail')
-const secondAppearance = false
 const thirdAppearance = false
 const error = false
 const region = computed(() => area.value?.path)
@@ -279,7 +279,6 @@ watch(item, () => { failedImage.value = null })
 .title-copy { min-width:0; }
 .conditions { position:relative; font-size:12px; color:#ffebc8; margin-top:15px; }
 .dstep:not(:last-child)::after { content:""; position:absolute; height:14px; width:1px; left:11px; top:100%; background:#cfe6d9; }
-/* #ifdef PEIZHEN_PREVIEW */
 .care-second .dhero { margin:20rpx; border-radius:var(--care-radius); color:var(--care-text); background:white; padding:24rpx; }
 .care-second .dname { color:var(--care-text); font-size:34rpx; }
 .care-second .conditions,.care-second .ddesc,.care-second .dnotice,.care-second .dps { color:var(--care-muted); }
@@ -299,5 +298,4 @@ watch(item, () => { failedImage.value = null })
 .care-second .dcall { padding:22rpx; border:0; }
 .care-second .dbuy { box-shadow:none; z-index:5; }
 .care-second .dp .b,.care-second .dp .small { color:var(--care-price); }
-/* #endif */
 </style>

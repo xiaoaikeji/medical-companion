@@ -2,7 +2,7 @@ import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { onHide, onLoad, onShow, onUnload } from '@dcloudio/uni-app'
 import { readService, readServices } from '@/request/services.js'
 import { configurationStatus } from '@/store/app-configuration.js'
-import { firstAppearance } from '@/store/appearance.js'
+import { firstAppearance, secondAppearance } from '@/store/appearance.js'
 import { areaError, chooseServiceArea, confirmBrowsing, refreshServiceAreas, savingArea, serviceAreas } from '@/store/areas.js'
 import { signedIn, sessionEndReason } from '@/store/session.js'
 import { checkAppAccess } from '@/utils/app-access.js'
@@ -31,7 +31,7 @@ export function useServiceBrowser(view) {
   const home = view === 'home'
   const detail = view === 'detail'
   const visible = ref(false)
-  const ready = computed(() => visible.value && firstAppearance.value && configurationStatus.value === 'ready')
+  const ready = computed(() => visible.value && (firstAppearance.value || secondAppearance.value) && configurationStatus.value === 'ready')
   const browsing = ref(false)
   const snapshot = computed(() => browsing.value && !savingArea.value &&
     !confirmBrowsing.value && !areaError.value && sessionEndReason.value !== 'account_changed' &&
@@ -136,7 +136,7 @@ export function useServiceBrowser(view) {
       }
       page = result.page
       // 首页只接受当前地区第一笔无分类结果，后续页仅追加项目。
-      if (home && page === 1) {
+      if (home && firstAppearance.value && page === 1) {
         banner.value = result.banner ?? null
         shortcuts.value = result.shortcuts ?? []
       } else if (home && shortcuts.value.length) {
@@ -219,10 +219,19 @@ export function useServiceBrowser(view) {
   const status = computed(() => {
     if (configurationStatus.value === 'error') return { title: '暂时无法读取应用配置', action: '重新加载' }
     if ((ready.value && !browsing.value) || configurationStatus.value === 'loading' || savingArea.value) return { kind: 'loading', title: '正在确认服务地区…' }
+    if (home && secondAppearance.value && !area.value) {
+      if (areaError.value) return { title: areaError.value, action: confirmBrowsing.value ? '游客浏览' : '重新加载' }
+      if (serviceAreas.value?.needsSelection) return { title: '请选择服务地区', action: '选择地区' }
+      return { kind: 'empty', title: serviceAreas.value?.message || '暂无可预约地区' }
+    }
     if (!area.value) return { title: areaError.value || serviceAreas.value?.message || '请先确认服务地区', action: '返回首页' }
     if (failure.value) return failure.value
     if (busy.value) return { kind: 'loading', title: '正在加载服务…' }
     if (empty.value) return { title: !home && category.value ? '此分类暂无服务' : '该地区暂无服务' }
+    // 目录非空时先看所有首页项目，单个空分类不影响其他分类。
+    if (home && secondAppearance.value && page > 0 && !more.value && !rows.value.length) {
+      return { kind: 'empty', title: '可在全部服务中查看当地项目', action: '全部服务', target: 'directory' }
+    }
     if (home && !cards.value.length && categories.value.length) return { title: '此分类暂无服务' }
     if (home && !cards.value.length && !categories.value.length) return { title: '可在全部服务中查看当地项目' }
     return null
@@ -230,6 +239,11 @@ export function useServiceBrowser(view) {
 
   function retry() {
     if (configurationStatus.value === 'error') return checkAppAccess()
+    if (home && secondAppearance.value && !area.value) {
+      if (serviceAreas.value?.needsSelection && !areaError.value) return openAreas()
+      return refreshServiceAreas(true)
+    }
+    if (status.value?.target === 'directory') return openDirectory()
     if (failure.value?.code === 'category_unavailable') return select(null)
     if (!area.value || failure.value?.code) {
       if (home) return refreshServiceAreas()

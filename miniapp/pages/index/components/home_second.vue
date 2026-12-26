@@ -1,11 +1,14 @@
 <script setup>
+// #ifdef PEIZHEN_PREVIEW
 import { computed } from 'vue'
 import { careIcons } from '@/config/care-icons.js'
+// #endif
 const props = defineProps({
-  appName: String, banner: Object, packages: Array, category: String, scenarios: Array,
+  appName: String, banner: Object, packages: Array, category: [String, Number], scenarios: Array,
+  location: Object, directory: Object, featured: Boolean,
   showRecruitment: Boolean, applied: Boolean,
 })
-const emit = defineEmits(['service', 'shortcut', 'plan', 'plans', 'gift', 'select', 'orders', 'retry', 'scenario', 'join', 'shared'])
+const emit = defineEmits(['region', 'closeRegion', 'selectArea', 'service', 'shortcut', 'plan', 'plans', 'gift', 'select', 'orders', 'retry', 'scenario', 'join', 'shared'])
 const { statusBarHeight = 0, windowWidth } = uni.getWindowInfo()
 const capsule = uni.getMenuButtonBoundingClientRect()
 const navStyle = {
@@ -13,6 +16,7 @@ const navStyle = {
   paddingRight: (capsule.left ? windowWidth - capsule.left + 8 : 100) + 'px',
   height: Math.max(statusBarHeight + 44, (capsule.bottom || 0) + 6) + 'px',
 }
+// #ifdef PEIZHEN_PREVIEW
 const shortcuts = computed(() => [
   { name:'陪诊师', icon:'advisor' },
   { name:'半天陪诊', icon:'clock', category:'accompany', project:props.banner?.project },
@@ -20,14 +24,17 @@ const shortcuts = computed(() => [
   { name:'护理服务', icon:'care', category:'nursing' },
   { name:'长者陪伴', icon:'family', category:'sharedchild' },
 ])
+// #endif
 </script>
 
 <template>
   <view class="care-page care-second home-second">
     <view class="second-nav" :style="navStyle">
-      <view class="city-box"><custom-region second /></view>
+      <view class="city-box"><custom-region second :location="location" @open="emit('region')" /></view>
       <text class="brand">{{ appName }}</text>
     </view>
+    <slot />
+    <!-- #ifdef PEIZHEN_PREVIEW -->
     <view v-if="banner" class="mast">
       <view class="cover" aria-role="button" hover-class="bc-press" @tap="emit('service', banner.project)">
         <view class="headline">从取号到就诊取药，<view>小艾陪您一路走！</view></view>
@@ -35,7 +42,7 @@ const shortcuts = computed(() => [
         <image mode="widthFix" class="guide" src="/static/care/guide.png" />
       </view>
       <view class="shortcuts">
-        <view v-for="item in shortcuts" :key="item.icon" class="shortcut" aria-role="button" hover-class="bc-press" @tap="emit('shortcut', item)">
+        <view v-for="item in shortcuts" :key="item.icon" class="shortcut" :class="item.icon" aria-role="button" hover-class="bc-press" @tap="emit('shortcut', item)">
           <view class="disc"><image :src="careIcons[item.icon]" class="glyph" mode="aspectFit" /></view>
           <text v-if="item.icon === 'advisor'" class="flag">可指定</text>{{ item.name }}
         </view>
@@ -62,20 +69,28 @@ const shortcuts = computed(() => [
         <custom-consultation><view class="contact"><image src="/static/care/guide.png" mode="aspectFill" />客服</view></custom-consultation>
       </view>
     </view>
-    <custom-catalog home second :category="category || 'nursing'" :featured="!category"
+    <!-- #endif -->
+    <custom-catalog home second :category="category" :featured="featured" :directory="directory"
       @select="emit('select', $event)" @service="emit('service', $event)" @retry="emit('retry')" @orders="emit('orders')" />
     <view class="footer">
+      <!-- #ifdef PEIZHEN_PREVIEW -->
       <picker class="scenario" aria-label="开发预览，切换地区和服务场景" :range="scenarios" @change="emit('scenario', $event.detail.value)">
         <view>{{ appName }} · {{ banner ? banner.footer : '切换场景' }}</view>
       </picker>
+      <!-- #endif -->
+      <!-- #ifndef PEIZHEN_PREVIEW -->
+      <view v-if="appName" class="scenario"><view>{{ appName }}</view></view>
+      <!-- #endif -->
       <view class="links">
+        <!-- #ifdef PEIZHEN_PREVIEW -->
         <text @tap="emit('shared')">长者陪伴</text>
         <text v-if="showRecruitment" @tap="emit('join')">{{ applied ? '查看入驻进度' : '服务人员入驻' }}</text>
+        <!-- #endif -->
         <view><custom-consultation>咨询客服</custom-consultation></view>
       </view>
     </view>
     <custom-appearance-tab-bar current="/pages/index/index" />
-    <custom-region panel second />
+    <custom-region panel second :location="location" @close="emit('closeRegion')" @select="emit('selectArea', $event)" />
   </view>
 </template>
 
@@ -84,6 +99,7 @@ const shortcuts = computed(() => [
 .city-box { min-width:0; max-width:50%; }
 .brand,.sign,.plan-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:650; }
 .brand { font-size:28rpx; }
+/* #ifdef PEIZHEN_PREVIEW */
 .mast { background:linear-gradient(var(--care-brand) 32rpx,white 32rpx); }
 .cover { position:relative; overflow:hidden; margin:0 17rpx; height:220rpx; border-radius:20rpx; color:#bd481d;
   background:radial-gradient(ellipse 115% 160% at 9% -19%,white 36%,#fcf8eb 57%,#fff4e3 60%,#fffaf1 61%,transparent 67%),linear-gradient(155deg,#fff 25%,#ffebcc 48%,#f2a45f 64%,#fff1d3 83%,white 97%);
@@ -94,9 +110,9 @@ const shortcuts = computed(() => [
 .shortcuts { display:flex; height:208rpx; }
 .shortcut { flex:1; position:relative; text-align:center; font-size:25rpx; color:#1c1b1b; font-weight:500; padding-top:36rpx; }
 .disc { display:flex; justify-content:center; align-items:center; border-radius:50%; background:linear-gradient(145deg,#f4cd85,#ed884e); width:87rpx; height:87rpx; margin:0 auto 19rpx; }
-.shortcut:first-child .disc { background:linear-gradient(25deg,#ffda8e,#ea8445); }
-.shortcut:first-child .glyph { transform:translateY(7rpx); }
-.shortcut:nth-child(4) .disc { background:linear-gradient(140deg,#fff1ae 10%,#ed7637 86%); }
+.shortcut.advisor .disc { background:linear-gradient(25deg,#ffda8e,#ea8445); }
+.shortcut.advisor .glyph { transform:translateY(7rpx); }
+.shortcut.care .disc { background:linear-gradient(140deg,#fff1ae 10%,#ed7637 86%); }
 .glyph { width:50rpx; height:50rpx; filter:brightness(0) invert(1) drop-shadow(0 2rpx 2rpx #96461773); }
 .flag { position:absolute; top:35rpx; left:54rpx; border:1px solid #fff; border-radius:30rpx; color:white; font-size:16rpx; background:#db7029; padding:0 5rpx; }
 .offers { position:relative; padding-bottom:22rpx; }
@@ -118,6 +134,7 @@ const shortcuts = computed(() => [
 .support { position:absolute; right:0; bottom:22rpx; }
 .contact { width:82rpx; height:136rpx; border-radius:10rpx 0 0 10rpx; background:#fff5ec; color:#c04a0d; border:1px solid #f2cdad; font-size:24rpx; font-weight:600; display:flex; align-items:center; justify-content:center; flex-direction:column; }
 .contact image { width:60rpx; height:68rpx; }
+/* #endif */
 .footer { text-align:center; padding:74rpx 0 84rpx; color:#75736f; }
 .scenario { font-weight:600; font-size:28rpx; }
 .scenario view, .links { line-height:44px; }

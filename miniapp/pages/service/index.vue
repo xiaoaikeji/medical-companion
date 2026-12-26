@@ -60,13 +60,13 @@ onPullDownRefresh(async () => {
 // #ifndef PEIZHEN_PREVIEW
 import { onPullDownRefresh, onReachBottom } from '@dcloudio/uni-app'
 import { useServiceBrowser } from './browser.js'
+import { secondAppearance } from '@/store/appearance.js'
 
 const {
   category: serviceCategory, directory, select, openService, nextPage, retry, refresh,
   location, openAreas, closeAreas, selectArea,
 } = useServiceBrowser('list')
 const events = { openAreas, closeAreas, selectArea, nextPage }
-const secondAppearance = false
 const focus = null
 const back = true
 onReachBottom(nextPage)
@@ -106,7 +106,7 @@ onPullDownRefresh(async () => {
     </view>
     <!-- #endif -->
     <view v-if="!focus" class="region">
-      <view class="place"><custom-region :location="location" @open="events.openAreas" /></view>
+      <view class="place"><custom-region :second="secondAppearance" :location="location" @open="events.openAreas" /></view>
       <text>请选择服务项目</text>
     </view>
     <custom-catalog :second="secondAppearance" :focus="focus || null" :category="serviceCategory" :directory="directory"
@@ -130,9 +130,11 @@ onPullDownRefresh(async () => {
 /* #ifdef PEIZHEN_PREVIEW */
 .prices-third { min-height:100vh; background:#f4f5f8; color:#29272a; }
 .price-header { position:sticky; top:0; z-index:5; background:white; }
+/* #endif */
 .care-second { background:white; }
 .care-second .region { background:var(--care-brand); color:white; border-radius:0; margin:0; padding:0 20rpx; }
 .care-second .place { background:transparent; }
+/* #ifdef PEIZHEN_PREVIEW */
 .focused-list { padding:12rpx 20rpx 10rpx; font-size:24rpx; color:var(--care-muted); }
 .list-title { font-size:32rpx; font-weight:650; color:var(--care-text); }
 .all-services { line-height:44px; }

@@ -213,7 +213,7 @@ test('F01 暂停后的错误仍留在暂停状态，明确恢复才退出', asyn
   let result = { status: 'error' }
   const state = runInNewContext(script('store/app-configuration.js').replace(/^export /gm, '') +
     '\n;({ markAppDisabled, refreshAppConfiguration, configurationStatus })', {
-    ref, computed, clearPresentationForPause() {}, applyPresentation() {}, loadAppConfiguration: async () => result,
+    ref, computed, wechatAppId: () => 'current', clearPresentationForPause() {}, applyPresentation() {}, loadAppConfiguration: async () => result,
   })
   state.markAppDisabled()
   await state.refreshAppConfiguration()

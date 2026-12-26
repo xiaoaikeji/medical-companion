@@ -19,6 +19,7 @@ const visibleCards = computed(() => {
   return featured ? [featured] : cards.value
 })
 const groups = computed(() => catalog.value?.categories || [])
+function secondPrice(item) { return item.price.toFixed(2) }
 const status = null
 const more = false
 const showAll = false
@@ -29,6 +30,10 @@ const cards = computed(() => props.directory?.cards || [])
 const status = computed(() => props.directory?.status)
 const more = computed(() => props.directory?.more)
 const showAll = computed(() => props.home)
+const tabs = groups
+const visibleCards = cards
+// 浏览目录已将整数分换成元。B 只补齐原稿的两位小数。
+function secondPrice(item) { return item.price.includes('.') ? item.price : item.price + '.00' }
 // #endif
 watch(cards, () => { failed.value = {} })
 function failedCover(item) {
@@ -49,27 +54,39 @@ function failedCover(item) {
     <custom-page-status v-else-if="!region" compact theme-class="care-state" kind="empty" title="暂无可预约地区"
       description="已预约的服务仍可在订单中查看" primary="查看订单" @primary="emit('orders')" />
     <view v-else-if="!catalog" class="care-message">正在加载服务…</view>
-    <view v-else-if="second">
-      <view v-if="!focus" class="categories">
+    <template v-else>
+    <!-- #endif -->
+    <view v-if="second">
+      <view v-if="!focus && tabs.length" class="categories">
         <view v-for="tab in tabs" :key="tab.id" class="category" :class="{ selected: category === tab.id }"
           aria-role="button" :aria-selected="category === tab.id" @tap="emit('select', tab.id)">{{ tab.name }}</view>
       </view>
       <view v-for="item in visibleCards" :key="item.id" class="product" hover-class="bc-press"
         aria-role="button" @tap="emit('service', item.id)">
-        <image v-if="item.photo && !failed[item.id]" class="photo" :src="item.photo" mode="aspectFill" @error="failed[item.id] = true" />
+        <image v-if="item.photo && !failedCover(item)" class="photo" :key="item.photo" :src="item.photo" mode="aspectFill"
+          :data-photo="item.photo" @error="failed[item.id] = $event.currentTarget.dataset.photo" />
         <view v-else class="photo bc-empty-photo">{{ item.name }}</view>
         <view class="description">
           <view class="name">{{ item.name }}<text v-if="home" class="duration">{{ item.duration }}</text></view>
-          <view class="summary" :class="{ reason: item.reason }">{{ item.reason || item.summary }}</view>
-          <view class="price">¥{{ item.price.toFixed(2) }}<text v-if="!home">/{{ item.unit }}</text><text v-if="!home" class="unit">{{ item.duration }}</text></view>
+          <view v-if="item.reason || item.summary" class="summary" :class="{ reason: item.reason }">{{ item.reason || item.summary }}</view>
+          <view class="price">¥{{ secondPrice(item) }}<text v-if="!home && item.unit">/{{ item.unit }}</text><text v-if="!home" class="unit">{{ item.duration }}</text></view>
         </view>
-        <view class="reserve">{{ item.reason ? '查看说明' : home ? '立即预约' : '预约' }}</view>
+        <view class="reserve">
+          <!-- #ifdef PEIZHEN_PREVIEW -->
+          {{ item.reason ? '查看说明' : home ? '立即预约' : '预约' }}
+          <!-- #endif -->
+          <!-- #ifndef PEIZHEN_PREVIEW -->
+          查看说明
+          <!-- #endif -->
+        </view>
       </view>
-      <custom-page-status v-if="!visibleCards.length" compact theme-class="care-state" kind="empty"
+      <custom-page-status v-if="status" compact theme-class="care-state" :kind="status.kind || (status.action ? 'error' : 'empty')"
+        :title="status.title" :primary="status.action" @primary="emit('retry')" />
+      <view v-else-if="more" class="more" aria-role="button" @tap="emit('next')">加载更多</view>
+      <custom-page-status v-else-if="!visibleCards.length" compact theme-class="care-state" kind="empty"
         title="此分类暂无服务" description="试试其他分类，或切换服务地区" />
     </view>
     <template v-else>
-    <!-- #endif -->
       <view v-if="groups.length" class="svctabs">
         <view v-for="tab in groups" :key="tab.id" class="svctab" aria-role="button" :aria-selected="category === tab.id" :class="{ on: category === tab.id }" @tap="emit('select', tab.id)">{{ tab.name }}</view>
       </view>
@@ -95,6 +112,7 @@ function failedCover(item) {
         <custom-page-status v-else-if="!cards.length" compact theme-class="care-state" kind="empty"
           title="此分类暂无服务" description="试试其他分类，或切换服务地区" />
       </view>
+    </template>
     <!-- #ifdef PEIZHEN_PREVIEW -->
     </template>
     <!-- #endif -->
@@ -136,7 +154,6 @@ function failedCover(item) {
 .more { color:var(--care-link); text-align:center; font-size:14px; line-height:44px; }
 .svcinfo { overflow-wrap:anywhere; }
 .svcdur .art { flex:none; }
-/* #ifdef PEIZHEN_PREVIEW */
 .second-list { margin:0 20rpx; }
 .categories { display:flex; background:var(--care-brand); color:white; border-radius:16rpx 16rpx 0 0; overflow:hidden; }
 .category { flex:1; display:flex; align-items:center; justify-content:center; min-height:84rpx; font-size:28rpx; position:relative; }
@@ -171,5 +188,10 @@ function failedCover(item) {
   .duration,.summary { font-size:11px; }
   .compact .name { flex-wrap:wrap; }
 }
+/* #ifndef PEIZHEN_PREVIEW */
+.second-list { overflow-wrap:anywhere; }
+.second-list .categories { flex-wrap:wrap; }
+.second-list .category { flex:1 1 20%; }
+.second-list .price { overflow-wrap:anywhere; }
 /* #endif */
 </style>

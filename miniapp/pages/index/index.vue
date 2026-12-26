@@ -9,12 +9,12 @@ import { callOrganization } from '@/utils/call-organization.js'
 import { locationPoint, openLocation } from '@/utils/location.js'
 
 import HomeFirst from './components/home_first.vue'
+import HomeSecond from './components/home_second.vue'
+import { secondAppearance } from '@/store/appearance.js'
 // #ifdef PEIZHEN_PREVIEW
 import HomeThird from './components/home_third.vue'
 import { serviceCards } from '@/utils/catalog.js'
-import HomeSecond from './components/home_second.vue'
 import { money } from '@/utils/format.js'
-import { secondAppearance } from '@/store/appearance.js'
 import {
   catalog, error, region, regions, selectRegion,
   preview, startPreview, refreshCatalog, sheet, homeData, pending, openService, serviceCategory, serviceFocus, chooseScenario,
@@ -167,6 +167,15 @@ onPullDownRefresh(async () => {
     </home-first>
     <custom-appearance-tab-bar v-if="customTabBar" :current="home" />
   </template>
+  <home-second v-else-if="secondAppearance" :app-name="configurationStatus === 'ready' ? appName : ''"
+    :location="location" :category="category" :directory="directory"
+    @region="openAreas" @close-region="closeAreas" @select-area="selectArea"
+    @select="select" @service="openService" @retry="retry">
+    <view v-if="area && serviceAreas?.notice" class="bc-section bc-note">{{ serviceAreas.notice }}</view>
+    <view v-if="configurationStatus === 'ready' && organization.announcement" class="bc-section bc-note">
+      <text class="bc-title">公告</text><text class="copy">{{ organization.announcement }}</text>
+    </view>
+  </home-second>
   <template v-else>
   <!-- #endif -->
   <!-- #ifdef PEIZHEN_PREVIEW -->
@@ -180,7 +189,7 @@ onPullDownRefresh(async () => {
     @shared="go('people/shared')" @join="requireUser() && go('join/index')"
     @pending="pending" @scenario="chooseScenario" />
   <home-second v-else-if="showSecond" class="second-home" :app-name="appName" :banner="homeData.banner" :packages="packages"
-    :category="secondCategory" :scenarios="scenarios" :show-recruitment="showRecruitment" :applied="!!application"
+    :category="secondCategory || 'nursing'" :featured="!secondCategory" :scenarios="scenarios" :show-recruitment="showRecruitment" :applied="!!application"
     @select="secondCategory = $event" @service="openService" @retry="refreshCatalog" @orders="openOrders('全部')"
     @shortcut="shortcut" @plans="go('benefits/cards')" @plan="openPlan"
     @gift="requireUser() && go('benefits/cards', { tab: 'gift' })" @shared="go('people/shared')"
@@ -194,6 +203,8 @@ onPullDownRefresh(async () => {
     @contact="go('ucenter/organization')" @prices="viewPrices" @orders="requireUser() && openOrders('全部')" @plans="go('benefits/cards')"
     @join="showRecruitment && requireUser() && go('join/index')" @people="go('people/index')"
     @shared="go('people/shared')" @feedback="go('ucenter/feedback')" />
+  <custom-page-status v-else-if="secondAppearance" theme-class="care-state" kind="error"
+    title="暂时无法读取应用配置" primary="重新加载" @primary="checkAppAccess()" />
   <template v-else>
   <!-- #endif -->
   <view class="home" :class="[appearanceClass, { grid: customAppearance && !thirdAppearance }]">

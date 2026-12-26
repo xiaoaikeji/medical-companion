@@ -68,7 +68,6 @@ page {
   font-size: var(--care-font);
   line-height: 1.4;
 }
-/* #ifdef PEIZHEN_PREVIEW */
 .care-second {
   --care-brand: #ed702e;
   --care-accent: #ef833c;
@@ -100,7 +99,6 @@ page {
 .care-second .bc-on { background:var(--care-tint); color:var(--care-link); box-shadow:inset 0 0 0 1px #efac7c; }
 .care-second .bc-note { color:var(--care-muted); }
 .care-second .bc-default-avatar, .care-second .bc-empty-photo { background:var(--care-tint); color:var(--care-link); }
-/* #endif */
 .care-page view { box-sizing: border-box; }
 .care-header { position: sticky; top: 0; z-index: 6; background: var(--care-brand); color: white; }
 .care-message { padding: 32px var(--care-gutter); text-align: center; font-size: 13px; color: var(--care-muted); }

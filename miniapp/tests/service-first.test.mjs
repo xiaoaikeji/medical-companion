@@ -108,6 +108,21 @@ test('A 沿用原图标和快捷行，仅显示配置已确认且有地区的护
   assert.equal(homeData.value.channels, undefined)
 })
 
+test('B 原首页及目录只接入当前可用数据，金额沿用元字符串，未配置时不渲染替代入口', () => {
+  const second = connected('pages/index/components/home_second')
+  assert.match(home, /<home-second v-else-if="secondAppearance"[^>]*:directory="directory"/)
+  assert.match(second, /<custom-catalog home second[^>]*:directory="directory"/)
+  assert.match(second, /custom-region panel second[^>]*@select=/)
+  assert.doesNotMatch(second, /@\/mock\/|store\/(catalog|local)|<picker|class="mast"|class="shortcut"|class="offers"|半天陪诊|可指定|预约|赠卡/)
+  assert.doesNotMatch(catalog, /立即预约|elder-care|toFixed/)
+  assert.match(catalog, /!home && item.unit/)
+  const price = mount(catalog, 'secondPrice', { defineProps: () => ({}), defineEmits: noop }).secondPrice
+  assert.equal(price({ price: '498' }), '498.00')
+  assert.equal(price({ price: '298.01' }), '298.01')
+  assert.equal(price({ price: '0.05' }), '0.05')
+  for (const view of [list, detail]) assert.match(view, /import \{ secondAppearance \} from '@\/store\/appearance.js'/)
+})
+
 test('详情费用沿用接口单位、金额和须知，按次或按时不能从预计时长推断', () => {
   const item = ref({ duration: '预计1小时', advance: '无需提前预约', feeNotice: '现场自付',
     locationType: 'home', requiresPresence: false, overtime: { unitMinutes: 45, unitCents: 3012 } })

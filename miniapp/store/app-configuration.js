@@ -1,13 +1,25 @@
 import { computed, ref } from 'vue'
 import { name as defaultAppName } from '@/manifest.json'
-import { loadAppConfiguration } from '@/request/http.js'
-import { applyPresentation, clearPresentationForPause } from '@/store/appearance.js'
+import { loadAppConfiguration, wechatAppId } from '@/request/http.js'
+import { applyPresentation, clearPresentationForPause, forgetPresentation } from '@/store/appearance.js'
 
 const appConfiguration = ref(null)
 export const configurationStatus = ref('loading')
 const disabledListeners = new Set()
 let pending
 let revision = 0
+
+// 和会话、服务目录一样，本次运行只服务启动时的应用。换应用须重新初始化。
+const appId = wechatAppId()
+function appChanged() {
+  if (wechatAppId() === appId) return false
+  revision++
+  pending = null
+  appConfiguration.value = null
+  if (configurationStatus.value !== 'disabled') configurationStatus.value = 'error'
+  forgetPresentation()
+  return true
+}
 
 export function onAppDisabled(listener) {
   disabledListeners.add(listener)
@@ -27,12 +39,13 @@ export function markAppDisabled() {
 }
 
 export function refreshAppConfiguration({ fresh = false } = {}) {
+  if (appChanged()) return Promise.resolve()
   if (pending && !fresh) return pending
   if (configurationStatus.value !== 'disabled') configurationStatus.value = 'loading'
 
   const started = ++revision
   const request = loadAppConfiguration().then(({ status, config }) => {
-    if (started !== revision) return
+    if (started !== revision || appChanged()) return
     if (status === 'ready') {
       applyPresentation(config)
       appConfiguration.value = config

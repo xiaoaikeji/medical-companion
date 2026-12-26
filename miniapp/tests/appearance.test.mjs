@@ -51,6 +51,33 @@ test('startup reuses only the last confirmed presentation for this backend and A
   assert.equal(open('one').customTabBar.value, false)
 })
 
+test('B startup, configuration failure and late replies stay scoped to the originating app', async () => {
+  const source = readFileSync(new URL('../store/app-configuration.js', import.meta.url), 'utf8')
+    .replace(/^import .*$/gm, '').replace(/^export /gm, '')
+  const pending = []
+  let appId = 'one', current = 'B'
+  const state = runInNewContext(source + '\n;({ refreshAppConfiguration, configurationStatus, organizationProfile })', {
+    ref: value => ({ value }), computed: read => ({ get value() { return read() } }),
+    wechatAppId: () => appId, applyPresentation: config => { current = normalizePresentation(config).appearance },
+    forgetPresentation: () => { current = null },
+    loadAppConfiguration: () => new Promise(resolve => pending.push(resolve)),
+  })
+  const initial = state.refreshAppConfiguration()
+  pending.shift()({ status: 'error' })
+  await initial
+  assert.equal(current, 'B')
+  const retry = state.refreshAppConfiguration()
+  pending.shift()({ status: 'ready', config: { appearance: 'B', organization: { company_name: 'one' } } })
+  await retry
+  const stale = state.refreshAppConfiguration()
+  appId = 'two'
+  pending.shift()({ status: 'ready', config: { appearance: 'C' } })
+  await stale
+  assert.equal(state.configurationStatus.value, 'error')
+  assert.equal(current, null)
+  assert.equal(state.organizationProfile.value.company_name, undefined)
+})
+
 test('preview A, B and C share the four user routes and care identity flow', () => {
   const source = readFileSync(new URL('../store/appearance.js', import.meta.url), 'utf8')
     .replace(/^import .*$/gm, '').replace(/^export /gm, '')
@@ -63,7 +90,7 @@ test('preview A, B and C share the four user routes and care identity flow', () 
     for (const appearance of ['A', 'B', 'C', 'B', 'A']) {
       app.applyPresentation({ appearance, tab_bar: [feedback] })
       assert.equal(app.firstAppearance.value, appearance === 'A')
-      assert.equal(app.secondAppearance.value, preview && appearance === 'B')
+      assert.equal(app.secondAppearance.value, appearance === 'B')
       assert.equal(app.thirdAppearance.value, appearance === 'C')
       assert.equal(app.careAppearance.value, appearance === 'A' || preview)
       assert.deepEqual(app.appearanceTabBar.value.map(t => t.icon),
