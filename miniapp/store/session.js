@@ -94,6 +94,11 @@ export async function readProfile() {
   return profile.value
 }
 
+// 分包页面可能晚于会话加载。业务读写以会话初始化时的应用为准。
+export function isSessionAppCurrent() {
+  return !!appId && wechatAppId() === appId
+}
+
 export function requestForUser(path, options) {
   const version = unverifiedRenewals.value
   return client.request(path, options, () => version === unverifiedRenewals.value)
