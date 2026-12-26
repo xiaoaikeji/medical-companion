@@ -4,7 +4,7 @@
    labels = Appointments::ReviewCases::STEPS
    triggers = [] %>
 <% if task %>
-  <div class="border-top mt-3 pt-3">
+  <div id="low-<%= review.id %>" class="border-top mt-3 pt-3">
     <div class="d-flex gap-2 align-items-center flex-wrap">
       <h3 class="mb-0">差评跟进</h3>
       <span class="badge bg-<%= task["status"] == "closed" ? "secondary" : "orange" %>-lt"><%= states[task["status"]] %></span>
@@ -50,7 +50,7 @@
        when "processing" then ["keep", ("hide" if review.status != 3 && (review.content || review.current["photos"].any?))].compact
        else []
      end %>
-  <div class="border-top mt-3 pt-3">
+  <div id="appeal-<%= no %>" class="border-top mt-3 pt-3">
     <div class="d-flex align-items-center gap-2 flex-wrap">
       <h3 class="mb-0">评价申诉</h3>
       <span class="badge bg-<%= actions.any? ? "blue" : "secondary" %>-lt"><%= states[appeal["status"]] %></span>

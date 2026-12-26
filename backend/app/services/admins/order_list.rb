@@ -14,6 +14,16 @@ module Admins
     REVIEWS = { "low" => "差评待跟进", "appeal" => "申诉待办理", "public" => "已公开", "checking" => "待检测", "rejected" => "检测异常", "hidden" => "已隐藏",
       "internal" => "内部评价" }.freeze
 
+    def self.app_options(user_access)
+      apps = user_access.apps.wechat_mini_programs.order(:id).select(:id, :nickname).to_a
+      counts = apps.map(&:nickname).tally
+      apps.to_h do |app|
+        name = app.nickname.presence || "微信小程序"
+        name = "#{name} · ##{app.id}" if app.nickname.blank? || counts[name].to_i > 1
+        [ app.id, name ]
+      end
+    end
+
     def self.review_matches(key)
       case key
       when "low" then Review.following

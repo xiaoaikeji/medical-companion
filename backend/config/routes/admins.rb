@@ -2,6 +2,7 @@ devise_for :admins, path: "admins", only: :sessions, controllers: { sessions: "a
 
 namespace :admins do
   root "dashboard#index"
+  get "tasks", to: "dashboard#tasks", as: :tasks
   scope "marketing/:kind", constraints: { kind: /coupon|plan/ } do
     resources :offers, controller: "marketing_offers", except: %i[show destroy] do
       get :recipients, on: :member

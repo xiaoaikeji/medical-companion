@@ -86,7 +86,15 @@ module Admins
       input = params.expect(review_case: %i[id version order_version step checked contact result no original_version basis reply privacy])
       return head :bad_request unless %i[id order_version version].all? { |key| Directory.id(input[key]) }
       row = @scope.appointments.find(Directory.id(params[:id]))
-      location = admins_order_path(row, @base.merge(list_page_params, anchor: "review-#{input[:id]}"))
+      anchor = "review-#{input[:id]}"
+      if @desk_path
+        if input[:step].in?(%w[contact finish])
+          anchor = "low-#{input[:id]}"
+        elsif BusinessNumber::FORMAT.match?(input[:no].to_s)
+          anchor = "appeal-#{input[:no]}"
+        end
+      end
+      location = admins_order_path(row, @base.merge(list_page_params, anchor: anchor))
       Appointments::ReviewCases.handle!(current_admin, row.id, review_id: input[:id], version: input[:version].to_i,
         order_version: input[:order_version].to_i, step: input[:step], checked: input[:checked], contact: input[:contact],
         result: input[:result], no: input[:no], original_version: Directory.id(input[:original_version]),
@@ -814,13 +822,7 @@ module Admins
       @scope = user_access.orders
       @origin = {}
       restrict_origin if params.key?(:owner) || params.key?(:patient)
-      apps = user_access.apps.wechat_mini_programs.order(:id).select(:id, :nickname).to_a
-      counts = apps.map(&:nickname).tally
-      @apps = apps.to_h do |app|
-        name = app.nickname.presence || "微信小程序"
-        name = "#{name} · ##{app.id}" if app.nickname.blank? || counts[name].to_i > 1
-        [ app.id, name ]
-      end
+      @apps = OrderList.app_options(user_access)
       source = user_app_filter_id&.to_i
       raise ActiveRecord::RecordNotFound if source && !@apps.key?(source)
 
@@ -849,6 +851,12 @@ module Admins
         back = params.permit(back: %i[operation status page actor_id date_range from to])[:back]
         @origin = { key => event.id, back: back }.compact_blank
         @return = [ "返回日志详情", admins_operation_log_path(event, back || {}) ]
+      end
+      if params.key?(:desk)
+        raise ActiveRecord::RecordNotFound if @origin.any? || !user_access.coordinate_orders? || action_name == "index"
+        @origin = SharedTasks.filters(params)
+        @scope = @scope.where(app_id: source) if source
+        @desk_path = admins_tasks_path(@origin.merge(@filters.slice(:app_id, :q)).merge(list_page_params))
       end
       @base = @origin.merge(@filters)
     end

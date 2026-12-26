@@ -8,6 +8,7 @@
     <%= link_to admins_background_jobs_path, class: "btn" do %><%= render "layouts/admins/icon", name: :clock %>后台任务<% end %>
   <% end %>
 <% end %>
+<%= render "shared_tasks" if @tasks %>
 <% if user_access.statistics? %>
   <div class="row g-3 mb-3">
     <% dashboard_metrics.each do |label, value, path, icon| %>

@@ -1,0 +1,35 @@
+<% kinds = Admins::SharedTasks::KINDS
+   icons = { "complaint" => [:bell, "blue"], "low" => [:alert, "orange"], "appeal" => [:history, "purple"] } %>
+<section class="card mb-3" aria-label="客服共享待办">
+  <div class="card-header gap-2 flex-wrap">
+    <h2 class="card-title mb-0">客服共享待办</h2>
+    <span class="text-secondary">共 <%= number_with_delimiter(@tasks.slice(*kinds.keys).values.sum) %> 件</span>
+    <%= render "admins/shared/field_help", label: "查看待办范围", text: "这里只统计你能办理的投诉、差评跟进和评价申诉。同一订单可能有多件待办，无须领取。" %>
+    <%= link_to admins_tasks_path, class: "btn btn-sm ms-auto" do %>
+      <%= render "layouts/admins/icon", name: :eye %>查看全部
+    <% end %>
+  </div>
+  <div class="card-body">
+    <div class="row g-3">
+      <% kinds.each do |kind, label| %>
+        <% icon, color = icons.fetch(kind) %>
+        <div class="col-12 col-md-4">
+          <%= link_to admins_tasks_path(desk: kind), class: "card card-link", data: { task: kind } do %>
+            <div class="card-body d-flex align-items-center gap-2 p-3">
+              <span class="avatar avatar-sm bg-<%= color %>-lt"><%= render "layouts/admins/icon", name: icon %></span>
+              <span class="fw-medium"><%= label %></span>
+              <strong class="h2 mb-0 ms-auto"><%= number_with_delimiter(@tasks[kind]) %></strong>
+              <%= render "layouts/admins/icon", name: :chevron_right, icon_class: "text-secondary" %>
+            </div>
+          <% end %>
+        </div>
+      <% end %>
+    </div>
+    <% if @tasks["overdue"].positive? %>
+      <%= link_to admins_tasks_path(desk: "complaint", delay: "overdue"), class: "d-inline-flex align-items-center gap-1 text-danger mt-3" do %>
+        <%= render "layouts/admins/icon", name: :clock %>其中 <%= number_with_delimiter(@tasks["overdue"]) %> 件投诉已超时
+        <%= render "layouts/admins/icon", name: :chevron_right %>
+      <% end %>
+    <% end %>
+  </div>
+</section>

@@ -1,0 +1,88 @@
+<% content_for :title, "客服共享待办" %>
+<% content_for :fill_content, "true" if @records.empty? %>
+<%= render layout: "admins/shared/list_page_header", locals: { title: "客服共享待办", icon: :bell } do %>
+  <%= admin_action_link "返回工作台", admins_root_path, icon: :arrow_left %>
+<% end %>
+<% kinds = Admins::SharedTasks::KINDS
+   groups = [{ label: "待办事项", key: :desk, options: kinds, selected: @filters[:desk].presence_in(kinds.keys) }]
+   if @filters[:desk] == "complaint"
+     groups << { label: "投诉时限", key: :delay, options: Admins::SharedTasks::DELAYS, selected: @filters[:delay] }
+   end
+   groups << { label: "来源应用", key: :app_id, options: @apps, selected: @filters[:app_id] }
+   filter_url = ->(changes) do
+     selected = @filters.merge(changes).compact
+     selected.delete(:delay) unless selected[:desk] == "complaint"
+     selected.delete(:desk) if selected[:desk] == "all"
+     admins_tasks_path(selected)
+   end %>
+<%= render "admins/shared/list_filters", id: "task-filters", label: "待办筛选", rows: groups, filter_url: filter_url %>
+<section class="<%= class_names('card', 'flex-fill' => @records.empty?) %>" aria-label="待办列表">
+  <div class="card-header flex-wrap gap-2">
+    <%= admin_list_search admins_tasks_path, label: "搜索待办" do |form| %>
+      <% @filters.except(:q).each do |key, value| %>
+        <%= hidden_field_tag key, value %>
+      <% end %>
+      <div class="list-keyword">
+        <%= form.search_field :q, value: @filters[:q], size: nil, class: "form-control", maxlength: 100,
+              placeholder: "订单号 / 事项编号", aria: { label: "订单号或事项编号" } %>
+      </div>
+      <%= render "admins/shared/list_search_actions", reset_url: (admins_tasks_path if @filters != { desk: "all" }) %>
+      <span class="text-secondary ms-sm-auto align-self-center">共 <%= number_with_delimiter(@pagy.count) %> 件</span>
+    <% end %>
+  </div>
+  <% if @records.empty? %>
+    <%= render "admins/shared/list_empty", icon: :check, title: (@filters == { desk: "all" } ? "暂无待办" : "暂无符合条件的待办") %>
+  <% else %>
+    <table class="table table-sm table-auto table-vcenter card-table table-hover admin-list-table marketing-table mb-0">
+      <thead><tr>
+        <th scope="col" class="list-column-id px-2 text-nowrap" title="原预约订单 ID">订单ID</th>
+        <% %w[待办事项 事项编号 订单编号 来源应用 办理进度 办理时限 提交时间].each do |label| %>
+          <th scope="col" class="px-2"><%= label %></th>
+        <% end %>
+        <th scope="col" class="px-2 w-1">操作</th>
+      </tr></thead>
+      <tbody>
+        <% @records.each do |row| %>
+          <% kind = row.task_kind
+             anchor = "#{kind}-#{row.task_no}"
+             pending = row.task_status == "pending"
+             state = pending ? { "complaint" => "待回应", "low" => "待跟进", "appeal" => "待受理" }.fetch(kind) : "处理中"
+             late = row.response_late || row.feedback_late %>
+          <tr>
+            <%= admin_list_id(row.id) %>
+            <td class="px-2">
+              <% if late %><span class="d-xl-none text-danger">投诉超时</span><% end %>
+              <span class="<%= class_names("text-nowrap", "d-none d-xl-inline" => late) %>"><%= kinds.fetch(kind) %></span>
+            </td>
+            <td class="px-2 marketing-summary" data-label="编号"><span class="<%= row.task_no.size > 12 ? 'text-break' : 'text-nowrap' %>"><%= kind == "low" ? "评价 ##{row.task_no}" : row.task_no %></span></td>
+            <td class="px-2 text-nowrap" data-label="订单编号"><%= row.order_no %></td>
+            <td class="px-2 col-xl-1 col-xxl-2" data-label="来源应用"><div class="flex-fill min-w-0"><%= render "admins/shared/list_text", fit: true, text: @apps[row.app_id] %></div></td>
+            <td class="px-2 marketing-status">
+              <span class="badge bg-<%= late ? 'danger' : pending ? 'blue' : 'orange' %>-lt"><%= state %></span>
+            </td>
+            <td class="px-2" data-label="办理时限">
+              <% if kind != "complaint" %>
+                —
+              <% elsif !row.respond_by && !row.resolve_by %>
+                已反馈进展
+              <% else %>
+                <div>
+                  <% [["首次回应", row.respond_by, row.response_late], ["反馈", row.resolve_by, row.feedback_late]].each do |title, due, overdue| %>
+                    <% next unless due %>
+                    <div class="<%= 'text-danger' if overdue %>"><%= title %><%= overdue ? "超时" : "截至" %> <span class="text-nowrap"><%= admin_list_time(Time.zone.iso8601(due)) %></span></div>
+                  <% end %>
+                </div>
+              <% end %>
+            </td>
+            <td class="px-2 text-nowrap" data-label="提交时间"><%= admin_list_time(Time.zone.iso8601(row.opened_at)) %></td>
+            <td class="px-2 marketing-actions">
+              <%= admin_action_link "查看原单", admins_order_path(row, @context.merge(anchor: anchor)), icon: :eye, classes: "btn-sm btn-info" %>
+            </td>
+            <%= render "admins/shared/record_toggle" %>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+    <%= render "admins/shared/pagination", pagy: @pagy, url: ->(page) { admins_tasks_path(@filters.merge(page: page)) } %>
+  <% end %>
+</section>
