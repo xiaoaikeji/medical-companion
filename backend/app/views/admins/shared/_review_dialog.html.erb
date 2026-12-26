@@ -1,13 +1,18 @@
+  <% modal_id = local_assigns.fetch(:modal_id, "service-review") %>
   <% content_for :head do %><%= javascript_include_tag "admins/service_review", defer: true %><% end %>
-  <div class="modal modal-blur fade" id="service-review" tabindex="-1" aria-labelledby="service-review-title" aria-hidden="true"
+  <div class="modal modal-blur fade" id="<%= modal_id %>" tabindex="-1" aria-labelledby="<%= modal_id %>-title" aria-hidden="true"
        data-action-dialog data-reopen>
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable modal-xl modal-fullscreen-lg-down">
-      <%= form_with scope: :service_review, url: url, class: "modal-content", data: { admin_form: true, review_step: initial_step } do |f| %>
+      <%= form_with scope: local_assigns.fetch(:scope, :service_review), url: url, class: "modal-content", data: { admin_form: true, review_step: initial_step } do |f| %>
         <%= f.hidden_field :ticket, value: quote.ticket %>
-        <%= f.hidden_field :number, value: @review_number %>
-        <%= f.hidden_field :decision, value: @review_decision %>
+        <%= f.hidden_field :number, value: local_assigns.fetch(:number, @review_number) %>
+        <%= f.hidden_field :decision, value: local_assigns.fetch(:decision, @review_decision) %>
+        <% if local_assigns[:segment] %>
+          <%= f.hidden_field :segment, value: segment, data: { version: data.dig("cash", "version") } %>
+          <%= hidden_field_tag :confirm_review, "1", disabled: true %>
+        <% end %>
         <header class="modal-header py-2 gap-2 px-3 px-lg-4">
-          <h2 class="modal-title" id="service-review-title"><%= heading %></h2>
+          <h2 class="modal-title" id="<%= modal_id %>-title"><%= heading %></h2>
           <span class="badge bg-secondary-lt d-none d-sm-inline-flex"><%= status %></span>
           <span class="spinner-border spinner-border-sm ms-auto text-primary invisible" role="status" data-loading>
             <span class="visually-hidden">正在试算</span>

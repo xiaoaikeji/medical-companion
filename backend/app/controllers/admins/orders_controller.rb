@@ -225,6 +225,9 @@ module Admins
       @extra_segment, @extra_number, @extra_decision, @extra_note = input.values_at(:segment, :number, :decision, :review_note)
       location = admins_order_path(row, @base.merge(list_page_params, anchor: "extra-refund-#{@extra_number}"))
       unless params[:recalculate] == "1"
+        if params.key?(:recalculate) || (@extra_decision == "approve" && params[:confirm_review] != "1")
+          raise Catalog::Error, "请先核对本段最新试算，在确认方案中通过审核"
+        end
         result = Appointments::OvertimeRefundReview.decide!(current_admin, row.id, segment: @extra_segment,
           number: @extra_number, decision: @extra_decision, ticket: input[:ticket], changes: @extra_edits, note: @extra_note)
         message = result["status"] == "approved" ? "本段退款已核准，待出款" : "已驳回，已释放本笔占用"
@@ -531,8 +534,10 @@ module Admins
     rescue Catalog::Error => error
       flash.now[:alert] = error.message
       if @extra_edits.present?
-        @extra_draft = @extra_edits
-        @extra_edits = {}
+        @extra_draft ||= @extra_edits
+        # A commission error must not reset the reviewed price or responsibility.
+        cash = @extra_edits.slice("amount", "party")
+        @extra_edits = cash == @extra_edits ? {} : cash
         retry
       end
     end

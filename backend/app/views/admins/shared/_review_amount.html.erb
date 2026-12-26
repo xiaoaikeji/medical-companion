@@ -19,7 +19,7 @@
   <%= yield "notice" %>
   <% unless covered %>
     <div>
-      <%= render "admins/shared/review_balance", cash: cash, amounts: amounts, requested: requested %>
+      <%= render "admins/shared/review_balance", cash: cash, amounts: amounts, requested: requested, segment: local_assigns[:segment] %>
       <% if local_assigns[:references].present? %>
         <div class="d-flex gap-3 flex-wrap mt-2">
           <% references.each do |label, value| %><span><%= label %> <%= value %></span><% end %>
@@ -29,9 +29,13 @@
   <% end %>
   <div>
     <h3 class="h3 mb-2 mb-sm-3"><%= local_assigns.fetch(:decision_title, "核定退款") %></h3>
-    <%= render layout: "admins/shared/review_fields", locals: { f: f, cash: cash, amount: amount, requested: requested,
+    <% if local_assigns[:fixed_amount] %>
+      <%= yield "fixed" %>
+    <% else %>
+      <%= render layout: "admins/shared/review_fields", locals: { f: f, cash: cash, amount: amount, requested: requested,
           edits: edits, suggestion: reference["建议退款"], maxlength: local_assigns.fetch(:maxlength, 20) } do %>
-      <%= yield "choice" %>
+        <%= yield "choice" %>
+      <% end %>
     <% end %>
   </div>
 </div>

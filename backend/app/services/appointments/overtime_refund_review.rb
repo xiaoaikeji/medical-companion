@@ -70,7 +70,7 @@ module Appointments
         basis["blocked"] = "前笔退款结果未明，请先核实后重新试算" if basis["uncertain"]
       end
       suggestion = { "actions" => defaults, "reason" => OvertimeRefund::BASIS.fetch(cash["basis"]) }
-      proof = [ @actor.id, @parent.id, @row.id, @number, @decision, Checkout.fingerprint([ basis, suggestion, actions ].to_json) ]
+      proof = [ @actor.id, @parent.id, @row.id, @number, @decision, Checkout.fingerprint([ basis, suggestion, actions, changes.sort ].to_json) ]
       RefundReview::Quote.new(basis, suggestion, actions, verifier.generate(proof))
     end
 

@@ -235,7 +235,7 @@ class AppointmentOvertimeRefundTest < ActionDispatch::IntegrationTest
       assert_select "#extra-review", count: 1
       assert_select "#extra-review .bg-gray-50", text: /本段实付/
       assert_select "#extra-review .form-hint [data-suggestion='35']"
-      assert_select "#extra-review [data-panel]", count: 0
+      assert_select "#extra-review [data-panel]", count: 3
       assert_select "#extra-review input[name='extra_review[amount]'][value='35']"
       assert_select "#extra-refund-#{other} button", text: /驳回/, count: 0
       assert_select "#extra-refund-#{number} a[href*='refund_records']", count: 0
@@ -251,10 +251,10 @@ class AppointmentOvertimeRefundTest < ActionDispatch::IntegrationTest
     post url, params: { extra_review: form, recalculate: "1" }
     assert_response :ok
     form[:ticket] = css_select("#extra-review input[name='extra_review[ticket]']").first["value"]
-    post url, params: { extra_review: form }
+    post url, params: { extra_review: form, confirm_review: "1" }
     assert_redirected_to admins_order_path(@row, context.merge(anchor: "extra-refund-#{number}"))
     assert_equal 3000, @first.reload.overtime_refunds.sole["amount_cents"]
-    post url, params: { extra_review: form }
+    post url, params: { extra_review: form, confirm_review: "1" }
     assert_response :unprocessable_content
     assert_equal 1, Log.where(action: "appointment.extra_approved").count
     sign_in create_authorized_admin!(username: "finance")
@@ -268,6 +268,80 @@ class AppointmentOvertimeRefundTest < ActionDispatch::IntegrationTest
     assert_response :ok
     assert_includes response.body, "核准待出款"
     assert_select "a[href=?]", admins_order_path(@row, anchor: "extra-#{@first.id}")
+  end
+
+  test "only a confirmed current segment plan is approved, including zero rather than blank commission" do
+    split
+    number = submit_claim(@first, estimate(@first, 3500))
+    other = submit_claim(@last, estimate(@last))
+    sign_in @desk
+    url = overtime_refund_review_admins_order_path(@row)
+    form = { number: number, segment: @first.id, decision: "approve", party: "platform", amount: "36", review_note: "核定本段" }
+    post url, params: { extra_review: form.merge(commission: "20.01"), recalculate: "1" }
+    assert_response :unprocessable_content
+    assert_select "#extra-review form[data-review-step='2']" do
+      assert_select "input#extra_review_amount[value='36']"
+      assert_select "option[value='platform'][selected]"
+      assert_select "input#extra_review_commission[value='20.01']"
+      assert_select "[data-admin-submit][disabled]"
+    end
+    post url, params: { extra_review: form, recalculate: "1" }
+    assert_response :ok
+    assert_select "#extra-review [data-panel='3'] [data-over-request]", text: /多退 1 元/
+    assert_select "#extra-review [data-panel='3']", text: /保留 20 元/
+    ticket = css_select("#extra_review_ticket").sole["value"]
+    post url, params: { extra_review: form.merge(ticket: ticket) }
+    assert_response :unprocessable_content
+    [ { commission: "20" }, { commission: "0" }, { segment: @last.id, number: other } ].each do |edit|
+      post url, params: { extra_review: form.merge(ticket: ticket).merge(edit), confirm_review: "1" }
+      assert_response :unprocessable_content
+    end
+    form[:commission] = "0"
+    post url, params: { extra_review: form, recalculate: "1", confirm_review: "1" }
+    assert_response :ok
+    assert_select "#extra-review [data-panel='3']", text: /不保留佣金/
+    form[:ticket] = css_select("#extra_review_ticket").sole["value"]
+    post url, params: { extra_review: form.merge(review_note: ""), confirm_review: "1" }
+    assert_response :unprocessable_content
+    assert_select "#extra-review form[data-review-step='3'] textarea[required]"
+    assert_equal "requested", @first.reload.overtime_refunds.sole["status"]
+    assert_equal "requested", @last.reload.overtime_refunds.sole["status"]
+    post url, params: { extra_review: form, confirm_review: "1" }
+    assert_response :see_other
+    approved = @first.reload.overtime_refunds.sole
+    assert_equal [ "approved", 3600 ], approved.values_at("status", "amount_cents")
+    assert_equal 0, approved.dig("approval", "actions", "commission_cents")
+    assert_equal 0, @first.refunded
+  end
+
+  test "unused confirmation has fixed cash and no commission controls, rejection stays separate" do
+    split
+    number = submit_claim(@first, estimate(@first))
+    other = submit_claim(@last, estimate(@last, 1))
+    sign_in @desk
+    get admins_order_path(@row, segment: @first.id, extra_number: number, extra_decision: "reject")
+    assert_select "#extra-review textarea[required]"
+    assert_select "#extra-review [data-panel]", count: 0
+    get admins_order_path(@row, segment: @last.id, extra_number: other, extra_decision: "approve")
+    assert_select "#extra-review form[data-review-step='1']" do
+      assert_select "[data-panel]", count: 3
+      assert_select "select, input:not([type=hidden])", count: 0
+      assert_select "[data-panel='1']", text: /须退清/
+      assert_select "[data-panel='3']", text: /不计佣金/
+      assert_select "input#extra_review_segment[value=?]", @last.id.to_s
+    end
+    form = { number: other, segment: @last.id, decision: "approve", ticket: css_select("#extra_review_ticket").sole["value"] }
+    url = overtime_refund_review_admins_order_path(@row)
+    post url, params: { extra_review: form.merge(amount: "0.01"), confirm_review: "1" }
+    assert_response :unprocessable_content
+    post url, params: { extra_review: form.merge(decision: "reject", review_note: "本次驳回") }
+    assert_response :unprocessable_content
+    assert_equal "requested", @last.reload.overtime_refunds.sole["status"]
+    setting = Setting.find_by!(key: "admin_user_access:#{@desk.id}")
+    setting.update!(settings: setting.settings.merge("app_ids" => [ @apps.last.id ]))
+    post url, params: { extra_review: form, confirm_review: "1" }
+    assert_response :not_found
+    assert_equal "requested", @last.reload.overtime_refunds.sole["status"]
   end
 
   private

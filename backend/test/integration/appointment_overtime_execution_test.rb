@@ -155,6 +155,15 @@ class AppointmentOvertimeExecutionTest < ActionDispatch::IntegrationTest
     next_item = @row.reload.overtime_refunds.last
     assert_equal [ @number, "requested", 2800, @desk.id ], next_item.values_at("previous_refund_no", "status", "amount_cents", "reapplied_by")
     refute_equal @number, next_item["refund_no"]
+    sign_in @desk
+    get admins_order_path(@row.parent_order_id, segment: @row.id, extra_number: next_item["refund_no"], extra_decision: "approve")
+    assert_response :ok
+    assert_select "#extra-review [data-panel]", count: 3
+    assert_select "#extra_review_number[value=?]", next_item["refund_no"]
+    assert_select "#extra_review_amount[value='28']"
+    get admins_order_path(@row.parent_order_id, segment: @row.id, extra_number: @number, extra_decision: "approve")
+    assert_select "#extra-review", count: 0
+    assert_equal "requested", @row.reload.overtime_refunds.last["status"]
     notice(receipt("SUCCESS", cash: @amount))
     assert_response :bad_request
     assert_equal "mismatch", channel_item["issue"]

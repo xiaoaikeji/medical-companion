@@ -141,11 +141,41 @@ module Admins::OrdersHelper
     fields
   end
 
+  def overtime_commission_result(plan, paid)
+    value = order_amount(plan["commission_cents"]) if plan["commission_cents"]
+    case plan["commission_action"]
+    when "void" then "不计佣金"
+    when "proposal" then "建议保留 #{value}"
+    when "retain" then plan["commission_cents"].zero? ? "不保留佣金" : "保留 #{value}"
+    else paid ? "另行复核" : "暂缓结算，待核实"
+    end
+  end
+
+  def overtime_refund_changes(data, plan)
+    cash = data.fetch("cash")
+    commission = data.fetch("commission")
+    amount = plan["amount_cents"]
+    net = cash["paid_cents"] - cash["refunded_cents"]
+    rows = [ [ "本段净实付", order_amount(net), amount ? order_amount(net - amount) : "待定" ] ]
+    if cash["usage"] == "unused"
+      return rows << [ "本段佣金", "不计佣金", "不计佣金", "未使用" ]
+    end
+
+    state = Appointments::CommissionCheck::STATES.fetch(commission["status"], "预估")
+    current = commission["cap"] ? "#{state} #{order_amount(commission['cap'])}" : "待核实"
+    detail = if commission["paid"]
+      "原到账不变，追回须另行核准"
+    elsif plan["commission_action"] == "retain" && plan["commission_cents"].positive?
+      "达到结算条件后再入账"
+    end
+    rows << [ "本段佣金", current, overtime_commission_result(plan, commission["paid"]), detail ]
+  end
+
   def service_review_step(error, draft)
     return 1 if error.blank?
     return 3 if error.include?("原因") && !draft
     return 1 unless draft
-    return 1 if error.include?("拟退金额") || error == "请核对责任"
+    return 1 if error.include?("拟退金额") || error.in?(%w[请核对责任 请核实责任归属])
     return 1 if draft["amount"].present? && !draft["amount"].match?(/\A\d{1,17}(?:\.\d{1,2})?\z/)
 
     2

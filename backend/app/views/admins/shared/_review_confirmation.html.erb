@@ -3,7 +3,7 @@
 <div class="row g-0 min-h-100">
   <aside class="col-md-5 p-3 p-lg-4 bg-gray-50 border-end text-break">
     <div class="d-flex align-items-center gap-2 mb-3">
-      <h3 class="h3 mb-0 text-nowrap">原单与申请</h3>
+      <h3 class="h3 mb-0 text-nowrap"><%= local_assigns.fetch(:origin_title, "原单与申请") %></h3>
       <span class="text-secondary ms-auto"><%= project %></span>
       <button class="<%= action_class %> d-md-none" type="button" data-details aria-expanded="false" aria-controls="review-details">
         <%= render "layouts/admins/icon", name: :eye, icon_class: "icon-sm" %><span>展开明细</span>
@@ -75,7 +75,7 @@
     </div>
     <div class="mt-3">
       <%= f.label :review_note, "审核说明", class: class_names("form-label", required: mandatory) %>
-      <%= f.text_area :review_note, value: @service_note, rows: 2, maxlength: 300, required: mandatory, class: "form-control",
+      <%= f.text_area :review_note, value: local_assigns.fetch(:note, @service_note), rows: 2, maxlength: 300, required: mandatory, class: "form-control",
             placeholder: mandatory ? "请填写定额或调整的依据，勿填写个人敏感信息" : "按建议办理可留空" %>
     </div>
     <div class="mt-2 d-flex align-items-start gap-1 text-secondary">

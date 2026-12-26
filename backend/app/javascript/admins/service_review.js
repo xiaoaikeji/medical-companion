@@ -88,7 +88,7 @@ document.addEventListener("DOMContentLoaded", () => {
     return !error;
   }
 
-  // Both single-step dialogs require a new server preview after edits.
+  // Simple confirmations do not enter the three-step review.
   if (pass) {
     const choice = field("choice");
     if (!choice) return;
@@ -103,25 +103,23 @@ document.addEventListener("DOMContentLoaded", () => {
     return;
   }
 
-  if (extra || benefit) {
+  if (benefit || (extra && !form.hasAttribute("data-review-step"))) {
     dialog.addEventListener("keydown", event => {
       if (event.key === "Enter" && event.target.matches("input")) event.preventDefault();
     });
-    if (benefit ? !find("[data-benefit-summary]") : !field("amount")) return;
+    if (!find("[data-benefit-summary]")) return;
     window.initializeAdminSelects(form);
     const submit = find("[data-admin-submit]");
     const disabled = submit.disabled;
-    const summary = find("[data-extra-summary], [data-benefit-summary]");
+    const summary = find("[data-benefit-summary]");
     const original = [...summary.childNodes];
     reviewed = signature();
     function update() {
       const dirty = reviewed !== signature();
-      const valid = benefit || amountFeedback();
-      submit.disabled = disabled || dirty || !valid;
+      submit.disabled = disabled || dirty;
       if (dirty) summary.textContent = "方案已修改，请重新试算";
       else summary.replaceChildren(...original);
     }
-    if (extra) find("[data-suggestion]")?.addEventListener("click", restoreSuggestion);
     form.addEventListener("input", update);
     form.addEventListener("change", update);
     form.addEventListener("submit", event => {
@@ -193,6 +191,7 @@ document.addEventListener("DOMContentLoaded", () => {
       unavailable.closest("select").tomselect?.focus();
       return;
     }
+    const sent = signature();
     const body = new FormData(form);
     // An untouched suggestion follows the newly selected shares. A manual
     // amount stays in the form and is compared to the new server estimate.
@@ -210,9 +209,13 @@ document.addEventListener("DOMContentLoaded", () => {
       if (response.status === 403 || response.status === 401) return location.reload();
       const doc = new DOMParser().parseFromString(await response.text(), "text/html");
       if (request !== controller) return;
-      const fresh = doc.querySelector("#service-review form[data-review-step]");
-      if ((!response.ok && response.status !== 422) || !fresh ||
-          fresh.elements.namedItem("service_review[number]").value !== field("number").value) {
+      const fresh = doc.getElementById(dialog.id)?.querySelector("form[data-review-step]");
+      const returned = key => fresh?.elements.namedItem(scope + "[" + key + "]");
+      if ((!response.ok && response.status !== 422) || !fresh || sent !== signature() ||
+          returned("number")?.value !== field("number").value ||
+          returned("decision")?.value !== field("decision").value ||
+          (extra && (returned("segment")?.value !== field("segment").value ||
+                     returned("segment")?.dataset.version !== field("segment").dataset.version))) {
         return fail("无法取得最新试算，请刷新原单后核对办理进度和权限。");
       }
       form.querySelectorAll(tips).forEach(button => window.tabler.Tooltip.getInstance(button)?.dispose());
@@ -292,7 +295,8 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }, true);
   dialog.addEventListener("submit", event => {
-    if (!confirming || step !== 3 || reviewed !== signature()) event.preventDefault();
+    if (!confirming || step !== 3 || reviewed !== signature()) return event.preventDefault();
+    if (extra) find("[name=confirm_review]").disabled = false;
   });
   dialog.addEventListener("hide.bs.modal", () => {
     request?.abort();

@@ -1,13 +1,14 @@
+<% draft = local_assigns.fetch(:draft, @service_draft) %>
 <div class="d-flex flex-column min-h-100">
   <div class="d-flex align-items-center gap-2 flex-wrap pb-3">
-    <% if @service_draft %>
+    <% if draft %>
       <strong>请核对调整项</strong>
     <% elsif cash["paid_cents"].zero? %><strong><%= covered_label %></strong>
     <% else %>
       <span>拟退<span class="d-none d-sm-inline">金额</span></span><strong class="h3 mb-0"><%= financial_amount(amount, fallback: "待确定") %></strong>
       <span class="text-secondary border-start ps-2"><%= choice %></span>
     <% end %>
-    <span class="text-secondary small ms-auto order-1 order-md-0 col-12 col-md-auto" role="status" data-trial="<%= local_assigns.fetch(:trial, "已试算，留空按建议") %>"><%= @service_draft ? "改动未生效，仍显示原建议" : local_assigns.fetch(:trial, "数值留空时按建议试算") %></span>
+    <span class="text-secondary small ms-auto order-1 order-md-0 col-12 col-md-auto" role="status" data-trial="<%= local_assigns.fetch(:trial, "已试算，留空按建议") %>"><%= draft ? "改动未生效，仍显示原建议" : local_assigns.fetch(:trial, "数值留空时按建议试算") %></span>
     <button type="button" data-recalculate class="btn btn-sm ms-auto ms-md-0 px-2"><span class="d-none d-sm-inline-flex"><%= render "layouts/admins/icon", name: :calculator %></span>重新试算</button>
   </div>
   <div class="list-group list-group-flush border-top flex-grow-1">

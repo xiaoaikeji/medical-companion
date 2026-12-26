@@ -1,0 +1,96 @@
+<% commission = data.fetch("commission")
+   unused = data.dig("cash", "usage") == "unused"
+   paid = commission["paid"]
+   issues = (data["blocks"] - ["refund"]).map { |key| Appointments::CompletionClock::LABELS[key] }
+   trial = if unused
+     "本段按未使用处理"
+   elsif paid
+     "已到账佣金仅提建议"
+   elsif adjustable
+     "留空按建议，手填 0 表示不保留"
+   else
+     "请核对本段佣金处理"
+   end %>
+<%= render layout: "admins/shared/review_impacts", locals: { cash: data["cash"], amount: plan["amount_cents"],
+      choice: choice, trial: trial, draft: @extra_draft } do %>
+  <div class="list-group-item bg-transparent px-0 py-3">
+    <div class="row g-3">
+      <div class="col-md-6">
+        <h3 class="h4 mb-2 d-flex align-items-center gap-2">
+          <%= render "layouts/admins/icon", name: :history, icon_class: "text-secondary" %>本段履行
+        </h3>
+        <div><%= segment %> · <%= status %></div>
+        <div class="text-secondary mt-1"><%= actual %></div>
+      </div>
+      <div class="col-md-6 text-break">
+        <% if finding.present? %>
+          <h3 class="h4 mb-2">核定依据</h3>
+          <div><%= finding %></div>
+          <% if data.dig("finding", "refund_target") %>
+            <div class="text-secondary mt-1">核定退款 <%= order_amount(data.dig("finding", "refund_target")) %> · 核定佣金 <%= financial_amount(data.dig("finding", "commission_cents")) %></div>
+          <% end %>
+        <% else %>
+          <h3 class="h4 mb-2">本段支付单号</h3>
+          <div><%= row.payment_no %></div>
+        <% end %>
+      </div>
+    </div>
+  </div>
+  <div class="list-group-item bg-transparent px-0 py-3">
+    <div class="row g-3">
+      <div class="col-md-6">
+        <h3 class="h4 mb-2 d-flex align-items-center gap-2">
+          <%= render "layouts/admins/icon", name: :wallet, icon_class: "text-secondary" %>本段佣金
+          <%= commission_badge(commission["status"]) if commission["status"] %>
+        </h3>
+        <% if unused %>
+          <div>未提供本段服务，不计佣金。</div>
+        <% else %>
+          <div>服务人员 <%= @invited_name.presence || "##{data['taker_id']}" %> · <%= commission["status"] ? "当前应得" : "预估" %> <strong><%= financial_amount(commission["cap"], fallback: "待核实") %></strong></div>
+          <% if data.dig("cash", "usage") == "full" && commission["rate"].is_a?(Integer) %>
+            <div class="text-secondary mt-1">原加时计佣比例 <%= number_to_percentage(commission["rate"].to_d / 100, precision: 2, strip_insignificant_zeros: true) %></div>
+          <% end %>
+          <% if paid %>
+            <div class="text-secondary mt-1">原到账不变，追回须另行核准。</div>
+            <div class="mt-1"><%= recovery_summary(Appointments::RecoveryBook.read(row)) %></div>
+          <% elsif commission["settle_at"] %>
+            <div class="text-secondary mt-1">约定结算日 <%= commission_time(commission["settle_at"]) %></div>
+          <% else %>
+            <div class="text-secondary mt-1">正式完单后再核对结算条件。</div>
+          <% end %>
+          <% if commission["reserved"].any? %>
+            <div class="mt-1">在途已核准保留 <%= commission["reserved"].map { |n| order_amount(n) }.join("、") %></div>
+          <% end %>
+          <% unless @extra_draft %>
+            <div class="mt-2 text-primary">本次试算 · <%= overtime_commission_result(plan, paid) %></div>
+          <% end %>
+        <% end %>
+      </div>
+      <% unless unused %>
+        <div class="col-md-6">
+          <% if issues.any? %><div class="text-warning mb-2"><%= issues.join("、") %>，本段结算另核。</div><% end %>
+          <% if adjustable || edits["commission"].present? || edits["pause_commission"].present? %>
+            <div class="form-label d-flex gap-1">
+              <%= f.label :commission, "拟保留佣金（元）" %>
+              <%= render "admins/shared/field_help", label: "查看拟保留佣金说明", text: "填写本段最终保留总额，不按退款比例扣减。最多保留本段当前应得。" %>
+            </div>
+            <%= f.text_field :commission, value: edits["commission"], class: "form-control", inputmode: "decimal",
+                  autocomplete: "off", placeholder: "留空按建议" %>
+            <div class="form-hint">留空时 · <%= overtime_commission_result(suggested, paid) %></div>
+            <% unless paid %>
+              <label class="form-check mt-2 mb-0">
+                <%= f.check_box :pause_commission, { checked: edits["pause_commission"] == "1", class: "form-check-input" }, "1", nil %>
+                <span class="form-check-label">暂缓结算</span>
+              </label>
+            <% end %>
+          <% elsif data["party"] == "unknown" %>
+            <div>责任待核实，<%= paid ? "已到账款另行复核" : "未结算款先暂停" %>。</div>
+            <div class="text-secondary mt-1">如已核实，请回到第一步选择责任归属。</div>
+          <% elsif !commission["cap"] %>
+            <div>本段佣金依据不完整，请另行核实。</div>
+          <% end %>
+        </div>
+      <% end %>
+    </div>
+  </div>
+<% end %>
