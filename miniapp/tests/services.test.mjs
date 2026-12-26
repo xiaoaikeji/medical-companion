@@ -54,6 +54,19 @@ function runtime(replies, user = null) {
 const list = v => v.readServices({ areaId: 7 })
 const show = v => v.readService({ areaId: 7, id: 15 })
 
+test('封面仅可来自当前应用、项目和地区的受控接口，缺失和不安全地址不影响目录', async () => {
+  const key = 'a'.repeat(64)
+  const url = 'https://services.invalid/api/apps/wechat/fixtureA/services/15/cover/' + key + '?area_id=7'
+  for (const cover_url of [url, undefined, null, 12, '', 'https://other.invalid/secret', '/admins/services/15/image',
+    url.replace('fixtureA', 'other'), url.replace('/15/', '/16/'), url.replace('area_id=7', 'area_id=8'),
+    url.replace(key, '../private'), url.replace(key, key + 'a'), url + '&next=elsewhere', url.replace('https:', 'http:')]) {
+    const v = runtime([ok({ ...page, items: [{ ...item, cover_url }] }), ok({ ...detail, item: { ...detail.item, cover_url } })])
+    const expected = cover_url === url ? url : null
+    assert.equal((await list(v)).items[0].coverUrl, expected)
+    assert.equal((await show(v)).item.coverUrl, expected)
+  }
+})
+
 test('目录和详情只发本次查询，保留整数分、分钟及公开费用边界', async () => {
   const v = runtime([ok({ ...page, category_id: 2, page: 2 }), ok(detail), ok({ ...page, items: [], max_days: null })])
   const result = await v.readServices({ areaId: 7, categoryId: 2, page: 2 })

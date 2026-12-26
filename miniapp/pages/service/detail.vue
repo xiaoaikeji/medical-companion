@@ -2,7 +2,7 @@
 import { computed, ref, watch } from 'vue'
 import { careIcons } from '@/config/care-icons.js'
 
-const failedImage = ref(false)
+const failedImage = ref(null)
 // #ifdef PEIZHEN_PREVIEW
 import DetailThird from './components/detail_third.vue'
 import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
@@ -127,7 +127,7 @@ onPullDownRefresh(async () => {
   try { await refresh() } finally { uni.stopPullDownRefresh() }
 })
 // #endif
-watch(item, () => { failedImage.value = false })
+watch(item, () => { failedImage.value = null })
 </script>
 
 <template>
@@ -157,7 +157,8 @@ watch(item, () => { failedImage.value = false })
       <view class="dhero">
         <image v-if="!secondAppearance" class="dlogo" src="/static/care/watermark.png" />
         <view class="detail-top">
-          <image v-if="item.photo && !failedImage" @error="failedImage = true" class="cover" :src="item.photo" mode="aspectFill" />
+          <image v-if="item.photo && item.photo !== failedImage" :key="item.photo" :data-photo="item.photo"
+            @error="failedImage = $event.currentTarget.dataset.photo" class="cover" :src="item.photo" mode="aspectFill" />
           <view v-else class="cover bc-empty-photo">暂无图片</view>
           <view class="title-copy">
             <view class="dname">{{ item.name }}</view>

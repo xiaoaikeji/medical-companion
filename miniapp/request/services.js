@@ -1,3 +1,4 @@
+import { buildApiUrl } from '../config/api.js'
 import { requestApp, wechatAppId } from './http.js'
 import { requestForUser, signedIn, sessionEndReason } from '../store/session.js'
 import { serviceAreas, savingArea, confirmBrowsing } from '../store/areas.js'
@@ -42,7 +43,17 @@ async function load(path, areaId, query = {}) {
   return data
 }
 
-function summary(row) {
+// Only the optional, current service cover may be fetched directly by an image component.
+function coverUrl(row, areaId) {
+  const url = row.cover_url
+  if (typeof url !== 'string') return null
+  const prefix = buildApiUrl(appId, 'services/' + row.id + '/cover/')
+  const suffix = '?area_id=' + areaId
+  return url.startsWith(prefix) && url.endsWith(suffix) && /^[a-f0-9]{64}$/.test(url.slice(prefix.length, -suffix.length))
+    ? url : null
+}
+
+function summary(row, areaId) {
   if (!positive(row?.id) || !positive(row.category_id) || typeof row.name !== 'string' || !row.name.trim() ||
       !positive(row.price_cents) || !(row.original_price_cents === null || positive(row.original_price_cents)) ||
       !positive(row.duration_minutes) || !Number.isSafeInteger(row.advance_minutes) || row.advance_minutes < 0 ||
@@ -53,7 +64,7 @@ function summary(row) {
     priceCents: row.price_cents, originalPriceCents: row.original_price_cents,
     durationMinutes: row.duration_minutes, advanceMinutes: row.advance_minutes,
     locationType: row.location_type, recommend: row.recommend, onHomepage: row.on_homepage,
-    intro: row.intro, tags: row.tags,
+    intro: row.intro, tags: row.tags, coverUrl: coverUrl(row, areaId),
   }
 }
 
@@ -77,7 +88,7 @@ export async function readServices({ areaId, categoryId = null, page = 1 }) {
   if (categoryId !== null && !roots.has(categoryId)) invalid()
   const ids = new Set()
   const items = data.items.map(row => {
-    const item = summary(row)
+    const item = summary(row, areaId)
     if (ids.has(item.id) || !roots.has(item.categoryId) || (categoryId !== null && item.categoryId !== categoryId)) invalid()
     ids.add(item.id)
     return item
@@ -89,7 +100,7 @@ export async function readService({ areaId, id }) {
   if (!positive(id)) throw new Error('请重新选择服务项目')
   const data = await load('services/' + id, areaId)
   const row = data.item
-  const item = summary(row)
+  const item = summary(row, areaId)
   const extra = row.overtime
   if (item.id !== id || typeof row.requires_presence !== 'boolean' ||
       ![row.steps, row.notice, row.included, row.excluded].every(optionalText) ||

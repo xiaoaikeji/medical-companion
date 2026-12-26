@@ -31,6 +31,9 @@ const more = computed(() => props.directory?.more)
 const showAll = computed(() => props.home)
 // #endif
 watch(cards, () => { failed.value = {} })
+function failedCover(item) {
+  return failed.value[item.id] === item.photo
+}
 </script>
 
 <template>
@@ -72,7 +75,8 @@ watch(cards, () => { failed.value = {} })
       </view>
       <view class="svclist">
         <view v-for="item in cards" :key="item.id" class="svcitem" hover-class="touch" aria-role="button" @tap="emit('service', item.id)">
-          <image v-if="item.photo && !failed[item.id]" class="si" :src="item.photo" mode="aspectFill" lazy-load @error="failed[item.id] = true" />
+          <image v-if="item.photo && !failedCover(item)" class="si" :key="item.photo" :src="item.photo" mode="aspectFill"
+            lazy-load :data-photo="item.photo" @error="failed[item.id] = $event.currentTarget.dataset.photo" />
           <view v-else class="si bc-empty-photo">暂无图片</view>
           <view class="svcinfo">
             <view class="svctitle">{{ item.name }}</view>

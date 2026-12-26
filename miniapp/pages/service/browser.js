@@ -19,7 +19,7 @@ function lines(value) {
 
 function displayItem(item) {
   return {
-    ...item, browseOnly: true, desc: item.intro, tag: item.tags, summary: item.intro, price: money(item.priceCents),
+    ...item, photo: item.coverUrl, browseOnly: true, desc: item.intro, tag: item.tags, summary: item.intro, price: money(item.priceCents),
     original: item.originalPriceCents && money(item.originalPriceCents),
     duration: '预计' + formatMinutes(item.durationMinutes),
     advance: item.advanceMinutes ? '至少提前' + formatMinutes(item.advanceMinutes) + '预约' : '无需提前预约',

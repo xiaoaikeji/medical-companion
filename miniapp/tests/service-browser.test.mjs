@@ -148,6 +148,37 @@ test('过期切换期间不查匿名目录，主动继续后才读取，切城�
   assert.deepEqual(p.events, ['areas'])
 })
 
+test('首页、列表和详情共用当前封面，切城换号或重新读取后不留旧图', async () => {
+  for (const view of ['home', 'list', 'detail']) {
+    const p = mount(view, { id: '8' })
+    const current = () => view === 'detail' ? p.item.value : p.cards.value[0]
+    async function resolve(coverUrl) {
+      const row = { ...item(8, true), coverUrl }
+      p.pending.at(-1).resolve(view === 'detail' ? { item: row, maxDays: 7 } : result([row]))
+      await tick()
+      assert.equal(current().photo, coverUrl)
+    }
+    await p.sync()
+    await resolve('first')
+    p.serviceAreas.value = area(9)
+    await p.sync()
+    assert.ok(!current())
+    await resolve('second')
+    p.sessionEndReason.value = 'account_changed'
+    await p.sync()
+    assert.ok(!current())
+    p.sessionEndReason.value = ''
+    p.serviceAreas.value = area(9)
+    await p.sync()
+    await resolve('replacement')
+    p.hide()
+    await p.sync()
+    p.show()
+    await p.sync()
+    await resolve(null)
+  }
+})
+
 test('详情按分、预计时长和项目原值展示，停售、失效或卸载后不留旧值', async () => {
   const p = mount('detail', { id: '8' })
   await p.sync()
