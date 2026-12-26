@@ -4,8 +4,6 @@ import { pointsUnavailable } from '@/utils/benefit-display.js'
 import { computed, ref, watch } from 'vue'
 import { onLoad, onShow, onHide, onUnload } from '@dcloudio/uni-app'
 import { handoverCandidates, coordinateHandover } from '@/utils/staff.js'
-import { requestReminder } from '@/utils/native.js'
-import { reminderTemplate } from '@/store/app-configuration.js'
 import { currentOrder } from '@/store/booking.js'
 import { openOrders } from '@/store/orders.js'
 import { user, go, notice, accountSlot, team, businessTime } from '@/store/local.js'
@@ -299,15 +297,6 @@ function confirmPlan() {
   if (error) return info(error)
   open(o.payment === '未付' ? 'booking/pay' : 'booking/result')
 }
-const reminding = ref(false)
-async function subscribe() {
-  const o = order.value
-  if (!o || reminding.value) return
-  reminding.value = true
-  const result = await requestReminder(uni, reminderTemplate.value)
-  reminding.value = false
-  if (o === order.value) info(result)
-}
 function revokeOrGrant() {
   const o = order.value
   if (!o || !['授权当前承接人','撤销本项授权'].includes(panel.value)) return
@@ -392,12 +381,7 @@ function again() {
   <view class="care-page bc" :class="{ 'care-second': secondOrder }" v-if="order">
     <view class="care-header"><custom-page-header :inverse="!secondOrder" back title="订单详情" /></view>
     <view :class="secondOrder ? 'timeline' : 'bc-hero'">
-      <view class="bc-between"
-        ><view class="bc-head status">{{ order.status }}</view
-        ><text class="remind" @tap="secondOrder ? panel = '订阅提醒' : subscribe()">{{
-          order.subscribed ? '已订阅' : '订阅提醒'
-        }}</text></view
-      >
+      <view class="bc-head status">{{ order.status }}</view>
       <view v-if="!secondOrder" class="bc-sub">{{ card.arrangement }}</view>
       <view v-else-if="hint" class="hint">{{ hint }}</view>
       <view v-if="secondOrder && stage.length" class="progress">
@@ -673,12 +657,6 @@ function again() {
       <view v-else-if="terminal(order)" class="bc-primary reorder" @tap="again">再次预约</view>
     </view>
     <custom-panel v-if="panel" :second="!!secondOrder" :title="panel" @close="panel = ''; trial = null">
-      <template v-if="panel === '订阅提醒'">
-        <view class="bc-note">{{ order.name }} · {{ order.no }}</view>
-        <view class="bc-note">{{ reminderTemplate ? '是否允许接收预约进度提醒由微信授权结果决定。' : '预约提醒模板尚未配置，当前无法订阅。' }}可随时从我的订单查看进度。</view>
-        <view v-if="reminderTemplate" class="bc-primary subscribe" @tap="panel = ''; subscribe()">去微信授权</view>
-        <view v-else class="bc-primary acknowledge" @tap="panel = ''">我知道了</view>
-      </template>
       <template v-if="panel==='客服核实交接 · 本地预览'">
         <view class="bc-note">仅在客服已核实新旧人员与下单人同意后确认交接。原人员立即失权，费用由客服逐段核实。</view>
         <view v-for="w in candidates" :key="w.id" class="bc-row successor" @tap="acceptTransfer(w.id)">{{w.name}}<text class="bc-link">已核实，确认交接 ›</text></view>
@@ -757,7 +735,6 @@ function again() {
 @import "./case.scss";
 .timeline { background:linear-gradient(white,#fff2e7); padding:2rpx 32rpx 60rpx; }
 .timeline .status { color:var(--care-text); font-size:42rpx; }
-.timeline .remind { border:0; color:var(--care-link); padding:12px 0 12px 12px; }
 .timeline .bc-sub,.timeline .hint { color:var(--care-link); font-size:max(13px,25rpx); line-height:1.55; }
 .progress { display:flex; margin:34rpx -8rpx 0; }
 .progress>view { position:relative; flex:1; text-align:center; color:#796e67; font-size:max(11px,23rpx); }
@@ -793,12 +770,6 @@ function again() {
 .care-second .save-offer { margin-top:16rpx; }
 .care-second .bc-val { overflow-wrap:anywhere; }
 
-.remind {
-  font-size: 12px;
-  border-radius: 20px;
-  padding: 9px 14px;
-  border: 1px solid #ffffff75;
-}
 .bc-bar .bc-line,
 .bc-bar .bc-primary {
   padding: 9px 14px;

@@ -54,9 +54,8 @@ export function refreshAppConfiguration({ fresh = false } = {}) {
   return request
 }
 
-// 开发样例默认不要求验证。已接入时以当前应用返回的开关和模板为准。
+// 开发样例默认不要求验证。已接入时以当前应用返回的开关为准。
 export const bookingPolicy = computed(() => appConfiguration.value?.booking || {})
-export const reminderTemplate = computed(() => appConfiguration.value?.booking?.reminder_template_id || '')
 
 export const appName = computed(() => {
   const nickname = configurationStatus.value === 'error' ? '' : appConfiguration.value?.nickname

@@ -39,7 +39,7 @@ import {
   renew,
   reviewProof,
 } from '../utils/schedule.js'
-import { homeAddress, requestReminder } from '../utils/native.js'
+import { homeAddress } from '../utils/native.js'
 function build(direct = true) {
   const a = localAccount('demo')
   a.team = createTeam()
@@ -411,12 +411,6 @@ test('原生地址仅回填地点，账号与家属电话不受影响', () => {
     { region: '上海', detail: '浦东新区 测试路' },
   )
   assert.throws(() => homeAddress({ cityName: '广州市' }, ['上海']))
-})
-test('订阅模板缺失时不调用，拒绝与失败不伪造授权', async () => {
-  const denied = { requestSubscribeMessage: async ({ tmplIds }) => ({ [tmplIds[0]]: 'reject' }) }
-  assert.match(await requestReminder(null, ''), /模板/)
-  assert.match(await requestReminder(denied, 'fixture'), /未订阅/)
-  assert.match(await requestReminder({}, 'fixture'), /未能/)
 })
 test('服务中交接 · 先核实，留原时段和独立计佣待办，收回旧人权限', async () => {
   const { handoverCandidates, coordinateHandover } = await import('../utils/staff.js')

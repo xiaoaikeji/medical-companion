@@ -14,9 +14,13 @@ const noop = () => {}
 const page = read('pages/orders/detail.vue')
 function detail(row) {
   const order = { value: row }
-  return runInNewContext(setup(page) + '\n;({ hint, paymentLabel, refundRows, stage, reached, secondOrder })', {
+  let show, delta
+  return runInNewContext(setup(page) + '\n;({ hint, paymentLabel, refundRows, stage, reached, secondOrder, card, panel, returnToOrders, show: runShow, back })', {
     computed, ref: value => ({ value }), watch: noop, secondAppearance: { value: true },
-    onLoad: noop, onShow: noop, onHide: noop, onUnload: noop,
+    onLoad: noop, onShow: fn => { show = fn }, onHide: noop, onUnload: noop,
+    setInterval: noop, clearInterval: noop, expireInvitation: noop, runShow: () => show(),
+    getCurrentPages: () => [{ route: 'pages/orders/index' }, { route: 'pages/orders/detail' }],
+    uni: { navigateBack: opts => { delta = opts.delta } }, back: () => delta,
     currentOrder: () => ({ order, card: computed(() => orderCard(order.value)) }),
     money: orderMoney, terminal, settled,
   })
@@ -119,4 +123,28 @@ test('预览 B 用户与服务人员四项底栏各自选中，白色细节可�
   thirdAppearance.value = true
   appearanceClass.value = 'appearance-themed appearance-c'
   assert.equal(icon(userTabs[0]), '/static/tabbar/third/home.png')
+})
+
+test('C17 A/B 未配置、曾拒绝、有旧授权的原单都能查进度并返回原列表', () => {
+  for (const second of [false, true]) {
+    for (const subscribed of [undefined, false, true]) {
+      const row = { no: 'O1', owner: 'me', status: '待服务', payment: '已付款', quote: {}, subscribed }
+      const ui = detail(row)
+      ui.secondOrder.value = second
+      ui.show()
+      assert.equal(ui.panel.value, '')
+      assert.equal(ui.card.value.status, '待服务')
+      assert.equal(ui.reached.value, 1)
+      Object.assign(row, { status: '服务中', started: 1 })
+      ui.show()
+      assert.equal(ui.card.value.next, '服务进度')
+      assert.equal(ui.reached.value, 2)
+      row.status = '已完成'
+      ui.show()
+      assert.equal(ui.reached.value, 3)
+      assert.equal(ui.panel.value, '')
+      ui.returnToOrders()
+      assert.equal(ui.back(), 1)
+    }
+  }
 })

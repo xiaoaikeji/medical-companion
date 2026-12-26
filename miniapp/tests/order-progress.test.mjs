@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { orderMoney, filters, ownOrders, badgeText, orderCard } from '../utils/orders.js'
 import { badgeSamples, orders } from '../mock/orders.js'
-import { requestReminder } from '../utils/native.js'
+import { readFileSync } from 'node:fs'
 
 test('A05 真实分组计数、可见的角标边界和账号隔离', () => {
   const samples = badgeSamples()
@@ -50,12 +50,15 @@ test('E12–14 服务、支付、退次与加时退款并列，未决渠道结�
   assert.equal(o.refund, '退款处理中')
 })
 
-test('C17 订阅未配置不请求，拒绝、异常与许可均不冒充已发送', async () => {
-  let calls = 0
-  const api = { async requestSubscribeMessage(){ calls++; return { demo:'reject' } } }
-  assert.match(await requestReminder(api, ''), /未配置/)
-  assert.equal(calls, 0)
-  assert.match(await requestReminder(api, 'demo'), /未订阅/)
-  assert.match(await requestReminder({}, 'demo'), /未能订阅/)
-  assert.match(await requestReminder({ requestSubscribeMessage:async()=>({demo:'accept'}) }, 'demo'), /尚未接入/)
+test('C17 下单后不申请订阅或要求关注，仍从付款结果进入原单查看进度', () => {
+  const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
+  const detail = read('pages/orders/detail.vue')
+  const result = read('pages/booking/result.vue')
+  for (const code of [detail, result, read('pages/booking/pay.vue'), read('pages/booking/index.vue'), read('pages/orders/index.vue')]) {
+    assert.doesNotMatch(code, /requestSubscribeMessage|requestReminder|reminderTemplate|订阅提醒|已订阅|去微信授权|关注公众号/)
+  }
+  assert.match(result, /open\('orders\/detail',\s*true\)/)
+  assert.match(detail, /{{ order.status }}/)
+  assert.match(detail, /@tap="returnToOrders"/)
+  assert.match(detail, /open\('orders\/after'\)/)
 })

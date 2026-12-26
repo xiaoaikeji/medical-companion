@@ -7,16 +7,6 @@ export function homeAddress(address, regions) {
   return { region, detail: [address.countyName, address.detailInfo].filter(Boolean).join(' ') }
 }
 
-export async function requestReminder(api, template) {
-  if (!template?.trim()) return '预约提醒模板尚未配置，可从原单查看进度'
-  try {
-    const result = await api.requestSubscribeMessage({ tmplIds: [template] })
-    return result[template] === 'accept' ? '微信已授权，提醒投递尚未接入' : '未订阅，可从原单查看进度'
-  } catch {
-    return '未能订阅，可稍后重试或从原单查看进度'
-  }
-}
-
 export async function selectPhoto(cameraOnly = false) {
   try {
     const result = await uni.chooseMedia({
