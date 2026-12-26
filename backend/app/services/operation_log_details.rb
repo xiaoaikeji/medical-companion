@@ -151,6 +151,20 @@ class OperationLogDetails
       fields["试算金额"] = Yuan.format(data["suggested_cents"]) if data["suggested_cents"].is_a?(Integer)
       return Projection.new(fields.compact, false)
     end
+    if log.category == "appointment" && Appointments::Reviews::ACTIONS.key?(log.action)
+      fields = { "操作" => Appointments::Reviews::ACTIONS.fetch(log.action), "评价编号" => Directory.id(log.details["review_id"]),
+        "版本" => Directory.id(log.details["checked_version"] || log.details["version"]) }
+      return Projection.new(fields.compact, false)
+    end
+    if log.category == "settings" && log.action == Appointments::ReviewRules::ACTION
+      fields = { "操作" => "修改评价设置" }
+      { "before" => "修改前", "after" => "修改后" }.each do |key, label|
+        rules = log.details[key]
+        next unless rules.is_a?(Hash) && Appointments::ReviewRules::DEFAULTS.keys.all? { |k| rules[k].is_a?(Integer) }
+        fields[label] = "首评 #{rules['submit_days']} 天，修改 #{rules['edit_hours']} 小时，差评提醒至 #{rules['low_stars']} 星"
+      end
+      return Projection.new(fields, false)
+    end
     if log.category == "settings" && log.action == Appointments::ComplaintRules::ACTION
       fields = { "操作" => "修改投诉时限" }
       { "before" => "修改前", "after" => "修改后" }.each do |key, label|

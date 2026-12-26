@@ -49,6 +49,9 @@ module Admins::RecordHistoryHelper
     if log.category == "withdrawal" && log.target_type == "Withdrawal" && user_access.withdrawals.exists?(id)
       return admins_withdrawals_path(record: id, from_log: log.id, back: @list_context)
     end
+    if log.action == Appointments::ReviewRules::ACTION && Directory::Change.manage?(user_access, current_admin)
+      return admins_review_settings_path
+    end
     if log.action == Appointments::ComplaintRules::ACTION && Directory::Change.manage?(user_access, current_admin)
       return admins_complaint_settings_path
     end
@@ -76,6 +79,10 @@ module Admins::RecordHistoryHelper
         admins_user_patient_path(owner, id, from_log: log.id, back: @list_context)
       end
     when "Order"
+      if Appointments::Reviews::ACTIONS.key?(log.action) && user_access.coordinate_orders? &&
+          user_access.orders.appointments.exists?(id) && Review.exists?(id: Directory.id(log.details["review_id"]), order_id: id)
+        return admins_order_path(id, anchor: "review-#{log.details['review_id']}", review_log: log.id, back: @list_context)
+      end
       if Appointments::Complaint::ACTIONS.key?(log.action) && user_access.coordinate_orders? &&
           user_access.orders.appointments.exists?(id) && BusinessNumber::FORMAT.match?(log.details["complaint_no"].to_s)
         return admins_order_path(id, anchor: "complaint-#{log.details['complaint_no']}", complaint_log: log.id, back: @list_context)

@@ -140,6 +140,7 @@ module AdminsHelper
     end
     business << [ "技能资质", admins_skills_path, "admins/skills" ] if Catalog.access(current_admin, "service", user_access).include?(:read)
     business << [ "服务项目", admins_services_path, [ "admins/services", (controller_path if availability && @origin&.key?(:from_service)) ].compact ] if Catalog.access(current_admin, "service", user_access).include?(:read)
+    business << [ "评价设置", admins_review_settings_path, "admins/review_settings" ] if Directory::Change.manage?(user_access, current_admin)
     business << [ "投诉设置", admins_complaint_settings_path, "admins/complaint_settings" ] if Directory::Change.manage?(user_access, current_admin)
     business << [ "预约设置", admins_booking_settings_path, [ "admins/booking_settings", (history if Directory::Change::SETTING_KEYS.include?(kind)) ].compact ] if directory_readable?
     groups << [ "业务管理", :settings, business ] if business.any?
@@ -260,9 +261,12 @@ module AdminsHelper
     end
     actions.merge!(Withdrawal::ACTIONS).merge!(Withdrawal::HANDLING) if user_access.read_withdrawals?
     if user_access.coordinate_orders?
+      reviews = Appointments::Reviews::ACTIONS
+      actions.merge!(user_access.global_admin? ? reviews : reviews.slice("appointment.review_hidden", "appointment.review_restored", "appointment.review_photo"))
       events = Appointments::Complaint::ACTIONS
       actions.merge!(user_access.global_admin? ? events : events.except("appointment.complaint_submitted", "appointment.complaint_withdrawn"))
     end
+    actions[Appointments::ReviewRules::ACTION] = "修改评价设置" if Directory::Change.manage?(user_access, current_admin)
     actions[Appointments::ComplaintRules::ACTION] = "修改投诉时限" if Directory::Change.manage?(user_access, current_admin)
     actions[Withdrawals::Rules::ACTION] = "修改提现设置" if user_access.manage_withdrawals?
     actions.merge!(Patients::Audit::ACTIONS) if user_access.global_admin?

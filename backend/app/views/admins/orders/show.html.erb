@@ -31,6 +31,7 @@
   <%= render "fulfillment", order: order %>
 <% end %>
 <%= render "completion", order: order if order.fulfillment["started_at"] %>
+<%= render partial: "review", collection: @reviews, locals: { order: order } if @reviews %>
 <%= render "overtime", order: order, ledger: @ledger if @ledger.rows.any? || order.details["overtime_events"] %>
 <%= render "change", order: order if @change_visible %>
 <%= render "materials", order: order if Appointments::Materials.open?(order) && (Appointments::Materials.needed?(order) || order.assignment["status"] == "accepted") %>

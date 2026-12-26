@@ -6,6 +6,7 @@
     option_hints: { "materials" => "包括待核清单、待补材料和待逐项授权，含补交超时的订单" } },
   { label: "到场跟进", key: :arrival, options: Admins::OrderList::ARRIVAL, selected: @filters[:arrival] },
   { label: "完单跟进", key: :completion, options: Admins::OrderList::COMPLETIONS, selected: @filters[:completion] },
+  ({ label: "订单评价", key: :review, options: Admins::OrderList::REVIEWS, selected: @filters[:review] } if user_access.coordinate_orders?),
   ({ label: "投诉跟进", key: :complaint, options: Admins::OrderList::COMPLAINTS, selected: @filters[:complaint] } if user_access.coordinate_orders?),
   { label: "加时补款", key: :extra, options: Admins::OrderList::EXTRAS, selected: @filters[:extra], display: :pills },
   { label: "变更跟进", key: :follow_up, options: Admins::OrderList::FOLLOW_UP, selected: @filters[:follow_up] },
@@ -67,7 +68,9 @@ primary, more = rows.partition { |row| row[:key].in?(%i[status material]) || row
         <% @orders.each do |order| %>
           <% cases = user_access.coordinate_orders? ? Appointments::ComplaintCase.all(order) : []
              focus = cases.find { |c| c.item["no"] == @filters[:q] }
-             path = admins_order_path(order, @context.merge(anchor: ("complaint-#{focus.item['no']}" if focus))) %>
+             anchor = "review-#{@review_links[order.id]}" if @review_links&.key?(order.id)
+             anchor = "complaint-#{focus.item['no']}" if focus
+             path = admins_order_path(order, @context.merge(anchor: anchor)) %>
           <tr>
             <%= admin_list_id(order.id) %>
             <td class="order-service" data-label="服务项目"><%= render "admins/shared/list_text", text: order.item.fetch("name"), url: path, fit: true, multiline: true %></td>

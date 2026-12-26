@@ -11,6 +11,19 @@ module Admins
     GROUPS = { "materials" => "材料待办", "overdue" => "补交超时" }.freeze
     MATERIALS = GROUPS.merge(Appointments::Materials::LABELS).freeze
 
+    REVIEWS = { "public" => "已公开", "checking" => "待检测", "rejected" => "检测异常", "hidden" => "已隐藏",
+      "internal" => "内部评价" }.freeze
+
+    def self.review_matches(key)
+      case key
+      when "public" then Review.published
+      when "internal" then Review.where(direction: 2)
+      when "checking" then Review.where(status: 0)
+      when "rejected" then Review.where(status: 2)
+      when "hidden" then Review.where(status: 3)
+      end
+    end
+
     COMPLAINTS = { "open" => "待跟进", "response" => "首次回应超时", "feedback" => "反馈超时",
       "closed" => "已结案", "withdrawn" => "已撤销" }.freeze
 

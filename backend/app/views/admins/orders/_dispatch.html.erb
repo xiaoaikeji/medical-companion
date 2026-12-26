@@ -61,11 +61,12 @@
           <table class="table table-vcenter table-mobile-sm mb-0">
             <thead><tr><th>可接人员</th><th>地区匹配</th><th>公开评价</th><th>近期接单量</th></tr></thead>
             <tbody>
+              <% scores = Review.scores(@candidates.map(&:id)) %>
               <% @candidates.each do |person| %>
                 <tr>
                   <td data-label="可接人员" class="text-break"><%= person.name %> · #<%= person.id %></td>
                   <td data-label="地区匹配" class="text-break"><%= person.area %> · <%= person.exact ? "本地区" : "范围覆盖" %></td>
-                  <td data-label="公开评价" class="text-secondary text-nowrap">暂无评价</td>
+                  <td data-label="公开评价" class="text-secondary text-nowrap"><%= scores.fetch(person.id, "暂无评价") %></td>
                   <td data-label="近期接单量" class="text-secondary text-nowrap">暂无数据</td>
                 </tr>
               <% end %>

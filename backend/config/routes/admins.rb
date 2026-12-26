@@ -23,6 +23,7 @@ namespace :admins do
     post :verify_account, on: :member
     post :transfer_proof, on: :member
   end
+  resource :review_settings, only: %i[show update]
   resource :complaint_settings, only: %i[show update]
   resource :withdrawal_settings, only: %i[show update]
   resources :orders, only: %i[index show] do
@@ -35,6 +36,8 @@ namespace :admins do
     post :commission_review, on: :member
     post :recovery_review, on: :member
     post :compensation_review, on: :member
+    post :review_visibility, on: :member
+    post :review_photo, on: :member
     post :complaint_review, on: :member
     post :complaint_photo, on: :member
     post :compensation_photo, on: :member

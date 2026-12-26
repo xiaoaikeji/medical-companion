@@ -1,0 +1,84 @@
+<% item = review.current
+   public_direction = review.direction == 1
+   restore = review.status == 3
+   action = restore ? "恢复评价" : "隐藏评价"
+   permitted = restore ? item["result"] == 1 : review.content.present? || item["photos"].any?
+   modal = "visibility-#{review.id}"
+   proof_class = "d-inline-flex align-items-center gap-1 p-0 link-primary text-decoration-none bg-transparent border-0 rounded-1 focus-ring"
+   status_color = { 0 => "orange", 1 => "success", 2 => "danger", 3 => "secondary" } %>
+<section class="card mb-3" id="review-<%= review.id %>">
+  <div class="card-header gap-2 flex-wrap">
+    <h2 class="card-title mb-0"><%= public_direction ? "下单人评价" : "服务人员评价 · 仅内部可见" %></h2>
+    <span class="badge bg-<%= status_color[review.status] %>-lt"><%= review.label %></span>
+    <%= render "admins/shared/field_help", label: "查看计分说明",
+          text: public_direction ? "仅当前公开版本计入实际陪到结束的人员评分。低分仍计入，修改时暂时撤下旧版。" : "服务人员对下单人的评价仅供授权人员核实，不公开，也不计入人员评分。" %>
+    <% if permitted %>
+      <button type="button" class="ms-sm-auto btn btn-sm" data-bs-toggle="modal" data-bs-target="#<%= modal %>">
+        <%= render "layouts/admins/icon", name: restore ? :check : :alert %><%= action %>
+      </button>
+    <% end %>
+  </div>
+  <div class="card-body">
+    <% fields = { "评价编号" => "##{review.id} · 第 #{review.version} 版", "本次评分" => "#{review.rating} 星",
+                  "实际服务人员" => "#{review.taker.nickname} · ##{review.taker_id}", "本版提交" => commission_time(item["at"]) }
+       if review.control["first_public_at"]
+         fields["首次公开"] = commission_time(review.control["first_public_at"])
+         fields["修改期限"] = review.control["edits"] == 1 ? "已使用一次" : commission_time(review.control["edit_until"])
+       end %>
+    <%= render "admins/shared/field_rows", fields: fields, columns: 3, spacious: true %>
+    <% labels = { "pass" => "通过", "pending" => "待检测", "reject" => "未通过" } %>
+    <% if review.content %>
+      <div class="mt-3 text-break"><span class="text-secondary me-2">文字 · <%= labels[item.dig("checks", "text")] %></span><%= review.read(review.content, "text") %></div>
+    <% end %>
+    <% item["photos"].each_with_index do |photo, index| %>
+      <div class="mt-2 d-flex align-items-center flex-wrap gap-3">
+        <span class="text-secondary">图片 <%= index + 1 %> · <%= labels[item.dig("checks", "photo:#{photo['id']}")] %></span>
+        <% { "view" => ["查看", :eye], "download" => ["下载", :export] }.each do |mode, (label, icon)| %>
+          <%= button_to review_photo_admins_order_path(order),
+                params: { review_id: review.id, version: review.version, attachment_id: photo["id"], mode: mode },
+                form: { target: "_blank", rel: "noopener", class: "d-flex" }, class: proof_class do %>
+            <%= render "layouts/admins/icon", name: icon, icon_class: "icon-sm" %><%= label %>
+          <% end %>
+        <% end %>
+      </div>
+    <% end %>
+    <% if review.control["moderation"] %>
+      <ol class="timeline mt-3 mb-0">
+        <% review.control["moderation"].reverse_each do |event| %>
+          <li class="timeline-event">
+            <div class="timeline-event-icon rounded-circle bg-blue-lt"><%= render "layouts/admins/icon", name: :history %></div>
+            <div class="timeline-event-card text-break">
+              <strong><%= event["action"] == "hidden" ? "隐藏" : "恢复" %>第 <%= event["version"] %> 版</strong>
+              <span class="text-secondary">经办人 #<%= event["actor_id"] %> · <%= commission_time(event["at"]) %></span>
+              <div><%= review.read(event["reason"], "reason", event["version"]) %></div>
+            </div>
+          </li>
+        <% end %>
+      </ol>
+    <% end %>
+  </div>
+</section>
+<% if permitted %>
+  <%= render layout: "admins/shared/action_dialog", locals: { modal_id: modal, title: action, scope: :review_visibility,
+        url: review_visibility_admins_order_path(order, @context), submit_label: restore ? "确认恢复" : "确认隐藏",
+        icon: restore ? :check : :alert, danger: !restore, scrollable: true } do |f| %>
+    <%= f.hidden_field :id, value: review.id %>
+    <%= f.hidden_field :version, value: review.version %>
+    <%= f.hidden_field :order_version, value: order.lock_version %>
+    <%= f.hidden_field :step, value: restore ? "restore" : "hide" %>
+    <%= render "admins/shared/field_rows", fields: fields.slice("评价编号", "实际服务人员", "本次评分") %>
+    <p class="mt-3">
+      <% if public_direction %>
+        <%= restore ? "恢复后公开本版图文并计入评分。" : "隐藏后整条评价不再公开，也不计入评分。不能因为低分或申诉隐藏评价。" %>
+      <% else %>
+        本条仅供内部核实，处理后仍不公开、不计分。
+      <% end %>
+    </p>
+    <%= f.label :reason, restore ? "恢复依据" : "隐私问题", class: "form-label required" %>
+    <%= f.text_area :reason, class: "form-control", rows: 3, maxlength: 300, required: true, placeholder: "说明核实情况，不要抄录个人隐私" %>
+    <label class="form-check mt-3 mb-0">
+      <%= f.check_box :checked, required: true, class: "form-check-input" %>
+      <span class="form-check-label"><%= restore ? "已核实本版检测通过，隐私问题已解决" : "已核实本版含有病历、证件或联系方式等隐私" %></span>
+    </label>
+  <% end %>
+<% end %>

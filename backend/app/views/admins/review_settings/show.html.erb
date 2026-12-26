@@ -1,0 +1,22 @@
+<% content_for :title, "评价设置" %>
+<%= render layout: "admins/shared/list_page_header", locals: { title: "评价设置", icon: :settings } do %>
+  <%= admin_action_link "修改记录", admins_operation_logs_path(operation: Appointments::ReviewRules::ACTION), icon: :history %>
+  <%= admin_action_link "查看公开评价", admins_orders_path(review: "public"), icon: :eye if user_access.coordinate_orders? %>
+<% end %>
+<%= form_with scope: :review_rules, url: admins_review_settings_path, method: :patch,
+      class: "card settings-sheet", data: { admin_form: true, unsaved: response.status >= 400 } do |f| %>
+  <%= f.hidden_field :revision, value: @revision %>
+  <%= render layout: "admins/shared/configuration_card", locals: { title: "评价时限与提醒", settings: true,
+        title_help: "已开始的评价和修改期限不随设置变化。没有评价的订单不自动计分。" } do %>
+    <% { "submit_days" => ["首次评价", "天", "下单人从正式完单起算。加时不增加评价机会。"],
+         "edit_hours" => ["修改期限", "小时", "下单人从首次公开起可修改一次。检测等待和纠正不重复占次数。"],
+         "low_stars" => ["差评提醒", "星及以下", "填写 1 到 5。达到提醒条件仍按实际评分计算，不自动退款或暂停结算。"] }.each do |key, (label, unit, help)| %>
+      <%= render layout: "admins/shared/settings_row", locals: { form: f, field: key, label: label, required: true, help: help } do %>
+        <div class="input-group">
+          <%= f.text_field key, value: @values[key], required: true, size: nil, inputmode: "numeric", autocomplete: "off", class: "form-control" %>
+          <span class="input-group-text"><%= unit %></span>
+        </div>
+      <% end %>
+    <% end %>
+  <% end %>
+<% end %>

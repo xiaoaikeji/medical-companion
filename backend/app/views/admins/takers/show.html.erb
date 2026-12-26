@@ -23,7 +23,7 @@
         <% account = @account ? "#{@account.display_name} · #{@account.user_no}（#{Admins::UsersController::STATUSES[@account.status]}）" : (row.user_id ? "已绑定，账号详情不可见" : "未绑定") %>
         <%= render "admins/shared/field_rows", spacious: true, fields: {
               "档案编号" => "##{row.id}", "姓名" => row.name,
-              "展示名称" => row.nickname, "性别" => Taker::GENDERS[row.gender],
+              "展示名称" => row.nickname, "公开评价" => Review.scores([row.id]).fetch(row.id, "暂无评价"), "性别" => Taker::GENDERS[row.gender],
               "联系电话" => row.phone, "关联账号" => account,
               "建档时间" => admin_list_time(row.created_at), "最近修改" => admin_list_time(row.updated_at)
             } %>

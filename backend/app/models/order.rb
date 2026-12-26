@@ -38,6 +38,7 @@ class Order < ApplicationRecord
   validate :check_people
   validate :preserve_supplement, on: :update
   validate :preserve_compensation, on: :update, if: :will_save_change_to_details?
+  validate :preserve_reviews, on: :update, if: :will_save_change_to_details?
   validate :preserve_complaints, on: :update, if: :will_save_change_to_details?
   validate :preserve_commission, on: :update, if: :will_save_change_to_details?
   validate :preserve_start, on: :update
@@ -163,6 +164,15 @@ class Order < ApplicationRecord
     return unless current && current["status"] == "pending" && current != previous
 
     AppointmentCommissionWorker.enqueue(id, current["settle_at"])
+  end
+
+  def preserve_reviews
+    details_in_database.fetch("review_controls", {}).each do |direction, previous|
+      current = details.dig("review_controls", direction)
+      unless current && Review.preserved?(previous, current)
+        errors.add(:base, "请保留原评价、各版检测和处理依据")
+      end
+    end
   end
 
   def preserve_complaints

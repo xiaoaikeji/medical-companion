@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_26_120100) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_26_120200) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -682,6 +682,22 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_120100) do
     t.index ["official_account_qrcode_id"], name: "index_posters_on_official_account_qrcode_id"
   end
 
+  create_table "reviews", force: :cascade do |t|
+    t.bigint "order_id", null: false
+    t.bigint "taker_id", null: false
+    t.bigint "worker_id", null: false
+    t.integer "direction", null: false
+    t.integer "version", null: false
+    t.integer "rating", null: false
+    t.integer "status", null: false
+    t.text "content"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["order_id", "direction"], name: "index_reviews_on_order_id_and_direction", unique: true
+    t.index ["taker_id", "id"], name: "public_taker_reviews", where: "((direction = 1) AND (status = 1))"
+    t.check_constraint "(direction = ANY (ARRAY[1, 2])) AND rating >= 1 AND rating <= 5 AND (status = ANY (ARRAY[0, 1, 2, 3])) AND version > 0", name: "review_terms"
+  end
+
   create_table "service_skills", force: :cascade do |t|
     t.bigint "service_id", null: false
     t.bigint "skill_id", null: false
@@ -948,6 +964,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_120100) do
   add_foreign_key "points", "users", on_delete: :restrict
   add_foreign_key "posters", "apps"
   add_foreign_key "posters", "official_account_qrcodes"
+  add_foreign_key "reviews", "orders"
+  add_foreign_key "reviews", "takers"
+  add_foreign_key "reviews", "users", column: "worker_id"
   add_foreign_key "service_skills", "services"
   add_foreign_key "service_skills", "skills"
   add_foreign_key "services", "categories"

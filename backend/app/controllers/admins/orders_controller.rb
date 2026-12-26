@@ -8,6 +8,8 @@ module Admins
 
       rows = OrderList.follow_up(@scope.appointments, @filters[:follow_up])
       rows = OrderList.complaint(rows, @filters[:complaint])
+      reviews = OrderList.review_matches(@filters[:review])
+      rows = rows.where(id: reviews.select(:order_id)) if reviews
       rows = OrderList.completion(rows, @filters[:completion])
       rows = OrderList.arrival(rows, @filters[:arrival])
       rows = OrderList.cancellation(rows, @filters[:cancellation])
@@ -26,6 +28,7 @@ module Admins
       rows = rows.where(created_at: days.begin.in_time_zone..) if days.begin
       rows = rows.where(created_at: ...days.end.tomorrow.in_time_zone) if days.end
       @pagy, @orders = pagy(rows.order(id: :desc))
+      @review_links = reviews.where(order_id: @orders.map(&:id)).group(:order_id).minimum(:id) if reviews
       @segments = @scope.for_parents(@orders.map(&:id)).order(:id).group_by(&:parent_order_id)
       @buyers = buyers_for(@orders.map(&:user_id)).index_by(&:id)
       @context = @base.merge(page: (@pagy.page if @pagy.page > 1)).compact
@@ -40,6 +43,10 @@ module Admins
       @ledger = Appointments::OvertimeLedger.new(@order, @scope.for_parents(@order.id)
         .where(user_id: @order.user_id, app_id: @order.app_id, patient_id: @order.patient_id).order(:id).to_a)
       @buyer = buyers_for(@order.user_id).first!
+      if user_access.coordinate_orders? && @order.completed_at
+        response.headers["Cache-Control"] = "private, no-store"
+        @reviews = Review.where(order_id: @order.id).includes(:taker).order(:direction)
+      end
       if user_access.coordinate_orders?
         rows = [ @order, *@ledger.rows ].select { |r| r.details["commission"].is_a?(Hash) }
         @commission_funds = Fund.where(kind: Fund::COMMISSION, order_id: rows.map(&:id)).index_by(&:order_id)
@@ -72,6 +79,33 @@ module Admins
       if user_access.coordinate_orders? && Appointments::Scheduling.waiting(@scope).exists?(id: @order.id)
         prepare_time
       end
+    end
+
+    def review_visibility
+      return head :forbidden unless user_access.coordinate_orders?
+      input = params.expect(review_visibility: %i[id order_version version step reason checked])
+      return head :bad_request unless %i[id order_version version].all? { |k| Directory.id(input[k]) }
+      row = @scope.appointments.find(Directory.id(params[:id]))
+      location = admins_order_path(row, @base.merge(list_page_params, anchor: "review-#{input[:id]}"))
+      Appointments::Reviews.moderate!(current_admin, row.id, review_id: input[:id], version: input[:version].to_i,
+        order_version: input[:order_version].to_i, step: input[:step], reason: input[:reason], checked: input[:checked])
+      redirect_to location, notice: "评价状态已更新", status: :see_other
+    rescue Patients::Denied
+      head :forbidden
+    rescue Catalog::Error => error
+      redirect_to location, alert: error.message, status: :see_other
+    end
+
+    def review_photo
+      response.headers["Cache-Control"] = "private, no-store"
+      return head :forbidden unless user_access.coordinate_orders? && params[:mode].in?(%w[view download])
+      row = @scope.appointments.find(Directory.id(params[:id]))
+      type, data = Appointments::Reviews.staff_photo(current_admin, row.id, review_id: params[:review_id],
+        version: Directory.id(params[:version]), attachment_id: Directory.id(params[:attachment_id]))
+      send_data data, type: type, disposition: params[:mode] == "download" ? "attachment" : "inline",
+        filename: "review.#{MediaUpload::IMAGES.key(type)}"
+    rescue Patients::Denied, MediaUpload::Invalid, ActiveRecord::RecordNotFound
+      head :not_found
     end
 
     def complaint_review
@@ -758,6 +792,7 @@ module Admins
       @filters = { q: params.permit(:q)[:q]&.strip&.first(100).presence,
         status: params[:status].presence_in(OrderList::STATES.keys), material: params[:material].presence_in(OrderList::MATERIALS.keys),
         cancellation: params[:cancellation].presence_in(OrderList::CANCELLATIONS.keys),
+        review: (params[:review].presence_in(OrderList::REVIEWS.keys) if user_access.coordinate_orders?),
         complaint: (params[:complaint].presence_in(OrderList::COMPLAINTS.keys) if user_access.coordinate_orders?),
         completion: params[:completion].presence_in(OrderList::COMPLETIONS.keys),
         extra: params[:extra].presence_in(OrderList::EXTRAS.keys),
@@ -770,13 +805,14 @@ module Admins
       if (legacy = params[:status].presence_in(OrderList::GROUPS.keys)) && !@filters[:material]
         @filters[action_name == "index" ? :material : :status] = legacy
       end
-      if params.key?(:complaint_log)
+      if params.key?(:complaint_log) || params.key?(:review_log)
+        key, events = params.key?(:review_log) ? [ :review_log, Appointments::Reviews::ACTIONS ] : [ :complaint_log, Appointments::Complaint::ACTIONS ]
         raise ActiveRecord::RecordNotFound if @owner || !user_access.coordinate_orders?
         event = Log.operations_visible_to(current_admin, access: user_access).where(category: "appointment", target_type: "Order",
-          action: Appointments::Complaint::ACTIONS.keys).find(Directory.id(params[:complaint_log]))
+          action: events.keys).find(Directory.id(params[key]))
         @scope = @scope.where(id: event.target_id).or(@scope.for_parents(event.target_id))
         back = params.permit(back: %i[operation status page actor_id date_range from to])[:back]
-        @origin = { complaint_log: event.id, back: back }.compact_blank
+        @origin = { key => event.id, back: back }.compact_blank
         @return = [ "返回日志详情", admins_operation_log_path(event, back || {}) ]
       end
       @base = @origin.merge(@filters)
