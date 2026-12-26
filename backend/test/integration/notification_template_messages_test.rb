@@ -187,7 +187,7 @@ class NotificationTemplateMessagesTest < ActionDispatch::IntegrationTest
     App.where(id: [ @a.id, @b.id ]).update_all(app_type: "mini_program")
     get admins_template_messages_path
     assert_response :ok
-    assert_select "[data-notice-field]", count: 22
+    assert_select "[data-notice-field]", count: 2 * Appointments::BuyerNotice::LABELS.size
     assert_select "#notice-settings [data-notice-field], #notice-settings select", count: 0
     assert_select "#template-binding, [data-template-edit]", count: 0
     assert_includes response.body, "还没有公众号"
@@ -204,7 +204,7 @@ class NotificationTemplateMessagesTest < ActionDispatch::IntegrationTest
     assert_response :success
     get admins_template_messages_path(app_id: @a.id)
     assert_response :success
-    assert_select "tr[data-explicit-fields=true]", count: 11
+    assert_select "tr[data-explicit-fields=true]", count: Appointments::BuyerNotice::LABELS.size
     row = css_select("tr[data-template-event='appointment.accepted']").sole
     assert_equal %w[提醒事项 微信模板 本号绑定 提醒 重要性 操作], row.ancestors("table").first.css("th").map(&:text)
     assert_equal %w[修改 开启 设为重要 解除], row.css("td:last-child button").map { |button| button.text.strip }
@@ -220,7 +220,7 @@ class NotificationTemplateMessagesTest < ActionDispatch::IntegrationTest
     assert_select ".page-header button.btn-sm[data-bs-target='#notice-settings'] svg"
     assert_select "#notice-settings .modal-dialog-scrollable", /重试间隔/
     assert_select "#notice-settings form[action=?]", admins_buyer_notices_path(from_templates: 1, app_id: @a.id)
-    assert_select "[data-notice-field]", count: 22
+    assert_select "[data-notice-field]", count: 2 * Appointments::BuyerNotice::LABELS.size
     assert_select "#notice-settings [data-notice-field], #notice-settings select", count: 0
     assert_select "[data-template-event='appointment.accepted']" do
       assert_select "td[data-template-title]", text: "活动开始提醒"
@@ -247,7 +247,7 @@ class NotificationTemplateMessagesTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "[data-template-editor]", count: 0
     assert_select ".page-header button[data-bs-target='#notice-settings']", count: 1
-    assert_select "[data-explicit-fields=true]", count: 11
+    assert_select "[data-explicit-fields=true]", count: Appointments::BuyerNotice::LABELS.size
     assert_select "[data-template-edit]", count: 0
     assert_select ".page-header a[href=?]", admins_reply_contents_path(app_id: @b.id)
     assert_empty @sent

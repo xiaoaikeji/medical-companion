@@ -108,7 +108,7 @@ class AppointmentBuyerNoticeTest < ActionDispatch::IntegrationTest
   test "only buyer events accept explicit compatible fields and no generic template recipient is allowed" do
     get admins_template_messages_path(app_id: @one.id)
     assert_response :success
-    assert_select "[data-explicit-fields='true']", count: 11
+    assert_select "[data-explicit-fields='true']", count: Appointments::BuyerNotice::LABELS.size
     assert_select "#unbind-template-appointment-accepted-confirm"
     assert_nil TEMPLATE.guess(EVENT, "thing1", "进度提示")
     assert_raises(Notifications::Error) { bind(@one, "appointment.invited") }

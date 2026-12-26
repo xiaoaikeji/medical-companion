@@ -185,7 +185,8 @@ module Appointments
         "order_no" => @order.order_no, "before" => @state, "after" => state, "version" => @order.lock_version)
       log["reply_due_at"] = @plan["reply_due_at"] if @state == "notified" && !replace
       source = actor.is_a?(Admin) ? "admin" : (actor ? "user" : "job")
-      Log.record!(source: source, actor: actor, target: @order, category: "appointment", action: "appointment.#{state}", details: log)
+      entry = Log.record!(source: source, actor: actor, target: @order, category: "appointment", action: "appointment.#{state}", details: log)
+      InvitationNotice.enqueue(entry) if state == "proposed"
       @order
     end
 

@@ -7,14 +7,14 @@ module Directory
 
     NOTICE_EVENTS = Appointments::BuyerNotice::LABELS.keys.to_h { |event| [ event.sub("appointment.", "notice_"), event ] }.freeze
     NOTICE_LABELS = NOTICE_EVENTS.transform_values { |event| Appointments::BuyerNotice::LABELS.fetch(event) }.freeze
-    NOTIFICATION_KEYS = [ "material_lead", *NOTICE_EVENTS.keys, *BuyerNoticeRules::FIELDS.keys ].freeze
+    NOTIFICATION_KEYS = [ "material_lead", "booking_leads", *NOTICE_EVENTS.keys, *BuyerNoticeRules::FIELDS.keys ].freeze
     TRAVEL_LABELS = { "same_site_minutes" => "同一院区间隔", "other_site_minutes" => "不同地点间隔" }.freeze
-    ACTIONS = TRAVEL_LABELS.merge(NOTICE_LABELS, BuyerNoticeRules::LABELS).merge("verify_mobile" => "下单时要求验证手机号", "reply_minutes" => "协调答复时限", "payment_minutes" => "付款时限", "accept_minutes" => "接单时限", "wait_minutes" => "失联等待时长", "complete_hours" => "自动完单时限", "material_minutes" => "材料补交时限", "material_lead" => "补交提醒提前量", "patient_limit" => "家庭档案上限", "area" => "地区", "hospital" => "院区", "default_area_id" => "默认地区", "hospital_enabled" => "医院列表", "max_days" => "最远可约天数").freeze
-    LABELS = TRAVEL_LABELS.merge(NOTICE_LABELS).merge("verify_mobile" => "下单时要求验证手机号", "reply_minutes" => "协调答复时限", "payment_minutes" => "付款时限", "accept_minutes" => "接单时限", "wait_minutes" => "失联等待时长", "complete_hours" => "自动完单时限", "material_minutes" => "材料补交时限", "material_lead" => "补交提醒提前量", "patient_limit" => "家庭档案上限", "enabled" => "启用", "is_hot" => "热门", "sort" => "排序", "note" => "内部备注", "area_id" => "实际地区",
+    ACTIONS = TRAVEL_LABELS.merge(NOTICE_LABELS, BuyerNoticeRules::LABELS).merge("verify_mobile" => "下单时要求验证手机号", "reply_minutes" => "协调答复时限", "payment_minutes" => "付款时限", "accept_minutes" => "接单时限", "wait_minutes" => "失联等待时长", "complete_hours" => "自动完单时限", "material_minutes" => "材料补交时限", "material_lead" => "补交提醒提前量", "booking_leads" => "预约开始前提醒时间", "patient_limit" => "家庭档案上限", "area" => "地区", "hospital" => "院区", "default_area_id" => "默认地区", "hospital_enabled" => "医院列表", "max_days" => "最远可约天数").freeze
+    LABELS = TRAVEL_LABELS.merge(NOTICE_LABELS).merge("verify_mobile" => "下单时要求验证手机号", "reply_minutes" => "协调答复时限", "payment_minutes" => "付款时限", "accept_minutes" => "接单时限", "wait_minutes" => "失联等待时长", "complete_hours" => "自动完单时限", "material_minutes" => "材料补交时限", "material_lead" => "补交提醒提前量", "booking_leads" => "预约开始前提醒时间", "patient_limit" => "家庭档案上限", "enabled" => "启用", "is_hot" => "热门", "sort" => "排序", "note" => "内部备注", "area_id" => "实际地区",
       "campus" => "院区名称", "address" => "地址", "latitude" => "纬度", "longitude" => "经度", "deleted_at" => "归档时间",
       "default_area_id" => "默认地区", "hospital_enabled" => "医院列表", "max_days" => "最远可约天数").freeze
     INVALID = "此配置已变化，请刷新后重新核对".freeze
-    SETTING_KEYS = (%w[default_area_id hospital_enabled verify_mobile max_days reply_minutes payment_minutes accept_minutes wait_minutes complete_hours material_minutes material_lead patient_limit] + Directory::TRAVEL.keys).freeze
+    SETTING_KEYS = (%w[default_area_id hospital_enabled verify_mobile max_days reply_minutes payment_minutes accept_minutes wait_minutes complete_hours material_minutes material_lead booking_leads patient_limit] + Directory::TRAVEL.keys).freeze
 
     def self.manage?(access, admin)
       access.global? && admin.enabled? && admin.role.in?(%w[super_admin operator])
@@ -61,6 +61,10 @@ module Directory
       when "wait_minutes" then { kind => record.settings.fetch(kind, 30) }
       when "patient_limit" then { kind => Directory.patient_limit(record) }
       when *BuyerNoticeRules::FIELDS.keys then { kind => BuyerNoticeRules.stored(kind, record) }
+      when "booking_leads"
+        events = record.settings["events"]
+        config = events[Appointments::BookingReminder::EVENT] if events.is_a?(Hash)
+        { kind => (config["lead_minutes"] if config.is_a?(Hash)) }
       when *NOTIFICATION_KEYS
         events = record.settings["events"]
         event = events[NOTICE_EVENTS.fetch(kind, Appointments::Materials::REMINDER)] if events.is_a?(Hash)
@@ -185,6 +189,14 @@ module Directory
         raise Conflict, "请选择下单时是否要求验证手机号" unless value.in?(%w[0 1])
         return value == "1"
       end
+      if kind == "booking_leads"
+        parts = value.tr("，", ",").split(",", -1).map(&:strip) if value.is_a?(String)
+        unless parts && parts.all? { |n| n.match?(/\A[1-9]\d{0,9}\z/) && n.to_i < 2**31 } &&
+            Appointments::BookingReminder.valid_leads?(parts.map(&:to_i))
+          raise Conflict, "请填写预约开始前的分钟数，用逗号分隔，不能重复或填零"
+        end
+        return parts.map(&:to_i).sort.reverse
+      end
       return nil if kind.in?(%w[material_minutes material_lead]) && value == ""
       if kind.in?(%w[reply_minutes payment_minutes accept_minutes wait_minutes material_minutes material_lead])
         unless value.to_s.match?(/\A[1-9]\d{0,9}\z/) && value.to_i < 2**31
@@ -241,14 +253,20 @@ module Directory
 
       if NOTIFICATION_KEYS.include?(kind)
         previous = self.class.values(kind, @notifications)
-        return if previous[kind] == value
+        if kind == "booking_leads"
+          minutes = Appointments::BookingReminder.leads(@notifications)
+          return if minutes == value
+          previous = { kind => nil, "unpublished" => true } unless minutes
+        else
+          return if previous[kind] == value
+        end
         events = @notifications.settings.fetch("events", {}).deep_dup
-        name = NOTICE_EVENTS.fetch(kind, Appointments::Materials::REMINDER)
+        name = kind == "booking_leads" ? Appointments::BookingReminder::EVENT : NOTICE_EVENTS.fetch(kind, Appointments::Materials::REMINDER)
         unless events.is_a?(Hash) && events.fetch(name, {}).is_a?(Hash)
           raise Conflict, "提醒配置异常，请先核实原配置"
         end
         event = events[name] ||= {}
-        event[kind == "material_lead" ? "lead_minutes" : "enabled"] = value
+        event[kind.in?(%w[material_lead booking_leads]) ? "lead_minutes" : "enabled"] = value
         @notifications.update!(settings: @notifications.settings.merge("events" => events))
         return record_history(kind, @notifications, previous)
       end

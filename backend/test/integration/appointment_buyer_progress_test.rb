@@ -50,7 +50,7 @@ class AppointmentBuyerProgressTest < ActionDispatch::IntegrationTest
     sign_in @admin
     get admins_template_messages_path(app_id: @account.id)
     assert_response :ok
-    assert_select "tr[data-explicit-fields=true]", count: 11
+    assert_select "tr[data-explicit-fields=true]", count: Appointments::BuyerNotice::LABELS.size
     EVENTS.each do |event|
       name = event.delete_prefix("appointment.")
       assert_select "tr[data-template-event='#{event}']" do

@@ -418,7 +418,9 @@ module Appointments
         Materials.refresh!(@order)
       end
       source = @actor.is_a?(User) ? "user" : (@actor ? "admin" : "system")
+      fields.merge!(BookingReminder.snapshot(@order)) if event == "change_applied"
       log = Log.record!(source: source, actor: @actor, target: @order, category: "appointment", action: "appointment.#{event}", details: fields)
+      BookingReminder.enqueue(log) if fields["booking_reminder"]
       InvitationNotice.enqueue(log)
       @order.lock_version
     end

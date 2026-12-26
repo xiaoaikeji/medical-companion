@@ -16,7 +16,9 @@ module Appointments
       "appointment.exit_rejected" => [ "安排更新", "预约安排有更新，请回到原单查看" ],
       "appointment.paid" => [ "已支付", "预约支付成功，请回到订单查看进度" ],
       "appointment.started" => [ "服务中", "服务已开始，请回到订单查看进度" ],
-      "appointment.completed" => [ "已完成", "服务已完成，请回到订单查看结果" ]
+      "appointment.completed" => [ "已完成", "服务已完成，请回到订单查看结果" ],
+      "appointment.proposed" => [ "待答复", "有新的协调方案，请回到原单查看并答复" ],
+      "appointment.booking_reminder" => [ "待服务", "预约时间将近，请回到原单核对服务安排" ]
     }.freeze
 
     LABELS = {
@@ -24,7 +26,8 @@ module Appointments
       "appointment.material_reminder" => "补交截止前提醒", "appointment.submitted" => "待确认服务完成",
       "appointment.change_proposed" => "预约变更待答复", "appointment.change_applied" => "预约变更已生效",
       "appointment.exit_approved" => "服务人员退出已通过", "appointment.exit_rejected" => "服务人员退出未通过",
-      "appointment.paid" => "预约支付成功", "appointment.started" => "服务已开始", "appointment.completed" => "服务正式完成"
+      "appointment.paid" => "预约支付成功", "appointment.started" => "服务已开始", "appointment.completed" => "服务正式完成",
+      "appointment.proposed" => "协调方案待答复", "appointment.booking_reminder" => "预约开始前提醒"
     }.freeze
 
     def self.fields(event)
@@ -74,20 +77,20 @@ module Appointments
       nil
     end
 
-    def self.check!(row, token: nil)
+    def self.check!(row, token: nil, follow_up: false)
       Order.uncached do
         target = row.payload.fetch("target")
         order = Order.appointments.find(row.subject_id) if row.subject_type == "Order"
         raise Skip, "原预约或通知凭证不符" unless order && target["order_notice"].is_a?(Hash) && !target["callback_id"]
         event = Log.find_by!(id: target["order_notice"]["event_id"], category: "appointment", target_type: "Order", target_id: order.id)
         raise Skip, "原预约或通知凭证不符" unless BuyerProgress.key_for(event.action) == row.event
-        new(order, event).check!(row, target, token)
+        new(order, event).check!(row, target, token, follow_up)
       end
     rescue ActiveRecord::RecordNotFound, KeyError, ArgumentError, TypeError, ActiveRecord::Encryption::Errors::Base
       raise Skip, "原预约或通知凭证不符"
     end
 
-    def check!(row, target, token)
+    def check!(row, target, token, follow_up)
       verify!
       snapshot = target.fetch("order_notice")
       unless original&.id == row.id && snapshot == proof(snapshot["retry"], snapshot["importance"]) && target["channel_type"] == "wechat_official_account" &&
@@ -96,6 +99,13 @@ module Appointments
         raise Skip, "原安排、收件人或通知配置已变化"
       end
       result = row.result_for("template")
+      if @key == BookingReminder::EVENT && !follow_up && !BookingReminder.sendable?(@event.details)
+        reason = "已到下一次提醒时间，不再发送较早的提醒"
+        if row.status == "sending" && result["attempt_kind"] == "manual" && result["history"].present?
+          raise BuyerNoticeRetry::ResendDenied, reason
+        end
+        raise Skip, reason
+      end
       if result["attempt_kind"] == "automatic" && result["stage"] == "request_started"
         BuyerNoticeRetry.for(row)&.check!
       end
@@ -122,6 +132,9 @@ module Appointments
       kind = Directory::Change::NOTICE_EVENTS.key(@key)
       @switch_log = Directory::Change.history(kind, settings).maximum(:id)
       raise Skip, "提醒开关已变更，旧事项不补发" if @switch_log && @switch_log > @event.id
+      # The confirming log freezes lead times. Later edits do not cancel an
+      # already queued node or replace its receipt.
+      @config = @config.except("lead_minutes") if @key == BookingReminder::EVENT
       @source = @order.app
       raise Skip, "原预约来源不符" unless @order.details["source"]&.slice("platform", "appid") == Order.origin_for(@source).slice("platform", "appid")
       @route = NoticeAccount.new(@source)

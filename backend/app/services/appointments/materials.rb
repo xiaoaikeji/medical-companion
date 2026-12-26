@@ -183,9 +183,11 @@ module Appointments
     end
 
     def self.log!(order, action, fields = {}, actor = nil)
+      fields = fields.merge(BookingReminder.snapshot(order)) if action == "ready"
       log = Log.record!(source: actor ? "admin" : "system", actor: actor, category: "appointment",
         action: "appointment.#{action}", target: order, details: fields.merge("order_no" => order.order_no,
           "attempt_no" => order.assignment["attempt_no"]).compact)
+      BookingReminder.enqueue(log) if fields["booking_reminder"]
       InvitationNotice.enqueue(log) if fields["request_id"]
     end
     private_class_method :log!

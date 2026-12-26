@@ -3,7 +3,9 @@ module Appointments
   # infer a retry from error text, a top-level failure or a historical receipt.
   class BuyerNoticeRetry
     class Changed < Notifications::Error; end
-    class ResendDenied < StandardError; end
+    class ResendDenied < StandardError
+      def initialize(reason = "无法核实本次补发权限，未发送") = super(reason)
+    end
     PAUSED = "重试设置已变更，暂停自动重试"
     LABELS = { "retryable" => "等待自动重试", "exhausted" => "已达重试上限", "paused" => PAUSED,
       "rejected" => "发送失败，不自动重试", "unknown" => "结果待核实", "accepted" => "渠道已接受", "skipped" => "提醒已失效" }.freeze
@@ -91,6 +93,7 @@ module Appointments
           failed_receipt?(row.result_for("template"))
         raise Notifications::Error, "提醒结果已变化，请刷新后核对"
       end
+      BuyerNotice.check!(row) if row.event == BookingReminder::EVENT
     end
 
     # The same notification lock spans this check and the send. A legacy
@@ -115,13 +118,13 @@ module Appointments
 
     # An authorization denial before posting is not a new provider result.
     # Keep the failed item, including its retry deadline and automatic count.
-    def self.restore_failed!(row)
+    def self.restore_failed!(row, reason)
       history = row.result_for("template").fetch("history")
       original = history.last.merge("message_id" => "template")
       original["history"] = history[0...-1] if history.size > 1
       row.response_data = row.response_data.merge("messages" => [ original ])
       Log.record!(source: "job", category: "notification", action: "notification.retry", target: row,
-        status: "failed", details: { reason: "无法核实本次补发权限，未发送" })
+        status: "failed", details: { reason: reason })
     end
 
     def self.failed_receipt?(item)

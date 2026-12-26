@@ -78,6 +78,14 @@
           </div>
         <% end %>
       <% end %>
+      <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :booking_leads, label: "预约开始前提醒时间",
+            help: "填提前多少分钟，多次提醒用逗号分隔。1440，60 表示提前一天和一小时。仅用于新确认或改期的预约，已错过的时间不补发。提醒开关另行设置。",
+            help_trigger: "hover focus click" } do %>
+        <div class="input-group flex-nowrap">
+          <%= form.text_field :booking_leads, class: "form-control", placeholder: "原设置待核实" %>
+          <span class="input-group-text col-3 col-sm-2 px-1 justify-content-center">分钟</span>
+        </div>
+      <% end %>
       <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :patient_limit, label: "家庭档案上限",
             help: "每个账号最多保存的有效档案数，含本人。新增和恢复共用额度。调低上限不会删除已有档案，低于新上限后才能再增加。" } do %>
         <div class="input-group flex-nowrap">
@@ -137,6 +145,10 @@
       <%= render layout: "admins/shared/settings_row", locals: { label: "补交提醒提前量" } do %>
         <% lead = Appointments::Materials.reminder_minutes %>
         <%= lead ? "#{lead} 分钟" : "未设置" %>
+      <% end %>
+      <%= render layout: "admins/shared/settings_row", locals: { label: "预约开始前提醒时间" } do %>
+        <% leads = Appointments::BookingReminder.leads %>
+        <%= leads ? "提前 #{leads.join("、")} 分钟" : "原设置待核实" %>
       <% end %>
       <%= render layout: "admins/shared/settings_row", locals: { label: "家庭档案上限" } do %>
         每账号 <%= Directory.patient_limit(@booking) %> 份，含本人

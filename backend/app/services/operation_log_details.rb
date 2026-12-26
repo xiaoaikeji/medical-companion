@@ -585,6 +585,15 @@ class OperationLogDetails
     before, after = details.values_at("before", "after")
     if before.is_a?(Hash) && after.is_a?(Hash)
       kind = action.delete_prefix("directory.")
+      if kind == "booking_leads"
+        reminder = Appointments::BookingReminder
+        return Projection.new(rows, true) unless reminder.valid_leads?(after[kind])
+        old = before[kind] || reminder::DEFAULTS
+        rows["变更字段"] = Directory::Change::LABELS.fetch(kind)
+        rows["变更前"] = before["unpublished"] || !reminder.valid_leads?(old) ? "原设置待核实" : "提前 #{old.join("、")} 分钟"
+        rows["变更后"] = "提前 #{after[kind].join("、")} 分钟"
+        return Projection.new(rows, false)
+      end
       if Directory::BuyerNoticeRules::FIELDS.key?(kind)
         return Projection.new(rows, true) unless before.key?(kind) && Directory::BuyerNoticeRules.valid?(kind, after[kind])
 

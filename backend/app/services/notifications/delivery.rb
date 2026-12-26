@@ -87,9 +87,9 @@ module Notifications
         end
       end
       finish
-    rescue Appointments::BuyerNoticeRetry::ResendDenied
+    rescue Appointments::BuyerNoticeRetry::ResendDenied => error
       @row.transaction do
-        Appointments::BuyerNoticeRetry.restore_failed!(@row)
+        Appointments::BuyerNoticeRetry.restore_failed!(@row, error.message)
         finish
       end
     end

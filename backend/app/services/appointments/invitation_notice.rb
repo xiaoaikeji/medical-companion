@@ -39,7 +39,7 @@ module Appointments
         return
       end
       return unless event.category == "appointment" && event.target_type == "Order"
-      progress = BuyerProgress::ACTIONS.key?(event.action)
+      progress = BuyerProgress::ACTIONS.key?(event.action) || event.action == CoordinationNotice::EVENT
       return unless progress || EVENTS.key?(event.action) || Change::ACTIONS.key?(event.action)
       return if reminder && event.action != "appointment.invited"
       key = reminder ? REMINDER : event.action
@@ -139,6 +139,8 @@ module Appointments
     def self.current_buyer_event?(order, event)
       return false if order.supplement? || event.status != "success" || event.details["order_no"] != order.order_no
       return BuyerProgress.new(order, event).current? if BuyerProgress::ACTIONS.key?(event.action)
+      return CoordinationNotice.current?(order, event) if event.action == CoordinationNotice::EVENT
+      return BookingReminder.current?(order, event) if event.action == BookingReminder::EVENT
       if Change::ACTIONS.key?(event.action)
         last = order.details.fetch("arrangement_history", []).last
         return false unless last && last["action"] == event.action.delete_prefix("appointment.")
