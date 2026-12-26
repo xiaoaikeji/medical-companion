@@ -6,7 +6,7 @@ module Appointments
       "appointment.review_photo" => "核对评价图片", "appointment.review_low" => "登记差评提醒",
       "appointment.review_contact" => "记录差评联系", "appointment.review_finish" => "完成差评跟进",
       "appointment.review_appealed" => "提交评价申诉", "appointment.review_accept" => "受理评价申诉",
-      "appointment.review_keep" => "申诉结案保留现状", "appointment.review_hide" => "申诉结案隐藏当前版",
+      "appointment.review_keep" => "保留现状并结案", "appointment.review_hide" => "隐藏评价并结案",
       "appointment.review_evidence" => "核对申诉材料" }.freeze
     WARNING = "请勿上传患者姓名、病历、处方、证件或联系方式。"
     private_class_method :new
@@ -97,7 +97,7 @@ module Appointments
     end
 
     def check!(version)
-      raise Catalog::Error, "评价已更新，请核对当前版本" unless @control["version"] == version
+      raise Catalog::Error, "评价已修改，请重新核对" unless @control["version"] == version
       unless @item
         if row.direction == 1
           due = Time.zone.iso8601(@order.fulfillment.fetch("review_due_at"))
@@ -143,7 +143,7 @@ module Appointments
         raise Catalog::Error, "请核对隐私问题" if row.status == 3 || (row.content.nil? && @item["photos"].empty?)
         @control["hidden"] = true
       when "restore"
-        raise Catalog::Error, "须确认当前版本检测通过且隐私问题已解决" unless row.status == 3 && @item["result"] == 1
+        raise Catalog::Error, "请确认评价已通过检测，隐私问题已解决" unless row.status == 3 && @item["result"] == 1
         @control.delete("hidden")
       else raise Patients::Denied
       end

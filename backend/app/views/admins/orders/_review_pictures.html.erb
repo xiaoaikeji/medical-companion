@@ -1,0 +1,18 @@
+<%# locals: (review:, order:, kind:, ids:) %>
+<% ids.each_with_index do |id, index| %>
+  <% current = kind == "current"
+     label = kind == "proof" ? "申诉凭证" : "图片"
+     path = current ? review_photo_admins_order_path(order) : review_evidence_admins_order_path(order)
+     context = current ? { version: review.version } : { no: review.appeal["no"], kind: kind }
+     check = review.current.dig("checks", "photo:#{id}") if current %>
+  <div class="mt-2 d-flex align-items-center flex-wrap gap-3">
+    <span><%= label %> <%= index + 1 %><% if current && check != "pass" %> · <%= check == "reject" ? "未通过" : "待检测" %><% end %></span>
+    <% { "view" => ["查看", :eye], "download" => ["下载", :export] }.each do |mode, (title, icon)| %>
+      <%= button_to path, params: context.merge(review_id: review.id, attachment_id: id, mode: mode),
+            form: { target: "_blank", rel: "noopener", class: "d-flex" },
+            class: "d-inline-flex align-items-center gap-1 p-0 link-primary text-decoration-none bg-transparent border-0 rounded-1 focus-ring" do %>
+        <%= render "layouts/admins/icon", name: icon, icon_class: "icon-sm" %><%= title %>
+      <% end %>
+    <% end %>
+  </div>
+<% end %>

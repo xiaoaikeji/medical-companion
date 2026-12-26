@@ -37,7 +37,7 @@ module Appointments
         recipient(session, id) do |row, actor|
           raise Patients::Denied unless row.id == review_id
           next progress(row) if row.appeal
-          raise Catalog::Error, "收到的评价已更新，请核对当前版本" unless row.public? && row.version == version
+          raise Catalog::Error, "收到的评价有变化，请重新核对" unless row.public? && row.version == version
           work.call(row, actor)
         end
       end

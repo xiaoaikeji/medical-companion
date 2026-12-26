@@ -152,11 +152,13 @@ class OperationLogDetails
       return Projection.new(fields.compact, false)
     end
     if log.category == "appointment" && Appointments::Reviews::ACTIONS.key?(log.action)
-      fields = { "操作" => Appointments::Reviews::ACTIONS.fetch(log.action), "评价编号" => Directory.id(log.details["review_id"]),
-        "版本" => Directory.id(log.details["checked_version"] || log.details["version"]) }
+      fields = { "评价编号" => Directory.id(log.details["review_id"]),
+        "评价方向" => Review::DIRECTIONS[log.details["direction"]] }
       no = log.details["appeal_no"]
       fields["申诉编号"] = no if no.is_a?(String) && BusinessNumber::FORMAT.match?(no)
-      fields["被申诉版本"] = Directory.id(log.details["original_version"]) if log.details["original_version"]
+      if log.action == "appointment.review_late"
+        fields["处理结果"] = "评价已修改，本次检测结果未采用"
+      end
       return Projection.new(fields.compact, false)
     end
     if log.category == "settings" && log.action == Appointments::ReviewRules::ACTION

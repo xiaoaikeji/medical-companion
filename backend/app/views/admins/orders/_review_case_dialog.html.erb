@@ -2,11 +2,14 @@
    follow = step.in?(%w[contact finish])
    appeal = review.appeal unless follow
    hide = step == "hide"
-   fields = { "评价编号" => "##{review.id} · #{review.direction == 1 ? "下单人评价" : "人员评价"}",
-              "当前版" => "第 #{review.version} 版 · #{review.rating} 星 · #{review.label}" }
+   fields = { "评价编号" => "##{review.id} · #{review.direction == 1 ? "下单人评价" : "服务人员评价"}",
+              "当前评价" => "#{review.rating} 星 · #{review.label}" }
    if appeal
      fields["申诉编号"] = appeal["no"]
-     fields["被申诉版本"] = "第 #{appeal['version']} 版 · #{review.appealed_version['rating']} 星"
+     if info.changes.any?
+       fields["申诉后修改"] = info.changes.join("、")
+       fields["申诉时的评分"] = "#{info.original["rating"]} 星" if info.changes.include?("评分")
+     end
    end %>
 <%= render layout: "admins/shared/action_dialog", locals: { modal_id: "review-#{review.id}-#{step}", title: label, scope: :review_case,
       url: review_case_admins_order_path(order, @context), submit_label: { "accept" => "确认受理", "contact" => "保存记录",
@@ -23,7 +26,7 @@
     <% if step == "accept" %>
       <p class="mt-3">受理后继续核实原单和评价，不改变当前评分、佣金或退款。</p>
     <% else %>
-      <p class="mt-3 mb-0"><%= hide ? "本版将停止公开，不再计分。仅凭低分或申诉不能隐藏评价。" : "当前版本和可见状态保持不变。已隐藏的内容不会恢复。" %></p>
+      <p class="mt-3 mb-0"><%= hide ? "结案后评价不公开、不计分。仅凭低分或申诉不能隐藏。" : (review.status == 3 ? "结案后评价仍保持隐藏。" : "结案不改变评价内容和公开状态。") %></p>
     <% end %>
   <% end %>
   <% fields = follow ? { contact: "联系情况", result: ("处理结果" if step == "finish") }.compact : (step == "accept" ? {} : { basis: "核实依据（仅内部）", reply: "结论（申诉人可见）" }) %>
@@ -34,8 +37,8 @@
   <% end %>
   <% if hide %>
     <label class="form-check mt-3"><%= f.check_box :privacy, id: nil, required: true, class: "form-check-input" %>
-      <span class="form-check-label">已核实当前版包含病历、证件或联系方式等隐私</span></label>
+      <span class="form-check-label">已核实当前评价涉及病历、证件或联系方式等隐私</span></label>
   <% end %>
   <label class="form-check mt-3 mb-0"><%= f.check_box :checked, id: nil, required: true, class: "form-check-input" %>
-    <span class="form-check-label"><%= follow ? "已核对本次联系及最新评价" : "已核对实际人员、履约情况和申诉涉及的评价版本" %></span></label>
+    <span class="form-check-label"><%= follow ? "已核对本次联系及最新评价" : "已核对服务人员、服务情况和申诉涉及的评价" %></span></label>
 <% end %>

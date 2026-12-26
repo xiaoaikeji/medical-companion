@@ -501,7 +501,139 @@ class AppointmentReviewTest < ActionDispatch::IntegrationTest
     assert_equal "processing", review.appeal["status"]
   end
 
+  test "admin sees a single unchanged review and only published score history after a genuine edit" do
+    pending
+    complete
+    sign_in @desk
+    a = submit_review(rating: 2, content: "此前未通过的草稿")
+    detection do
+      Scan.dispatch(a[:id])
+      answer(0, outcome: "reject")
+    end
+    submit_review(rating: 2, content: "已公开的文字", version: 1, key: "retry")
+    pass_review(a)
+    get admins_order_path(@row)
+    assert_response :ok
+    assert_select "#review-#{a[:id]}", text: /已公开的文字/
+    refute_includes response.body, "历史评价"
+    refute_includes response.body, "此前未通过的草稿"
+    assert_plain_copy
+    travel 1.hour
+    submit_review(rating: 4, content: "后来的评价", version: 2, key: "edit")
+    get admins_order_path(@row)
+    assert_select "#review-history-#{a[:id]} strong", count: 1, text: "2 星"
+    assert_select "[aria-label=申诉前后对照]", count: 0
+    refute_includes response.body, "已公开的文字"
+    refute_includes response.body, "此前未通过的草稿"
+    assert_plain_copy
+  end
+
+  test "same rating and new text keep one copy of shared photos, appeal proof stays separate" do
+    pending
+    complete
+    a = submit_review(rating: 2, content: "需要核实路程", photos: [ image ])
+    pass_review(a)
+    claim = as_worker { appeal(photos: [ image ]) }
+    handle_review_case("accept")
+    previous = version
+    sign_in @desk
+    get admins_order_path(@row)
+    assert_select "[aria-label=申诉前后对照]", count: 0
+    assert_select "#review-history-#{a[:id]}", count: 0
+    assert_equal 1, response.body.scan("需要核实路程").size
+    assert_plain_copy
+    travel 5.minutes
+    submit_review(rating: 2, content: "改为核实排队情况", keep: a[:photos], version: 1, key: "edit")
+    pass_review(a)
+    get admins_order_path(@row)
+    assert_select "[aria-label=申诉前后对照] .col-md-6", count: 2
+    assert_select "[aria-label=申诉前后对照]", text: /申诉时的评价.*需要核实路程.*当前评价.*改为核实排队情况/m
+    assert_select "#review-#{a[:id]} form[action=?]", review_photo_admins_order_path(@row), count: 2
+    assert_select "input[value=original]", count: 0
+    assert_select "input[value=proof]", count: 2
+    assert_select "#review-#{a[:id]}-keep", text: /申诉后修改.*文字/m
+    assert_plain_copy
+    old = { id: a[:id], version: 1, order_version: previous, no: claim["no"], original_version: 1, step: "hide",
+      basis: "核实旧截图", reply: "已核实", checked: "1", privacy: "1" }
+    assert_no_difference("Log.count") { post review_case_admins_order_path(@row), params: { review_case: old } }
+    follow_redirect!
+    assert_includes response.body, "请核对最新评价和办理记录"
+    assert_equal "processing", review.appeal["status"]
+    handle_review_case("hide")
+    get admins_order_path(@row)
+    assert_select "#review-#{a[:id]}", text: /已隐藏评价并结案/
+    assert_equal 1, response.body.scan("内部履行依据").size
+    assert_plain_copy
+    log = Log.find_by!(action: "appointment.review_hide")
+    assert_equal [ 2, 1 ], log.details.values_at("version", "original_version")
+    get admins_operation_log_path(log)
+    assert_includes response.body, "隐藏评价并结案"
+    refute_includes response.body, "内部履行依据"
+    assert_select "dt", text: /版本/, count: 0
+    assert_plain_copy
+  end
+
+  test "same stars and text with a different photo compare the protected evidence, never a public link" do
+    pending
+    complete
+    a = submit_review(rating: 2, content: "两次相同的说明", photos: [ image ])
+    pass_review(a)
+    claim = as_worker { appeal }
+    submit_review(rating: 2, content: "两次相同的说明", photos: [ fixture_file_upload("storage.png", "image/png") ],
+      version: 1, key: "replace")
+    pass_review(a)
+    sign_in @desk
+    get admins_order_path(@row)
+    assert_response :ok
+    assert_equal 1, response.body.scan("两次相同的说明").size
+    assert_select "[aria-label=申诉前后对照] input[value=original]", count: 2
+    assert_select "[aria-label=申诉前后对照] form[action=?]", review_photo_admins_order_path(@row), count: 2
+    assert_select "[aria-label=申诉前后对照] img", count: 0
+    assert_plain_copy
+    old = { review_id: a[:id], no: claim["no"], attachment_id: a[:photos].first, kind: "original", mode: "view" }
+    post review_evidence_admins_order_path(@row), params: old
+    assert_response :ok
+    assert_equal "image/jpeg", response.media_type
+    Setting.find_by!(key: "admin_user_access:#{@desk.id}").destroy!
+    get admins_order_path(@row)
+    assert_response :forbidden
+    post review_evidence_admins_order_path(@row), params: old
+    assert_response :forbidden
+  end
+
+  test "identical resubmission has no comparison, and missing history never offers a guessed before state" do
+    pending
+    complete
+    a = submit_review(rating: 2, content: "重复提交的说明")
+    pass_review(a)
+    as_worker { appeal }
+    submit_review(rating: 2, content: "重复提交的说明", version: 1, key: "same")
+    pass_review(a)
+    sign_in @desk
+    get admins_order_path(@row)
+    assert_equal 1, response.body.scan("重复提交的说明").size
+    assert_select "[aria-label=申诉前后对照]", count: 0
+    refute_includes response.body, "历史评价"
+    info = review
+    info.control["history"].shift
+    summary = Admins::ReviewSummary.new(info)
+    assert summary.missing?
+    assert_empty summary.history
+    assert_empty summary.changes
+  end
+
   private
+
+  def pass_review(a)
+    detection do
+      Scan.dispatch(a[:id])
+      @jobs.each_index { |i| answer(i) }
+    end
+  end
+
+  def assert_plain_copy
+    refute_match(/第\s*\d+\s*版|本版|当前版|被申诉版本|版本不符|原版图片/, response.body)
+  end
 
   def review = Review.find_by!(order_id: @row.id, direction: 1)
 

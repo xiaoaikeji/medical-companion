@@ -1,7 +1,7 @@
 module Appointments
   class ReviewCases < Reviews
     STEPS = { "contact" => "记录联系", "finish" => "完成跟进", "accept" => "受理申诉",
-      "keep" => "保留现状", "hide" => "隐藏当前版" }.freeze
+      "keep" => "保留现状", "hide" => "隐藏并结案" }.freeze
 
     # One follow-up per review, with a single reminder receipt for each
     # qualifying version. Never infer contact or a resolution from a score.
@@ -36,7 +36,7 @@ module Appointments
     def self.handle!(admin, id, review_id:, version:, order_version:, step:, checked:, **input)
       ReviewOrigin.with_staff(admin, id, review_id) do |row, actor|
         unless version == row.version && order_version == row.order.lock_version
-          raise Catalog::Error, "评价或办理记录已变化，请核对最新版本与经办经过"
+          raise Catalog::Error, "评价或办理进度有变化，请核对最新评价和办理记录"
         end
         raise Catalog::Error, "请先核对本单和处理依据" unless checked == "1"
         flow = new(row)
@@ -75,7 +75,7 @@ module Appointments
         raise Catalog::Error, "请先核实受理情况" unless item["status"] == "processing"
         basis, reply = Change.note(input[:basis]), Change.note(input[:reply])
         if step == "hide"
-          raise Catalog::Error, "请核实当前版本的隐私问题" unless input[:privacy] == "1"
+          raise Catalog::Error, "请核实当前评价是否涉及隐私" unless input[:privacy] == "1"
         end
         item.merge!("status" => "closed", "decision" => step, "decided_version" => row.version,
           "closed_at" => @now.iso8601(6), "operator_id" => actor.id,
