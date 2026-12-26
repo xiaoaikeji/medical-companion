@@ -15,7 +15,9 @@ module Appointments
     rescue Marketing::Error, Memberships::Error
       raise Catalog::Error, "原卡或会员进度已变化，请重新核实"
     end
-    private_class_method :locked
+
+    def self.with_order(orders, number, &block) = PassRefundBindings.review(orders, number, &block)
+    private_class_method :locked, :with_order
 
     def request_class = PassReturn
 

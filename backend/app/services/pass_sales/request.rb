@@ -88,13 +88,8 @@ module PassSales
       Appointments::Checkout.fingerprint(facts[:reference].to_s)
     end
 
-    def self.owned(session, id)
-      raise Patients::Denied unless session.is_a?(Patients::Session)
-      session.transaction do |user, identity|
-        scope = PassPurchase.where(id: Directory.id(id), user: user)
-        raise Patients::Denied unless scope.exists?
-        Payment.locked(scope) { |row| yield row, identity }
-      end
+    def self.owned(session, id, &block)
+      PassRefundBindings.owned(session, PassPurchase.where(id: Directory.id(id)), &block)
     end
 
     def self.history(session, id)

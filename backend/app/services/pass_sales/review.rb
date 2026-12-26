@@ -17,7 +17,7 @@ module PassSales
       raise Patients::Denied unless admin.is_a?(Admin) && admin.persisted? && decision.in?(%w[approve reject retry reapply])
       PassPurchase.transaction(requires_new: true) do
         actor = Marketing.authorize!("plan", admin, :refund)
-        Payment.locked(PassPurchase.where(id: Directory.id(id))) do |row|
+        PassRefundBindings.review(PassPurchase.where(id: Directory.id(id)), number, reviewer: actor) do |row|
           authorize!(row, actor)
           item = row.refund_items.find { |r| r["refund_no"] == number }
           eligible = case decision

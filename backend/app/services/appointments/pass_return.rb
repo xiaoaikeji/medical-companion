@@ -11,6 +11,13 @@ module Appointments
     def self.verifier = Rails.application.message_verifier("appointment-pass-return")
     private_class_method :verifier
 
+    def self.locked(session, id)
+      PassRefundBindings.owned(session, Order.appointments.where(id: Directory.id(id))) do |order, identity|
+        yield new(order, identity)
+      end
+    end
+    private_class_method :locked
+
     def self.save!(order, item, actor, action)
       data = order.details[key] ||= { "items" => [] }
       if item["progress"] && action == "rejected"

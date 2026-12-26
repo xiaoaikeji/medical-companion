@@ -234,6 +234,66 @@ class PassSaleRefundTest < ActionDispatch::IntegrationTest
     assert_equal %w[3 3 0 0 2 2 0 0], css_select("#pass-usage dd").map(&:text)
   end
 
+  test "group review and replay lock both the payer and the applicant before the buyer" do
+    purchase
+    request_card("revoke_groups", 9000, { "pickup" => 2 })
+    assert_bindings_first("UPDATE") do
+      assert_equal @number, Request.request!(@b, @row.id, **@params).fetch("refund_no")
+    end
+    assert_bindings_first("SHARE") { approve }
+    assert_equal [ "approved" ], @row.reload.refund_items.pluck("status")
+    assert_equal 2, @card.pass_entries.where(kind: "refund", state: "held").sum(:units)
+    assert_bindings_first("SHARE", manual: true) do
+      @runner.with_payment(@row.payment_no) { |payment| assert_not payment.refund(@number)["attempted"] }
+    end
+    send_once
+    @desk.update!(enabled: false)
+    UserApp.for_app(@apps.last).find_by!(user: @buyer).update!(status: "disabled")
+    lookup { receipt("SUCCESS", cash: @amount, query: true) }
+    @runner.run!
+    assert_equal [ 1, 9000 ], [ @sent, @row.reload.refunded ]
+  end
+
+  test "a return via another app locks the booking and applicant bindings before the account" do
+    purchase
+    @row = booked(card: @card)
+    begin_service
+    travel 4.hours
+    as_worker { Appointments::Completion.submit!(@session, @row.id, **current(@row.reload)) }
+    Appointments::Completion.confirm!(@a, @row.id, version: version)
+    proof = Appointments::PassReturn.preview(@a, @row.id)
+    input = { ticket: proof.fetch("ticket"), reason: "已核对实际服务" }
+    claim = Appointments::PassReturn.request!(@b, @row.id, **input)
+    assert_bindings_first("UPDATE") { assert_equal claim, Appointments::PassReturn.request!(@b, @row.id, **input) }
+    review = Appointments::PassReturnReview
+    number = claim.fetch("number")
+    quote = review.preview(@desk, @row.id, number: number)
+    assert_bindings_first("SHARE") { review.decide!(@desk, @row.id, number: number, ticket: quote.ticket) }
+    assert_equal [ "returned" ], @card.pass_entries.where(kind: "use").pluck(:state)
+    assert_equal 1, MarketingEvent.where(action: "return_use", pass_card: @card).count
+  end
+
+  # Observe the actual lock order without relying on a sleep or a deadlock timeout.
+  def assert_bindings_first(mode, manual: false)
+    locks = []
+    owner = Thread.current
+    capture = lambda do |*args|
+      event = args.last
+      sql = event[:sql]
+      next unless owner == Thread.current && sql.match?(/FROM "(admins|settings|user_apps|users)" .*FOR (UPDATE|SHARE)/)
+      locks << [ sql, event[:row_count] ]
+    end
+    ActiveSupport::Notifications.subscribed(capture, "sql.active_record") { yield }
+    if manual
+      assert_match(/FROM "admins" .*FOR UPDATE/, locks.shift.first)
+      assert_match(/FROM "settings" .*FOR UPDATE/, locks.shift.first)
+    end
+    locks.select! { |sql, _| sql.match?(/FROM "(user_apps|users)"/) }
+    assert_match(/FROM "user_apps" .*ORDER BY "user_apps"."id" ASC FOR #{mode}/, locks.first.first)
+    assert_equal 2, locks.first.last
+    assert locks.any? { |sql, _| sql.match?(/FROM "users" .*FOR UPDATE/) }
+  end
+
   test "only selected shares are held and retired while appointments can use the rest" do
     purchase
     request_card("revoke_groups", 9000, { "pickup" => 2 })

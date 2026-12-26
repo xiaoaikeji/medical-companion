@@ -15,10 +15,12 @@ module Appointments
       Admins::UserAccess.with_order_handler(admin) do |scope, actor|
         orders = scope.appointments.where(id: Directory.id(id))
         raise Patients::Denied unless orders.exists?
-        PaymentReceiver.locked(orders) { |order| yield new(order, actor, number, decision) }
+        with_order(orders, number) { |order| yield new(order, actor, number, decision) }
       end
     end
-    private_class_method :locked, :new
+
+    def self.with_order(orders, _number, &block) = PaymentReceiver.locked(orders, &block)
+    private_class_method :locked, :new, :with_order
 
     def request_class = BenefitRequest
 
