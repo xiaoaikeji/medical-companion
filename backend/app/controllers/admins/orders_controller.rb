@@ -592,6 +592,9 @@ module Admins
     rescue Catalog::Error, ActiveRecord::RecordNotUnique => error
       redirect_to admins_order_path(order, @base.merge(list_page_params)),
         alert: error.is_a?(Catalog::Error) ? error.message : "派单编号冲突，请重新查询", status: :see_other
+    rescue ActiveRecord::Deadlocked
+      redirect_to admins_order_path(order, @base.merge(list_page_params, anchor: "dispatch")),
+        alert: "本次操作未完成，请核对最新邀请状态后再办理", status: :see_other
     end
 
     def schedule
