@@ -105,6 +105,18 @@ class OperationLogDetails
       fields["办理后"] = Withdrawal::STATES[data["after"]] if Withdrawal::STATES.key?(data["after"])
       return Projection.new(fields, false)
     end
+    if log.category == "settings" && log.action == CommissionSettings::ACTION
+      rows = {}
+      CommissionSettings::FIELDS.each do |key, name|
+        values = %w[before after].map { |side| log.details.dig(side, name) }
+        next if values.first == values.last
+        rows[CommissionSettings::LABELS.fetch(key)] = values.map do |v|
+          v.is_a?(Integer) ? "#{CommissionSettings.display(key, v)}#{CommissionSettings::UNITS.fetch(key, ' 元')}" : "未设置"
+        end.join(" → ")
+      end
+      rows["补贴原因"] = log.details.dig("subsidy", "reason") if log.details["subsidy"].is_a?(Hash)
+      return Projection.new(rows.merge(subsidy(log)), false)
+    end
     if log.category == "settings" && log.action == Withdrawals::Rules::ACTION
       fields = {}
       { "修改前" => "before", "修改后" => "after" }.each do |name, key|
@@ -448,6 +460,15 @@ class OperationLogDetails
         "location_type" => "地点", "sort" => "排序", "price" => "售价（分）", "original_price" => "划线价（分）",
         "deleted_at" => "归档时间", "recommend" => "推荐", "details" => "介绍与须知", "rules" => "预约和权益条件", "requirements" => "技能和资质", "note" => "内部备注" }.each do |key, label|
         values = %w[before after].map { |side| log.details.dig(side, key) }
+        if key == "rules"
+          previous, current = Array(log.details["earnings"]).map { |rule| ServiceCommission.describe(rule) }
+          if previous && current
+            [ "基础佣金", "加时佣金" ].each_with_index do |name, index|
+              rows[name] = [ previous[index], current[index] ].join(" → ") if previous[index] != current[index]
+            end
+          end
+          values = values.map { |v| v.is_a?(Hash) ? v.except("commission") : v }
+        end
         rows[label] = values.map { |v| v.nil? ? "—" : v.to_s }.join(" → ") if values.first != values.last
       end
       return Projection.new(rows.merge(subsidy(log)), false)

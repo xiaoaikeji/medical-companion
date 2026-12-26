@@ -117,6 +117,11 @@ class Log < ApplicationRecord
       rules = rules.where(actor_id: admin.id) unless access.global_admin?
       business = business.or(rules)
     end
+    if CommissionSettings.allowed?(access, admin)
+      settings = where(category: "settings", source: "admin", actor_type: "Admin", action: CommissionSettings::ACTION,
+        target_type: "Setting", target_id: Setting.where(key: "commission").select(:id))
+      business = business.or(access.global_admin? ? settings : settings.where(actor_id: admin.id))
+    end
     if access.manage_withdrawals?
       business = business.or(where(category: "settings", source: "admin", actor_type: "Admin", action: Withdrawals::Rules::ACTION,
         target_type: "Setting", target_id: Setting.where(key: "withdrawal").select(:id)))

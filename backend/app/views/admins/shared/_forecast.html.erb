@@ -4,17 +4,20 @@
       <h2 class="card-title">收益预览</h2>
       <%= render "admins/shared/field_help", label: "查看收益预览说明", text: "按本次输入计算，每笔金额单位为元。优惠用满假设有足够积分，套餐取各组佣金最高的组合。未配置的佣金或成本不按零计算。目标缺口是离预期还差多少，需补贴是预计实际要补的钱。" %>
     </div>
+    <% responsive = local_assigns[:responsive]
+       columns = { paid: "预计实收", fee: "应付佣金", difference: "扣佣后", remaining: "扣成本后",
+                   gap: "目标缺口", subsidy: "需补贴", income: "人员所得", hourly: "预计时薪" } %>
     <div class="table-responsive">
-      <table class="table table-vcenter card-table mb-0">
-        <thead><tr><th>成交方式</th><th>预计实收</th><th>应付佣金</th><th>扣佣后</th><th>扣成本后</th><th>目标缺口</th><th>需补贴</th><th>人员所得</th><th>预计时薪</th></tr></thead>
+      <table class="<%= class_names("table table-vcenter card-table mb-0", "table-mobile-md" => responsive) %>">
+        <thead><tr><th>成交方式</th><% columns.each_value do |label| %><th><%= label %></th><% end %></tr></thead>
         <tbody>
           <% @forecast.rows.each do |row| %>
-            <tr>
-              <td><%= row[:label] %></td>
-              <% %i[paid fee difference remaining gap subsidy income hourly].each do |key| %>
-                <td class="<%= "text-danger" if (key == :hourly && row[:low]) || (key.in?(%i[gap subsidy]) && row[key].to_i.positive?) %>">
-                  <%= financial_amount(row[key], unit: false) %>
-                  <% if key == :hourly && row[:low] %>低于预期<% end %>
+            <tr class="<%= "flex-row flex-wrap" if responsive %>">
+              <td class="<%= "col-12 col-md-auto text-break" if responsive %>"><%= row[:label] %></td>
+              <% columns.each do |key, label| %>
+                <% warning = (key == :hourly && row[:low]) || (key.in?(%i[gap subsidy]) && row[key].to_i.positive?) %>
+                <td data-label="<%= label if responsive %>" class="<%= "col-6 col-md-auto text-break" if responsive %>">
+                  <span class="<%= "text-danger" if warning %>"><%= financial_amount(row[key], unit: false) %><% if key == :hourly && row[:low] %> 低于预期<% end %></span>
                 </td>
               <% end %>
             </tr>

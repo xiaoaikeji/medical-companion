@@ -26,6 +26,7 @@ namespace :admins do
   end
   resource :review_settings, only: %i[show update]
   resource :complaint_settings, only: %i[show update]
+  resource :commission_settings, only: %i[show update]
   resource :withdrawal_settings, only: %i[show update]
   resources :orders, only: %i[index show] do
     post :coordinate, on: :member

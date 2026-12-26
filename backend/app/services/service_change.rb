@@ -2,7 +2,7 @@ class ServiceChange
   TEXT = %w[intro steps tags notice included excluded].freeze
   FIELDS = %i[name category_id legacy_code duration price original_price location_type recommend sort note state
               advance_booking overtime_minutes overtime_price position redeem per_yuan cap reward
-              lock_version archive_reason reason acknowledge image remove_image] + TEXT.map(&:to_sym) + Service::FLAGS.map(&:to_sym)
+              lock_version archive_reason reason acknowledge image remove_image] + ServiceCommission::FIELDS + TEXT.map(&:to_sym) + Service::FLAGS.map(&:to_sym)
 
   def initialize(record, actor, input)
     @record, @actor, @input = record, actor, input.to_h.with_indifferent_access
@@ -38,7 +38,7 @@ class ServiceChange
       before["requirements"] = prior if @record.persisted?
       groups = @record.deleted_at ? prior : ServiceSkill.parse(@input[:requirements], prior: prior)
       @record.pending_requirements = groups
-      apply!
+      apply!(admin)
       reason = Catalog.archive_reason!(@input[:archive_reason] || @input[:reason],
         was_archived: before["deleted_at"].present?, archived: @record.deleted_at.present?)
       @record.updated_at = Time.current if groups != prior
@@ -52,9 +52,17 @@ class ServiceChange
         @record.save!
       end
       ServiceSkill.replace!(@record, groups)
-      subsidy = PeizhenForecast.check!(@record, admin, confirmation, preview: preview, reason: @input[:reason]) if preview || @record.state == "selling"
+      if preview || @record.state == "selling" || (before.dig("rules", "commission") != @record.rules["commission"] && @record.state == "closed")
+        basis = [ before["code"], @input[:lock_version], @input[:commission_revision], @record.price, @record.rules["commission"] ]
+        subsidy = PeizhenForecast.check!(@record, admin, confirmation, preview: preview, reason: @input[:reason], basis: basis)
+      end
+      # Store only the reviewed numeric settings, never form tokens or request fields.
+      earnings = [ before.dig("rules", "commission"), @record.rules["commission"] ].map do |rule|
+        rule.is_a?(Hash) ? rule.slice(*ServiceCommission::KEYS) : {}
+      end
       Log.record!(actor: admin, category: "catalog", action: "service.save", target: @record,
         details: { reason: reason || subsidy&.dig(:reason), version: @record.lock_version, before: before, subsidy: subsidy, cover_change: cover_change,
+          earnings: (earnings if earnings.first != earnings.last),
           after: @record.attributes.slice(*Service::FIELDS).merge("requirements" => groups), effective_at: Time.current.iso8601(6) }.compact)
     end
   rescue Points::Error, Marketing::Error => error
@@ -70,7 +78,7 @@ class ServiceChange
     action
   end
 
-  def apply!
+  def apply!(admin)
     state = @input[:state]
     raise Catalog::Error, "请选择有效状态" unless Service::STATES.key?(state)
     if @record.deleted_at
@@ -101,6 +109,7 @@ class ServiceChange
     @record.details = @record.details.merge(@input.slice(*TEXT).to_h)
       .merge("homepage" => { "position" => @input[:position].presence }.compact)
     @record.rules = @record.rules.except("skill_groups").merge(rules)
+    ServiceCommission.apply!(@record, @input, admin)
   end
 
   def duration_in_use?

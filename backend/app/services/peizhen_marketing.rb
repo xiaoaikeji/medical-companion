@@ -22,7 +22,9 @@ module PeizhenMarketing
   def newcomer?(user, offer, number) = number == "welcome.#{offer.id}.#{user.id}"
 
   def commission(service, policy)
-    policy.slice("rate_bps", "overtime_bps", "settle_days").merge(service.rules.fetch("commission", {}))
+    terms = policy.slice("rate_bps", "overtime_bps", "settle_days").merge(service.rules.fetch("commission", {}))
+    terms.except!("rate_bps") if terms["mode"] == "fixed"
+    terms
   end
 
   def check_payment_time!(deadline, paid_at)

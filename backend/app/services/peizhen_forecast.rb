@@ -10,7 +10,7 @@ class PeizhenForecast
     end
   end
 
-  def self.check!(subject, actor, confirmation, preview: false, reason: nil)
+  def self.check!(subject, actor, confirmation, preview: false, reason: nil, basis: nil)
     raise Review.new([], nil) if preview && Catalog.source != PeizhenCatalog
     return unless Catalog.source == PeizhenCatalog
 
@@ -20,7 +20,10 @@ class PeizhenForecast
 
     rows = new(options).estimate(subject)
     risks = rows.select { |row| row[:gap].to_i.positive? }
-    token = Digest::SHA256.hexdigest([ actor.id, rows ].to_json) if risks.any?
+    if risks.any?
+      token = Digest::SHA256.hexdigest([ actor.id, rows ].to_json)
+      token = Rails.application.message_verifier("commission-estimate").generate(Digest::SHA256.hexdigest([ token, basis ].to_json)) if basis
+    end
     raise Review.new(rows, token) if preview || (token && token != confirmation)
     return unless token
 
@@ -56,7 +59,12 @@ class PeizhenForecast
       plans = plans.select { |plan| Array(subject.terms["plans"]).include?(plan.id) }
     end
     rows = services.flat_map { |s| single(s) } + plans.map { |plan| package(plan) }
-    rows.concat(outstanding(subject)) if subject.is_a?(Service) && subject.persisted?
+    if subject.is_a?(Service) || (subject.is_a?(Setting) && subject.key == "commission")
+      rows.concat(services.filter_map { |service| overtime(service) })
+      if subject.is_a?(Setting) || subject.persisted?
+        rows.concat(outstanding(subject.is_a?(Service) ? subject : nil))
+      end
+    end
     rows
   end
 
@@ -112,17 +120,32 @@ class PeizhenForecast
     rows
   end
 
+  # The base visit's per-order cost and target do not price another payment.
+  def overtime(service)
+    terms = service.rules["overtime"]
+    return unless terms
+
+    paid = terms.fetch("unit_cents")
+    rate = PeizhenMarketing.commission(service, @policy)["overtime_bps"]
+    fee = Rational(paid * rate, 10_000).round if rate
+    { label: "#{service.name} · 加时 #{terms.fetch('unit_minutes')} 分钟（未计手续费）",
+      paid: paid, fee: fee, difference: (paid - fee if fee) }
+  end
+
   # A sold card is an obligation, not a new sale. Never charge its coupon again.
   def outstanding(service)
     units = 0
     fees = 0
-    cards = PassCard.where(pass_purchase: service.related_purchases).includes(:pass_entries, :pass_purchase)
+    # Across the platform, a shared redemption group is one obligation,
+    # even if it allows multiple different services.
+    cards = PassCard.includes(:pass_entries, :pass_purchase)
+    cards = cards.where(pass_purchase: service.related_purchases) if service
     cards.find_each do |card|
       next if card.status.in?(%w[expired refunded exhausted])
 
       left = card.remaining
       card.groups.each do |key, group|
-        next unless group["items"].include?(service.code)
+        next if service && !group["items"].include?(service.code)
         count = left.fetch(key) + card.pass_entries.select { |e| e.bucket == key && e.state == "held" }.sum(&:units)
         next if count.zero?
         costs = group["items"].map { |code| commission(@by_code[code]) }

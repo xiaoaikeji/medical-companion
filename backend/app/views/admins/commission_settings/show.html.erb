@@ -1,0 +1,47 @@
+<% content_for :title, "佣金设置" %>
+<%= render layout: "admins/shared/list_page_header", locals: { title: "佣金设置", icon: :settings } do %>
+  <%= admin_action_link "修改记录", admins_operation_logs_path(operation: CommissionSettings::ACTION), icon: :history %>
+  <%= admin_action_link "服务项目", admins_services_path, icon: :edit if Catalog.access(current_admin, "service", user_access).include?(:manage) %>
+<% end %>
+<%= form_with model: @form, scope: :commission_settings, url: admins_commission_settings_path, method: :patch,
+      class: "card settings-sheet", data: { admin_form: true, unsaved: @forecast.present? || response.status >= 400 } do |form| %>
+  <%= form.hidden_field :revision %>
+  <% help = {
+       "rate" => "按优惠前的服务售价计算。项目可单独设置比例或固定金额。",
+       "overtime" => "按每笔实际履行的加时补款计算。项目可以单独设置。",
+       "days" => "从正式完单起算，填 0 表示到期立即核实。争议未解决时暂停结算。",
+       "cost" => "每次服务另付的手续费、平台补贴等。已从实收中减掉的优惠不用再填。",
+       "reserve" => "实收扣除佣金和直接成本后的目标。低于目标时，发布前需确认补贴。",
+       "travel" => "服务人员每次服务自己承担的交通等费用，用于估算实际所得。",
+       "minutes" => "加上服务时长后估算时薪，不改变排班或服务时长。",
+       "hourly" => "估算时薪低于此金额时会提示复核，不影响实际结算。" } %>
+  <% preview = capture do %>
+    <button type="submit" name="forecast_preview" value="1" class="btn" formnovalidate><%= render "layouts/admins/icon", name: :eye %>收益预览</button>
+  <% end %>
+  <%= render layout: "admins/shared/configuration_card", locals: { title: "平台佣金", record: @form, settings: true,
+        title_help: "所有来源共用。保存后用于新订单，项目单独设置的比例和固定金额优先，已下单的佣金不变。",
+        footer_actions: preview } do %>
+    <% if @form.unpublished.present? %>
+      <p class="text-secondary mb-2"><%= @form.unpublished.map { |name| CommissionSettings::LABELS.fetch(CommissionSettings::FIELDS.key(name)) }.join("、") %>尚未设置，建议值保存后生效。</p>
+    <% end %>
+    <% CommissionSettings::LABELS.each do |key, label| %>
+      <% required = CommissionSettings::TERMS.key?(key) %>
+      <% if key == "cost" %>
+        <hr class="my-3">
+        <h2 class="card-title d-flex align-items-center gap-1">收益预览参数
+          <%= render "admins/shared/field_help", label: "查看收益预览参数说明", text: "只用于测算。留空表示未知，填 0 表示确认没有这项费用或目标。" %>
+        </h2>
+      <% end %>
+      <%= render layout: "admins/shared/settings_row", locals: { form: form, field: key, label: label, required: required, help: help.fetch(key) } do %>
+        <div class="input-group">
+          <%= form.text_field key, required: required, class: "form-control", size: nil, autocomplete: "off",
+                inputmode: (key.in?(%w[minutes days]) ? "numeric" : "decimal"), placeholder: ("未设置" unless required) %>
+          <span class="input-group-text justify-content-center col-3 col-sm-2"><%= CommissionSettings::UNITS.fetch(key, "元") %></span>
+        </div>
+      <% end %>
+    <% end %>
+    <% if @forecast %>
+      <div class="mx-n3"><%= render "admins/shared/forecast", form: form, responsive: true %></div>
+    <% end %>
+  <% end %>
+<% end %>

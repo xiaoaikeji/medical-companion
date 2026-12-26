@@ -1,3 +1,22 @@
+// Submit only the active project amount. Switching units never reuses the other amount.
+document.addEventListener("DOMContentLoaded", () => {
+  const mode = document.getElementById("service_commission_mode");
+  if (!mode) return;
+  const sync = () => {
+    const active = mode.querySelector("input:checked")?.value;
+    for (const row of mode.closest("form").querySelectorAll("[data-commission-input]")) {
+      const field = row.querySelector("input");
+      row.hidden = row.dataset.commissionInput !== active;
+      field.disabled = row.hidden;
+      field.required = !row.hidden;
+      field.labels[0].classList.toggle("required", !row.hidden);
+    }
+  };
+  mode.addEventListener("change", sync);
+  window.addEventListener("pageshow", () => setTimeout(sync, 0));
+  sync();
+});
+
 // The disabled field stays in the editor. Its value is submitted separately from its availability.
 document.addEventListener("DOMContentLoaded", () => {
   const form = document.getElementById("service_state")?.closest("form") || document.querySelector("form.settings-sheet");

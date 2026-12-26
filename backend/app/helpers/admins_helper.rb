@@ -121,6 +121,7 @@ module AdminsHelper
         [ "退款记录", admins_refund_records_path, ("admins/financial_records" if kind == "refunds") ]
       ]
       finance << [ "佣金明细", admins_commissions_path, "admins/commissions" ] if user_access.read_commissions?
+      finance << [ "佣金设置", admins_commission_settings_path, "admins/commission_settings" ] if CommissionSettings.allowed?(user_access, current_admin)
       finance << [ "提现记录", admins_withdrawals_path, "admins/withdrawals" ] if user_access.read_withdrawals?
       finance << [ "提现设置", admins_withdrawal_settings_path, "admins/withdrawal_settings" ] if user_access.manage_withdrawals?
       groups << [ "财务管理", :wallet, finance ]
@@ -272,6 +273,7 @@ module AdminsHelper
     end
     actions[Appointments::ReviewRules::ACTION] = "修改评价设置" if Directory::Change.manage?(user_access, current_admin)
     actions[Appointments::ComplaintRules::ACTION] = "修改投诉时限" if Directory::Change.manage?(user_access, current_admin)
+    actions[CommissionSettings::ACTION] = "修改佣金设置" if CommissionSettings.allowed?(user_access, current_admin)
     actions[Withdrawals::Rules::ACTION] = "修改提现设置" if user_access.manage_withdrawals?
     actions.merge!(Patients::Audit::ACTIONS) if user_access.global_admin?
     actions.merge!(TakerChange::ACTIONS) if Taker.manage?(current_admin, user_access)

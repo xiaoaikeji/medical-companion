@@ -55,6 +55,7 @@ module Admins::RecordHistoryHelper
     if log.action == Appointments::ComplaintRules::ACTION && Directory::Change.manage?(user_access, current_admin)
       return admins_complaint_settings_path
     end
+    return admins_commission_settings_path if log.action == CommissionSettings::ACTION && CommissionSettings.allowed?(user_access, current_admin)
     return admins_withdrawal_settings_path if log.action == Withdrawals::Rules::ACTION && user_access.manage_withdrawals?
     if log.action == "plan.refund" && log.details["card_action"] && Marketing.log_scope("plan", current_admin, user_access).exists?(log.id)
       sale = PassPurchase.where(user_id: id, app_id: user_access.apps.select(:id)).find_by(number: log.details["number"])

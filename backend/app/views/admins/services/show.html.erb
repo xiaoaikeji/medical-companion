@@ -25,6 +25,7 @@
          "平台售价" => financial_amount(s.price), "预计时长" => (s.duration && "#{s.duration} 分钟"), "服务地点" => Service::LOCATIONS[s.location_type],
          "预约提前量" => "#{r['advance_booking'].to_i} 分钟", "加时费用" => (r["overtime"] ? "每 #{r.dig('overtime','unit_minutes')} 分钟 #{financial_amount(r.dig('overtime','unit_cents'))}" : "不提供"),
          "本人参与" => (r["requires_presence"] ? "需要" : "可代办"), "费用包含" => s.details["included"], "费用不含" => s.details["excluded"], "预约须知" => s.details["notice"] } %>
+    <% fields.merge!(ServiceCommission.summary(s)) if @manage %>
     <%= render "admins/shared/field_rows", columns: 3, fields: fields, spacious: true %>
   <% end %>
   <%= render layout: "admins/shared/form_section", locals: { title: "预约资料",
