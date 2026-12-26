@@ -11,21 +11,22 @@ module Admins
     def update
       tab_keys = MiniProgramPresentation::TABS.keys.index_with { %i[label sort_order enabled] }
       input = params.expect(presentation: [ :appearance, :lock_version,
-        { tabs: tab_keys, service_banner: MiniProgramPresentation::BANNER_FIELDS } ])
+        { tabs: tab_keys, service_banner: MiniProgramPresentation::BANNER_FIELDS,
+          service_shortcuts: MiniProgramPresentation::SERVICE_SHORTCUTS.keys } ])
       current = MiniProgramPresentation.for(@app)
       @presentation = MiniProgramPresentation.new(appearance: input[:appearance], tabs: input[:tabs]&.to_h,
-        service_banner: current.service_banner)
+        service_banner: current.service_banner, service_shortcuts: current.service_shortcuts)
+      @presentation.edit_shortcuts(input[:service_shortcuts].to_h) if input.key?(:service_shortcuts)
       @presentation.edit_banner(input[:service_banner].to_h) if input.key?(:service_banner)
       # An editor opened before the feedback entry was added only submits the original two rows.
       if @presentation.tabs && !@presentation.tabs.key?("feedback")
         @presentation.tabs["feedback"] = current.tabs.fetch("feedback")
       end
       @presentation_version = input[:lock_version]
-      unless @presentation.valid?
-        return render :show, status: :unprocessable_content
-      end
-
       @app.with_lock do
+        Category.synchronize!(shared: true) if input.key?(:service_shortcuts)
+        next unless @presentation.valid?
+
         raise ActiveRecord::StaleObjectError.new(@app, "update") if @app.lock_version.to_s != @presentation_version.to_s
 
         settings = @presentation.settings
@@ -34,6 +35,8 @@ module Admins
           Log.record!(category: "app", action: "app.page_presentation", actor: current_admin, target: @app, request: request)
         end
       end
+      return render :show, status: :unprocessable_content if @presentation.errors.any?
+
       redirect_to admins_mini_program_appearance_path(app_id: @app.id), notice: "小程序外观和底部导航已保存", status: :see_other
     rescue ActiveRecord::StaleObjectError
       redirect_to admins_mini_program_appearance_path(app_id: @app.id), alert: "应用配置已变更，请核对后重新保存", status: :see_other
@@ -41,7 +44,15 @@ module Admins
 
     private
 
-    helper_method :banner_services
+    helper_method :banner_services, :shortcut_categories
+
+    def shortcut_categories(selected)
+      @shortcut_categories ||= MiniProgramPresentation.shortcut_categories.order(:sort_order, :id).pluck(:name, :id)
+        .map { |name, id| [ "#{name} · ##{id}", id ] }
+      return @shortcut_categories if !selected || @shortcut_categories.any? { |_, id| id == selected }
+
+      [ [ "原分类不可用 · ##{selected}", selected ], *@shortcut_categories ]
+    end
 
     def banner_services
       selected = Directory.id(@presentation.service_banner["service_id"])

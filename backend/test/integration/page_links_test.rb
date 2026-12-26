@@ -203,6 +203,74 @@ class PageLinksTest < ActionDispatch::IntegrationTest
     assert_select "form[action=?]", admins_app_page_presentation_path(app)
   end
 
+  test "shortcut slots are selected per application, preserve omitted slots and clear only when requested" do
+    app = App.create!(provider: "wechat", appid: "wx-shortcuts", status: "active")
+    other = App.create!(provider: "wechat", appid: "wx-other-shortcuts", status: "active")
+    roots = %w[甲 乙 丙].map { |name| Category.create!(kind: "service", name: name) }
+    nested = Category.create!(kind: "service", parent: roots.first, name: "下级")
+    plan = Category.create!(kind: "plan", name: "方案")
+    inactive = Category.create!(kind: "service", name: "停用", state: "disabled")
+    archived = Category.create!(kind: "service", name: "归档", state: "archived")
+    path = admins_app_page_presentation_path(app)
+    form = MiniProgramPresentation.for(app).settings
+    form["tabs"].each_value { |row| row["enabled"] = row["enabled"] ? "1" : "0" }
+    mapping = { "agency" => roots.last.id, "care" => roots.second.id, "family" => roots.first.id }
+    save = lambda do |**changes|
+      patch path, params: { presentation: form.merge("lock_version" => app.reload.lock_version).merge(changes.stringify_keys) }
+    end
+    sign_in_as("operator")
+    save.call(service_shortcuts: mapping)
+    assert_response :forbidden
+    assert_empty app.reload.page_presentation
+    delete destroy_admin_session_path
+    sign_in_as("super_admin")
+    get admins_mini_program_appearance_path(app_id: app.id)
+    assert_select "script[src*='enhanced_select']", count: 1
+    assert_select "select[id^='shortcut-'][data-enhanced-select='single']", count: 3
+    assert_select "#shortcut-care option[value=off][selected]"
+    [ nested.id, plan.id, inactive.id, archived.id ].each do |id|
+      assert_select "#shortcut-care option[value=?]", id.to_s, count: 0
+    end
+    [ nested.id, plan.id, inactive.id, archived.id, "1x", "0", 2**63 ].each do |id|
+      save.call(service_shortcuts: mapping.merge("care" => id))
+      assert_response :unprocessable_content
+      assert_select "#shortcut-care-error", /启用中的服务一级分类/
+      assert_empty app.reload.page_presentation
+    end
+    first_version = app.lock_version
+    save.call(service_shortcuts: mapping)
+    assert_response :see_other
+    assert_equal mapping, app.reload.page_presentation.fetch("service_shortcuts")
+    assert_empty other.reload.page_presentation
+    refute config(app).key?("service_shortcuts")
+    save.call(service_shortcuts: { care: nested.id, family: "off" })
+    assert_response :unprocessable_content
+    assert_equal mapping, app.reload.page_presentation.fetch("service_shortcuts")
+    assert_select "#shortcut-agency option[selected][value=?]", roots.last.id.to_s
+    assert_no_changes -> { app.reload.lock_version } do
+      save.call(service_shortcuts: mapping)
+      assert_response :see_other
+      save.call(lock_version: first_version, service_shortcuts: { care: "off" })
+      assert_match(/已变更/, flash[:alert])
+    end
+    assert_equal 1, Log.where(action: "app.page_presentation", target_type: "App", target_id: app.id).count
+    %w[B C A].each do |theme|
+      save.call(appearance: theme)
+      assert_response :see_other
+      assert_equal mapping, app.reload.page_presentation.fetch("service_shortcuts")
+    end
+    roots.second.update_column(:state, "disabled")
+    get admins_mini_program_appearance_path(app_id: app.id)
+    assert_select "#shortcut-care option[selected]", /原分类不可用/
+    save.call(service_shortcuts: mapping.merge("family" => "off"))
+    assert_response :see_other
+    assert_equal mapping.except("family"), app.reload.page_presentation.fetch("service_shortcuts")
+    save.call(service_shortcuts: { care: "off", agency: "", family: "off" })
+    assert_response :see_other
+    refute app.reload.page_presentation.key?("service_shortcuts")
+    assert_equal %w[home profile], config(app)["tab_bar"].pluck("icon")
+  end
+
   test "a service banner is opt in, app scoped, versioned and independent of shared links and legacy forms" do
     app = App.create!(provider: "wechat", appid: "wx-banner-one", status: "active")
     other = App.create!(provider: "wechat", appid: "wx-banner-two", status: "active")
@@ -232,10 +300,11 @@ class PageLinksTest < ActionDispatch::IntegrationTest
       assert_empty app.reload.page_presentation
     end
     initial = app.lock_version
-    save.call(service_banner: banner)
+    save.call(service_banner: banner, service_shortcuts: { care: service.category_id })
     assert_response :see_other
     expected = banner.stringify_keys.merge("enabled" => true)
     assert_equal expected, app.reload.page_presentation.fetch("service_banner")
+    assert_equal service.category_id, app.page_presentation.dig("service_shortcuts", "care")
     assert_empty other.reload.page_presentation
     assert_equal [ link.id ], ids(config(app), "home_banner")
     refute_includes response.body, "隔离标题"
@@ -256,6 +325,9 @@ class PageLinksTest < ActionDispatch::IntegrationTest
       assert_equal "个人中心", app.page_presentation.dig("tabs", "profile", "label")
       assert_equal appearance, app.page_presentation["appearance"]
     end
+    save.call(service_shortcuts: { care: "off" })
+    assert_response :see_other
+    assert_equal expected, app.reload.page_presentation.fetch("service_banner")
     service.update!(enabled: false)
     save.call(service_banner: { enabled: "0" })
     assert_response :see_other

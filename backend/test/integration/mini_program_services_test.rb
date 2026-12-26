@@ -21,6 +21,38 @@ class MiniProgramServicesTest < ActionDispatch::IntegrationTest
         overtime: { unit_minutes: 60, unit_cents: 5000, note: "private" } })
   end
 
+  test "only explicitly bound, active first-level service categories appear in the initial A directory" do
+    refute read.key?("service_shortcuts")
+    plan = Category.create!(kind: "plan", name: "方案")
+    stored = { "family" => @home.id, "agency" => @leaf.id, "care" => @root.id, "advisor" => @root.id }
+    @a.update!(page_presentation: { service_shortcuts: stored })
+    assert_equal({ "care" => @root.id, "family" => @home.id }, read.fetch("service_shortcuts"))
+    refute read(app: @b).key?("service_shortcuts")
+    refute read(page: 2).key?("service_shortcuts")
+    refute read(category_id: @root.id).key?("service_shortcuts")
+    refute read(@row.id).key?("service_shortcuts")
+    assert_equal [ @row.id ], read(category_id: @root.id).fetch("items").pluck("id")
+    reject_query(400, "invalid_query", service_shortcuts: "1")
+    @a.update!(page_presentation: { service_shortcuts: stored.merge("agency" => plan.id) })
+    refute read["service_shortcuts"].key?("agency")
+    %w[B C].each do |appearance|
+      @a.update!(page_presentation: { appearance: appearance, service_shortcuts: stored })
+      refute read.key?("service_shortcuts")
+    end
+    @a.update!(page_presentation: { appearance: "A", service_shortcuts: stored })
+    @other.update!(enabled: false)
+    reject_query(422, "area_unavailable", area_id: @other.id)
+    @root.update_column(:state, "disabled")
+    assert_equal({ "family" => @home.id }, read.fetch("service_shortcuts"))
+    reject_query(422, "category_unavailable", category_id: @root.id)
+    @home.update_column(:state, "archived")
+    refute read.key?("service_shortcuts")
+    @a.update!(status: "disabled")
+    get path(nil), params: { area_id: @area.id }
+    assert_response :forbidden
+    refute response.parsed_body.key?("service_shortcuts")
+  end
+
   test "only the current app and first open-area directory may promote an independently sellable project" do
     refute read.key?("service_banner")
     target = service("后页项目", @home, sort: 100)

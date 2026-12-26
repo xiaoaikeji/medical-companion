@@ -13,7 +13,12 @@ class MiniProgramPresentation
   BANNER_TEXT = { "line_one" => [ "第一行标题", 11 ], "line_two" => [ "第二行标题", 11 ],
     "button" => [ "按钮文字", 12 ] }.freeze
   BANNER_FIELDS = [ :enabled, :service_id, *BANNER_TEXT.keys.map(&:to_sym) ].freeze
-  attr_accessor :appearance, :tabs, :service_banner
+  SERVICE_SHORTCUTS = { "care" => "护理服务", "agency" => "代办服务", "family" => "长者陪伴" }.freeze
+  attr_accessor :appearance, :tabs, :service_banner, :service_shortcuts
+
+  def self.shortcut_categories
+    Category.where(kind: "service", parent_id: nil, state: "active")
+  end
 
   def self.for(app)
     stored = app.page_presentation
@@ -25,7 +30,9 @@ class MiniProgramPresentation
       [ key, row ]
     end
     banner = stored["service_banner"]
-    new(appearance: stored.fetch("appearance", "A"), tabs: rows, service_banner: banner.is_a?(Hash) ? banner : {})
+    shortcuts = stored["service_shortcuts"]
+    new(appearance: stored.fetch("appearance", "A"), tabs: rows, service_banner: banner.is_a?(Hash) ? banner : {},
+      service_shortcuts: shortcuts.is_a?(Hash) ? shortcuts.slice(*SERVICE_SHORTCUTS.keys) : {})
   end
 
   # 旧表单没有横幅字段。关闭时保留原内容，不能把缺失的开关解释为关闭。
@@ -47,6 +54,29 @@ class MiniProgramPresentation
     { service_id: id, line_one: row["line_one"], line_two: row["line_two"], button: row["button"] }
   end
 
+  # 只替换本次表单明确提交的入口。留空单独关闭，不继承其它应用或首页分类。
+  def edit_shortcuts(input)
+    @changed_shortcuts = {}
+    self.service_shortcuts = (service_shortcuts || {}).dup
+    input.slice(*SERVICE_SHORTCUTS.keys).each do |key, raw|
+      if raw == "" || raw == "off"
+        service_shortcuts.delete(key)
+        next
+      end
+      id = Directory.id(raw)
+      next if id && service_shortcuts[key] == id
+
+      @changed_shortcuts[key] = service_shortcuts[key] = id
+    end
+  end
+
+  def public_service_shortcuts(catalog)
+    return {} unless appearance == "A"
+
+    service_shortcuts.to_h.select { |_, id| id.is_a?(Integer) && catalog.category?(id) }
+  end
+
+  validate :validate_shortcuts, if: -> { @changed_shortcuts.present? }
   validate :validate_banner, if: -> { @submitted_banner }
   validate do
     errors.add(:base, "请选择有效的外观") unless APPEARANCES.include?(appearance)
@@ -73,6 +103,7 @@ class MiniProgramPresentation
     end
     result = { "appearance" => appearance, "tabs" => rows }
     result["service_banner"] = service_banner if service_banner.present?
+    result["service_shortcuts"] = service_shortcuts if service_shortcuts.present?
     result
   end
 
@@ -87,6 +118,13 @@ class MiniProgramPresentation
   end
 
   private
+
+  def validate_shortcuts
+    valid_ids = self.class.shortcut_categories.where(id: @changed_shortcuts.values.compact).pluck(:id)
+    @changed_shortcuts.each do |key, id|
+      errors.add(key, "请选择启用中的服务一级分类") unless valid_ids.include?(id)
+    end
+  end
 
   def banner_text?(value, limit)
     value.is_a?(String) && value.present? && value == value.strip && value.length <= limit && !value.match?(/[[:cntrl:]]|[\u2028\u2029]/)

@@ -23,7 +23,10 @@ module Api
 
         result = @catalog.list(category_id, page)
         if page == 1 && category_id.nil?
-          banner = MiniProgramPresentation.for(@app).public_service_banner
+          presentation = MiniProgramPresentation.for(@app)
+          shortcuts = presentation.public_service_shortcuts(@catalog)
+          result[:service_shortcuts] = shortcuts if shortcuts.present?
+          banner = presentation.public_service_banner
           result[:service_banner] = banner if banner && @catalog.available?(banner.fetch(:service_id))
         end
         render json: result

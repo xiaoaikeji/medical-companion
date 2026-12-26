@@ -1,4 +1,5 @@
 <% content_for :title, "小程序外观" %>
+<%= render "admins/shared/enhanced_select_assets" if @app %>
 <%= render "admins/shared/list_page_header", title: "小程序外观", icon: :brush %>
 
 <% if @app %>
@@ -97,6 +98,28 @@
               <%= text_field_tag "#{prefix}[#{key}]", banner[key], id: "banner-#{key}",
                     class: class_names("form-control", "is-invalid": error), aria: { describedby: ("banner-#{key}-error" if error) } %>
               <%= tag.div error, id: "banner-#{key}-error", class: "invalid-feedback d-block" if error %>
+            </div>
+          <% end %>
+        </div>
+      </fieldset>
+      <fieldset class="border-top mt-4 pt-4">
+        <legend class="card-title mb-3 d-flex align-items-center gap-1">
+          外观 A 首页快捷入口
+          <%= render "admins/shared/field_help", label: "查看快捷入口说明",
+                text: "仅用于当前小程序。选择启用中的服务一级分类后，点击入口可查看该分类及下级的服务。选择“不显示”或分类失效时收起该入口。" %>
+        </legend>
+        <div class="row g-3">
+          <% MiniProgramPresentation::SERVICE_SHORTCUTS.each do |key, label| %>
+            <% selected = Directory.id(@presentation.service_shortcuts[key]) %>
+            <% error = @presentation.errors[key].first %>
+            <% categories = shortcut_categories(selected) %>
+            <div class="col-12 col-lg-4">
+              <%= label_tag "shortcut-#{key}", label, class: "form-label" %>
+              <%= select_tag "presentation[service_shortcuts][#{key}]", options_for_select(
+                    [ [ "不显示", "off" ], *categories ], selected || "off"),
+                    id: "shortcut-#{key}", class: class_names("form-select", "is-invalid": error),
+                    data: { enhanced_select: categories.size >= 50 ? "search" : "single" }, aria: { describedby: ("shortcut-#{key}-error" if error) } %>
+              <%= tag.div error, id: "shortcut-#{key}-error", class: "invalid-feedback d-block" if error %>
             </div>
           <% end %>
         </div>
