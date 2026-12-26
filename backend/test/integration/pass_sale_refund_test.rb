@@ -78,6 +78,8 @@ class PassSaleRefundTest < ActionDispatch::IntegrationTest
     get link
     assert_response :ok
     assert_select "#pass-refund-#{@number}"
+    assert_select "#pass-usage", text: /整卡冻结.*账面剩余/m
+    assert_equal %w[3 0 3 0 2 0 2 0], css_select("#pass-usage dd").map(&:text)
     assert_select "a[href=?]", admins_tasks_path(filters), text: "返回共享待办"
     grant = Setting.find_by!(key: "admin_user_access:#{@desk.id}")
     [ @buyer, @other ].each do |visible|
@@ -192,6 +194,46 @@ class PassSaleRefundTest < ActionDispatch::IntegrationTest
     assert_empty channel_item["follow_up"]
   end
 
+  test "pass usage groups include earlier redemptions and both holds regardless of the detail page" do
+    purchase
+    request_card("revoke_groups", 4500, { "pickup" => 1 })
+    booked(card: @card)
+    %w[confirmed returned].concat([ "closed" ] * 20).each do |state|
+      @card.pass_entries.create!(number: BusinessNumber.generate, user: @buyer, kind: "use",
+        state: state, bucket: "office", item: @service.code, units: 1)
+    end
+    @card.pass_entries.create!(number: BusinessNumber.generate, user: @buyer, kind: "refund",
+      state: "failed", bucket: "pickup", units: 1)
+    sign_in @desk
+    [ 1, 2 ].each do |page|
+      get admins_benefit_path("plan", @row, owner: @buyer, entry_page: page)
+      assert_response :success
+      assert_select "#pass-payment", text: /剩余可用|兑换组/, count: 0
+      assert_select "#pass-payment", text: /方案允许转赠.*是/m
+      assert_select "#pass-payment + #pass-usage + #pass-refunds + #uses"
+      assert_select "#pass-usage h3", count: 2
+      assert_select "#pass-usage", text: /#{@service.duration} 分钟.*单次退款参考 300 元/m
+      assert_select "#pass-usage", text: /售后作废|账面剩余/, count: 0
+      assert_equal %w[3 1 1 1 2 1 1 0], css_select("#pass-usage dd").map(&:text)
+    end
+  end
+
+  test "pass usage labels unavailable balances through gift and expiry" do
+    purchase
+    sign_in @desk
+    path = admins_benefit_path("plan", @row)
+    Marketing::Passes.gift!(card: @card, user: @buyer, number: "gift", deadline: 1.hour.from_now)
+    get path
+    assert_select "#pass-usage", text: /转赠中.*账面剩余/m
+    travel 2.hours
+    get path
+    assert_select "#pass-usage", text: /可用/
+    travel_to @card.activate_by
+    get path
+    assert_select "#pass-usage", text: /已过期.*账面剩余/m
+    assert_equal %w[3 3 0 0 2 2 0 0], css_select("#pass-usage dd").map(&:text)
+  end
+
   test "only selected shares are held and retired while appointments can use the rest" do
     purchase
     request_card("revoke_groups", 9000, { "pickup" => 2 })
@@ -205,6 +247,10 @@ class PassSaleRefundTest < ActionDispatch::IntegrationTest
     assert_equal "paid", @row.state
     assert_equal 81000, Memberships::Account.read(@buyer).progress["amount"]
     assert_equal 1, @sent
+    sign_in @desk
+    get admins_benefit_path("plan", @row)
+    assert_select "#pass-usage", text: /售后作废/
+    assert_equal %w[3 3 0 0 0 2 0 0 0 2], css_select("#pass-usage dd").map(&:text)
   end
 
   test "whole card exit followed by cash only does not restore stock or retire twice" do
@@ -221,6 +267,10 @@ class PassSaleRefundTest < ActionDispatch::IntegrationTest
     assert_equal "refunded", @row.state
     assert_equal 0, Memberships::Account.read(@buyer).progress["amount"]
     assert_equal 1, @card.pass_entries.count
+    sign_in @desk
+    get admins_benefit_path("plan", @row)
+    assert_select "#pass-usage", text: /已作废.*账面剩余/m
+    assert_equal %w[6 0 0 0 6], css_select("#pass-usage dd").map(&:text)
   end
 
   test "shared marketing detail and finance projections keep the approval signed and scoped" do
@@ -660,6 +710,8 @@ class PassSaleRefundTest < ActionDispatch::IntegrationTest
     assert_receipt_progress "query"
     link = check_receipt_link("collections", "purchase", @row.payment_no, "pass-payment")
     assert_includes response.body, "付款期限已过"
+    assert_select "#pass-usage", text: /尚未发卡/
+    assert_equal %w[3 — — — 2 — — —], css_select("#pass-usage dd").map(&:text)
     grant = Setting.find_by!(key: "admin_user_access:#{@desk.id}")
     grant.update!(settings: grant.settings.merge("user_ids" => [ @other.id ]))
     get link

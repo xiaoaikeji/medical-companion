@@ -10,6 +10,7 @@
       <%= link_to "待办 · #{r.data['title']}", admins_user_membership_path(@user, @context.merge(fee_id: r.id, anchor: "fee-#{r.id}")), class: "ms-auto" %>
     <% end %>
   </div>
+  <%= render "task_identity" if @desk_path %>
   <div class="card-body">
     <%= render "admins/shared/field_rows", columns: 3, fields: {
       "购买等级" => row.data["title"], "原资格" => fee_level(row.data["previous"]), "来源应用" => @origins[row.data["appid"]],

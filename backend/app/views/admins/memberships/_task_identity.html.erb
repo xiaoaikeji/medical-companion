@@ -1,0 +1,7 @@
+<div class="card-body py-3 d-flex align-items-center flex-wrap gap-3">
+  <%= render "admins/shared/user_identity", user: @user, detail: true %>
+  <div class="d-flex flex-column flex-sm-row gap-1 gap-sm-3">
+    <span class="text-secondary">编号 <%= @user.user_no %></span>
+    <span>当前等级 <%= @account.level["name"] %></span>
+  </div>
+</div>

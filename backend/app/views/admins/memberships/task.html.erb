@@ -5,11 +5,6 @@
 <%= render layout: "admins/shared/list_page_header", locals: { title: title, icon: :users } do %>
   <%= admin_action_link "返回共享待办", @desk_path, icon: :arrow_left %>
 <% end %>
-<div class="d-flex flex-wrap align-items-center mb-3 gap-2">
-  <%= render "admins/shared/user_identity", user: @user, detail: true %>
-  <span class="text-secondary">编号 <%= @user.user_no %></span>
-  <span>当前等级 <%= @account.level["name"] %></span>
-</div>
 <% if @fee %>
   <%= render "fee", row: @fee %>
 <% else %>

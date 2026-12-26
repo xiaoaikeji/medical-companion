@@ -49,6 +49,39 @@ module Admins::BenefitsHelper
     { "held" => "已预约", "confirmed" => "已核销", "returned" => "已退次", "closed" => "已取消" }.fetch(entry.state)
   end
 
+  def pass_usage(groups, card)
+    entries = card ? card.pass_entries.group_by(&:bucket) : {}
+    remaining = card&.remaining
+    groups.map do |key, group|
+      rows = entries.fetch(key, [])
+      confirmed = rows.select { |row| row.state == "confirmed" }
+      { group: group, title: group["title"].presence || key, total: group.fetch("units"), remaining: remaining&.fetch(key),
+        held: (rows.select { |row| row.state == "held" }.sum(&:units) if card),
+        redeemed: (confirmed.select { |row| row.kind == "use" }.sum(&:units) if card),
+        retired: (confirmed.select { |row| row.kind == "refund" }.sum(&:units) if card) }
+    end
+  end
+
+  def pass_usage_notice(card)
+    return "尚未发卡" unless card
+
+    case card.status
+    when "expired" then "已过期，余次不可用"
+    when "refunded" then "已作废，余次不可用"
+    when "gifting" then "转赠中，余次暂不可用"
+    else
+      "整卡冻结，余次暂不可用" if card.refund_frozen?
+    end
+  end
+
+  def pass_usage_items(group)
+    group.fetch("items").map do |code|
+      name = group.dig("names", code) || code
+      minutes = group["minutes"] || group.dig("durations", code)
+      minutes ? "#{name}（#{minutes} 分钟）" : name
+    end.join("、")
+  end
+
   def pass_refund_fields(item, details: false)
     cash = item["kind"] == "pass"
     fields = cash ? { "售后编号" => item["refund_no"] } : {}

@@ -94,6 +94,9 @@ class MembershipFeesTest < ActionDispatch::IntegrationTest
     get link
     assert_response :ok
     assert_select "#fee-refund-#{@number}"
+    assert_select "#fee-#{@row.id} .card-body", text: /#{@buyer.user_no}.*当前等级/m do
+      assert_select ".avatar-lg", count: 1
+    end
     assert_select "#gift-level, #membership-transactions", count: 0
     get admins_user_membership_path(@buyer, **filters, fee_id: @row.id, review_number: @number, review_decision: "approve")
     assert_select "#service-review"
@@ -164,6 +167,8 @@ class MembershipFeesTest < ActionDispatch::IntegrationTest
     sign_in @desk
     args = { fee_id: @row.id, review_number: @number, review_decision: "approve" }
     get admins_user_membership_path(@buyer, **args)
+    assert_select "section.card .avatar-lg", count: 1
+    assert_select "#fee-#{@row.id} .avatar-lg", count: 0
     assert_select "#service-review [data-panel='1'] strong", text: "未填写"
     assert_select "#service_review_amount[data-requested-cents], #service-review [data-over-request]", count: 0
     get admins_user_membership_path(@buyer, **args.merge(review_decision: "reject"))

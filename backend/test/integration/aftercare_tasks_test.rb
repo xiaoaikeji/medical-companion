@@ -69,7 +69,10 @@ class AftercareTasksTest < ActionDispatch::IntegrationTest
     assert_select "tbody tr", count: 1, text: /关联 2 笔/
     get css_select("tbody a").first["href"]
     assert_response :ok
-    assert_select "[id^=membership-review-]", count: 2
+    assert_select "section.card", text: /待复核.*#{@buyer.user_no}.*当前等级/m do
+      assert_select ".avatar-lg", count: 1
+      assert_select "[id^=membership-review-]", count: 2
+    end
     filters = { desk: "membership", app_id: @apps.last.id, q: @second.number }
     get admins_tasks_path(filters)
     link = css_select("tbody a").first["href"]
