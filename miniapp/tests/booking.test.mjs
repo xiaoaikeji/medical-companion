@@ -690,7 +690,7 @@ test('C06 the shared sheet keeps the reviewed draft intact until the confirm act
   assert.equal(page.reviewed.value, false)
 })
 
-function bookingReturn(second, person) {
+function bookingReturn(style, person) {
   const { a, d } = sample('halfday')
   a.team = createTeam()
   const place = {}, selection = {}, routes = [], waits = []
@@ -703,7 +703,7 @@ function bookingReturn(second, person) {
   `, {
     ref, reactive: value => value, computed: read => ({ get value() { return read() } }),
     onLoad: load => load({ id: d.item.id, person }), onShow: cb => { show = cb }, onUnload() {}, watch() {},
-    privatePage: () => ref(true), secondAppearance: ref(second), user: ref(a), businessTime: () => now,
+    privatePage: () => ref(true), secondAppearance: ref(style === 'B'), thirdAppearance: ref(style === 'C'), user: ref(a), businessTime: () => now,
     region: ref(d.region), regions: ref([d.region, '北京']), catalog: ref({ items: [d.item], days: d.days }),
     bookingTeam: ref(a.team), selectableWorkers: (draft, account) => workerOptions(account, draft),
     refreshAccount() {}, selection, place, pickPatient, changeBookingRegion, applyBookingPlace, checkSlot,
@@ -717,11 +717,10 @@ function bookingReturn(second, person) {
   return { a, d: page.d, page, show, place, selection, routes, waits }
 }
 
-for (const second of [false, true]) {
-  const style = second ? 'B' : 'A'
+for (const style of ['A', 'B', 'C']) {
   test(style + ' C07 repeated submit while waiting goes to one order and rechecks the requested worker', async () => {
     for (const lost of [true, false]) {
-      const { a, d, page, routes, waits } = bookingReturn(second, 'chen')
+      const { a, d, page, routes, waits } = bookingReturn(style, 'chen')
       page.mode.value = '慢响应'
       const first = page.send(false, true)
       await page.send(false, true)
@@ -738,7 +737,7 @@ for (const second of [false, true]) {
   })
 
   test(style + ' C01/03 returning from a campus cannot silently opt into platform dispatch', () => {
-    const { a, d, page, show, place } = bookingReturn(second, 'zhao')
+    const { a, d, page, show, place } = bookingReturn(style, 'zhao')
     const start = d.start
     Object.assign(place, { key: d.key, result: { ...d } })
     show()
@@ -764,7 +763,7 @@ for (const second of [false, true]) {
   })
 
   test(style + ' C01/05 selected worker is rechecked after return, city and calendar changes', () => {
-    const { a, d, page, show } = bookingReturn(second, 'chen')
+    const { a, d, page, show } = bookingReturn(style, 'chen')
     const start = d.start
     page.calendar()
     const original = page.dayIndex.value

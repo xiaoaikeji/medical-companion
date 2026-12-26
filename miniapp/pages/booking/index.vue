@@ -1,5 +1,6 @@
 <script setup>
-import { secondAppearance } from '@/store/appearance.js'
+import BookingThird from './components/booking_third.vue'
+import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
 import { addPoints, claim, refreshAccount } from '@/utils/benefits.js'
 import { careIcons } from '@/config/care-icons.js'
 import { ref, computed, reactive, watch } from 'vue'
@@ -17,6 +18,7 @@ import { bookingDays, bookingPeriods } from '@/utils/booking-time.js'
 import { simulation } from '@/mock/booking.js'
 import { localTime, formatTime, day, money } from '@/utils/format.js'
 const valid = privatePage()
+const detailed = computed(() => secondAppearance.value || thirdAppearance.value)
 const d = reactive({
   key: 'D' + Date.now(),
   requested: '',
@@ -114,7 +116,7 @@ function openPlans() {
 }
 function viewCoupons() {
   if (!valid.value || !trial.value || dismiss.value) return
-  if (!secondAppearance.value) return go('benefits/index', { tab: 'coupons' })
+  if (!detailed.value) return go('benefits/index', { tab: 'coupons' })
   // 领券后报价列表可能重新排序，仍沿用进弹层前的本单方案，确认才换券。
   if (!d.plan) d.plan = total.value.id
   go('benefits/index', { tab: 'coupons', service: d.item.id })
@@ -159,6 +161,23 @@ const staffWarning = computed(() => {
   return '原指定人员当前不可约，请换人或改期'
 })
 watch(staffWarning, value => { if (value) reviewed.value = false })
+const fieldWarnings = computed(() => ({
+  ...errors.value,
+  phone: attempted.value || checkedPhone.value ? issues.value.phone : '',
+  emergency: attempted.value ? emergencyError.value : '',
+}))
+const scheduleHint = computed(() => {
+  if (limit.value.reason) return limit.value.reason
+  if (!d.start || staffWarning.value) return ''
+  const slot = constraints.value
+  return slot.error || (slot.empty ? '该时段无人可接，可改期或申请客服协调。' : '')
+})
+const blocked = computed(() => {
+  if (!d.item || previous.value) return ''
+  const item = catalog.value?.items.find(s => s.id === d.item.id)
+  if (!item || item.stopped) return item ? '项目已停止履约' : '项目已下架'
+  return serviceChanged() ? '项目或预约条件有变化，请返回服务详情重新核对' : ''
+})
 function selectWorker(id) {
   if (dismiss.value) return
   if (id && !otherWorkers.value.some(p => p.id === id)) return toast('该人员已不可约，请重选')
@@ -231,7 +250,7 @@ onUnload(() => {
 function switchCity(city) {
   if (!regions.value.includes(city) || !changeBookingRegion(d, city)) return
   checkedCare.value = reviewed.value = false
-  message.value = '已切换服务地，保留对象与联系人，请重新核对地点、人员和时间'
+  message.value = thirdAppearance.value ? '已切换服务地，服务对象与联系人已保留' : '已切换服务地，保留对象与联系人，请重新核对地点、人员和时间'
 }
 function chooseRegion(city) {
   if (city === d.region) return closePanel()
@@ -245,7 +264,10 @@ function family() {
 }
 function location() {
   place.key = d.key
-  place.result = null
+  // 编辑时只在当前草稿的地点通道回显，不把地址写进路由或持久化。
+  place.result = thirdAppearance.value && d.location ? {
+    region: d.region, campus: d.campus, location: d.location, district: d.district,
+  } : null
   go('booking/place', { region: d.region, home: home.value ? 1 : 0 })
 }
 const fields = reactive({})
@@ -344,10 +366,11 @@ async function send(coordinate = false, confirming = false) {
   if (d.start && constraints.value.error) return warn(constraints.value.error)
   if (total.value.reason) return warn(total.value.reason + '，请重新选择结算方式')
   if (secondAppearance.value && !reviewed.value) return warn('请阅读并确认服务内容和费用说明')
-  if (secondAppearance.value && !coordinate && !duplicate && !confirming) {
+  if (detailed.value && !coordinate && !duplicate && !confirming) {
     panel.value = '确认预约信息'
     return
   }
+  if (detailed.value && !reviewed.value) return warn('请重新核对预约信息')
   const shown = total.value
   d.clockAt = businessTime()
   if (mode.value === '提交时变价') {
@@ -386,6 +409,16 @@ async function send(coordinate = false, confirming = false) {
   if (mode.value === '提交超时') return warn('提交超时，请重试以查询原单，不会重复下单')
   showOrder(r.order)
 }
+function reviewDraft() {
+  if (thirdAppearance.value && !previous.value && total.value.reason)
+    return total.value.reason === '请先确认时间' ? calendar() : openPlans()
+  return send()
+}
+function confirmBooking() {
+  if (!valid.value || panel.value !== '确认预约信息' || dismiss.value) return
+  if (thirdAppearance.value && !reviewed.value) return toast('请核对服务内容和费用说明')
+  return send(false, true)
+}
 function showOrder(o) {
   if (o.status === '待付款' && !o.amount) settle(user.value, o)
   go(
@@ -406,8 +439,8 @@ function again() {
 </script>
 <template>
   <page-meta :page-style="panel ? 'overflow:hidden' : ''" />
-  <view v-if="valid" class="care-page bc checkout" :class="{ 'care-second': secondAppearance }">
-    <view class="care-header"><custom-page-header :title="secondAppearance ? '填写服务订单' : '确认订单'" :inverse="!secondAppearance" back /></view>
+  <view v-if="valid" class="care-page bc checkout" :class="{ 'care-second': secondAppearance, 'booking-c': thirdAppearance }">
+    <view class="care-header"><custom-page-header :title="thirdAppearance ? '填写预约' : secondAppearance ? '填写服务订单' : '确认订单'" :inverse="!detailed" back /></view>
     <custom-page-status
       v-if="error || !d.item"
       theme-class="care-state"
@@ -417,9 +450,22 @@ function again() {
       :primary="d.item ? '重新加载' : '返回上一页'"
       @primary="d.item ? (error = false) : back()"
     />
+    <custom-page-status v-else-if="thirdAppearance && blocked" theme-class="care-state" kind="empty"
+      :title="blocked" primary="返回重选" @primary="back()" />
     <template v-else>
       <view v-if="busy" class="sending" @touchmove.stop.prevent>正在核对预约，请稍候</view>
-      <template v-if="secondAppearance">
+      <booking-third v-if="thirdAppearance"
+        :item="d.item" :region="d.region" :home="home" :elder="elder" :agency="agency" :urgent="urgent"
+        :message="message" :errors="fieldWarnings" :patient="patient ? patient.name + ' · ' + familyHint(patient, user.family) : ''"
+        :suggested="suggested" :contact="d.contact" :phone="d.phone" :task="d.task" :delivery="d.delivery"
+        :location="d.location" :time="d.start ? formatTime(d.start) : d.undecided ? '待补时间' : ''"
+        :time-hint="!d.start && !d.undecided && !limit.reason ? '最早可约 ' + formatTime(limit.earliest) : ''"
+        :conflict="scheduleHint" :staff="d.staffRequired ? '请重新选择安排方式' : staffName" :staff-warning="d.staffRequired ? '' : staffWarning" :care-label="careLabel"
+        :remark="d.remark" :plan="planDisplay" :notice="notice"
+        @open="panel = $event" @family="family" @contact="d.contact = $event" @phone="d.phone = $event"
+        @blur="checkedPhone = true" @task="d.task = $event" @location="location" @calendar="calendar"
+        @care="care" @remark="d.remark = $event" @plans="openPlans" />
+      <template v-else-if="secondAppearance">
         <view class="steps">
           <view class="progress" />
           <view class="step-names"><text>填写订单</text><text>{{ !total.reason && !total.amount ? '确认权益' : '在线支付' }}</text><text>专人服务</text><text>服务完成</text></view>
@@ -616,7 +662,14 @@ function again() {
         ><view class="bc-note bc-spaced">开发预览 · {{ mode || '切换预约样例' }} ›</view></picker
       >
       <view class="bc-bar">
-        <view v-if="secondAppearance" class="review">
+        <view v-if="thirdAppearance" class="fee-link" aria-role="button" hover-class="bc-press" @tap="panel = '费用明细'">
+          <view class="fee">
+            <text v-if="!total.reason">{{ constraints.empty ? '预估' : '应付' }}</text>
+            <text class="amount">{{ total.reason ? '费用待核对' : '¥' + money(total.amount) }}</text>
+          </view>
+          <text class="detail-label">明细</text>
+        </view>
+        <view v-else-if="secondAppearance" class="review">
           <view class="ack" aria-role="checkbox" :aria-checked="reviewed" @tap="reviewed = !reviewed">
             <text class="check" :class="{ checked: reviewed }">{{ reviewed ? '✓' : '' }}</text>我已阅读并确认
           </view>
@@ -630,20 +683,21 @@ function again() {
           @authorized="verifyPhone" @denied="refuse" @failed="toast('验证失败，预约草稿已保留')">
           <view class="bc-primary verify">{{ binding ? '正在验证…' : '验证账号手机' }}</view>
         </custom-phone-authorization>
-        <view v-else class="bc-primary submit" :class="{ waiting: secondAppearance && !reviewed && !previous }" hover-class="bc-press" @tap="send()">{{
+        <view v-else class="bc-primary submit" :class="{ waiting: secondAppearance && !reviewed && !previous }" hover-class="bc-press" @tap="reviewDraft">{{
           busy
             ? '正在提交…'
             : previous
               ? '重试查询'
+              : thirdAppearance ? (total.reason === '请先确认时间' ? '选择时间' : total.reason ? '核对费用' : '核对预约')
               : !total.amount && !total.reason
                 ? '确认使用权益'
                 : secondAppearance ? (total.reason ? '重新核对费用' : '确认订单（' + (constraints.empty ? '预估 ' : '应付 ') + currency(total.amount) + '）') : '提交订单'
         }}</view>
       </view>
-      <custom-panel v-if="panel" :second="secondAppearance" :title="panel === '服务时间' ? '选择服务时间' : panel === '服务内容' ? d.item.name + panel : panel" :dismiss="dismiss" @close="closePanel">
+      <custom-panel v-if="panel" :second="detailed" :title="panel === '服务时间' ? '选择服务时间' : panel === '服务内容' ? d.item.name + panel : panel" :dismiss="dismiss" @close="closePanel">
         <template v-if="panel === '服务内容'">
-          <view class="explanation">{{ d.item.name }}{{ d.item.perVisit ? '按次收费，' : '含' }}{{ serviceDuration(d.item) }}。{{ d.item.includes.join('、') }}。{{ addTime }}。</view>
-          <view class="bc-primary understood" hover-class="bc-press" @tap="dismiss = true">我知道了，开始预约</view>
+          <view class="explanation">{{ thirdAppearance ? '' : d.item.name }}{{ d.item.perVisit ? '按次收费，' : '含' }}{{ serviceDuration(d.item) }}。{{ d.item.includes.join('、') }}。{{ addTime }}。</view>
+          <view class="bc-primary understood" hover-class="bc-press" @tap="dismiss = true">{{ thirdAppearance ? '返回填写' : '我知道了，开始预约' }}</view>
         </template>
         <template v-if="panel === '服务地区'">
           <view class="bc-options">
@@ -670,19 +724,23 @@ function again() {
             <view class="bc-row">交接方式<text class="bc-val">{{ d.delivery }}</text></view>
           </template>
           <view class="bc-row">{{ d.item.name }} · {{ serviceDuration(d.item) }}<text class="bc-val">{{ planDisplay }}</text></view>
+          <view v-if="thirdAppearance" class="bc-note">{{ d.item.includes.join('、') }}</view>
           <view class="bc-between bill">{{ constraints.empty ? '预估金额' : '应付金额' }}<text>{{ total.reason || currency(total.amount) }}</text></view>
           <view class="bc-note">{{ constraints.empty ? '暂时无人可接，客服协调前不收费。' : total.pass ? '确认后占用 1 次卡次，不发起支付。' : notice }}</view>
+          <view v-if="thirdAppearance" class="ack" aria-role="checkbox" :aria-checked="reviewed" @tap="reviewed = !reviewed">
+            <view class="check" :class="{ checked: reviewed }" />已核对服务内容和费用说明
+          </view>
           <view class="bc-between">
             <view class="bc-line bc-grow" @tap="dismiss = true">返回修改</view>
-            <view class="bc-primary bc-grow confirm-order" @tap="send(false, true)">{{ busy ? '正在提交…' : '确认提交' }}</view>
+            <view class="bc-primary bc-grow confirm-order" :class="{ locked: thirdAppearance && !reviewed }" @tap="confirmBooking">{{ busy ? '正在提交…' : thirdAppearance && total.pass && !constraints.empty ? '确认用卡' : '确认提交' }}</view>
           </view>
         </template>
         <template v-if="panel === '费用明细'">
-          <view class="bc-row">{{ d.item.name }} · {{ serviceDuration(d.item) }}<text>{{ currency(d.price) }}</text></view>
-          <view class="bc-note">可用 {{ Math.max(0, user.points) }} 分 · {{ pointsUnavailable(total, d.item, user.points) || (total.points ? '已计入本次抵扣' : '本次保留积分') }}</view>
+          <view class="bc-row">{{ d.item.name }} · {{ serviceDuration(d.item) }}<text v-if="!thirdAppearance || total.off || total.credit || total.reason">{{ currency(d.price) }}</text></view>
+          <view class="bc-note"><text v-if="!thirdAppearance || user.points > 0">可用 {{ Math.max(0, user.points) }} 分 · </text>{{ pointsUnavailable(total, d.item, user.points) || (total.points ? '已计入本次抵扣' : '本次保留积分') }}</view>
           <view v-if="total.reason" class="bc-alert">{{ total.reason }}，请重新选择</view>
           <template v-else>
-            <view class="bc-row">{{ total.label }}{{ total.pass ? ' · 占用1次' : '' }}<text>{{ total.off ? '−' + currency(total.off) : '无抵扣' }}</text></view>
+            <view class="bc-row">{{ thirdAppearance && total.id === 'member' ? '会员优惠' : total.label }}{{ total.pass ? ' · 占用1次' : '' }}<text>{{ total.off ? '−' + currency(total.off) : '无抵扣' }}</text></view>
             <view v-if="total.points" class="bc-row">使用 {{ total.points }} 积分<text>−{{ currency(total.credit) }}</text></view>
             <view class="bc-between bill">{{ constraints.empty ? '预估金额' : '应付金额' }}<text>{{ currency(total.amount) }}</text></view>
           </template>
@@ -728,7 +786,7 @@ function again() {
                   :hover-class="x.disabled ? 'none' : 'slot-pressed'" :hover-start-time="0"
                   :hover-stay-time="70" @tap="selectTime(x.start)">
                   <text>{{ x.label }}</text>
-                  <text v-if="secondAppearance" class="time-state">{{ x.disabled ? '不可约' : x.start === d.start ? '已选' : '可选' }}</text>
+                  <text v-if="detailed" class="time-state">{{ x.disabled ? '不可约' : x.start === d.start ? '已选' : '可选' }}</text>
                 </view>
               </view>
             </view>
@@ -755,7 +813,7 @@ function again() {
         >
         <template v-if="panel === '服务人员'">
           <view v-if="staffWarning" class="bc-alert">{{ staffWarning }}</view>
-          <view v-if="secondAppearance && !otherWorkers.length" class="bc-note">暂时没有可指定的人员，请改选时间或由平台安排。</view>
+          <view v-if="detailed && !otherWorkers.length" class="bc-note">暂时没有可指定的人员，请改选时间或由平台安排。</view>
           <view
             class="bc-row platform"
             @tap="selectWorker('')"
@@ -817,9 +875,9 @@ function again() {
             <view class="bc-grow">
               <text v-if="!p.reason && trial.total.id === p.id" class="selected-label">✓ 已选</text>
               {{ p.label }}
-              <view class="bc-note">{{ choiceInfo(p) }}</view>
+              <view v-if="!thirdAppearance || p.pass || p.reason || trial.total.id !== p.id" class="bc-note">{{ choiceInfo(p) }}</view>
             </view>
-            <text v-if="!p.reason" class="bc-link">实付 ¥{{ money(p.amount) }}</text>
+            <text v-if="!p.reason && (!thirdAppearance || trial.total.id !== p.id)" class="bc-link">实付 ¥{{ money(p.amount) }}</text>
           </view>
           <view class="bc-row coupons" hover-class="bc-press" @tap="viewCoupons">
             领取优惠券<text class="bc-link">去领券 ›</text>
@@ -835,11 +893,11 @@ function again() {
             </text>
           </view>
           <view class="plan-summary">
-            <view v-if="!trial.total.reason && secondAppearance" class="bc-note breakdown">
-              售价 {{ currency(d.price) }} · {{ trial.total.pass ? '用卡 1 次' : trial.total.coupon ? '用券 1 张' : trial.total.label }}{{ trial.total.off ? ' −' + currency(trial.total.off) : '' }} · {{ trialDuration }}
+            <view v-if="!trial.total.reason && detailed" class="bc-note breakdown">
+              <text v-if="!thirdAppearance || trial.total.off || trial.total.credit">售价 {{ currency(d.price) }} · </text>{{ trial.total.pass ? '用卡 1 次' : trial.total.coupon ? '用券 1 张' : thirdAppearance && trial.total.id === 'member' ? '会员优惠' : trial.total.label }}{{ trial.total.off ? ' −' + currency(trial.total.off) : '' }} · {{ trialDuration }}
             </view>
             <view class="bc-between payable" v-if="!trial.total.reason">
-              <text>本次用 {{ trial.total.points }} 分，抵 ¥{{ money(trial.total.credit) }}</text>
+              <text v-if="!thirdAppearance || trial.total.points">本次用 {{ trial.total.points }} 分，抵 ¥{{ money(trial.total.credit) }}</text>
               <text class="due">应付 ¥{{ money(trial.total.amount) }}</text>
             </view>
             <view v-else class="bc-alert">{{ trial.total.reason }}，请重新选择</view>
@@ -1071,3 +1129,4 @@ function again() {
   padding: 12px 26px;
 }
 </style>
+<style scoped lang="scss" src="./checkout-third.scss"></style>

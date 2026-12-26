@@ -1,0 +1,68 @@
+/* C 的两张预约页沿用原生表单和业务弹层。 */
+.booking-c {
+  --care-brand:#14817f;
+  --care-status-ink:#244145;
+  --care-status-action:#ed742b;
+  --care-status-muted:#646e79;
+  --care-background:#f4f5f9;
+  --care-text:#202328;
+  --care-muted:#646e79;
+  --care-action:#ed742b;
+  --care-link:#147875;
+  --care-border:#eef0f3;
+  --care-price:#de6019;
+  --care-tint:#e9f9f6;
+  --care-gold:#4dbcb4;
+  color:var(--care-text);
+  background:var(--care-background);
+  padding-bottom:calc(88px + env(safe-area-inset-bottom));
+  .care-header { background:#fff; }
+  .bc-bar { padding:16rpx 32rpx calc(16rpx + env(safe-area-inset-bottom)); border-radius:30rpx 30rpx 0 0; border:none; box-shadow:0 -5rpx 20rpx #29364a07; }
+  .bc-primary,.bc-line { padding:18rpx 20rpx; font-size:max(14px,30rpx); font-weight:500; }
+  .bc-line { color:var(--care-link); border-color:#91d0cb; }
+  .bc-bar .bc-primary { font-size:32rpx; min-height:max(44px,94rpx); }
+  .bc-note,.earliest,.period-label,.duration,.calendar-heading,.payable { color:var(--care-muted); }
+  .bc-note { font-size:max(12px,25rpx); }
+  .bc-row { min-height:max(46px,94rpx); border-color:var(--care-border); font-size:max(14px,28rpx); color:#252734; overflow-wrap:anywhere; }
+  .bc-row input { color:var(--care-text); }
+  .bc-link,.bc-val { color:var(--care-link); }
+  .bc-val { font-weight:400; }
+  .bc-chip { min-height:44px; background:var(--care-background); color:#48515d; border:1px solid transparent; font-size:max(13px,26rpx); }
+  .bc-chip.bc-on { background:var(--care-tint); border-color:#46bcb3; color:var(--care-link); }
+  .bc-alert { color:#a8421e; background:#fff3ec; }
+}
+.checkout.booking-c {
+  .fee-link,.fee { display:flex; align-items:center; flex-wrap:wrap; gap:12rpx; }
+  .fee-link { min-height:44px; row-gap:0; font-size:max(12px,25rpx); }
+  .amount { font-variant-numeric:tabular-nums; color:var(--care-price); font-weight:650; font-size:38rpx; }
+  .detail-label { color:var(--care-link); padding-right:8rpx; }
+  .detail-label::after { content:''; display:inline-block; width:9rpx; height:9rpx; margin-left:10rpx; border-top:2rpx solid; border-left:2rpx solid; transform:rotate(45deg); }
+  .submit,.account-gate { flex:none; min-width:42%; }
+  .ack { justify-content:flex-start; font-size:max(13px,26rpx); }
+  .check { width:34rpx; height:34rpx; margin-right:12rpx; }
+  .check.checked::after { display:block; content:''; width:14rpx; height:7rpx; border:solid #fff; border-width:0 0 3rpx 3rpx; transform:rotate(-45deg); margin:8rpx auto; }
+  .locked { background:#f3f4f7; color:#686e79; }
+  .simulate .bc-note { text-align:center; padding:18rpx; }
+  .explanation { border:none; border-radius:18rpx; color:#325859; background:var(--care-tint); }
+  .bc-title { color:var(--care-text); border:none; padding:0; }
+  .time,.day { color:#126e6a; border:1px solid #b4dedb; background:#f5fcfb; }
+  .day { color:var(--care-text); background:var(--care-background); border-color:transparent; }
+  .time { flex-direction:column; font-variant-numeric:tabular-nums; gap:4rpx; padding:12rpx 0; }
+  .time-state { font-size:11px; font-weight:400; }
+  .calendar .bc-on,.toggle.enabled { color:white; background:linear-gradient(120deg,#36b4a8,#208c91); border-color:transparent; }
+  .calendar .bc-muted { color:#858994; background:#f2f3f6; border-color:transparent; text-decoration:none; }
+  .time.bc-on::after { content:none; }
+  .choice { border-color:#e4e8ed; padding:18rpx; border-radius:22rpx; }
+  .choice.selected,.toggle { color:var(--care-link); background:var(--care-tint); border-color:#70c6bd; }
+  .selected-label { color:var(--care-link); }
+  .unavailable { color:#737b86; background:#f7f8fa; }
+  .plan-summary { position:sticky; bottom:0; background:white; border-top:1rpx solid var(--care-border); }
+  .plan-summary .bc-note { line-height:1.5; padding:0; }
+  .due { margin-left:auto; color:var(--care-price); }
+  .payable { flex-wrap:wrap; margin:12rpx 0 18rpx; }
+  .bc-grow { min-width:0; overflow-wrap:anywhere; }
+  .time-state,.toggle { flex:none; }
+  .option text { flex:none; }
+  .bc-row .bc-link { display:flex; align-items:center; min-height:40px; }
+  .sending { background:#1b343b9c; }
+}
