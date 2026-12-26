@@ -3,6 +3,7 @@ import assert from 'node:assert/strict'
 import { orderMoney, filters, ownOrders, badgeText, orderCard } from '../utils/orders.js'
 import { badgeSamples, orders } from '../mock/orders.js'
 import { readFileSync } from 'node:fs'
+import { runInNewContext } from 'node:vm'
 
 test('A05 真实分组计数、可见的角标边界和账号隔离', () => {
   const samples = badgeSamples()
@@ -61,4 +62,50 @@ test('C17 下单后不申请订阅或要求关注，仍从付款结果进入原�
   assert.match(detail, /{{ order.status }}/)
   assert.match(detail, /@tap="returnToOrders"/)
   assert.match(detail, /open\('orders\/after'\)/)
+})
+
+test('外观 C · 本人列表只增加本地项目图，换号收回旧摘要和动作，零单与空筛选分开', () => {
+  const script = readFileSync(new URL('../pages/orders/index.vue', import.meta.url), 'utf8')
+    .split('</script>')[0].replace('<script setup>', '').replace(/^import .*$/gm, '')
+  const local = { ...orders[0], patient: '示例姓名', phone: '勿展示', item: { photo: '/static/care/fullday.jpg' } }
+  const all = [local, { ...orders[2], item: { photo: 'https://example.invalid/image' } }, ...orders.filter(o => o.owner === 'other')]
+  const ref = value => ({ value })
+  const computed = read => ({ get value() { return read() } })
+  const owner = ref('demo'), filter = ref('全部'), thirdAppearance = ref(true)
+  const calls = []
+  const noop = () => {}
+  const page = runInNewContext(script + '\n;({ showFilters, rows, visit, showMore, select })', {
+    ref, computed, owner, filter, filters, orderCard, thirdAppearance, configurationStatus: ref('demo'),
+    orderCount: computed(() => ownOrders(all, owner.value).length),
+    visibleOrders: computed(() => ownOrders(all, owner.value, filter.value)),
+    watch: noop, onShow: noop, onUnload: noop, onHide: noop, onPullDownRefresh: noop, startPreview: noop,
+    uni: { switchTab: e => calls.push(e.url), pageScrollTo: noop }, go: (url, params) => calls.push([url, params.no]),
+  })
+  const paid = page.rows.value[0], due = page.rows.value[1]
+  assert.deepEqual(paid, { ...orderCard(local), photo: local.item.photo })
+  assert.equal(due.photo, undefined)
+  assert.doesNotMatch(JSON.stringify(paid), /示例姓名|勿展示/)
+  assert.equal(paid.amountLabel, '398')
+  page.visit(due, 'pay')
+  assert.deepEqual(calls.pop(), ['booking/pay', due.no])
+  page.select('已完成')
+  assert.equal(page.showFilters.value, true)
+  assert.equal(page.rows.value.length, 0)
+  page.showMore()
+  assert.equal(filter.value, '全部')
+  assert.equal(calls.length, 0)
+  owner.value = 'other'
+  page.visit(paid)
+  page.visit(due, 'pay')
+  assert.equal(calls.length, 0)
+  assert.deepEqual(page.rows.value.map(o => o.no), ['OTHER'])
+  owner.value = 'empty'
+  assert.equal(page.showFilters.value, false)
+  page.showMore()
+  assert.equal(calls.pop(), '/pages/service/index')
+  owner.value = null
+  assert.equal(page.rows.value.length, 0)
+  thirdAppearance.value = false
+  owner.value = 'demo'
+  assert.deepEqual(page.rows.value[0], orderCard(local))
 })

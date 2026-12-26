@@ -12,13 +12,13 @@ const ref = value => ({ value })
 const computed = read => ({ get value() { return read() } })
 
 // 直接执行预览页脚本。只替代微信回调、会话和页面栈，不访问外部服务。
-function mount(lab = { closed: true, epoch: 1, successor: 'new' }, target = {}) {
+function mount(lab = { closed: true, epoch: 1, successor: 'new' }, target = {}, theme = 'B') {
   const state = { calls: 0, chats: 0, returns: 0, login: async () => {}, privacy: 'clear' }
   let load, unload, hide
   const signedIn = ref(false)
   const api = {
     ref, computed, lab, signedIn, appearanceClass: ref('appearance-themed'), loginFailureState, demoMode: true, preview: ref(true),
-    secondAppearance: ref(true), careAppearance: ref(true), configurationStatus: ref('demo'),
+    secondAppearance: ref(theme === 'B'), thirdAppearance: ref(theme === 'C'), careAppearance: ref(true), configurationStatus: ref('demo'),
     onLoad(fn) { load = fn }, onUnload(fn) { unload = fn }, onHide(fn) { hide = fn },
     watch(source, fn, options) { if (options?.immediate) fn(source.value) },
     getCurrentPages: () => [{}, {}], uni: { navigateBack() { state.returns++ } },
@@ -39,7 +39,7 @@ function mount(lab = { closed: true, epoch: 1, successor: 'new' }, target = {}) 
     openEnterpriseChat() { state.chats++ },
   }
   const page = runInNewContext(script('pages/ucenter/login.vue') +
-    '\n;({ login, rejectPrivacy, privacyVisible, register, feedback, buttonText })', api)
+    '\n;({ login, rejectPrivacy, privacyVisible, register, feedback, buttonText, loginBlocked, loginClass, careLogin })', api)
   load(target)
   return { ...page, lab, state, unload, hide: () => hide?.() }
 }
@@ -109,6 +109,59 @@ test('B05 普通登录仍可重试，客服来源只在登录成功后继续', a
   await v.login()
   assert.equal(v.state.chats, 1)
   assert.equal(v.state.returns, 0)
+})
+
+test('C 登录只走原有隐私回调，拒绝或关闭不登录，重进后主动登录并返回原页', async () => {
+  const lab = { closed: false, epoch: 1 }
+  const first = mount(lab, {}, 'C')
+  assert.equal(first.loginClass.value, 'login-third')
+  assert.equal(first.careLogin.value, false)
+  first.state.privacy = 'ask'
+  await first.login()
+  assert.equal(first.privacyVisible.value, true)
+  await first.login()
+  first.rejectPrivacy()
+  first.unload()
+  assert.equal(first.state.calls, 0)
+  assert.equal(first.state.returns, 1)
+  const second = mount(lab, {}, 'C')
+  assert.equal(second.buttonText.value, '体验登录')
+  second.state.privacy = 'pending'
+  const pending = second.login()
+  await second.login()
+  second.unload()
+  second.state.resume()
+  await pending
+  assert.equal(second.state.calls, 0)
+  const retry = mount(lab, {}, 'C')
+  retry.state.privacy = 'ask'
+  await retry.login()
+  retry.privacyVisible.value = false // 微信发回同意事件，只关闭指引
+  retry.state.privacy = 'clear'
+  assert.equal(retry.state.calls, 0)
+  await retry.login()
+  assert.equal(retry.state.calls, 1)
+  assert.equal(retry.state.returns, 1)
+  const login = read('pages/ucenter/login.vue')
+  assert.match(login, /open-type="agreePrivacyAuthorization"/)
+  assert.doesNotMatch(login, /getPhoneNumber|bindPhone|手机号快捷登录/i)
+})
+
+test('C 停用后不再显示可登录状态，注销后仍须另作确认，A、B 原入口不变', async () => {
+  const lab = { closed: false, disabled: true, epoch: 3 }
+  const v = mount(lab, {}, 'C')
+  assert.equal(v.loginBlocked.value, true)
+  assert.equal(v.buttonText.value, '暂不能登录')
+  await v.login()
+  assert.equal(v.state.calls, 0)
+  lab.disabled = false
+  lab.closed = true
+  assert.equal(v.buttonText.value, '重新注册')
+  await v.login()
+  assert.equal(v.buttonText.value, '确认重新注册')
+  assert.equal(v.state.calls, 0)
+  assert.equal(mount(lab, {}, 'A').careLogin.value, true)
+  assert.match(mount(lab).loginClass.value, /login-second/)
 })
 
 test('F02 B 只展示当前有效机构数据，加载、失败和停用收回旧资料，重试后恢复', () => {

@@ -4,11 +4,14 @@ import { appearanceClass } from '@/store/appearance.js'
 import { lab, consume, restoreLogin } from '@/store/local.js'
 import { preview } from '@/store/catalog.js'
 import { onHide } from '@dcloudio/uni-app'
-import { careAppearance, secondAppearance } from '@/store/appearance.js'
+import { careAppearance, secondAppearance, thirdAppearance } from '@/store/appearance.js'
 const register = ref(null)
-const careLogin = computed(() => preview.value && careAppearance.value && !secondAppearance.value)
+const thirdLogin = computed(() => preview.value && thirdAppearance.value)
+const loginBlocked = computed(() => lab.disabled && thirdLogin.value)
+const careLogin = computed(() => preview.value && careAppearance.value && !secondAppearance.value && !thirdLogin.value)
 const secondLogin = secondAppearance
-const loginClass = computed(() => secondLogin.value ? 'care-page care-second login-second' : appearanceClass.value)
+const loginClass = computed(() => secondLogin.value ? 'care-page care-second login-second'
+  : thirdLogin.value ? 'login-third' : appearanceClass.value)
 function cancelRegistration() {
   if (register.value) feedback.value = ''
   register.value = null
@@ -20,6 +23,7 @@ function currentRegistration(attempt) {
 }
 // #endif
 // #ifndef PEIZHEN_PREVIEW
+const loginBlocked = false
 const careLogin = false
 const secondLogin = false
 const loginClass = appearanceClass
@@ -66,8 +70,9 @@ watch(signedIn, active => {
 const retryingProfile = computed(() => profileRetry.value && signedIn.value)
 const buttonText = computed(() => {
   // #ifdef PEIZHEN_PREVIEW
+  if (loginBlocked.value) return '暂不能登录'
   if (currentRegistration(register.value)) return busy.value ? '注册中…' : '确认重新注册'
-  if (secondLogin.value && lab.closed) return '重新注册'
+  if (lab.closed && (secondLogin.value || thirdLogin.value)) return '重新注册'
   // #endif
   if (retryingProfile.value) return busy.value ? '读取中…' : '重新读取'
   return busy.value ? '登录中…' : demoMode ? '体验登录' : '微信登录'
@@ -159,7 +164,10 @@ function rejectPrivacy() {
     <view :class="{ 'care-header': careLogin || secondLogin }"><custom-page-header title="授权登录" :inverse="careLogin" back /></view>
     <view class="login-content">
       <!-- #ifdef PEIZHEN_PREVIEW -->
-      <view v-if="secondLogin" class="identity">
+      <view v-if="thirdLogin" class="wordmark">
+        <image src="/static/care/watermark.png" mode="aspectFit" aria-hidden="true" />小艾陪诊
+      </view>
+      <view v-else-if="secondLogin" class="identity">
         <image class="brand" src="/static/care/watermark.png" mode="aspectFit" aria-label="小艾陪诊" />
         <view class="brand-name">小艾陪诊</view>
       </view>
@@ -181,6 +189,10 @@ function rejectPrivacy() {
             ? (register ? '原来的资料、订单与授权不会转入新账号。' : '如需继续使用小艾陪诊，请重新注册。') : '登录后可查看订单、家庭档案和账号资料。' }}</text>
           <text v-if="feedback && !register" class="permission-result" role="status">{{ feedback }}</text>
         </template>
+        <view v-else-if="thirdLogin" class="registration">
+          <text v-if="lab.disabled">账号已停用，请联系平台核实</text>
+          <text v-else-if="lab.closed && !register">原账号已注销，继续使用需重新注册</text>
+        </view>
         <template v-else>
         <!-- #endif -->
         <text class="permission-title">{{ demoMode ? '本机体验' : '微信账号登录' }}</text>
@@ -188,13 +200,17 @@ function rejectPrivacy() {
         <!-- #ifdef PEIZHEN_PREVIEW -->
         </template>
         <!-- #endif -->
-        <button class="login-button" :disabled="busy" @tap="login">{{ buttonText }}</button>
+        <button class="login-button" :disabled="busy || loginBlocked" @tap="login">{{ buttonText }}</button>
         <!-- #ifdef PEIZHEN_PREVIEW -->
         <view v-if="preview && lab.disabled" class="bc-note" @tap="restoreLogin()">开发预览 · 恢复账号</view>
         <!-- #endif -->
         <text v-if="feedback && !secondLogin" class="permission-result" role="status">{{ feedback }}</text>
       </view>
       <!-- #ifdef PEIZHEN_PREVIEW -->
+      <view v-if="thirdLogin" class="privacy-note">
+        <view v-if="demoMode">仅供本机体验，不会登录真实微信账号</view>
+        <text v-if="privacySupported" class="privacy-link" aria-role="link" @tap="openPrivacy">{{ privacyName }}</text>
+      </view>
       <view v-if="secondLogin && demoMode" class="local-note">仅供本机预览，不会登录真实微信账号</view>
       <!-- #endif -->
     </view>
@@ -274,5 +290,26 @@ function rejectPrivacy() {
 .login-second .privacy-copy { color:var(--care-text); margin:28rpx 0; }
 .login-second .privacy-link { color:var(--care-link); }
 .login-second .privacy-reject { line-height:44px; color:var(--care-muted); margin-top:8px; }
+.login-third { min-height:100vh; background:white; display:flex; flex-direction:column; color:#292d30; }
+.login-third .login-content { flex:1; display:flex; flex-direction:column; padding:0 44rpx calc(68rpx + env(safe-area-inset-bottom)); }
+.wordmark { display:flex; align-items:center; justify-content:center; gap:12rpx; padding-top:min(190rpx,12vh); font-size:62rpx; line-height:1.25; font-weight:750; letter-spacing:-1rpx; }
+.wordmark image { height:72rpx; width:76rpx; }
+.login-third .permission { border:0; margin:0; padding:min(284rpx,17.5vh) 0 48rpx; position:relative; }
+.registration { position:absolute; left:0; right:0; bottom:calc(100% - min(258rpx,15.5vh)); font-size:max(13px,27rpx); color:#535e62; }
+.login-third .login-button { height:auto; margin:0; border-radius:21rpx; line-height:max(48px,122rpx); font-size:max(17px,37rpx); font-weight:600; background:linear-gradient(98deg,#56c6aa,#56cbe0); box-shadow:0 5rpx 21rpx #319baf2b; }
+.login-third .login-button[disabled] { color:#566469; background:#edf1f3; box-shadow:none; }
+.login-third .bc-note { color:#277c80; padding:22rpx 0; }
+.login-third .permission-result { color:#a34a23; }
+.privacy-note { margin-top:auto; font-size:max(12px,24rpx); line-height:1.7; color:#61686c; }
+.login-third .privacy-link { color:#ac5423; font-weight:500; }
+.privacy-note .privacy-link { display:inline-flex; align-items:center; justify-content:center; min-height:44px; overflow-wrap:anywhere; }
+.login-third .privacy-mask { align-items:flex-end; background:#0009; }
+.login-third .privacy-dialog { width:100%; max-width:none; max-height:85vh; overflow-y:auto; border-radius:22rpx 22rpx 0 0; background:white; padding:70rpx 42rpx calc(98rpx + env(safe-area-inset-bottom)); display:flex; flex-wrap:wrap; justify-content:center; gap:0 28rpx; }
+.login-third .privacy-title { width:100%; text-align:left; font-size:max(15px,30rpx); }
+.login-third .privacy-copy { width:100%; color:#5e656a; font-size:max(13px,26rpx); margin:27rpx 0 76rpx; line-height:1.6; }
+.login-third .privacy-agree,.login-third .privacy-reject { flex:none; margin:0; padding:0; width:236rpx; line-height:max(44px,84rpx); border-radius:10rpx; font-size:max(15px,30rpx); }
+.login-third .privacy-agree { background:#37a899; }
+.login-third .privacy-reject { order:-1; color:#2c3134; background:#f3f4f5; }
+.login-third .privacy-title,.login-third .privacy-copy { order:-2; }
 /* #endif */
 </style>

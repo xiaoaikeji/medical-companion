@@ -1,6 +1,7 @@
 <script setup>
 import { careIcons } from '@/config/care-icons.js'
-import { secondAppearance } from '@/store/appearance.js'
+import ListThird from './components/list_third.vue'
+import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
 import ListSecond from './components/list_second.vue'
 import { computed, watch, ref } from 'vue'
 import { onShow, onHide, onUnload, onPullDownRefresh } from '@dcloudio/uni-app'
@@ -8,7 +9,7 @@ import { filters, orderCard } from '@/utils/orders.js'
 import { configurationStatus } from '@/store/app-configuration.js'
 import { handleTabShow, requestTabLogin } from '@/utils/guest-tab.js'
 import { startPreview, preview } from '@/store/catalog.js'
-import { filter, owner, orderEntry, orderState, visibleOrders, fetchOrders } from '@/store/orders.js'
+import { filter, owner, orderCount, orderEntry, orderState, visibleOrders, fetchOrders } from '@/store/orders.js'
 
 import { go, synchronizeOrders, lab } from '@/store/local.js'
 function visit(o,action='') {
@@ -17,7 +18,13 @@ function visit(o,action='') {
 }
 const url = '/pages/orders/index'
 const focusTab = computed(() => 'tab-' + Math.max(0, filters.indexOf(filter.value) - 2))
-const rows = computed(() => visibleOrders.value.map(orderCard))
+const showFilters = computed(() => owner.value && (!thirdAppearance.value || orderCount.value > 0 || filter.value !== '全部'))
+const rows = computed(() => visibleOrders.value.map(row => {
+  const summary = orderCard(row)
+  // C 列表只附带原项目本地配图，仍由 orderCard 决定其余可见字段。
+  if (thirdAppearance.value && row.item?.photo?.startsWith('/static/care/')) summary.photo = row.item.photo
+  return summary
+}))
 watch(configurationStatus, startPreview, { immediate: true })
 const now = ref(Date.now())
 let timer, lastEntry
@@ -51,18 +58,23 @@ onPullDownRefresh(async () => {
 </script>
 
 <template>
-  <view v-if="preview" class="care-page" :class="{ 'care-second': secondAppearance }">
+  <view v-if="preview" class="care-page" :class="{ 'care-second': secondAppearance, 'orders-third': thirdAppearance }">
     <view class="care-header">
-      <custom-page-header title="我的订单" :inverse="!secondAppearance" />
-      <view v-if="owner" class="filter-strip">
-        <scroll-view scroll-x enhanced :show-scrollbar="false" :scroll-into-view="focusTab">
+      <custom-page-header title="我的订单" :inverse="!secondAppearance && !thirdAppearance" />
+      <view v-if="showFilters" class="filter-strip">
+        <scroll-view class="strip-scroll" scroll-x enhanced :show-scrollbar="false" :scroll-into-view="focusTab">
           <view class="tabs">
-            <view v-for="(name,i) in filters" :id="'tab-' + i" :key="name" class="filter" :class="{ act: filter === name }" @tap="select(name)">{{ name }}</view>
+            <view v-for="(name,i) in filters" :id="'tab-' + i" :key="name" class="filter" :class="{ act: filter === name }" @tap="select(name)">
+              <image v-if="thirdAppearance && filter === name" class="curve" src="/static/care/c-curve.svg" aria-hidden="true" />
+              <text>{{ name }}</text>
+            </view>
           </view>
         </scroll-view>
       </view>
     </view>
-    <custom-page-status v-if="!owner" theme-class="care-state" kind="lock" title="登录后查看订单"
+    <list-third v-if="thirdAppearance" :guest="!owner" :disabled-account="lab.disabled" :rows="rows" :state="orderState" :filter="filter" :now="now"
+      @login="requestTabLogin(url)" @visit="visit" @retry="fetchOrders()" @more="showMore" />
+    <custom-page-status v-else-if="!owner" theme-class="care-state" kind="lock" title="登录后查看订单"
       description="登录后可查看本人的预约和服务进度" primary="去登录" @primary="requestTabLogin(url)" />
     <list-second v-else-if="secondAppearance" :rows="rows" :state="orderState" :filter="filter" :now="now"
       @visit="visit" @retry="fetchOrders()" @more="showMore" />
@@ -139,4 +151,19 @@ onPullDownRefresh(async () => {
 .care-second .filter { box-sizing:border-box; flex:none; min-width:20vw; padding:0 14rpx; height:max(44px,98rpx); line-height:max(44px,98rpx); font-size:max(13px,29rpx); white-space:nowrap; color:#736f6c; }
 .care-second .act { color:#343331; }
 .care-second .act::after { width:100%; height:3rpx; bottom:0; border-radius:0; background:#393939; }
+.orders-third { --care-background:#f4f5f9; --care-text:#272d32; }
+.orders-third .care-header { background:white; }
+.orders-third .filter-strip { background:linear-gradient(white,#f4f5f9); padding:10rpx 24rpx 0; }
+.orders-third .strip-scroll { border-radius:18rpx 18rpx 0 0; overflow:hidden; background:linear-gradient(102deg,#65c6b6,#53bfc6); }
+.orders-third .filter-strip::after { display:none; }
+.orders-third .tabs { background:transparent; padding:0; }
+.orders-third .filter { flex:none; white-space:nowrap; font-size:max(13px,28rpx); min-width:18.72vw; padding:0 26rpx; color:white; line-height:max(44px,86rpx); }
+.orders-third .act { color:#198385; }
+.orders-third .act::after { background:#52bfc0; bottom:9rpx; height:5rpx; }
+.orders-third .curve { position:absolute; inset:0; width:100%; height:100%; }
+.orders-third .filter text { position:relative; }
+.orders-third .act:first-child::before,.orders-third .act:last-child::before { content:''; position:absolute; top:0; bottom:0; width:50%; background:white; }
+.orders-third .act:first-child::before { left:0; }
+.orders-third .act:last-child::before { right:0; }
+.orders-third .simulate { color:#70787d; padding-top:4px; }
 </style>
