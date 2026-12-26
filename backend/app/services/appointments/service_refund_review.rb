@@ -27,8 +27,7 @@ module Appointments
         decision.in?(%w[approve reject])
       Admins::UserAccess.with_order_handler(admin) do |scope, actor|
         orders = scope.appointments.where(id: Directory.id(id))
-        raise Patients::Denied unless orders.exists?
-        PaymentReceiver.locked(orders) { |order| yield new(order, actor, number, decision) }
+        ServiceRefund.with_review_locks(orders, number) { |order| yield new(order, actor, number, decision) }
       end
     end
     private_class_method :locked, :new

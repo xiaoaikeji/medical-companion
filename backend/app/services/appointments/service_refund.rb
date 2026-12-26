@@ -28,10 +28,14 @@ module Appointments
 
     def self.locked(session, id)
       raise Patients::Denied unless session.is_a?(Patients::Session)
-      session.transaction do |buyer, identity|
-        scope = Order.appointments.where(user_id: buyer.id, id: Directory.id(id))
-        raise Patients::Denied unless scope.exists?
-        PaymentReceiver.locked(scope) { |order| yield new(order, identity) }
+      scope = Order.appointments.where(id: Directory.id(id))
+      keys = nil
+      resolve_bindings = lambda do |user_id|
+        keys = binding_keys(scope.where(user_id: user_id).select(:user_id, :app_id, :payment).take)
+        keys.fetch(:bindings).map(&:first)
+      end
+      session.transaction(resolve_binding_ids: resolve_bindings) do |buyer, identity|
+        with_order(scope.where(user_id: buyer.id), keys) { |order| yield new(order, identity) }
       end
     end
 
@@ -62,11 +66,59 @@ module Appointments
       end
     end
 
+    # The current session, applicant, booking origin and payer may all
+    # differ. Both sides lock the relevant bindings by id before the buyer.
+    def self.binding_keys(order, number = nil)
+      raise Patients::Denied unless order
+      request = order.service_refunds.find { |item| item["refund_no"] == number } if number
+      payer = order.payment["identity_id"]
+      applicant = request&.dig("identity_id")
+      bindings = UserApp.where(user_id: order.user_id)
+      origin = bindings.where(provider: "wechat", appid: App.where(id: order.app_id).select(:appid))
+      linked = origin.or(bindings.where(id: [ payer, applicant ].compact)).order(:id)
+      { user: order.user_id, origin: order.app_id, payer: payer, applicant: applicant,
+        bindings: linked.pluck(:id, :provider, :appid) }
+    end
+
+    # Never acquire a replacement binding out of order after waiting. Only
+    # the fresh locked row can authorize the action or establish a balance.
+    def self.with_order(scope, keys, number = nil)
+      PaymentReceiver.locked(scope.where(user_id: keys.fetch(:user))) do |order|
+        unless binding_keys(order, number) == keys
+          raise Catalog::Error, "原申请或付款账号已变化，请重新核实"
+        end
+        yield order
+      end
+    end
+    private_class_method :binding_keys, :with_order
+
+    def self.with_review_locks(scope, number, execution: false, &block)
+      Order.uncached do
+        Order.transaction do
+          hint = scope.select(:user_id, :app_id, :payment, :refund).take
+          # After submission, a receipt depends on the original transaction,
+          # not on live bindings. Never use this path to initiate a refund.
+          raise Payments::DeliveryError, "找不到原支付单" if execution && !hint
+          if execution && hint.service_refunds.any? { |r| r["refund_no"] == number && r["attempted"] }
+            next PaymentReceiver.locked(scope) do |order|
+              raise Payments::InvalidResult unless ServiceRefundReceipt.new(order, number).item["attempted"]
+              block.call(order)
+            end
+          end
+
+          keys = binding_keys(hint, number)
+          ids = keys.fetch(:bindings).map(&:first)
+          locked = UserApp.where(user_id: keys.fetch(:user), id: ids).order(:id).lock("FOR SHARE").pluck(:id)
+          raise Catalog::Error, "申请或付款账号已变化，请重新核实" unless locked == ids
+          with_order(scope, keys, number, &block)
+        end
+      end
+    end
+
     def self.follow_up!(admin, id, version:, refund_no:, action:)
       Admins::UserAccess.with_order_handler(admin) do |scope, actor|
         row = scope.appointments.where(id: Directory.id(id))
-        raise Patients::Denied unless row.exists?
-        PaymentReceiver.locked(row) do |order|
+        with_review_locks(row, refund_no) do |order|
           raise Catalog::Error, "请核对原退款单号" unless refund_no.is_a?(String) && Payments::NUMBER.match?(refund_no)
           request = ServiceRefundReceipt.new(order, refund_no).item
           balance = RefundBalance.new(order)
