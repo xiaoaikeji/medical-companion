@@ -170,6 +170,31 @@ class AppointmentComplaintTest < ActionDispatch::IntegrationTest
     assert_no_difference("Fund.count") { withdraw(submit_case("after", row_ids: [ @row.id, @segment.id ])) }
   end
 
+  test "overdue notices distinguish the first reply from an update on the complaint" do
+    @row = booked
+    claim = submit_case
+    sign_in @desk
+    section = "#complaint-#{claim['no']}"
+    travel 72.hours
+    get admins_order_path(@row)
+    assert_select section, text: /首次回应超时、反馈超时，请尽快告知用户处理进展或结果/
+
+    handle_case(claim, "reply")
+    get admins_orders_path(complaint: "response")
+    assert_select "tbody tr", count: 0
+    get admins_orders_path(complaint: "feedback")
+    assert_select "nav[aria-label='投诉跟进'] a.active", text: "反馈超时"
+    assert_select "tbody tr", count: 1
+    get admins_order_path(@row)
+    assert_select "#{section} .text-danger span", text: "反馈超时，请尽快告知用户处理进展或结果"
+
+    handle_case(current_case(claim), "progress")
+    get admins_order_path(@row)
+    assert_select "#{section} .text-danger", count: 0
+    get admins_orders_path(complaint: "open")
+    assert_select "tbody tr", count: 1
+  end
+
   test "handler filters and returns to this family, restricted materials and operation links recheck access" do
     @row = booked
     claim = submit_case(photos: [ image ])
@@ -182,11 +207,12 @@ class AppointmentComplaintTest < ActionDispatch::IntegrationTest
     get admins_orders_path(context)
     assert_select "tbody tr", count: 1
     assert_select "a[href=?]", admins_order_path(@row, context.merge(anchor: "complaint-#{claim['no']}")), text: "详情"
+    assert_select "nav[aria-label='投诉跟进'] a.active", text: "首次回应超时"
     assert_not_includes response.body, "希望核对到场时间"
     get admins_order_path(@row, context)
     assert_response :ok
     assert_select "a[href=?]", admins_orders_path(context), text: "返回预约订单"
-    assert_select "#complaint-#{claim['no']}", text: /首响超时/
+    assert_select "#complaint-#{claim['no']}", text: /首次回应超时，请尽快回复用户/
     photo = complaint_photo_admins_order_path(@row)
     proof = { no: claim["no"], attachment_id: claim["attachment_ids"].first, mode: "view" }
     post photo, params: proof

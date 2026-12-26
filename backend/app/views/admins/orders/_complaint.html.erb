@@ -30,13 +30,15 @@
     <% fields = { "投诉编号" => no, "涉及服务" => scope_label, "实际服务人员" => staff }
        if task.open?
          fields["提交时间"] = commission_time(data["submitted_at"])
-         fields[data["first_reply_at"] ? "首次回应" : "回应截止"] = commission_time(data["first_reply_at"] || data["respond_by"])
+         fields[data["first_reply_at"] ? "首次回应" : "首次回应截止"] = commission_time(data["first_reply_at"] || data["respond_by"])
          fields[data["feedback_at"] ? "首次反馈" : "反馈截止"] = commission_time(data["feedback_at"] || data["resolve_by"])
        end %>
     <%= render "admins/shared/field_rows", fields: fields, columns: 3, spacious: true %>
-    <% if task.overdue?(:response) || task.overdue?(:feedback) %>
+    <% overdue = %w[response feedback].select { |stage| task.overdue?(stage.to_sym) } %>
+    <% if overdue.any? %>
       <div class="text-danger mt-2 d-flex gap-1 align-items-center">
-        <%= render "layouts/admins/icon", name: :alert %><%= [("首响超时" if task.overdue?(:response)), ("反馈超时" if task.overdue?(:feedback))].compact.join("、") %>，请尽快跟进
+        <%= render "layouts/admins/icon", name: :alert %>
+        <span><%= Admins::OrderList::COMPLAINTS.values_at(*overdue).join("、") %>，<%= overdue.include?("feedback") ? "请尽快告知用户处理进展或结果" : "请尽快回复用户" %></span>
       </div>
     <% end %>
     <ol class="timeline mt-3 mb-0">

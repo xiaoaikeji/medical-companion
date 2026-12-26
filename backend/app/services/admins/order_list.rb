@@ -11,7 +11,7 @@ module Admins
     GROUPS = { "materials" => "材料待办", "overdue" => "补交超时" }.freeze
     MATERIALS = GROUPS.merge(Appointments::Materials::LABELS).freeze
 
-    COMPLAINTS = { "open" => "待跟进", "response" => "首响超时", "feedback" => "反馈超时",
+    COMPLAINTS = { "open" => "待跟进", "response" => "首次回应超时", "feedback" => "反馈超时",
       "closed" => "已结案", "withdrawn" => "已撤销" }.freeze
 
     def self.complaint(scope, key)
