@@ -26,11 +26,18 @@ module Admins
       rows.compact
     end
 
-    def self.purchases(access)
+    def self.purchases(access, unissued: false)
       return PassPurchase.none unless access.review_cards? && access.review_memberships?
 
       held = PassCard.joins(:holder).merge(access.users).select(:pass_purchase_id)
-      PassPurchase.joins(:user).merge(access.users).where(app_id: access.apps.wechat_mini_programs.select(:id), id: held)
+      scope = PassPurchase.joins(:user).merge(access.users).where(app_id: access.apps.wechat_mini_programs.select(:id))
+      issued = scope.where(id: held)
+      return issued unless unissued
+
+      # Before a payment settles there may be no holder yet. Never widen
+      # access to a purchase that already has a card or a different holder.
+      pending = scope.where(state: %w[reserved closed]).where.not(payment_no: nil).where.not(id: PassCard.select(:pass_purchase_id))
+      issued.or(pending)
     end
 
     # Progress has no app_id column value. The completed transaction, not
@@ -162,7 +169,7 @@ module Admins
       candidates = latest_refund(original_claims)
         .where("item->>'decision' = 'auto_service' AND item->>'status' = 'approved'")
       keys = candidates.select(:id, :lock_version, :details, :refund, :payment_no).filter_map do |order|
-        [ order.id, order.lock_version ] if Appointments::CompensationReview.refund_pending?(order)
+        [ order.id, order.lock_version ] unless Appointments::CompensationReview.confirmation_visible?(order)
       end
       return if keys.empty?
 

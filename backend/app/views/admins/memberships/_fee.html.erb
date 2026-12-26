@@ -20,7 +20,7 @@
       "在途占用" => (financial_amount(row.net - row.available) if row.paid.to_i.positive?),
       "剩余可退" => (financial_amount(row.available) if row.paid.to_i.positive?),
       "上笔购买" => (row.data.dig("previous", "purchase") unless @desk_path && !user_access.global?), "后续购买" => links.map(&:number).join("、").presence,
-      "支付单号" => row.payment_no, "核账提示" => Appointments::PaymentReceiver::ISSUES[row.payment["issue"]]
+      "支付单号" => row.payment_no, "核账提示" => (receipt_warning(row) if user_access.review_memberships?)
     }.compact, hints: { "升级时抵扣" => "来自上一笔付费资格，只能抵升级费用，不能退成现金。" } %>
     <% if links.any? { |r| r.state.in?(%w[active paying created]) } %>
       <div class="text-warning mt-3">后续购买仍依赖这笔资格，请先处理后单。</div>

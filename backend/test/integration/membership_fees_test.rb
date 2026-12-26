@@ -1,8 +1,10 @@
 require "test_helper"
+require_relative "../support/receipt_task_checks"
 %w[appointment_setup appointment_benefits appointment_arrival appointment_cash wechat_http_test wechat_pay_protocol
   appointment_service appointment_refund_channel].each { |name| require_relative "../support/#{name}" }
 
 class MembershipFeesTest < ActionDispatch::IntegrationTest
+  include ReceiptTaskChecks
   include AppointmentService
   include AppointmentRefundChannel
   Request = MembershipFees::Request
@@ -459,6 +461,7 @@ class MembershipFeesTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_equal 3900, @row.reload.paid
     assert_equal "reconcile", @row.state
+    assert_receipt_progress "qualification"
     assert_equal "basic", account.current["level"]
     assert_raises(Catalog::Error) { Request.preview(@b, @row.id, intent: "balance") }
   end
@@ -476,11 +479,14 @@ class MembershipFeesTest < ActionDispatch::IntegrationTest
     assert_equal "succeeded", channel_item["status"]
     assert_equal 6000, @row.refunded
     assert channel_item["follow_up"].present?
+    assert_receipt_progress "level"
+    check_receipt_link("remedies", "fee", @number, "fee-refund-#{@number}")
     assert_raises(Memberships::Conflict) { Purchase.quote(@a, "diamond") }
     silver.update!(payment: original)
     approve({}, decision: "retry")
     assert_empty channel_item["follow_up"]
     assert_equal silver.number, account.current["purchase"]
+    assert_receipt_progress
     assert_raises(Catalog::Error) { approve({}, decision: "retry") }
     notice(receipt("SUCCESS", cash: @amount))
     assert_response :success
@@ -508,7 +514,9 @@ class MembershipFeesTest < ActionDispatch::IntegrationTest
 
   test "cashier timeout uses the original query and confirmed close, then holds a late receipt for review" do
     buy(pay: false)
+    assert_receipt_progress
     travel 16.minutes
+    assert_receipt_progress "query"
     state = "NOTPAY"
     stub_query(@row) { data(@row, state: state) }
     stub_close(@row) { state = "CLOSED" }
@@ -517,6 +525,8 @@ class MembershipFeesTest < ActionDispatch::IntegrationTest
     notify(@row, data(@row))
     assert_response :success
     assert_equal "late", @row.reload.payment["issue"]
+    assert_receipt_progress "check"
+    check_receipt_link("collections", "fee", @row.payment_no, "fee-#{@row.id}")
     assert_equal @transaction, @row.payment["transaction_no"]
     assert_nil @row.paid
     assert_equal "basic", account.current["level"]

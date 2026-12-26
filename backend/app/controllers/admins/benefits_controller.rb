@@ -163,6 +163,10 @@ module Admins
         @context = SharedTasks.context(params)
         @desk_path = admins_tasks_path(@context)
         @records = AftercareTasks.purchases(user_access)
+        if action_name == "show" && @context[:desk].in?(%w[all collections]) && user_access.review_cards? && user_access.review_memberships?
+          checks = ReceiptTasks.new(user_access, Time.current).purchase_checks
+          @records = @records.or(AftercareTasks.purchases(user_access, unissued: true).where(id: checks))
+        end
         @records = @records.where(app_id: @context[:app_id]) if @context[:app_id]
       end
       @record = @records.find(params[:id]) if params[:id]

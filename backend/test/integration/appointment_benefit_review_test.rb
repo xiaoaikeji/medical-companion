@@ -1,9 +1,11 @@
 require "test_helper"
+require_relative "../support/receipt_task_checks"
 %w[appointment_setup appointment_benefits appointment_arrival appointment_cash wechat_http_test wechat_pay_protocol appointment_service].each do |file|
   require_relative "../support/#{file}"
 end
 
 class AppointmentBenefitReviewTest < ActionDispatch::IntegrationTest
+  include ReceiptTaskChecks
   include AppointmentService
   Flow = Appointments::Completion
   Request = Appointments::BenefitRequest
@@ -175,6 +177,8 @@ class AppointmentBenefitReviewTest < ActionDispatch::IntegrationTest
     assert_equal "pending", item["status"]
     assert_equal [ "coupon" ], item["follow_up"].keys
     assert_equal 5000, @buyer.reload.points
+    assert_receipt_progress "restore"
+    check_receipt_link("remedies", "benefit", @number, "benefit-#{@number}")
     assert_raises(Catalog::Error) { Request.preview(@b, @row.id) }
     Coupon.skip_callback(:update, :before, callback)
     callback = nil
@@ -185,6 +189,7 @@ class AppointmentBenefitReviewTest < ActionDispatch::IntegrationTest
     end
     assert_equal "available", @coupon.reload.status
     assert_raises(Catalog::Error) { decide(quote, decision: "retry") }
+    assert_receipt_progress
   ensure
     Coupon.skip_callback(:update, :before, callback) if callback
   end

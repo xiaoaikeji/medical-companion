@@ -1,8 +1,10 @@
 require "test_helper"
+require_relative "../support/receipt_task_checks"
 %w[appointment_setup appointment_benefits appointment_arrival appointment_cash wechat_http_test wechat_pay_protocol
   appointment_service appointment_refund_channel].each { |name| require_relative "../support/#{name}" }
 
 class AppointmentOvertimeExecutionTest < ActionDispatch::IntegrationTest
+  include ReceiptTaskChecks
   include AppointmentService
   include AppointmentRefundChannel
 
@@ -182,10 +184,13 @@ class AppointmentOvertimeExecutionTest < ActionDispatch::IntegrationTest
     assert_equal 2000, @row.refunded
     assert channel_item["follow_up"].present?
     assert_not follow("restore")
+    assert_receipt_progress "difference"
+    check_receipt_link("remedies", "overtime", @number, "extra-refund-#{@number}")
     @row.reload.details["commission"]["status"] = "paused"
     @row.update_column(:details, @row.details) # Simulate an inconsistent external legacy write.
     assert follow("restore")
     assert_equal [ "pending", 1500 ], @row.reload.details["commission"].values_at("status", "cents")
+    assert_receipt_progress
     assert_raises(Catalog::Error) { follow("restore") }
     assert_equal 1, @sent
   end

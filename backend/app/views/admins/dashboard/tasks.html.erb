@@ -49,15 +49,15 @@
           <% kind = row.task_kind
              issue = row.task_status
              number = task_number(row)
-             label = Admins::FulfillmentTasks::LABELS[issue] || Admins::AftercareTasks::REVIEWS[issue] || kinds.fetch(kind)
+             label = Admins::SharedTasks::ISSUES.dig(kind, issue) || Admins::FulfillmentTasks::LABELS[issue] || kinds.fetch(kind)
              anchor = row.task_section || "#{kind}-#{row.task_no}"
-             state = { "pending" => { "complaint" => "待回应", "low" => "待跟进", "appeal" => "待受理" }[kind],
+             state = Admins::ReceiptTasks::STATES[row.task_progress] || { "pending" => { "complaint" => "待回应", "low" => "待跟进", "appeal" => "待受理" }[kind],
                        "processing" => "处理中", "exit" => "待审核", "dispatch" => "待派单", "coordinate" => "待协调",
                        "leave" => "待核对", "reply" => "待复核", "checkin" => "待核实", "absence" => "待联系",
                        "full_refund" => "待核实", "level" => "待复核" }
                        .fetch(issue, kind.in?(%w[aftercare compensation]) ? "待审核" : "待跟进")
              late = row.response_late || row.feedback_late
-             color = late ? "danger" : (row.deadline || issue == "processing" ? "orange" : "blue") %>
+             color = late ? "danger" : (row.deadline || issue == "processing" || row.task_progress ? "orange" : "blue") %>
           <tr>
             <%= admin_list_id(row.id) %>
             <td class="px-2">

@@ -1,4 +1,5 @@
 require "test_helper"
+require_relative "../support/receipt_task_checks"
 %w[appointment_setup appointment_benefits appointment_arrival appointment_cash wechat_http_test wechat_pay_protocol].each do |file|
   require_relative "../support/#{file}"
 end
@@ -6,6 +7,7 @@ end
 require_relative "../support/appointment_service"
 
 class AppointmentOvertimeTest < ActionDispatch::IntegrationTest
+  include ReceiptTaskChecks
   include AppointmentService
 
   test "cash service plus a separate verified charge changes only purchased time and original calendar" do
@@ -224,6 +226,8 @@ class AppointmentOvertimeTest < ActionDispatch::IntegrationTest
     @pay.query!(row.id)
     assert_equal "closing", row.reload.payment["issue"]
     assert_equal 0, ledger.minutes
+    assert_receipt_progress "closing"
+    check_receipt_link("collections", "overtime", row.payment_no, "extra-#{row.id}")
     assert_equal @at + 310.minutes, calendar[:extended_until]
     state = "CLOSED"
     @pay.query!(row.id)
@@ -264,6 +268,7 @@ class AppointmentOvertimeTest < ActionDispatch::IntegrationTest
       else
         assert_equal 5000, row.paid
         assert_equal "review", row.details["extension_state"]
+        assert_receipt_progress "extension"
         assert_nil row.details["extra_hold"]
       end
       assert_empty row.fulfillment

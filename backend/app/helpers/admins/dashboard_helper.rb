@@ -1,9 +1,22 @@
 module Admins::DashboardHelper
+  def receipt_warning(record)
+    payment = record.payment
+    issue = Appointments::PaymentReceiver::ISSUES[payment["issue"]]
+    return issue if issue.present?
+    return "原资格已变化，请核对本笔会费和售后进度" if record.state == "reconcile"
+    return unless record.state.in?(%w[paying reserved]) && payment["prepay_attempted"] && payment["prepay_outcome"] != "rejected"
+    return "关单待核实" if payment["closing"]
+    return "查款未决" if payment["prepay_outcome"] == "unknown"
+
+    deadline = record.is_a?(PassPurchase) ? record.snapshot["payment_deadline"] : record.expires_at
+    "付款期限已过，请核实原交易" if deadline && deadline.to_time <= Time.current
+  end
+
   def task_number(row)
     return "评价 ##{row.task_no}" if row.task_kind == "low"
     return "关联 #{row.related_count} 笔" if row.related_count > 1
 
-    return if row.task_status == "purchase" && row.task_no.start_with?("benefit.")
+    return if row.task_status == "purchase" && row.task_no.to_s.start_with?("benefit.")
 
     row.task_no
   end

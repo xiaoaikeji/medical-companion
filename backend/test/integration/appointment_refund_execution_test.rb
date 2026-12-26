@@ -1,4 +1,5 @@
 require "test_helper"
+require_relative "../support/receipt_task_checks"
 require_relative "../support/appointment_refund_channel"
 require_relative "../support/appointment_setup"
 require_relative "../support/appointment_benefits"
@@ -7,6 +8,7 @@ require_relative "../support/wechat_http_test"
 require_relative "../support/wechat_pay_protocol"
 
 class AppointmentRefundExecutionTest < ActionDispatch::IntegrationTest
+  include ReceiptTaskChecks
   include AppointmentRefundChannel
   include AppointmentSetup
   include AppointmentBenefits
@@ -118,12 +120,40 @@ class AppointmentRefundExecutionTest < ActionDispatch::IntegrationTest
     assert_equal 1, Log.where(target_id: @row.id, action: "appointment.refund_succeeded").count
   end
 
+  test "desk follows the charge through an unresolved check and withdraws access on a scope change" do
+    @row = submit
+    start(@row)
+    state = "USERPAYING"
+    stub_query(@row) { state == "offline" ? raise(Faraday::TimeoutError) : data(@row, state: state) }
+    @pay.query!(@row.id)
+    assert_receipt_progress
+    state = "offline"
+    assert_raises(Payments::Unavailable) { @pay.query!(@row.id) }
+    assert_receipt_progress "query"
+    snapshot = @row.reload.attributes
+    link = check_receipt_link("collections", "service", @row.payment_no, "amount")
+    assert_equal snapshot, @row.reload.attributes
+    other = @apps.find { |app| app.id != @row.app_id }
+    grant = Setting.find_by!(key: "admin_user_access:#{@desk.id}")
+    previous = grant.settings.deep_dup
+    grant.update!(settings: previous.merge("app_ids" => [ other.id ]))
+    assert_receipt_progress
+    get link
+    assert_response :not_found
+    grant.update!(settings: previous)
+    state = "NOTPAY"
+    @pay.query!(@row.id)
+    assert_receipt_progress
+  end
+
   test "first submission times out, missing and abnormal results retain the reservation, later query posts without sending" do
     prepare
     lookup(status: 404) { { "code" => "RESOURCE_NOT_EXISTS" } }
     assert_raises(Payments::RefundNotFound) { send_once { raise Faraday::TimeoutError } }
     assert_equal "unknown", current["issue"]
     assert_raises(Catalog::Error) { follow("reapply") }
+    assert_receipt_progress "unknown"
+    check_receipt_link("refunds", "cancellation", @number, "cancellation")
     lookup { receipt("ABNORMAL") }
     @runner.run!
     assert_equal "abnormal", current["issue"]
@@ -131,6 +161,7 @@ class AppointmentRefundExecutionTest < ActionDispatch::IntegrationTest
     @runner.run!
     assert_equal "abnormal", current["issue"]
     assert_equal "processing", @row.refund_status
+    assert_receipt_progress "verify"
     lookup { receipt("SUCCESS") }
     @runner.run!
     assert_nil current["payer_refund_cents"]
@@ -139,6 +170,7 @@ class AppointmentRefundExecutionTest < ActionDispatch::IntegrationTest
     @runner.run!
     assert_equal 0, current["payer_refund_cents"]
     assert_nil current["issue"]
+    assert_receipt_progress
     assert_equal 1, @sent
   end
 
@@ -149,11 +181,14 @@ class AppointmentRefundExecutionTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_equal "failed", current["status"]
     assert_equal [ 9000, "partial" ], @row.values_at(:refunded, :refund_status)
+    assert_receipt_progress "reapply"
     follow("reapply")
     assert_equal @number, current["previous_refund_no"]
     refute_equal @number, current["refund_no"]
     assert_equal "manual", current["decision"]
     assert_raises(Catalog::Error) { follow("reapply") }
+    assert_receipt_progress
+    assert_equal 1, receipt_tasks.summary["aftercare"]
     notice(receipt("CLOSED", cash: 0))
     assert_response :success
     assert_equal "requested", current["status"]
@@ -174,12 +209,14 @@ class AppointmentRefundExecutionTest < ActionDispatch::IntegrationTest
     assert_equal 500, @buyer.reload.points
     assert_equal 27000, @row.refunded
     assert_not follow("benefits")
+    assert_receipt_progress "restore"
     coupon.update!(order_number: @row.order_no)
     assert follow("benefits")
     assert_equal "available", coupon.reload.state
     assert_equal 1, PointOperation.where(kind: "return", number: @number).count
     assert_empty current["follow_up"]
     assert_raises(Catalog::Error) { follow("benefits") }
+    assert_receipt_progress
     @runner.run!
     assert_equal 1, @sent
   end
@@ -264,7 +301,9 @@ class AppointmentRefundExecutionTest < ActionDispatch::IntegrationTest
     assert_raises(Patients::Denied) { @runner.run! }
     assert_equal "blocked", current["issue"]
     @desk.update!(enabled: true)
+    assert_receipt_progress "blocked"
     @runner.run!
+    assert_receipt_progress
     assert_equal 1, @sent
   end
 
@@ -281,6 +320,8 @@ class AppointmentRefundExecutionTest < ActionDispatch::IntegrationTest
     assert_response :bad_request
     assert_equal "requested", current["status"]
     assert_equal "mismatch", @row.refund_items.first["issue"]
+    assert_receipt_progress "verify"
+    check_receipt_link("refunds", "cancellation", @number, "cancel-refund-#{@number}")
     assert_raises(Catalog::Error) { Review.preview(@desk, @row.id) }
     assert_equal 0, @row.refunded
   end

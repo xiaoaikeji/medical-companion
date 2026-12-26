@@ -66,16 +66,33 @@ module Appointments
         !request["attempted"] && !refund_confirmed?(row)
     end
 
+    # The shared desk only displays a case. Actual confirmation and
+    # execution still use the locked, authoritative check below.
+    def self.confirmation_visible?(row)
+      actor = signed_reviewer(row)
+      return false unless actor && Setting.exists?(key: "admin_user_access:#{actor.id}")
+
+      access = Admins::UserAccess.new(actor)
+      access.coordinate_orders? && access.orders.exists?(row.id)
+    end
+
     def self.refund_confirmed?(row)
-      record = row.cancellation["full_refund_check"]
-      return false unless record.is_a?(Hash) && row.compensation && row.cancellation_request && record["proof"].is_a?(String) &&
-        record["requested_at"] == row.compensation["requested_at"] && record["refund_no"] == row.cancellation_request["refund_no"] &&
-        refund_verifier.verified(record["proof"]) == refund_basis(row, record)
-      actor = Admin.find_by(id: record["reviewer_id"])
-      actor && Admins::UserAccess.with_order_handler(actor) { |scope, _| scope.exists?(row.id) }
+      actor = signed_reviewer(row)
+      return false unless actor
+
+      Admins::UserAccess.with_order_handler(actor) { |scope, _| scope.exists?(row.id) }
     rescue Patients::Denied, ActiveRecord::RecordNotFound
       false
     end
+
+    def self.signed_reviewer(row)
+      record = row.cancellation["full_refund_check"]
+      return unless record.is_a?(Hash) && row.compensation && row.cancellation_request && record["proof"].is_a?(String) &&
+        record["requested_at"] == row.compensation["requested_at"] && record["refund_no"] == row.cancellation_request["refund_no"] &&
+        refund_verifier.verified(record["proof"]) == refund_basis(row, record)
+      Admin.find_by(id: record["reviewer_id"])
+    end
+    private_class_method :signed_reviewer
 
     def self.refund_verifier = Rails.application.message_verifier("appointment-compensation-full-refund")
 

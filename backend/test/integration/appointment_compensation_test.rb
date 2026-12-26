@@ -64,6 +64,30 @@ class AppointmentCompensationTest < ActionDispatch::IntegrationTest
       get admins_tasks_path(desk: "aftercare")
       assert_select "tbody tr", count: 0
       assert_equal "approved", channel_item["status"]
+
+      viewer = create_authorized_admin!(username: "another_handler", role: "customer_service")
+      desk = Admins::SharedTasks.new(Admins::UserAccess.new(viewer))
+      statements = []
+      capture = ->(*args) { statements << args.last.fetch(:sql) }
+      ActiveSupport::Notifications.subscribed(capture, "sql.active_record") do
+        assert_equal 0, desk.summary.fetch("aftercare")
+        assert_empty desk.list(desk: "aftercare").to_a
+      end
+      assert_empty statements.grep(/FOR (?:NO KEY )?(?:SHARE|UPDATE)|FOR KEY SHARE|INSERT INTO|DELETE FROM/i)
+      assert Decision.refund_confirmed?(@row.reload)
+
+      check = @row.cancellation.fetch("full_refund_check")
+      basis = Decision.send(:refund_basis, @row, check)
+      check["proof"] = Decision.send(:refund_verifier).generate(basis, expires_in: 1.second)
+      @row.update_column(:details, @row.details)
+      travel 2.seconds do
+        assert_equal 1, desk.summary.fetch("aftercare")
+        refute Decision.refund_confirmed?(@row.reload)
+      end
+      assert_equal 0, desk.summary.fetch("aftercare")
+      Setting.find_by!(key: "admin_user_access:#{@desk.id}").destroy!
+      assert_equal 1, desk.summary.fetch("aftercare")
+      refute Decision.refund_confirmed?(@row.reload)
     end
   end
 

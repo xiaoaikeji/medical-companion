@@ -1,8 +1,10 @@
 require "test_helper"
+require_relative "../support/receipt_task_checks"
 %w[appointment_setup appointment_benefits appointment_arrival appointment_cash wechat_http_test wechat_pay_protocol
   appointment_service appointment_refund_channel].each { |name| require_relative "../support/#{name}" }
 
 class AppointmentServiceExecutionTest < ActionDispatch::IntegrationTest
+  include ReceiptTaskChecks
   include AppointmentService
   include AppointmentRefundChannel
   Review = Appointments::ServiceRefundReview
@@ -167,12 +169,14 @@ class AppointmentServiceExecutionTest < ActionDispatch::IntegrationTest
     assert_response :success
     old = channel_item.deep_dup
     assert_equal [ "failed", "CLOSED" ], old.values_at("status", "channel_state")
+    assert_receipt_progress "reapply"
     follow("reapply")
     assert_raises(Catalog::Error) { follow("reapply") }
     successor = @row.reload.service_refunds.last
     assert_equal [ "requested", 4101, @number, @desk.id ], successor.values_at("status", "amount_cents", "previous_refund_no", "reapplied_by")
     refute_equal @number, successor["refund_no"]
     assert_nil successor["approval"]
+    assert_receipt_progress
     notice(receipt("SUCCESS", cash: @amount))
     assert_response :bad_request
     assert_equal "mismatch", channel_item["issue"]
@@ -193,11 +197,14 @@ class AppointmentServiceExecutionTest < ActionDispatch::IntegrationTest
     assert_raises(Payments::RefundNotFound) { send_once { raise Faraday::TimeoutError } }
     assert_equal "unknown", channel_item["issue"]
     select_item(second)
+    assert_equal [ first ], assert_receipt_progress("unknown").map(&:task_no)
     assert_raises(Payments::Unavailable) { @runner.run! }
     select_item(first)
     lookup { receipt("ABNORMAL") }
     @runner.run!
     assert_equal "abnormal", channel_item["issue"]
+    assert_equal [ first ], assert_receipt_progress("verify").map(&:task_no)
+    check_receipt_link("refunds", "service", first, "service-refund-#{first}")
     settle_refund
     assert_equal "processing", @row.refund_status
     select_item(second)
@@ -206,8 +213,11 @@ class AppointmentServiceExecutionTest < ActionDispatch::IntegrationTest
     settle_refund
     assert_equal 7101, @row.refunded
     assert_empty channel_item["follow_up"]
+    assert_receipt_progress
     assert_equal 226, @buyer.reload.points
     assert_equal 2, @sent
+    [ first, second ].each { |number| Appointments::ServiceRefundReceipt.flag(@row.payment_no, number, "mismatch") }
+    assert_equal [ first, second ].sort, assert_receipt_progress("verify", "verify").map(&:task_no).sort
   end
 
   test "cash audit rollback recovers by lookup only, including original membership and grant" do
@@ -269,6 +279,7 @@ class AppointmentServiceExecutionTest < ActionDispatch::IntegrationTest
     @row.update_column(:details, @row.details) # Simulate an inconsistent external legacy write.
     settle_refund
     assert_equal %w[commission level], channel_item["follow_up"].keys.sort
+    assert_receipt_progress "difference"
     assert_equal [ "paid", 23840 ], @row.details["commission"].values_at("status", "cents")
     assert_equal "silver", account.level["code"]
     assert_equal 14800, account.progress["amount"]

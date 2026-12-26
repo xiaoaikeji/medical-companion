@@ -1,8 +1,10 @@
 require "test_helper"
+require_relative "../support/receipt_task_checks"
 %w[appointment_setup appointment_benefits appointment_arrival appointment_cash wechat_http_test wechat_pay_protocol
   appointment_service].each { |file| require_relative "../support/#{file}" }
 
 class AftercareTasksTest < ActionDispatch::IntegrationTest
+  include ReceiptTaskChecks
   include AppointmentService
   Flow = Appointments::Completion
   Extra = Appointments::OvertimeRefund
@@ -16,12 +18,16 @@ class AftercareTasksTest < ActionDispatch::IntegrationTest
 
   test "each segment remains distinct from the service refund and uses the original order and search" do
     split
+    rows = assert_receipt_progress("gap", "gap")
+    assert_equal [ "extra-#{@first.id}", "extra-#{@last.id}" ].sort, rows.map(&:task_section).sort
+    assert_equal [ @row.id ], rows.map(&:target_id).uniq
     numbers = [ @first, @last ].map do |segment|
       plan = Extra.preview(@a, @row.id, segment: segment.id)
       Extra.request!(@b, @row.id, segment: segment.id, ticket: plan.fetch("ticket"), reason: "核对本段")["refund_no"]
     end
     request = Refund.preview(@a, @row.id, requested_cents: 1000)
     service = Refund.request!(@a, @row.id, ticket: request["ticket"], reason: "核对本单")["refund_no"]
+    assert_receipt_progress
     filters = { desk: "aftercare", app_id: @row.app_id, q: @row.order_no }
     snapshot = [ @row, @first, @last ].map { |row| row.reload.attributes }
     assert_no_difference [ "Log.count", "Fund.count" ] do

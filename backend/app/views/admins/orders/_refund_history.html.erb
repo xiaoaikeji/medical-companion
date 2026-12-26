@@ -2,7 +2,7 @@
   <summary class="fw-medium">退款办理记录（<%= items.size %> 笔）</summary>
   <ol class="timeline mt-3 mb-0">
     <% items.reverse_each do |item| %>
-      <li class="timeline-event">
+      <li class="timeline-event" id="cancel-refund-<%= item["refund_no"] %>">
         <div class="timeline-event-icon rounded-circle bg-blue-lt"><%= render "layouts/admins/icon", name: :history %></div>
         <div class="timeline-event-card text-break">
           <div class="d-flex flex-wrap gap-2">

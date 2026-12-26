@@ -1,8 +1,10 @@
 require "test_helper"
+require_relative "../support/receipt_task_checks"
 %w[appointment_setup appointment_benefits appointment_arrival appointment_cash wechat_http_test wechat_pay_protocol
   appointment_service appointment_refund_channel].each { |name| require_relative "../support/#{name}" }
 
 class PassSaleRefundTest < ActionDispatch::IntegrationTest
+  include ReceiptTaskChecks
   include AppointmentService
   include AppointmentRefundChannel
   Request = PassSales::Request
@@ -15,7 +17,7 @@ class PassSaleRefundTest < ActionDispatch::IntegrationTest
     @admin = create_authorized_admin!(username: "pass_admin", role: "super_admin")
   end
 
-  def purchase(number: BusinessNumber.generate, price: 90000, combo: true, version: "v3", legacy: false, points: false, discount: nil, missing: false)
+  def purchase(number: BusinessNumber.generate, price: 90000, combo: true, version: "v3", legacy: false, points: false, discount: nil, missing: false, pay: true)
     @version = version
     group = { "title" => "陪诊", "items" => [ @service.code ], "units" => combo ? 3 : 6,
       "names" => { @service.code => @service.name }, "durations" => { @service.code => @service.duration } }
@@ -45,6 +47,7 @@ class PassSaleRefundTest < ActionDispatch::IntegrationTest
         { "trade_type" => "JSAPI", "prepay_id" => "wx_test_prepay" }
       end
       PassSales::Checkout.new(@a, http: HttpConnection).checkout!(@row.id, client_ip: "127.0.0.1")
+      return @row.reload unless pay
       notify(@row.reload, data(@row))
       assert_response :success
     end
@@ -533,11 +536,13 @@ class PassSaleRefundTest < ActionDispatch::IntegrationTest
     send_once
     notice(receipt("CLOSED"))
     args = { number: @number, decision: "reapply" }
+    assert_receipt_progress "reapply"
     q = Review.preview(@desk, @row.id, **args)
     replacement = Review.decide!(@desk, @row.id, **args, ticket: q.ticket, note: "原渠道确认终止，按原申请另提")
     assert_not_equal @number, replacement["refund_no"]
     assert_equal "requested", replacement["status"]
     assert_equal @number, replacement["previous_refund_no"]
+    assert_receipt_progress
     assert_equal "failed", channel_item["status"]
     assert_raises(Catalog::Error) { Review.decide!(@desk, @row.id, **args, ticket: q.ticket, note: "重复操作") }
     assert_equal 1, @sent
@@ -571,12 +576,15 @@ class PassSaleRefundTest < ActionDispatch::IntegrationTest
     notice(receipt("SUCCESS", cash: @amount))
     assert_equal "succeeded", channel_item["status"]
     assert_equal [ "coupon" ], channel_item["follow_up"].keys
+    assert_receipt_progress "restore"
+    check_receipt_link("remedies", "purchase", @number, "pass-refund-#{@number}")
     @coupon.update!(order_number: @row.number)
     args = { number: @number, decision: "retry" }
     q = Review.preview(@desk, @row.id, **args)
     Review.decide!(@desk, @row.id, **args, ticket: q.ticket)
     assert_empty channel_item["follow_up"]
     assert_equal "available", @coupon.reload.status
+    assert_receipt_progress
     assert_equal 1, PointOperation.where(user: @buyer, kind: "revoke").count
     assert_equal 1, @sent
   end
@@ -642,12 +650,31 @@ class PassSaleRefundTest < ActionDispatch::IntegrationTest
     assert_equal 1200, @row.pending_refunds.sole["amount_cents"]
   end
 
+  test "only an overdue attempted purchase needs a payment check before card issuance" do
+    purchase(pay: false)
+    assert_receipt_progress
+    sign_in @desk
+    get admins_benefit_path("plan", @row.id, desk: "collections")
+    assert_response :not_found
+    travel 31.minutes
+    assert_receipt_progress "query"
+    link = check_receipt_link("collections", "purchase", @row.payment_no, "pass-payment")
+    assert_includes response.body, "付款期限已过"
+    grant = Setting.find_by!(key: "admin_user_access:#{@desk.id}")
+    grant.update!(settings: grant.settings.merge("user_ids" => [ @other.id ]))
+    get link
+    assert_response :not_found
+    assert_receipt_progress
+  end
+
   test "unknown payment prevents a second checkout, wrong notification never changes a successful sale" do
     purchase
     notify(@row, data(@row).merge("transaction_id" => "420000000000000009999"))
     assert_not response.successful?
     assert_equal "invalid", @row.reload.payment["issue"]
     assert_raises(Catalog::Error) { request_card }
+    assert_receipt_progress "check"
+    check_receipt_link("collections", "purchase", @row.payment_no, "pass-payment")
     assert_raises(Marketing::Denied) { PassSales::Checkout.new(@a, http: HttpConnection).checkout!(@row.id) }
     assert_equal 1, PassCard.where(pass_purchase: @row).count
   end
