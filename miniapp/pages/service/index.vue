@@ -93,12 +93,15 @@ onPullDownRefresh(async () => {
   </view>
   <!-- #endif -->
   <!-- #ifndef PEIZHEN_PREVIEW -->
-  <view class="directory-page">
-    <custom-page-header title="全部服务" back />
-    <view v-if="area" class="directory-area">服务地区 · {{ area.path }}</view>
+  <view class="care-page directory-page">
+    <view class="care-header"><custom-page-header inverse title="全部服务" back /></view>
+    <view v-if="area" class="region">
+      <view class="place">{{ area.path }}</view>
+      <text>请选择服务项目</text>
+    </view>
     <custom-catalog v-if="area" :tabs="categories" :category="category" :cards="cards" :more="more" :status="status"
       @select="select" @service="openService" @next="nextPage" @retry="retry" />
-    <custom-page-status v-else-if="status" compact :kind="status.action ? 'page' : 'loading'" :title="status.title"
+    <custom-page-status v-else-if="status" theme-class="care-state" :kind="status.action ? 'page' : 'loading'" :title="status.title"
       :primary="status.action" @primary="retry" />
   </view>
   <!-- #endif -->
@@ -106,14 +109,15 @@ onPullDownRefresh(async () => {
 
 <style scoped>
 /* #ifndef PEIZHEN_PREVIEW */
-.directory-page { min-height:100vh; box-sizing:border-box; padding:0 28rpx calc(36rpx + env(safe-area-inset-bottom)); background:#f4f6f7; color:#1f332a; overflow-wrap:anywhere; }
-.directory-area { font-size:14px; color:#395a4e; padding:24rpx 0; }
+.directory-page { padding-bottom:calc(36rpx + env(safe-area-inset-bottom)); overflow-wrap:anywhere; }
+.directory-page .region { min-height:40px; font-size:13px; gap:10px; }
+.directory-page .place::before { content:""; display:inline-block; width:8px; height:8px; border:1.5px solid; border-radius:50% 50% 50% 0; transform:rotate(-45deg); margin:0 7px 2px 0; }
 /* #endif */
+.region { background:linear-gradient(135deg,#123d30,var(--care-brand) 55%,var(--care-accent)); border-radius:0 0 20px 20px; color:#deeae3; padding:2px 16px; display:flex; justify-content:space-between; align-items:center; font-size:11px; }
+.place { max-width:55%; }
 /* #ifdef PEIZHEN_PREVIEW */
 .prices-third { min-height:100vh; background:#f4f5f8; color:#29272a; }
 .price-header { position:sticky; top:0; z-index:5; background:white; }
-.region { background:linear-gradient(135deg,#123d30,var(--care-brand) 55%,var(--care-accent)); border-radius:0 0 20px 20px; color:#deeae3; padding:2px 16px; display:flex; justify-content:space-between; align-items:center; font-size:11px; }
-.place { max-width:55%; }
 .care-second { background:white; }
 .care-second .region { background:var(--care-brand); color:white; border-radius:0; margin:0; padding:0 20rpx; }
 .care-second .place { background:transparent; }

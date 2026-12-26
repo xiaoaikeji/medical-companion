@@ -1,16 +1,20 @@
 <script setup>
 import { computed } from 'vue'
+// #ifdef PEIZHEN_PREVIEW
 import { careIcons } from '@/config/care-icons.js'
+// #endif
 
 const props = defineProps({
   appName: String, homeData: Object, people: Array, category: String,
   showRecruitment: Boolean, applied: Boolean, scenarios: Array,
+  area: Boolean, tabs: Array, cards: Array, status: Object,
 })
 const emit = defineEmits([
-  'select', 'service', 'retry', 'orders', 'shortcut', 'plans', 'plan', 'gift',
+  'region', 'select', 'service', 'retry', 'orders', 'shortcut', 'plans', 'plan', 'gift',
   'people', 'person', 'shared', 'join', 'pending', 'scenario',
 ])
 const hero = computed(() => props.homeData.banner)
+// #ifdef PEIZHEN_PREVIEW
 const trustIcons = [careIcons.shield, careIcons.check, careIcons.support]
 
 let startX = 0
@@ -25,24 +29,78 @@ function drag(event) {
 function deal(name) {
   if (!moved) emit('plan', name)
 }
+// #endif
 </script>
 
 <template>
   <view class="care-page">
     <view class="care-header"><custom-page-header :title="appName" inverse>
+      <!-- #ifdef PEIZHEN_PREVIEW -->
       <view class="location"><custom-region /></view>
+      <!-- #endif -->
+      <!-- #ifndef PEIZHEN_PREVIEW -->
+      <view class="location area-row" :aria-role="homeData.switchable ? 'button' : 'text'"
+        :aria-label="homeData.path || homeData.city" @tap="emit('region')">
+        <view class="pin" /><text>{{ homeData.city }}</text><view v-if="homeData.switchable" class="caret" />
+      </view>
+      <!-- #endif -->
     </custom-page-header></view>
     <view class="hero" v-if="hero">
+      <!-- #ifdef PEIZHEN_PREVIEW -->
       <image class="wm" src="/static/care/watermark.png" />
+      <!-- #endif -->
+      <!-- #ifndef PEIZHEN_PREVIEW -->
+      <image class="wm" src="/static/services/canopy.svg" />
+      <!-- #endif -->
       <view class="subline">
-        <view class="slogan"><view>{{ hero.slogan[0] }}</view><view class="subtitle">{{ hero.slogan[1] }}</view></view>
+        <view class="slogan"><view>{{ hero.slogan[0] }}</view><view v-if="hero.slogan[1]" class="subtitle">{{ hero.slogan[1] }}</view></view>
+        <!-- #ifdef PEIZHEN_PREVIEW -->
         <view class="trust"><view v-for="(label,i) in hero.trust" :key="label" class="span"><image class="art" :src="trustIcons[i]" />{{ label }}</view></view>
+        <!-- #endif -->
       </view>
+      <!-- #ifdef PEIZHEN_PREVIEW -->
       <view class="promo" @tap="emit('service', hero.project)">
         <view class="pc"><view v-for="line in hero.title" :key="line" class="pt">{{ line }}</view><view class="pl">{{ hero.action }} ›</view></view>
         <image class="pf" mode="aspectFit" src="/static/care/guide.png" />
       </view>
+      <!-- #endif -->
+      <!-- #ifndef PEIZHEN_PREVIEW -->
+      <swiper v-if="homeData.banners.length" class="configured" :indicator-dots="homeData.banners.length > 1"
+        :autoplay="homeData.banners.length > 1" :circular="homeData.banners.length > 1">
+        <swiper-item v-for="banner in homeData.banners" :key="banner.id">
+          <custom-page-link :link="banner">
+            <image class="cover" :src="banner.image_url" mode="aspectFill" :aria-label="banner.name" />
+          </custom-page-link>
+        </swiper-item>
+      </swiper>
+      <view v-else-if="hero.action" class="promo" aria-role="button" hover-class="touch"
+        @tap="area ? emit('select', null) : emit('region')">
+        <view class="pc">
+          <view v-for="line in hero.title" :key="line" class="pt">{{ line }}</view>
+          <view class="pl">{{ hero.action }} ›</view>
+        </view>
+        <image class="pf" mode="aspectFit" src="/static/services/guide.svg" />
+      </view>
+      <!-- #endif -->
     </view>
+    <!-- #ifndef PEIZHEN_PREVIEW -->
+    <slot />
+    <view class="quickentry" :class="{ six: homeData.channels.length === 6 }">
+      <view v-for="item in homeData.channels" :key="item.icon" class="quickitem" hover-class="touch">
+        <custom-consultation v-if="item.icon === 'consult'">
+          <view class="qicon"><image class="art" src="/static/services/consult.svg" /></view>
+          <view class="qn">{{ item.name }}</view>
+        </custom-consultation>
+        <view v-else aria-role="button" @tap="emit('shortcut', item)">
+          <view class="qicon"><image class="art" :src="'/static/services/' + item.icon + '.svg'" /></view>
+          <view class="qn">{{ item.name }}</view>
+        </view>
+      </view>
+    </view>
+    <custom-catalog v-if="area" home :tabs="tabs" :cards="cards" :status="status" @select="emit('select', $event)"
+      @service="emit('service', $event)" @retry="emit('retry')" />
+    <!-- #endif -->
+    <!-- #ifdef PEIZHEN_PREVIEW -->
     <view v-if="homeData.channels" class="quickentry">
       <view v-for="item in homeData.channels" :key="item.icon" class="quickitem" hover-class="touch" aria-role="button" @tap="emit('shortcut', item)">
         <view class="qicon"><image class="art" :src="careIcons[item.icon]" /></view><view class="qn">{{ item.name }}</view>
@@ -103,6 +161,7 @@ function deal(name) {
     </picker>
     <custom-appearance-tab-bar current="/pages/index/index" />
     <custom-region panel />
+    <!-- #endif -->
   </view>
 </template>
 
@@ -124,6 +183,7 @@ function deal(name) {
 .quickitem .qicon { width:44px; height:44px; border-radius:50%; background:var(--care-action); display:flex; align-items:center; justify-content:center; box-shadow:0 3px 7px rgba(26,90,71,.22) }
 .quickitem .qicon .art { width:23px; height:23px; filter:brightness(0) invert(1) }
 .quickitem .qn { font-size:12px; margin-top:7px; color:#243c30; }
+/* #ifdef PEIZHEN_PREVIEW */
 .kkgrid { display:flex; gap:9px; width:max-content; padding:3px 12px 5px; }
 .kk3 { flex:none; width:209px; display:flex; align-items:center; background:white; border-radius:12px; padding:10px; box-shadow:0 2px 8px rgba(26,90,71,.05); }
 .kkimgw { position:relative; flex-shrink:0 }
@@ -194,6 +254,7 @@ function deal(name) {
 
 .kk3 .kp { line-height:21px; }
 .kkimgw { height:52px; }
+/* #endif */
 @media (max-width:340px) {
   .hero .slogan { font-size:18px; }
   .trust .span { margin-left:4px; }
@@ -203,4 +264,21 @@ function deal(name) {
 .location { position:absolute; left:12px; width:calc(27vw - 16px); }
 .subtitle { font-size:11px; font-weight:400; color:#f9e7c9; margin-top:2px; }
 .touch { opacity:.76; }
+/* #ifndef PEIZHEN_PREVIEW */
+.care-page { padding-bottom:calc(26px + env(safe-area-inset-bottom)); }
+.area-row { display:flex; align-items:center; gap:4px; font-size:12px; min-height:44px; }
+.area-row text,.promo .pt { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.pin { flex:none; width:10px; height:10px; border:1.5px solid; border-radius:50% 50% 50% 0; transform:rotate(-45deg); margin:0 2px 3px; }
+.caret { border:4px solid transparent; border-top-color:white; margin-top:5px; }
+.configured { position:relative; z-index:2; margin-top:11px; height:302rpx; border-radius:11px; overflow:hidden; }
+.cover { width:100%; height:100%; display:block; }
+.hero .subtitle { white-space:pre-wrap; overflow-wrap:anywhere; }
+.promo .pc { min-width:0; padding-right:86px; }
+.quickentry { display:grid; grid-template-columns:repeat(auto-fit,minmax(54px,1fr)); row-gap:14px; }
+.quickitem { width:auto; text-align:center; }
+.quickitem .qicon { margin:auto; }
+@media (max-width:380px) {
+  .quickentry.six { grid-template-columns:repeat(3,1fr); }
+}
+/* #endif */
 </style>

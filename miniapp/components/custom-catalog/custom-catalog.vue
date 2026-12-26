@@ -19,7 +19,7 @@ const visibleCards = computed(() => {
 // #endif
 // #ifndef PEIZHEN_PREVIEW
 defineProps({ home: Boolean, category: Number, tabs: Array, cards: Array, status: Object, more: Boolean })
-const layout = 'directory'
+const layout = 'bc-section directory'
 const emit = defineEmits(['select', 'service', 'retry', 'next'])
 // #endif
 </script>
@@ -60,11 +60,15 @@ const emit = defineEmits(['select', 'service', 'retry', 'next'])
       </view>
     <!-- #endif -->
     <!-- #ifndef PEIZHEN_PREVIEW -->
-    <view v-if="tabs.length" class="filters">
-      <view v-if="!home" class="filter" :class="{ chosen: !category }" aria-role="button"
+    <view v-if="home" class="hothead">
+      <text class="b">服务项目</text>
+      <view class="all-services" aria-role="button" @tap="emit('select', null)">全部服务 ›</view>
+    </view>
+    <view v-if="tabs.length" class="svctabs filters">
+      <view v-if="!home" class="svctab filter" :class="{ on: !category }" aria-role="button"
         :aria-selected="!category" @tap="emit('select', null)">全部</view>
-      <view v-for="tab in tabs" :key="tab.id" class="filter" :class="{ chosen: category === tab.id, shortcut: home }"
-        aria-role="button" :aria-selected="category === tab.id" @tap="emit('select', tab.id)">{{ tab.name }}</view>
+      <view v-for="tab in tabs" :key="tab.id" class="svctab filter" :class="{ on: category === tab.id, shortcut: home }"
+        aria-role="button" :aria-selected="!home && category === tab.id" @tap="emit('select', tab.id)">{{ tab.name }}</view>
     </view>
     <!-- #endif -->
       <view class="svclist">
@@ -73,9 +77,13 @@ const emit = defineEmits(['select', 'service', 'retry', 'next'])
           <image v-if="item.photo && !failed[item.id]" class="si" :src="item.photo" mode="aspectFill" lazy-load @error="failed[item.id] = true" />
           <view v-else class="si bc-empty-photo">暂无图片</view>
           <!-- #endif -->
+          <!-- #ifndef PEIZHEN_PREVIEW -->
+          <image class="si" :src="item.locationType === 'home' ? '/static/services/home.svg' : '/static/services/hospital.svg'"
+            mode="aspectFill" :aria-label="item.locationType === 'home' ? '上门' : '到院'" />
+          <!-- #endif -->
           <view class="svcinfo">
             <view class="svctitle">{{ item.name }}</view>
-            <view class="svcdesc">{{ item.summary }}</view>
+            <view v-if="item.summary" class="svcdesc">{{ item.summary }}</view>
             <!-- #ifdef PEIZHEN_PREVIEW -->
             <view v-if="item.duration" class="svcdur"><image class="art" :src="careIcons.clock" />{{ item.duration }}{{ item.advance ? ' · ' + item.advance : '' }}</view>
             <view class="svcbot">
@@ -85,7 +93,7 @@ const emit = defineEmits(['select', 'service', 'retry', 'next'])
             <text v-if="item.reason" class="svcdesc">{{ item.reason }}</text>
             <!-- #endif -->
             <!-- #ifndef PEIZHEN_PREVIEW -->
-            <view class="svcdur">{{ item.duration }}{{ item.advance ? ' · ' + item.advance : '' }}</view>
+            <view class="svcdur"><image class="art" src="/static/services/clock.svg" />{{ item.duration }}{{ item.advance ? ' · ' + item.advance : '' }}</view>
             <view class="svcbot">
               <view class="svcpr">¥<text class="b">{{ item.price }}</text><text v-if="item.original" class="original">¥{{ item.original }}</text></view>
               <view class="svcbook">查看详情 ›</view>
@@ -112,7 +120,6 @@ const emit = defineEmits(['select', 'service', 'retry', 'next'])
 </template>
 
 <style scoped>
-/* #ifdef PEIZHEN_PREVIEW */
 .svctabs { display:flex; height:44px; background:linear-gradient(135deg,#19765a,#17674f); border-radius:14px 14px 0 0; overflow:hidden; margin:0 -12px 4px; }
 .svctab { flex:1; display:flex; align-items:center; justify-content:center; font-size:13px; color:#fff; position:relative; z-index:1 }
 .svctab.on { color:#16614d; font-weight:600; z-index:3; }
@@ -121,7 +128,6 @@ const emit = defineEmits(['select', 'service', 'retry', 'next'])
 .svctab:last-child.on:before { clip-path:polygon(14% 0,100% 0,100% 100%,0 100%); }
 .svctab:only-child.on:before { clip-path:none; }
 .svctab.on:after { content:""; position:absolute; bottom:6px; left:32%; width:36%; height:2px; background:#0E9B88; border-radius:2px; z-index:1 }
-/* #endif */
 .svclist { display:flex; flex-direction:column; }
 .svcitem { display:flex; padding:13px 0; align-items:center; border-bottom:1px solid #ecf2ef; }
 .svcitem .si { width:90px; height:90px; border-radius:10px; flex:none; }
@@ -145,21 +151,28 @@ const emit = defineEmits(['select', 'service', 'retry', 'next'])
 @media (prefers-reduced-motion: reduce) { .svcbook { transition:none; } }
 .svcitem:last-child { border:0; padding-bottom:6px; }
 /* #ifndef PEIZHEN_PREVIEW */
-.directory { --care-muted:#586966; --care-price:#b95020; background:white; border-radius:22rpx; padding:12rpx 28rpx; overflow-wrap:anywhere; }
-.directory .svcinfo { margin:0; }
-.directory .svcdesc { font-size:13px; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
-.directory .svcdur, .original { font-size:12px; }
+.directory { background:var(--care-card); border-radius:var(--care-radius); box-shadow:var(--care-shadow); margin:10px var(--care-gutter); padding:0 var(--care-gutter) 10px; overflow-wrap:anywhere; }
+.directory .hothead { justify-content:space-between; align-items:center; padding:3px 2px; }
+.all-services { display:flex; align-items:center; color:#765726; font-size:13px; min-height:44px; }
+.directory .svctabs { height:auto; flex-wrap:wrap; }
+.directory .filter { min-height:44px; flex:1 1 25%; padding:9px 12px 11px; text-align:center; line-height:1.4; box-sizing:border-box; }
+.directory .shortcut::after { content:'›'; margin-left:5px; }
+.directory .svcdesc { font-size:12px; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
+.directory .svcdur,.original { font-size:12px; }
+.directory .svcdur .art { flex:none; }
 .directory .svcpr { display:flex; align-items:baseline; flex-wrap:wrap; white-space:normal; }
-.directory .svcbot { gap:8rpx; }
-.original { margin-left:12rpx; text-decoration:line-through; color:#697870; font-weight:400; }
-.filters, .notice { display:flex; flex-wrap:wrap; align-items:center; gap:0 32rpx; }
-.filters { border-bottom:1px solid #ecf2ef; }
-.filter, .link { display:flex; justify-content:center; align-items:center; min-height:44px; font-size:14px; color:#52615b; }
-.filter.chosen, .link { font-weight:600; color:#14664f; }
-.filter.shortcut { color:#17674f; }
-.filter.shortcut::after { content:'›'; margin-left:8rpx; }
-.filter.chosen { box-shadow:inset 0 -3px #17876c; }
-.notice { justify-content:center; color:#576660; font-size:14px; padding:20rpx 0; }
+.directory .svcbot { gap:6px; }
+.directory .svcbook { padding:7px 13px; }
+.original { margin-left:6px; text-decoration:line-through; color:#697870; font-weight:400; }
+.notice,.link { display:flex; justify-content:center; align-items:center; min-height:44px; gap:12px; font-size:14px; color:#576660; }
+.link { font-weight:600; color:#14664f; }
+@media (max-width:340px) {
+  .directory .filter { padding-inline:10px; font-size:12px; }
+  .directory .si { width:76px; height:76px; }
+  .directory .svcinfo { margin-left:9px; }
+  .directory .svcbook { padding:7px 9px; }
+  .directory .svcdur { font-size:11px; }
+}
 /* #endif */
 /* #ifdef PEIZHEN_PREVIEW */
 .second-list { margin:0 20rpx; }

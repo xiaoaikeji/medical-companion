@@ -8,12 +8,12 @@ import { checkAppAccess } from '@/utils/app-access.js'
 import { callOrganization } from '@/utils/call-organization.js'
 import { locationPoint, openLocation } from '@/utils/location.js'
 
+import HomeFirst from './components/home_first.vue'
 // #ifdef PEIZHEN_PREVIEW
 import HomeThird from './components/home_third.vue'
 import { serviceCards } from '@/utils/catalog.js'
 import HomeSecond from './components/home_second.vue'
 import { money } from '@/utils/format.js'
-import HomeFirst from './components/home_first.vue'
 import { secondAppearance } from '@/store/appearance.js'
 import {
   catalog, error, region, regions, selectRegion,
@@ -118,6 +118,35 @@ function selectArea(id) {
 watch([showAreas, signedIn], () => { areaPanel.value = null }, { flush: 'sync' })
 watch(serviceAreas, () => { areaPanel.value = null }, { flush: 'sync' })
 onHide(() => { areaPanel.value = null })
+const homeData = computed(() => {
+  const city = currentArea.value
+  const switchable = serviceAreas.value?.canSwitch && !savingArea.value
+  const channels = [
+    { icon: 'consult', name: '在线客服' },
+    { icon: 'feedback', name: '意见反馈' },
+    { icon: 'profile', name: '个人中心' },
+  ]
+  if (showAbout.value) channels.unshift({ icon: 'about', name: '关于我们' })
+  if (organization.value.show_phone_on_homepage && organization.value.mobile)
+    channels.push({ icon: 'phone', name: '联系电话' })
+  if (locationPoint(organization.value)) channels.push({ icon: 'map', name: '地图导航' })
+  return {
+    city: savingArea.value ? '切换中…' : city?.name || (switchable ? '选地区' : '服务地区'),
+    path: city?.path, switchable, channels, banners: banners.value,
+    banner: {
+      slogan: ['陪诊服务', organization.value.time_range],
+      title: area.value ? [area.value.path + '的服务项目', '查看价格与预约须知'] : ['按服务地点查看项目'],
+      action: area.value ? '全部服务' : switchable ? '选择地区' : '',
+    },
+  }
+})
+function shortcut(item) {
+  if (item.icon === 'profile') return uni.switchTab({ url: profile })
+  if (item.icon === 'feedback') return uni.navigateTo({ url: '/pages/ucenter/feedback' })
+  if (item.icon === 'about' && showAbout.value) return uni.navigateTo({ url: '/pages/ucenter/organization' })
+  if (item.icon === 'phone' && organization.value.show_phone_on_homepage) return callOrganization(organization.value.mobile)
+  if (item.icon === 'map' && locationPoint(organization.value)) return openLocation()
+}
 // #endif
 
 const home = '/pages/index/index'
@@ -151,6 +180,45 @@ onPullDownRefresh(async () => {
 <template>
   <!-- #ifndef PEIZHEN_PREVIEW -->
   <page-meta :page-style="areaPanel ? 'overflow:hidden' : ''" />
+  <template v-if="firstAppearance">
+    <home-first :app-name="appName" :home-data="homeData" :area="!!area" :tabs="categories" :cards="cards" :status="status"
+      @region="openAreas" @select="select" @service="openService" @retry="retry" @shortcut="shortcut">
+      <view v-if="configurationStatus === 'error'" class="area-row" role="status">
+        <text class="area-value">暂时无法读取应用配置</text>
+        <button class="area-action" @tap="checkAppAccess()">重新加载</button>
+      </view>
+      <view v-else-if="showAreas" class="areas">
+        <view v-if="areaError" class="area-row" role="status">
+          <text class="area-value">{{ areaError }}</text>
+          <button class="area-action" @tap="refreshServiceAreas(true)">{{ confirmBrowsing ? '游客浏览' : '重新加载' }}</button>
+        </view>
+        <view v-else-if="!currentArea || savingArea" class="area-hint" role="status">
+          {{ savingArea ? '正在切换…' : !serviceAreas ? '加载中…' : serviceAreas.needsSelection ? '按实际服务地点选择' : serviceAreas.message }}
+        </view>
+        <view v-if="serviceAreas?.notice && !savingArea" class="area-hint">{{ serviceAreas.notice }}</view>
+        <view v-if="serviceAreas && !serviceAreas.areas.length" class="area-hint">新预约暂未开放，已有订单不受影响</view>
+      </view>
+      <view v-if="organization.announcement" class="notice announcement">
+        <text class="subtitle">公告</text><text class="copy">{{ organization.announcement }}</text>
+      </view>
+    </home-first>
+    <custom-panel v-if="areaPanel && showAreas" title="选择服务地区" @close="areaPanel = null">
+      <view class="area-caption">{{ currentArea ? '当前服务地区 · ' + currentArea.path : '请按实际服务地点选择' }}</view>
+      <view v-if="!signedIn" class="area-caption">游客手选仅用于本次浏览</view>
+      <input v-model="search" class="area-search" placeholder="搜索已开放地区" />
+      <view class="area-list">
+        <view v-for="area in matches" :key="area.id" class="area-item"
+          :class="{ chosen: area.id === areaPanel.id }" aria-role="button" :aria-label="area.path"
+          @tap="selectArea(area.id)">
+          <text>{{ area.name }}</text>
+          <text v-if="area.parent" class="area-path">{{ area.parent }}</text>
+        </view>
+      </view>
+      <view v-if="!matches.length" class="area-caption">未找到已开放地区</view>
+    </custom-panel>
+    <custom-appearance-tab-bar v-if="customTabBar" :current="home" />
+  </template>
+  <template v-else>
   <!-- #endif -->
   <!-- #ifdef PEIZHEN_PREVIEW -->
   <page-meta :page-style="(showFirst || showSecond || showThird) && sheet ? 'overflow:hidden' : ''" />
@@ -186,36 +254,6 @@ onPullDownRefresh(async () => {
         <text>暂时无法读取应用配置</text>
         <button class="retry" @tap="checkAppAccess()">重新加载</button>
       </view>
-      <!-- #ifndef PEIZHEN_PREVIEW -->
-      <view v-if="showAreas" class="areas">
-        <view v-if="areaError" class="area-row" role="status">
-          <text class="area-value">{{ areaError }}</text>
-          <button class="area-action" @tap="refreshServiceAreas(true)">{{ confirmBrowsing ? '游客浏览' : '重新加载' }}</button>
-        </view>
-        <view v-else class="area-row" :aria-role="serviceAreas?.canSwitch && !savingArea ? 'button' : 'text'" @tap="openAreas">
-          <text class="area-label">服务地区</text>
-          <text class="area-value">{{ savingArea ? '正在切换…' : !serviceAreas ? '加载中…'
-            : currentArea ? currentArea.path : serviceAreas.needsSelection ? '按实际服务地点选择' : serviceAreas.message }}</text>
-          <text v-if="serviceAreas?.canSwitch && !savingArea" class="area-link">{{ currentArea ? '切换' : '' }} ›</text>
-        </view>
-        <view v-if="serviceAreas?.notice && !savingArea" class="area-hint">{{ serviceAreas.notice }}</view>
-        <view v-if="serviceAreas && !serviceAreas.areas.length" class="area-hint">新预约暂未开放，已有订单不受影响</view>
-      </view>
-      <custom-panel v-if="areaPanel && showAreas" title="选择服务地区" @close="areaPanel = null">
-        <view class="area-caption">{{ currentArea ? '当前服务地区 · ' + currentArea.path : '请按实际服务地点选择' }}</view>
-        <view v-if="!signedIn" class="area-caption">游客手选仅用于本次浏览</view>
-        <input v-model="search" class="area-search" placeholder="搜索已开放地区" />
-        <view class="area-list">
-          <view v-for="area in matches" :key="area.id" class="area-item"
-            :class="{ chosen: area.id === areaPanel.id }" aria-role="button" :aria-label="area.path"
-            @tap="selectArea(area.id)">
-            <text>{{ area.name }}</text>
-            <text v-if="area.parent" class="area-path">{{ area.parent }}</text>
-          </view>
-        </view>
-        <view v-if="!matches.length" class="area-caption">未找到已开放地区</view>
-      </custom-panel>
-      <!-- #endif -->
       <swiper v-if="banners.length" class="banner" :indicator-dots="banners.length > 1"
         :autoplay="banners.length > 1" :circular="banners.length > 1">
         <swiper-item v-for="banner in banners" :key="banner.id">
@@ -233,19 +271,7 @@ onPullDownRefresh(async () => {
         <text class="subtitle">公告</text>
         <text class="copy">{{ organization.announcement }}</text>
       </view>
-      <!-- #ifndef PEIZHEN_PREVIEW -->
-      <view v-if="area" class="services">
-        <view class="heading">陪诊服务
-          <text class="area-link" aria-role="button" @tap="select(null)">全部服务 ›</text>
-        </view>
-        <custom-catalog home :tabs="categories" :cards="cards" :status="status"
-          @select="select" @service="openService" @retry="retry" />
-      </view>
-      <view class="heading">{{ area ? '常用功能' : '常用服务' }}</view>
-      <!-- #endif -->
-      <!-- #ifdef PEIZHEN_PREVIEW -->
       <view class="heading">常用服务</view>
-      <!-- #endif -->
       <view class="actions">
         <navigator v-if="showAbout" url="/pages/ucenter/organization" class="action">
           <text class="symbol">i</text>关于我们
@@ -262,9 +288,7 @@ onPullDownRefresh(async () => {
     </view>
     <custom-appearance-tab-bar v-if="customTabBar" :current="home" />
   </view>
-  <!-- #ifdef PEIZHEN_PREVIEW -->
   </template>
-  <!-- #endif -->
 </template>
 
 <style scoped>
@@ -293,17 +317,17 @@ onPullDownRefresh(async () => {
 .appearance-c .action { border-radius: 0; }
 .appearance-c .symbol { border-radius: 50%; }
 /* #ifndef PEIZHEN_PREVIEW */
-.services .heading { display:flex; align-items:center; justify-content:space-between; margin:32rpx 0 12rpx; }
-.services .area-link { font-weight:400; }
-.areas { margin: -18rpx 0 18rpx; }
+.areas,.area-row,.announcement { margin:0 12px; color:#385747; font-size:14px; }
+.announcement { margin-top:10px; padding:13px; }
+.announcement .subtitle { color:#1a5a47; }
 .area-row { display: flex; align-items: center; min-height: 44px; gap: 20rpx; }
-.area-label, .area-hint, .area-caption { color: #586966; font-size: 26rpx; }
+.area-hint, .area-caption { color: #586966; font-size: 26rpx; }
 .area-value { flex: 1; min-width: 0; font-size: 30rpx; font-weight: 600; overflow-wrap: anywhere; }
-.area-action, .area-link { color: var(--ink); font-size: 28rpx; min-height: 44px; line-height: 44px; }
+.area-action { color: #176b51; font-size: 28rpx; min-height: 44px; line-height: 44px; }
 .area-action { padding: 0 12rpx; margin: 0; background: white; }
-.area-hint { padding: 4rpx 0 14rpx; line-height: 1.5; }
+.area-hint { padding: 18rpx 0 0; line-height: 1.5; }
 .area-caption { text-align: center; margin-bottom: 22rpx; }
-.area-search { height: 44px; border-radius: 16rpx; background: #f4f6f7; padding: 0 20rpx; font-size: 28rpx; }
+.area-search { width: 100%; box-sizing: border-box; height: 44px; border-radius: 16rpx; background: #f4f6f7; padding: 0 20rpx; font-size: 28rpx; }
 .area-list { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14rpx; margin: 24rpx 0; }
 .area-item { display: flex; flex-direction: column; justify-content: center; padding: 14rpx 6rpx; box-sizing: border-box;
   min-height: 44px; text-align: center; font-size: 26rpx; color: #385747; background: #f4f6f7; border-radius: 18rpx; overflow-wrap: anywhere; }

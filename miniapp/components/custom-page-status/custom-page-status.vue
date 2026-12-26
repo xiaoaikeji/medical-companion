@@ -112,7 +112,6 @@ const emit = defineEmits(['primary', 'secondary'])
 .status-secondary { background: var(--status-tint); color: var(--status-ink); }
 @keyframes status-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) { .status-symbol.loading { animation: none; } }
-/* #ifdef PEIZHEN_PREVIEW */
 .page-status.care-state {
   --status-ink: var(--care-status-ink, #217259);
   --status-tint: var(--care-tint, #e2f1e9);
@@ -137,6 +136,7 @@ const emit = defineEmits(['primary', 'secondary'])
   font-size: 15px;
 }
 .care-state .status-primary:active { opacity: .82; }
+/* #ifdef PEIZHEN_PREVIEW */
 .illustration {
   filter:var(--care-status-illustration, none);
   position: relative;
