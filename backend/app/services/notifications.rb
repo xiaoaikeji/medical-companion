@@ -52,6 +52,9 @@ module Notifications
         notification.with_lock do
           buyer_retry = Appointments::BuyerNoticeRetry.for(notification)
           buyer_retry&.check_manual!(actor, request ? request.request_parameters["notice_attempt"] : attempt)
+          if notification.event == Appointments::DispatchGroup::EVENT
+            Appointments::DispatchGroupNotice.check_retry!(notification, actor, request ? request.request_parameters["notice_attempt"] : attempt)
+          end
           selected = Array(ids).map(&:to_s).uniq
           raise Error, "只能补发已明确失败的消息" if selected.empty? || (selected - notification.retryable_ids).any?
           rows = notification.results.deep_dup

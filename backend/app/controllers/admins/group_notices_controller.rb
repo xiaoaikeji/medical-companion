@@ -17,6 +17,10 @@ module Admins
       scope = GroupNoticeTemplate.order(id: :desc)
       scope = scope.where(event: @kind) if @kind
       @pagy, @templates = pagy(scope)
+      if @templates.any? { |row| row.event == Appointments::DispatchGroup::EVENT }
+        @dispatch_group = Appointments::DispatchGroup.new
+        @dispatch_approval = @dispatch_group.approval
+      end
     end
 
     def new
@@ -62,15 +66,22 @@ module Admins
     end
 
     def change_enabled(value)
-      @template.change_enabled!(value) { audit(action_name) }
+      if @template.event == Appointments::DispatchGroup::EVENT
+        Appointments::DispatchGroup.change!(@template, value, current_admin, params[:confirmation]) do |details|
+          audit(action_name, details: details)
+        end
+      else
+        @template.change_enabled!(value) { audit(action_name) }
+      end
       redirect_to notice_list_path, status: :see_other
-    rescue ActiveRecord::ActiveRecordError, Notifications::Error
+    rescue ActiveRecord::ActiveRecordError, Notifications::Error => error
       reason = value ? "模板启用失败" : "模板停用失败"
       begin
         audit(action_name, status: "failed", details: { reason: reason })
       rescue ActiveRecord::ActiveRecordError
         Rails.logger.warn("通知模板失败审计未能写入")
       end
+      reason = error.message if error.is_a?(Appointments::DispatchGroup::Invalid) || error.is_a?(Notifications::FieldError)
       respond_to do |format|
         format.html { redirect_to notice_list_path, alert: reason, status: :see_other }
         format.json { render json: { error: reason }, status: :unprocessable_content }
@@ -81,6 +92,7 @@ module Admins
       title = Notifications::EventCatalog.group_labels.fetch(@kind)
       body = @variable_fields.map { |key, field| "#{field.fetch("label")}：{#{key}}" }.join("\n")
       text = "【#{title}】\n------------------------\n#{body}"
+      text = Appointments::DispatchGroupNotice::TEXT if @kind == Appointments::DispatchGroup::EVENT
       default = { "id" => "notice", "type" => "text", "content" => { "text" => text } }
       @reply = { "name" => @template.name, "messages" => @template.messages || [ default ] }
       @input = { id: @template.id, revision: @template.revision }
@@ -92,6 +104,9 @@ module Admins
       Notifications::Variables.validate!(contents, fields: @variable_fields)
       action = @template.persisted? ? "update" : "create"
       GroupNoticeTemplate.transaction do
+        if @kind == Appointments::DispatchGroup::EVENT && !Appointments::NoticeAccount.manager?(current_admin)
+          raise Notifications::Error, "请重新核对系统管理权限"
+        end
         @template.assign_attributes(name: input[:name].to_s.strip, messages: contents)
         raise Notifications::FieldError.new("请填写 1～80 字的模板名称", field: "name") unless @template.valid?
         @template.save!
@@ -125,13 +140,15 @@ module Admins
     def messages
       rows = input[:messages]
       raise Notifications::Error, "请新增 1～8 条文字消息" unless rows.is_a?(Array) && rows.size.between?(1, 8)
-      rows.map.with_index do |row, index|
+      contents = rows.map.with_index do |row, index|
         text = row.dig(:content, :text)
         unless row[:type] == "text" && text.is_a?(String) && text.present? && text.bytesize <= 2048
           raise Notifications::FieldError.new("文字应为 1～2048 字节", field: "text", message_index: index)
         end
         { "id" => "msg_#{index + 1}", "type" => "text", "content" => { "text" => text } }
       end
+      Appointments::DispatchGroupNotice.validate!(contents) if @kind == Appointments::DispatchGroup::EVENT
+      contents
     end
   end
 end

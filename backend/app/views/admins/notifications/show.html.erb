@@ -39,7 +39,7 @@
          else
            notification_status_badge(status)
          end
-         stage = { "disabled" => "事件通知已关闭，未发送", "request_started" => "已发起请求", "channel_accepted" => "渠道已接受", "channel_rejected" => "渠道明确拒绝",
+         stage = { "disabled" => (@notification.event == Appointments::DispatchGroup::EVENT ? "本次提醒已失效，未发送" : "事件通知已关闭，未发送"), "request_started" => "已发起请求", "channel_accepted" => "渠道已接受", "channel_rejected" => "渠道明确拒绝",
                    "validation_failed" => "发送前校验失败", "awaiting_verification" => "等待核实渠道结果",
                    "retry_paused" => "已暂停", "passive_response" => "已生成回调文字应答，微信接收待核实" }.fetch(result["stage"], "等待处理")
          fields = { "状态" => badge, "处理步骤" => stage, "尝试次数" => result["attempt_count"].to_s }
@@ -53,8 +53,8 @@
       <%= render "admins/shared/field_rows", fields: fields, full: ["原因"] %>
       <% if result['history'].present? %><details class="mt-2"><summary>之前的尝试</summary><% result['history'].each do |attempt| %><p class="mb-1 mt-2 text-break"><%= attempt['last_attempt_at'] %> · <%= @notification.delivery_error(attempt) || attempt['stage'] %></p><% end %></details><% end %>
     </div>
-    <% if @notification.retryable_ids.include?(message['id']) %><div class="card-footer"><%= form_with url: retry_failed_admins_notification_path(@notification, list_page_params), class: admin_form_actions_class, data: { admin_form: true } do %>
-      <%= hidden_field_tag :notice_attempt, @notification.attempt_count if Appointments::BuyerNoticeRetry.for(@notification) %>
+    <% if @notification.retryable_ids.include?(message['id']) && (@notification.event != Appointments::DispatchGroup::EVENT || Appointments::DispatchGroupNotice.deliverable?(@notification)) %><div class="card-footer"><%= form_with url: retry_failed_admins_notification_path(@notification, list_page_params), class: admin_form_actions_class, data: { admin_form: true } do %>
+      <%= hidden_field_tag :notice_attempt, @notification.attempt_count if Appointments::BuyerNoticeRetry.for(@notification) || @notification.event == Appointments::DispatchGroup::EVENT %>
       <%= hidden_field_tag 'message_ids[]', message['id'] %><%= render "admins/shared/submit_button", label: "仅补发这一条", icon: :rotate %>
     <% end %></div><% end %>
   </section>

@@ -7,7 +7,8 @@
 <%= render layout: "admins/shared/list_page_header", locals: { title: title, icon: :bell } do %>
   <%= link_to back, class: "btn" do %><%= render "layouts/admins/icon", name: :arrow_left %>返回列表<% end %>
 <% end %>
-<div data-reply-editor data-reply="<%= @reply.to_json %>" data-input="<%= @input.to_json %>" data-payload-key="notification_content"
+<% timeout = @kind == Appointments::DispatchGroup::EVENT %>
+<div data-reply-editor <%= "data-single-text" if timeout %> data-reply="<%= @reply.to_json %>" data-input="<%= @input.to_json %>" data-payload-key="notification_content"
      data-variables="<%= @variable_fields.to_json %>" data-examples="<%= @variable_examples.to_json %>"
      data-preview="<%= preview_admins_group_notices_path(event: @kind) %>" data-save="<%= @template.persisted? ? admins_group_notice_path(@template) : admins_group_notices_path(event: @kind) %>" data-back="<%= back %>">
   <div class="alert alert-danger" data-reply-error hidden role="alert"></div>
@@ -31,10 +32,13 @@
               class: "form-control", data: { reply_field: "name", required_message: "请填写模板名称" } %>
           </div>
         </div>
+        <% if timeout %><p class="text-secondary">只发一条。请保留示例用语和订单尾号，可调整标点和换行。</p><% end %>
         <%= render "admins/shared/notification_message_items" %>
-        <div class="btn-list justify-content-end">
-          <button type="button" class="btn" data-reply-add="text"><%= render "layouts/admins/icon", name: :plus %>新增文字</button>
-        </div>
+        <% unless timeout %>
+          <div class="btn-list justify-content-end">
+            <button type="button" class="btn" data-reply-add="text"><%= render "layouts/admins/icon", name: :plus %>新增文字</button>
+          </div>
+        <% end %>
       </div><div class="card-footer">
         <div class="<%= admin_form_actions_class %>">
           <%= render "admins/shared/submit_button", label: "保存", icon: :save, type: "button", data: { reply_save: true } %>

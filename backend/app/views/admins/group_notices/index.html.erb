@@ -41,7 +41,15 @@
             </td>
             <td class="px-2" data-label="类型">企业微信</td>
             <td class="marketing-summary px-2"><%= render "admins/shared/list_text", fit: true, text: event %></td>
-            <td class="marketing-status px-2"><span class="badge bg-<%= row.enabled? ? "success" : "warning" %>-lt"><%= row.enabled? ? "启用" : "停用" %></span></td>
+            <% paused = row.enabled? && row.event == Appointments::DispatchGroup::EVENT && !@dispatch_approval %>
+            <td class="marketing-status px-2">
+              <% if paused %>
+                <span class="badge bg-warning-lt">已暂停</span>
+                <%= render "admins/shared/field_help", label: "查看暂停原因", text: "请核对群机器人和启用人的权限，停用后重新启用。" %>
+              <% else %>
+                <span class="badge bg-<%= row.enabled? ? "success" : "warning" %>-lt"><%= row.enabled? ? "启用" : "停用" %></span>
+              <% end %>
+            </td>
             <td class="text-nowrap px-2" data-label="更新时间"><%= admin_list_time(row.updated_at) %></td>
             <td class="marketing-actions px-2">
               <div class="d-flex flex-wrap flex-xl-nowrap gap-1">
@@ -64,12 +72,17 @@
   <% form_id = dom_id(row, :status) %>
   <% context = list_page_params.merge(event: @kind) %>
   <% url = row.enabled? ? disable_admins_group_notice_path(row, context) : enable_admins_group_notice_path(row, context) %>
+  <% timeout = row.event == Appointments::DispatchGroup::EVENT %>
   <% description = if row.enabled?
     "停用后，此事件暂停使用该模板发送通知。"
+  elsif timeout
+    "适用于所有来源的订单。请确认当前企业微信群可接收派单超时提醒，群里只显示订单尾号。若已有启用模板，将切换为此模板。"
   else
     "若该事件已有启用模板，将切换为此模板。"
   end %>
-  <%= form_with url: url, method: :patch, id: form_id, hidden: true do %><% end %>
+  <%= form_with url: url, method: :patch, id: form_id, hidden: true do %>
+    <%= hidden_field_tag :confirmation, @dispatch_group.confirmation(row, current_admin), id: nil if timeout %>
+  <% end %>
   <%= render "admins/shared/confirmation_modal", modal_id: "#{form_id}-confirm", form_id: form_id,
     title: "#{action}通知模板", context: row.name, description: description, color: "warning",
     confirm_label: "确认#{action}", cancel_icon: :close, confirm_icon: (row.enabled? ? :alert : :check) %>

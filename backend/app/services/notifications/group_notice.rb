@@ -14,7 +14,7 @@ module Notifications
     end
 
     # Persist the rendered snapshot with the triggering change, enqueue after commit.
-    def self.publish(event, subject, idempotency_key:, after_notification_id: nil)
+    def self.publish(event, subject, idempotency_key:, after_notification_id: nil, context: nil)
       Notification.transaction(requires_new: true) do
         template = GroupNoticeTemplate.find_by(event: event, enabled: true)
         next unless template
@@ -29,6 +29,7 @@ module Notifications
           next
         end
         target = Notifications::Channels::WecomGroup.target(key).merge("generation" => template.generation, "template_name" => template.name)
+        target["context"] = context if context
         target["after_notification_id"] = after_notification_id if after_notification_id
         Notifications.dispatch(event: event, subject: subject, messages: messages, target: target,
           idempotency_key: idempotency_key)

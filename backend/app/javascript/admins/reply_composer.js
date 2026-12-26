@@ -223,7 +223,8 @@ document.addEventListener("DOMContentLoaded", () => {
         tools.append(b);
       });
       toolColumn.append(tools);
-      header.append(labelColumn, toolColumn);
+      header.append(labelColumn);
+      if (!root.hasAttribute("data-single-text")) header.append(toolColumn);
       const body = node("div", "accordion-body");
       if (m.type === "text") field(body, "文字内容", "text", m.content.text, true);
       else {

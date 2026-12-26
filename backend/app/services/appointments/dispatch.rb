@@ -267,7 +267,11 @@ module Appointments
       source = @actor.is_a?(User) ? "user" : (@actor ? "admin" : "system")
       log = Log.record!(source: source, actor: @actor, category: "appointment", target: @order,
         action: "appointment.#{action}", details: fields.merge("order_no" => @order.order_no))
-      InvitationNotice.enqueue(log)
+      if action == "timed_out"
+        DispatchGroupNotice.publish(@order, log)
+      else
+        InvitationNotice.enqueue(log)
+      end
       @order
     end
   end

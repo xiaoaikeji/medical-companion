@@ -64,6 +64,7 @@ module Notifications
         save_result(message, result.merge("status" => "sending", "attempt_count" => result["attempt_count"].to_i + 1,
           "last_attempt_at" => Time.current.iso8601, "stage" => "request_started", "response" => nil, "error_message" => nil, "provider_state" => nil, "sent_at" => nil))
         begin
+          Appointments::DispatchGroupNotice.check!(@row) if @row.event == Appointments::DispatchGroup::EVENT
           outcome = channel.send_message(message, notification: @row)
           raise HttpConnection::Unavailable unless outcome["status"].in?(%w[sent failed])
           accepted = outcome["status"] == "sent"
@@ -76,7 +77,7 @@ module Notifications
         rescue HttpConnection::Unavailable
           save_result(message, @row.result_for(message["id"]).merge("provider_state" => "unknown", "stage" => "awaiting_verification",
             "error_message" => "请求结果待核实，请先核对渠道，系统不会自动补发"))
-        rescue Appointments::BuyerNotice::Skip => error
+        rescue Appointments::BuyerNotice::Skip, Appointments::DispatchGroupNotice::Skip => error
           save_result(message, @row.result_for(message["id"]).merge("status" => "failed", "stage" => "disabled", "error_message" => error.message))
         rescue Error => error
           failure = @row.result_for(message["id"]).merge("status" => "failed", "stage" => "validation_failed", "error_message" => error.message)
