@@ -72,7 +72,18 @@ class AppointmentBuyerNoticeTest < ActionDispatch::IntegrationTest
     revision = AppConfiguration.new(source).revision
     save(source, @one, revision)
     assert_response :see_other
-    assert_includes Log.find_by!(action: "app.update", target_id: source.id).details["fields"], "订单通知公众号"
+    audit = Log.find_by!(action: "app.update", target_id: source.id)
+    assert_equal [ "订单通知公众号" ], audit.details["fields"]
+    assert_equal "订单通知公众号", OperationLogDetails.for(audit).rows["变更字段"]
+    get admins_operation_log_path(audit)
+    assert_response :ok
+    assert_includes response.body, "订单通知公众号"
+    assert_not_includes response.body, source.appsecret
+    extra = audit.dup
+    extra.details = { "fields" => [ "订单通知公众号", "unknown_attribute" ], "private" => "hidden" }
+    projected = OperationLogDetails.for(extra)
+    assert_equal [ "订单通知公众号" ], projected.rows.values
+    assert projected.omitted
     save(source, @two, revision)
     assert_response :unprocessable_content
     assert_equal @one, ACCOUNT.new(source.reload).account
@@ -197,6 +208,9 @@ class AppointmentBuyerNoticeTest < ActionDispatch::IntegrationTest
     "account revoked" => -> { @one.create_app_authorization!(revoked_at: Time.current) },
     "account mismatch" => -> { @one.create_app_authorization!(original_id: "gh_other") },
     "identity disabled" => -> { @fan.update!(status: "disabled") },
+    "recipient identifier changed" => -> { UserApp.where(id: @fan.id).update_all(openid: "new-local-id") },
+    "owner identifier changed" => -> { UserApp.for_app(@apps.first).where(user: @buyer).update_all(openid: "new-source-id") },
+    "identifier changed during remote check" => -> { @during_lookup = -> { UserApp.where(id: @fan.id).update_all(openid: "late-local-id") } },
     "local unfollow" => -> { @fan.official_account_fan.update!(subscribed: false) },
     "remote unfollow" => -> { @unfollow = true },
     "different identity" => -> { @remote_union = "not-owner" },
@@ -365,7 +379,72 @@ class AppointmentBuyerNoticeTest < ActionDispatch::IntegrationTest
     assert_equal 1, row.results.sole["history"].size
   end
 
+  test "an old accepted event first picked up after opening the switch cannot be backfilled" do
+    @switch.update!(settings: {})
+    configure
+    accept
+    toggle("1")
+    assert_equal :pending, publish
+    assert_empty Notification.all
+    assert_includes Log.find_by!(action: "notification.order_skipped").details["reason"], "不补发"
+  end
+
+  test "even at the same timestamp switching off and on invalidates the pending job" do
+    travel_to 1.second.from_now
+    configure
+    accept
+    message = publish
+    toggle("0")
+    toggle("1")
+    Notifications::Delivery.run(message.id)
+    assert_predicate message.reload, :disabled?
+    assert_empty @sent
+    assert_empty message.retryable_ids
+  end
+
+  test "opening through booking settings sends a new event only through B and unrelated switches do not invalidate it" do
+    @switch.update!(settings: {})
+    select_sender(@apps.first, @one)
+    select_sender(@apps.last, @two)
+    bind(@one)
+    bind(@two)
+    toggle("1")
+    accept(@b)
+    message = publish
+    toggle("1", "notice_submitted")
+    Notifications::Delivery.run(message.id)
+    assert_equal "sent", message.reload.status
+    assert_equal @two.appid, @sent.sole.first
+    assert_equal @second.openid, @sent.sole.last.fetch("touser")
+    refute_includes message.payload.to_json, @second.openid
+  end
+
+  test "closing and reopening after rejection blocks the queued retry" do
+    configure
+    accept
+    message = publish
+    @result = 45015
+    Notifications::Delivery.run(message.id)
+    Notifications.retry_failed!(message.reload, ids: [ "template" ], actor: @admin)
+    toggle("0")
+    toggle("1")
+    Notifications::Delivery.run(message.id)
+    assert_predicate message.reload, :disabled?
+    assert_equal 1, @sent.size
+  end
+
   private
+
+  def toggle(value, key = "notice_accepted")
+    get admins_booking_settings_path
+    assert_response :ok
+    tokens = [ "default_area_id", "hospital_enabled", key ].to_h do |kind|
+      [ kind, css_select("input[name='setting_token[#{kind}]']").sole["value"] ]
+    end
+    patch admins_booking_settings_path, params: { booking_settings: { default_area_id: "", hospital_enabled: "1", key => value },
+      setting_token: tokens }
+    assert_redirected_to admins_booking_settings_path
+  end
 
   def enable_events(*events)
     select_sender(@apps.first, @one)

@@ -7,7 +7,7 @@ class OperationLogDetails
   VERSION = /\A[0-9]{1,6}(?:\.[0-9]{1,6}){1,3}\z/
 
   ADMIN = { "fields" => %w[username name role enabled password], "reason" => %w[账号校验失败 数据库写入失败] }.freeze
-  APP = { "fields" => %w[provider app_type appid nickname memo status wechat_original_id appsecret callback_token callback_encoding_aes_key],
+  APP = { "fields" => %w[provider app_type appid nickname memo status wechat_original_id appsecret callback_token callback_encoding_aes_key 订单通知公众号],
     "reason" => :app_reason }.freeze
   APPEARANCE = { "fields" => AppearanceSettings::OPTIONS.keys,
     "reason" => [ "外观已发生变化，请刷新页面后重试", "外观选项无效", "外观未保存，数据库写入失败，请重试" ] }.freeze
@@ -463,7 +463,7 @@ class OperationLogDetails
       end
       return Projection.new(rows.to_h.merge(subsidy(log)), false)
     end
-    return directory_summary(log.details) if log.directory_change?
+    return directory_summary(log.details, log.action) if log.directory_change?
 
     details = log.details
     return Projection.new({}, !details.nil?) unless details.is_a?(Hash)
@@ -539,7 +539,7 @@ class OperationLogDetails
 
   # Only field labels and the version are projected. Retained snapshots,
   # internal notes and reasons are not echoed into the operation log.
-  def self.directory_summary(details)
+  def self.directory_summary(details, action)
     return Projection.new({}, false) unless details.is_a?(Hash)
 
     rows = {}
@@ -547,6 +547,15 @@ class OperationLogDetails
     rows["配置版本"] = version if version.is_a?(Integer) && ID.cover?(version)
     before, after = details.values_at("before", "after")
     if before.is_a?(Hash) && after.is_a?(Hash)
+      kind = action.delete_prefix("directory.")
+      if Directory::Change::NOTICE_EVENTS.key?(kind)
+        labels = { true => "开启", false => "关闭" }
+        return Projection.new(rows, true) unless [ before, after ].all? { |values| labels.key?(values[kind]) }
+        rows["变更字段"] = Directory::Change::NOTICE_LABELS.fetch(kind)
+        rows["变更前"] = labels.fetch(before[kind])
+        rows["变更后"] = labels.fetch(after[kind])
+        return Projection.new(rows, false)
+      end
       if [ before, after ].all? { |values| values["patient_limit"].is_a?(Integer) && values["patient_limit"].between?(1, 2**31 - 1) }
         rows["变更前"] = "#{before["patient_limit"]} 份"
         rows["变更后"] = "#{after["patient_limit"]} 份"

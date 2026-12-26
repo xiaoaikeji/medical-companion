@@ -5,13 +5,16 @@ module Directory
     class Denied < StandardError; end
     class Conflict < StandardError; end
 
+    NOTICE_EVENTS = Appointments::BuyerNotice::LABELS.keys.to_h { |event| [ event.sub("appointment.", "notice_"), event ] }.freeze
+    NOTICE_LABELS = NOTICE_EVENTS.transform_values { |event| Appointments::BuyerNotice::LABELS.fetch(event) }.freeze
+    NOTIFICATION_KEYS = [ "material_lead", *NOTICE_EVENTS.keys ].freeze
     TRAVEL_LABELS = { "same_site_minutes" => "同一院区间隔", "other_site_minutes" => "不同地点间隔" }.freeze
-    ACTIONS = TRAVEL_LABELS.merge("verify_mobile" => "下单时要求验证手机号", "reply_minutes" => "协调答复时限", "payment_minutes" => "付款时限", "accept_minutes" => "接单时限", "wait_minutes" => "失联等待时长", "complete_hours" => "自动完单时限", "material_minutes" => "材料补交时限", "material_lead" => "补交提醒提前量", "patient_limit" => "家庭档案上限", "area" => "地区", "hospital" => "院区", "default_area_id" => "默认地区", "hospital_enabled" => "医院列表", "max_days" => "最远可约天数").freeze
-    LABELS = TRAVEL_LABELS.merge("verify_mobile" => "下单时要求验证手机号", "reply_minutes" => "协调答复时限", "payment_minutes" => "付款时限", "accept_minutes" => "接单时限", "wait_minutes" => "失联等待时长", "complete_hours" => "自动完单时限", "material_minutes" => "材料补交时限", "material_lead" => "补交提醒提前量", "patient_limit" => "家庭档案上限", "enabled" => "启用", "is_hot" => "热门", "sort" => "排序", "note" => "内部备注", "area_id" => "实际地区",
+    ACTIONS = TRAVEL_LABELS.merge(NOTICE_LABELS).merge("verify_mobile" => "下单时要求验证手机号", "reply_minutes" => "协调答复时限", "payment_minutes" => "付款时限", "accept_minutes" => "接单时限", "wait_minutes" => "失联等待时长", "complete_hours" => "自动完单时限", "material_minutes" => "材料补交时限", "material_lead" => "补交提醒提前量", "patient_limit" => "家庭档案上限", "area" => "地区", "hospital" => "院区", "default_area_id" => "默认地区", "hospital_enabled" => "医院列表", "max_days" => "最远可约天数").freeze
+    LABELS = TRAVEL_LABELS.merge(NOTICE_LABELS).merge("verify_mobile" => "下单时要求验证手机号", "reply_minutes" => "协调答复时限", "payment_minutes" => "付款时限", "accept_minutes" => "接单时限", "wait_minutes" => "失联等待时长", "complete_hours" => "自动完单时限", "material_minutes" => "材料补交时限", "material_lead" => "补交提醒提前量", "patient_limit" => "家庭档案上限", "enabled" => "启用", "is_hot" => "热门", "sort" => "排序", "note" => "内部备注", "area_id" => "实际地区",
       "campus" => "院区名称", "address" => "地址", "latitude" => "纬度", "longitude" => "经度", "deleted_at" => "归档时间",
       "default_area_id" => "默认地区", "hospital_enabled" => "医院列表", "max_days" => "最远可约天数").freeze
     INVALID = "此配置已变化，请刷新后重新核对".freeze
-    SETTING_KEYS = (%w[default_area_id hospital_enabled verify_mobile max_days reply_minutes payment_minutes accept_minutes wait_minutes complete_hours material_minutes material_lead patient_limit] + Directory::TRAVEL.keys).freeze
+    SETTING_KEYS = (%w[default_area_id hospital_enabled verify_mobile max_days reply_minutes payment_minutes accept_minutes wait_minutes complete_hours material_minutes material_lead patient_limit] + Directory::TRAVEL.keys + NOTICE_EVENTS.keys).freeze
 
     def self.manage?(access, admin)
       access.global? && admin.enabled? && admin.role.in?(%w[super_admin operator])
@@ -50,7 +53,11 @@ module Directory
       when "complete_hours" then { kind => record.settings.fetch(kind, 24) }
       when "wait_minutes" then { kind => record.settings.fetch(kind, 30) }
       when "patient_limit" then { kind => Directory.patient_limit(record) }
-      when "material_lead" then { kind => record.settings.dig("events", Appointments::Materials::REMINDER, "lead_minutes") }
+      when *NOTIFICATION_KEYS
+        events = record.settings["events"]
+        event = events[NOTICE_EVENTS.fetch(kind, Appointments::Materials::REMINDER)] if events.is_a?(Hash)
+        config = event.is_a?(Hash) ? event : {}
+        { kind => kind == "material_lead" ? config["lead_minutes"] : config["enabled"] == true }
       when "max_days", "verify_mobile", "reply_minutes", "material_minutes", "default_area_id" then { kind => record.settings[kind] }
       when "hospital_enabled" then { kind => record.settings[kind] == true }
       else raise ArgumentError
@@ -69,14 +76,14 @@ module Directory
     def settings(edits, confirm_close: false)
       raise ArgumentError unless (edits.keys - SETTING_KEYS).empty?
 
-      write(create_booking: edits.any?) do
+      write(create_booking: (edits.keys - NOTIFICATION_KEYS).any?) do
         # Version changes in untouched fields do not invalidate a save. Validate all
         # edited fields against the one locked row before recording any changes.
-        if edits.key?("material_lead")
+        if edits.keys.intersect?(NOTIFICATION_KEYS)
           Setting.insert_all([ { key: "notifications" } ], unique_by: :key)
           @notifications = Setting.lock.find_by!(key: "notifications")
         end
-        edits.each { |kind, item| verify!(kind, kind == "material_lead" ? @notifications : @booking, item.fetch(:revision)) }
+        edits.each { |kind, item| verify!(kind, NOTIFICATION_KEYS.include?(kind) ? @notifications : @booking, item.fetch(:revision)) }
         values = edits.to_h { |kind, item| [ kind, setting_value(kind, item.fetch(:value)) ] }
         if values["hospital_enabled"] == false && @booking.settings["hospital_enabled"] == true && !confirm_close
           raise Conflict, "关闭会影响所有小程序，请确认后再保存"
@@ -149,6 +156,10 @@ module Directory
     end
 
     def setting_value(kind, value)
+      if NOTICE_EVENTS.key?(kind)
+        raise Conflict, "请选择#{NOTICE_LABELS.fetch(kind)}提醒的开启或关闭状态" unless %w[0 1].include?(value)
+        return value == "1"
+      end
       if Directory::TRAVEL.key?(kind)
         unless value.to_s.match?(/\A\d{1,10}\z/) && value.to_i < 2**31
           raise Conflict, "#{ACTIONS.fetch(kind)}必须是非负整数"
@@ -191,12 +202,16 @@ module Directory
     end
 
     def change_setting(kind, value)
-      if kind == "material_lead"
+      if NOTIFICATION_KEYS.include?(kind)
         previous = self.class.values(kind, @notifications)
         return if previous[kind] == value
         events = @notifications.settings.fetch("events", {}).deep_dup
-        event = events[Appointments::Materials::REMINDER] ||= {}
-        event["lead_minutes"] = value
+        name = NOTICE_EVENTS.fetch(kind, Appointments::Materials::REMINDER)
+        unless events.is_a?(Hash) && events.fetch(name, {}).is_a?(Hash)
+          raise Conflict, "提醒配置异常，请先核实原配置"
+        end
+        event = events[name] ||= {}
+        event[kind == "material_lead" ? "lead_minutes" : "enabled"] = value
         @notifications.update!(settings: @notifications.settings.merge("events" => events))
         return record_history(kind, @notifications, previous)
       end

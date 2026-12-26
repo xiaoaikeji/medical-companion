@@ -100,8 +100,14 @@ module Appointments
           @event.target_id == @order.id && InvitationNotice.current_buyer_event?(@order, @event)
         raise Skip, "提醒事项已变化"
       end
-      @config = Setting.find_by(key: "notifications")&.settings&.dig("events", @event.action)
+      settings = Setting.find_by(key: "notifications")
+      @config = settings&.settings&.dig("events", @event.action)
       raise Skip, "订单提醒未启用" unless @config.is_a?(Hash) && @config["enabled"] == true
+      # Both records use the same log sequence, even if two edits land in
+      # the same microsecond. A later re-enable only applies to new events.
+      kind = Directory::Change::NOTICE_EVENTS.key(@event.action)
+      @switch_log = Directory::Change.history(kind, settings).maximum(:id)
+      raise Skip, "提醒开关已变更，旧事项不补发" if @switch_log && @switch_log > @event.id
       @source = @order.app
       raise Skip, "原预约来源不符" unless @order.details["source"]&.slice("platform", "appid") == Order.origin_for(@source).slice("platform", "appid")
       @route = NoticeAccount.new(@source)
@@ -121,7 +127,8 @@ module Appointments
       @buyer = identities.where(appid: @source.appid).sole
       @recipient = identities.where(appid: @account.appid).sole
       unionid = @buyer.unionid
-      unless @buyer.status == "active" && @recipient.status == "active" && @buyer.created_at <= @order.created_at &&
+      unless @buyer.openid.present? && @recipient.openid.present? &&
+          @buyer.status == "active" && @recipient.status == "active" && @buyer.created_at <= @order.created_at &&
           @recipient.created_at <= @event.created_at && unionid.present? && unionid == @recipient.unionid &&
           identities.where.not(unionid: [ nil, "" ]).distinct.pluck(:unionid) == [ unionid ] &&
           Wechat::UserIdentity.find_shared_users(@source, @route.peers, unionid).map(&:id) == [ @order.user_id ]
@@ -147,7 +154,8 @@ module Appointments
     def proof
       stamp = [ @route.version, @binding, @config, @route.peers.sort, @source.open_platform_account_id,
         @source.lock_version, @account.lock_version, @source.app_authorization&.event_at, @account.app_authorization&.event_at,
-        @buyer.id, @recipient.id, @recipient.unionid, @fan.subscribed_at, @fan.event_at,
+        @switch_log, @buyer.id, @buyer.openid, @recipient.id, @recipient.openid, @recipient.unionid,
+        @fan.subscribed_at, @fan.unsubscribed_at, @fan.event_at,
         @order.details["arrangement_revision"], @order.assignment["attempt_no"], @order.scheduled_at ]
       { "event_id" => @event.id, "node" => node, "version" => AppConfiguration.new(@source).digest(stamp) }
     end

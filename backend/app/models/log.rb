@@ -55,6 +55,7 @@ class Log < ApplicationRecord
     [ "settings", "directory.complete_hours" ] => "修改自动完单时限",
     [ "settings", "directory.wait_minutes" ] => "修改失联等待时长",
     [ "settings", "directory.material_minutes" ] => "修改材料补交时限",
+    **Directory::Change::NOTICE_LABELS.to_h { |key, label| [ [ "settings", "directory.#{key}" ], "修改下单人公众号提醒 · #{label}" ] },
     [ "settings", "directory.material_lead" ] => "修改补交提醒提前量",
     [ "settings", "directory.accept_minutes" ] => "修改接单时限",
     [ "settings", "directory.payment_minutes" ] => "修改付款时限",
@@ -73,26 +74,34 @@ class Log < ApplicationRecord
     [ "settings", "personal_appearance.update" ] => "修改个人外观"
   }.freeze
 
+  NOTIFICATION_ACTIONS = Directory::Change::NOTIFICATION_KEYS.map { |key| "directory.#{key}" }.freeze
   DIRECTORY_TARGETS = {
+    **NOTIFICATION_ACTIONS.index_with("Setting"),
     "directory.area" => "Area", "directory.hospital" => "Hospital",
     "directory.same_site_minutes" => "Setting", "directory.other_site_minutes" => "Setting",
-    "directory.verify_mobile" => "Setting", "directory.payment_minutes" => "Setting", "directory.accept_minutes" => "Setting", "directory.wait_minutes" => "Setting", "directory.complete_hours" => "Setting", "directory.material_minutes" => "Setting", "directory.material_lead" => "Setting", "directory.reply_minutes" => "Setting", "directory.patient_limit" => "Setting", "directory.max_days" => "Setting", "directory.default_area_id" => "Setting", "directory.hospital_enabled" => "Setting"
+    "directory.verify_mobile" => "Setting", "directory.payment_minutes" => "Setting", "directory.accept_minutes" => "Setting", "directory.wait_minutes" => "Setting", "directory.complete_hours" => "Setting", "directory.material_minutes" => "Setting", "directory.reply_minutes" => "Setting", "directory.patient_limit" => "Setting", "directory.max_days" => "Setting", "directory.default_area_id" => "Setting", "directory.hospital_enabled" => "Setting"
   }.freeze
 
   def self.directory_changes
     changes = where(source: "admin", category: "settings", status: "success", actor_type: "Admin",
       [ :action, :target_type ] => DIRECTORY_TARGETS.to_a).where.not(target_id: nil)
-    changes.where.not(target_type: "Setting").or(changes.where(target_type: "Setting",
-      target_id: Setting.where(key: "booking").select(:id)))
+    settings = changes.where(target_type: "Setting")
+    booking = settings.where.not(action: NOTIFICATION_ACTIONS).where(target_id: Setting.where(key: "booking").select(:id))
+    notifications = settings.where(action: NOTIFICATION_ACTIONS, target_id: Setting.where(key: "notifications").select(:id))
+    changes.where.not(target_type: "Setting").or(booking).or(notifications)
   end
 
   def directory_change?
-    source == "admin" && category == "settings" && status == "success" &&
+    return false unless source == "admin" && category == "settings" && status == "success" &&
       actor_type == "Admin" && target_id.present? && DIRECTORY_TARGETS.fetch(action, false) == target_type
+    return true unless target_type == "Setting"
+
+    Setting.exists?(id: target_id, key: NOTIFICATION_ACTIONS.include?(action) ? "notifications" : "booking")
   end
 
   def self.operations_visible_to(admin, access: Admins::UserAccess.new(admin), include_memberships: true)
     operations = where(source: "admin", [ :category, :action ] => OPERATION_EVENTS.keys)
+      .where.not(category: "settings", action: DIRECTORY_TARGETS.keys)
     business = Points.log_scope(admin, access).or(TakerChange.logs(admin, access))
     if access.read_withdrawals?
       business = business.or(where(category: "withdrawal", source: "user", actor_type: "User", action: Withdrawal::ACTIONS.keys,
@@ -128,15 +137,13 @@ class Log < ApplicationRecord
     if access.global_admin?
       patients = where(source: "user", category: "patients", actor_type: "User", target_type: "Patient",
         action: Patients::Audit::ACTIONS.keys)
-      return operations.or(business).or(patients)
+      return operations.or(directory_changes).or(business).or(patients)
     end
 
-    personal = operations.where(actor_type: admin.class.name, actor_id: admin.id)
-      .where.not(category: "settings", action: DIRECTORY_TARGETS.keys)
-    personal = personal.or(business)
+    personal = operations.where(actor_type: admin.class.name, actor_id: admin.id).or(business)
     return personal unless Directory::Change.manage?(access, admin)
 
-    personal.or(operations.where(id: directory_changes.select(:id)))
+    personal.or(directory_changes)
   end
 
   validates :source, :category, :action, :status, presence: true

@@ -1,0 +1,21 @@
+<%# locals: (form:) %>
+<% settings = Setting.find_or_initialize_by(key: "notifications") unless form %>
+<section id="buyer-notices" class="border-top mt-3 pt-4" aria-labelledby="buyer-notices-title">
+  <h2 class="card-title mb-1 d-flex align-items-center gap-1" id="buyer-notices-title">
+    下单人公众号提醒
+    <%= render "admins/shared/field_help", label: "查看下单人公众号提醒说明", text: "按下单时的小程序发送，代家人预约也只提醒下单人。重新开启后只提醒新发生的事项。" %>
+  </h2>
+  <p class="text-secondary mb-2">适用于已配置的小程序。未指定公众号、未绑定对应模板或下单人未关注时，不发送提醒。</p>
+  <% Directory::Change::NOTICE_LABELS.each do |key, label| %>
+    <% help = "还需设置上方的补交提醒提前量，且本单有补交截止时间。" if key == "notice_material_reminder" %>
+    <%= render layout: "admins/shared/settings_row", locals: { form: form, field: key, label: label, help: help } do %>
+      <% if form %>
+        <%= render "admins/shared/segments", form: form, field: key, label: label,
+              choices: { "1" => "开启", "0" => "关闭" }, value: form.object.public_send(key) %>
+      <% else %>
+        <% enabled = Directory::Change.values(key, settings).fetch(key) %>
+        <span class="badge <%= enabled ? "bg-success-lt" : "bg-secondary-lt" %>"><%= enabled ? "已开启" : "已关闭" %></span>
+      <% end %>
+    <% end %>
+  <% end %>
+</section>

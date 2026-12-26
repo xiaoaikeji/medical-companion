@@ -10,6 +10,10 @@ module Admins
       values = params.require(:booking_settings).permit(*keys).to_h
       tokens = params.require(:setting_token).permit(*keys).to_h
       @form = Directory::SettingsForm.new(booking: @booking, actor: current_admin, values: values, tokens: tokens)
+      requested = params[:booking_settings].keys.grep(/\Anotice_/)
+      unless requested.all? { |key| Directory::Change::NOTICE_EVENTS.key?(key) && values[key].is_a?(String) }
+        raise Directory::Change::Conflict, "请核对下单人公众号提醒选项"
+      end
       edits = @form.edits!
       change.settings(edits, confirm_close: params[:confirm_close] == "1")
       saved(edits.empty? ? "设置没有变化" : "设置已保存")

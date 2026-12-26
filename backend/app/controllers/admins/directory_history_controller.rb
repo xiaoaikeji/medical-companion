@@ -7,6 +7,12 @@ module Admins
       target = case kind
       when "area" then Area.find(Directory.id(params[:target]))
       when "hospital" then Hospital.find(Directory.id(params[:target]))
+      when *Directory::Change::NOTIFICATION_KEYS
+        notifications = Setting.find_or_initialize_by(key: "notifications")
+        if params.key?(:target) && !(notifications.persisted? && Directory.id(params[:target]) == notifications.id)
+          raise ActiveRecord::RecordNotFound
+        end
+        notifications
       when *Directory::Change::SETTING_KEYS
         if params.key?(:target) && !(@booking.persisted? && Directory.id(params[:target]) == @booking.id)
           raise ActiveRecord::RecordNotFound
