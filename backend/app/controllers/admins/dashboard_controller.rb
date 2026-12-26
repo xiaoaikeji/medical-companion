@@ -20,6 +20,8 @@ module Admins
     def tasks
       return head :forbidden unless user_access.coordinate_orders?
 
+      @kinds = SharedTasks.kinds(user_access)
+      raise ActiveRecord::RecordNotFound if params[:desk] == "leave" && !@kinds.key?("leave")
       @apps = OrderList.app_options(user_access)
       source = user_app_filter_id&.to_i
       raise ActiveRecord::RecordNotFound if source && !@apps.key?(source)

@@ -1,10 +1,11 @@
-<% kinds = Admins::SharedTasks::KINDS
-   icons = { "complaint" => [:bell, "blue"], "low" => [:alert, "orange"], "appeal" => [:history, "purple"] } %>
+<% kinds = Admins::SharedTasks.kinds(user_access)
+   icons = { "complaint" => [:bell, "blue"], "low" => [:alert, "orange"], "appeal" => [:history, "purple"],
+             "booking" => [:calendar, "blue"], "arrival" => [:stethoscope, "teal"], "leave" => [:users, "azure"] } %>
 <section class="card mb-3" aria-label="客服共享待办">
   <div class="card-header gap-2 flex-wrap">
     <h2 class="card-title mb-0">客服共享待办</h2>
     <span class="text-secondary">共 <%= number_with_delimiter(@tasks.slice(*kinds.keys).values.sum) %> 件</span>
-    <%= render "admins/shared/field_help", label: "查看待办范围", text: "这里只统计你能办理的投诉、差评跟进和评价申诉。同一订单可能有多件待办，无须领取。" %>
+    <%= render "admins/shared/field_help", label: "查看待办范围", text: "按你能办理的事项统计。同一订单可能有多件待办，无须领取。" %>
     <%= link_to admins_tasks_path, class: "btn btn-sm ms-auto" do %>
       <%= render "layouts/admins/icon", name: :eye %>查看全部
     <% end %>

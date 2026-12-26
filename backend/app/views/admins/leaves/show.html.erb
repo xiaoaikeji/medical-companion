@@ -5,7 +5,11 @@
    pending = @items.count { |item| !item["result"] }
    actions = [] %>
 <%= render layout: "admins/shared/list_page_header", locals: { title: "请假申请详情", icon: :calendar } do %>
-  <%= admin_action_link "返回请假申请", admins_leaves_path(@filters.merge(list_page_params)), icon: :arrow_left %>
+  <% if @desk_path %>
+    <%= admin_action_link "返回共享待办", @desk_path, icon: :arrow_left %>
+  <% else %>
+    <%= admin_action_link "返回请假申请", admins_leaves_path(@filters.merge(list_page_params)), icon: :arrow_left %>
+  <% end %>
 <% end %>
 <section class="card mb-3">
   <div class="card-header flex-wrap gap-2">
@@ -43,7 +47,7 @@
     <% if @items.empty? %><div class="list-group-item">请假时段没有重叠预约</div><% end %>
     <% @items.each do |item| %>
       <% row = @orders.fetch(item["id"]); options = flow.options(@leave, item, row, @person.id) %>
-      <div class="list-group-item d-flex align-items-center gap-3 flex-wrap py-3">
+      <div id="leave-order-<%= row.id %>" class="list-group-item d-flex align-items-center gap-3 flex-wrap py-3">
         <div class="flex-fill text-break">
           <div class="fw-medium"><%= row.item["name"] %> · <%= row.order_no %></div>
           <div class="text-secondary mt-1">原预约　<%= admin_list_time(Time.zone.iso8601(item["at"])) %> · <%= flow::KINDS[item["kind"]] %></div>

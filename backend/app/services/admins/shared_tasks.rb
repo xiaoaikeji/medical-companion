@@ -2,7 +2,8 @@ module Admins
   # Expand only the original appointment's live cases. Order ID is not a
   # task ID: one order can have several complaints and both review directions.
   class SharedTasks
-    KINDS = { "complaint" => "订单投诉", "low" => "差评跟进", "appeal" => "评价申诉" }.freeze
+    KINDS = { "complaint" => "订单投诉", "low" => "差评跟进", "appeal" => "评价申诉",
+      "booking" => "预约安排", "arrival" => "到场与材料", "leave" => "请假核对" }.freeze
     DELAYS = { "overdue" => "已超时", "response" => "首次回应超时", "feedback" => "反馈超时" }.freeze
 
     # Only identifiers and timing reach the caller. An appeal and follow-up
@@ -28,9 +29,14 @@ module Admins
       ) AS work
     SQL
 
+    def self.kinds(access)
+      Appointments::Leave.permitted?(access) ? KINDS : KINDS.except("leave")
+    end
+
     def self.filters(params)
       kind = params[:desk].presence_in(KINDS.keys) || "all"
-      { desk: kind, delay: (params[:delay].presence_in(DELAYS.keys) if kind == "complaint") }.compact
+      issue = params[:issue].presence_in(FulfillmentTasks::ISSUES.fetch(kind, {}).keys)
+      { desk: kind, issue: issue, delay: (params[:delay].presence_in(DELAYS.keys) if kind == "complaint") }.compact
     end
 
     def initialize(access, now = Time.current)
@@ -43,11 +49,15 @@ module Admins
         CASE WHEN work.item->>'first_reply_at' IS NULL THEN work.item->>'respond_by' END AS respond_by,
         CASE WHEN work.item->>'feedback_at' IS NULL THEN work.item->>'resolve_by' END AS resolve_by,
         (work.item->>'first_reply_at' IS NULL AND work.item->>'respond_by' <= :now) IS TRUE AS response_late,
-        (work.item->>'feedback_at' IS NULL AND work.item->>'resolve_by' <= :now) IS TRUE AS feedback_late
+        (work.item->>'feedback_at' IS NULL AND work.item->>'resolve_by' <= :now) IS TRUE AS feedback_late,
+        NULL::text AS task_section, NULL::text AS deadline, NULL::bigint AS leave_person
       SQL
-      rows = access.orders.appointments.where("orders.details ?| ARRAY['complaints','review_controls']")
+      scope = access.orders.appointments
+      rows = scope.where("orders.details ?| ARRAY['complaints','review_controls']")
         .joins(CASES).where("work.item->>'status' IN (?)", Appointments::ComplaintCase::OPEN).select(fields)
-      @rows = Order.from(rows, :orders).readonly
+      sources = [ rows, FulfillmentTasks.orders(scope, now) ]
+      sources << FulfillmentTasks.leaves(scope) if Appointments::Leave.permitted?(access)
+      @rows = Order.with(task_rows: sources).from("task_rows AS orders").readonly
     end
 
     def summary
@@ -62,6 +72,7 @@ module Admins
     def list(filters)
       rows = @rows.where(filters.slice(:app_id))
       rows = rows.where(task_kind: filters[:desk]) unless filters[:desk] == "all"
+      rows = rows.where(task_status: filters[:issue]) if filters[:issue]
       case filters[:delay]
       when "response" then rows = rows.where(response_late: true)
       when "feedback" then rows = rows.where(feedback_late: true)
@@ -71,7 +82,7 @@ module Admins
         term = "%#{Order.sanitize_sql_like(filters[:q])}%"
         rows = rows.where("order_no LIKE ? OR task_no LIKE ?", term, term)
       end
-      rows.order(Arel.sql("(response_late OR feedback_late) DESC, opened_at, id, task_kind, task_no"))
+      rows.order(Arel.sql("(response_late OR feedback_late) DESC, opened_at::timestamptz, id, task_kind, task_no, task_status, leave_person"))
     end
   end
 end

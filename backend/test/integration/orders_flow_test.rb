@@ -93,7 +93,14 @@ class OrdersFlowTest < ActionDispatch::IntegrationTest
     [ {}, { owner: @buyer.id }, { owner: @buyer.id, patient: @patient.id } ].each do |scope|
       get admins_orders_path(scope)
       assert_select "button[aria-controls=order-filters][aria-expanded=false]"
-      assert_select "#order-filters nav", count: 8
+      extra = %w[到场跟进 完单跟进 订单评价 投诉跟进 加时补款 变更跟进 取消跟进 支付状态 来源应用]
+      assert_equal extra, css_select("#order-filters nav").map { |nav| nav["aria-label"] }
+      assert_select "#order-filters nav[aria-label=订单评价]" do
+        assert_select "a", count: Admins::OrderList::REVIEWS.size + 1
+        Admins::OrderList::REVIEWS.each do |key, label|
+          assert_select "a[href=?]", admins_orders_path(scope.merge(review: key)), text: label
+        end
+      end
       assert_select "#order-filters nav[aria-label=投诉跟进]" do
         assert_select "a", count: Admins::OrderList::COMPLAINTS.size + 1
         Admins::OrderList::COMPLAINTS.each do |key, label|
@@ -114,7 +121,7 @@ class OrdersFlowTest < ActionDispatch::IntegrationTest
       assert_select "td.order-service [data-list-text]", text: @service.name
 
       get admins_orders_path(scope.merge(app_id: @apps.first.id, payment_status: "unpaid"))
-      assert_select "#order-filters nav", count: 6
+      assert_equal extra.excluding("来源应用", "支付状态"), css_select("#order-filters nav").map { |nav| nav["aria-label"] }
       assert_select "#order-filters nav[aria-label=来源应用], #order-filters nav[aria-label=支付状态]", count: 0
       assert_select "nav[aria-label=来源应用] a.active", text: @apps.first.nickname
       assert_select "nav[aria-label=支付状态] a.active", text: "未支付"

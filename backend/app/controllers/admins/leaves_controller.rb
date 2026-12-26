@@ -38,10 +38,22 @@ module Admins
 
     private
 
-    def return_url = admins_leave_path(params[:id], @filters.merge(list_page_params))
+    def return_url
+      context = @filters.merge(list_page_params)
+      context[:anchor] = "leave-order-#{Directory.id(params[:order_id])}" if @desk_path && params[:order_id]
+      admins_leave_path(params[:id], context)
+    end
 
     def authorize_leaves
       return head :forbidden unless Appointments::Leave.permitted?(user_access)
+      if params.key?(:desk) && action_name != "index"
+        source = user_app_filter_id&.to_i
+        raise ActiveRecord::RecordNotFound if source && !OrderList.app_options(user_access).key?(source)
+        query = params.permit(:q)[:q]&.strip&.first(100).presence
+        @filters = SharedTasks.filters(params).merge(app_id: source, q: query).compact
+        @desk_path = admins_tasks_path(@filters.merge(list_page_params))
+        return
+      end
       @filters = { progress: params[:progress].presence_in(%w[pending orders]), taker_id: Directory.id(params[:taker_id]) }.compact
     end
 

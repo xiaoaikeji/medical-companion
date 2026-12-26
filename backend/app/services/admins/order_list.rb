@@ -232,8 +232,7 @@ module Admins
       END AS material_key
     SQL
 
-    def self.filter(scope, status:, material:)
-      now = Time.current
+    def self.filter(scope, status:, material:, now: Time.current)
       waiting = Appointments::Scheduling.waiting(scope).select(:id)
       fulfillment = Arel.sql(FULFILLMENT, waiting: waiting.arel.ast, now: now)
       rows = Order.from(scope.select("orders.*", CLEARED), :orders)
