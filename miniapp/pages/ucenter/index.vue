@@ -8,9 +8,9 @@ import { locationPoint } from '@/utils/location.js'
 import { organizationProfile, pageLinks } from '@/store/app-configuration.js'
 import { appearanceClass, customTabBar, homeTabHidden, thirdAppearance } from '@/store/appearance.js'
 
+import MineFirst from './components/mine_first.vue'
 // #ifdef PEIZHEN_PREVIEW
 import MineSecond from './components/mine_second.vue'
-import MineFirst from './components/mine_first.vue'
 import {
   avatar as previewAvatar, nickname as previewNickname, saveAccount, chooseAvatar as choosePreviewAvatar,
   saving as previewSaving, binding as previewBinding, verifyPhone, mobile,
@@ -119,6 +119,11 @@ function changeScenario(index) {
 }
 // #endif
 
+// #ifndef PEIZHEN_PREVIEW
+import { firstAppearance } from '@/store/appearance.js'
+import { configurationStatus } from '@/store/app-configuration.js'
+import { careIcons } from '@/config/care-icons.js'
+// #endif
 const myPage = '/pages/ucenter/index'
 const choosingNickname = ref(false)
 const nicknameDraft = ref('')
@@ -151,8 +156,47 @@ watch(() => profile.value?.user_no, closeNickname)
 
 
 const serviceLinks = computed(() => pageLinks.value.profile_menu.filter(link =>
-  link.link_type !== 'location' || locationPoint(organizationProfile.value)))
+  link?.link_type !== 'location' || locationPoint(organizationProfile.value)))
 const phoneLabel = computed(() => profile.value?.mobile ? '尾号 ' + profile.value.mobile.slice(-4) + ' · 更换' : '绑定手机号')
+// #ifndef PEIZHEN_PREVIEW
+// Only expose the current profile's display fields to the A component.
+const account = computed(() => signedIn.value ? {
+  nickname: (choosingNickname.value && nicknameDraft.value) || displayName.value,
+  avatar: avatar.value, ready: !!profile.value?.user_no, hasMobile: !!profile.value?.mobile,
+} : null)
+
+function editNickname() {
+  if (!signedIn.value || saving.value || configurationStatus.value === 'disabled') return
+  if (!profile.value?.user_no) {
+    readProfile().catch(() => uni.showToast({ title: '暂时无法读取资料，请重试', icon: 'none' }))
+    return
+  }
+  chooseNickname()
+}
+
+// A closed or unavailable profile menu must not repopulate itself from the preview.
+const accountLinks = computed(() => {
+  if (configurationStatus.value !== 'ready') return []
+  return serviceLinks.value.flatMap(link => {
+    if (!link?.id || typeof link.name !== 'string' || !link.name.trim()) return []
+    const { link_type: type, url, params } = link
+    let icon
+    if (type === 'page') {
+      if (url === '/pages/ucenter/organization') icon = careIcons.about
+      else if (url === '/pages/ucenter/feedback') icon = careIcons.document
+      else return []
+    } else if (type === 'contact') icon = careIcons.support
+    else if (type === 'tab') {
+      if (url !== '/pages/index/index' && url !== myPage) return []
+    } else if (type === 'webview') {
+      if (typeof url !== 'string' || !/^https:\/\//i.test(url)) return []
+    } else if (type === 'miniprogram') {
+      if (!params?.target_appid) return []
+    } else if (type !== 'location' && type !== 'none') return []
+    return [{ ...link, icon: link.image_url || icon }]
+  })
+})
+// #endif
 const binding = ref(false)
 async function authorizePhone(detail) {
   if (binding.value) return
@@ -282,9 +326,14 @@ function confirmLogout() {
     @card="go('benefits/cards', { card: $event })" @orders="openOrders" @family="go('family/index')"
     @saved="go('ucenter/saved')" @join="go('join/index')" @income="go('staff/income')"
     @scenario="changeScenario" />
-  <template v-else>
   <!-- #endif -->
-  <view class="profile-page" :class="appearanceClass">
+  <!-- #ifndef PEIZHEN_PREVIEW -->
+  <mine-first v-if="firstAppearance" class="care-profile" :account="account" :epoch="profile?.user_no"
+    :links="accountLinks" :back="homeTabHidden" :show-bar="customTabBar"
+    :saving="saving || !profile" :binding="binding" @login="requestTabLogin(myPage)" @logout="confirmLogout"
+    @edit="editNickname" @avatar="chooseAvatar" @phone="authorizePhone" @failed="phoneError" @denied="phoneError" />
+  <!-- #endif -->
+  <view v-else class="profile-page" :class="appearanceClass">
     <custom-page-header :back="homeTabHidden" />
     <view class="user-heading">
       <custom-account-avatar :src="avatar" :guest="!canEdit" size="120rpx" :disabled="saving || !profile"
@@ -294,10 +343,6 @@ function confirmLogout() {
       <text v-else-if="demoMode && signedIn" class="profile-name">{{ displayName }}</text>
       <button v-else class="profile-name" hover-class="none" aria-label="微信登录" @tap="requestTabLogin(myPage)">{{ displayName }}</button>
     </view>
-    <!-- WeChat presents nickname suggestions when this native input receives focus after a tap. -->
-    <input v-if="canEdit && (choosingNickname || pendingNickname)" v-model="nicknameDraft" class="nickname-keyboard" type="nickname"
-      aria-label="选择或填写昵称" confirm-type="done" :maxlength="100" :focus="choosingNickname" :adjust-position="false"
-      @blur="finishNickname" @nicknamereview="nicknameReviewed" />
     <view v-if="serviceLinks.length || signedIn" class="services-panel">
       <view v-if="!thirdAppearance" class="services-title">账号与服务</view>
       <view class="service-list">
@@ -322,9 +367,10 @@ function confirmLogout() {
     <!-- #endif -->
     <custom-appearance-tab-bar v-if="customTabBar" :current="myPage" />
   </view>
-  <!-- #ifdef PEIZHEN_PREVIEW -->
-  </template>
-  <!-- #endif -->
+  <!-- WeChat presents nickname suggestions when this native input receives focus after a tap. -->
+  <input v-if="canEdit && (choosingNickname || pendingNickname)" v-model="nicknameDraft" class="nickname-keyboard" type="nickname"
+    aria-label="选择或填写昵称" confirm-type="done" :maxlength="100" :focus="choosingNickname" :adjust-position="false"
+    @blur="finishNickname" @nicknamereview="nicknameReviewed" />
 </template>
 
 <style scoped>

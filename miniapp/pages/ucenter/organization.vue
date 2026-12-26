@@ -16,8 +16,22 @@ import { locationPoint, openLocation } from '@/utils/location.js'
 const orgTitle = computed(() => thirdAppearance.value ? '联系平台' : '关于我们')
 const showDesk = computed(() => thirdAppearance.value && ['ready', 'demo'].includes(configurationStatus.value))
 const orgTheme = computed(() => thirdAppearance.value ? 'contact-third' : secondAppearance.value ? 'care-page care-second about-b' : appearanceClass.value)
+const careOrganization = computed(() => preview.value && careAppearance.value && !secondAppearance.value && !thirdAppearance.value)
+// #endif
+// #ifndef PEIZHEN_PREVIEW
+import { firstAppearance } from '@/store/appearance.js'
+const orgTitle = '关于我们'
+const showDesk = false
+const orgTheme = appearanceClass
+const careOrganization = firstAppearance
+// #endif
 const organization = computed(() => {
+  // #ifdef PEIZHEN_PREVIEW
   if (!secondAppearance.value && !thirdAppearance.value) return organizationProfile.value
+  // #endif
+  // #ifndef PEIZHEN_PREVIEW
+  if (!firstAppearance.value) return organizationProfile.value
+  // #endif
   // 配置读取中或失败时，不能继续展示上次的机构、号码或导航点。
   if (configurationStatus.value !== 'ready') return {}
   const data = { ...organizationProfile.value }
@@ -25,13 +39,6 @@ const organization = computed(() => {
     data[key] = typeof data[key] === 'string' ? data[key].trim() : ''
   return data
 })
-// #endif
-// #ifndef PEIZHEN_PREVIEW
-const orgTitle = '关于我们'
-const showDesk = false
-const orgTheme = appearanceClass
-const organization = organizationProfile
-// #endif
 const imageRatio = ref(1)
 watch(() => organization.value.image_url, () => { imageRatio.value = 1 })
 const showImage = computed(() => organization.value.image_url && imageRatio.value > 0)
@@ -41,7 +48,6 @@ const hasContact = computed(() => canNavigate.value || organization.value.addres
 function sizeImage({ detail: { width, height } }) {
   imageRatio.value = height > 0 ? width / height : 1
 }
-// #ifdef PEIZHEN_PREVIEW
 const aboutState = computed(() => {
   if (configurationStatus.value === 'loading') return 'loading'
   if (configurationStatus.value === 'error') return 'error'
@@ -52,7 +58,6 @@ function leaveOrganization() {
   if (getCurrentPages().length > 1) uni.navigateBack()
   else uni.switchTab({ url: '/pages/ucenter/index' })
 }
-// #endif
 onShow(checkAppAccess)
 </script>
 
@@ -69,14 +74,19 @@ onShow(checkAppAccess)
     <custom-page-status v-else class="entry" theme-class="entry-second" kind="empty" title="暂无机构资料"
       description="机构简介和联系方式尚未发布" primary="返回" @primary="leaveOrganization" />
   </view>
-  <view v-else-if="!thirdAppearance && preview && careAppearance && !hasIdentity && !hasContact && !organization.introduction" class="care-page">
-    <view class="care-header"><custom-page-header title="关于我们" inverse back /></view>
-    <custom-page-status theme-class="care-state" kind="empty" title="暂无机构资料"
-      description="机构简介和联系方式尚未发布" primary="返回" @primary="leaveOrganization" />
-  </view>
   <template v-else>
   <!-- #endif -->
-  <view class="organization-page" :class="orgTheme">
+  <view v-if="careOrganization && aboutState !== 'profile'" class="care-page">
+    <view class="care-header"><custom-page-header title="关于我们" inverse back /></view>
+    <custom-page-status v-if="aboutState === 'loading'" theme-class="care-state" kind="loading" title="正在读取机构资料…" />
+    <custom-page-status v-else-if="aboutState === 'error'" theme-class="care-state" kind="error"
+      title="暂时无法读取机构资料" description="请稍后重试。" primary="重试" secondary="返回"
+      @primary="checkAppAccess()" @secondary="leaveOrganization" />
+    <custom-service-paused v-else-if="aboutState === 'pause'" />
+    <custom-page-status v-else theme-class="care-state" kind="empty" title="暂无机构资料"
+      description="机构简介和联系方式尚未发布" primary="返回" @primary="leaveOrganization" />
+  </view>
+  <view v-else class="organization-page" :class="orgTheme">
     <view class="organization-header"><custom-page-header :title="orgTitle" back /></view>
     <!-- #ifdef PEIZHEN_PREVIEW -->
     <template v-if="showDesk">

@@ -1,42 +1,60 @@
 <script setup>
 import { careIcons } from '@/config/care-icons.js'
 
+let previewMenu = false
+let guestNote = '登录后可查看本人资料和管理手机号。'
+// #ifdef PEIZHEN_PREVIEW
+previewMenu = true
+guestNote = '登录后查看订单与权益'
+// #endif
 defineProps({
-  appName: String, account: Object, epoch: Number, cards: Array, shortcuts: Array, links: Array,
-  saving: Boolean, binding: Boolean, rolePanel: Boolean, scenarios: Array,
+  account: Object, epoch: [Number, String], back: Boolean, showBar: { type: Boolean, default: true },
+  links: Array, saving: Boolean, binding: Boolean,
+  // #ifdef PEIZHEN_PREVIEW
+  appName: String, cards: Array, shortcuts: Array, rolePanel: Boolean, scenarios: Array,
+  // #endif
 })
 const emit = defineEmits([
-  'roles', 'dismiss', 'staff', 'login', 'logout', 'edit', 'avatar', 'phone', 'denied', 'failed',
-  'member', 'cards', 'card', 'orders', 'family', 'saved', 'join', 'income', 'scenario',
+  'login', 'logout', 'edit', 'avatar', 'phone', 'denied', 'failed',
+  // #ifdef PEIZHEN_PREVIEW
+  'roles', 'dismiss', 'staff', 'member', 'cards', 'card', 'orders', 'family', 'saved', 'join', 'income', 'scenario',
+  // #endif
 ])
 </script>
 
 <template>
   <view class="care-page">
-    <view class="care-header"><custom-page-header title="我的" inverse /></view>
+    <view class="care-header"><custom-page-header title="我的" inverse :back="back" /></view>
     <view class="uhero">
       <view class="umain" :class="{ dual: account && account.allowed }" @tap="account ? emit('edit') : emit('login')">
         <custom-account-avatar :key="epoch" :guest="!account" :src="account ? account.avatar : ''" :disabled="saving" @login="emit('login')" @choose="emit('avatar', $event)" />
         <view class="umeta">
           <view class="uname">{{ account ? account.nickname : '点击登录' }}</view>
+          <!-- #ifdef PEIZHEN_PREVIEW -->
           <view v-if="account && account.allowed" class="role-caption">
             <text>用户端</text>
             <text class="member-link" aria-role="button" hover-class="touch" @tap.stop="emit('member')">{{ account.level }} ›</text>
           </view>
-          <view v-else class="usub">{{ account ? '完善资料，享受专属服务' : '登录后查看订单与权益' }}</view>
+          <!-- #endif -->
+          <view v-if="!account || !account.allowed" class="usub">{{ account ? '完善资料，享受专属服务' : guestNote }}</view>
         </view>
+        <!-- #ifdef PEIZHEN_PREVIEW -->
         <view v-if="account && account.allowed" class="role-switch" aria-role="button" hover-class="role-pressed"
           :hover-start-time="0" @tap.stop="emit('roles')">
           <view class="role-face"><image :src="careIcons.swap" aria-hidden="true" />进入工作台</view>
         </view>
         <view v-else-if="account" class="ubadge" hover-class="touch" @tap.stop="emit('member')">{{account.level}}</view>
+        <!-- #endif -->
       </view>
+      <!-- #ifdef PEIZHEN_PREVIEW -->
       <view v-if="account" class="ustats">
         <view class="ustat" hover-class="touch" @tap="emit('member', 'coupons')"><text class="b">{{account.coupons}}</text><text class="span">优惠券</text></view><view class="udiv" />
         <view class="ustat" hover-class="touch" @tap="emit('cards')"><text class="b">{{ cards.length }}</text><text class="span">我的卡券</text></view><view class="udiv" />
         <view class="ustat" hover-class="touch" @tap="emit('member', 'points')"><text class="b">{{account.points}}</text><text class="span">积分</text></view>
       </view>
+      <!-- #endif -->
     </view>
+    <!-- #ifdef PEIZHEN_PREVIEW -->
     <template v-if="account">
       <view class="bc-panel sec">
         <view class="sh" hover-class="touch" aria-role="button" @tap="emit('orders', '全部')"><view class="st">我的订单</view><view class="smore">全部订单 {{account.orders}} ›</view></view>
@@ -63,7 +81,9 @@ const emit = defineEmits([
         <view class="mi saved end" hover-class="touch" @tap="emit('saved')"><image class="art" :src="careIcons.favorite" /><text class="mn">我的收藏</text><image class="marrow" :src="careIcons.arrow" /></view>
       </view>
     </template>
-    <view class="bc-panel sec menu">
+    <!-- #endif -->
+    <view v-if="previewMenu || links.length" class="bc-panel sec menu">
+      <!-- #ifdef PEIZHEN_PREVIEW -->
       <view v-if="account && account.identity.title" class="mi join" hover-class="touch" @tap="emit('join')">
         <image class="art" :src="careIcons.shield" /><text class="mn">{{ account.identity.title }}</text><text class="mbadge">{{ account.identity.badge }}</text><image class="marrow" :src="careIcons.arrow" />
       </view>
@@ -71,16 +91,26 @@ const emit = defineEmits([
       <custom-consultation><view class="mi" hover-class="touch"><image class="art" :src="careIcons.support" /><text class="mn">联系客服</text><image class="marrow" :src="careIcons.arrow" /></view></custom-consultation>
       <navigator class="mi" hover-class="touch" url="/pages/ucenter/organization"><image class="art" :src="careIcons.about" /><text class="mn">关于{{ appName }}</text><image class="marrow" :src="careIcons.arrow" /></navigator>
       <navigator class="mi" hover-class="touch" :class="{ end: !links.length }" url="/pages/ucenter/feedback"><image class="art" :src="careIcons.document" /><text class="mn">意见反馈</text><image class="marrow" :src="careIcons.arrow" /></navigator>
-      <custom-page-link v-for="(link,i) in links" :key="link.id" :link="link"><view class="mi" :class="{ end: i === links.length - 1 }" hover-class="touch"><text class="mn">{{ link.name }}</text><image class="marrow" :src="careIcons.arrow" /></view></custom-page-link>
+      <!-- #endif -->
+      <custom-page-link v-for="(link,i) in links" :key="link.id" :link="link">
+        <view class="mi" :class="{ end: i === links.length - 1 }" :hover-class="link.link_type === 'none' ? 'none' : 'touch'">
+          <image v-if="link.icon" class="art" :src="link.icon" mode="aspectFit" />
+          <text class="mn">{{ link.name }}</text>
+          <image v-if="previewMenu || link.link_type !== 'none'" class="marrow" :src="careIcons.arrow" />
+        </view>
+      </custom-page-link>
     </view>
-    <view v-if="account" class="bc-panel sec menu">
+    <view v-if="account && (previewMenu || account.ready)" class="bc-panel sec menu">
       <custom-phone-authorization :key="epoch" label="验证账号手机" :disabled="binding" @authorized="emit('phone', $event)"
         @denied="emit('denied')" @failed="emit('failed')">
-        <view class="mi phone" hover-class="touch"><image class="art" :src="careIcons.mobile" /><text class="mn">{{binding ? '正在验证…' : account.hasMobile ? '更换手机号' : '绑定手机号'}}</text></view>
+        <view class="mi phone" :class="{ end: !previewMenu }" hover-class="touch"><image class="art" :src="careIcons.mobile" /><text class="mn">{{binding ? '正在验证…' : account.hasMobile ? '更换手机号' : '绑定手机号'}}</text></view>
       </custom-phone-authorization>
+      <!-- #ifdef PEIZHEN_PREVIEW -->
       <view class="mi end" hover-class="touch" @tap="emit('edit')"><image class="art" :src="careIcons.settings" /><text class="mn">账号设置</text><image class="marrow" :src="careIcons.arrow" /></view>
+      <!-- #endif -->
     </view>
     <view v-if="account" class="logout" @tap="emit('logout')">退出登录</view>
+    <!-- #ifdef PEIZHEN_PREVIEW -->
     <picker :range="scenarios" @change="emit('scenario', $event.detail.value)"><view class="tools">开发预览 · 测试场景与外观</view></picker>
     <custom-panel v-if="rolePanel && account && account.allowed" title="切换身份" @close="emit('dismiss')">
       <view class="identity-row current-role" aria-disabled="true">
@@ -94,7 +124,8 @@ const emit = defineEmits([
         <text class="bc-link">进入工作台</text><image class="arrow" :src="careIcons.arrow" aria-hidden="true" />
       </view>
     </custom-panel>
-    <custom-appearance-tab-bar current="/pages/ucenter/index" />
+    <!-- #endif -->
+    <custom-appearance-tab-bar v-if="showBar" current="/pages/ucenter/index" />
   </view>
 </template>
 

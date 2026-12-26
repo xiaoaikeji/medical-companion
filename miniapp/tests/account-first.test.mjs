@@ -1,0 +1,132 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { runInNewContext } from 'node:vm'
+import { loginFailureState } from '../utils/login-context.js'
+import { careIcons } from '../config/care-icons.js'
+
+const live = path => readFileSync(new URL('../pages/ucenter/' + path + '.vue', import.meta.url), 'utf8')
+  .replace(/^[ \t]*(?:\/\/|<!--|\/\*) #ifdef PEIZHEN_PREVIEW[\s\S]*?^[ \t]*(?:\/\/|<!--|\/\*) #endif.*$/gm, '')
+const ref = value => ({ value })
+const computed = read => ({ get value() { return read() } })
+function page(name, exports, overrides = {}) {
+  const hooks = {}, calls = []
+  const ctx = {
+    ref, computed, careIcons, loginFailureState, signedIn: ref(false), profile: ref(null),
+    firstAppearance: ref(true), appearanceClass: ref(''), configurationStatus: ref('ready'),
+    organizationProfile: ref({}), pageLinks: ref({ profile_menu: [] }), checkAppAccess() {},
+    locationPoint: row => row.address_longitude && row.address_latitude,
+    getCurrentPages: () => [{}, {}], uni: {
+      navigateBack: () => calls.push('back'), switchTab: ({ url }) => calls.push(url),
+      showToast: ({ title }) => calls.push(title), canIUse: () => true,
+    },
+    watch(source, fn, options) { if (options?.immediate) fn(source.value) },
+    onShow(fn) { hooks.show = fn }, onLoad(fn) { hooks.load = fn }, onHide(fn) { hooks.hide = fn },
+    onUnload(fn) { hooks.unload = fn }, onTabItemTap(fn) { hooks.tap = fn },
+    handleTabShow() {}, requestTabLogin() {}, retryEntryReports() {},
+    openEnterpriseChat: () => calls.push('chat'),
+    ...overrides,
+  }
+  const script = live(name).split('</script>')[0].replace('<script setup>', '').replace(/^import .*$/gm, '')
+  const vm = runInNewContext(script + '\n;({' + exports + '})', ctx)
+  return { ...ctx, ...vm, hooks, calls }
+}
+
+test('接口 A 使用定稿图位和原组件，未开放入口和体验代码不编入', () => {
+  const mine = live('components/mine_first'), index = live('index'), login = live('login')
+  assert.match(index, /<mine-first v-if="firstAppearance"/)
+  assert.match(index, /@edit="editNickname" @avatar="chooseAvatar" @phone="authorizePhone"/)
+  assert.match(mine, /custom-account-avatar/)
+  assert.match(mine, /custom-phone-authorization/)
+  assert.match(mine, /custom-appearance-tab-bar v-if="showBar"/)
+  assert.match(login, /care-logo[\s\S]*watermark\.png/)
+  assert.match(login, /\.care-login \.permission \.login-button/)
+  assert.doesNotMatch(login, /getPhoneNumber|bindPhone|本机体验|体验登录|重新注册/)
+  for (const source of [mine, index, login, live('organization')]) {
+    assert.doesNotMatch(source, /@\/mock\/|store\/(local|catalog|account|orders)|开发预览|进入工作台|切换身份|我的订单|我的卡券|常用就诊人|我的收入|ucenter\/account/)
+  }
+  for (const name of ['about','arrow','mobile','document']) assert.ok(readFileSync(new URL('..' + careIcons[name], import.meta.url)).length)
+})
+
+test('微信隐私拒绝不登录，再进入需主动登录，读取失败只重读本人资料，客服按原意图继续', async () => {
+  let needs = true, signIns = 0, reads = 0
+  const signedIn = ref(false)
+  const options = { signedIn, wx: { getPrivacySetting: ({ success }) => success({ needAuthorization: needs }), openPrivacyContract() {} },
+    signIn: async () => { signIns++; signedIn.value = true; throw Object.assign(Error('offline'), { stage: 'profile' }) },
+    readProfile: async () => { reads++ } }
+  const fields = 'login, rejectPrivacy, privacyVisible, careLogin, buttonText'
+  const first = page('login', fields, options)
+  assert.equal(first.careLogin.value, true)
+  await first.login()
+  first.rejectPrivacy()
+  first.hooks.unload()
+  assert.deepEqual(first.calls, ['back'])
+  assert.equal(signIns, 0)
+  const next = page('login', fields, options)
+  next.hooks.load({ target: 'consultation' })
+  needs = next.privacyVisible.value = false
+  assert.equal(signIns, 0)
+  await next.login()
+  assert.equal(next.buttonText.value, '重新读取')
+  await next.login()
+  assert.deepEqual([signIns, reads, ...next.calls], [1, 1, 'chat'])
+  const direct = page('login', fields, { getCurrentPages: () => [{}], signIn: async () => {} })
+  await direct.login()
+  assert.deepEqual(direct.calls, ['/pages/ucenter/index'])
+})
+
+test('我的只传确认的展示字段，保留菜单显隐、排序和有效目标，不按名称配图', async () => {
+  const updates = []
+  const p = page('index', 'account, accountLinks, editNickname, finishNickname, nicknameReviewed, chooseAvatar, phoneError',
+    { updateProfile: async change => { updates.push(change) } })
+  assert.equal(p.account.value, null)
+  assert.equal(p.accountLinks.value.length, 0)
+  p.signedIn.value = true
+  assert.equal(p.account.value.ready, false)
+  p.profile.value = { user_no: 'u1', display_name: '张晓', mobile: 'private', avatar_url: 'confirmed', balance: 200 }
+  assert.deepEqual({ ...p.account.value }, { nickname: '张晓', avatar: 'confirmed', hasMobile: true, ready: true })
+  const links = [
+    { id: 1, name: '导航', link_type: 'location' }, { id: 2, name: '关于', link_type: 'page', url: '/pages/ucenter/feedback' },
+    { id: 3, name: '咨询', link_type: 'contact' }, { id: 4, name: '失效', link_type: 'page', url: '/pages/orders/index' },
+    { id: 5, name: '机构', link_type: 'page', url: '/pages/ucenter/organization' },
+    { id: 6, name: '无效', link_type: 'webview', url: 'http://invalid.example' },
+  ]
+  p.pageLinks.value = { profile_menu: links }
+  assert.deepEqual(Array.from(p.accountLinks.value, row => row.icon), [careIcons.document, careIcons.support, careIcons.about])
+  p.organizationProfile.value = { address_longitude: 116, address_latitude: 39 }
+  assert.deepEqual(Array.from(p.accountLinks.value, row => row.id), [1, 2, 3, 5])
+  p.configurationStatus.value = 'error'
+  assert.equal(p.accountLinks.value.length, 0)
+  p.configurationStatus.value = 'ready'
+  p.editNickname()
+  p.finishNickname({ detail: { value: '审核前' } })
+  p.hooks.hide()
+  p.nicknameReviewed({ detail: { pass: true } })
+  p.chooseAvatar('local')
+  p.profile.value = { user_no: 'u2', nickname: '新账号' }
+  await Promise.resolve()
+  assert.deepEqual(updates, [])
+  assert.equal(p.account.value.avatar, '')
+  assert.equal(p.account.value.hasMobile, false)
+  p.phoneError()
+  assert.equal(p.account.value.nickname, '新账号')
+  p.signedIn.value = false
+  assert.equal(p.account.value, null)
+})
+
+test('关于我们只在当前已确认无资料时显示原空态，加载、错误、停用均收回旧内容', () => {
+  const p = page('organization', 'aboutState, organization, careOrganization, leaveOrganization, imageRatio')
+  assert.equal(p.aboutState.value, 'empty')
+  p.organizationProfile.value = { company_name: ' 机构 ', mobile: '0000', introduction: '公开资料' }
+  assert.equal(p.organization.value.company_name, '机构')
+  for (const [status, state] of [['loading', 'loading'], ['error', 'error'], ['disabled', 'pause'], ['ready', 'profile']]) {
+    p.configurationStatus.value = status
+    assert.equal(p.aboutState.value, state)
+    if (status !== 'ready') assert.equal(p.organization.value.mobile, undefined)
+  }
+  p.organizationProfile.value = { introduction: '  ', image_url: 'invalid' }
+  p.imageRatio.value = 0
+  assert.equal(p.aboutState.value, 'empty')
+  p.leaveOrganization()
+  assert.deepEqual(p.calls, ['back'])
+})

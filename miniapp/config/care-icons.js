@@ -5,8 +5,8 @@ export const careIcons = {
   swap: '/static/care/swap.svg',
   work: '/static/care/tabbar/work-active.png',
   payment: '/static/care/payment.svg',
-  mobile: '/static/care/mobile.svg',
   // #endif
+  mobile: '/static/care/mobile.svg',
   support: '/static/care/support.svg',
   advisor: '/static/care/advisor.svg',
   family: '/static/care/companions.svg',
@@ -17,15 +17,15 @@ export const careIcons = {
   clock: '/static/care/clock.png',
   // #ifdef PEIZHEN_PREVIEW
   calendar: '/static/care/calendar.png',
-  document: '/static/care/document.png',
   // #endif
+  document: '/static/care/document.png',
   shield: '/static/care/shield.png',
   check: '/static/care/check.png',
-  // #ifdef PEIZHEN_PREVIEW
   arrow: '/static/care/arrow.png',
+  about: '/static/care/info.svg',
+  // #ifdef PEIZHEN_PREVIEW
   ticket: '/static/care/ticket.png',
   pass: '/static/care/pass.png',
-  about: '/static/care/info.svg',
   settings: '/static/care/settings.svg',
   favorite: '/static/care/favorite.svg',
   orderPay: '/static/care/order-pay.svg',

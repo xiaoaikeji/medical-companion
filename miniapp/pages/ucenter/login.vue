@@ -24,7 +24,8 @@ function currentRegistration(attempt) {
 // #endif
 // #ifndef PEIZHEN_PREVIEW
 const loginBlocked = false
-const careLogin = false
+import { firstAppearance } from '@/store/appearance.js'
+const careLogin = firstAppearance
 const secondLogin = false
 const loginClass = appearanceClass
 // #endif
@@ -68,6 +69,12 @@ watch(signedIn, active => {
 })
 
 const retryingProfile = computed(() => profileRetry.value && signedIn.value)
+const permissionTitle = computed(() => {
+  // #ifdef PEIZHEN_PREVIEW
+  if (demoMode) return '本机体验'
+  // #endif
+  return '微信账号登录'
+})
 const buttonText = computed(() => {
   // #ifdef PEIZHEN_PREVIEW
   if (loginBlocked.value) return '暂不能登录'
@@ -75,13 +82,16 @@ const buttonText = computed(() => {
   if (lab.closed && (secondLogin.value || thirdLogin.value)) return '重新注册'
   // #endif
   if (retryingProfile.value) return busy.value ? '读取中…' : '重新读取'
-  return busy.value ? '登录中…' : demoMode ? '体验登录' : '微信登录'
+  if (busy.value) return '登录中…'
+  // #ifdef PEIZHEN_PREVIEW
+  if (demoMode) return '体验登录'
+  // #endif
+  return '微信登录'
 })
 
 async function login() {
-  if (busy.value || leaving) return
+  if (busy.value || leaving || privacyVisible.value) return
   // #ifdef PEIZHEN_PREVIEW
-  if (privacyVisible.value) return
   if (lab.disabled) { cancelRegistration(); feedback.value = '账号已停用，暂不能登录'; return }
   if (lab.closed && !preview.value) { feedback.value = '暂时无法核实应用状态，请稍后重试'; return }
   if (lab.closed && !currentRegistration(register.value)) {
@@ -163,21 +173,17 @@ function rejectPrivacy() {
   <view class="login-page" :class="[loginClass, { 'care-login': careLogin }]">
     <view :class="{ 'care-header': careLogin || secondLogin }"><custom-page-header title="授权登录" :inverse="careLogin" back /></view>
     <view class="login-content">
+      <view v-if="careLogin" class="care-logo"><image class="app-logo" src="/static/care/watermark.png" mode="aspectFit" aria-label="小艾陪诊" /></view>
       <!-- #ifdef PEIZHEN_PREVIEW -->
-      <view v-if="thirdLogin" class="wordmark">
+      <view v-else-if="thirdLogin" class="wordmark">
         <image src="/static/care/watermark.png" mode="aspectFit" aria-hidden="true" />小艾陪诊
       </view>
       <view v-else-if="secondLogin" class="identity">
         <image class="brand" src="/static/care/watermark.png" mode="aspectFit" aria-label="小艾陪诊" />
         <view class="brand-name">小艾陪诊</view>
       </view>
-      <view v-else-if="careLogin" class="care-logo"><image class="app-logo" src="/static/care/watermark.png" mode="aspectFit" aria-label="小艾陪诊" /></view>
-      <template v-else>
       <!-- #endif -->
-      <image class="app-logo" src="/static/ucenter/app-logo.png" mode="aspectFit" aria-label="应用标志" />
-      <!-- #ifdef PEIZHEN_PREVIEW -->
-      </template>
-      <!-- #endif -->
+      <image v-else class="app-logo" src="/static/ucenter/app-logo.png" mode="aspectFit" aria-label="应用标志" />
       <view v-if="continueConsultation && signedIn" class="permission">
         <custom-consultation label="进入客服"><view class="login-button">进入客服</view></custom-consultation>
       </view>
@@ -195,7 +201,7 @@ function rejectPrivacy() {
         </view>
         <template v-else>
         <!-- #endif -->
-        <text class="permission-title">{{ demoMode ? '本机体验' : '微信账号登录' }}</text>
+        <text class="permission-title">{{ permissionTitle }}</text>
         <text class="permission-note">登录后可查看本人资料和管理手机号。</text>
         <!-- #ifdef PEIZHEN_PREVIEW -->
         </template>
@@ -266,7 +272,6 @@ function rejectPrivacy() {
 .privacy-agree { border-radius: 18rpx; color: #fff; background: var(--appearance-action); }
 .privacy-reject { margin-top: 18rpx; color: #2e3541; background: transparent; }
 .privacy-agree::after, .privacy-reject::after { border: 0; }
-/* #ifdef PEIZHEN_PREVIEW */
 .care-login { background: linear-gradient(180deg,#edf7f0,#fbfdfb 65%); min-height:100vh; }
 .care-logo { display:flex; align-items:center; justify-content:center; width:348rpx; height:348rpx; margin:auto; }
 .care-logo .app-logo { width:260rpx; height:260rpx; }
@@ -275,6 +280,7 @@ function rejectPrivacy() {
 .care-login .permission .permission-title { font-size:18px; font-weight:600; color:var(--care-brand); }
 .care-login .permission .permission-note { color:var(--care-muted); font-size:13px; }
 .care-login .permission .login-button { min-height:44px; line-height:44px; border-radius:24px; background:linear-gradient(115deg,#308869,#185840); color:white; font-size:15px; font-weight:600; box-shadow:0 5px 13px rgba(26,90,71,.13); }
+/* #ifdef PEIZHEN_PREVIEW */
 .login-second .login-content { padding:0 32rpx calc(44rpx + env(safe-area-inset-bottom)); background:linear-gradient(180deg,#fff0dc, var(--care-background) 540rpx); }
 .identity { padding:68rpx 0 56rpx; }
 .brand { display:block; width:188rpx; height:188rpx; margin:auto; }
