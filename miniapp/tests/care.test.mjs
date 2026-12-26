@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { resolveRegion, categoryItems, availability, latestRequest, bookingWindow, serviceDuration, formatMinutes } from '../utils/catalog.js'
 import { loadCatalog } from '../request/catalog.js'
@@ -10,6 +10,10 @@ import { careIcons } from '../config/care-icons.js'
 import { normalizePresentation, needsCustomTabBar, nativeTabs } from '../config/appearance.js'
 
 const file = path => readFileSync(new URL('../' + path, import.meta.url))
+function careArt(path) {
+  const shared = 'static/care/' + path
+  return file(existsSync(new URL('../' + shared, import.meta.url)) ? shared : 'mock/art/' + path)
+}
 test('tourist A registers four matching tabs with normal and selected icons', () => {
   const pages = JSON.parse(file('pages.json').toString()
     .replace(/\/\/ #ifndef PEIZHEN_PREVIEW[\s\S]*?\/\/ #endif/g, '')
@@ -26,7 +30,7 @@ test('tourist A registers four matching tabs with normal and selected icons', ()
     assert.equal(item.selectedIconPath, 'static/care/tabbar/' + icon + '-active.png')
   }
   for (const icon of ['home', 'service', 'order', 'profile', 'work', 'inbox']) {
-    const files = ['', '-active'].map(suffix => file('mock/art/tabbar/' + icon + suffix + '.png'))
+    const files = ['', '-active'].map(suffix => careArt('tabbar/' + icon + suffix + '.png'))
     for (const image of files) assert.equal(image.subarray(1, 4).toString(), 'PNG')
     assert.notDeepEqual(...files)
   }
@@ -43,8 +47,7 @@ test('appearance A shares icons across channels, profiles, cards and navigation'
   assert.equal(careIcons.person, '/static/care/tabbar/profile-active.png')
   assert.notEqual(careIcons.mobile, careIcons.person)
   for (const path of new Set(Object.values(careIcons))) {
-    const source = path.replace(/^\/static\/care\//, 'mock/art/').replace(/^\//, '')
-    const icon = file(source)
+    const icon = careArt(path.slice('/static/care/'.length))
     if (path.endsWith('.svg')) assert.match(icon.toString(), /<svg\b[^>]*viewBox=/, path)
     else assert.equal(icon.subarray(1, 4).toString(), 'PNG', path)
   }

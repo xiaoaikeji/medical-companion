@@ -12,7 +12,7 @@ const ref = value => ({ value })
 const area = id => ({ id, areas: [{ id, path: '地区' + id }] })
 const categories = [{ id: 5, onHomepage: false }, { id: 7, onHomepage: true }]
 const item = (id, home = false) => ({
-  id, onHomepage: home, recommend: !home, priceCents: 29801, originalPriceCents: 32800,
+  id, categoryId: 7, onHomepage: home, recommend: !home, priceCents: 29801, originalPriceCents: 32800,
   durationMinutes: 240, advanceMinutes: 90,
 })
 const result = (items, page = 1, hasMore = false) => ({ items, page, hasMore, categories, maxDays: 7 })
@@ -43,7 +43,9 @@ function mount(view, options = {}) {
     pending.push({ ...task, ...params })
     return task.promise
   }
+  const choices = []
   const context = {
+    choices, chooseServiceArea: (source, id) => choices.push([source, id]),
     latestRequest, formatMinutes, money, ref, shallowRef: ref, computed: get => ({ get value() { return get() } }),
     watch, nextTick: () => Promise.resolve(), readService: read, readServices: read,
     onShow: fn => { hooks.show = fn }, onLoad: fn => { hooks.load = fn },
@@ -72,9 +74,11 @@ test('首页按各自的首页标记展示分类和项目，保留顺序，第�
   p.select(5)
   p.openService(1)
   p.select(7)
-  p.select(null)
+  assert.equal(p.category.value, 7)
+  assert.deepEqual(p.events, ['areas'])
   p.openService(4)
-  assert.deepEqual(p.events, ['areas', '/pages/service/index?categoryId=7', '/pages/service/index', '/pages/service/detail?id=4'])
+  p.openService(4)
+  assert.deepEqual(p.events, ['areas', '/pages/service/detail?id=4'])
 })
 
 test('二页只发一次，跨分类旧成功和旧失败无效，失败可续读，不重列同项目', async () => {
@@ -148,17 +152,24 @@ test('详情按分、预计时长和项目原值展示，停售、失效或卸�
   const p = mount('detail', { id: '8' })
   await p.sync()
   assert.equal(p.pending[0].id, 8)
-  p.pending[0].resolve({ item: item(8), maxDays: null })
+  p.pending[0].resolve({ item: { ...item(8), intro: '说明', included: '检查陪同\r\n\n 协助取药', steps: '提前沟通\n到院' }, maxDays: null })
   await tick()
   const { price, original, duration, advance } = p.item.value
   assert.deepEqual([price, original, duration, advance], ['298.01', '328', '预计4小时', '至少提前1小时30分钟预约'])
   assert.equal(p.maxDays.value, null)
+  assert.equal(p.item.value.desc, '说明')
+  assert.deepEqual(Array.from(p.item.value.includes), ['检查陪同', '协助取药'])
+  assert.deepEqual(Array.from(p.item.value.process), ['提前沟通', '到院'])
+  assert.equal(p.item.value.browseOnly, true)
+  assert.equal(p.item.value.unit, undefined)
+  assert.equal(p.item.value.photo, undefined)
   p.serviceAreas.value = area(9)
   await p.sync()
   assert.equal(p.item.value, null)
   p.pending[1].reject({ code: 'service_unavailable' })
   await tick()
   assert.match(p.status.value.title, /暂不可用/)
+  assert.equal(p.status.value.kind, 'empty')
   p.serviceAreas.value = area(10)
   await p.sync()
   p.unload()
@@ -193,4 +204,85 @@ test('未选地区和非法详情不请求，失效分类可回全部，空结�
   p.configurationStatus.value = 'disabled'
   await p.sync()
   assert.equal(p.area.value, undefined)
+})
+
+test('首页原地切类，翻页不带筛选，不漏未挂首页分类的项目，全部服务独立进入', async () => {
+  const p = mount('home')
+  const roots = [...categories, { id: 8, onHomepage: true }]
+  await p.sync()
+  p.pending[0].resolve({ ...result([item(1, true), item(3)], 1, true), categories: roots })
+  await tick()
+  p.select(8)
+  assert.deepEqual(p.ids(), [])
+  assert.equal(p.pending[1].categoryId, null)
+  p.pending[1].resolve({ ...result([{ ...item(4, true), categoryId: 8 }, { ...item(5, true), categoryId: 5 }], 2), categories: roots })
+  await tick()
+  assert.deepEqual(p.ids(), [4])
+  p.select(7)
+  p.openService(4)
+  assert.deepEqual(p.ids(), [1])
+  assert.equal(p.pending.length, 2)
+  assert.deepEqual(Array.from(p.directory.value.tabs, row => row.id), [null, 7, 8])
+  p.select(null)
+  assert.deepEqual(p.ids(), [1, 4, 5])
+  p.openDirectory()
+  assert.deepEqual(p.events, ['areas', '/pages/service/index'])
+})
+
+test('首页从详情回跳保留选中分类，重读新价，停售清卡；切城后重新选类', async () => {
+  const p = mount('home')
+  const roots = [...categories, { id: 8, onHomepage: true }]
+  const row = { ...item(4, true), categoryId: 8 }
+  await p.sync()
+  p.pending[0].resolve({ ...result([row]), categories: roots })
+  await tick()
+  p.select(8)
+  p.openService(4)
+  p.hide()
+  await p.sync()
+  assert.deepEqual(p.ids(), [])
+  p.show()
+  await p.sync()
+  p.pending[1].resolve({ ...result([{ ...row, priceCents: 12509 }]), categories: roots })
+  await tick()
+  assert.equal(p.category.value, 8)
+  assert.equal(p.cards.value[0].price, '125.09')
+  p.hide()
+  await p.sync()
+  p.show()
+  await p.sync()
+  p.pending[2].resolve({ ...result([item(5, true)]), categories: roots })
+  await tick()
+  assert.equal(p.category.value, 8)
+  assert.deepEqual(p.ids(), [])
+  assert.match(p.status.value.title, /此分类暂无服务/)
+  p.serviceAreas.value = area(12)
+  await p.sync()
+  p.pending[3].resolve(result([item(7, true)]))
+  await tick()
+  assert.equal(p.category.value, 7)
+  assert.deepEqual(p.ids(), [7])
+})
+
+test('首页和服务页均按原始地区快照选择，同名区县看路径，旧面板不能替新账号选择', async () => {
+  for (const view of ['home', 'list']) {
+    const p = mount(view)
+    const areas = [19, 37].map((id, i) => ({ id, name: '西湖区', path: ['南昌市', '杭州市'][i] + ' / 西湖区' }))
+    const current = { areas, id: 37, canSwitch: true }
+    const chosen = p.choices
+    p.serviceAreas.value = current
+    await p.sync()
+    p.openAreas()
+    assert.equal(p.location.value.path, areas[1].path)
+    assert.equal(p.location.value.panel, current)
+    p.signedIn.value = true
+    p.serviceAreas.value = { ...current, id: 19 }
+    await p.sync()
+    p.selectArea(37)
+    assert.equal(p.location.value.panel, null)
+    assert.deepEqual(chosen, [])
+    p.openAreas()
+    p.selectArea(37)
+    assert.deepEqual(chosen, [[p.serviceAreas.value, 37]])
+  }
 })

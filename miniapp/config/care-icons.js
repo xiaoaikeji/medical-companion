@@ -1,10 +1,12 @@
-// 外观 A 的本地预览共用同一份图标。页面只调整尺寸、底色和选中状态。
+// 外观 A 定稿图标在预览与接口页面共用。
 export const careIcons = {
+  // #ifdef PEIZHEN_PREVIEW
   person: '/static/care/tabbar/profile-active.png',
   swap: '/static/care/swap.svg',
   work: '/static/care/tabbar/work-active.png',
   payment: '/static/care/payment.svg',
   mobile: '/static/care/mobile.svg',
+  // #endif
   support: '/static/care/support.svg',
   advisor: '/static/care/advisor.svg',
   family: '/static/care/companions.svg',
@@ -13,10 +15,13 @@ export const careIcons = {
   agency: '/static/care/agency.png',
   pin: '/static/care/pin.png',
   clock: '/static/care/clock.png',
+  // #ifdef PEIZHEN_PREVIEW
   calendar: '/static/care/calendar.png',
   document: '/static/care/document.png',
+  // #endif
   shield: '/static/care/shield.png',
   check: '/static/care/check.png',
+  // #ifdef PEIZHEN_PREVIEW
   arrow: '/static/care/arrow.png',
   ticket: '/static/care/ticket.png',
   pass: '/static/care/pass.png',
@@ -27,4 +32,5 @@ export const careIcons = {
   orderDate: '/static/care/order-date.svg',
   orderClock: '/static/care/order-clock.svg',
   orderDone: '/static/care/order-done.svg',
+  // #endif
 }

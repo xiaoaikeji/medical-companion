@@ -90,28 +90,16 @@
     }
   ],
   "tabBar": {
-    // #ifndef PEIZHEN_PREVIEW
-    "color": "#999999",
-    "selectedColor": "#60A7D8",
-    // #endif
-    // #ifdef PEIZHEN_PREVIEW
     "color": "#60766b",
     "selectedColor": "#176b51",
-    // #endif
     "backgroundColor": "#FFFFFF",
     "borderStyle": "white",
     "list": [
       {
         "pagePath": "pages/index/index",
         "text": "首页",
-        // #ifndef PEIZHEN_PREVIEW
-        "iconPath": "static/tabbar/home.png",
-        "selectedIconPath": "static/tabbar/home-active.png"
-        // #endif
-        // #ifdef PEIZHEN_PREVIEW
         "iconPath": "static/care/tabbar/home.png",
         "selectedIconPath": "static/care/tabbar/home-active.png"
-        // #endif
       },
       // #ifdef PEIZHEN_PREVIEW
       { "pagePath": "pages/service/index", "text": "服务", "iconPath": "static/care/tabbar/service.png", "selectedIconPath": "static/care/tabbar/service-active.png" },
@@ -120,14 +108,8 @@
       {
         "pagePath": "pages/ucenter/index",
         "text": "我的",
-        // #ifndef PEIZHEN_PREVIEW
-        "iconPath": "static/tabbar/profile.png",
-        "selectedIconPath": "static/tabbar/profile-active.png"
-        // #endif
-        // #ifdef PEIZHEN_PREVIEW
         "iconPath": "static/care/tabbar/profile.png",
         "selectedIconPath": "static/care/tabbar/profile-active.png"
-        // #endif
       }
     ]
   },

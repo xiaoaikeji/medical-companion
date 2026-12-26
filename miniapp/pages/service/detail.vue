@@ -1,9 +1,12 @@
 <script setup>
+import { computed, ref, watch } from 'vue'
+import { careIcons } from '@/config/care-icons.js'
+
+const failedImage = ref(false)
 // #ifdef PEIZHEN_PREVIEW
 import DetailThird from './components/detail_third.vue'
 import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
-import { careIcons } from '@/config/care-icons.js'
-import { computed, ref, watch, nextTick } from 'vue'
+import { nextTick } from 'vue'
 import { onLoad, onShow, onPullDownRefresh, onUnload } from '@dcloudio/uni-app'
 import { catalog, region, refreshCatalog, preview, startPreview, error } from '@/store/catalog.js'
 import { configurationStatus } from '@/store/app-configuration.js'
@@ -13,7 +16,6 @@ import { redemptionChoices } from '@/utils/booking.js'
 import { go, requireUser, saved, toggleSave, selectableWorkers, businessTime, owner, user, refreshPeople, toast } from '@/store/local.js'
 const person = ref('')
 const panel = ref('')
-const failedImage = ref(false)
 const at = ref(businessTime())
 function refresh() {
   at.value = businessTime()
@@ -48,11 +50,18 @@ function pickPerson() {
   refresh()
   if (item.value && !reason.value) panel.value = '选择服务人员'
 }
-const description = computed(() => item.value?.desc)
-const included = computed(() => item.value?.includes || [])
-const processSteps = computed(() => item.value?.process || [])
-const checkIcon = computed(() => careIcons.check)
 const duration = computed(() => item.value && serviceDuration(item.value))
+const durationLabel = computed(() => !duration.value ? '时长待确认' : item.value.perVisit ? duration.value : '含' + duration.value + '服务')
+const notes = computed(() => reason.value ? [] : [booking.value.range + booking.value.start])
+const fees = computed(() => {
+  if (!item.value) return []
+  const row = item.value
+  const time = !duration.value ? '' : (row.perVisit ? '按次收费，' + duration.value + '，仅用于排班' : '包含' + duration.value + '服务') + '。'
+  return [
+    time + (row.extra ? '双方同意后可加时，每小时' + row.extra + '元，按小时计费。' : '不支持加时，不收取加时费。'),
+    '服务费不含' + (row.category === 'sharedchild' ? '代购物品、门票及交通费' : '挂号、检查、药品、停车和寄送费用') + '，发生时请直接付给收费方，平台和服务人员不垫付。',
+  ]
+})
 function browse() {
   uni.switchTab({ url: '/pages/service/index' })
 }
@@ -88,29 +97,46 @@ onPullDownRefresh(async () => {
 })
 // #endif
 // #ifndef PEIZHEN_PREVIEW
-import { computed } from 'vue'
 import { onPullDownRefresh } from '@dcloudio/uni-app'
 import { useServiceBrowser } from './browser.js'
 import { formatMinutes } from '@/utils/catalog.js'
 import { money } from '@/utils/format.js'
 
 const { area, item, status, maxDays, retry, refresh } = useServiceBrowser('detail')
-const lines = value => value?.split(/\r?\n/).map(line => line.trim()).filter(Boolean) || []
-const description = computed(() => item.value?.intro)
-const included = computed(() => lines(item.value?.included))
-const processSteps = computed(() => lines(item.value?.steps))
-const checkIcon = '/static/services/check.svg'
+const secondAppearance = false
+const thirdAppearance = false
+const error = false
+const region = computed(() => area.value?.path)
+const reason = computed(() => maxDays.value ? '' : '暂未开放新预约')
+const booking = computed(() => ({ advance: item.value?.advance }))
+const durationLabel = computed(() => item.value?.duration)
+const notes = computed(() => !item.value ? [] : [
+  [item.value.locationType === 'home' ? '上门' : '到院', item.value.requiresPresence ? '需服务对象本人参加' : '无需服务对象本人参加'].join(' · '),
+  maxDays.value ? '最远可约到 ' + maxDays.value + ' 天后，具体以排班为准。' : reason.value,
+])
+const fees = computed(() => {
+  if (!item.value) return []
+  const { excluded, overtime, feeNotice } = item.value
+  return [
+    excluded && '不含' + excluded,
+    overtime ? '双方确认后可加时，每' + formatMinutes(overtime.unitMinutes) + ' ¥' + money(overtime.unitCents) + '。' : '不支持加时，不收取加时费。',
+    feeNotice,
+  ].filter(Boolean)
+})
 onPullDownRefresh(async () => {
   try { await refresh() } finally { uni.stopPullDownRefresh() }
 })
 // #endif
+watch(item, () => { failedImage.value = false })
 </script>
 
 <template>
   <!-- #ifdef PEIZHEN_PREVIEW -->
   <page-meta :page-style="panel ? 'overflow:hidden' : ''" />
+  <!-- #endif -->
   <view class="care-page" :class="{ 'care-second': secondAppearance, 'detail-third': thirdAppearance }">
     <view class="care-header"><custom-page-header :title="thirdAppearance && item && !error && item.name.length <= 7 ? item.name + ' · 服务详情' : '服务详情'" :inverse="!secondAppearance && !thirdAppearance" back /></view>
+    <!-- #ifdef PEIZHEN_PREVIEW -->
     <custom-page-status v-if="error" theme-class="care-state" kind="error" title="服务加载失败"
       description="暂时无法获取项目详情，请稍后重试" primary="重新加载" @primary="refreshCatalog" />
     <custom-page-status v-else-if="!item && catalog" theme-class="care-state" kind="empty" title="项目已下架"
@@ -124,99 +150,58 @@ onPullDownRefresh(async () => {
       <template v-else>
   <!-- #endif -->
   <!-- #ifndef PEIZHEN_PREVIEW -->
-  <view class="care-page directory-page">
-    <view class="care-header"><custom-page-header title="服务详情" inverse back /></view>
-    <custom-page-status v-if="status" theme-class="care-state" :kind="status.action ? 'page' : 'loading'" :title="status.title"
+    <custom-page-status v-if="status" theme-class="care-state" :kind="status.kind || (status.action ? 'error' : 'loading')" :title="status.title"
       :primary="status.action" @primary="retry" />
     <template v-else-if="area && item">
   <!-- #endif -->
       <view class="dhero">
-        <!-- #ifdef PEIZHEN_PREVIEW -->
         <image v-if="!secondAppearance" class="dlogo" src="/static/care/watermark.png" />
-        <!-- #endif -->
-        <!-- #ifndef PEIZHEN_PREVIEW -->
-        <image class="dlogo" src="/static/services/canopy.svg" />
-        <!-- #endif -->
         <view class="detail-top">
-          <!-- #ifdef PEIZHEN_PREVIEW -->
           <image v-if="item.photo && !failedImage" @error="failedImage = true" class="cover" :src="item.photo" mode="aspectFill" />
           <view v-else class="cover bc-empty-photo">暂无图片</view>
-          <!-- #endif -->
-          <!-- #ifndef PEIZHEN_PREVIEW -->
-          <image class="cover" mode="aspectFill" aria-hidden="true"
-            :src="item.locationType === 'home' ? '/static/services/home.svg' : '/static/services/hospital.svg'" />
-          <!-- #endif -->
           <view class="title-copy">
             <view class="dname">{{ item.name }}</view>
-            <view v-if="description" class="ddesc">{{ description }}</view>
+            <view v-if="item.desc" class="ddesc">{{ item.desc }}</view>
           </view>
         </view>
-        <!-- #ifdef PEIZHEN_PREVIEW -->
         <view class="conditions">{{ reason || (region + ' · ' + booking.advance) }}</view>
+        <!-- #ifdef PEIZHEN_PREVIEW -->
         <view v-if="secondAppearance && !reason" class="match" hover-class="bc-press" @tap="pickPerson">
           <text>服务人员</text>
           <text class="who">{{ selected ? '指定 ' + selected.name : person ? '原人员不可约，请重选' : '平台安排' }} ›</text>
         </view>
         <view v-else-if="person && !reason" class="dtag" @tap="person = ''">{{ selected ? '指定 ' + selected.name + ' · 改为平台安排' : '当前人员不可约 · 重新选择或改为平台安排' }}</view>
         <view v-if="closedSale && owner && !cards.length" class="conditions">当前账号暂无可用的对应次卡</view>
-        <view v-if="item.tag"  class="dtag">{{ item.tag }}</view>
         <!-- #endif -->
-        <!-- #ifndef PEIZHEN_PREVIEW -->
-        <view class="conditions">{{ area.path }} · {{ item.locationType === 'home' ? '上门' : '到院' }}</view>
-        <!-- #endif -->
+        <view v-if="item.tag" class="dtag">{{ item.tag }}</view>
       </view>
-      <view v-if="included.length" class="bc-card">
+      <view v-if="item.includes && item.includes.length" class="bc-card">
         <view class="dt">服务包含</view>
-        <view v-for="(line,i) in included" :key="i" class="dinc"><image class="art" :src="checkIcon" />{{ line }}</view>
+        <view v-for="(line,i) in item.includes" :key="i" class="dinc"><image class="art" :src="careIcons.check" />{{ line }}</view>
       </view>
-      <view v-if="processSteps.length" class="bc-card">
+      <view v-if="item.process && item.process.length" class="bc-card">
         <view class="dt">服务流程</view>
-        <view v-for="(line,i) in processSteps" :key="i" class="dstep"><view class="dn">{{ i + 1 }}</view>{{ line }}</view>
+        <view v-for="(line,i) in item.process" :key="i" class="dstep"><view class="dn">{{ i + 1 }}</view>{{ line }}</view>
       </view>
       <view class="bc-card">
-        <!-- #ifdef PEIZHEN_PREVIEW -->
-        <view class="dt">温馨提示</view><view class="dnotice">{{ item.notice }}</view>
-        <view v-if="!reason" class="dnotice">{{ booking.range }}{{ booking.start }}</view>
-        <!-- #endif -->
-        <!-- #ifndef PEIZHEN_PREVIEW -->
-        <view class="dt">预约须知</view>
-        <view class="dnotice">{{ item.requiresPresence ? '需服务对象本人参加' : '无需服务对象本人参加' }}</view>
-        <view v-if="!maxDays" class="dnotice">暂未开放新预约</view>
-        <view v-else class="dnotice">{{ item.advance ? item.advance + '，' : '' }}最远可约到 {{ maxDays }} 天后，具体以排班为准。</view>
+        <view class="dt">温馨提示</view>
         <view v-if="item.notice" class="dnotice">{{ item.notice }}</view>
-        <!-- #endif -->
+        <view v-for="(line,i) in notes" :key="i" class="dnotice">{{ line }}</view>
       </view>
       <view class="bc-card">
         <view class="dt">费用说明</view>
-        <!-- #ifdef PEIZHEN_PREVIEW -->
-        <view class="dnotice"><text v-if="duration">{{ item.perVisit ? '按次收费，' + duration + '，仅用于排班' : '包含' + duration + '服务' }}。</text>{{ item.extra ? '双方同意后可加时，每小时' + item.extra + '元，按小时计费。' : '不支持加时，不收取加时费。' }}</view>
-        <view class="dnotice">服务费不含{{ item.category === 'sharedchild' ? '代购物品、门票及交通费' : '挂号、检查、药品、停车和寄送费用' }}，发生时请直接付给收费方，平台和服务人员不垫付。</view>
+        <view v-for="(line,i) in fees" :key="i" class="dnotice">{{ line }}</view>
         <custom-consultation><view class="dcall"><image class="art" :src="careIcons.support" />有任何疑问，联系客服<text class="dar">›</text></view></custom-consultation>
-        <!-- #endif -->
-        <!-- #ifndef PEIZHEN_PREVIEW -->
-        <view v-if="item.excluded" class="dnotice">不含{{ item.excluded }}</view>
-        <view v-if="item.overtime" class="dnotice">双方确认后可加时，每{{ formatMinutes(item.overtime.unitMinutes) }} ¥{{ money(item.overtime.unitCents) }}。</view>
-        <view class="dnotice">{{ item.feeNotice }}</view>
-        <!-- #endif -->
       </view>
       <view class="dspace" />
       <view class="dbuy">
+        <view class="dp">
+          <view><text class="small">¥</text><text class="b">{{ item.price }}</text><text v-if="item.unit" class="du">/{{ item.unit }}</text><text v-if="item.browseOnly && item.original" class="original">¥{{ item.original }}</text></view>
+          <view class="dps">{{ durationLabel }}</view>
+        </view>
         <!-- #ifdef PEIZHEN_PREVIEW -->
-        <view class="dp"><view><text class="small">¥</text><text class="b">{{ item.price }}</text><text class="du">/{{ item.unit }}</text></view><view class="dps">{{ !duration ? '时长待确认' : item.perVisit ? duration : '含' + duration + '服务' }}</view></view>
         <view class="favorite" aria-role="button" @tap="toggleSave('s:' + id)"><text class="star bc-star" :class="{ filled: saved('s:' + id) }" aria-hidden="true" />{{ saved('s:' + id) ? '已收藏' : '收藏' }}</view>
         <view class="dbtn" aria-role="button" :aria-disabled="!!reason && !redeem" :class="{ disabled: reason && !redeem }" hover-class="pressed" @tap="book">{{ action }}</view>
-        <!-- #endif -->
-        <!-- #ifndef PEIZHEN_PREVIEW -->
-        <view class="dp">
-          <view class="rate">
-            <view><text class="small">¥</text><text class="b">{{ item.price }}</text></view>
-            <text v-if="item.original" class="original">¥{{ item.original }}</text>
-          </view>
-          <view class="dps">{{ item.duration }}</view>
-        </view>
-        <view class="consult-action">
-          <custom-consultation><view class="dbtn">在线客服</view></custom-consultation>
-        </view>
         <!-- #endif -->
       </view>
       <!-- #ifdef PEIZHEN_PREVIEW -->
@@ -239,12 +224,11 @@ onPullDownRefresh(async () => {
         </template>
       </custom-panel>
     </view>
-  </view>
-  <!-- #endif -->
-  <!-- #ifndef PEIZHEN_PREVIEW -->
+    <!-- #endif -->
+    <!-- #ifndef PEIZHEN_PREVIEW -->
     </template>
+    <!-- #endif -->
   </view>
-  <!-- #endif -->
 </template>
 
 <style scoped>
@@ -254,14 +238,9 @@ onPullDownRefresh(async () => {
 .bc-card .dt { font-size:16px; font-weight:650; color:var(--care-brand); padding-left:9px; border-left:3px solid var(--care-gold); margin-bottom:14px; }
 .dnotice { font-size:13px; color:#435e50; line-height:1.75; margin-top:7px; }
 /* #ifndef PEIZHEN_PREVIEW */
-.directory-page { overflow-wrap:anywhere; }
-.bc-card { background:var(--care-card); border-radius:var(--care-radius); box-shadow:var(--care-shadow); margin:11px var(--care-gutter); padding:15px 14px; }
+.care-page { overflow-wrap:anywhere; }
 .dnotice,.ddesc { white-space:pre-wrap; }
-.original { color:var(--care-muted); font-size:12px; text-decoration:line-through; }
-.directory-page .dbuy { gap:12px; }
-.directory-page .dbuy .dp { min-width:0; }
-.consult-action { flex:0 0 40%; }
-.rate { display:flex; flex-wrap:wrap; column-gap:8px; align-items:baseline; line-height:1.12; }
+.original { margin-left:8px; color:var(--care-muted); font-size:12px; text-decoration:line-through; }
 /* #endif */
 /* #ifdef PEIZHEN_PREVIEW */
 .detail-third { --care-background:#f4f5f9; --care-text:#282d30; --care-muted:#657075; --care-link:#177e81; --care-action:#ed762f; }
@@ -298,8 +277,8 @@ onPullDownRefresh(async () => {
 .cover { width:78px; height:78px; flex:none; border-radius:14px; background:#e4f1e9; }
 .title-copy { min-width:0; }
 .conditions { position:relative; font-size:12px; color:#ffebc8; margin-top:15px; }
-/* #ifdef PEIZHEN_PREVIEW */
 .dstep:not(:last-child)::after { content:""; position:absolute; height:14px; width:1px; left:11px; top:100%; background:#cfe6d9; }
+/* #ifdef PEIZHEN_PREVIEW */
 .care-second .dhero { margin:20rpx; border-radius:var(--care-radius); color:var(--care-text); background:white; padding:24rpx; }
 .care-second .dname { color:var(--care-text); font-size:34rpx; }
 .care-second .conditions,.care-second .ddesc,.care-second .dnotice,.care-second .dps { color:var(--care-muted); }

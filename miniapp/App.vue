@@ -37,8 +37,8 @@ page {
   --appearance-surface: #f5f4f2;
   --appearance-background: linear-gradient(180deg, #cec4a4, #f5f4f2 78%);
 }
-/* #ifdef PEIZHEN_PREVIEW */
 @import "./pages/care.scss";
+/* #ifdef PEIZHEN_PREVIEW */
 @import "./pages/staff/work.scss";
 /* #endif */
 
@@ -103,7 +103,5 @@ page {
 /* #endif */
 .care-page view { box-sizing: border-box; }
 .care-header { position: sticky; top: 0; z-index: 6; background: var(--care-brand); color: white; }
-/* #ifdef PEIZHEN_PREVIEW */
 .care-message { padding: 32px var(--care-gutter); text-align: center; font-size: 13px; color: var(--care-muted); }
-/* #endif */
 </style>

@@ -92,61 +92,19 @@ function shortcut(item) {
 // #endif
 
 // #ifndef PEIZHEN_PREVIEW
-import { shallowRef } from 'vue'
 import { useServiceBrowser } from '@/pages/service/browser.js'
-import { signedIn } from '@/store/session.js'
-import {
-  serviceAreas, savingArea, areaError, confirmBrowsing, refreshServiceAreas, chooseServiceArea,
-} from '@/store/areas.js'
+import { serviceAreas, savingArea, areaError, confirmBrowsing, refreshServiceAreas } from '@/store/areas.js'
 
-const { area, categories, cards, status, select, openService, retry, refresh } = useServiceBrowser('home')
+const {
+  area, directory, category, select, openService, openDirectory, retry, refresh,
+  location, openAreas, closeAreas, selectArea,
+} = useServiceBrowser('home')
 const showAreas = computed(() => firstAppearance.value && configurationStatus.value === 'ready')
-const areaPanel = shallowRef(null)
-const search = ref('')
-const currentArea = computed(() => serviceAreas.value?.areas.find(area => area.id === serviceAreas.value.id))
-const matches = computed(() => areaPanel.value?.areas.filter(area => area.path.includes(search.value.trim())) || [])
-function openAreas() {
-  if (!showAreas.value || !serviceAreas.value?.canSwitch || savingArea.value) return
-  search.value = ''
-  areaPanel.value = serviceAreas.value
-}
-function selectArea(id) {
-  const snapshot = areaPanel.value
-  areaPanel.value = null
-  if (showAreas.value) return chooseServiceArea(snapshot, id)
-}
-watch([showAreas, signedIn], () => { areaPanel.value = null }, { flush: 'sync' })
-watch(serviceAreas, () => { areaPanel.value = null }, { flush: 'sync' })
-onHide(() => { areaPanel.value = null })
-const homeData = computed(() => {
-  const city = currentArea.value
-  const switchable = serviceAreas.value?.canSwitch && !savingArea.value
-  const channels = [
-    { icon: 'consult', name: '在线客服' },
-    { icon: 'feedback', name: '意见反馈' },
-    { icon: 'profile', name: '个人中心' },
-  ]
-  if (showAbout.value) channels.unshift({ icon: 'about', name: '关于我们' })
-  if (organization.value.show_phone_on_homepage && organization.value.mobile)
-    channels.push({ icon: 'phone', name: '联系电话' })
-  if (locationPoint(organization.value)) channels.push({ icon: 'map', name: '地图导航' })
-  return {
-    city: savingArea.value ? '切换中…' : city?.name || (switchable ? '选地区' : '服务地区'),
-    path: city?.path, switchable, channels, banners: banners.value,
-    banner: {
-      slogan: ['陪诊服务', organization.value.time_range],
-      title: area.value ? [area.value.path + '的服务项目', '查看价格与预约须知'] : ['按服务地点查看项目'],
-      action: area.value ? '全部服务' : switchable ? '选择地区' : '',
-    },
-  }
-})
-function shortcut(item) {
-  if (item.icon === 'profile') return uni.switchTab({ url: profile })
-  if (item.icon === 'feedback') return uni.navigateTo({ url: '/pages/ucenter/feedback' })
-  if (item.icon === 'about' && showAbout.value) return uni.navigateTo({ url: '/pages/ucenter/organization' })
-  if (item.icon === 'phone' && organization.value.show_phone_on_homepage) return callOrganization(organization.value.mobile)
-  if (item.icon === 'map' && locationPoint(organization.value)) return openLocation()
-}
+// 公开配置只提供轮播链接。没有绑定项目的营销位、保障和快捷入口不能从目录推断。
+const homeData = computed(() => ({
+  banner: { slogan: ['专业陪诊'] },
+  banners: showAreas.value ? banners.value : [],
+}))
 // #endif
 
 const home = '/pages/index/index'
@@ -179,10 +137,11 @@ onPullDownRefresh(async () => {
 
 <template>
   <!-- #ifndef PEIZHEN_PREVIEW -->
-  <page-meta :page-style="areaPanel ? 'overflow:hidden' : ''" />
+  <page-meta :page-style="location.panel ? 'overflow:hidden' : ''" />
   <template v-if="firstAppearance">
-    <home-first :app-name="appName" :home-data="homeData" :area="!!area" :tabs="categories" :cards="cards" :status="status"
-      @region="openAreas" @select="select" @service="openService" @retry="retry" @shortcut="shortcut">
+    <home-first :app-name="appName" :home-data="homeData" :location="location" :category="category"
+      :directory="area ? directory : null" @region="openAreas" @select="select" @service="openService"
+      @retry="retry" @all="openDirectory" @close-region="closeAreas" @select-area="selectArea">
       <view v-if="configurationStatus === 'error'" class="area-row" role="status">
         <text class="area-value">暂时无法读取应用配置</text>
         <button class="area-action" @tap="checkAppAccess()">重新加载</button>
@@ -192,7 +151,7 @@ onPullDownRefresh(async () => {
           <text class="area-value">{{ areaError }}</text>
           <button class="area-action" @tap="refreshServiceAreas(true)">{{ confirmBrowsing ? '游客浏览' : '重新加载' }}</button>
         </view>
-        <view v-else-if="!currentArea || savingArea" class="area-hint" role="status">
+        <view v-else-if="!serviceAreas?.id || savingArea" class="area-hint" role="status">
           {{ savingArea ? '正在切换…' : !serviceAreas ? '加载中…' : serviceAreas.needsSelection ? '按实际服务地点选择' : serviceAreas.message }}
         </view>
         <view v-if="serviceAreas?.notice && !savingArea" class="area-hint">{{ serviceAreas.notice }}</view>
@@ -202,20 +161,6 @@ onPullDownRefresh(async () => {
         <text class="subtitle">公告</text><text class="copy">{{ organization.announcement }}</text>
       </view>
     </home-first>
-    <custom-panel v-if="areaPanel && showAreas" title="选择服务地区" @close="areaPanel = null">
-      <view class="area-caption">{{ currentArea ? '当前服务地区 · ' + currentArea.path : '请按实际服务地点选择' }}</view>
-      <view v-if="!signedIn" class="area-caption">游客手选仅用于本次浏览</view>
-      <input v-model="search" class="area-search" placeholder="搜索已开放地区" />
-      <view class="area-list">
-        <view v-for="area in matches" :key="area.id" class="area-item"
-          :class="{ chosen: area.id === areaPanel.id }" aria-role="button" :aria-label="area.path"
-          @tap="selectArea(area.id)">
-          <text>{{ area.name }}</text>
-          <text v-if="area.parent" class="area-path">{{ area.parent }}</text>
-        </view>
-      </view>
-      <view v-if="!matches.length" class="area-caption">未找到已开放地区</view>
-    </custom-panel>
     <custom-appearance-tab-bar v-if="customTabBar" :current="home" />
   </template>
   <template v-else>
@@ -321,17 +266,10 @@ onPullDownRefresh(async () => {
 .announcement { margin-top:10px; padding:13px; }
 .announcement .subtitle { color:#1a5a47; }
 .area-row { display: flex; align-items: center; min-height: 44px; gap: 20rpx; }
-.area-hint, .area-caption { color: #586966; font-size: 26rpx; }
+.area-hint { color: #586966; font-size: 26rpx; }
 .area-value { flex: 1; min-width: 0; font-size: 30rpx; font-weight: 600; overflow-wrap: anywhere; }
 .area-action { color: #176b51; font-size: 28rpx; min-height: 44px; line-height: 44px; }
 .area-action { padding: 0 12rpx; margin: 0; background: white; }
 .area-hint { padding: 18rpx 0 0; line-height: 1.5; }
-.area-caption { text-align: center; margin-bottom: 22rpx; }
-.area-search { width: 100%; box-sizing: border-box; height: 44px; border-radius: 16rpx; background: #f4f6f7; padding: 0 20rpx; font-size: 28rpx; }
-.area-list { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14rpx; margin: 24rpx 0; }
-.area-item { display: flex; flex-direction: column; justify-content: center; padding: 14rpx 6rpx; box-sizing: border-box;
-  min-height: 44px; text-align: center; font-size: 26rpx; color: #385747; background: #f4f6f7; border-radius: 18rpx; overflow-wrap: anywhere; }
-.area-path { margin-top: 4rpx; font-size: 22rpx; }
-.area-item.chosen { color: white; background: #176b51; }
 /* #endif */
 </style>

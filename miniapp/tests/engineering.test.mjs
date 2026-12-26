@@ -36,7 +36,14 @@ test('每页仅注册一次，展示组件不注册路由，底栏仅指向本�
     if (!preview) {
       assert.deepEqual(routes.filter(route => route.startsWith('pages/service/')), ['pages/service/index', 'pages/service/detail'])
       assert.deepEqual(tabs, nativeTabs.map(tab => tab.url))
-      assert.doesNotMatch(JSON.stringify(config), /static\/care|pages\/(orders|staff|booking|benefits)\//)
+      assert.equal(config.tabBar.selectedColor, '#176b51')
+      for (const tab of config.tabBar.list) {
+        for (const icon of [tab.iconPath, tab.selectedIconPath]) {
+          assert.match(icon, /^static\/care\/tabbar\/(home|profile)(-active)?\.png$/)
+          assert.ok(read(icon).length)
+        }
+      }
+      assert.doesNotMatch(JSON.stringify(config), /pages\/(orders|staff|booking|benefits)\//)
     }
   }
 })

@@ -1,18 +1,42 @@
 <script setup>
 import { careIcons } from '@/config/care-icons.js'
-import { region, regions, selectRegion, sheet } from '@/store/catalog.js'
 import { ref, computed, watch } from 'vue'
-defineProps({ panel: Boolean, second: Boolean, dark: Boolean })
+const props = defineProps({ panel: Boolean, second: Boolean, dark: Boolean, location: Object })
+const emit = defineEmits(['open', 'close', 'select'])
 const search = ref('')
+// #ifdef PEIZHEN_PREVIEW
+import { region, regions, selectRegion, sheet } from '@/store/catalog.js'
+const switchable = computed(() => regions.value.length > 1)
+const label = computed(() => region.value ? region.value + (region.value.length === 2 ? '市' : '') : regions.value.length ? '选地区' : '未开放')
+const path = computed(() => region.value || (regions.value.length ? '选择服务地区' : '暂无可预约地区'))
 const matches = computed(() => regions.value.filter(city => city.includes(search.value.trim())))
+const options = computed(() => regions.value.map(name => ({ id: name, name, selected: name === region.value })))
+// #endif
+// #ifndef PEIZHEN_PREVIEW
+const switchable = computed(() => props.location?.switchable)
+const label = computed(() => props.location?.label)
+const path = computed(() => props.location?.path || label.value)
+const region = computed(() => props.location?.path)
+const sheet = computed({
+  get: () => !!props.location?.panel,
+  set: open => emit(open ? 'open' : 'close'),
+})
+const options = computed(() => {
+  const panel = props.location?.panel
+  return panel ? panel.areas.filter(city => city.path.includes(search.value.trim()))
+    .map(city => ({ ...city, selected: city.id === panel.id })) : []
+})
+function selectRegion(id) { emit('select', id) }
+// #endif
 watch(sheet, visible => { if (visible) search.value = '' })
 </script>
 
 <template>
-  <view v-if="!panel" class="city" :class="{ dark }" :aria-label="region || (regions.length ? '选择服务地区' : '暂无可预约地区')" :aria-role="regions.length > 1 ? 'button' : 'text'" @tap="sheet = regions.length > 1">
-    <image v-if="!dark" class="art" :src="careIcons.pin" /><text class="name">{{ region ? region + (region.length === 2 ? '市' : '') : regions.length ? '选地区' : '未开放' }}</text>
-    <text v-if="regions.length > 1" class="i">▾</text>
+  <view v-if="!panel" class="city" :class="{ dark }" :aria-label="path" :aria-role="switchable ? 'button' : 'text'" @tap="switchable && (sheet = true)">
+    <image v-if="!dark" class="art" :src="careIcons.pin" /><text class="name">{{ label }}</text>
+    <text v-if="switchable" class="i">▾</text>
   </view>
+  <!-- #ifdef PEIZHEN_PREVIEW -->
   <template v-else-if="second">
     <custom-panel v-if="sheet" second title="选择服务地区" @close="sheet = false">
       <input v-model="search" class="bc-input" placeholder="搜索已开放的地区" />
@@ -25,14 +49,23 @@ watch(sheet, visible => { if (visible) search.value = '' })
       <view class="bc-primary" @tap="sheet = false">取消</view>
     </custom-panel>
   </template>
+  <!-- #endif -->
   <view v-else class="overlay" :class="{ visible: sheet }" :aria-hidden="!sheet">
     <view class="mask" @touchmove.stop.prevent @tap="sheet = false" />
     <view class="cp-panel">
       <view class="grip" /><view class="cp-h"><text class="b">选择服务地区</text><view class="cp-x" hover-class="pressed" aria-role="button" aria-label="关闭" @tap="sheet = false">✕</view></view>
       <view class="cp-t">{{ region ? '当前服务地区 · ' + region : '请选择实际需要服务的地区' }}</view>
+      <!-- #ifndef PEIZHEN_PREVIEW -->
+      <view v-if="location && location.guest" class="cp-t">游客手选仅用于本次浏览</view>
+      <input v-model="search" class="bc-input" placeholder="搜索已开放地区" />
+      <view v-if="!options.length" class="care-message">未找到已开放地区</view>
+      <!-- #endif -->
       <scroll-view scroll-y class="region-scroll">
         <view class="cp-grid">
-          <view v-for="city in regions" :key="city" class="cp-i" hover-class="pressed" :class="{ act: city === region }" @tap="selectRegion(city)">{{ city }}</view>
+          <view v-for="city in options" :key="city.id" class="cp-i" hover-class="pressed" :class="{ act: city.selected }"
+            aria-role="button" :aria-label="city.path || city.name" @tap="selectRegion(city.id)">
+            <view>{{ city.name }}<view v-if="city.parent" class="bc-note">{{ city.parent }}</view></view>
+          </view>
         </view>
       </scroll-view>
     </view>

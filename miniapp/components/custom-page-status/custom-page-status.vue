@@ -17,17 +17,12 @@ const emit = defineEmits(['primary', 'secondary'])
   <view class="page-status" :class="[themeClass ?? appearanceClass, { compact }]">
     <view class="status-card">
       <view class="status-message" role="status">
-        <!-- #ifdef PEIZHEN_PREVIEW -->
         <view v-if="(themeClass === 'care-state' || themeClass === 'entry-second') && kind !== 'loading'" class="illustration" aria-hidden="true">
           <view class="leaf" />
           <view class="sheet"><view class="clip" /><view class="cross" /><view class="lines" /></view>
           <view class="seal" :class="kind"><view class="seal-mark" /></view>
         </view>
         <view v-else class="status-icon" aria-hidden="true">
-        <!-- #endif -->
-        <!-- #ifndef PEIZHEN_PREVIEW -->
-        <view class="status-icon" aria-hidden="true">
-        <!-- #endif -->
           <view class="status-symbol" :class="kind" />
         </view>
         <text class="status-title">{{ title }}</text>
@@ -136,7 +131,6 @@ const emit = defineEmits(['primary', 'secondary'])
   font-size: 15px;
 }
 .care-state .status-primary:active { opacity: .82; }
-/* #ifdef PEIZHEN_PREVIEW */
 .illustration {
   filter:var(--care-status-illustration, none);
   position: relative;
@@ -174,6 +168,7 @@ const emit = defineEmits(['primary', 'secondary'])
 .seal.empty .seal-mark::after { content: ''; position: absolute; width: 9px; height: 2px; right: -7px; bottom: -4px; transform: rotate(45deg); background: white; border-radius: 2px; }
 .seal.error { background: #bd7636; }
 .seal.error .seal-mark::after { content: '!'; color: white; font-weight: 700; font-size: 22px; }
+/* #ifdef PEIZHEN_PREVIEW */
 .page-status.entry-second {
   --status-action:var(--care-action);
   --status-ink:var(--care-link);

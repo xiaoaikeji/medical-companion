@@ -1,4 +1,5 @@
 <script setup>
+import { appName, configurationStatus } from '@/store/app-configuration.js'
 // #ifdef PEIZHEN_PREVIEW
 import PriceThird from './components/price_third.vue'
 import { serviceCards } from '@/utils/catalog.js'
@@ -7,7 +8,6 @@ import { requireUser } from '@/store/local.js'
 import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
 import { computed, ref, watch } from 'vue'
 import { onShow, onHide, onPullDownRefresh } from '@dcloudio/uni-app'
-import { appName, configurationStatus } from '@/store/app-configuration.js'
 import { openOrders } from '@/store/orders.js'
 import {
   preview, openService, startPreview, refreshCatalog, serviceCategory, serviceFocus, sheet,
@@ -15,6 +15,12 @@ import {
 } from '@/store/catalog.js'
 import { handleTabShow } from '@/utils/guest-tab.js'
 
+const directory = null
+const location = null
+const events = { orders: () => openOrders('全部') }
+const back = false
+function select(id) { serviceCategory.value = id }
+function retry() { return refreshCatalog() }
 const url = '/pages/service/index'
 const picking = ref(false)
 const priceGroups = computed(() => {
@@ -55,7 +61,14 @@ onPullDownRefresh(async () => {
 import { onPullDownRefresh, onReachBottom } from '@dcloudio/uni-app'
 import { useServiceBrowser } from './browser.js'
 
-const { area, categories, category, cards, more, status, select, openService, nextPage, retry, refresh } = useServiceBrowser('list')
+const {
+  category: serviceCategory, directory, select, openService, nextPage, retry, refresh,
+  location, openAreas, closeAreas, selectArea,
+} = useServiceBrowser('list')
+const events = { openAreas, closeAreas, selectArea, nextPage }
+const secondAppearance = false
+const focus = null
+const back = true
 onReachBottom(nextPage)
 onPullDownRefresh(async () => {
   try { await refresh() } finally { uni.stopPullDownRefresh() }
@@ -64,6 +77,9 @@ onPullDownRefresh(async () => {
 </script>
 
 <template>
+  <!-- #ifndef PEIZHEN_PREVIEW -->
+  <page-meta :page-style="location.panel ? 'overflow:hidden' : ''" />
+  <!-- #endif -->
   <!-- #ifdef PEIZHEN_PREVIEW -->
   <page-meta :page-style="(sheet || picking) ? 'overflow:hidden' : ''" />
   <view v-if="preview && thirdAppearance" class="prices-third">
@@ -76,8 +92,11 @@ onPullDownRefresh(async () => {
     <custom-region-third :choosing="sheet" :region="region" :regions="regions" :provinces="cityProvinces"
       @cancel="sheet = false" @confirm="sheet && selectRegion($event)" />
   </view>
-  <view v-else-if="preview" class="care-page" :class="{ 'care-second': secondAppearance }">
-    <view class="care-header"><custom-page-header :title="focus ? appName : '服务'" :back="!!focus" :inverse="!secondAppearance" /></view>
+  <template v-else-if="preview">
+  <!-- #endif -->
+  <view class="care-page" :class="{ 'care-second': secondAppearance }">
+    <view class="care-header"><custom-page-header :title="focus ? appName : '服务'" :back="back || !!focus" :inverse="!secondAppearance" /></view>
+    <!-- #ifdef PEIZHEN_PREVIEW -->
     <view v-if="focus" class="focused-list">
       <view class="bc-between">
         <text class="list-title">{{ focus.title }}</text>
@@ -85,33 +104,26 @@ onPullDownRefresh(async () => {
       </view>
       <view class="list-note"><view class="place"><custom-region dark /></view>查看服务内容和预约条件</view>
     </view>
-    <view v-else class="region"><view class="place"><custom-region /></view><text>请选择服务项目</text></view>
-    <custom-catalog :second="secondAppearance" :focus="focus || null" :category="serviceCategory" @select="serviceCategory = $event"
-      @service="openService" @retry="refreshCatalog" @orders="openOrders('全部')" />
-    <custom-appearance-tab-bar :current="url" />
-    <custom-region panel :second="secondAppearance" />
-  </view>
-  <!-- #endif -->
-  <!-- #ifndef PEIZHEN_PREVIEW -->
-  <view class="care-page directory-page">
-    <view class="care-header"><custom-page-header inverse title="全部服务" back /></view>
-    <view v-if="area" class="region">
-      <view class="place">{{ area.path }}</view>
+    <!-- #endif -->
+    <view v-if="!focus" class="region">
+      <view class="place"><custom-region :location="location" @open="events.openAreas" /></view>
       <text>请选择服务项目</text>
     </view>
-    <custom-catalog v-if="area" :tabs="categories" :category="category" :cards="cards" :more="more" :status="status"
-      @select="select" @service="openService" @next="nextPage" @retry="retry" />
-    <custom-page-status v-else-if="status" theme-class="care-state" :kind="status.action ? 'page' : 'loading'" :title="status.title"
-      :primary="status.action" @primary="retry" />
+    <custom-catalog :second="secondAppearance" :focus="focus || null" :category="serviceCategory" :directory="directory"
+      @select="select" @service="openService" @retry="retry" @orders="events.orders" @next="events.nextPage" />
+    <!-- #ifdef PEIZHEN_PREVIEW -->
+    <custom-appearance-tab-bar :current="url" />
+    <!-- #endif -->
+    <custom-region panel :second="secondAppearance" :location="location" @close="events.closeAreas" @select="events.selectArea" />
   </view>
+  <!-- #ifdef PEIZHEN_PREVIEW -->
+  </template>
   <!-- #endif -->
 </template>
 
 <style scoped>
 /* #ifndef PEIZHEN_PREVIEW */
-.directory-page { padding-bottom:calc(36rpx + env(safe-area-inset-bottom)); overflow-wrap:anywhere; }
-.directory-page .region { min-height:40px; font-size:13px; gap:10px; }
-.directory-page .place::before { content:""; display:inline-block; width:8px; height:8px; border:1.5px solid; border-radius:50% 50% 50% 0; transform:rotate(-45deg); margin:0 7px 2px 0; }
+.care-page { padding-bottom:calc(12px + env(safe-area-inset-bottom)); }
 /* #endif */
 .region { background:linear-gradient(135deg,#123d30,var(--care-brand) 55%,var(--care-accent)); border-radius:0 0 20px 20px; color:#deeae3; padding:2px 16px; display:flex; justify-content:space-between; align-items:center; font-size:11px; }
 .place { max-width:55%; }
