@@ -56,11 +56,10 @@ document.addEventListener("DOMContentLoaded", () => {
     button.querySelector("span").textContent = priority ? (active ? "设为普通" : "设为重要") : (active ? "关闭" : "开启");
     const selector = priority ? "[data-importance-state]" : "[data-notice-state]";
     button.closest("tr").querySelectorAll(selector).forEach(item => {
-      item.textContent = result.value === "unset" ? result.status : text;
-      if (!priority && item.tagName === "TD") {
-        item.classList.toggle("text-success", active);
-        item.classList.toggle("text-secondary", !active);
-      }
+      const unknown = result.value === "unset";
+      const tone = unknown ? "warning" : !active ? "secondary" : priority ? "orange" : "success";
+      item.className = "badge bg-" + tone + "-lt";
+      item.textContent = unknown ? result.status : text;
     });
   }
 

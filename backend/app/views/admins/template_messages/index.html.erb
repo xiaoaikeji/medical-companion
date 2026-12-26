@@ -79,6 +79,9 @@
                    enabled = switch[:value] == "1"
                    important = priority[:value] == "important"
                    importance = Directory::BuyerNoticeFields::IMPORTANCE.fetch(priority[:value], priority[:status])
+                   notice_badge = tag.span(enabled ? "已开启" : "已关闭", class: "badge bg-#{enabled ? "success" : "secondary"}-lt", data: { notice_state: true })
+                   tone = priority[:value] == "unset" ? "warning" : (important ? "orange" : "secondary")
+                   priority_badge = tag.span(importance, class: "badge bg-#{tone}-lt", data: { importance_state: true })
                  end %>
               <% badge = tag.span(status, class: "badge bg-#{color}-lt", data: { template_status: true }) %>
               <tr data-template-event="<%= event %>" data-explicit-fields="<%= buyer %>" <%= "data-template-outdated" if stale %>>
@@ -87,8 +90,8 @@
                   <div class="d-lg-none mt-1 d-flex flex-wrap align-items-center gap-2">
                     <%= badge %>
                     <% if buyer %>
-                      <span class="text-secondary">提醒<span data-notice-state><%= enabled ? "已开启" : "已关闭" %></span></span>
-                      <span class="text-secondary">重要性 · <span data-importance-state><%= importance %></span></span>
+                      <span class="text-secondary">提醒 <%= notice_badge %></span>
+                      <span class="text-secondary">重要性 · <%= priority_badge %></span>
                     <% end %>
                   </div>
                   <div class="d-md-none text-break text-secondary" data-template-title><%= title %></div>
@@ -96,8 +99,8 @@
                 <td class="d-none d-md-table-cell text-break" data-template-title><%= title || "—" %></td>
                 <td class="d-none d-lg-table-cell"><%= badge %></td>
                 <% if buyer %>
-                  <td data-notice-state class="d-none d-lg-table-cell text-nowrap <%= enabled ? "text-success" : "text-secondary" %>"><%= enabled ? "已开启" : "已关闭" %></td>
-                  <td data-importance-state class="d-none d-lg-table-cell text-nowrap"><%= importance %></td>
+                  <td class="d-none d-lg-table-cell text-nowrap"><%= notice_badge %></td>
+                  <td class="d-none d-lg-table-cell text-nowrap"><%= priority_badge %></td>
                 <% end %>
                 <% if actions %>
                 <td>

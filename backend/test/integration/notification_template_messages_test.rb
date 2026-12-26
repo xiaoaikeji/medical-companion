@@ -44,7 +44,7 @@ class NotificationTemplateMessagesTest < ActionDispatch::IntegrationTest
     importance = "notice_important_accepted"
     first, priority = token.call(switch), token.call(importance)
     retry_token = css_select("#notice-settings input[name='buyer_token[notice_retry_minutes]']").sole["value"]
-    assert_select "tr[data-template-event='appointment.accepted'] td[data-importance-state]", text: "普通"
+    assert_select "tr[data-template-event='appointment.accepted'] td .badge.bg-secondary-lt[data-importance-state]", text: "普通", count: 2
     assert_select "button[data-notice-field='#{importance}'][value=important]", text: /设为重要/
     save = ->(kind, signature, value) do
       patch path, params: { field: kind, buyer_rule: { kind => value }, buyer_token: { kind => signature } }, as: :json
@@ -73,8 +73,8 @@ class NotificationTemplateMessagesTest < ActionDispatch::IntegrationTest
     [ @a, @b ].each do |account|
       get admins_template_messages_path(app_id: account.id)
       assert_select "tr[data-template-event='appointment.accepted']" do
-        assert_select "td[data-notice-state]", text: "已关闭"
-        assert_select "td[data-importance-state]", text: "重要"
+        assert_select "td .badge.bg-secondary-lt[data-notice-state]", text: "已关闭", count: 2
+        assert_select "td .badge.bg-orange-lt[data-importance-state]", text: "重要", count: 2
         assert_select "[data-template-status]", text: "未绑定"
       end
       assert_select "#notice-settings #buyer_rule_notice_retry_minutes[value='4，2']"
@@ -118,8 +118,8 @@ class NotificationTemplateMessagesTest < ActionDispatch::IntegrationTest
       "appointment.accepted" => true, "appointment.submitted" => "true"
     } })
     get admins_template_messages_path(app_id: @a.id)
-    assert_select "tr[data-template-event='appointment.accepted'] td[data-importance-state]", text: "原值未发布"
-    assert_select "tr[data-template-event='appointment.submitted'] td[data-importance-state]", text: "原值待核实"
+    assert_select "tr[data-template-event='appointment.accepted'] td .badge.bg-warning-lt[data-importance-state]", text: "原值未发布", count: 2
+    assert_select "tr[data-template-event='appointment.submitted'] td .badge.bg-warning-lt[data-importance-state]", text: "原值待核实", count: 2
     assert_select "button[data-notice-field=notice_important_submitted]", count: 0
     assert_empty Log.directory_changes
   end
@@ -225,13 +225,13 @@ class NotificationTemplateMessagesTest < ActionDispatch::IntegrationTest
     assert_select "[data-template-event='appointment.accepted']" do
       assert_select "td[data-template-title]", text: "活动开始提醒"
       assert_select "td [data-template-status]", text: "已绑定"
-      assert_select "td[data-notice-state]", text: "已关闭"
+      assert_select "td .badge.bg-secondary-lt[data-notice-state]", text: "已关闭", count: 2
       assert_select "button[data-template-edit]", /修改/
       assert_select "button[data-template-unbind]:not(.d-none)"
     end
     assert_select "[data-template-event='appointment.material_needed']" do
       assert_select "td [data-template-status]", text: "未绑定"
-      assert_select "td[data-notice-state]", text: "已开启"
+      assert_select "td .badge.bg-success-lt[data-notice-state]", text: "已开启", count: 2
       assert_select "button[data-template-edit]", /绑定/
       assert_select "button[data-template-unbind]:not(.d-none)", count: 0
     end
