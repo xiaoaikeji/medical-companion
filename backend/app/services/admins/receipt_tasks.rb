@@ -6,9 +6,9 @@ module Admins
     CHARGES = { "service" => "预约收款", "overtime" => "加时补款", "purchase" => "购卡收款", "fee" => "会费收款" }.freeze
     REFUNDS = AftercareTasks::REVIEWS.slice("cancellation", "service", "overtime", "purchase", "fee").freeze
     ISSUES = { "collections" => CHARGES, "refunds" => REFUNDS, "remedies" => REFUNDS.merge("benefit" => "积分与券") }.freeze
-    STATES = { "query" => "查款未决", "closing" => "关单待核实", "check" => "收款待核账", "extension" => "加时待核实",
-      "gap" => "核定待退", "qualification" => "资格待核实", "unknown" => "查退未决", "verify" => "退款待核账", "blocked" => "出款待核实",
-      "reapply" => "终止待跟进", "difference" => "差异待复查", "restore" => "权益待补办", "level" => "资格待补办" }.freeze
+    STATES = { "query" => "付款结果待确认", "closing" => "关单待核实", "check" => "收款待核账", "extension" => "加时待核实",
+      "gap" => "待补退", "qualification" => "资格待核实", "unknown" => "退款结果待确认", "verify" => "退款待核账", "blocked" => "出款待核实",
+      "reapply" => "退款已终止", "difference" => "差异待复查", "restore" => "权益待补办", "level" => "资格待补办" }.freeze
 
     def initialize(access, now)
       @access, @now = access, now

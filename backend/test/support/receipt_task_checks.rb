@@ -19,6 +19,10 @@ module ReceiptTaskChecks
     get admins_tasks_path(context)
     assert_response :ok
     assert_select "tbody tr", count: 1
+    if number.match?(/\A\d{20}\z/)
+      assert_select "td.marketing-summary[data-label='订单']", text: /\A\d{12}\z/
+      assert_select "td[data-label='编号']:not(.marketing-summary)", text: number
+    end
     link = css_select("tbody a").first["href"]
     assert_equal anchor, URI(link).fragment
     get link
