@@ -78,9 +78,9 @@ module Appointments
     def self.review!(admin, person_id:, no:, version:, operation:, note:, order_id: nil, order_version: nil)
       Admins::UserAccess.with_order_handler(admin) do |scope, actor|
         raise Patients::Denied unless permitted?(Admins::UserAccess.new(actor))
-        withdrawing = order_id && operation == "withdraw"
-        if withdrawing
-          # Match Dispatch.staff's buyer -> patient -> order -> taker order.
+        changes_order = order_id && operation.in?(%w[withdraw approve reject handover])
+        if changes_order
+          # Match Dispatch.staff and Change.staff before taking the order and taker locks.
           # Only locate the keys here. Recheck ownership on the locked row.
           scope = scope.appointments
           keys = scope.select(:user_id, :patient_id).find(order_id)
@@ -89,7 +89,7 @@ module Appointments
           scope = scope.where(user_id: keys.user_id, patient_id: keys.patient_id)
         end
         row = scope.lock("FOR UPDATE NOWAIT").find(order_id) if order_id
-        person = Taker.lock(withdrawing ? "FOR UPDATE NOWAIT" : true).find(person_id)
+        person = Taker.lock(changes_order ? "FOR UPDATE NOWAIT" : true).find(person_id)
         leave = find(person, no, version)
         if row
           raise Catalog::Error, "订单已变化，请重新核对" unless row.lock_version == order_version

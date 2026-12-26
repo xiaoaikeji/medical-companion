@@ -2,13 +2,13 @@ require "test_helper"
 require "timeout"
 require_relative "../support/appointment_setup"
 require_relative "../support/appointment_benefits"
-require_relative "../support/appointment_worker"
+require_relative "../support/appointment_arrival"
 
 class LeaveWithdrawalConcurrencyTest < ActionDispatch::IntegrationTest
   self.use_transactional_tests = false
   include AppointmentSetup
   include AppointmentBenefits
-  include AppointmentWorker
+  include AppointmentArrival
   include Devise::Test::IntegrationHelpers
 
   setup do
@@ -16,16 +16,8 @@ class LeaveWithdrawalConcurrencyTest < ActionDispatch::IntegrationTest
     @desk, @second = %w[leave_staff order_staff].map do |name|
       create_authorized_admin!(username: name, role: "customer_service")
     end
-    worker = appointment_session(@apps.first, @worker)
-    intake = Appointments::Intake.new(@a)
-    args = { key: "leave", values: @values.merge(requested_taker_id: @taker.id) }
+    @session = appointment_session(@apps.first, @worker)
     @card = pass_card
-    ticket = intake.preview(**args, choice: "card", card_id: @card.id, bucket: "office").ticket
-    @row = intake.record!(**args, ticket: ticket)
-    Appointments::Payment.new(@a).cover!(@row.id, ticket: ticket)
-    Appointments::Dispatch.direct!(@row.id)
-    @round = { version: @row.reload.lock_version, attempt: @row.assignment.fetch("attempt_no"), reason: "verify" }
-    @number = as_worker { Appointments::Leave.file!(worker, key: "absence", start_at: @at, end_at: @at + 1.hour, reason: "临时有事") }
   end
 
   teardown do
@@ -52,6 +44,7 @@ class LeaveWithdrawalConcurrencyTest < ActionDispatch::IntegrationTest
   end
 
   test "the leave desk and order desk withdraw one invitation once" do
+    invite_and_file
     version = leave["version"]
     first = -> {
       Appointments::Leave.review!(@desk, person_id: @taker.id, no: @number, version: version,
@@ -68,7 +61,39 @@ class LeaveWithdrawalConcurrencyTest < ActionDispatch::IntegrationTest
     assert_equal 1, Log.where(target_type: "Taker", target_id: @taker.id, action: "taker.leave_item").count
   end
 
+  { "approve" => "reject", "reject" => "approve", "handover" => "handover" }.each do |operation, other|
+    test "leave #{operation} serializes with the order desk's #{other}" do
+      @service.update!(rules: @service.rules.merge("required_documents" => [])) if operation == "handover"
+      @row = booked(card: @card)
+      if operation == "handover"
+        travel_to @at
+        confirmed(@row)
+        as_worker { verify(@row, read_code(@row)) }
+      else
+        as_worker { Appointments::Change.exit!(@session, @row.id, **current(@row), reason: "本人临时有事") }
+      end
+      order_version = @row.reload.lock_version
+      file_leave
+      version = leave["version"]
+      first = -> {
+        Appointments::Leave.review!(@desk, person_id: @taker.id, no: @number, version: version,
+          order_id: @row.id, order_version: order_version, operation: operation, note: "请假页核实")
+      }
+      second = -> { Appointments::Change.resolve!(@second, @row.id, version: order_version, operation: other, note: "原单核实") }
+      error = compete(first, second)
+      assert_instance_of Catalog::Error, error
+      assert_match(/重新核对/, error.message)
+      assert_equal operation, leave["items"].sole["result"]
+      field = operation == "handover" ? "handover" : "exit"
+      assert_equal "请假页核实", @row.reload.assignment.dig(field, "opinion")
+      assert_equal 1, Log.where(target_type: "Order", target_id: @row.id,
+        action: %w[appointment.exit_approved appointment.exit_rejected appointment.handover]).count
+      assert_equal (operation == "handover" ? "confirmed" : "held"), @card.pass_entries.sole.state
+    end
+  end
+
   test "an aborted desk transaction asks for a fresh check without replaying the action" do
+    invite_and_file
     sign_in @second
     attempts = 0
     interrupt = lambda do |log|
@@ -89,6 +114,21 @@ class LeaveWithdrawalConcurrencyTest < ActionDispatch::IntegrationTest
   end
 
   private
+
+  def invite_and_file
+    intake = Appointments::Intake.new(@a)
+    args = { key: "leave", values: @values.merge(requested_taker_id: @taker.id) }
+    ticket = intake.preview(**args, choice: "card", card_id: @card.id, bucket: "office").ticket
+    @row = intake.record!(**args, ticket: ticket)
+    Appointments::Payment.new(@a).cover!(@row.id, ticket: ticket)
+    Appointments::Dispatch.direct!(@row.id)
+    @round = { version: @row.reload.lock_version, attempt: @row.assignment.fetch("attempt_no"), reason: "verify" }
+    file_leave
+  end
+
+  def file_leave
+    @number = as_worker { Appointments::Leave.file!(@session, key: "absence", start_at: @at, end_at: @at + 1.hour, reason: "临时有事") }
+  end
 
   def leave = @taker.reload.schedule.fetch("leaves").sole
 
