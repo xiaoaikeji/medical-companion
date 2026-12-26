@@ -184,6 +184,30 @@ class AppointmentChangesTest < ActionDispatch::IntegrationTest
     assert_equal "in_service", row.reload.status
     assert_equal @taker.id, row.taker_id
     assert_equal "manual", row.assignment.dig("handover", "status")
+    assert_equal @no, row.assignment.dig("handover", "leave_no")
+    revision = row.lock_version
+    Change.resolve!(@desk, row.id, version: revision, operation: "handover", note: "补充交接时段")
+    assert_equal @no, row.reload.assignment.dig("handover", "leave_no")
+    assert_equal "补充交接时段", row.assignment.dig("handover", "opinion")
+    records = row.details.fetch("arrangement_history").select { |item| item["action"] == "handover" }
+    assert_equal [ "已核实", "补充交接时段" ], records.map { |item| item.dig("handover", "opinion") }
+    assert_equal @no, records.first.dig("handover", "leave_no")
+    assert_raises(Catalog::Error) { Change.resolve!(@desk, row.id, version: revision, operation: "handover", note: "原页重交") }
+    assert_equal @no, row.reload.assignment.dig("handover", "leave_no")
+    assert_equal [ "in_service", @taker.id ], [ row.status, row.taker_id ]
+  end
+
+  test "manual handover only links leave after its own review" do
+    row = accepted
+    row.update!(status: "in_service", details: row.details.merge("fulfillment" => { "started_at" => @at.iso8601 }))
+    as_worker { @no = Leave.file!(@session, key: "x", start_at: @at, end_at: @at + 1.hour, reason: "有事") }
+    Change.resolve!(@desk, row.id, version: row.reload.lock_version, operation: "handover", note: "交接登记")
+    assert_nil row.reload.assignment.dig("handover", "leave_no")
+    process_item(row, "handover")
+    assert_equal @no, row.reload.assignment.dig("handover", "leave_no")
+    records = row.details.fetch("arrangement_history").select { |item| item["action"] == "handover" }
+    assert_equal [ nil, @no ], records.map { |item| item.dig("handover", "leave_no") }
+    assert_equal [ "in_service", @taker.id ], [ row.status, row.taker_id ]
   end
 
   test "replacing a worker rechecks the proposed account, card expiry, leave and eligibility before release" do

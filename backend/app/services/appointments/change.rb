@@ -267,6 +267,9 @@ module Appointments
 
     def handover!(note, leave_no: nil)
       stale! unless Change.handover?(@order)
+      # An order note can supplement the current handover without processing
+      # a new leave request. Keep the leave already reviewed for this service.
+      leave_no ||= @assignment.dig("handover", "leave_no") if @assignment.dig("handover", "status") == "manual"
       @assignment = @assignment.merge("handover" => { "status" => "manual", "opinion" => Change.note(note),
         "leave_no" => leave_no, "at" => Time.current.iso8601(6) }.compact)
       save!("handover")
