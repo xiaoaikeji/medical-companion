@@ -48,18 +48,18 @@
   <% if empty %>
     <%= render "admins/shared/list_empty", icon: :wallet, title: "暂无提现记录", description: ("可调整筛选条件后重新搜索。" if @filters.any?) %>
   <% elsif @records %>
-    <table class="table table-fixed table-vcenter card-table table-hover admin-list-table mb-0 refund-table">
+    <table class="table table-fixed table-vcenter card-table table-hover admin-list-table mb-0 withdrawal-table">
       <thead>
         <tr>
           <th scope="col" class="list-column-id px-2">ID</th>
-          <th scope="col" class="col-5 col-md-4 col-xl-3 col-xxl-2 px-2">提现单号</th>
-          <th scope="col" class="d-none d-md-table-cell px-2">提现状态</th>
+          <th scope="col" class="withdrawal-number px-2">提现单号</th>
+          <th scope="col" class="d-none d-md-table-cell withdrawal-status px-2">提现状态</th>
           <th scope="col" class="d-none d-xl-table-cell px-2">来源应用</th>
           <th scope="col" class="d-none d-xxl-table-cell px-2">收款用户编号</th>
           <th scope="col" class="d-none d-xl-table-cell px-2">收款方式</th>
           <th scope="col" class="financial-amount px-2">申请金额</th>
           <th scope="col" class="d-none d-md-table-cell list-column-time px-2">申请时间</th>
-          <th scope="col" class="list-column-action px-2">操作</th>
+          <th scope="col" class="withdrawal-actions px-2">操作</th>
         </tr>
       </thead>
       <tbody>
@@ -75,9 +75,17 @@
             <td class="financial-amount px-2 text-break" data-label="申请"><%= financial_amount(row.amount) %><div class="d-md-none"><%= badge %></div></td>
             <td class="d-none d-md-table-cell text-nowrap list-column-time px-2"><%= admin_list_time(row.created_at) %></td>
             <td class="px-2">
-              <%= link_to admins_withdrawals_path(@base.merge(page: (@pagy.page if @pagy.page > 1), record: row.id).compact), class: "btn btn-sm btn-info text-nowrap" do %>
-                <%= render "layouts/admins/icon", name: :eye %>查看
-              <% end %>
+              <% context = @base.merge(page: (@pagy.page if @pagy.page > 1), record: row.id).compact %>
+              <div class="d-flex flex-wrap align-items-center gap-2">
+                <%= link_to admins_withdrawals_path(context), class: "btn btn-sm btn-info text-nowrap" do %>
+                  <%= render "layouts/admins/icon", name: :eye %>查看
+                <% end %>
+                <% if (label = operation(row)) %>
+                  <%= link_to admins_withdrawals_path(context.merge(handle: row.status)), class: "btn btn-sm btn-primary text-nowrap" do %>
+                    <%= render "layouts/admins/icon", name: row.pending? ? :check : :wallet %><%= label %>
+                  <% end %>
+                <% end %>
+              </div>
             </td>
           </tr>
         <% end %>
@@ -86,5 +94,4 @@
     <%= render "admins/shared/pagination", pagy: @pagy, url: ->(page) { admins_withdrawals_path(@base.merge(page: page)) } %>
   <% end %>
 </section>
-<%= render "detail", row: @record if @record %>
-<%= render "handling", row: @record if @operation %>
+<%= render (@operation ? "handling" : "detail"), row: @record if @record %>

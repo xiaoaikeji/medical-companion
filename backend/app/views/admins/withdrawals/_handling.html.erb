@@ -12,11 +12,11 @@
        fields["当前冻结"] = financial_amount(row.user.frozen_balance)
      end
    end
-   back = @base.merge(page: (@pagy.page if @pagy.page > 1)).compact
-   retrying = params[:retry_action].present? && flash[:alert].present? %>
+   back = @base.merge(page: (@pagy.page if @pagy.page > 1), handle: row.status).compact %>
+<button type="button" hidden data-bs-toggle="modal" data-bs-target="#withdrawal-handling"></button>
 <%= render layout: "admins/shared/action_dialog", locals: { modal_id: "withdrawal-handling", title: @operation,
       url: handle_admins_withdrawal_path(row, back), scope: :transfer_review, icon: :check, scrollable: true,
-      submit_label: row.pending? ? "确认审核" : (row.payable? ? "确认由我办理" : "确认登记"), reopen: retrying } do |f| %>
+      submit_label: row.pending? ? "确认审核" : (row.payable? ? "确认由我办理" : "确认登记"), reopen: true } do |f| %>
   <%= f.hidden_field :ticket, value: Withdrawals::Handling.ticket(row, current_admin) %>
   <%= render "admins/shared/field_rows", fields: fields, full: ["申请时规则"],
         hints: { "预计实到" => "申请金额减手续费。确认打款成功才扣冻结款，可用余额不会再扣一次。" } %>

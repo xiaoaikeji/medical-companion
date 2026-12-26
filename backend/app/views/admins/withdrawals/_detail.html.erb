@@ -16,7 +16,7 @@
    fields["转账凭证号"] = row.transfer_reference if row.paid? && user_access.handle_transfers? && row.handler_id == current_admin.id
    fields["撤回时间"] = admin_list_time(Time.iso8601(row.details["withdrawn_at"])) if row.withdrawn? %>
 <button type="button" hidden data-bs-toggle="modal" data-bs-target="#withdrawal-detail"></button>
-<div class="modal modal-blur fade" id="withdrawal-detail" tabindex="-1" data-action-dialog <%= "data-reopen" unless @operation && flash[:alert] && params[:retry_action] %> aria-labelledby="withdrawal-title">
+<div class="modal modal-blur fade" id="withdrawal-detail" tabindex="-1" data-action-dialog data-reopen aria-labelledby="withdrawal-title">
   <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
     <div class="modal-content">
       <header class="modal-header">
@@ -69,13 +69,6 @@
           <% end %>
         </ol>
       </div>
-      <% if @operation %>
-        <div class="modal-footer justify-content-center">
-          <button type="button" class="btn btn-primary" data-bs-toggle="modal" data-bs-target="#withdrawal-handling">
-            <%= render "layouts/admins/icon", name: row.pending? ? :check : :wallet %><%= @operation %>
-          </button>
-        </div>
-      <% end %>
     </div>
   </div>
 </div>

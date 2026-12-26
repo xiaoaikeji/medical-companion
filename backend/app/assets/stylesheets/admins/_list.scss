@@ -223,6 +223,26 @@
   }
 }
 
+.withdrawal-table {
+  .withdrawal-number { width: 11.5rem; }
+  .withdrawal-status { width: 5.5rem; }
+  .withdrawal-actions { width: 14rem; }
+  .list-column-time { width: 9.5rem; }
+}
+@container (max-width: 53rem) {
+  .withdrawal-table .withdrawal-actions { width: 8.75rem; }
+}
+@container (max-width: 36rem) {
+  .financial-list .withdrawal-table {
+    @include compact-records;
+    tr { grid-template-columns: var(--list-id-width) minmax(0, 1fr); }
+    td:nth-child(2), td:last-child { grid-column: 1 / -1; }
+    td:nth-child(2) { grid-row: 2; }
+    .financial-amount { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; }
+    .financial-amount::before { content: attr(data-label); color: var(--tblr-secondary); }
+  }
+}
+
 @container (max-width: 28rem) {
   .financial-list .refund-table {
     @include compact-records;

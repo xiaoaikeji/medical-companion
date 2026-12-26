@@ -160,11 +160,46 @@ class WithdrawalHandlingTest < ActionDispatch::IntegrationTest
     assert_equal [ 4000, 0 ], balances
   end
 
+  test "view stays read only, list links open only the authorized current step without changing the withdrawal" do
+    sign_in @operator
+    context = { payee_id: @worker.id, back: { page: 2 }, q: @worker.user_no, app_id: @withdrawal.app_id }
+    detail = context.merge(record: @withdrawal.id)
+    [ [ 0, "审核提现" ], [ 1, "标记打款中" ], [ 5, "登记打款结果" ] ].each do |state, label|
+      action = admins_withdrawals_path(detail.merge(handle: state))
+      assert_no_difference([ "Fund.count", "Log.where(category: 'withdrawal').count", "@withdrawal.reload.lock_version" ]) do
+        get admins_withdrawals_path(context)
+        assert_select "td a[href=?]", admins_withdrawals_path(detail), text: "查看"
+        assert_select "td a[href=?]", action, text: label
+        get admins_withdrawals_path(detail)
+        assert_select "#withdrawal-detail[data-reopen]"
+        assert_select "#withdrawal-handling, #transfer_review_ticket", false
+        get action
+        assert_select "#withdrawal-handling[data-reopen] .modal-title", text: label
+        assert_select "#withdrawal-detail", false
+        assert_select "form[action=?]", handle_admins_withdrawal_path(@withdrawal, context.merge(handle: state))
+        assert_private response.body
+      end
+      if state == 5
+        sign_in @peer
+        get admins_withdrawals_path(context)
+        assert_select "td a", count: 1, text: "查看"
+        get action
+        assert_response :not_found
+        sign_in @operator
+      end
+      submit_transfer(instruction({ 0 => "approve", 1 => "start", 5 => "paid" }.fetch(state)))
+      get action
+      assert_response :not_found
+    end
+    get admins_withdrawals_path(context)
+    assert_select "td a", count: 1, text: "查看"
+  end
+
   test "only the current scoped handler can submit or view, logs and ordinary responses stay masked" do
     sign_in @operator
-    get admins_withdrawals_path(record: @withdrawal.id)
+    get admins_withdrawals_path(record: @withdrawal.id, handle: 0)
     assert_response :success
-    assert_select "#withdrawal-handling"
+    assert_select "#withdrawal-handling[data-reopen]"
     assert_private response.body
     receipt = css_select("#transfer_review_ticket").sole["value"]
     post verify_account_admins_withdrawal_path(@withdrawal), params: { ticket: receipt }

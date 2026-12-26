@@ -1,5 +1,7 @@
 module Admins
   class WithdrawalsController < BaseController
+    helper_method :operation
+
     def index
       return head :forbidden unless user_access.read_withdrawals?
 
@@ -41,7 +43,11 @@ module Admins
       return unless params.key?(:record)
       @record = rows.preload(:user, :funds).find(Directory.id(params[:record]))
       @masked_account = @record.masked_account if user_access.identifiers?
-      @operation = operation(@record)
+      if params.key?(:handle)
+        @operation = operation(@record)
+        return head :not_found unless @operation && params[:handle] == @record.status.to_s
+        return
+      end
       @movements = @record.funds.sort_by(&:id)
       if user_access.global? && (release = @movements.find { |fund| fund.kind == Fund::RELEASE })
         @movements.concat(recoveries(release))
@@ -83,8 +89,8 @@ module Admins
     rescue Catalog::Error, MediaUpload::Invalid, MediaUpload::Failed => error
       context = return_context
       row = user_access.withdrawals.find_by(id: Directory.id(params[:id]))
-      if row && operation(row) && (!context[:status] || context[:status] == row.status.to_s)
-        context.merge!(record: row.id, retry_action: "1")
+      if row && operation(row) && params[:handle] == row.status.to_s && (!context[:status] || context[:status] == row.status.to_s)
+        context.merge!(record: row.id, handle: row.status)
       end
       warning = input&.[](:decision) == "paid" ? "。若已转账，只补登记，切勿再次转账。" : ""
       redirect_to admins_withdrawals_path(context), alert: "#{error.message}#{warning}", status: :see_other
