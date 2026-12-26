@@ -61,6 +61,32 @@ class PassSaleRefundTest < ActionDispatch::IntegrationTest
     Payments.define_singleton_method(:generate_number, original)
   end
 
+  test "the desk requires both the buyer and the current holder for a transferred pass" do
+    purchase
+    token = Marketing::Passes.gift!(card: @card, user: @buyer, number: "friend", deadline: 1.hour.from_now)
+    Marketing::Passes.receive!(token: token, user: @other)
+    request_card
+    sign_in @desk
+    filters = { desk: "aftercare", issue: "purchase", q: @number, app_id: @row.app_id }
+    get admins_tasks_path(filters)
+    assert_select "tbody tr", count: 1
+    link = css_select("tbody a").first["href"]
+    assert_equal "pass-refund-#{@number}", URI(link).fragment
+    get link
+    assert_response :ok
+    assert_select "#pass-refund-#{@number}"
+    assert_select "a[href=?]", admins_tasks_path(filters), text: "返回共享待办"
+    grant = Setting.find_by!(key: "admin_user_access:#{@desk.id}")
+    [ @buyer, @other ].each do |visible|
+      grant.update!(settings: grant.settings.merge("user_ids" => [ visible.id ]))
+      get admins_tasks_path(filters)
+      assert_select "tbody tr", count: 0
+      get link
+      assert_response :not_found
+    end
+    assert_equal "requested", channel_item["status"]
+  end
+
   test "purchase and payment use their own Beijing dates and preserve the six digit random suffix" do
     original = SecureRandom.method(:random_number)
     SecureRandom.define_singleton_method(:random_number) { |limit| limit == 1_000_000 ? 42 : original.call(limit) }
@@ -354,7 +380,22 @@ class PassSaleRefundTest < ActionDispatch::IntegrationTest
     request_card
     assert_equal "pass_benefit", channel_item["kind"]
     sign_in @desk
+    get admins_tasks_path(desk: "aftercare", issue: "purchase", q: @number)
+    assert_select "tbody tr", count: 1, text: /#{@row.number}/
+    assert_not_includes css_select("tbody").text, @number
+    link = css_select("tbody a").first["href"]
+    assert_equal "pass-refund-#{@number}", URI(link).fragment
+    get link
+    assert_response :ok
+    assert_not_includes css_select("body").text, @number
+    assert_select "[id=?]", "pass-refund-#{@number}", text: /申请时间.*处理份额/m
+    get admins_benefit_path("plan", @row, desk: "aftercare", review_number: @number, review_decision: "reject")
+    assert_select "#sale-action", text: /#{@row.number}.*申请时间.*处理份额/m
+    assert_select "#sale-action input[name='service_review[number]'][value=?]", @number
+    assert_not_includes css_select("body").text, @number
     get admins_benefit_path("plan", @row, review_number: @number, review_decision: "approve")
+    assert_not_includes css_select("body").text, @number
+    assert_select "#service-review input[name='service_review[number]'][value=?]", @number
     assert_response :success
     assert_select "#service-review [name='service_review[amount]']", count: 0
     assert_select "#service-review [data-panel='3']", text: /仅退购卡权益/

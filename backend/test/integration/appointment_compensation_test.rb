@@ -15,6 +15,58 @@ class AppointmentCompensationTest < ActionDispatch::IntegrationTest
     @reference = "500000000000000000001"
   end
 
+  test "one manual refund plus one independent compensation, with rollback and no extra task for responsibility" do
+    cash_cancel(arrived: true)
+    claim
+    sign_in @desk
+    get admins_root_path
+    %w[aftercare compensation].each { |kind| assert_select "[data-task=?] strong", kind, text: "1" }
+    get admins_tasks_path(q: @row.order_no)
+    assert_select "tbody tr", count: 2
+    assert_equal %w[cancellation compensation], css_select("tbody a").map { |a| URI(a["href"]).fragment }.sort
+    assert_not_includes response.body, "地铁换乘"
+    assert_not_includes response.body, "已出发后"
+    assert_not_includes response.body, "attachment_ids"
+    approve_refund
+    get admins_tasks_path(q: @row.order_no)
+    assert_select "tbody tr", count: 1, text: /补偿申请/
+    fail_log = ->(log) { raise "audit" if log.action == "appointment.compensation_approved" }
+    begin
+      Log.set_callback(:create, :before, fail_log)
+      assert_no_difference("Fund.count") { assert_raises(RuntimeError) { decide } }
+    ensure
+      Log.skip_callback(:create, :before, fail_log)
+    end
+    get admins_tasks_path(desk: "compensation")
+    link = css_select("tbody a").first["href"]
+    assert_equal "compensation", URI(link).fragment
+    decide
+    get admins_tasks_path(desk: "compensation")
+    assert_select "tbody tr", count: 0
+    get link
+    assert_select "#compensation"
+    assert_select "[data-bs-target='#compensation-decision']", count: 0
+  end
+
+  test "an automatic plan only needs a manual check after the worker applies and before the transfer" do
+    auto do
+      cash_cancel
+      Refund.automatic!(@row.id)
+      sign_in @desk
+      get admins_tasks_path(desk: "aftercare")
+      assert_select "tbody tr", count: 0
+      claim
+      decide("rejected", "")
+      get admins_tasks_path(desk: "aftercare")
+      assert_select "tbody tr", count: 1, text: /核实原单全退/
+      assert_equal "compensation", URI(css_select("tbody a").first["href"]).fragment
+      Decision.confirm_refund!(@desk, @row.id, version: version, checked: "1")
+      get admins_tasks_path(desk: "aftercare")
+      assert_select "tbody tr", count: 0
+      assert_equal "approved", channel_item["status"]
+    end
+  end
+
   test "cash refund and an independent travel credit on the cancelled order" do
     cash_cancel(arrived: true)
     record = claim

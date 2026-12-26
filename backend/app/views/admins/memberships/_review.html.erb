@@ -4,9 +4,9 @@
     <% proposal = @account.suggestion(row) %>
     <% order = row.parent %>
     <% purchase = order.kind == "purchase" %>
-    <% evidence = @account.evidence(purchase ? @account.events.where(number: order.number).where.not(qualification: nil).first&.id : @account.latest&.id) %>
-    <% token = Rails.application.message_verifier(:member_review).generate(proposal, purpose: "review/#{current_admin.id}/#{@user.id}/#{row.number}", expires_in: 15.minutes) %>
-    <div class="card-body border-bottom py-3">
+    <% evidence = @desk_path && !user_access.global? ? nil : @account.evidence(purchase ? @account.events.where(number: order.number).where.not(qualification: nil).first&.id : @account.latest&.id) %>
+    <% token = Rails.application.message_verifier(:member_review).generate(proposal, purpose: "#{@desk_path ? 'desk' : 'review'}/#{current_admin.id}/#{@user.id}/#{row.number}", expires_in: 15.minutes) %>
+    <div class="card-body border-bottom py-3" id="membership-review-<%= row.id %>">
       <div class="row align-items-center g-2">
         <div class="col-12 col-md-4 text-break fw-medium"><%= row.number %></div>
         <div class="col col-md"><%= member_intent(row) %></div>
@@ -40,9 +40,9 @@
         "本单剩余实付" => (financial_amount(order.net) if purchase),
         "升级时已抵扣" => (financial_amount(order.data["credit"]) if purchase),
         "按进度可达" => (@account.rules.level(proposal["eligible"])["name"] if !purchase && proposal["eligible"] != proposal["target"]),
-        "已享会员优惠" => financial_amount(evidence["discount"]), "#{Memberships.business_name}单" => evidence["confirmed"].join("、"),
+        **(evidence ? { "已享会员优惠" => financial_amount(evidence["discount"]), "#{Memberships.business_name}单" => evidence["confirmed"].join("、"),
         "待核实" => evidence["pending"].join("、"), "缺少成交凭据" => evidence["missing"].join("、"),
-        "部分退款" => evidence["partial"].map { |n, d, r| "#{n} 原减免 #{financial_amount(d)}，实退 #{financial_amount(r)}" }.join("、") }.compact_blank %>
+        "部分退款" => evidence["partial"].map { |n, d, r| "#{n} 原减免 #{financial_amount(d)}，实退 #{financial_amount(r)}" }.join("、") } : {}) }.compact_blank %>
       <% choices = purchase ? [["同意申请", "approve"]] : [["采纳建议", "recommended"], ["保留当前等级", "keep"], ["指定等级", "manual"]] %>
       <% choices.reject! { |_, value| value == "manual" } if proposal["source"] == "paid" %>
       <% choices << ["驳回", "reject"] unless row.state == "success" %>

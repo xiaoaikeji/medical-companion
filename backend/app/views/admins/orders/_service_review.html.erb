@@ -3,7 +3,7 @@
    sale = data["card"]
    if sale
      request = @sale
-     times = { "购卡单号" => order.number, "购卡时间" => admin_list_time(order.paid_at), "售后编号" => @review_number }
+     times = { "购卡单号" => order.number, "购卡时间" => admin_list_time(order.paid_at), **pass_refund_fields(request) }
      status = PassSales::Plan::ACTIONS[sale.fetch("action")]
      reason = PassSales::Request.note(order, request)
      url = pass_review_admins_benefit_path("plan", order, @detail_context)

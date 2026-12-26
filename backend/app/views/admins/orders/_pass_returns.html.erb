@@ -28,7 +28,7 @@
            fields["办理后等级"] = applied["level"] + (applied["review"] == "stale" ? "（办理时待复核）" : "")
          end
        end %>
-    <div class="card-body">
+    <div class="card-body" id="return-<%= item["number"] %>">
       <div class="d-flex align-items-center gap-2 flex-wrap mb-3">
         <span class="badge bg-<%= color %>-lt"><%= Appointments::PassReturn::STATES.fetch(status) %></span>
         <% if status == "requested" %>

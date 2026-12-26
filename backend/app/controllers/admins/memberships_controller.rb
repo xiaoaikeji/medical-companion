@@ -8,6 +8,12 @@ module Admins
       @account = Memberships::Account.read(@user)
       @status = @account.status
       @origins = user_access.apps.where(provider: @user.platform).pluck(:appid, :nickname).to_h
+      if @desk_path
+        prepare_task
+        return render(:task) if action_name == "show"
+        return
+      end
+
       @pagy, @history = pagy(@account.events.order(id: :desc))
       @transactions = @account.records.order(id: :desc).includes(:parent, :refunds)
       if Memberships.policy == PeizhenMemberships
@@ -48,11 +54,11 @@ module Admins
           notice: notice.fetch(result["status"], "资格已处理"), status: :see_other
       end
       show
-      render :show, status: @fee_quote && !flash.now[:alert] ? :ok : :unprocessable_content
+      render (@desk_path ? :task : :show), status: @fee_quote && !flash.now[:alert] ? :ok : :unprocessable_content
     rescue Catalog::Error, Memberships::Conflict => error
       flash.now[:alert] = error.message
       show
-      render :show, status: :unprocessable_content
+      render (@desk_path ? :task : :show), status: :unprocessable_content
     end
 
     def gift
@@ -68,7 +74,7 @@ module Admins
     def review
       input = params.expect(review: %i[number token choice reason target amount])
       expected = Rails.application.message_verifier(:member_review).verified(input[:token].to_s,
-        purpose: "review/#{current_admin.id}/#{@user.id}/#{input[:number]}")
+        purpose: "#{@desk_path ? 'desk' : 'review'}/#{current_admin.id}/#{@user.id}/#{input[:number]}")
       raise Memberships::Conflict, "请刷新核对" unless expected
 
       if input[:amount].present?
@@ -77,12 +83,30 @@ module Admins
         approved = (input[:amount].to_d * 100).to_i
       end
       Memberships::Account.write(@user, actor: current_admin, action: :review) do |account|
+        if @desk_path
+          fresh = UserAccess.new(account.actor)
+          raise Memberships::Denied unless AftercareTasks.levels(fresh, @context).exists?(user_id: @user.id, number: input[:number])
+        end
         account.review!(number: input[:number], expected: expected, choice: input[:choice], approved_cents: approved, reason: input[:reason], target: input[:target])
       end
-      redirect_to admins_user_membership_path(@user, @context), notice: "已记录本单复核决定", status: :see_other
+      redirect_to @desk_path || admins_user_membership_path(@user, @context), notice: "已记录本单复核决定", status: :see_other
     end
 
     private
+
+    def prepare_task
+      if params[:fee_id]
+        @fees = MembershipRecord.fees.where(user: @user, app_id: user_access.apps.wechat_mini_programs.select(:id))
+        @fees = @fees.where(app_id: @context[:app_id]) if @context[:app_id]
+        @fees = [ @fees.find(params[:fee_id]) ]
+        @purchases = @account.records.fees.where(app_id: user_access.apps.wechat_mini_programs.select(:id))
+          .where("data#>>'{previous,purchase}' = ?", @fees.first.number).group_by { |r| r.data.dig("previous", "purchase") }
+        prepare_fee
+      else
+        @pending = AftercareTasks.levels(user_access, @context).where(user: @user).preload(:parent).order(:id)
+        raise ActiveRecord::RecordNotFound if @pending.empty?
+      end
+    end
 
     def prepare_fee
       @fee = @fees.find { |row| row.id.to_s == params[:fee_id] }
@@ -118,6 +142,19 @@ module Admins
         @back = @back.slice("q", "page").merge(params[:back].permit(:from, :level).to_h)
       end
       @context = list_page_params.merge(back: @back)
+      return unless params[:desk].present?
+
+      return head :forbidden unless user_access.review_memberships? && action_name.in?(%w[show review fee_review])
+      @context = SharedTasks.context(params)
+      @desk_path = admins_tasks_path(@context)
+      if params[:fee_id]
+        return head :forbidden if action_name == "review" || !params[:fee_id].to_s.match?(/\A[1-9]\d{0,17}\z/)
+        scope = user_access.apps.wechat_mini_programs
+        scope = scope.where(id: @context[:app_id]) if @context[:app_id]
+        raise ActiveRecord::RecordNotFound unless MembershipRecord.fees.exists?(user: @user, id: params[:fee_id], app_id: scope.select(:id))
+      elsif action_name == "fee_review"
+        head :forbidden
+      end
     end
 
     def failure(error)
@@ -125,7 +162,7 @@ module Admins
 
       flash.now[:alert] = error.is_a?(Memberships::Error) ? error.message : "未保存，请重新核对"
       show
-      render :show, status: :unprocessable_content
+      render (@desk_path ? :task : :show), status: :unprocessable_content
     end
   end
 end

@@ -10,6 +10,23 @@ class AppointmentPassReturnTest < ActionDispatch::IntegrationTest
   Review = Appointments::PassReturnReview
   NOTE = "已核对本次服务范围"
 
+  test "a pending pass return includes its level estimate and does not open a second membership task" do
+    publish_levels
+    complete
+    claim
+    sign_in @desk
+    assert_equal "pending", @row.reload.details.dig("redemption", "level_review", "state")
+    get admins_tasks_path
+    assert_select "tbody tr", count: 1, text: /次卡退次/
+    link = css_select("tbody a").first["href"]
+    assert_equal "return-#{@number}", URI(link).fragment
+    get link
+    assert_select "#return-#{@number}"
+    decide(estimate("reject"), decision: "reject", note: "本次已核销并履行")
+    get admins_tasks_path
+    assert_select "tbody tr", count: 0
+  end
+
   test "restore the booked group and offset only the original completed redemption once" do
     Setting.create!(key: "commission", settings: { rate_bps: 8000, settle_days: 3 })
     complete

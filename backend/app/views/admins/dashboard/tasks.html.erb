@@ -7,7 +7,7 @@
    groups = [{ label: "待办事项", key: :desk, options: kinds, selected: @filters[:desk].presence_in(kinds.keys) }]
    if @filters[:desk] == "complaint"
      groups << { label: "投诉时限", key: :delay, options: Admins::SharedTasks::DELAYS, selected: @filters[:delay] }
-   elsif (issues = Admins::FulfillmentTasks::ISSUES[@filters[:desk]])
+   elsif (issues = Admins::SharedTasks::ISSUES[@filters[:desk]])
      groups << { label: "具体事项", key: :issue, options: issues, selected: @filters[:issue] }
    end
    groups << { label: "来源应用", key: :app_id, options: @apps, selected: @filters[:app_id] }
@@ -38,8 +38,8 @@
   <% else %>
     <table class="table table-sm table-auto table-vcenter card-table table-hover admin-list-table marketing-table mb-0">
       <thead><tr>
-        <th scope="col" class="list-column-id px-2 text-nowrap" title="原预约订单 ID">订单ID</th>
-        <% %w[待办事项 事项编号 订单编号 来源应用 办理进度 相关时限 发生时间].each do |label| %>
+        <th scope="col" class="list-column-id px-2 text-nowrap">ID</th>
+        <% %w[待办事项 事项编号 业务单号 来源应用 办理进度 相关时限 发生时间].each do |label| %>
           <th scope="col" class="px-2"><%= label %></th>
         <% end %>
         <th scope="col" class="px-2 w-1">操作</th>
@@ -48,11 +48,14 @@
         <% @records.each do |row| %>
           <% kind = row.task_kind
              issue = row.task_status
-             label = Admins::FulfillmentTasks::LABELS[issue] || kinds.fetch(kind)
+             number = task_number(row)
+             label = Admins::FulfillmentTasks::LABELS[issue] || Admins::AftercareTasks::REVIEWS[issue] || kinds.fetch(kind)
              anchor = row.task_section || "#{kind}-#{row.task_no}"
              state = { "pending" => { "complaint" => "待回应", "low" => "待跟进", "appeal" => "待受理" }[kind],
                        "processing" => "处理中", "exit" => "待审核", "dispatch" => "待派单", "coordinate" => "待协调",
-                       "leave" => "待核对", "reply" => "待复核", "checkin" => "待核实", "absence" => "待联系" }.fetch(issue, "待跟进")
+                       "leave" => "待核对", "reply" => "待复核", "checkin" => "待核实", "absence" => "待联系",
+                       "full_refund" => "待核实", "level" => "待复核" }
+                       .fetch(issue, kind.in?(%w[aftercare compensation]) ? "待审核" : "待跟进")
              late = row.response_late || row.feedback_late
              color = late ? "danger" : (row.deadline || issue == "processing" ? "orange" : "blue") %>
           <tr>
@@ -61,9 +64,9 @@
               <% if late %><span class="d-xl-none text-danger">投诉超时</span><% end %>
               <span class="<%= class_names("text-nowrap", "d-none d-xl-inline" => late) %>"><%= label %></span>
             </td>
-            <td class="<%= class_names("px-2", "marketing-summary" => row.task_no.present?) %>" data-label="编号"><span class="<%= row.task_no.to_s.size > 12 ? 'text-break' : 'text-nowrap' %>"><%= kind == "low" ? "评价 ##{row.task_no}" : row.task_no || "—" %></span></td>
-            <td class="<%= class_names("px-2 text-nowrap", "marketing-summary" => row.task_no.blank?) %>" data-label="订单"><span><%= row.order_no %></span></td>
-            <td class="px-2 col-xl-1 col-xxl-2" data-label="来源应用"><div class="flex-fill min-w-0"><%= render "admins/shared/list_text", fit: true, text: @apps[row.app_id] %></div></td>
+            <td class="<%= class_names("px-2", "marketing-summary" => number.present?) %>" data-label="编号"><span class="<%= number.to_s.size > 12 ? 'text-break text-xxl-nowrap' : 'text-nowrap' %>"><%= number || "—" %></span></td>
+            <td class="<%= class_names("px-2 text-break text-xxl-nowrap", "marketing-summary" => number.blank?) %>" data-label="订单"><span><%= row.related_count > 1 ? "—" : row.order_no %></span></td>
+            <td class="px-2 col-xl-1 col-xxl-2" data-label="来源应用"><div class="flex-fill min-w-0"><%= render "admins/shared/list_text", fit: true, text: row.app_id ? @apps[row.app_id] : "多个应用" %></div></td>
             <td class="px-2 marketing-status">
               <span class="badge bg-<%= color %>-lt"><%= state %></span>
             </td>
@@ -85,11 +88,7 @@
             </td>
             <td class="px-2 text-nowrap" data-label="发生时间"><%= row.opened_at ? admin_list_time(Time.zone.iso8601(row.opened_at)) : "—" %></td>
             <td class="px-2 marketing-actions">
-              <% if row.leave_person %>
-                <%= admin_action_link "查看申请", admins_leave_path("#{row.leave_person}-#{row.task_no}", @context.merge(anchor: "leave-order-#{row.id}")), icon: :eye, classes: "btn-sm btn-info" %>
-              <% else %>
-                <%= admin_action_link "查看原单", admins_order_path(row, @context.merge(anchor: anchor)), icon: :eye, classes: "btn-sm btn-info" %>
-              <% end %>
+              <%= task_detail_link(row, @context.merge(anchor: anchor)) %>
             </td>
             <%= render "admins/shared/record_toggle" %>
           </tr>

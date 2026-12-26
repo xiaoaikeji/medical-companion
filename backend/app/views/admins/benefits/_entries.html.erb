@@ -18,7 +18,7 @@
           <tr>
             <%= admin_list_id(entry.id) %>
             <td class="px-2"><%= entry.kind == "refund" ? "退款" : "用次" %></td>
-            <td class="px-2" data-label="业务编号"><%= render "admins/shared/list_text", text: visible && @people[entry.user_id] ? (sale ? sale["refund_no"] : entry.number) : "—",
+            <td class="px-2" data-label="业务编号"><%= render "admins/shared/list_text", text: visible && @people[entry.user_id] ? pass_entry_number(entry, sale) : "—",
                   url: (sale ? "#pass-refund-#{sale['refund_no']}" : (admins_order_path(original, anchor: "pass-returns") if linked)), target: "_blank", rel: "noopener" %></td>
             <%= render "admins/shared/list_person", user: @people[entry.user_id], label: entry.kind == "refund" ? "购买人" : "使用人" %>
             <td class="px-2" data-label="兑换组"><%= render "admins/shared/list_text", text: @card.groups.dig(entry.bucket, "title") || entry.bucket %></td>

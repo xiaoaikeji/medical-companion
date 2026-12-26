@@ -158,6 +158,13 @@ module Admins
       @filters = { origin: @origin, q: user_list_query&.first(100), owner: @owner&.id, back: @back, state: params[:state].presence_in(@states),
         offer_id: params[:offer_id].to_s[/\A[1-9]\d{0,17}\z/], app_id: @apps.keys.find { |id| id.to_s == params[:app_id] } }.compact
       @context = @filters.merge(list_page_params)
+      if params[:desk].present?
+        return head :forbidden unless @kind == "plan" && action_name.in?(%w[show pass_review])
+        @context = SharedTasks.context(params)
+        @desk_path = admins_tasks_path(@context)
+        @records = AftercareTasks.purchases(user_access)
+        @records = @records.where(app_id: @context[:app_id]) if @context[:app_id]
+      end
       @record = @records.find(params[:id]) if params[:id]
     end
 

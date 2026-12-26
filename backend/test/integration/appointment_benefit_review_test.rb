@@ -10,6 +10,20 @@ class AppointmentBenefitReviewTest < ActionDispatch::IntegrationTest
   Review = Appointments::BenefitReview
   NOTE = "门诊陪同环节经双方核对"
 
+  test "points and coupon on one application appear once at the exact original section" do
+    complete
+    claim
+    sign_in @desk
+    get admins_tasks_path(desk: "aftercare", issue: "benefit", q: @number)
+    assert_select "tbody tr", count: 1, text: /积分与券/
+    link = css_select("tbody a").first["href"]
+    assert_equal "benefit-#{@number}", URI(link).fragment
+    assert_not_includes response.body, NOTE
+    get link
+    assert_select "#benefit-#{@number}"
+    assert_select "a", text: "返回共享待办"
+  end
+
   test "real stacked checkout and two partial returns keep original completion, balances and payment history separate" do
     complete
     original = @row.attributes.slice("checkout", "payment", "paid", "refunded", "refund", "status", "completed_at")

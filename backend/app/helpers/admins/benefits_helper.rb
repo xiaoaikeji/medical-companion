@@ -49,6 +49,22 @@ module Admins::BenefitsHelper
     { "held" => "已预约", "confirmed" => "已核销", "returned" => "已退次", "closed" => "已取消" }.fetch(entry.state)
   end
 
+  def pass_refund_fields(item, details: false)
+    cash = item["kind"] == "pass"
+    fields = cash ? { "售后编号" => item["refund_no"] } : {}
+    if details || !cash
+      fields["申请时间"] = admin_list_time(Time.zone.iso8601(item["requested_at"]))
+      fields["处理份额"] = pass_counts(@card.groups, item["revoked_benefits"].to_h { |r| [ r["key"], r["count"] ] })
+    end
+    fields
+  end
+
+  def pass_entry_number(entry, sale)
+    return @record.number if entry.kind == "refund" && entry.number.start_with?("benefit.")
+
+    sale ? sale["refund_no"] : entry.number
+  end
+
   def pass_counts(groups, counts)
     counts.map { |k, n| "#{groups.fetch(k)['title']} #{n} 次" }.join("、").presence || "不扣次数"
   end

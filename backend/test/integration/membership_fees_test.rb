@@ -80,6 +80,31 @@ class MembershipFeesTest < ActionDispatch::IntegrationTest
     assert_empty channel_item["follow_up"]
   end
 
+  test "the fee task opens the selected purchase only and preserves filters through the review" do
+    buy
+    apply
+    sign_in @desk
+    filters = { desk: "aftercare", issue: "fee", app_id: @row.app_id, q: @number }
+    get admins_tasks_path(filters)
+    assert_select "tbody tr", count: 1
+    link = css_select("tbody a").first["href"]
+    assert_equal "fee-refund-#{@number}", URI(link).fragment
+    get link
+    assert_response :ok
+    assert_select "#fee-refund-#{@number}"
+    assert_select "#gift-level, #membership-transactions", count: 0
+    get admins_user_membership_path(@buyer, **filters, fee_id: @row.id, review_number: @number, review_decision: "approve")
+    assert_select "#service-review"
+    assert_select "a[href=?]", admins_tasks_path(filters), text: "返回共享待办"
+    approve
+    get admins_tasks_path(filters)
+    assert_select "tbody tr", count: 0
+    grant = Setting.find_by!(key: "admin_user_access:#{@desk.id}")
+    grant.update!(settings: grant.settings.merge("app_ids" => [ @apps.last.id ]))
+    get link
+    assert_response :not_found
+  end
+
   test "retaining only positive net fees, ending the same tier and replaying results" do
     publish(price: 200000)
     buy("diamond", 200000)
@@ -161,6 +186,8 @@ class MembershipFeesTest < ActionDispatch::IntegrationTest
     buy("diamond", 0)
     apply
     sign_in @desk
+    get admins_tasks_path(desk: "aftercare", issue: "fee", q: @number)
+    assert_select "tbody tr", count: 1, text: /#{@number}/
     get admins_user_membership_path(@buyer, fee_id: @row.id, review_number: @number, review_decision: "approve")
     assert_select "#service-review [data-panel]", count: 3
     assert_select "#service-review [data-panel='1']", text: /零差额升级/

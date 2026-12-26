@@ -9,6 +9,7 @@ module Admins
     class_attribute :policy, instance_accessor: false, default: DEFAULT_POLICY
 
     def initialize(admin)
+      @admin = admin
       @approve_recovery = admin.enabled? && admin.approve_commission_recovery?
       @correct_recovery = admin.enabled? && admin.correct_commission_recovery?
       @review_withdrawals = admin.enabled? && admin.review_withdrawals?
@@ -104,6 +105,14 @@ module Admins
     end
 
     def coordinate_orders? = @order_handler && read_orders?
+
+    def review_cards?
+      coordinate_orders? && (%i[records refund] - Marketing.access("plan", @admin, self)).empty?
+    end
+
+    def review_memberships?
+      coordinate_orders? && Memberships.policy == PeizhenMemberships && (%i[read review] - Memberships.access(@admin, self)).empty?
+    end
 
     def orders
       return Order.none unless read_orders?

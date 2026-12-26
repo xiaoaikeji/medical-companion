@@ -3,7 +3,9 @@ module Admins
   # task ID: one order can have several complaints and both review directions.
   class SharedTasks
     KINDS = { "complaint" => "订单投诉", "low" => "差评跟进", "appeal" => "评价申诉",
-      "booking" => "预约安排", "arrival" => "到场与材料", "leave" => "请假核对" }.freeze
+      "booking" => "预约安排", "arrival" => "到场与材料", "leave" => "请假核对",
+      "aftercare" => "售后审核", "compensation" => "补偿申请", "membership" => "会员复核" }.freeze
+    ISSUES = FulfillmentTasks::ISSUES.merge("aftercare" => AftercareTasks::REVIEWS).freeze
     DELAYS = { "overdue" => "已超时", "response" => "首次回应超时", "feedback" => "反馈超时" }.freeze
 
     # Only identifiers and timing reach the caller. An appeal and follow-up
@@ -30,13 +32,21 @@ module Admins
     SQL
 
     def self.kinds(access)
-      Appointments::Leave.permitted?(access) ? KINDS : KINDS.except("leave")
+      kinds = KINDS.dup
+      kinds.delete("leave") unless Appointments::Leave.permitted?(access)
+      kinds.delete("membership") unless access.review_memberships?
+      kinds
     end
 
     def self.filters(params)
       kind = params[:desk].presence_in(KINDS.keys) || "all"
-      issue = params[:issue].presence_in(FulfillmentTasks::ISSUES.fetch(kind, {}).keys)
+      issue = params[:issue].presence_in(ISSUES.fetch(kind, {}).keys)
       { desk: kind, issue: issue, delay: (params[:delay].presence_in(DELAYS.keys) if kind == "complaint") }.compact
+    end
+
+    def self.context(params)
+      filters(params).merge(q: params.permit(:q)[:q]&.strip&.first(100).presence,
+        app_id: params[:app_id].to_s[/\A[1-9]\d{0,17}\z/], page: params[:page].to_s[/\A[1-9]\d{0,8}\z/]).compact
     end
 
     def initialize(access, now = Time.current)
@@ -57,12 +67,14 @@ module Admins
         .joins(CASES).where("work.item->>'status' IN (?)", Appointments::ComplaintCase::OPEN).select(fields)
       sources = [ rows, FulfillmentTasks.orders(scope, now) ]
       sources << FulfillmentTasks.leaves(scope) if Appointments::Leave.permitted?(access)
-      @rows = Order.with(task_rows: sources).from("task_rows AS orders").readonly
+      @original = Order.with(task_rows: sources).from("task_rows AS orders")
+        .select("orders.*, NULL::bigint AS target_id, NULL::text AS related_no, 1::bigint AS related_count")
+      @aftercare = AftercareTasks.new(access)
     end
 
     def summary
       totals = KINDS.keys.index_with(0).merge("overdue" => 0)
-      @rows.group(:task_kind, :response_late, :feedback_late).count.each do |(kind, response, feedback), count|
+      cases({}).group(:task_kind, :response_late, :feedback_late).count.each do |(kind, response, feedback), count|
         totals[kind] += count
         totals["overdue"] += count if response || feedback
       end
@@ -70,7 +82,7 @@ module Admins
     end
 
     def list(filters)
-      rows = @rows.where(filters.slice(:app_id))
+      rows = cases(filters).where(filters.slice(:app_id))
       rows = rows.where(task_kind: filters[:desk]) unless filters[:desk] == "all"
       rows = rows.where(task_status: filters[:issue]) if filters[:issue]
       case filters[:delay]
@@ -80,9 +92,17 @@ module Admins
       end
       if filters[:q]
         term = "%#{Order.sanitize_sql_like(filters[:q])}%"
-        rows = rows.where("order_no LIKE ? OR task_no LIKE ?", term, term)
+        rows = rows.where("order_no LIKE :term OR task_no LIKE :term OR related_no LIKE :term", term: term)
       end
       rows.order(Arel.sql("(response_late OR feedback_late) DESC, opened_at::timestamptz, id, task_kind, task_no, task_status, leave_person"))
+    end
+
+    private
+
+    def cases(filters)
+      rows = [ @original ]
+      rows.concat(@aftercare.sources(filters))
+      Order.with(desk_cases: rows).from("desk_cases AS orders").readonly
     end
   end
 end
