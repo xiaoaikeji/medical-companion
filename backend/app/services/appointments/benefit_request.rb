@@ -24,12 +24,15 @@ module Appointments
       locked(session, id) { |flow| flow.history }
     end
 
+    # Share the lock order, never the pass return's application history.
+    class Bindings < PassRefundBindings
+      def self.latest_request(order) = order.benefit_reviews.last
+      private_class_method :latest_request
+    end
+
     def self.locked(session, id)
-      raise Patients::Denied unless session.is_a?(Patients::Session)
-      session.transaction do |buyer, identity|
-        scope = Order.appointments.where(user_id: buyer.id, id: Directory.id(id))
-        raise Patients::Denied unless scope.exists?
-        PaymentReceiver.locked(scope) { |order| yield new(order, identity) }
+      Bindings.owned(session, Order.appointments.where(id: Directory.id(id))) do |order, identity|
+        yield new(order, identity)
       end
     end
 

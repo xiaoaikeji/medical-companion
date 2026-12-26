@@ -26,6 +26,38 @@ class AppointmentBenefitReviewTest < ActionDispatch::IntegrationTest
     assert_select "a", text: "返回共享待办"
   end
 
+  test "one ticket across two apps locks the origin and the applicant before the buyer" do
+    complete
+    extra = App.create!(provider: "wechat", status: "active", appid: "wx#{SecureRandom.hex(8)}")
+    appointment_session(extra, @buyer)
+    ticket = assert_binding_locks("UPDATE", 2) { Request.preview(@b, @row.id) }.fetch("ticket")
+    submit = ->(session) { Request.request!(session, @row.id, ticket: ticket, reason: NOTE) }
+    first = assert_binding_locks("UPDATE", 2) { submit.call(@b) }
+    assert_equal first, assert_binding_locks("UPDATE", 1) { submit.call(@a) }
+    @number = first.fetch("number")
+    quote = assert_binding_locks("SHARE", 2) { estimate }
+    assert_binding_locks("SHARE", 2) { decide(quote) }
+    assert_equal @number, submit.call(@a).fetch("number")
+    assert_equal [ "succeeded" ], @row.reload.benefit_reviews.pluck("status")
+    assert_equal 5000, @buyer.reload.points
+    assert_equal "available", @coupon.reload.state
+    assert_equal 1, PointOperation.where(user: @buyer, kind: "return").count
+    assert_equal 1, MarketingEvent.where(kind: "coupon", action: "return", number: @row.order_no).count
+  end
+
+  test "inactive applicant binding blocks review even if the booking app is still active" do
+    complete
+    proof = Request.preview(@a, @row.id).fetch("ticket")
+    @number = Request.request!(@b, @row.id, ticket: proof, reason: NOTE).fetch("number")
+    quote = estimate
+    UserApp.for_app(@apps.last).find_by!(user: @buyer).update!(status: "disabled")
+    assert_raises(Patients::Denied) { decide(quote) }
+    assert_raises(Patients::Denied) { Request.request!(@b, @row.id, ticket: proof, reason: NOTE) }
+    assert_equal "requested", @row.reload.benefit_reviews.sole["status"]
+    assert_equal 0, @buyer.reload.points
+    assert_equal "used", @coupon.reload.state
+  end
+
   test "real stacked checkout and two partial returns keep original completion, balances and payment history separate" do
     complete
     original = @row.attributes.slice("checkout", "payment", "paid", "refunded", "refund", "status", "completed_at")
@@ -397,6 +429,22 @@ class AppointmentBenefitReviewTest < ActionDispatch::IntegrationTest
   end
 
   private
+
+  def assert_binding_locks(mode, count)
+    locks = []
+    owner = Thread.current
+    capture = lambda do |*args|
+      event = args.last
+      sql = event[:sql]
+      next unless Thread.current == owner && sql.match?(/FROM "(user_apps|users)" .*FOR (UPDATE|SHARE)/)
+      locks << [ sql, event[:row_count] ]
+    end
+    result = ActiveSupport::Notifications.subscribed(capture, "sql.active_record") { yield }
+    assert_match(/FROM "user_apps" .*ORDER BY "user_apps"."id" ASC FOR #{mode}/, locks.first.first)
+    assert_equal count, locks.first.last
+    assert locks.any? { |sql, _| sql.match?(/FROM "users" .*FOR UPDATE/) }
+    result
+  end
 
   def complete(discount = 24800)
     @service.update!(rules: @service.rules.merge("points" => { "redeem" => true, "cap" => 100, "per_yuan" => 100, "reward" => 1 }))

@@ -19,7 +19,7 @@ module Appointments
       end
     end
 
-    def self.with_order(orders, _number, &block) = PaymentReceiver.locked(orders, &block)
+    def self.with_order(orders, number, &block) = BenefitRequest::Bindings.review(orders, number, &block)
     private_class_method :locked, :new, :with_order
 
     def request_class = BenefitRequest

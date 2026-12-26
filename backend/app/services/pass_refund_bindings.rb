@@ -1,6 +1,6 @@
-# Both a pass sale and a redeemed appointment may be reviewed from an app
-# other than the original one. Lock the owner's relevant bindings in id
-# order before User, then authorize only against the locked record.
+# A pass or benefit request can come from another app. Lock only the
+# owner's relevant bindings in id order before User, then authorize
+# against the locked record.
 class PassRefundBindings
   def self.owned(session, scope)
     raise Patients::Denied unless session.is_a?(Patients::Session)
@@ -35,13 +35,16 @@ class PassRefundBindings
     scope.select(:id, :user_id, :app_id, *fields).take
   end
 
+  def self.latest_request(order) = order.pass_returns.last
+
   def self.binding_keys(row, number)
     raise Patients::Denied unless row
     if row.is_a?(PassPurchase)
       payer = row.payment["identity_id"]
       item = row.refund_items.find { |r| r["refund_no"] == number } if number
-    elsif number && row.pass_returns.last&.dig("number") == number
-      item = row.pass_returns.last
+    elsif number
+      latest = latest_request(row)
+      item = latest if latest&.dig("number") == number
     end
     applicant = item&.dig("identity_id")
     own = UserApp.where(user_id: row.user_id)
@@ -60,5 +63,5 @@ class PassRefundBindings
       yield order
     end
   end
-  private_class_method :hint, :binding_keys, :with_record
+  private_class_method :hint, :latest_request, :binding_keys, :with_record
 end
