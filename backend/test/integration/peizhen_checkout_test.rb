@@ -155,6 +155,86 @@ class PeizhenCheckoutTest < ActionDispatch::IntegrationTest
     refute PeizhenMarketing.restock?(card.pass_purchase)
   end
 
+  test "a late withdrawal records just expiry and cannot touch the next gift" do
+    card = buy
+    offer = { card: card, user: @user, number: "first" }
+    deadline = 1.hour.from_now.change(usec: 0)
+    token = Marketing::Passes.gift!(**offer, deadline: deadline)
+    gift = card.marketing_events.find_by!(action: "gift")
+    expiry = PassGiftExpiryWorker.new
+    travel_to deadline - 1.second
+    expiry.perform(gift.id)
+    Marketing::Passes.gift!(**offer, deadline: deadline)
+    assert_equal deadline, card.reload.gift_until
+    assert_equal "gifting", card.status
+    travel_to deadline
+    assert_equal "inactive", card.reload.status
+    assert_raises(Marketing::Denied) { Marketing::Passes.receive!(token: token, user: @other) }
+    2.times { assert_raises(Marketing::Denied) { Marketing::Passes.withdraw!(**offer) } }
+    assert_nil card.reload.gift_key
+    assert_nil card.gift_until
+    assert_equal @user, card.holder
+    assert_equal [ "gift", "gift_expired" ], card.marketing_events.where(number: "first").order(:id).pluck(:action)
+
+    next_token = Marketing::Passes.gift!(**offer.merge(number: "second"), deadline: 1.hour.from_now)
+    expiry.perform(gift.id)
+    assert_raises(Marketing::Denied) { Marketing::Passes.withdraw!(**offer) }
+    assert_equal "second", card.reload.gift_key
+    Marketing::Passes.receive!(token: next_token, user: @other)
+    assert_equal @other, card.reload.holder
+    assert_equal 2, card.remaining.fetch(@key)
+  end
+
+  test "a delayed task cannot turn a successful withdrawal into an expiry or undo a re-gift" do
+    card = buy
+    deadline = 1.hour.from_now.change(usec: 0)
+    offer = { card: card, user: @user, number: "first" }
+    Marketing::Passes.gift!(**offer, deadline: deadline)
+    gift = card.marketing_events.find_by!(action: "gift")
+    travel_to deadline - 1.second
+    result = Marketing::Passes.withdraw!(**offer)
+    Marketing::Passes.gift!(**offer.merge(number: "second"), deadline: 1.hour.from_now)
+    travel_to deadline
+    assert_equal result, Marketing::Passes.withdraw!(**offer)
+    PassGiftExpiryWorker.new.perform(gift.id)
+    assert_equal "second", card.reload.gift_key
+    assert_equal %w[gift withdraw], card.marketing_events.where(number: "first").order(:id).pluck(:action)
+    travel 2.hours
+    Marketing::Passes.gift!(**offer.merge(number: "third"), deadline: 1.hour.from_now)
+    assert_equal %w[gift gift_expired], card.marketing_events.where(number: "second").order(:id).pluck(:action)
+    assert_equal "third", card.reload.gift_key
+  end
+
+  test "expiry and its event commit together without reviving an overdue card" do
+    card = buy
+    deadline = 1.hour.from_now.change(usec: 0)
+    card.update!(activate_by: deadline)
+    offer = { card: card, user: @user, number: "last" }
+    Marketing::Passes.gift!(**offer, deadline: deadline)
+    gift = card.marketing_events.find_by!(action: "gift")
+    travel_to deadline + 5.minutes
+    callback = ->(event) { raise "audit" if event.action == "gift_expired" }
+    begin
+      MarketingEvent.set_callback(:create, :before, callback)
+      assert_equal "audit", assert_raises(RuntimeError) { Marketing::Passes.withdraw!(**offer) }.message
+      assert_equal "last", card.reload.gift_key
+      assert_equal "expired", card.status
+      assert_equal [ "gift" ], card.marketing_events.where(number: "last").pluck(:action)
+    ensure
+      MarketingEvent.skip_callback(:create, :before, callback)
+    end
+    2.times { PassGiftExpiryWorker.new.perform(gift.id) }
+    event = card.marketing_events.where(action: "gift_expired").sole
+    assert_equal gift.id, event.facts["gift_event_id"]
+    assert_equal deadline, Time.iso8601(event.result.fetch("expired_at"))
+    assert_equal Time.current, event.created_at
+    assert_nil card.reload.gift_key
+    assert_equal "expired", card.status
+    assert Marketing::Passes.preview(card: card, user: @user, bucket: @key, item: @regular.code)
+    assert_equal 0, card.pass_purchase.refunded
+    assert_nil card.activated_at
+  end
+
   test "transfer cannot be repeated or reassigned by a former owner" do
     card = buy
     token = Marketing::Passes.gift!(card: card, user: @user, number: "send", deadline: 2.hours.from_now)

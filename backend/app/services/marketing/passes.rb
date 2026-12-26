@@ -297,13 +297,19 @@ module Marketing
     end
 
     def gift!(card:, user:, number:, deadline:)
-      Marketing.run("plan", "gift", user: user, number: number, card: card.id, deadline: deadline) do
+      schedule = false
+      event = Marketing.run("plan", "gift", user: user, number: number, card: card.id, deadline: deadline) do
         row = PassCard.lock.find(card.id)
         raise Denied unless row.holder_id == user.id && row.pass_purchase.snapshot["gift"] && row.status.in?(%w[active inactive])
         raise Error, "请先处理占用或退款" if row.refund_pending? || row.pass_entries.exists?(state: "held")
         if Marketing.plans == PeizhenMarketing
           raise Denied unless row.pass_purchase.user_id == user.id && !row.activated_at && row.status == "inactive"
           raise Denied if row.pass_entries.where(kind: "use", state: %w[confirmed returned]).exists?
+          if row.gift_key
+            previous = PassGiftExpiry.current!(row)
+            raise Denied unless PassGiftExpiry.call(previous.id)
+          end
+          schedule = true
           hours = Configuration.current("plan").fetch("gift_hours", 24)
           raise Error, "请核对转赠有效期" if deadline > hours.hours.from_now
         end
@@ -312,27 +318,43 @@ module Marketing
         row.update!(gift_key: number, gift_until: deadline)
         { pass_card: row }
       end
+      PassGiftExpiryWorker.enqueue(event.id, deadline) if schedule
       Rails.application.message_verifier(:pass_gift).generate([ card.id, number, user.id ], purpose: :gift, expires_at: deadline)
     end
 
     def receive!(token:, user:)
       id, number, owner = Rails.application.message_verifier(:pass_gift).verified(token, purpose: :gift)
       raise Denied unless id && owner != user.id
-      Marketing.run("plan", "receive", user: user, number: number, card: id, others: [ owner ], owner: owner) do
-        row = PassCard.lock.find(id)
-        raise Denied unless row.holder_id == owner && row.gift_key == number && row.gift_until > Time.current
-        row.update!(holder: user, gift_key: nil, gift_until: nil)
-        { pass_card: row }
-      end
+      finish_gift!("receive", id, number, owner, user, others: [ owner ], owner: owner)
     end
 
     def withdraw!(card:, user:, number:)
-      Marketing.run("plan", "withdraw", user: user, number: number, card: card.id) do
-        row = PassCard.lock.find(card.id)
-        raise Denied unless row.holder_id == user.id && row.gift_key == number
-        row.update!(gift_key: nil, gift_until: nil)
+      finish_gift!("withdraw", card.id, number, user.id, user)
+    end
+
+    def finish_gift!(action, id, number, owner, user, **options)
+      expired_id = nil
+      Marketing.run("plan", action, user: user, number: number, card: id, **options) do
+        row = PassCard.lock.find(id)
+        raise Denied unless row.holder_id == owner && row.gift_key == number
+        if Marketing.plans == PeizhenMarketing
+          gift = PassGiftExpiry.current!(row)
+          unless row.gifting?
+            expired_id = gift.id
+            raise Denied
+          end
+        elsif action == "receive"
+          raise Denied unless row.gifting?
+        end
+        row.update!(holder: user, gift_key: nil, gift_until: nil)
         { pass_card: row }
       end
+    rescue Denied
+      # Record expiry outside the failed operation. A re-gift in between
+      # has already closed this round and must not be changed.
+      PassGiftExpiry.call(expired_id) if expired_id
+      raise
     end
+    private_class_method :finish_gift!
   end
 end
