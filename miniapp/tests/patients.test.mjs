@@ -40,7 +40,7 @@ function runtime(replies, saved = credential('a'), pageApp = 'testA') {
     createEntryQueue: () => ({ activate() {}, pruneSessions() {}, leave() {} }),
   }, 'signedIn, profile, isSessionAppCurrent, requestForUser, signOut, readProfile, unverifiedRenewals')
   app.value = pageApp
-  const patients = evaluate('request/patients', { ...common, ...auth }, 'readPatients, readPatientDirectory, createPatient')
+  const patients = evaluate('request/patients', { ...common, ...auth }, 'readPatients, readPatientDirectory, createPatient, readPatientDetails, updatePatient')
   return { ...auth, ...patients, app, configurationStatus, calls, writes }
 }
 
@@ -388,5 +388,104 @@ test('切应用、换号、停用、续登身份不明或卸载立即清表单�
     assert.equal(v.valid.value, false)
     assert.equal(v.calls.length, 2)
     assert.equal(v.navigation.length, 0)
+  }
+})
+
+const other = { ...row, id: 9, version: 1, name: '家人' }
+const full = ok({ items: [current, other], patient_limit: 1 })
+const detailData = { id: other.id, version: other.version, name: other.name, relationship: null,
+  birthday: '1990-01-01', has_phone: true, phone_tail: '2345', profile: {
+    languages: ['国语', '粤语'], mobility: '慢行', care_needs: ['提醒', '协助'],
+    emergency_contact: { name: '亲属', phone_tail: '1234' },
+  } }
+const detail = ok(detailData)
+const updated = ok({ id: other.id, version: 2 })
+async function openDetails(replies) {
+  const v = await editor([full, detail, ...replies])
+  const record = await v.readPatientDetails(v.snapshot, other.id)
+  return { ...v, record, change: (fields, options) => v.updatePatient(v.snapshot, record, fields, options) }
+}
+
+test('按有效名单的编号和版本读取单档，回传只取可用字段，屏蔽额外资料与完整电话', async () => {
+  const v = await editor([full, ok({ ...detailData, gender: 1, phone: '13900002345', id_number: 'TEST-DOC',
+    profile: { ...detailData.profile, emergency_contact: { name: '亲属', phone_tail: '1234', phone: '13900001234' } } })])
+  for (const id of [null, 1, '9', 'p1', '9?pick=demo', -1, 0]) await assert.rejects(v.readPatientDetails(v.snapshot, id))
+  assert.equal(v.calls.length, 1)
+  const record = await v.readPatientDetails(v.snapshot, other.id)
+  assert.equal(record.phoneTail, '2345')
+  assert.equal(record.emergency.phoneTail, '1234')
+  assert.deepEqual(Array.from(record.languages), ['国语', '粤语'])
+  assert.deepEqual(Array.from(record.needs), ['提醒', '协助'])
+  assert.doesNotMatch(JSON.stringify(record), /1390000|TEST-DOC|id_number|gender/)
+  assert.equal(v.calls[1].url, 'https://patients.invalid/api/apps/wechat/testA/patients/9')
+  assert.equal(v.calls[1].method, 'GET')
+  assert.equal(v.calls[1].data, undefined)
+  assert.equal(v.writes.length, 0)
+  for (const patch of [{ id: 2 }, { version: 0 }, { name: '他人' }, { phone_tail: '13900002345' },
+    { has_phone: false }, { profile: { care_needs: 'x' } }, { profile: { emergency_contact: { name: '亲属' } } }]) {
+    const stale = await editor([full, ok({ ...detailData, ...patch })])
+    await assert.rejects(stale.readPatientDetails(stale.snapshot, other.id))
+  }
+})
+
+test('上限已下调仍可按版本修改，同名不覆盖，未改不提交，明确清空与局部资料分开', async () => {
+  const v = await openDetails([updated])
+  const pending = v.change({ name: row.name, birthday: null, phone: null, mobility: '慢走', emergency: { name: '乙' } })
+  await assert.rejects(v.change({ name: '重复' }), /正在保存/)
+  assert.deepEqual({ ...await pending }, updated.data)
+  const call = v.calls[2]
+  assert.equal(call.method, 'POST')
+  assert.equal(call.header['X-HTTP-Method-Override'], 'PATCH')
+  assert.equal(call.url, v.calls[1].url)
+  assert.equal(call.header.Authorization, 'Bearer test-a')
+  assert.deepEqual(JSON.parse(JSON.stringify(call.data)), { version: 1, patient_form: { name: row.name,
+    birthday: null, phone: null, profile: { mobility: '慢走', emergency_contact: { name: '乙' } } } })
+  const clear = await openDetails([updated])
+  await clear.change({ relation: null, languages: ['甲', '乙'], needs: null, emergency: null })
+  assert.deepEqual(JSON.parse(JSON.stringify(clear.calls[2].data.patient_form)), {
+    relationship: null, profile: { languages: ['甲', '乙'], care_needs: null, emergency_contact: null } })
+})
+
+test('查改要求目标与原本人均为当前版本，不接受身份、证件、假选择参数或空变更', async () => {
+  const v = await openDetails([confirmation, updated])
+  for (const bad of [{}, { id: row.id }, { pick: true }, { user_id: 1 }, { name: '' }, { phone: '' },
+    { gender: 1 }, { id_number: 'test' }, { documents: {} }, { emergency: { phoneTail: '2345' } }]) {
+    await assert.rejects(v.change(bad))
+  }
+  const fields = { relation: '本人' }
+  for (const replaceSelf of [[9, 1], [4, 1], [4], ['4', 2]]) {
+    await assert.rejects(v.change(fields, { replaceSelf }), /重新确认/)
+  }
+  await assert.rejects(v.updatePatient(v.snapshot, { ...v.record, version: 0 }, fields), { code: 'patient_changed' })
+  assert.equal(v.calls.length, 2)
+  await assert.rejects(v.change(fields), { code: 'patient_confirmation_required' })
+  assert.equal(v.calls.length, 3)
+  await v.change(fields, { replaceSelf: [4, 2] })
+  assert.deepEqual(JSON.parse(JSON.stringify(v.calls[3].data)), {
+    version: 1, patient_form: { relationship: '本人' }, replace_self: [4, 2] })
+})
+
+test('续登和版本冲突不重放修改，应用或账号变化后旧详情、提交、迟到成功均失效', async () => {
+  const stale = { statusCode: 409, data: { code: 'patient_changed' } }
+  for (const response of [[expired, ok(credential('a'))], [stale], [ok({ id: 4, version: 2 })], [ok({ id: 9, version: 0 })]]) {
+    const v = await openDetails(response)
+    await assert.rejects(v.change({ relation: '家人' }))
+    assert.equal(v.calls.filter(c => c.header['X-HTTP-Method-Override']).length, 1)
+  }
+  for (const change of [v => { v.profile.value = { user_no: 'b' } }, v => { v.app.value = 'other' },
+    v => { v.configurationStatus.value = 'disabled' }]) {
+    for (const write of [false, true]) {
+      let finish
+      const waiting = new Promise(resolve => { finish = resolve })
+      const v = write ? await openDetails([waiting]) : await editor([full, waiting])
+      const pending = write ? v.change({ phone: '13900001234' }) : v.readPatientDetails(v.snapshot, other.id)
+      await new Promise(resolve => setImmediate(resolve))
+      change(v)
+      finish(write ? updated : detail)
+      await assert.rejects(pending)
+      await assert.rejects(v.readPatientDetails(v.snapshot, other.id))
+      if (write) await assert.rejects(v.change({ relation: '家人' }))
+      assert.equal(v.calls.length, write ? 3 : 2)
+    }
   }
 })

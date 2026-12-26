@@ -60,6 +60,15 @@ function patientForm(form) {
   return patient
 }
 
+function confirmedSelf(directory, relationship, pair, targetId) {
+  const old = directory.items.find(row => row.relation === '本人' && row.id !== targetId)
+  if (relationship !== '本人' || !old || !Array.isArray(pair) ||
+      pair.length !== 2 || old.id !== pair[0] || old.version !== pair[1]) {
+    throw new Error('请重新确认原本人档案')
+  }
+  return [old.id, old.version]
+}
+
 const saving = new WeakSet()
 
 // 仅传用户本次明确确认的同名编号和原本人版本。成功后用新名单复核，不能靠姓名猜新增对象。
@@ -76,14 +85,7 @@ export async function createPatient(directory, form, { sameName, replaceSelf } =
         ids.some((id, index) => id !== sameName[index])) throw new Error('请重新确认同名档案')
     data.same_name = ids
   }
-  if (replaceSelf) {
-    const old = directory.items.find(row => row.relation === '本人')
-    if (data.patient_form.relationship !== '本人' || !old || !Array.isArray(replaceSelf) ||
-        replaceSelf.length !== 2 || old.id !== replaceSelf[0] || old.version !== replaceSelf[1]) {
-      throw new Error('请重新确认原本人档案')
-    }
-    data.replace_self = [old.id, old.version]
-  }
+  if (replaceSelf) data.replace_self = confirmedSelf(directory, data.patient_form.relationship, replaceSelf)
   saving.add(directory)
   try {
     const result = await requestForUser('patients', { method: 'POST', data, expectedStatus: 201 })
@@ -91,6 +93,110 @@ export async function createPatient(directory, form, { sameName, replaceSelf } =
     if (owner !== profile.value?.user_no) throw new Error('账号已切换，请重新读取家庭档案')
     if (!Number.isSafeInteger(result?.id) || result.id <= 0 || !Number.isSafeInteger(result.version) || result.version < 0) invalid()
     return { id: result.id, version: result.version }
+  } finally {
+    saving.delete(directory)
+  }
+}
+
+function currentRow(directory, id) {
+  checkContext()
+  if (!directory?.owner || directory.owner !== profile.value?.user_no || !Array.isArray(directory.items) ||
+      !Number.isSafeInteger(id) || id <= 0) invalid()
+  const row = directory.items.find(p => p.id === id)
+  if (!row || !Number.isSafeInteger(row.version) || row.version < 0) invalid()
+  return row
+}
+
+function checkVersion(row, version) {
+  if (row.version !== version) {
+    const error = new Error('档案已变化，请重新读取名单')
+    error.code = 'patient_changed'
+    throw error
+  }
+}
+
+function textArray(list) {
+  if (list === undefined) return []
+  if (!Array.isArray(list) || !list.every(value => typeof value === 'string')) invalid()
+  return [...list]
+}
+
+function tail(value) {
+  if (value !== null && !(typeof value === 'string' && /^\d{4}$/.test(value))) invalid()
+  return value
+}
+
+// 仅从已核账号的名单进入。详情对象不包含可直接回填或误提交的电话。
+export async function readPatientDetails(directory, id) {
+  currentRow(directory, id)
+  const data = await requestForUser('patients/' + id, { expectedStatus: 200 })
+  const row = currentRow(directory, id)
+  if (data?.id !== id) invalid()
+  checkVersion(row, data.version)
+  const info = data.profile
+  const contact = info?.emergency_contact
+  if (data.name !== row.name || data.relationship !== row.relation ||
+      !(data.birthday === null || typeof data.birthday === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(data.birthday)) ||
+      typeof data.has_phone !== 'boolean' || (!data.has_phone && data.phone_tail !== null) ||
+      !info || typeof info !== 'object' || Array.isArray(info) ||
+      (info.mobility !== undefined && typeof info.mobility !== 'string') ||
+      (contact !== undefined && (typeof contact?.name !== 'string' || !contact.name.trim()))) invalid()
+  return {
+    id, version: row.version, owner: directory.owner, name: row.name, relation: row.relation,
+    birthday: data.birthday, hasPhone: data.has_phone, phoneTail: tail(data.phone_tail),
+    languages: textArray(info.languages), mobility: info.mobility ?? null, needs: textArray(info.care_needs),
+    emergency: contact ? { name: contact.name, phoneTail: tail(contact.phone_tail) } : null,
+  }
+}
+
+function changedText(value) {
+  if (typeof value !== 'string' || !value.trim()) throw new Error('请核对修改内容')
+  return value.trim()
+}
+
+// 只提交用户改动的字段，null 明确清除。多选原值按数组保留，不拆分或猜测分隔符。
+function patientChanges(detail, changes) {
+  if (!changes || !Object.keys(changes).length) throw new Error('请先修改档案')
+  const patient = {}, info = {}
+  for (const [key, value] of Object.entries(changes)) {
+    if (key === 'name') patient.name = changedText(value)
+    else if (['relation', 'birthday', 'phone'].includes(key)) {
+      patient[key === 'relation' ? 'relationship' : key] = value === null ? null : changedText(value)
+    } else if (key === 'languages' || key === 'needs') {
+      if (value !== null && !Array.isArray(value)) invalid()
+      info[key === 'needs' ? 'care_needs' : key] = value === null ? null : value.map(changedText)
+    } else if (key === 'mobility') info.mobility = value === null ? null : changedText(value)
+    else if (key === 'emergency') {
+      if (value === null) {
+        info.emergency_contact = null
+        continue
+      }
+      if (!value || typeof value !== 'object' || !Object.keys(value).length ||
+          Object.keys(value).some(field => !['name', 'phone'].includes(field))) invalid()
+      if (!detail.emergency && (!value.name || !value.phone)) throw new Error('请补全紧急联系人和电话')
+      info.emergency_contact = {}
+      for (const [field, text] of Object.entries(value)) info.emergency_contact[field] = changedText(text)
+    } else invalid()
+  }
+  if (Object.keys(info).length) patient.profile = info
+  return patient
+}
+
+export async function updatePatient(directory, detail, changes, { replaceSelf } = {}) {
+  const id = detail?.id
+  const row = currentRow(directory, id)
+  if (directory.owner !== detail.owner) invalid()
+  checkVersion(row, detail.version)
+  if (row.name !== detail.name || row.relation !== detail.relation) invalid()
+  if (saving.has(directory)) throw new Error('正在保存档案')
+  const data = { version: row.version, patient_form: patientChanges(detail, changes) }
+  if (replaceSelf) data.replace_self = confirmedSelf(directory, data.patient_form.relationship, replaceSelf, id)
+  saving.add(directory)
+  try {
+    const result = await requestForUser('patients/' + id, { method: 'PATCH', data, expectedStatus: 200 })
+    currentRow(directory, id)
+    if (result?.id !== id || !Number.isSafeInteger(result.version) || result.version < data.version) invalid()
+    return { id, version: result.version }
   } finally {
     saving.delete(directory)
   }
