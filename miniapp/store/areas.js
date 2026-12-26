@@ -1,6 +1,6 @@
 import { ref, shallowRef, watch } from 'vue'
 import { readServiceAreas, saveServiceArea } from '../request/areas.js'
-import { signedIn, sessionEndReason } from './session.js'
+import { signedIn, sessionEndReason, unverifiedRenewals } from './session.js'
 import { configurationStatus, onAppDisabled } from './app-configuration.js'
 import { pauseApp } from '../utils/app-access.js'
 
@@ -21,6 +21,10 @@ function reset() {
   confirmBrowsing.value = false
 }
 onAppDisabled(reset)
+watch(unverifiedRenewals, () => {
+  reset()
+  areaError.value = '登录状态已更新，请重新加载后选择地区'
+}, { flush: 'sync' })
 watch(signedIn, active => {
   reset()
   if (!active && ['session_expired', 'account_disabled'].includes(sessionEndReason.value)) {
@@ -64,8 +68,9 @@ export async function refreshServiceAreas(browse = false) {
 export async function chooseServiceArea(snapshot, id) {
   if (configurationStatus.value !== 'ready' || savingArea.value || !snapshot?.canSwitch ||
       serviceAreas.value !== snapshot || !snapshot.areas.some(area => area.id === id)) return
-  const current = ++revision
+  // 游客只更新本次偏好，在途公共目录仍须核验开放范围和应用状态。
   if (!signedIn.value) return selectForVisit(snapshot, id)
+  const current = ++revision
   savingArea.value = true
   try {
     const result = await saveServiceArea(id)

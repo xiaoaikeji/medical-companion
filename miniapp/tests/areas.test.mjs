@@ -36,12 +36,12 @@ const expired = { statusCode: 401, data: { code: 'session_expired' } }
 const credential = no => ({ token: 'fixture-' + no, user_no: no, expires_at: new Date(Date.now() + 3600000).toISOString() })
 
 // 使用原请求、会话和地区状态。只替换服务器、微信凭据和 Vue 的同步观察。
-function runtime({ appid = 'fixtureA', user = '', replies = [] } = {}) {
+function runtime({ appid = 'fixtureA', user = '', saved = user && credential(user), replies = [] } = {}) {
   const calls = [], disabled = [], configurationStatus = ref('ready')
   const pauseApp = () => { configurationStatus.value = 'disabled'; disabled.forEach(fn => fn()) }
   const uni = {
     getAccountInfoSync: () => ({ miniProgram: { appId: appid } }),
-    getStorageSync: () => user && credential(user), setStorageSync() {}, removeStorageSync() {}, showToast() {},
+    getStorageSync: () => saved, setStorageSync() {}, removeStorageSync() {}, showToast() {},
     login: async () => ({ code: 'fixture' }),
     async request(options) {
       calls.push(options)
@@ -59,7 +59,7 @@ function runtime({ appid = 'fixtureA', user = '', replies = [] } = {}) {
     onAppDisabled: fn => disabled.push(fn) }
   const auth = evaluate('store/session.js', { ...common, createSessionClient, deviceContext: () => ({}),
     createEntryQueue: () => ({ activate() {}, pruneSessions() {}, leave() {}, retry: async () => {} }),
-  }, 'signedIn, sessionEndReason, requestForUser, signOut, signIn')
+  }, 'signedIn, sessionEndReason, unverifiedRenewals, readProfile, requestForUser, signOut, signIn')
   const transport = evaluate('request/areas.js', { ...http, ...auth }, 'readServiceAreas, saveServiceArea')
   const store = evaluate('store/areas.js', { ...common, ...auth, ...transport },
     'serviceAreas, areaError, savingArea, confirmBrowsing, refreshServiceAreas, chooseServiceArea')
@@ -226,4 +226,170 @@ test('01 游客限流、网络失败、停用后恢复，迟到的旧目录不�
   assert.ok(v.serviceAreas.value.needsSelection)
   assert.equal(v.serviceAreas.value.id, null)
   assert.ok(v.paths().every(p => p === 'public_areas'))
+})
+
+// 旧版保留有效凭证，但 /me 尚未证明编号。只移动客户端时钟，不伪造已过期的写结果。
+async function legacyDirectory(t) {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
+  const saved = credential('u1')
+  delete saved.user_no
+  const v = runtime({ saved, replies: [{ statusCode: 503 }, ok(directory(19))] })
+  await assert.rejects(v.readProfile(), { statusCode: 503 })
+  await v.read()
+  assert.equal(v.serviceAreas.value.id, 19)
+  return v
+}
+
+test('01 旧编号未知，地区手选前本地过期，续登后不得把旧手选发给新账号', async t => {
+  const v = await legacyDirectory(t)
+  const stale = v.serviceAreas.value
+  t.mock.timers.tick(3600001)
+  v.replies.push(ok(credential('u2')), ok(directory(19)))
+  await v.select(37)
+  assert.equal(v.calls.find(c => c.url.endsWith('/area_selection'))?.header.Authorization, undefined)
+  assert.deepEqual(v.paths(), ['me', 'areas', 'session'])
+  assert.equal(v.serviceAreas.value, null)
+  assert.ok(v.areaError.value && !v.savingArea.value)
+  await v.read()
+  assert.equal(v.calls.at(-1).header.Authorization, 'Bearer fixture-u2')
+  await v.chooseServiceArea(stale, 37)
+  assert.equal(v.serviceAreas.value.id, 19)
+  v.replies.push(ok(directory(37)))
+  await v.select(37)
+  assert.equal(v.serviceAreas.value.id, 37)
+  assert.deepEqual(v.paths(), ['me', 'areas', 'session', 'areas', 'area_selection'])
+})
+
+test('01 其他请求 401 续登后，旧编号未知的目录及弹层不能给新账号写入', async t => {
+  const v = await legacyDirectory(t)
+  const stale = v.serviceAreas.value
+  v.replies.push(expired, ok(credential('u2')), ok({ user_no: 'u2' }), ok(directory(19)))
+  await v.readProfile()
+  await v.chooseServiceArea(stale, 37)
+  assert.deepEqual(v.paths(), ['me', 'areas', 'me', 'session', 'me'])
+  assert.equal(v.serviceAreas.value, null)
+  assert.ok(v.areaError.value)
+  await v.read()
+  assert.equal(v.serviceAreas.value.id, 19)
+})
+
+test('01 旧编号未知，地区 GET 返回 401 不跨未核实的续登自动重读', async t => {
+  const v = await legacyDirectory(t)
+  v.replies.push(expired, ok(credential('u2')), ok(directory(19)))
+  await v.read()
+  assert.deepEqual(v.paths(), ['me', 'areas', 'areas', 'session'])
+  assert.equal(v.serviceAreas.value, null)
+  assert.ok(v.areaError.value)
+  await v.read()
+  assert.equal(v.serviceAreas.value.id, 19)
+})
+
+test('01 旧编号未知，原手选 401 后不重放，重新读取本人的目录', async t => {
+  const v = await legacyDirectory(t)
+  v.replies.push(expired, ok(credential('u2')), ok(directory(19)))
+  await v.select(37)
+  assert.deepEqual(v.paths(), ['me', 'areas', 'area_selection', 'session'])
+  assert.equal(v.calls[2].header.Authorization, 'Bearer fixture-u1')
+  assert.equal(v.serviceAreas.value, null)
+  await v.read()
+  assert.equal(v.serviceAreas.value.id, 19)
+  assert.equal(v.calls.at(-1).header.Authorization, 'Bearer fixture-u2')
+})
+
+test('01 原凭证补齐本人编号，续登同一人仍能完成未发出的手选', async t => {
+  const v = await legacyDirectory(t)
+  v.replies.push(ok({ user_no: 'u1' }))
+  await v.readProfile()
+  t.mock.timers.tick(3600001)
+  v.replies.push(ok({ ...credential('u1'), token: 'renewed' }), ok(directory(37)))
+  await v.select(37)
+  assert.deepEqual(v.paths(), ['me', 'areas', 'me', 'session', 'area_selection'])
+  assert.equal(v.calls.at(-1).header.Authorization, 'Bearer renewed')
+  assert.equal(v.serviceAreas.value.id, 37)
+})
+
+const disabledApp = { statusCode: 403, data: { provider: 'wechat', appid: 'fixtureA', status: 'disabled' } }
+for (const [label, response] of [
+  ['撤下所选地区', ok(directory(19, open.slice(1)))],
+  ['停用应用', disabledApp],
+  ['仍开放且目录更新', ok(directory(19, open.map(area => ({ ...area, hot: false }))))],
+]) {
+  test('01 游客刷新中从旧目录手选，新结果仍生效 · ' + label, async () => {
+    const pending = Promise.withResolvers()
+    const v = runtime({ replies: [ok(directory(19)), pending.promise] })
+    await v.read()
+    const reloading = v.read()
+    await v.select(37)
+    assert.equal(v.serviceAreas.value.id, 37)
+    pending.resolve(response)
+    await reloading
+    assert.deepEqual(v.paths(), ['public_areas', 'public_areas'])
+    if (response === disabledApp) {
+      assert.equal(v.configurationStatus.value, 'disabled')
+      assert.equal(v.serviceAreas.value, null)
+    } else if (!response.data.can_switch) {
+      assert.equal(v.serviceAreas.value.id, 19)
+      assert.equal(v.serviceAreas.value.canSwitch, false)
+      assert.match(v.serviceAreas.value.notice, /暂停预约/)
+      v.replies.push(ok(directory(null)))
+      await v.read()
+      assert.equal(v.serviceAreas.value.id, null)
+    } else {
+      assert.equal(v.serviceAreas.value.id, 37)
+      assert.equal(v.serviceAreas.value.areas[0].hot, false)
+    }
+  })
+}
+
+test('01 旧凭证不续登仍可用，续登后旧请求的迟到停用不能覆盖新目录', async t => {
+  const v = await legacyDirectory(t)
+  const late = Promise.withResolvers()
+  v.replies.push(late.promise, expired, ok(credential('u2')), ok({ user_no: 'u2' }), ok(directory(19)))
+  const saving = v.select(37)
+  await new Promise(setImmediate)
+  assert.equal(v.calls[2].header.Authorization, 'Bearer fixture-u1')
+  await v.readProfile()
+  assert.equal(v.serviceAreas.value, null)
+  assert.equal(v.savingArea.value, false)
+  await v.read()
+  late.resolve(disabledApp)
+  await saving
+  assert.equal(v.configurationStatus.value, 'ready')
+  assert.equal(v.serviceAreas.value.id, 19)
+  assert.equal(v.areaError.value, '')
+  assert.deepEqual(v.paths(), ['me', 'areas', 'area_selection', 'me', 'session', 'me', 'areas'])
+})
+
+test('01 当前账号或应用在手选时撤权，目录、在途标记和旧选择一起失效', async () => {
+  for (const response of [disabledApp, { statusCode: 403, data: { code: 'account_disabled' } }]) {
+    const v = runtime({ user: 'u1', replies: [ok(directory(19)), response] })
+    await v.read()
+    const stale = v.serviceAreas.value
+    await v.select(37)
+    await v.chooseServiceArea(stale, 37)
+    await v.read()
+    assert.equal(v.signedIn.value, false)
+    assert.equal(v.serviceAreas.value, null)
+    assert.equal(v.savingArea.value, false)
+    if (response === disabledApp) assert.equal(v.configurationStatus.value, 'disabled')
+    else assert.ok(v.confirmBrowsing.value)
+    assert.deepEqual(v.paths(), ['areas', 'area_selection', 'session'])
+    assert.equal(v.calls.at(-1).method, 'DELETE')
+  }
+})
+
+test('01 游客手选再登录，原公共刷新迟到不能停用新会话或改写本人目录', async () => {
+  const pending = Promise.withResolvers()
+  const v = runtime({ replies: [ok(directory(19)), pending.promise,
+    ok(credential('u1')), ok({ user_no: 'u1' }), ok(directory(19))] })
+  await v.read()
+  const reload = v.read()
+  await v.select(37)
+  await v.signIn()
+  await v.read()
+  pending.resolve(disabledApp)
+  await reload
+  assert.equal(v.configurationStatus.value, 'ready')
+  assert.equal(v.serviceAreas.value.id, 19)
+  assert.deepEqual(v.paths(), ['public_areas', 'public_areas', 'session', 'me', 'areas'])
 })

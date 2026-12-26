@@ -1,5 +1,5 @@
 // One instance per backend and AppID. A missing saved session is an intentional guest.
-export function createSessionClient({ saved, save, send, loginCode, changed, deviceContext = () => ({}) }) {
+export function createSessionClient({ saved, save, send, loginCode, changed, onUnverifiedRenewal, deviceContext = () => ({}) }) {
   function newSessionId() {
     return typeof crypto !== 'undefined' && crypto.randomUUID ? crypto.randomUUID() :
       Date.now().toString(36) + '-' + Math.random().toString(36).slice(2) + Math.random().toString(36).slice(2)
@@ -101,7 +101,10 @@ export function createSessionClient({ saved, save, send, loginCode, changed, dev
           // The new WeChat identity cannot continue any read, write or upload started for the old one.
           signOut('account_changed').catch(() => {})
         }
+        // A legacy credential stays usable, but exchanging it cannot prove continuity without both numbers.
+        const unverified = current && (!current.user_no || !result.user_no)
         current = credential(result)
+        if (unverified) onUnverifiedRenewal?.()
         pendingSessionDirty = false
         persist()
         changed(true)
@@ -121,13 +124,15 @@ export function createSessionClient({ saved, save, send, loginCode, changed, dev
     return exchange(entry)
   }
 
-  async function request(path, options = {}) {
+  async function request(path, options = {}, sameUser) {
     const { method = 'GET' } = options
     const start = generation
     if (!current) throw sessionError('请先登录')
     const token = await signIn()
     assertCurrent(start)
     async function sendCurrent(token) {
+      // Check after local renewal and again before replaying a GET after 401.
+      if (sameUser && !sameUser()) throw sessionError('登录状态已更新，请重试')
       const result = await sendForAccount(path, { ...options, method, token }, start)
       assertCurrent(start)
       if (current.token !== token) throw sessionError('登录状态已更新，请重试')

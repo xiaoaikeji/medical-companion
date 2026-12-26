@@ -17,6 +17,8 @@ const saved = uni.getStorageSync(storageKey)
 export const signedIn = ref(!!(demoMode ? saved?.user_no : saved?.token))
 export const profile = ref(demoMode && signedIn.value ? { user_no: saved.user_no } : null)
 export const sessionEndReason = ref('')
+// 旧凭证无编号时，续登前后 signedIn 都为 true，依赖原身份的页面仍需收回旧资料。
+export const unverifiedRenewals = ref(0)
 let profileVersion = 0
 let handlingAppDisabled = false
 const entries = demoMode ? null : createEntryQueue({ storage: uni, sessionKey: storageKey, submit: postVisit })
@@ -35,6 +37,7 @@ function save(value) {
 const client = createSessionClient({
   saved: demoMode ? null : saved,
   save, deviceContext,
+  onUnverifiedRenewal: () => { unverifiedRenewals.value++ },
   loginCode: async () => {
     try { return (await uni.login({ provider: 'weixin' })).code }
     catch { throw new Error('微信登录失败，请重试') }
@@ -92,7 +95,8 @@ export async function readProfile() {
 }
 
 export function requestForUser(path, options) {
-  return client.request(path, options)
+  const version = unverifiedRenewals.value
+  return client.request(path, options, () => version === unverifiedRenewals.value)
 }
 
 export async function signIn() {
