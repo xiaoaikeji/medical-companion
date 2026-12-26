@@ -48,7 +48,11 @@ class NotificationTemplateMessagesTest < ActionDispatch::IntegrationTest
     assert_select "tr[data-explicit-fields=true]", count: 8
     assert_select "#template-binding [data-template-choice]", count: 1
     assert_select "#template-binding [data-template-preview]", count: 1
-    assert_select "a[href=?]", admins_booking_settings_path(anchor: "buyer-notices")
+    assert_select "#template-binding .modal-dialog-scrollable [data-template-guide]"
+    assert_select "a[href=?]", admins_booking_settings_path(anchor: "buyer-notices"), count: 1
+    assert_equal [ "提醒设置", "回复内容" ], css_select(".page-header a").map { |a| a.text.strip }
+    assert_select ".page-header a.btn-sm[href=?] svg", admins_reply_contents_path(app_id: @a.id)
+    assert_select ".page-header a.btn-sm[href=?] svg", admins_booking_settings_path(anchor: "buyer-notices")
     assert_select "[data-template-event='appointment.accepted']" do
       assert_select "td[data-template-title]", text: "活动开始提醒"
       assert_select "td .badge", text: "已绑定"
@@ -65,6 +69,16 @@ class NotificationTemplateMessagesTest < ActionDispatch::IntegrationTest
     assert_select "[data-template-event='activity_start']", text: /已开启|已关闭/, count: 0
     get admins_template_messages_path(app_id: @b.id)
     assert_select "[data-template-event='appointment.accepted'] .badge", text: "未绑定"
+    assert_empty @sent
+  end
+
+  test "the account header retains the reminder shortcut even without available templates" do
+    @template_error = true
+    get admins_template_messages_path(app_id: @b.id)
+    assert_response :success
+    assert_select "[data-template-editor]", count: 0
+    assert_select ".page-header a[href=?]", admins_booking_settings_path(anchor: "buyer-notices"), count: 1
+    assert_select ".page-header a[href=?]", admins_reply_contents_path(app_id: @b.id)
     assert_empty @sent
   end
 

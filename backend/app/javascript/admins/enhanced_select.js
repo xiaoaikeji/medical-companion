@@ -12,18 +12,34 @@ window.initializeAdminSelects = (root = document) => {
       for (const tip of panel.querySelectorAll("[data-bs-toggle='tooltip']")) {
         window.tabler.Tooltip.getInstance(tip)?.hide();
       }
-      const frame = panel.getBoundingClientRect();
-      const box = widget.wrapper.getBoundingClientRect();
       menu.classList.add("dropdown-menu", "show", "w-100", "p-0");
       menu.dataset.bsPopper = "static";
-      const space = frame.bottom - box.bottom;
-      widget.wrapper.classList.toggle("dropup", space < menu.offsetHeight + 6 && box.top - frame.top > space);
-      const bounds = menu.getBoundingClientRect();
-      if (bounds.top < frame.top || bounds.bottom > frame.bottom) menu.scrollIntoView({ block: "nearest" });
+
+      // A dialog can change height or scrolling mode between openings.
+      // Keep the menu inside the visible body, clear of its header and footer.
+      const viewport = window.visualViewport;
+      const top = viewport?.offsetTop ?? 0;
+      const bottom = top + (viewport?.height ?? window.innerHeight);
+      const frame = panel.getBoundingClientRect();
+      const box = widget.wrapper.getBoundingClientRect();
+      const clipped = getComputedStyle(panel).overflowY !== "visible";
+      const within = Math.max(frame.bottom - box.bottom, box.top - frame.top);
+      // A short, non-scrolling body is not a clipping boundary. Prefer the
+      // space between header and footer when the menu fits there.
+      const inside = clipped || within >= menu.offsetHeight;
+      const below = Math.floor((inside ? Math.min(frame.bottom, bottom) : bottom) - box.bottom);
+      const above = Math.floor(box.top - (inside ? Math.max(frame.top, top) : top));
+      const up = menu.offsetHeight > below && above > below;
+      widget.wrapper.classList.toggle("dropup", up);
+      const content = widget.dropdown_content;
+      const room = (up ? above : below) - (menu.offsetHeight - content.offsetHeight);
+      const limit = parseFloat(getComputedStyle(content).maxHeight);
+      if (!Number.isFinite(limit) || room < limit) content.style.maxHeight = Math.max(0, room) + "px";
     });
     widget.on("dropdown_close", () => {
       widget.wrapper.classList.remove("dropup");
       widget.dropdown.classList.remove("show");
+      widget.dropdown_content.style.removeProperty("max-height");
     });
   }
 
@@ -61,7 +77,7 @@ window.initializeAdminSelects = (root = document) => {
     }
 
     const widget = new window.TomSelect(select, options);
-    const panel = select.closest("[data-action-dialog] .modal-dialog-scrollable .modal-body");
+    const panel = select.closest("[data-action-dialog] .modal-body");
     if (panel && select.hasAttribute("data-inline-dropdown")) positionDialogSelect(widget, panel);
     if (submitOnChange) widget.on("change", () => select.form?.requestSubmit());
     if (select.hasAttribute("data-filter-links")) {

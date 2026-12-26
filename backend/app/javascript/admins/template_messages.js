@@ -8,6 +8,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const fields = form.querySelector("[data-template-fields]"), preview = form.querySelector("[data-template-preview]");
   const feedback = root.querySelector("[data-template-feedback]"), error = form.querySelector("[data-template-error]");
   const save = form.querySelector("[data-admin-submit]");
+  const guide = form.querySelector("[data-template-guide]");
   let revision = root.dataset.revision, row, key, definition, explicit, template, mapping;
 
   function currentDrafts() {
@@ -39,7 +40,11 @@ document.addEventListener("DOMContentLoaded", () => {
   function draw(restored = {}) {
     template = templates.find(t => t.template_id === choice.value);
     form.querySelector("[data-template-content]").hidden = !template;
-    dialog.querySelector(".modal-dialog").classList.toggle("modal-dialog-scrollable", !!template);
+    // Size buyer dialogs from their examples. Extra fields scroll within
+    // the existing modal body instead of moving the template selector.
+    guide.hidden = !explicit;
+    guide.classList.toggle("invisible", !!template);
+    form.querySelector("[data-template-workspace]").classList.toggle("position-absolute", explicit && !!template);
     clearFields();
     mapping = {};
     const options = Object.entries(definition.fields);
@@ -75,6 +80,11 @@ document.addEventListener("DOMContentLoaded", () => {
       wrap.append(title, select);
       fields.append(wrap);
     }
+    if (explicit && Object.keys(mapping).length === 1) {
+      const conditions = guide.querySelector("[data-template-conditions]").cloneNode(true);
+      conditions.className = "mt-2";
+      fields.append(conditions);
+    }
     window.initializeAdminSelects(fields);
     previewMessage();
   }
@@ -84,6 +94,20 @@ document.addEventListener("DOMContentLoaded", () => {
     key = row.dataset.templateEvent;
     explicit = row.dataset.explicitFields === "true";
     definition = events[key];
+    const examples = form.querySelector("[data-template-examples]");
+    examples.replaceChildren();
+    if (explicit) {
+      for (const spec of Object.values(definition.fields)) {
+        const pair = document.createElement("div");
+        const term = document.createElement("dt"), value = document.createElement("dd");
+        term.className = "form-label";
+        term.textContent = spec.label;
+        value.className = "form-control-plaintext bg-body-tertiary rounded px-3 mb-0 text-break";
+        value.textContent = spec.example;
+        pair.append(term, value);
+        examples.append(pair);
+      }
+    }
     feedback.hidden = error.hidden = true;
     const draft = currentDrafts()[key];
     const selected = draft?.template_id ?? bindings[key]?.template_id ?? "";

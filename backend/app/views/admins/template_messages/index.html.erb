@@ -4,7 +4,16 @@
 <% events = Notifications::EventCatalog.for_templates %>
 <% no_events = events.empty? %>
 <% content_for :fill_content, "true" if no_events || !available %>
-<%= render layout: 'admins/shared/list_page_header', locals: { title: '微信模板绑定', icon: :templates } do %><%= link_to admins_reply_contents_path(app_id: @app&.id), class: 'btn btn-sm' do %><%= render "layouts/admins/icon", name: :templates %>回复内容<% end %><% end %>
+<%= render layout: "admins/shared/list_page_header", locals: { title: "微信模板绑定", icon: :templates } do %>
+  <% if directory_readable? && events.keys.intersect?(Appointments::BuyerNotice::EVENTS.keys) %>
+    <%= link_to admins_booking_settings_path(anchor: "buyer-notices"), class: "btn btn-sm" do %>
+      <%= render "layouts/admins/icon", name: :settings %>提醒设置
+    <% end %>
+  <% end %>
+  <%= link_to admins_reply_contents_path(app_id: @app&.id), class: "btn btn-sm" do %>
+    <%= render "layouts/admins/icon", name: :templates %>回复内容
+  <% end %>
+<% end %>
 <%= render 'admins/shared/official_account_filter', accounts: @accounts, selected: @app, path: ->(id) { admins_template_messages_path(app_id: id) } %>
 <% if no_events %>
   <section class="card flex-fill" aria-label="微信模板状态"><%= render "admins/shared/list_empty", title: "暂无可绑定事件", icon: :templates, description: "项目登记通知事件后，可为公众号绑定微信模板。" %></section>
@@ -29,11 +38,6 @@
               <%= render "admins/shared/field_help", label: "查看订单模板说明", text: "绑定模板后，还需在来源小程序指定本公众号，并在预约设置打开对应提醒。仅向已关注的下单人发送。" %>
             <% end %>
           </h2>
-          <% if buyer %>
-            <%= link_to admins_booking_settings_path(anchor: "buyer-notices"), class: "btn btn-sm ms-auto" do %>
-              <%= render "layouts/admins/icon", name: :settings %>提醒设置
-            <% end %>
-          <% end %>
         </div>
         <table class="table table-vcenter card-table table-hover admin-list-table mb-0">
           <thead><tr>

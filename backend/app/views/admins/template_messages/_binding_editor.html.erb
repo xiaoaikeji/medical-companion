@@ -1,24 +1,45 @@
 <%= render layout: "admins/shared/action_dialog", locals: { modal_id: "template-binding", title: "绑定微信模板",
       scope: :template_binding, url: admins_app_template_message_path(@app), method: :patch,
       submit_label: "保存绑定", icon: :save, scrollable: true, disabled: true } do |form| %>
-  <div class="alert alert-danger" role="alert" data-template-error hidden></div>
-  <div class="alert alert-warning" data-template-stale hidden>原模板已变化或无法读取，请重新核对模板和字段。</div>
   <%= form.label :template_id, "微信已有模板", class: "form-label" %>
   <%= form.select :template_id, @templates.map { |item| [item["title"], item["template_id"]] }, { include_blank: true },
         class: "form-select", placeholder: "搜索或选择模板", data: { template_choice: true, enhanced_select: true, inline_dropdown: true } %>
-  <div class="row g-3 mt-0" data-template-content hidden>
-    <div class="col-12 col-md-5">
-      <div class="d-flex align-items-center gap-1 mb-3">
-        <h3 class="h4 mb-0">字段对应</h3>
-        <%= render "admins/shared/field_help", label: "查看字段对应说明", text: "为微信模板里的每个位置选择要填入的业务信息。" %>
+  <div class="position-relative">
+    <div class="row g-3 mt-0" data-template-guide hidden>
+      <div class="col-12 col-md-7">
+        <h3 class="h4 mb-3">可用信息示例</h3>
+        <dl class="d-flex flex-column gap-3 mb-0" data-template-examples></dl>
       </div>
-      <div class="d-flex flex-column gap-3" data-template-fields></div>
+      <div class="col-12 col-md-5" data-template-conditions>
+        <h3 class="h4 mb-3">发送前需满足</h3>
+        <div class="bg-body-tertiary rounded p-3">
+          <div class="fw-medium mb-2">保存绑定不会开启提醒</div>
+          <ul class="lh-lg ps-3 mb-0">
+            <li>下单的小程序指定本公众号</li>
+            <li>在预约设置中开启这项提醒</li>
+            <li>下单人关注本公众号</li>
+          </ul>
+        </div>
+      </div>
     </div>
-    <div class="col-12 col-md-7">
-      <h3 class="h4 mb-3">消息预览</h3>
-      <div class="bg-body-tertiary rounded p-3 text-break">
-        <div class="fw-medium mb-2" data-preview-title></div>
-        <div class="lh-lg" data-template-preview aria-live="polite"></div>
+    <div data-template-workspace class="top-0 start-0 w-100">
+      <div class="alert mt-3 mb-0 alert-danger" role="alert" data-template-error hidden></div>
+      <div class="alert mt-3 mb-0 alert-warning" data-template-stale hidden>原模板已变化或无法读取，请重新核对模板和字段。</div>
+      <div class="row g-3 mt-0" data-template-content hidden>
+        <div class="col-12 col-md-5">
+          <div class="d-flex align-items-center gap-1 mb-3">
+            <h3 class="h4 mb-0">字段对应</h3>
+            <%= render "admins/shared/field_help", label: "查看字段对应说明", text: "为微信模板里的每个位置选择要填入的业务信息。" %>
+          </div>
+          <div class="d-flex flex-column gap-3" data-template-fields></div>
+        </div>
+        <div class="col-12 col-md-7">
+          <h3 class="h4 mb-3">消息预览</h3>
+          <div class="bg-body-tertiary rounded p-3 text-break">
+            <div class="fw-medium mb-2" data-preview-title></div>
+            <div class="lh-lg" data-template-preview aria-live="polite"></div>
+          </div>
+        </div>
       </div>
     </div>
   </div>
