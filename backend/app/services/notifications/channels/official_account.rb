@@ -24,6 +24,12 @@ module Notifications
         else raise Error, "该公众号不支持此消息类型"
         end
         response = Wechat::AccessToken.with_token(app) do |token|
+          if @target["order_notice"]
+            Appointments::BuyerNotice.check!(notification, token: token)
+            # The template/profile lookups can take time. Never carry the old
+            # configuration through a withdrawal or a change during those calls.
+            Appointments::BuyerNotice.check!(notification)
+          end
           Wechat::OfficialAccountMessageClient.new.send_message(token, body.merge(touser: openid), template: template)
         end
         receipt(response)

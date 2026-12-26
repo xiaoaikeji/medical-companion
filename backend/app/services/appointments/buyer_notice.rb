@@ -1,0 +1,170 @@
+module Appointments
+  # Only the existing buyer branch of InvitationNotice may create a template.
+  # A worker or support recipient of the same event is a different route.
+  class BuyerNotice
+    class Skip < Notifications::Error; end
+
+    EVENTS = {
+      "appointment.accepted" => [ "已接单", "服务人员已接单，请回到订单查看安排" ],
+      "appointment.material_needed" => [ "待补充", "请回到订单补充资料或确认授权" ],
+      "appointment.material_reminder" => [ "待补充", "请及时回到订单补充资料或确认授权" ],
+      "appointment.submitted" => [ "待确认", "服务已结束，请回到订单确认完成" ],
+      "appointment.change_proposed" => [ "待答复", "有新的预约方案，请回到原单核对并答复" ],
+      "appointment.change_applied" => [ "已变更", "预约安排已变更，请回到原单查看" ],
+      "appointment.exit_approved" => [ "安排变更", "预约安排有更新，请回到原单查看" ],
+      "appointment.exit_rejected" => [ "安排更新", "预约安排有更新，请回到原单查看" ]
+    }.freeze
+
+    LABELS = {
+      "appointment.accepted" => "服务人员已接单", "appointment.material_needed" => "待补充材料或授权",
+      "appointment.material_reminder" => "补交截止前提醒", "appointment.submitted" => "待确认服务完成",
+      "appointment.change_proposed" => "预约变更待答复", "appointment.change_applied" => "预约变更已生效",
+      "appointment.exit_approved" => "服务人员退出已通过", "appointment.exit_rejected" => "服务人员退出未通过"
+    }.freeze
+
+    def self.fields(event)
+      status, tip = EVENTS.fetch(event)
+      { status: { label: "办理状态", example: status }, tip: { label: "进度提示", example: tip },
+        occurred_at: { label: "进度更新时间", type: "time", example: "2026-12-26 09:15" } }
+    end
+
+    def self.valid_mapping?(mapping)
+      mapping.is_a?(Hash) && mapping.values.intersect?(%w[status tip]) && mapping.all? do |key, value|
+        case key.sub(/\d+\z/, "")
+        when "time", "date" then value == "occurred_at"
+        when "phrase" then value == "status"
+        when "thing", "first", "keyword", "remark" then value.in?(%w[status tip])
+        else false
+        end
+      end
+    end
+
+    def initialize(order, event)
+      @order, @event = order, event
+    end
+
+    # The caller holds the original order lock. Deduplicate independently of
+    # the selected sender, including rejected/uncertain attempts.
+    def queue
+      existing = original
+      return existing if existing
+      return :pending if Log.exists?(category: "notification", action: "notification.order_skipped", correlation_id: node)
+
+      verify!
+      Notifications::TemplateMessages.new(@account).deliver(event: @event.action, subject: @order, recipients: [ @recipient ],
+        data: values, idempotency_key: node, order_notice: proof).sole
+    rescue Notifications::Error, ActiveRecord::RecordNotFound, KeyError, ArgumentError, TypeError => error
+      reason = error.is_a?(Skip) ? error.message : "订单提醒配置或收件人待核实"
+      skip(reason)
+      :pending
+    end
+
+    def skip(reason = "原订单提醒节点已失效")
+      return if original || Log.exists?(category: "notification", action: "notification.order_skipped", correlation_id: node)
+      Log.record!(source: "job", category: "notification", action: "notification.order_skipped", target: @order,
+        correlation_id: node, details: { event_id: @event.id, reason: reason })
+      nil
+    end
+
+    def self.check!(row, token: nil)
+      Order.uncached do
+        target = row.payload.fetch("target")
+        order = Order.appointments.find(row.subject_id) if row.subject_type == "Order"
+        raise Skip, "原预约或通知凭证不符" unless order && target["order_notice"].is_a?(Hash) && !target["callback_id"]
+        event = Log.find_by!(id: target["order_notice"]["event_id"], category: "appointment", action: row.event, target_type: "Order", target_id: order.id)
+        new(order, event).check!(row, target, token)
+      end
+    rescue ActiveRecord::RecordNotFound, KeyError, ArgumentError, TypeError, ActiveRecord::Encryption::Errors::Base
+      raise Skip, "原预约或通知凭证不符"
+    end
+
+    def check!(row, target, token)
+      verify!
+      unless original&.id == row.id && target["order_notice"] == proof && target["channel_type"] == "wechat_official_account" &&
+          target["app_id"] == @account.id && target["appid"] == @account.appid && target["user_app_id"] == @recipient.id &&
+          row.messages == [ Notifications::TemplateMessages.message(@binding, values) ]
+        raise Skip, "原安排、收件人或通知配置已变化"
+      end
+      check_channel!(token) if token
+    end
+
+    private
+
+    def original
+      Notification.where(subject: @order, event: @event.action)
+        .where("payload #>> '{target,order_notice,node}' = ?", node).order(:id).first
+    end
+
+    def verify!
+      unless EVENTS.key?(@event.action) && @event.category == "appointment" && @event.target_type == "Order" &&
+          @event.target_id == @order.id && InvitationNotice.current_buyer_event?(@order, @event)
+        raise Skip, "提醒事项已变化"
+      end
+      @config = Setting.find_by(key: "notifications")&.settings&.dig("events", @event.action)
+      raise Skip, "订单提醒未启用" unless @config.is_a?(Hash) && @config["enabled"] == true
+      @source = @order.app
+      raise Skip, "原预约来源不符" unless @order.details["source"]&.slice("platform", "appid") == Order.origin_for(@source).slice("platform", "appid")
+      @route = NoticeAccount.new(@source)
+      @account = @route.account
+      raise Skip, "原小程序未指定可用的订单通知公众号" unless @account && @route.version.present? && !@route.changed_after?(@event)
+      @binding = Notifications::AccountConfiguration.new(@account).data.dig("template_bindings", @event.action)
+      unless @binding.is_a?(Hash) && @binding["revision"].present? && Time.zone.iso8601(@binding.fetch("bound_at")) <= @event.created_at &&
+          self.class.valid_mapping?(@binding.fetch("mapping"))
+        raise Skip, "未绑定有效的订单提醒模板"
+      end
+      verify_identity!
+    end
+
+    def verify_identity!
+      raise Skip, "下单账号不可用" unless User.exists?(id: @order.user_id, platform: "wechat", status: "active")
+      identities = UserApp.where(provider: "wechat", appid: @route.peers, user_id: @order.user_id)
+      @buyer = identities.where(appid: @source.appid).sole
+      @recipient = identities.where(appid: @account.appid).sole
+      unionid = @buyer.unionid
+      unless @buyer.status == "active" && @recipient.status == "active" && @buyer.created_at <= @order.created_at &&
+          @recipient.created_at <= @event.created_at && unionid.present? && unionid == @recipient.unionid &&
+          identities.where.not(unionid: [ nil, "" ]).distinct.pluck(:unionid) == [ unionid ] &&
+          Wechat::UserIdentity.find_shared_users(@source, @route.peers, unionid).map(&:id) == [ @order.user_id ]
+        raise Skip, "下单账号与公众号身份无法核对"
+      end
+      @fan = @recipient.official_account_fan
+      raise Skip, "下单人未关注或已取关" unless @fan&.subscribed? &&
+        (!@fan.subscribed_at || @fan.subscribed_at <= @event.created_at)
+    rescue ActiveRecord::RecordNotFound, ActiveRecord::SoleRecordExceeded
+      raise Skip, "下单账号的微信身份缺失或有冲突"
+    end
+
+    def node
+      @node ||= Digest::SHA256.hexdigest([ @order.id, @order.user_id, @event.action,
+        @event.details.values_at("request_id", "attempt_no", "version") ].to_json)
+    end
+
+    def values
+      status, tip = EVENTS.fetch(@event.action)
+      { "status" => status, "tip" => tip, "occurred_at" => @event.created_at }
+    end
+
+    def proof
+      stamp = [ @route.version, @binding, @config, @route.peers.sort, @source.open_platform_account_id,
+        @source.lock_version, @account.lock_version, @source.app_authorization&.event_at, @account.app_authorization&.event_at,
+        @buyer.id, @recipient.id, @recipient.unionid, @fan.subscribed_at, @fan.event_at,
+        @order.details["arrangement_revision"], @order.assignment["attempt_no"], @order.scheduled_at ]
+      { "event_id" => @event.id, "node" => node, "version" => AppConfiguration.new(@source).digest(stamp) }
+    end
+
+    # A failed preflight has not attempted a send. Only the actual send can
+    # produce an unknown receipt. Never hold the order lock across either call.
+    def check_channel!(token)
+      template = Wechat::OfficialAccountMessageClient.new.templates(token).find { |item| item["template_id"] == @binding["template_id"] }
+      unless template && template["title"] == @binding["title"] && Digest::SHA256.hexdigest(template["content"]) == @binding["content_digest"]
+        raise Skip, "公众号模板已失效或已变更"
+      end
+      profile = Wechat::OfficialAccountFanClient.new.profile(token, @recipient.openid)
+      raise Skip, "公众号关注身份已变化" unless profile["subscribe"] == 1 && profile["unionid"] == @buyer.unionid
+    rescue Wechat::BaseClient::Rejected
+      raise Skip, "公众号模板或关注身份无权核实"
+    rescue HttpConnection::Unavailable
+      raise Notifications::Error, "暂时无法核对公众号模板或关注身份，尚未发送"
+    end
+  end
+end

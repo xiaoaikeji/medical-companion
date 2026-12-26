@@ -145,6 +145,11 @@ module Admins
         fields = @app.changed - %w[verified_digest]
         fields |= repaired.map(&:to_s)
         @app.save!
+        if params[:app].key?(:order_notice_account_id)
+          raise ActiveRecord::RecordInvalid, @app unless action == "update"
+          selection = Appointments::NoticeAccount.new(@app)
+          fields << "订单通知公众号" if selection.change!(params[:app][:order_notice_account_id], current_admin)
+        end
         audit(action, details: { fields: fields })
       end
       if input[:clear_secret] == "1" || input[:clear_callback] == "1"

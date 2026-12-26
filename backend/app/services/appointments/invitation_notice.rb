@@ -47,6 +47,9 @@ module Appointments
         next change_notice(order, event) if Change::ACTIONS.key?(event.action)
         attempt = event.details["attempt_no"]
         notice = Compensation::EVENTS.key?(event.action)
+        if BuyerNotice::EVENTS.key?(event.action) && !current_buyer_event?(order, event)
+          next BuyerNotice.new(order, event).skip
+        end
         next unless notice || Materials.open?(order) || event.action.in?([ SUBMITTED, CANCELLED ])
         request = event.details["request_id"]
         if notice
@@ -70,33 +73,17 @@ module Appointments
           next unless person && User.exists?(id: person.user_id, status: "active")
           recipient = [ :taker, person.user_id ]
           text = EVENTS.fetch(CANCELLED)
-        elsif event.action == SUBMITTED
-          next unless order.status == "pending_completion" && order.fulfillment["completion_submitted_at"] &&
-            order.fulfillment["reminder"] == "pending" && order.fulfillment["completion_blocks"].blank?
+        elsif BuyerNotice::EVENTS.key?(event.action)
           recipient = [ :buyer, order.user_id ]
-          text = EVENTS.fetch(SUBMITTED)
+          text = BuyerNotice::EVENTS.fetch(event.action).last
         elsif request
           data = Materials.current(order)
-          next unless data && data["request_id"] == request && data["progress"].in?(%w[missing consent])
-          if event.action == "appointment.material_overdue"
-            next unless data["overdue_at"]
-            recipient = [ :desk, order.app_id ]
-          else
-            due = Time.zone.iso8601(data["due_at"]) if data["due_at"]
-            next if due && due <= Time.current
-            if event.action == Materials::REMINDER
-              lead = Materials.reminder_minutes
-              next unless due && lead.is_a?(Integer) && lead.positive? && Time.current >= due - lead.minutes
-            end
-            recipient = [ :buyer, order.user_id ]
-          end
+          next unless event.action == "appointment.material_overdue" && data && data["request_id"] == request &&
+            data["progress"].in?(%w[missing consent]) && data["overdue_at"]
+          recipient = [ :desk, order.app_id ]
           text = EVENTS.fetch(event.action)
         elsif order.assignment["attempt_no"] != attempt
           next
-        elsif event.action == "appointment.accepted"
-          next unless PatientOrders.facts(order).eligible && order.taker_id == event.details["taker_id"]
-          recipient = [ :buyer, order.user_id ]
-          text = "服务人员已接单，请回到订单查看安排"
         elsif event.action == "appointment.invited"
           next unless order.active_invitation?(attempt) && order.taker_id == event.details["taker_id"]
           if reminder
@@ -113,8 +100,8 @@ module Appointments
           text = EVENTS.fetch(event.action)
         end
 
-        next if recipient.first == :buyer && !User.where(id: order.user_id, status: "active").exists?
         target = verified_target(order, recipient)
+        next BuyerNotice.new(order, event).queue if !target && recipient.first == :buyer
         next :pending unless target
         Notifications.dispatch(event: key, subject: order, target: target,
           messages: [ { id: "assignment", type: "text", content: { text: text } } ],
@@ -145,11 +132,45 @@ module Appointments
     end
     private_class_method :leave_notice
 
-    def self.change_notice(order, event)
+    # Shared by initial routing and the last check before a template is sent.
+    def self.current_buyer_event?(order, event)
+      return false if order.supplement? || event.status != "success" || event.details["order_no"] != order.order_no
+      if Change::ACTIONS.key?(event.action)
+        last = order.details.fetch("arrangement_history", []).last
+        return false unless last && last["action"] == event.action.delete_prefix("appointment.")
+        return false if event.action == "appointment.change_proposed" && order.details.dig("change", "state") != "proposed"
+        return change_targets(order, event)&.include?([ :buyer, order.user_id ])
+      end
+      if event.action == SUBMITTED
+        data = order.fulfillment
+        return order.status == "pending_completion" && data["completion_submitted_at"] && data["reminder"] == "pending" &&
+          data["completion_due_at"] && Time.zone.iso8601(data["completion_due_at"]).future? &&
+          data["completion_blocks"].blank? && CompletionClock.new(order, Order.for_parents(order.id)).blockers.empty?
+      end
+      return false unless Materials.open?(order)
+      # A reschedule can retain both the worker and the accepted attempt.
+      return false if Log.where(category: "appointment", target_type: "Order", target_id: order.id, status: "success",
+        action: %w[appointment.change_applied appointment.exit_approved]).where("id > ?", event.id).exists?
+      if event.action == "appointment.accepted"
+        return PatientOrders.facts(order).eligible && order.assignment["attempt_no"] == event.details["attempt_no"] &&
+          order.taker_id == event.details["taker_id"] && order.assignment["taker_user_id"] == event.actor_id && event.actor_type == "User" &&
+          Taker.live.exists?(id: order.taker_id, user_id: event.actor_id)
+      end
+      data = Materials.current(order)
+      return false unless data && data["request_id"].present? && data["request_id"] == event.details["request_id"] &&
+        data["progress"].in?(%w[missing consent])
+      due = Time.zone.iso8601(data["due_at"]) if data["due_at"]
+      return false if due && due <= Time.current
+      return true if event.action == "appointment.material_needed"
+      lead = Materials.reminder_minutes
+      event.action == Materials::REMINDER && due && lead.is_a?(Integer) && lead.positive? && Time.current >= due - lead.minutes
+    end
+
+    def self.change_targets(order, event)
       last = order.details.fetch("arrangement_history", []).last
       return unless last && last["version"] == event.details["version"] &&
         (Materials.open?(order) || event.action == "appointment.refund_review" || order.status == "in_service")
-      recipients = case event.action
+      case event.action
       when "appointment.change_requested", "appointment.exit_requested", "appointment.refund_review"
         [ [ :desk, order.app_id ] ]
       when "appointment.change_proposed"
@@ -168,11 +189,19 @@ module Appointments
         targets
       when "appointment.change_expired", "appointment.change_declined"
         [ [ :desk, order.app_id ] ]
-      else return
+      end
+    end
+    private_class_method :change_targets
+
+    def self.change_notice(order, event)
+      recipients = change_targets(order, event)
+      unless recipients
+        BuyerNotice.new(order, event).skip if BuyerNotice::EVENTS.key?(event.action)
+        return
       end
       pending = false
       recipients.each do |recipient|
-        next if recipient.first != :desk && !User.exists?(id: recipient.last, status: "active")
+        next if recipient.first == :taker && !User.exists?(id: recipient.last, status: "active")
         text = if recipient.first == :taker && recipient.last != order.assignment["taker_user_id"]
           "原服务安排已解除"
         elsif event.action == "appointment.change_proposed"
@@ -182,6 +211,7 @@ module Appointments
         end
         target = verified_target(order, recipient)
         unless target
+          BuyerNotice.new(order, event).queue if recipient.first == :buyer
           pending = true
           next
         end

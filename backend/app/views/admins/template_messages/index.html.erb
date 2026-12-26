@@ -16,18 +16,20 @@
       <div class="alert alert-warning" role="status"><%= @error || "暂无可选微信模板" %>。仍可解除已有绑定。</div>
     <% end %>
     <% Notifications::EventCatalog.for_templates.each do |event, definition| %>
-      <% binding = bindings[event]; next if !binding && @templates.empty?; form_id = "unbind-template-#{event}" %>
-      <section class="card mb-3" data-template-event="<%= event %>">
-        <div class="card-header"><h2 class="card-title"><%= definition['label'] %></h2></div>
+      <% binding = bindings[event]; next if !binding && @templates.empty?; form_id = "unbind-template-#{event.tr('.', '-')}"; buyer = Appointments::BuyerNotice::EVENTS.key?(event) %>
+      <section class="card mb-3" data-template-event="<%= event %>" data-explicit-fields="<%= buyer %>">
+        <div class="card-header"><h2 class="card-title d-flex align-items-center gap-1"><%= definition['label'] %>
+          <% if buyer %><%= render "admins/shared/field_help", label: "查看订单模板说明", text: "请按用途选择本公众号的模板，逐项指定字段。保存只绑定模板，仍须在来源小程序指定该公众号并启用对应提醒。" %><% end %>
+        </h2></div>
         <div class="card-body">
           <% if @templates.present? %>
-            <div class="mb-3">
+            <div class="<%= buyer ? "mb-0" : "mb-3" %>">
               <label class="form-label" for="template-<%= event %>">微信已有模板</label>
               <%= select_tag "template-#{event}", options_for_select(@templates.map { |t| [t['title'], t['template_id']] }, binding&.fetch('template_id')),
                     include_blank: '请选择微信模板', class: 'form-select', aria: { label: '微信已有模板' },
                     data: { template_choice: true, bs_toggle: 'combobox', bs_search_placeholder: '搜索模板名称', bs_no_results_text: '未找到模板' } %>
             </div>
-            <div class="row g-3"><div class="col-12 col-lg-7" data-template-fields></div><div class="col-12 col-lg-5"><h3>示例预览</h3><div class="card card-body bg-body-tertiary text-break" data-template-preview></div></div></div>
+            <div class="row g-3<%= " mt-0" if buyer %>"><div class="col-12 col-lg-7" data-template-fields></div><div class="col-12 col-lg-5"><h3>示例预览</h3><div class="card card-body bg-body-tertiary text-break" data-template-preview></div></div></div>
           <% else %>
             <%= render "admins/shared/field_rows", fields: { "已绑定模板" => binding["title"].presence || binding["template_id"] } %>
           <% end %>
@@ -42,7 +44,7 @@
         <%= f.hidden_field :revision, value: @config.revision, id: nil, data: { template_unbind_revision: true } %>
       <% end %>
       <%= render "admins/shared/confirmation_modal", form_id: form_id, modal_id: "#{form_id}-confirm",
-            title: "确认解除模板绑定", context: definition["label"], description: "这个事件将停止使用当前模板。已登记的发送任务照常处理。",
+            title: "确认解除模板绑定", context: definition["label"], description: (buyer ? "尚未发送的订单提醒也会停止，不会改用其他模板。" : "这个事件将停止使用当前模板。已登记的发送任务照常处理。"),
             color: "danger", confirm_label: "确认解除", confirm_icon: :trash, cancel_icon: :close %>
     <% end %>
   </div>

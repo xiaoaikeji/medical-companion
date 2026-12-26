@@ -41,6 +41,14 @@ module Notifications
           save_result(message, result.merge("status" => "failed", "stage" => "disabled", "error_message" => "此事件通知已关闭"))
           next
         end
+        if @row.payload.dig("target", "order_notice") || (message["type"] == "template" && Appointments::BuyerNotice::EVENTS.key?(@row.event))
+          begin
+            Appointments::BuyerNotice.check!(@row)
+          rescue Appointments::BuyerNotice::Skip => error
+            save_result(message, result.merge("status" => "failed", "stage" => "disabled", "error_message" => error.message))
+            next
+          end
+        end
         # 在外部调用前单独提交。进程中断留下 sending，永不当成未发送重试。
         save_result(message, result.merge("status" => "sending", "attempt_count" => result["attempt_count"].to_i + 1,
           "last_attempt_at" => Time.current.iso8601, "stage" => "request_started", "response" => nil, "error_message" => nil, "provider_state" => nil, "sent_at" => nil))
@@ -55,6 +63,8 @@ module Notifications
         rescue HttpConnection::Unavailable
           save_result(message, @row.result_for(message["id"]).merge("provider_state" => "unknown", "stage" => "awaiting_verification",
             "error_message" => "请求结果待核实，请先核对渠道，系统不会自动补发"))
+        rescue Appointments::BuyerNotice::Skip => error
+          save_result(message, @row.result_for(message["id"]).merge("status" => "failed", "stage" => "disabled", "error_message" => error.message))
         rescue Error => error
           save_result(message, @row.result_for(message["id"]).merge("status" => "failed", "stage" => "validation_failed", "error_message" => error.message))
         end

@@ -1,6 +1,10 @@
 Rails.application.config.to_prepare do
   Appointments::InvitationNotice::EVENTS.each do |key, label|
+    next if Appointments::BuyerNotice::EVENTS.key?(key)
     Notifications::EventCatalog.register(key, label: label, template_message: false, fields: {})
+  end
+  Appointments::BuyerNotice::LABELS.each do |key, label|
+    Notifications::EventCatalog.register(key, label: "下单人 · #{label}", fields: Appointments::BuyerNotice.fields(key))
   end
   Notifications::EventCatalog.register("phone_authorized", label: "手机号授权成功", template_message: false, group_notice: true, fields: {
     occurred_at: { label: "授权时间", example: "2030-05-06 09:15:00", optional: true },

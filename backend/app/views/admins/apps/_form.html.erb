@@ -40,6 +40,17 @@
         <%= f.select :status, App::STATUSES.invert, {}, required: true, class: admin_field_class(@app, :status, "form-select"), data: { enhanced_select: "single" }, aria: { describedby: ("status-error" if @app.errors[:status].any?) } %>
         <%= admin_field_errors(@app, :status) %>
       </div>
+      <% if @app.persisted? && @app.code_capable? %>
+        <% sender = Appointments::NoticeAccount.new(@app) %>
+        <div class="col-md-6 col-xl-4">
+          <div class="form-label d-flex align-items-center gap-1">
+            <%= label_tag "app_order_notice_account_id", "订单通知公众号" %>
+            <%= render "admins/shared/field_help", label: "查看订单通知公众号说明", text: "只提醒从这个小程序下单且已关注的本人。请先核对用户共享和公众号凭据，再为已启用的事件绑定微信模板。未设置不发送。" %>
+          </div>
+          <%= select_tag "app[order_notice_account_id]", options_for_select(sender.options, sender.id.to_s),
+                class: "form-select", data: { enhanced_select: "single" } %>
+        </div>
+      <% end %>
       <div class="col-12"><%= f.label :memo, "备注", class: "form-label" %><%= f.text_area :memo, rows: 2, class: admin_field_class(@app, :memo) %></div>
     </div>
   </div>
