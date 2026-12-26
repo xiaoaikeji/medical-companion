@@ -98,3 +98,34 @@ test('preview A, B and C share the four user routes and care identity flow', () 
     }
   }
 })
+
+test('首页只使用三个原组件，停用优先于默认 A，预览配置失败可以重试', () => {
+  const page = readFileSync(new URL('../pages/index/index.vue', import.meta.url), 'utf8')
+  assert.doesNotMatch(page, /欢迎使用|常用服务|常用功能|banner welcome|\.grid \.actions/)
+  for (const preview of [true, false]) {
+    const excluded = preview ? 'ifndef' : 'ifdef'
+    const template = page.slice(page.indexOf('<template>'), page.indexOf('<style'))
+      .replace(new RegExp('<!-- #' + excluded + ' PEIZHEN_PREVIEW -->[\\s\\S]*?<!-- #endif -->', 'g'), '')
+    assert.match(template, /<custom-service-paused v-if="configurationStatus === 'disabled'"[\s\S]*<home-first/)
+    assert.deepEqual(template.match(/<home-\w+/g), ['<home-first', '<home-second', '<home-third'])
+    if (preview) {
+      assert.match(template, /<custom-page-status v-else [^>]*@primary="checkAppAccess\(\)"/)
+    } else {
+      assert.match(template, /v-if="showAreas && organization\.announcement"/)
+      assert.match(template, /v-if="configurationStatus === 'ready' && organization\.announcement"/)
+      assert.match(template, /<custom-appearance-tab-bar v-if="customTabBar"/)
+    }
+  }
+})
+
+test('旧缓存仅沿用有效外观及导航，旧订单和服务入口不会进入正式底栏', () => {
+  const old = [
+    { icon: 'service', label: '服务', url: '/pages/service/index', link_type: 'tab' },
+    { icon: 'order', label: '订单', url: '/pages/orders/index', link_type: 'tab' },
+  ]
+  for (const appearance of ['A', 'B', 'C']) {
+    const result = normalizePresentation({ appearance, tab_bar: [...old, feedback, nativeTabs[1]] })
+    assert.deepEqual(result, { appearance, tab_bar: [feedback, nativeTabs[1]] })
+  }
+  assert.deepEqual(normalizePresentation({ appearance: 'unknown', tab_bar: old }), { appearance: 'A', tab_bar: nativeTabs })
+})
