@@ -33,10 +33,12 @@ module Appointments
       events = parent.details.fetch("overtime_events", []) + [ info ]
       parent.update!(details: parent.details.merge("overtime_events" => events))
       Completion.recheck!(parent.id) if parent.status == "pending_completion" || (!refund && parent.status == "completed")
-      Log.record!(actor: actor, source: actor ? (actor.is_a?(Admin) ? "admin" : "user") : "system",
+      log = Log.record!(actor: actor, source: actor ? (actor.is_a?(Admin) ? "admin" : "user") : "system",
         category: "appointment", action: "appointment.#{action}", target: parent,
         details: info.slice("number", "minutes", "cents", "refund_no", "requested_cents", "suggested_cents",
           "amount_cents", "step", "issue", "cash", "differences").merge("order_no" => parent.order_no))
+      AppointmentRefundNoticeWorker.enqueue_after_commit(log) if refund
+      log
     end
 
     def initialize(session)

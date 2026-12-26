@@ -2,17 +2,19 @@ module Admins
   # This projection has no delivery or completion action. Only the original
   # order and the original notification can resolve the item.
   class BuyerNoticeTasks
+    REFUNDS = { "appointment.refund_requested" => "退款申请受理提醒", "appointment.refund_succeeded" => "退款成功提醒",
+      "appointment.refund_failed" => "退款终止提醒" }.freeze
     ISSUES = { "appointment.accepted" => "接单提醒", "appointment.material_needed" => "补交提醒",
       "appointment.material_reminder" => "截止提醒", "appointment.submitted" => "完单提醒",
       "appointment.change_proposed" => "变更答复提醒", "appointment.change_applied" => "变更生效提醒",
       "appointment.exit_approved" => "退出通过提醒", "appointment.exit_rejected" => "退出驳回提醒",
       "appointment.paid" => "支付成功提醒", "appointment.started" => "开始服务提醒", "appointment.completed" => "正式完成提醒",
-      "appointment.proposed" => "协调方案提醒", "appointment.booking_reminder" => "预约开始前提醒" }.freeze
+      "appointment.proposed" => "协调方案提醒", "appointment.booking_reminder" => "预约开始前提醒" }.merge(REFUNDS).freeze
     STATES = { "notice_exhausted" => "发送失败", "notice_unknown" => "发送结果待核实" }.freeze
 
     def initialize(access)
       raise Patients::Denied unless access.coordinate_orders?
-      @scope = access.orders.appointments.where(status: %w[coordinating pending_confirmation scheduled in_service pending_completion completed])
+      @scope = access.orders.appointments.where(status: %w[coordinating pending_confirmation scheduled in_service pending_completion completed cancelled])
     end
 
     def rows(order_id: nil, filters: {})
@@ -31,6 +33,7 @@ module Admins
       # concurrent manual attempt must not inherit the old attempt's check.
       targets = checked.empty? ? candidates.none : candidates.where([ :id, :attempt_count ] => checked)
       orders.joins("JOIN notifications n ON n.subject_id = orders.id").where("n.id IN (?)", targets.select(:id))
+        .where("orders.status <> 'cancelled' OR n.event IN (?)", REFUNDS.keys)
         .select(<<~SQL.squish).readonly
           orders.id, orders.app_id, orders.order_no, 'notice' AS task_kind, NULL::text AS task_no,
           n.event AS task_status, n.response_data #>> '{messages,0,last_attempt_at}' AS opened_at,

@@ -16,7 +16,7 @@ class BookingNoticeSettingsTest < ActionDispatch::IntegrationTest
     state = form(@operator)
     assert_equal Appointments::BuyerNotice::LABELS.keys.sort, EVENTS.values.sort
     assert_equal %w[accepted material_needed material_reminder submitted change_proposed change_applied
-      exit_approved exit_rejected paid started completed proposed booking_reminder].map { |key| "appointment.#{key}" }, EVENTS.values
+      exit_approved exit_rejected paid started completed proposed booking_reminder refund_requested refund_succeeded refund_failed].map { |key| "appointment.#{key}" }, EVENTS.values
     assert_select "#buyer-notices [role=radiogroup]", count: EVENTS.size
     assert_select "#buyer-notices-form [data-admin-submit]", count: 1
     assert_select "#buyer-notices input[value='0'][checked]", count: EVENTS.size
@@ -48,7 +48,7 @@ class BookingNoticeSettingsTest < ActionDispatch::IntegrationTest
 
   test "a previous eight-event form cannot reset new switches or their importance" do
     old = reminder_form(@operator)
-    %w[paid started completed proposed booking_reminder].each do |name|
+    %w[paid started completed proposed booking_reminder refund_requested refund_succeeded refund_failed].each do |name|
       %i[values tokens].each { |key| old[key].delete("notice_#{name}") }
       %i[rule proof].each { |key| old[key].delete("notice_important_#{name}") }
     end
@@ -60,6 +60,23 @@ class BookingNoticeSettingsTest < ActionDispatch::IntegrationTest
     assert_equal true, events.dig(EVENT, "enabled")
     assert_equal true, events.dig("appointment.completed", "enabled")
     assert_equal true, RULES.importance("appointment.completed").fetch("important")
+    assert_empty Notification.all
+  end
+
+  test "the previous thirteen switches and importance fields cannot overwrite a new refund rule" do
+    old = reminder_form(@operator)
+    %w[refund_requested refund_succeeded refund_failed].each do |name|
+      %i[values tokens].each { |key| old[key].delete("notice_#{name}") }
+      %i[rule proof].each { |key| old[key].delete("notice_important_#{name}") }
+    end
+    assert_equal 13, old[:values].size
+    save_reminders(reminder_form(@operator), { "notice_important_refund_succeeded" => "important" }, "notice_refund_succeeded" => "1")
+    assert_redirected_to admins_buyer_notices_path
+    save_reminders(old, {}, KEY => "1")
+    assert_redirected_to admins_buyer_notices_path
+    assert_equal true, events.dig("appointment.refund_succeeded", "enabled")
+    assert_equal true, RULES.importance("appointment.refund_succeeded").fetch("important")
+    assert_equal true, events.dig(EVENT, "enabled")
     assert_empty Notification.all
   end
 

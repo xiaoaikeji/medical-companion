@@ -167,7 +167,9 @@ module Appointments
       details = facts.slice("reason", "party", "route", "attempt_no", "taker_id").merge("order_no" => row.order_no,
         "result" => row.status, "version" => row.lock_version)
       details["refund_no"] = refund_no if refund_no
-      Log.record!(source: source, actor: actor, target: row, category: "appointment", action: "appointment.#{event}", details: details)
+      log = Log.record!(source: source, actor: actor, target: row, category: "appointment", action: "appointment.#{event}", details: details)
+      AppointmentRefundNoticeWorker.enqueue_after_commit(log) if refund_no
+      log
     end
 
     def self.stamp = Time.current.iso8601(6)

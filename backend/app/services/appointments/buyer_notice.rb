@@ -1,5 +1,5 @@
 module Appointments
-  # Only the existing buyer branch of InvitationNotice may create a template.
+  # Only a verified order event may create a template for the original buyer.
   # A worker or support recipient of the same event is a different route.
   class BuyerNotice
     class Skip < Notifications::Error; end
@@ -18,7 +18,10 @@ module Appointments
       "appointment.started" => [ "服务中", "服务已开始，请回到订单查看进度" ],
       "appointment.completed" => [ "已完成", "服务已完成，请回到订单查看结果" ],
       "appointment.proposed" => [ "待答复", "有新的协调方案，请回到原单查看并答复" ],
-      "appointment.booking_reminder" => [ "待服务", "预约时间将近，请回到原单核对服务安排" ]
+      "appointment.booking_reminder" => [ "待服务", "预约时间将近，请回到原单核对服务安排" ],
+      "appointment.refund_requested" => [ "申请已受理", "本笔退款申请已受理，请回原单查看进度" ],
+      "appointment.refund_succeeded" => [ "退款成功", "本笔退款成功，请回原单查看明细" ],
+      "appointment.refund_failed" => [ "终止未退款", "本笔退款已核实终止，未退款，请回原单查看" ]
     }.freeze
 
     LABELS = {
@@ -27,7 +30,9 @@ module Appointments
       "appointment.change_proposed" => "预约变更待答复", "appointment.change_applied" => "预约变更已生效",
       "appointment.exit_approved" => "服务人员退出已通过", "appointment.exit_rejected" => "服务人员退出未通过",
       "appointment.paid" => "预约支付成功", "appointment.started" => "服务已开始", "appointment.completed" => "服务正式完成",
-      "appointment.proposed" => "协调方案待答复", "appointment.booking_reminder" => "预约开始前提醒"
+      "appointment.proposed" => "协调方案待答复", "appointment.booking_reminder" => "预约开始前提醒",
+      "appointment.refund_requested" => "退款申请已受理", "appointment.refund_succeeded" => "本笔退款成功",
+      "appointment.refund_failed" => "本笔退款已终止"
     }.freeze
 
     def self.fields(event)
@@ -47,9 +52,13 @@ module Appointments
       end
     end
 
-    def initialize(order, event)
+    def initialize(order, event, lock_segment: false)
       @order, @event = order, event
-      @key = BuyerProgress.key_for(event.action)
+      if BuyerRefundEvidence::ACTIONS.key?(event.action) || BuyerRefundEvidence::EVENTS.value?(event.action)
+        @refund = BuyerRefundEvidence.recheck(order, event, lock_segment: lock_segment)
+        raise Skip, "本笔退款提醒依据已变化" unless @refund
+      end
+      @key = @refund&.event || BuyerProgress.key_for(event.action)
       @progress = BuyerProgress.new(order, event) if BuyerProgress::ACTIONS.key?(event.action)
     end
 
@@ -83,7 +92,6 @@ module Appointments
         order = Order.appointments.find(row.subject_id) if row.subject_type == "Order"
         raise Skip, "原预约或通知凭证不符" unless order && target["order_notice"].is_a?(Hash) && !target["callback_id"]
         event = Log.find_by!(id: target["order_notice"]["event_id"], category: "appointment", target_type: "Order", target_id: order.id)
-        raise Skip, "原预约或通知凭证不符" unless BuyerProgress.key_for(event.action) == row.event
         new(order, event).check!(row, target, token, follow_up)
       end
     rescue ActiveRecord::RecordNotFound, KeyError, ArgumentError, TypeError, ActiveRecord::Encryption::Errors::Base
@@ -91,6 +99,7 @@ module Appointments
     end
 
     def check!(row, target, token, follow_up)
+      raise Skip, "原预约或通知凭证不符" unless @key == row.event
       verify!
       snapshot = target.fetch("order_notice")
       unless original&.id == row.id && snapshot == proof(snapshot["retry"], snapshot["importance"]) && target["channel_type"] == "wechat_official_account" &&
@@ -121,7 +130,7 @@ module Appointments
 
     def verify!
       unless EVENTS.key?(@key) && @event.category == "appointment" && @event.target_type == "Order" &&
-          @event.target_id == @order.id && InvitationNotice.current_buyer_event?(@order, @event)
+          @event.target_id == @order.id && (@refund || InvitationNotice.current_buyer_event?(@order, @event))
         raise Skip, "提醒事项已变化"
       end
       settings = Setting.find_by(key: "notifications")
@@ -169,6 +178,7 @@ module Appointments
     end
 
     def node
+      return @refund.node if @refund
       @node ||= begin
         reference = @event.details.values_at("request_id", "attempt_no", "version") unless @progress
         Digest::SHA256.hexdigest([ @order.id, @order.user_id, @key, reference ].to_json)
@@ -180,7 +190,7 @@ module Appointments
       if @event.action == "appointment.partial"
         status, tip = "已处理", "提前结束，已处理，请回到订单查看结果"
       end
-      { "status" => status, "tip" => tip, "occurred_at" => @progress&.occurred_at || @event.created_at }
+      { "status" => status, "tip" => tip, "occurred_at" => @refund&.occurred_at || @progress&.occurred_at || @event.created_at }
     end
 
     def proof(schedule, importance)
@@ -189,8 +199,14 @@ module Appointments
       stamp = [ @route.version, @binding, @config, @route.peers.sort, @source.open_platform_account_id,
         @source.lock_version, @account.lock_version, @source.app_authorization&.event_at, @account.app_authorization&.event_at,
         @switch_log, @buyer.id, @buyer.openid, @recipient.id, @recipient.openid, @recipient.unionid,
-        @fan.subscribed_at, @fan.unsubscribed_at, @fan.event_at,
-        @order.details["arrangement_revision"], attempt, @order.scheduled_at ]
+        @fan.subscribed_at, @fan.unsubscribed_at, @fan.event_at ]
+      if @refund
+        # Only this refund's evidence, never the running total, later attempts
+        # or the state of separate benefit and commission tasks.
+        stamp << [ node, @refund.kind, @refund.occurred_at.iso8601(6), @refund.amount_cents, @refund.payer_refund_cents ]
+      else
+        stamp.concat([ @order.details["arrangement_revision"], attempt, @order.scheduled_at ])
+      end
       stamp << [ @event.action, @progress.occurred_at.iso8601(6) ] if @progress
       stamp << schedule.sort if schedule.is_a?(Hash)
       stamp << [ "importance", importance.sort ] if importance.is_a?(Hash)

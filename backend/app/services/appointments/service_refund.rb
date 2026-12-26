@@ -235,9 +235,10 @@ module Appointments
       item.merge!("previous_refund_no" => previous["refund_no"], "reapplied_by" => actor.id) if previous
       @order.update!(refund: @order.refund.merge("items" => @order.refund_items + [ item ]), refund_status: "processing")
       Completion.recheck!(@order.id)
-      Log.record!(source: actor ? "admin" : "user", category: "appointment", actor: actor || @order.user, target: @order,
+      log = Log.record!(source: actor ? "admin" : "user", category: "appointment", actor: actor || @order.user, target: @order,
         action: actor ? "appointment.refund_reapplied" : "appointment.service_refund", details: item.slice("refund_no", "requested_cents", "amount_cents",
           "suggested_cents").merge("order_no" => @order.order_no, "kind" => "service", "basis" => preview["basis"]))
+      AppointmentRefundNoticeWorker.enqueue_after_commit(log)
       result(item)
     end
 

@@ -2,7 +2,8 @@ module Appointments
   # Read the original audit and the exact reservation after the business
   # transaction commits. No refund operation, channel lookup or notification.
   class BuyerRefundEvidence
-    Evidence = Data.define(:order_id, :user_id, :app_id, :refund_no, :kind, :stage, :occurred_at) do
+    Evidence = Data.define(:order_id, :user_id, :app_id, :refund_no, :kind, :stage, :occurred_at, :amount_cents, :payer_refund_cents) do
+      def event = EVENTS.fetch(stage)
       def node = Digest::SHA256.hexdigest([ order_id, user_id, "appointment.refund", refund_no, stage ].to_json)
     end
 
@@ -16,19 +17,26 @@ module Appointments
       "appointment.refund_failed" => "failed", "appointment.extra_refund_failed" => "failed"
     }.freeze
 
+    EVENTS = ACTIONS.values.uniq.index_with { |stage| "appointment.refund_#{stage}" }.freeze
+
     def self.resolve(order_id:, log_id:)
       return if Order.current_transaction.open? || !order_id.is_a?(Integer) || !log_id.is_a?(Integer)
       Order.uncached do
-        log = Log.find_by(id: log_id, target_type: "Order", target_id: order_id, category: "appointment", status: "success")
-        next unless log && ACTIONS.key?(log.action) && log.created_at <= Time.current && log.details.is_a?(Hash)
-        next unless log.details["order_no"].is_a?(String)
-        number = log.details["refund_no"]
-        next unless number.is_a?(String) && Payments::NUMBER.match?(number)
-        order = Order.appointments.find_by(id: order_id, order_no: log.details["order_no"])
-        next unless order && order.app&.provider == "wechat" && order.source.is_a?(Hash) &&
-          order.source.values_at("platform", "appid") == [ "wechat", order.app.appid ]
-        new(order, log, number).resolve
+        recheck(Order.appointments.find_by(id: order_id), Log.find_by(id: log_id))
       end
+    end
+
+    # Publication holds the original order lock before reading the supplement.
+    # Delivery and desk projections recheck fresh records without taking locks.
+    def self.recheck(order, log, lock_segment: false)
+      return unless order && !order.supplement? && log&.persisted? && ACTIONS.key?(log.action) &&
+        log.category == "appointment" && log.status == "success" && log.target_type == "Order" && log.target_id == order.id &&
+        log.created_at <= Time.current && log.details.is_a?(Hash) && log.details["order_no"] == order.order_no
+      number = log.details["refund_no"]
+      return unless number.is_a?(String) && Payments::NUMBER.match?(number)
+      return unless order.app&.provider == "wechat" && order.source.is_a?(Hash) &&
+        order.source.values_at("platform", "appid") == [ "wechat", order.app.appid ]
+      new(order, log, number).resolve(lock_segment)
     rescue ArgumentError, KeyError, TypeError, Payments::InvalidResult
       nil
     end
@@ -40,8 +48,8 @@ module Appointments
       @extra = log.action.start_with?("appointment.extra_")
     end
 
-    def resolve
-      @row = @extra ? segment : @order
+    def resolve(lock_segment)
+      @row = @extra ? segment(lock_segment) : @order
       return unless @row && @row.refund.is_a?(Hash) && @row.refund_items.is_a?(Array) && @row.refund_items.all?(Hash)
       matches = @row.refund_items.select { |item| item["refund_no"] == @number }
       return unless matches.one?
@@ -57,15 +65,17 @@ module Appointments
         at = Time.iso8601(@item.fetch("verified_at"))
         return unless at <= @log.created_at && result?(requested, at)
       end
-      Evidence.new(@order.id, @order.user_id, @order.app_id, @number, @kind, @stage, at)
+      Evidence.new(@order.id, @order.user_id, @order.app_id, @number, @kind, @stage, at, @amount, @item["payer_refund_cents"])
     end
 
     private
 
-    def segment
+    def segment(lock_segment)
       number = @details["number"]
       return unless number.is_a?(String) && number.present?
-      row = Order.for_parents(@order.id).find_by(order_no: number, user_id: @order.user_id, app_id: @order.app_id,
+      rows = Order.for_parents(@order.id)
+      rows = rows.lock if lock_segment
+      row = rows.find_by(order_no: number, user_id: @order.user_id, app_id: @order.app_id,
         patient_id: @order.patient_id, service_id: @order.service_id)
       row if row && row.checkout.is_a?(Hash) && row.checkout["choice"] == "overtime" && row.checkout["parent_id"] == @order.id
     end

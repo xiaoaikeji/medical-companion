@@ -197,10 +197,11 @@ module Appointments
     def persist!(event)
       if @order.changed?
         @order.save!
-        Log.record!(source: "system", category: "appointment", action: "appointment.#{event}", target: @order,
+        log = Log.record!(source: "system", category: "appointment", action: "appointment.#{event}", target: @order,
           details: { order_no: @order.order_no, version: @order.lock_version, cents: @item["amount_cents"],
             kind: @item["kind"], refund_no: @number,
             step: @item["status"], issue: @item["issue"], benefits: @item["follow_up"]&.keys }.compact)
+        AppointmentRefundNoticeWorker.enqueue_after_commit(log)
       end
       true
     end
