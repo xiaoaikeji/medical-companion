@@ -1,0 +1,147 @@
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
+import { runInNewContext } from 'node:vm'
+import { createSessionClient } from '../request/session.js'
+
+// Exercise the project HTTP and session code with a local WeChat transport.
+function evaluate(path, context, names) {
+  const source = readFileSync(new URL('../' + path, import.meta.url), 'utf8')
+    .replace(/\/\/ #ifdef PEIZHEN_PREVIEW[\s\S]*?\/\/ #endif/g, '')
+    .replace(/^import .*|^export \{.*\}/gm, '').replace(/^export /gm, '')
+  return runInNewContext(source + '\n;({' + names + '})', context)
+}
+const ref = value => ({ value })
+const credential = no => ({ token: 'fake-' + no, expires_at: new Date(Date.now() + 3600000).toISOString(), user_no: no })
+const ok = data => ({ statusCode: 200, data })
+const expired = { statusCode: 401, data: { code: 'session_expired' } }
+const item = { id: 15, category_id: 2, name: '半日陪诊', price_cents: 29800, original_price_cents: 32800,
+  duration_minutes: 240, advance_minutes: 120, location_type: 'hospital', intro: '协助办理手续',
+  tags: null, recommend: true, on_homepage: false }
+const page = { area_id: 7, category_id: null, page: 1, max_days: 7, has_more: false,
+  categories: [{ id: 2, name: '就医陪诊', on_homepage: true }], items: [item] }
+const detail = { area_id: 7, max_days: 7, item: { ...item, steps: '会合', requires_presence: true,
+  included: '陪同就诊', excluded: '检查费用', notice: '请带就诊材料', fee_notice: '挂号费等直接付给收费方',
+  overtime: { unit_minutes: 60, unit_cents: 5000 } } }
+
+function runtime(replies, user = null) {
+  const calls = [], app = ref('fixtureA'), configurationStatus = ref('ready')
+  const serviceAreas = ref({ id: 7 }), confirmBrowsing = ref(false), savingArea = ref(false)
+  const pauseApp = () => { configurationStatus.value = 'disabled' }
+  const uni = {
+    getAccountInfoSync: () => ({ miniProgram: { appId: app.value } }),
+    getStorageSync: () => user && credential(user), setStorageSync() {}, removeStorageSync() {}, showToast() {},
+    login: async () => ({ code: 'fixture' }),
+    async request(options) {
+      calls.push(options)
+      if (options.method === 'DELETE') return { statusCode: 204 }
+      const response = replies.shift()
+      if (!response || response instanceof Error) throw Error('offline')
+      return response
+    },
+  }
+  const api = evaluate('config/api.js', { process: { env: { VITE_PEIZHEN_API_ORIGIN: 'https://services.invalid' } } },
+    'API_ORIGIN, buildApiUrl')
+  const http = evaluate('request/http.js', { ...api, uni }, 'wechatAppId, requestApp')
+  const common = { ...api, ...http, uni, ref, configurationStatus, pauseApp, onAppDisabled() {} }
+  const auth = evaluate('store/session.js', { ...common, createSessionClient, deviceContext: () => ({}),
+    createEntryQueue: () => ({ activate() {}, pruneSessions() {}, leave() {} }),
+  }, 'signedIn, sessionEndReason, requestForUser, signOut')
+  const services = evaluate('request/services.js', { ...common, ...auth, serviceAreas, confirmBrowsing, savingArea },
+    'readServices, readService')
+  return { ...services, ...auth, calls, app, configurationStatus, serviceAreas, savingArea, confirmBrowsing }
+}
+const list = v => v.readServices({ areaId: 7 })
+const show = v => v.readService({ areaId: 7, id: 15 })
+
+test('目录和详情只发本次查询，保留整数分、分钟及公开费用边界', async () => {
+  const v = runtime([ok({ ...page, category_id: 2, page: 2 }), ok(detail), ok({ ...page, items: [], max_days: null })])
+  const result = await v.readServices({ areaId: 7, categoryId: 2, page: 2 })
+  assert.equal(v.calls[0].url, 'https://services.invalid/api/apps/wechat/fixtureA/services')
+  assert.deepEqual({ ...v.calls[0].data }, { page: 2, category_id: 2, area_id: 7 })
+  const row = (await show(v)).item
+  assert.equal(row.priceCents, result.items[0].priceCents)
+  assert.equal(result.categories[0].onHomepage, true)
+  assert.equal(row.onHomepage, false)
+  assert.deepEqual([row.priceCents, row.originalPriceCents, row.durationMinutes, row.advanceMinutes], [29800, 32800, 240, 120])
+  assert.deepEqual({ ...row.overtime }, { unitMinutes: 60, unitCents: 5000 })
+  assert.equal(row.excluded, '检查费用')
+  assert.equal(v.calls[1].url, v.calls[0].url + '/15')
+  assert.deepEqual({ ...v.calls[1].data }, { area_id: 7 })
+  const empty = await list(v)
+  assert.equal(empty.items.length, 0)
+  assert.equal(empty.maxDays, null)
+  assert(v.calls.every(c => c.method === 'GET' && !c.header.Authorization))
+})
+
+test('过期仅恢复原账号后重读，切号、续登失败或退出均不转游客', async () => {
+  const v = runtime([expired, ok(credential('A')), ok(page)], 'A')
+  await list(v)
+  assert.deepEqual(v.calls.map(c => c.method), ['GET', 'POST', 'GET'])
+  assert.equal(v.calls[2].header.Authorization, 'Bearer fake-A')
+  for (const renewal of [ok(credential('B')), new Error('offline')]) {
+    const other = runtime([expired, renewal, ok(page)], 'A')
+    await assert.rejects(list(other))
+    assert.equal(other.calls.filter(c => c.method === 'GET').length, 1)
+  }
+  const quit = runtime([ok(detail)], 'A')
+  const old = show(quit)
+  await quit.signOut()
+  await assert.rejects(old)
+})
+
+test('切地区、切应用或浏览状态变化后不接收旧结果，也不让旧失败暂停新应用', async () => {
+  for (const change of [v => { v.serviceAreas.value = { id: 8 } }, v => { v.serviceAreas.value = { id: 7 } },
+    v => { v.app.value = 'fixtureB' }, v => { v.signedIn.value = true }, v => { v.savingArea.value = true }]) {
+    const v = runtime([ok(detail)])
+    const old = show(v)
+    change(v)
+    await assert.rejects(old, { code: 'service_context_changed' })
+  }
+  const disabled = { statusCode: 403, data: { status: 'disabled', provider: 'wechat', appid: 'fixtureA' } }
+  const v = runtime([disabled])
+  const old = list(v)
+  v.app.value = 'fixtureB'
+  await assert.rejects(old, { code: 'service_context_changed' })
+  assert.equal(v.configurationStatus.value, 'ready')
+  const paused = runtime([disabled])
+  await assert.rejects(list(paused), { appDisabled: true })
+  assert.equal(paused.configurationStatus.value, 'disabled')
+  await assert.rejects(show(paused))
+  assert.equal(paused.calls.length, 1)
+})
+
+test('非法输入和未确认地区不发请求', async () => {
+  const v = runtime([])
+  for (const arg of [{ areaId: 8 }, { areaId: 7, categoryId: 0 }, { areaId: 7, page: 0 }, { areaId: 7, page: 1000001 }]) {
+    await assert.rejects(v.readServices(arg))
+  }
+  await assert.rejects(v.readService({ areaId: 7, id: '15?user=1' }))
+  v.confirmBrowsing.value = true
+  await assert.rejects(list(v))
+  assert.equal(v.calls.length, 0)
+})
+
+test('拒绝串页、重复项目、错误编号、币值及畸形字段，未知字段不透传', async () => {
+  for (const change of [{ area_id: 8 }, { page: 2 }, { category_id: 2 }, { max_days: 0 }, { has_more: true },
+    { items: [item, item] }, { categories: [] }, { items: [{ ...item, price_cents: 0.1 }] }, { items: [null] }]) {
+    await assert.rejects(list(runtime([ok({ ...page, ...change })])), /未获确认/)
+  }
+  for (const change of [{ id: 16 }, { notice: {} }, { requires_presence: 1 }, { overtime: { unit_minutes: 30 } }]) {
+    await assert.rejects(show(runtime([ok({ ...detail, item: { ...detail.item, ...change } })])), /未获确认/)
+  }
+  const v = runtime([ok({ ...detail, item: { ...detail.item, overtime: null, note: 'private', rules: {} } })])
+  const { item: result } = await show(v)
+  assert.equal(result.overtime, null)
+  assert.equal('note' in result || 'rules' in result, false)
+})
+
+test('空目录与停售、地区失效、限流、网络异常严格分开', async () => {
+  for (const [statusCode, code] of [[404, 'service_unavailable'], [422, 'area_unavailable'], [429, 'rate_limited']]) {
+    const v = runtime([{ statusCode, data: { code } }])
+    await assert.rejects(show(v), { code, statusCode })
+    assert.equal(v.calls.length, 1)
+  }
+  await assert.rejects(list(runtime([new Error('offline')])), /网络连接失败/)
+  await assert.rejects(list(runtime([{ statusCode: 204 }])), /尚未确认/)
+})
