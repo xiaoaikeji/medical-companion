@@ -38,6 +38,8 @@ namespace :admins do
     post :compensation_review, on: :member
     post :review_visibility, on: :member
     post :review_photo, on: :member
+    post :review_case, on: :member
+    post :review_evidence, on: :member
     post :complaint_review, on: :member
     post :complaint_photo, on: :member
     post :compensation_photo, on: :member

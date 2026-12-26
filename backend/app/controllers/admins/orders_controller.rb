@@ -81,6 +81,41 @@ module Admins
       end
     end
 
+    def review_case
+      return head :forbidden unless user_access.coordinate_orders?
+      input = params.expect(review_case: %i[id version order_version step checked contact result no original_version basis reply privacy])
+      return head :bad_request unless %i[id order_version version].all? { |key| Directory.id(input[key]) }
+      row = @scope.appointments.find(Directory.id(params[:id]))
+      location = admins_order_path(row, @base.merge(list_page_params, anchor: "review-#{input[:id]}"))
+      Appointments::ReviewCases.handle!(current_admin, row.id, review_id: input[:id], version: input[:version].to_i,
+        order_version: input[:order_version].to_i, step: input[:step], checked: input[:checked], contact: input[:contact],
+        result: input[:result], no: input[:no], original_version: Directory.id(input[:original_version]),
+        basis: input[:basis], reply: input[:reply], privacy: input[:privacy])
+      redirect_to location, notice: "办理记录已保存", status: :see_other
+    rescue Patients::Denied
+      head :forbidden
+    rescue Catalog::Error => error
+      return redirect_to location, alert: error.message, status: :see_other if row.reload.lock_version.to_s != input[:order_version]
+      @case_input = input
+      flash.now[:alert] = error.message
+      show
+      render :show, status: :unprocessable_content
+    rescue ActiveRecord::StaleObjectError, ActiveRecord::LockWaitTimeout, ActiveRecord::Deadlocked
+      redirect_to location, alert: "办理中，请核对最新进度", status: :see_other
+    end
+
+    def review_evidence
+      response.headers["Cache-Control"] = "private, no-store"
+      return head :forbidden unless user_access.coordinate_orders? && params[:mode].in?(%w[view download])
+      row = @scope.appointments.find(Directory.id(params[:id]))
+      type, data = Appointments::ReviewAppeal.staff_photo(current_admin, row.id, review_id: params[:review_id],
+        no: params[:no], kind: params[:kind], attachment_id: Directory.id(params[:attachment_id]))
+      send_data data, type: type, disposition: params[:mode] == "download" ? "attachment" : "inline",
+        filename: "proof.#{MediaUpload::IMAGES.key(type)}"
+    rescue Patients::Denied, MediaUpload::Invalid, ActiveRecord::RecordNotFound
+      head :not_found
+    end
+
     def review_visibility
       return head :forbidden unless user_access.coordinate_orders?
       input = params.expect(review_visibility: %i[id order_version version step reason checked])

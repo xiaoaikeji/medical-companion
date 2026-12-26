@@ -3,7 +3,11 @@ module Appointments
     ACTIONS = { "appointment.review_added" => "提交评价", "appointment.review_changed" => "更新评价",
       "appointment.review_checked" => "记录评价检测", "appointment.review_late" => "忽略过期评价检测",
       "appointment.review_hidden" => "隐藏隐私评价", "appointment.review_restored" => "恢复评价",
-      "appointment.review_photo" => "核对评价图片" }.freeze
+      "appointment.review_photo" => "核对评价图片", "appointment.review_low" => "登记差评提醒",
+      "appointment.review_contact" => "记录差评联系", "appointment.review_finish" => "完成差评跟进",
+      "appointment.review_appealed" => "提交评价申诉", "appointment.review_accept" => "受理评价申诉",
+      "appointment.review_keep" => "申诉结案保留现状", "appointment.review_hide" => "申诉结案隐藏当前版",
+      "appointment.review_evidence" => "核对申诉材料" }.freeze
     WARNING = "请勿上传患者姓名、病历、处方、证件或联系方式。"
     private_class_method :new
 
@@ -192,6 +196,7 @@ module Appointments
       end
       @item["published_at"] ||= @now.iso8601(6) if row.public?
       row.save!
+      ReviewCases.sync!(row, @now)
       @order.save!
       self.class.audit!(row, actor, event, status: row.status)
     end

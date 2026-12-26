@@ -154,6 +154,9 @@ class OperationLogDetails
     if log.category == "appointment" && Appointments::Reviews::ACTIONS.key?(log.action)
       fields = { "操作" => Appointments::Reviews::ACTIONS.fetch(log.action), "评价编号" => Directory.id(log.details["review_id"]),
         "版本" => Directory.id(log.details["checked_version"] || log.details["version"]) }
+      no = log.details["appeal_no"]
+      fields["申诉编号"] = no if no.is_a?(String) && BusinessNumber::FORMAT.match?(no)
+      fields["被申诉版本"] = Directory.id(log.details["original_version"]) if log.details["original_version"]
       return Projection.new(fields.compact, false)
     end
     if log.category == "settings" && log.action == Appointments::ReviewRules::ACTION

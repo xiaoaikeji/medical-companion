@@ -1,0 +1,115 @@
+<% task = review.follow_up
+   appeal = review.appeal
+   states = { "pending" => "待办理", "processing" => "处理中", "closed" => "已办结" }
+   labels = Appointments::ReviewCases::STEPS
+   triggers = [] %>
+<% if task %>
+  <div class="border-top mt-3 pt-3">
+    <div class="d-flex gap-2 align-items-center flex-wrap">
+      <h3 class="mb-0">差评跟进</h3>
+      <span class="badge bg-<%= task["status"] == "closed" ? "secondary" : "orange" %>-lt"><%= states[task["status"]] %></span>
+      <%= render "admins/shared/field_help", label: "查看跟进说明", text: "只记录联系情况和办理结果。改分或隐藏会更新同一条跟进，不影响佣金或退款。" %>
+      <% unless task["status"] == "closed" %>
+        <div class="ms-sm-auto d-flex gap-2 flex-wrap">
+          <% %w[contact finish].each do |step| %>
+            <% triggers << step %>
+            <button type="button" class="btn btn-sm <%= 'btn-primary' if step == 'contact' %>" data-bs-toggle="modal" data-bs-target="#review-<%= review.id %>-<%= step %>">
+              <%= render "layouts/admins/icon", name: step == "contact" ? :edit : :check %><%= labels[step] %>
+            </button>
+          <% end %>
+        </div>
+      <% end %>
+    </div>
+    <% original = review.control["history"].fetch(task["notified"].first - 1) %>
+    <p class="mt-2 mb-0 text-secondary">第 <%= original["version"] %> 版 <%= original["rating"] %> 星 · <%= commission_time(task["submitted_at"]) %> 提醒
+      <% if !task["active"] %> · 当前版本已不符合提醒条件<% end %>
+    </p>
+    <% if task["events"].any? %>
+      <ol class="timeline mt-3 mb-2">
+        <% task["events"].reverse_each do |event| %>
+          <li class="timeline-event">
+            <div class="timeline-event-icon rounded-circle bg-blue-lt"><%= render "layouts/admins/icon", name: :history %></div>
+            <div class="timeline-event-card text-break">
+              <strong><%= labels[event["step"]] %> · 第 <%= event["version"] %> 版</strong>
+              <span class="text-secondary">经办人 #<%= event["actor_id"] %> · <%= commission_time(event["at"]) %></span>
+              <div><%= review.read(event["contact"], "contact", event["version"]) %></div>
+              <% if event["result"] %><div>处理结果 · <%= review.read(event["result"], "result", event["version"]) %></div><% end %>
+            </div>
+          </li>
+        <% end %>
+      </ol>
+    <% end %>
+  </div>
+<% end %>
+<% if appeal %>
+  <% original = review.appealed_version
+     changed = appeal["version"] != review.version
+     no = appeal.fetch("no")
+     actions = case appeal["status"]
+       when "pending" then ["accept"]
+       when "processing" then ["keep", ("hide" if review.status != 3 && (review.content || review.current["photos"].any?))].compact
+       else []
+     end %>
+  <div class="border-top mt-3 pt-3">
+    <div class="d-flex align-items-center gap-2 flex-wrap">
+      <h3 class="mb-0">评价申诉</h3>
+      <span class="badge bg-<%= actions.any? ? "blue" : "secondary" %>-lt"><%= states[appeal["status"]] %></span>
+      <%= render "admins/shared/field_help", label: "查看申诉说明", text: "对照被申诉版本、当前版与实际履约。不得替下单人改星，只有核实隐私问题才能隐藏当前版。" %>
+      <div class="ms-sm-auto d-flex gap-2 flex-wrap">
+        <% actions.each do |step| %>
+          <% triggers << step %>
+          <button type="button" class="btn btn-sm <%= step == 'hide' ? 'btn-outline-danger' : 'btn-primary' %>" data-bs-toggle="modal" data-bs-target="#review-<%= review.id %>-<%= step %>">
+            <%= render "layouts/admins/icon", name: step == "hide" ? :alert : :check %><%= labels[step] %>
+          </button>
+        <% end %>
+      </div>
+    </div>
+    <div class="text-secondary my-2">申诉编号 <%= no %> · <%= commission_time(appeal["submitted_at"]) %> 提交</div>
+    <p class="text-break mb-2"><strong>申诉原因</strong>　<%= review.read(appeal["reason"], "appeal/#{no}", appeal["version"]) %></p>
+    <% if changed %>
+      <div class="bg-gray-50 p-3 rounded text-break">
+        <strong>被申诉的第 <%= original["version"] %> 版 · <%= original["rating"] %> 星</strong>
+        <span class="text-secondary">当前第 <%= review.version %> 版 · <%= review.rating %> 星，见上方</span>
+        <% if original["content"] %><div><%= review.read(original["content"], "text", original["version"]) %></div><% end %>
+      </div>
+    <% else %>
+      <div class="text-secondary">被申诉的是上方第 <%= original["version"] %> 版</div>
+    <% end %>
+    <% { "proof" => appeal["attachment_ids"], "original" => (changed ? original["photos"].pluck("id") : []) }.each do |kind, ids| %>
+      <% ids.each_with_index do |id, index| %>
+        <div class="mt-2 d-flex flex-wrap align-items-center gap-3">
+          <span><%= kind == "proof" ? "申诉凭证" : "原版图片" %> <%= index + 1 %></span>
+          <% { "view" => ["查看", :eye], "download" => ["下载", :export] }.each do |mode, (label, icon)| %>
+            <%= button_to review_evidence_admins_order_path(order),
+                  params: { review_id: review.id, no: no, kind: kind, attachment_id: id, mode: mode },
+                  form: { target: "_blank", rel: "noopener", class: "d-flex" }, class: proof_class do %>
+              <%= render "layouts/admins/icon", name: icon, icon_class: "icon-sm" %><%= label %>
+            <% end %>
+          <% end %>
+        </div>
+      <% end %>
+    <% end %>
+    <% if appeal["accepted_at"] %>
+      <ol class="timeline mt-3 mb-2">
+        <% if appeal["closed_at"] %>
+          <li class="timeline-event">
+            <div class="timeline-event-icon rounded-circle bg-green-lt"><%= render "layouts/admins/icon", name: :check %></div>
+            <div class="timeline-event-card text-break">
+              <strong>第 <%= appeal["decided_version"] %> 版 · <%= labels[appeal["decision"]] %></strong>
+              <span class="text-secondary">经办人 #<%= appeal["operator_id"] %> · <%= commission_time(appeal["closed_at"]) %></span>
+              <div>内部依据 · <%= review.read(appeal["basis"], "basis/#{no}", appeal["decided_version"]) %></div>
+              <div>告知申诉人 · <%= review.read(appeal["reply"], "reply/#{no}", appeal["decided_version"]) %></div>
+            </div>
+          </li>
+        <% end %>
+        <li class="timeline-event">
+          <div class="timeline-event-icon rounded-circle bg-blue-lt"><%= render "layouts/admins/icon", name: :history %></div>
+          <div class="timeline-event-card py-1">受理申诉 · 经办人 #<%= appeal["accepted_by"] %> · <%= commission_time(appeal["accepted_at"]) %></div>
+        </li>
+      </ol>
+    <% end %>
+  </div>
+<% end %>
+<% triggers.each do |step| %>
+  <%= render "review_case_dialog", review: review, order: order, step: step, label: labels.fetch(step) %>
+<% end %>

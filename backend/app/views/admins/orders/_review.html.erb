@@ -42,6 +42,9 @@
         <% end %>
       </div>
     <% end %>
+    <% if review.follow_up || review.appeal %>
+      <%= render "review_cases", review: review, order: order, proof_class: proof_class %>
+    <% end %>
     <% if review.control["moderation"] %>
       <ol class="timeline mt-3 mb-0">
         <% review.control["moderation"].reverse_each do |event| %>

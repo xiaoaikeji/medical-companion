@@ -282,13 +282,245 @@ class AppointmentReviewTest < ActionDispatch::IntegrationTest
     assert_equal [ 5 ], Flow.public_entries(successor.id).pluck(:rating)
     assert_equal @worker.id, @row.reload.details["commission_payee_id"]
     as_worker { assert_raises(Patients::Denied) { submit_review(session: @session, direction: 2) } }
-    as_worker(@other) { submit_review(session: @c, direction: 2) }
+    as_worker { assert_raises(Patients::Denied) { Appeal.received(@session, @row.id) } }
+    as_worker(@other) do
+      submit_review(session: @c, direction: 2)
+      Appeal.request!(@c, @row.id, review_id: review.id, version: 1, reason: "已核实交接")
+    end
+    assert_equal @other.id, review.appeal["applicant_id"]
     assert_equal [ successor.id ], Review.distinct.pluck(:taker_id)
     @row.reload.details.delete("review_controls")
     assert_not @row.save
   end
 
+  Cases = Appointments::ReviewCases
+  Appeal = Appointments::ReviewAppeal
+
+  test "one low follow-up per direction, edit pending, later approved high, separate internal rating, history and refunds" do
+    pending
+    complete
+    state = finances
+    low = submit_review(rating: 1)
+    as_worker { submit_review(session: @session, direction: 2, rating: 2) }
+    assert_equal 2, Cases.pending(@desk).size
+    assert_equal 2, Log.where(action: "appointment.review_low").count
+    assert_equal [ 1 ], entries.pluck(:rating)
+    assert_raises(Catalog::Error) { handle_review_case("contact", contact: "") }
+    fail_audit("contact") { handle_review_case("contact") }
+    assert_empty review.follow_up["events"]
+    handle_review_case("contact")
+    at = review.follow_up["submitted_at"]
+    travel 23.hours
+    submit_review(key: "edit", version: 1, photos: [ image ])
+    assert_empty entries
+    assert_equal false, review.follow_up["active"]
+    travel 2.hours
+    detection do
+      Scan.dispatch(low[:id])
+      assert_equal :recorded, answer(0)
+      assert_equal :replayed, answer(0)
+    end
+    assert_equal [ 5 ], entries.pluck(:rating)
+    assert_equal [ "processing", false, at, 2, 5 ], review.follow_up.values_at("status", "active", "submitted_at", "version", "rating")
+    assert_equal [ 1 ], review.follow_up["notified"]
+    assert_equal 1, review.follow_up["events"].size
+    assert_raises(Catalog::Error) { handle_review_case("finish", result: "") }
+    handle_review_case("finish")
+    assert_equal 1, Cases.pending(@desk).size
+    assert_equal "closed", review.follow_up["status"]
+    assert_raises(Catalog::Error) { handle_review_case("finish") }
+    assert_equal state, finances
+    assert_not_includes @row.reload.details.to_s, "已与本人联系"
+  end
+
+  test "a low version is notified once after release, including restore and a new threshold" do
+    pending
+    complete
+    record = Setting.create!(key: "reviews", settings: { "low_stars" => 2 })
+    submit_review(rating: 3)
+    assert_nil review.follow_up
+    b = submit_review(version: 1, key: "edit", content: "核实评分", rating: 2)
+    detection do
+      Scan.dispatch(b[:id])
+      answer(0)
+    end
+    assert_equal [ 2 ], review.follow_up["notified"]
+    record.update!(settings: { "low_stars" => 1 })
+    moderate("hide")
+    assert_not review.follow_up["active"]
+    moderate("restore")
+    assert review.follow_up["active"]
+    assert_equal 1, Log.where(action: "appointment.review_low").count
+  end
+
+  test "received review verifies actual worker, photos stay private and a stale appeal never restores or hides the new version" do
+    pending
+    complete
+    old = submit_review(content: "旧版内容", rating: 2, photos: [ image ])
+    detection do
+      Scan.dispatch(old[:id])
+      answer(0)
+      answer(1)
+    end
+    before = finances
+    assert_raises(Patients::Denied) { Appeal.received(@session, @row.id) }
+    as_worker do
+      assert_raises(Patients::Denied) { Appeal.received(@a, @row.id) }
+      assert_raises(Catalog::Error) { appeal(reason: "") }
+      assert_raises(Catalog::Error) { appeal(version: 9) }
+      fail_audit("appealed") { appeal(photos: [ image ]) }
+      assert_nil review.appeal
+      assert_empty review.appeal_photos
+    end
+    claim = as_worker { appeal(photos: [ image ]) }
+    assert_match BusinessNumber::FORMAT, claim["no"]
+    assert_equal claim, as_worker { appeal }
+    assert_equal [ 2 ], entries.pluck(:rating)
+    proof = { no: claim["no"], attachment_id: claim["attachment_ids"].first }
+    assert_equal "image/jpeg", as_worker { Appeal.photo(@session, @row.id, **proof) }.first
+    assert_raises(Patients::Denied) { Appeal.photo(@session, @row.id, **proof) }
+    assert_raises(Patients::Denied) { Flow.public_photo(old[:id], version: 1, attachment_id: proof[:attachment_id]) }
+    assert_raises(Patients::Denied) { Appeal.staff_photo(@desk, @row.id, review_id: old[:id], kind: "proof", **proof.merge(no: "other")) }
+    assert_raises(Catalog::Error) { handle_review_case("keep") }
+    handle_review_case("accept")
+    stale = version
+    submit_review(version: 1, key: "second", rating: 5, content: "新版内容")
+    detection do
+      Scan.dispatch(old[:id])
+      answer(0)
+    end
+    assert_equal [ 5 ], entries.pluck(:rating)
+    assert_raises(Catalog::Error) { handle_review_case("hide", order_version: stale, version: 1) }
+    assert_equal "image/jpeg", Appeal.staff_photo(@desk, @row.id, review_id: old[:id], no: claim["no"],
+      attachment_id: old[:photos].first, kind: "original").first
+    moderate("hide")
+    fail_audit("keep") { handle_review_case("keep") }
+    assert_equal "processing", review.appeal["status"]
+    handle_review_case("keep")
+    assert_empty entries
+    assert_equal 1, review.appeal["version"]
+    assert_equal 2, review.appeal["decided_version"]
+    assert_raises(Catalog::Error) { handle_review_case("keep") }
+    progress = as_worker { Appeal.received(@session, @row.id) }
+    assert_equal "已核实并保留处理结果", progress.dig(:appeal, "reply")
+    assert_equal progress[:appeal], as_worker { appeal }
+    assert_equal 1, review.control["appeals"].size
+    [ "内部履行依据", "原版申诉理由", "旧版内容", "新版内容" ].each do |value|
+      assert_not_includes progress.to_s, value
+      assert_not_includes Log.pluck(:details).to_s, value
+      assert_not_includes @row.reload.details.to_s, value
+    end
+    assert_equal before, finances
+    @taker.update_columns(user_id: @other.id)
+    as_worker { assert_raises(Patients::Denied) { Appeal.received(@session, @row.id) } }
+    as_worker(@other) { assert_raises(Patients::Denied) { Appeal.received(@c, @row.id) } }
+  end
+
+  test "hiding requires verified privacy on the actual version and final audit failure restores score, follow-up and outcome" do
+    pending
+    complete
+    a = submit_review(rating: 2, content: "示例内容")
+    detection do
+      Scan.dispatch(a[:id])
+      answer(0)
+    end
+    as_worker { appeal }
+    handle_review_case("accept")
+    assert_raises(Catalog::Error) { handle_review_case("hide", privacy: "0") }
+    assert_raises(Catalog::Error) { handle_review_case("hide", basis: "") }
+    assert_raises(Patients::Denied) { handle_review_case("hide", original_version: 2) }
+    fail_audit("hide") { handle_review_case("hide") }
+    assert_equal 1, entries.size
+    assert review.follow_up["active"]
+    assert_equal "processing", review.appeal["status"]
+    assert_equal %i[appeal follow_up], Cases.pending(@desk).pluck(:kind).sort
+    handle_review_case("hide")
+    assert_equal [ :follow_up ], Cases.pending(@desk).pluck(:kind)
+    assert_empty entries
+    assert_not review.follow_up["active"]
+    assert_equal "closed", review.appeal["status"]
+    assert_equal 1, Log.where(action: "appointment.review_hidden").count
+    assert_equal "hide", review.appeal["decision"]
+  end
+
+  test "case filters stay scoped and actions, evidence, logs and old links recheck permissions" do
+    pending
+    complete
+    a = submit_review(rating: 2, content: "原评价摘要")
+    detection do
+      Scan.dispatch(a[:id])
+      answer(0)
+    end
+    claim = as_worker { appeal(photos: [ image ]) }
+    sign_in @desk
+    context = { owner: @buyer.id, patient: @patient.id, app_id: @apps.first.id, q: @row.order_no, review: "appeal" }
+    %w[low appeal].each do |key|
+      get admins_orders_path(context.merge(review: key))
+      assert_response :ok
+      assert_select "tbody tr", 1
+      assert_not_includes response.body, "原版申诉理由"
+    end
+    get admins_order_path(@row, context)
+    assert_response :ok
+    assert_includes response.body, "受理申诉"
+    assert_includes response.body, "原版申诉理由"
+    url = review_case_admins_order_path(@row, context)
+    proof_url = review_evidence_admins_order_path(@row)
+    proof = { no: claim["no"], kind: "proof", attachment_id: claim["attachment_ids"].first, mode: "download", review_id: a[:id] }
+    post proof_url, params: proof
+    assert_response :ok
+    assert_includes response.headers["Cache-Control"], "no-store"
+    assert_equal "image/jpeg", response.media_type
+    post proof_url, params: proof.merge(kind: "original")
+    assert_response :not_found
+    input = { id: a[:id], version: 1, order_version: version, step: "accept", no: claim["no"], original_version: 1, checked: "1" }
+    post url, params: { review_case: input }
+    assert_redirected_to admins_order_path(@row, context.merge(anchor: "review-#{a[:id]}"))
+    follow_redirect!
+    assert_includes response.body, "保留现状"
+    assert_no_difference("Log.count") { post url, params: { review_case: input } }
+    event = Log.find_by!(action: "appointment.review_accept")
+    get admins_operation_log_path(event)
+    assert_response :ok
+    assert_includes response.body, claim["no"]
+    assert_not_includes response.body, "原版申诉理由"
+    input.merge!(order_version: version, step: "keep", basis: "内部依据")
+    post url, params: { review_case: input }
+    assert_response :unprocessable_content
+    assert_select "#review-#{a[:id]}-keep[data-reopen]"
+    assert_select "#review-#{a[:id]}-keep textarea", text: "内部依据"
+    consent = Setting.find_by!(key: "admin_user_access:#{@desk.id}")
+    consent.update!(settings: consent.settings.merge("app_ids" => [ @apps.last.id ]))
+    post proof_url, params: proof
+    assert_response :not_found
+    post url, params: { review_case: input.merge(reply: "已核实") }
+    assert_response :not_found
+    get admins_operation_log_path(event)
+    assert_response :not_found
+    assert_empty Cases.pending(@desk)
+    assert_equal "processing", review.appeal["status"]
+  end
+
   private
+
+  def review = Review.find_by!(order_id: @row.id, direction: 1)
+
+  def finances
+    @row.reload
+    [ @row.status, @row.refund_status, @row.refunded, @row.details["commission"].deep_dup, Fund.count, @taker.reload.status ]
+  end
+
+  def appeal(**args)
+    Appeal.request!(@session, @row.id, **{ review_id: review.id, version: 1, reason: "原版申诉理由" }.merge(args))
+  end
+
+  def handle_review_case(step, **args)
+    row = review
+    Cases.handle!(@desk, @row.id, **{ review_id: row.id, version: row.version, order_version: version,
+      checked: "1", step: step, no: row.appeal&.fetch("no"), original_version: 1, contact: "已与本人联系",
+      result: "已核实完毕", basis: "内部履行依据", reply: "已核实并保留处理结果", privacy: "1" }.merge(args))
+  end
+
 
   def detection
     @jobs = []

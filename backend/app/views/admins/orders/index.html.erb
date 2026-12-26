@@ -95,6 +95,15 @@ primary, more = rows.partition { |row| row[:key].in?(%i[status material]) || row
                 <% late = cases.any? { |c| c.overdue?(:response) || c.overdue?(:feedback) } %>
                 <div class="<%= late ? 'text-danger' : 'text-primary' %>"><%= late ? "投诉超时" : "投诉待跟进" %></div>
               <% end %>
+              <% if user_access.coordinate_orders? %>
+                <% controls = order.details.fetch("review_controls", {}).values %>
+                <% if controls.any? { |c| c.dig("follow_up", "status").in?(%w[pending processing]) } %>
+                  <div class="text-primary">差评待跟进</div>
+                <% end %>
+                <% if controls.any? { |c| c.fetch("appeals", {}).values.any? { |a| a["status"].in?(%w[pending processing]) } } %>
+                  <div class="text-primary">申诉待办理</div>
+                <% end %>
+              <% end %>
               <% if order.compensation && user_access.coordinate_orders? %>
                 <div class="text-primary">补偿<%= Appointments::Compensation::STATES[order.compensation["status"]] %></div>
               <% end %>

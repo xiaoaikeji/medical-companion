@@ -11,11 +11,13 @@ module Admins
     GROUPS = { "materials" => "材料待办", "overdue" => "补交超时" }.freeze
     MATERIALS = GROUPS.merge(Appointments::Materials::LABELS).freeze
 
-    REVIEWS = { "public" => "已公开", "checking" => "待检测", "rejected" => "检测异常", "hidden" => "已隐藏",
+    REVIEWS = { "low" => "差评待跟进", "appeal" => "申诉待办理", "public" => "已公开", "checking" => "待检测", "rejected" => "检测异常", "hidden" => "已隐藏",
       "internal" => "内部评价" }.freeze
 
     def self.review_matches(key)
       case key
+      when "low" then Review.following
+      when "appeal" then Review.appealing
       when "public" then Review.published
       when "internal" then Review.where(direction: 2)
       when "checking" then Review.where(status: 0)

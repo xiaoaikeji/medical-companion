@@ -262,7 +262,8 @@ module AdminsHelper
     actions.merge!(Withdrawal::ACTIONS).merge!(Withdrawal::HANDLING) if user_access.read_withdrawals?
     if user_access.coordinate_orders?
       reviews = Appointments::Reviews::ACTIONS
-      actions.merge!(user_access.global_admin? ? reviews : reviews.slice("appointment.review_hidden", "appointment.review_restored", "appointment.review_photo"))
+      actions.merge!(user_access.global_admin? ? reviews : reviews.except("appointment.review_added", "appointment.review_changed",
+        "appointment.review_checked", "appointment.review_late", "appointment.review_low", "appointment.review_appealed"))
       events = Appointments::Complaint::ACTIONS
       actions.merge!(user_access.global_admin? ? events : events.except("appointment.complaint_submitted", "appointment.complaint_withdrawn"))
     end
