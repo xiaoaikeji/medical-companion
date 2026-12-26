@@ -15,7 +15,7 @@ function wheel(region, scene = '标准') {
   const calls = []
   let visible
   const props = { region, regions: regionOptions(scene), provinces: cityProvinces, choosing: true }
-  const script = view.split('<script setup>')[1].split('</script>')[0].replace(/^import .*$/gm, '')
+  const script = read('components/custom-region-third/custom-region-third.vue').split('<script setup>')[1].split('</script>')[0].replace(/^import .*$/gm, '')
   const controls = runInNewContext(script + '\n;({selected,groups,roll,moving,confirm})', {
     ref, computed, defineProps: () => props, defineEmits: () => (...args) => calls.push(args),
     watch(get, callback, options) { if (options?.immediate) { visible = callback; callback(get()) } },

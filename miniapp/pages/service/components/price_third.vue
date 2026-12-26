@@ -1,0 +1,140 @@
+<script setup>
+import { computed, ref, watch } from 'vue'
+import { formatMinutes } from '@/utils/catalog.js'
+
+const props = defineProps({
+  groups: Array, category: String, region: String, switchable: Boolean,
+  failed: Boolean, loading: Boolean, picking: Boolean,
+})
+const emit = defineEmits(['choose', 'retry', 'orders', 'group', 'service', 'pick', 'close'])
+const active = computed(() => props.groups.find(g => g.id === props.category) || props.groups[0])
+// 选中的分类排到最前，其他分类仍可连续往下看。
+const sections = computed(() => active.value
+  ? [active.value, ...props.groups.filter(group => group !== active.value)] : [])
+const entries = computed(() => sections.value.flatMap(group => group.items))
+const pickLabel = computed(() => entries.value.some(item => !item.reason) ? '选择项目预约'
+  : entries.value.some(item => item.offSale && !item.stopped) ? '查看旧卡兑换项目' : '')
+const extraFees = computed(() => entries.value
+  .filter(item => item.extra && !item.perVisit && !item.stopped))
+const missing = ref({})
+watch(() => props.groups, () => { missing.value = {} })
+</script>
+
+<template>
+  <view class="yellow">
+    <view class="banner">
+      <image src="/static/care/guide.png" class="guide" mode="aspectFit" />
+      <view class="byline">小艾陪诊</view>
+      <view class="slogan">“陪诊服务<view>价格清单”</view></view>
+    </view>
+    <view class="directory">
+      <view v-if="active" class="categories">
+        <view v-for="group in groups" :key="group.id" class="category" :class="{ active: active.id === group.id }"
+          aria-role="tab" :aria-selected="active.id === group.id" hover-class="pressed" @tap="emit('group', group.id)">
+          <image v-if="active.id === group.id" class="curve" src="/static/care/c-curve.svg" />
+          <text>{{ group.name }}</text>
+        </view>
+      </view>
+      <view class="city-row" :aria-role="switchable ? 'button' : 'text'" @tap="switchable && emit('choose')">
+        <text class="city-label">服务地区</text><text class="city">{{ region || (switchable ? '请选择' : '暂无开放地区') }}</text>
+        <text class="switch" v-if="switchable">切换城市 ›</text>
+      </view>
+    </view>
+    <view v-if="failed" class="empty">暂时无法读取服务价格<button @tap="emit('retry')">重新加载</button></view>
+    <view v-else-if="!region" class="empty">
+      {{ switchable ? '按实际服务地点选择城市' : '暂未开放预约，已有订单仍可查看' }}
+      <button v-if="switchable" @tap="emit('choose')">选择城市</button>
+      <button v-else @tap="emit('orders')">查看订单</button>
+    </view>
+    <view v-else-if="loading" class="empty">正在加载价格…</view>
+    <view v-else-if="!active" class="empty">当前地区暂无服务</view>
+    <view v-for="group in sections" v-else :key="group.id" class="section">
+      <view class="heading">{{ group.name }}</view>
+      <view class="items">
+        <view v-if="!group.items.length" class="absent">此分类暂无服务</view>
+        <view v-for="item in group.items" :key="item.id" class="entry" aria-role="button" hover-class="pressed"
+          @tap="emit('service', item.id)">
+          <image v-if="item.photo && !missing[item.id]" class="pic" :src="item.photo" mode="aspectFill" @error="missing[item.id] = true" />
+          <image v-else class="pic" src="/static/care/c-plan.svg" />
+          <view class="copy">
+            <view class="name">{{ item.name }}</view>
+            <view class="timing" :class="{ warn: item.reason }">{{ item.reason || (item.perVisit ? '按次服务' : '服务时间 ' + item.duration) }}</view>
+          </view>
+          <view class="cost">
+            <view><text class="money">{{ item.price }}</text> 元/{{ item.unit }}</view>
+            <text v-if="item.original > item.price && !item.reason" class="original">原价 ¥{{ item.original }}</text>
+          </view>
+        </view>
+      </view>
+    </view>
+  </view>
+  <view v-if="entries.length" class="tips">
+    <view class="plus">加时收费</view>
+    <view v-for="item in extraFees" :key="item.id">{{ item.name }}加时 {{ item.extra }} 元 / {{ formatMinutes(item.extraUnitMinutes) }}，须双方确认后另付。</view>
+    <view>{{ extraFees.length ? '其余项目不支持付费加时。' : '当前项目不支持付费加时。' }}</view>
+    <view>以上为服务基础价，优惠和用卡以确认订单为准。</view>
+  </view>
+  <template v-if="pickLabel">
+    <view class="spacer" />
+    <view class="bar"><button class="pick" hover-class="pressed" @tap="emit('pick')">{{ pickLabel }}</button></view>
+    <custom-panel v-if="picking" title="选择服务项目" @close="emit('close')">
+      <view v-for="group in sections" :key="group.id">
+        <view v-if="group.items.length" class="pick-group">{{ group.name }}</view>
+        <view v-for="item in group.items" :key="item.id" class="pick-item" @tap="emit('service', item.id)">
+          <view>{{ item.name }}<view v-if="item.reason" class="timing warn">{{ item.reason }}</view></view>
+          <text>{{ item.price }} 元/{{ item.unit }} ›</text>
+        </view>
+      </view>
+    </custom-panel>
+  </template>
+</template>
+
+<style scoped>
+.yellow { background:linear-gradient(155deg,#fffc83,#fffcad 800rpx,#fff982); padding:0 24rpx 24rpx; border-radius:0 0 24rpx 24rpx; }
+.banner { position:relative; overflow:hidden; height:304rpx; padding:49rpx 30rpx 0; box-sizing:border-box; }
+.banner::before { content:''; position:absolute; right:-40rpx; top:0; width:340rpx; height:340rpx; background:radial-gradient(circle,#fffce2,transparent 72%); }
+.guide { position:absolute; top:21rpx; right:6rpx; height:350rpx; width:322rpx; }
+.byline { font-size:25rpx; font-weight:600; letter-spacing:5rpx; margin-bottom:20rpx; }
+.slogan { font-weight:900; font-size:59rpx; line-height:1.17; letter-spacing:-2rpx; transform:skewX(-9deg); color:#171712; }
+.slogan view { padding-left:80rpx; }
+.directory,.items,.empty { background:white; border-radius:22rpx; overflow:hidden; }
+.directory { padding-bottom:24rpx; }
+.categories { background:linear-gradient(105deg,#ea4c93,#ea4751); display:flex; }
+.category { flex:1; min-height:44px; height:86rpx; font-size:max(13px,28rpx); color:white; position:relative; display:flex; align-items:center; justify-content:center; }
+.category text { position:relative; }
+.curve { position:absolute; width:100%; height:100%; inset:0; }
+.active { color:#202126; font-weight:650; }
+.active::after { content:''; position:absolute; height:6rpx; width:42rpx; border-radius:5rpx; background:#f9e965; bottom:6rpx; }
+.active:first-child::before,.active:last-child::before { content:''; position:absolute; top:0; bottom:0; width:50%; background:white; }
+.active:first-child::before { left:0; }
+.active:last-child::before { right:0; }
+.city-row { display:flex; align-items:center; margin:22rpx 28rpx 0; min-height:44px; padding:0 20rpx; border-radius:11rpx; background:#f8f8f7; font-size:max(12px,25rpx); gap:16rpx; }
+.city-label,.switch { flex:none; color:#b54e1d; }
+.switch { margin-left:auto; }
+.city { overflow-wrap:anywhere; }
+.heading { font-size:34rpx; font-weight:700; transform:skewX(-7deg); padding:20rpx 30rpx; }
+.items { padding:5rpx 36rpx; box-shadow:0 6rpx 24rpx #875e1412; }
+.entry,.pick-item { display:flex; align-items:center; min-height:136rpx; gap:22rpx; }
+.pic { flex:none; width:84rpx; height:84rpx; border-radius:50%; background:#f8f9f8; }
+.copy { flex:1; min-width:0; padding:14rpx 0; overflow-wrap:anywhere; }
+.name { font-weight:600; font-size:30rpx; }
+.timing,.absent { margin-top:10rpx; color:#72757b; font-size:max(12px,24rpx); }
+.warn { color:#af4c18; }
+.absent,.empty { text-align:center; padding:42rpx 0; }
+.empty { margin-top:22rpx; font-size:28rpx; }
+.cost { text-align:right; flex:none; font-size:26rpx; color:#252326; font-variant-numeric:tabular-nums; }
+.money { font-size:41rpx; font-weight:600; }
+.original { color:#a0603c; border:1rpx dashed #d6a782; padding:0 6rpx; font-size:max(11px,21rpx); text-decoration:line-through; }
+.tips { padding:43rpx 34rpx 48rpx; background:#f4f5f8; color:#65676c; font-size:max(12px,25rpx); text-align:center; line-height:1.75; }
+.plus { font-size:31rpx; font-weight:650; color:#ca5c23; margin-bottom:12rpx; }
+.spacer { height:144rpx; }
+.bar { position:fixed; left:0; right:0; padding:35rpx 42rpx 13rpx; bottom:calc(max(49px,108rpx) + env(safe-area-inset-bottom)); background:white; border-radius:34rpx 34rpx 0 0; box-shadow:0 -4rpx 28rpx #4037110c; z-index:4; }
+.pick,.empty button { border:0; line-height:max(44px,96rpx); font-size:35rpx; border-radius:60rpx; color:white; background:#ed752d; }
+.pressed { opacity:.72; }
+.pick::after,.empty button::after { border:0; }
+.empty button { width:60%; font-size:30rpx; margin-top:28rpx; }
+.pick-item { min-height:104rpx; font-size:30rpx; justify-content:space-between; border-bottom:1px solid #eef1f1; }
+.pick-group { font-size:26rpx; color:#956044; padding:15rpx 16rpx; background:#fff9e4; border-radius:12rpx; }
+.pick-item text { flex:none; color:#ac501f; }
+@media(max-width:340px) { .items { padding:5rpx 24rpx; } .entry { gap:16rpx; } }
+</style>

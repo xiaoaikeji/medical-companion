@@ -1,5 +1,6 @@
 <script setup>
-import { secondAppearance } from '@/store/appearance.js'
+import DetailThird from './components/detail_third.vue'
+import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
 import { careIcons } from '@/config/care-icons.js'
 import { computed, ref, watch, nextTick } from 'vue'
 import { onLoad, onShow, onPullDownRefresh, onUnload } from '@dcloudio/uni-app'
@@ -40,6 +41,12 @@ function useCard(p) {
   if (!cards.value.some(c => c.id === p.id)) return toast('权益已变化，请重新核对')
   go('booking/index', { id: id.value, pass: p.pass, group: p.group })
 }
+const action = computed(() => redeem.value ? (owner.value ? '使用旧卡预约' : '登录查看次卡')
+  : reason.value ? '暂停预约' : person.value && !selected.value ? '重新选人' : '立即预约')
+function pickPerson() {
+  refresh()
+  if (item.value && !reason.value) panel.value = '选择服务人员'
+}
 const duration = computed(() => item.value && serviceDuration(item.value))
 function browse() {
   uni.switchTab({ url: '/pages/service/index' })
@@ -53,7 +60,7 @@ function book() {
   }
   if (reason.value) return toast(reason.value)
   if (person.value && !selected.value) {
-    if (secondAppearance.value) panel.value = '选择服务人员'
+    if (secondAppearance.value || thirdAppearance.value) panel.value = '选择服务人员'
     else go('people/index')
     return
   }
@@ -78,14 +85,19 @@ onPullDownRefresh(async () => {
 
 <template>
   <page-meta :page-style="panel ? 'overflow:hidden' : ''" />
-  <view class="care-page" :class="{ 'care-second': secondAppearance }">
-    <view class="care-header"><custom-page-header title="服务详情" :inverse="!secondAppearance" back /></view>
+  <view class="care-page" :class="{ 'care-second': secondAppearance, 'detail-third': thirdAppearance }">
+    <view class="care-header"><custom-page-header :title="thirdAppearance && item && !error && item.name.length <= 7 ? item.name + ' · 服务详情' : '服务详情'" :inverse="!secondAppearance && !thirdAppearance" back /></view>
     <custom-page-status v-if="error" theme-class="care-state" kind="error" title="服务加载失败"
       description="暂时无法获取项目详情，请稍后重试" primary="重新加载" @primary="refreshCatalog" />
     <custom-page-status v-else-if="!item && catalog" theme-class="care-state" kind="empty" title="项目已下架"
       description="可返回服务列表，查看其他可预约项目" primary="浏览服务" @primary="browse" />
     <view v-else-if="!item" class="care-message">正在加载服务…</view>
     <view v-else>
+      <detail-third v-if="thirdAppearance" :item="item" :region="region" :booking="booking" :duration="duration"
+        :person="person" :selected="selected ? selected.name : ''" :favorite="saved('s:' + id)"
+        :action="action" :disabled="!!reason && !redeem" :no-cards="!!(closedSale && owner && !cards.length)"
+        @save="toggleSave('s:' + id)" @book="book" @people="pickPerson" />
+      <template v-else>
       <view class="dhero">
         <image v-if="!secondAppearance" class="dlogo" src="/static/care/watermark.png" />
         <view class="detail-top">
@@ -96,7 +108,7 @@ onPullDownRefresh(async () => {
           </view>
         </view>
         <view class="conditions">{{ reason || (region + ' · ' + booking.advance) }}</view>
-        <view v-if="secondAppearance && !reason" class="match" hover-class="bc-press" @tap="refresh(); panel = '选择服务人员'">
+        <view v-if="secondAppearance && !reason" class="match" hover-class="bc-press" @tap="pickPerson">
           <text>服务人员</text>
           <text class="who">{{ selected ? '指定 ' + selected.name : person ? '原人员不可约，请重选' : '平台安排' }} ›</text>
         </view>
@@ -126,8 +138,9 @@ onPullDownRefresh(async () => {
       <view class="dbuy">
         <view class="dp"><view><text class="small">¥</text><text class="b">{{ item.price }}</text><text class="du">/{{ item.unit }}</text></view><view class="dps">{{ !duration ? '时长待确认' : item.perVisit ? duration : '含' + duration + '服务' }}</view></view>
         <view class="favorite" aria-role="button" @tap="toggleSave('s:' + id)"><text class="star bc-star" :class="{ filled: saved('s:' + id) }" aria-hidden="true" />{{ saved('s:' + id) ? '已收藏' : '收藏' }}</view>
-        <view class="dbtn" aria-role="button" :aria-disabled="!!reason && !redeem" :class="{ disabled: reason && !redeem }" hover-class="pressed" @tap="book">{{ redeem ? (owner ? '使用旧卡预约' : '登录查看次卡') : reason ? '暂停预约' : person && !selected ? '重新选人' : '立即预约' }}</view>
+        <view class="dbtn" aria-role="button" :aria-disabled="!!reason && !redeem" :class="{ disabled: reason && !redeem }" hover-class="pressed" @tap="book">{{ action }}</view>
       </view>
+      </template>
       <custom-panel v-if="panel" :second="secondAppearance" :title="panel" @close="panel = ''">
         <template v-if="panel === '选择服务人员'">
           <view class="bc-row platform" hover-class="bc-press" @tap="choose('')">由平台安排<text class="bc-link">{{ person ? '选择' : '✓ 已选' }}</text></view>
@@ -150,6 +163,9 @@ onPullDownRefresh(async () => {
 </template>
 
 <style scoped>
+.detail-third { --care-background:#f4f5f9; --care-text:#282d30; --care-muted:#657075; --care-link:#177e81; --care-action:#ed762f; }
+.detail-third .care-header { background:white; }
+.detail-third .bc-link { color:#177e81; }
 .dhero { position:relative; background:linear-gradient(145deg,var(--care-brand),#123d30 25%,var(--care-accent)); padding:20px 16px; color:white; overflow:hidden; }
 .dhero .dlogo { position:absolute; right:-30px; top:-20px; width:150px; height:150px; opacity:.12; pointer-events:none }
 .dhero .dname { font-size:22px; font-weight:700; letter-spacing:1px; }

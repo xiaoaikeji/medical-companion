@@ -1,13 +1,46 @@
 <script setup>
-import { secondAppearance } from '@/store/appearance.js'
-import { computed, watch } from 'vue'
-import { onShow, onPullDownRefresh } from '@dcloudio/uni-app'
+import PriceThird from './components/price_third.vue'
+import { serviceCards } from '@/utils/catalog.js'
+import { cityProvinces } from '@/mock/catalog.js'
+import { requireUser } from '@/store/local.js'
+import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
+import { computed, ref, watch } from 'vue'
+import { onShow, onHide, onPullDownRefresh } from '@dcloudio/uni-app'
 import { appName, configurationStatus } from '@/store/app-configuration.js'
 import { openOrders } from '@/store/orders.js'
-import { preview, openService, startPreview, refreshCatalog, serviceCategory, serviceFocus, sheet } from '@/store/catalog.js'
+import {
+  preview, openService, startPreview, refreshCatalog, serviceCategory, serviceFocus, sheet,
+  region, regions, catalog, error, selectRegion,
+} from '@/store/catalog.js'
 import { handleTabShow } from '@/utils/guest-tab.js'
 
 const url = '/pages/service/index'
+const picking = ref(false)
+const priceGroups = computed(() => {
+  if (!thirdAppearance.value || !region.value || !catalog.value || error.value) return []
+  return catalog.value.categories.map(({ id, name }) => ({
+    id, name, items: serviceCards(catalog.value, id, region.value),
+  }))
+})
+function viewProject(id) {
+  if (!priceGroups.value.some(group => group.items.some(item => item.id === id))) return
+  picking.value = false
+  openService(id)
+}
+function chooseGroup(id) {
+  if (!priceGroups.value.some(group => group.id === id)) return
+  serviceCategory.value = id
+}
+watch(serviceCategory, () => {
+  if (thirdAppearance.value) uni.pageScrollTo({ scrollTop: 0, duration: 0 })
+})
+watch([thirdAppearance, region, error], () => { picking.value = false })
+onHide(() => {
+  if (thirdAppearance.value) {
+    sheet.value = false
+    picking.value = false
+  }
+})
 const focus = computed(() => secondAppearance.value && serviceFocus.value)
 watch(secondAppearance, () => { serviceFocus.value = null })
 watch(serviceFocus, () => uni.pageScrollTo({ scrollTop: 0, duration: 0 }))
@@ -19,8 +52,18 @@ onPullDownRefresh(async () => {
 </script>
 
 <template>
-  <page-meta :page-style="sheet ? 'overflow:hidden' : ''" />
-  <view v-if="preview" class="care-page" :class="{ 'care-second': secondAppearance }">
+  <page-meta :page-style="(sheet || picking) ? 'overflow:hidden' : ''" />
+  <view v-if="preview && thirdAppearance" class="prices-third">
+    <view class="price-header"><custom-page-header title="服务价格" back /></view>
+    <price-third :groups="priceGroups" :category="serviceCategory" :region="region" :switchable="regions.length > 1"
+      :failed="error" :loading="!catalog" :picking="picking" @group="chooseGroup" @service="viewProject"
+      @choose="sheet = regions.length > 1" @retry="refreshCatalog" @orders="requireUser() && openOrders('全部')"
+      @pick="picking = true" @close="picking = false" />
+    <custom-appearance-tab-bar :current="url" />
+    <custom-region-third :choosing="sheet" :region="region" :regions="regions" :provinces="cityProvinces"
+      @cancel="sheet = false" @confirm="sheet && selectRegion($event)" />
+  </view>
+  <view v-else-if="preview" class="care-page" :class="{ 'care-second': secondAppearance }">
     <view class="care-header"><custom-page-header :title="focus ? appName : '服务'" :back="!!focus" :inverse="!secondAppearance" /></view>
     <view v-if="focus" class="focused-list">
       <view class="bc-between">
@@ -38,6 +81,8 @@ onPullDownRefresh(async () => {
 </template>
 
 <style scoped>
+.prices-third { min-height:100vh; background:#f4f5f8; color:#29272a; }
+.price-header { position:sticky; top:0; z-index:5; background:white; }
 .region { background:linear-gradient(135deg,#123d30,var(--care-brand) 55%,var(--care-accent)); border-radius:0 0 20px 20px; color:#deeae3; padding:2px 16px; display:flex; justify-content:space-between; align-items:center; font-size:11px; }
 .place { max-width:55%; }
 .care-second { background:white; }
