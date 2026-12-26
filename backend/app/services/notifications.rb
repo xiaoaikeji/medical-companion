@@ -50,8 +50,8 @@ module Notifications
       raise Error, "该通知正在发送，请稍后查看结果" unless db.select_value("SELECT pg_try_advisory_lock(#{lock})")
       begin
         notification.with_lock do
-          buyer_retry = Appointments::BuyerNoticeRetry.for(notification)
-          buyer_retry&.check_manual!(actor, request ? request.request_parameters["notice_attempt"] : attempt)
+          buyer = Appointments::BuyerNoticeRetry.buyer?(notification)
+          Appointments::BuyerNoticeRetry.check_manual!(notification, actor, request ? request.request_parameters["notice_attempt"] : attempt) if buyer
           if notification.event == Appointments::DispatchGroup::EVENT
             Appointments::DispatchGroupNotice.check_retry!(notification, actor, request ? request.request_parameters["notice_attempt"] : attempt)
           end
@@ -60,8 +60,8 @@ module Notifications
           rows = notification.results.deep_dup
           rows.each do |r|
             next unless selected.include?(r["message_id"])
-            if buyer_retry
-              r.replace(buyer_retry.pending(r, "manual"))
+            if buyer
+              r.replace(Appointments::BuyerNoticeRetry.pending(r, "manual"))
               notification.scheduled_at = nil
               next
             end
@@ -69,8 +69,10 @@ module Notifications
             r.merge!("status" => "pending", "history" => history)
           end
           notification.update!(status: "pending", sent_at: nil, response_data: notification.response_data.merge("messages" => rows))
+          details = { message_ids: selected }
+          details[:notice_attempt] = notification.attempt_count if buyer
           Log.record!(category: "notification", action: "notification.retry", actor: actor, target: notification,
-            request: request, details: { message_ids: selected })
+            request: request, details: details)
         end
       ensure
         db.execute("SELECT pg_advisory_unlock(#{lock})")

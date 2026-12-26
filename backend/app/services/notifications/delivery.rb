@@ -32,7 +32,7 @@ module Notifications
       data = @row.response_data.except("finished_at")
       if automatic
         prior = @row.result_for("template")
-        data["messages"] = [ @buyer_retry.pending(prior, "automatic") ]
+        data["messages"] = [ Appointments::BuyerNoticeRetry.pending(prior, "automatic") ]
       end
       @row.update!(status: "sending", attempt_count: @row.attempt_count + 1, last_attempt_at: Time.current,
         job_id: @job_id, response_data: data)
@@ -51,6 +51,7 @@ module Notifications
         if @row.payload.dig("target", "order_notice") || (message["type"] == "template" && Appointments::BuyerNotice::EVENTS.key?(@row.event))
           begin
             Appointments::BuyerNotice.check!(@row)
+            Appointments::BuyerNoticeRetry.check_sender!(@row)
             @buyer_retry.check! if @buyer_retry && result["attempt_kind"] == "automatic"
           rescue Appointments::BuyerNoticeRetry::Changed => error
             save_result(message, result.merge("status" => "failed", "stage" => "retry_paused", "error_message" => error.message))
@@ -86,6 +87,11 @@ module Notifications
         end
       end
       finish
+    rescue Appointments::BuyerNoticeRetry::ResendDenied
+      @row.transaction do
+        Appointments::BuyerNoticeRetry.restore_failed!(@row)
+        finish
+      end
     end
 
     private

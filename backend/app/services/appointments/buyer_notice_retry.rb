@@ -3,14 +3,22 @@ module Appointments
   # infer a retry from error text, a top-level failure or a historical receipt.
   class BuyerNoticeRetry
     class Changed < Notifications::Error; end
+    class ResendDenied < StandardError; end
     PAUSED = "重试设置已变更，暂停自动重试"
     LABELS = { "retryable" => "等待自动重试", "exhausted" => "已达重试上限", "paused" => PAUSED,
       "rejected" => "发送失败，不自动重试", "unknown" => "结果待核实", "accepted" => "渠道已接受", "skipped" => "提醒已失效" }.freeze
 
+    # Manual authorization is required even when automatic retries were never configured.
+    def self.buyer?(row)
+      row.subject_type == "Order" && BuyerNotice::EVENTS.key?(row.event) &&
+        row.payload.dig("target", "channel_type") == "wechat_official_account" &&
+        (row.payload.dig("target", "order_notice").present? || row.messages.any? { |message| message["type"] == "template" })
+    end
+
     def self.for(row)
-      return unless row.subject_type == "Order" && BuyerNotice::EVENTS.key?(row.event)
+      return unless buyer?(row)
       target = row.payload["target"]
-      return unless target["channel_type"] == "wechat_official_account" && target["order_notice"].is_a?(Hash)
+      return unless target["order_notice"].is_a?(Hash)
       schedule = target["order_notice"]["retry"]
       return unless schedule.is_a?(Hash) && Directory::BuyerNoticeRules.valid?(Directory::BuyerNoticeRules::RETRY, schedule["minutes"])
       return unless row.messages.one? && row.messages.first.values_at("type", "id") == %w[template template]
@@ -46,10 +54,10 @@ module Appointments
       raise Changed, PAUSED unless @schedule == Directory::BuyerNoticeRules.retry_schedule
     end
 
-    def pending(last, mode)
-      { "message_id" => "template", "status" => "pending", "attempt_kind" => mode,
-        "attempt_count" => last.fetch("attempt_count"), "automatic_count" => last.fetch("automatic_count", 0),
-        "history" => last.fetch("history", []) + [ last.except("history", "message_id") ] }
+    def self.pending(last, mode)
+      last.slice("automatic_count").merge("message_id" => "template", "status" => "pending", "attempt_kind" => mode,
+        "attempt_count" => last.fetch("attempt_count"),
+        "history" => last.fetch("history", []) + [ last.except("history", "message_id") ])
     end
 
     def record(result)
@@ -75,12 +83,56 @@ module Appointments
       Time.iso8601(result.fetch("retry_at")) if result["buyer_state"] == "retryable"
     end
 
-    def check_manual!(actor, attempt)
+    def self.check_manual!(row, actor, attempt)
       raise Notifications::Error, "无权补发此提醒" unless NoticeAccount.manager?(actor)
-      unless @row.status == "failed" && @row.attempt_count.to_s == attempt.to_s
+      unless row.status == "failed" && row.attempt_count.to_s == attempt.to_s &&
+          row.payload.dig("target", "order_notice").is_a?(Hash) && row.messages.one? &&
+          row.messages.first.values_at("type", "id") == %w[template template] && row.results.one? &&
+          failed_receipt?(row.result_for("template"))
         raise Notifications::Error, "提醒结果已变化，请刷新后核对"
       end
     end
+
+    # The same notification lock spans this check and the send. A legacy
+    # manual queue with no evidence of which attempt was authorized stops here.
+    def self.check_sender!(row)
+      item = row.result_for("template")
+      return unless item["attempt_kind"] == "manual" || (item["attempt_kind"].nil? && item["history"].present?)
+      unless item["history"].is_a?(Array) && failed_receipt?(item["history"].last)
+        raise BuyerNotice::Skip, "原补发依据无法核实"
+      end
+
+      Admin.uncached do
+        entry = Log.where(target_type: "Notification", target_id: row.id, category: "notification", source: "admin",
+          action: "notification.retry", status: "success", actor_type: "Admin").order(id: :desc).first
+        unless entry && entry.details["message_ids"] == [ "template" ] && entry.details["notice_attempt"] == row.attempt_count - 1
+          raise ResendDenied
+        end
+        actor = Admin.find_by(id: entry.actor_id)
+        raise ResendDenied unless actor && Admins::UserAccess.new(actor).global_admin?
+      end
+    end
+
+    # An authorization denial before posting is not a new provider result.
+    # Keep the failed item, including its retry deadline and automatic count.
+    def self.restore_failed!(row)
+      history = row.result_for("template").fetch("history")
+      original = history.last.merge("message_id" => "template")
+      original["history"] = history[0...-1] if history.size > 1
+      row.response_data = row.response_data.merge("messages" => [ original ])
+      Log.record!(source: "job", category: "notification", action: "notification.retry", target: row,
+        status: "failed", details: { reason: "无法核实本次补发权限，未发送" })
+    end
+
+    def self.failed_receipt?(item)
+      return false unless item.is_a?(Hash) && item["status"] == "failed" && item["attempt_count"].is_a?(Integer) && item["provider_state"].nil?
+      return true if item["stage"].in?(%w[validation_failed retry_paused])
+      return false unless item["stage"] == "channel_rejected" && item["response"].is_a?(Hash)
+
+      code = item["response"]["errcode"]
+      code.is_a?(Integer) && ![ -1, 0 ].include?(code)
+    end
+    private_class_method :failed_receipt?
 
     private
 

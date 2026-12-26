@@ -571,6 +571,171 @@ class AppointmentBuyerNoticeTest < ActionDispatch::IntegrationTest
     assert_equal %w[initial manual], row.results.sole["history"].pluck("attempt_kind")
   end
 
+  test "manual buyer resend without automatic rules rejects missing and stale attempts" do
+    configure
+    accept
+    row = publish
+    @result = 42001
+    attempt(row)
+    path = retry_failed_admins_notification_path(row)
+    get admins_notification_path(row)
+    assert_select "input[name=notice_attempt][value=?]", row.attempt_count.to_s, count: 1
+    old = { message_ids: [ "template" ], notice_attempt: row.attempt_count }
+    post path, params: old.except(:notice_attempt)
+    assert_equal "failed", row.reload.status
+    post path, params: old
+    assert_equal "pending", row.reload.status
+    attempt(row)
+    post path, params: old
+    assert_equal "failed", row.reload.status
+    assert_equal 1, Log.where(action: "notification.retry", status: "success").count
+    assert_nil row.scheduled_at
+    assert_nil row.results.sole["buyer_state"]
+    assert_nil row.results.sole["automatic_count"]
+    assert_empty Appointments::BuyerNoticeRetry.scheduled
+    assert_equal 2, @sent.size
+  end
+
+  test "manual buyer resend rechecks the actor and rolls back a failed audit without automatic rules" do
+    configure
+    accept
+    row = publish
+    @result = 45015
+    attempt(row)
+    original = row.attributes
+    other = create_authorized_admin!(username: "old_manager")
+    grant = Setting.find_by!(key: "admin_user_access:#{other.id}")
+    grant.update!(settings: grant.settings.merge("app_ids" => [ @apps.first.id ]))
+    assert_raises(Notifications::Error) { Notifications.retry_failed!(row, ids: [ "template" ], actor: other) }
+    assert_equal original, row.reload.attributes
+    fail_log = ->(log) { raise "audit" if log.action == "notification.retry" }
+    begin
+      Log.set_callback(:create, :before, fail_log)
+      assert_raises(RuntimeError) { Notifications.retry_failed!(row, ids: [ "template" ], actor: @admin) }
+    ensure
+      Log.skip_callback(:create, :before, fail_log)
+    end
+    assert_equal original, row.reload.attributes
+    assert_equal 1, @sent.size
+  end
+
+  test "manual buyer resend cannot treat a missing or uncertain receipt as an explicit rejection" do
+    configure
+    accept
+    row = publish
+    @result = 45015
+    attempt(row)
+    original = row.results.sole
+    [ nil, { "errcode" => -1 }, { "errcode" => 0 } ].each do |response|
+      row.update!(response_data: row.response_data.merge("messages" => [ original.merge("response" => response) ]))
+      assert_raises(Notifications::Error) { Notifications.retry_failed!(row, ids: [ "template" ], actor: @admin) }
+      assert_equal "failed", row.reload.status
+    end
+    assert_equal 1, @sent.size
+  end
+
+  test "manual buyer resend stops before lookup after revocation without creating an automatic retry" do
+    configure
+    accept
+    row = publish
+    @result = 42001
+    attempt(row)
+    failed = row.results
+    other = create_authorized_admin!(username: "resender")
+    Notifications.retry_failed!(row, ids: [ "template" ], actor: other)
+    Setting.find_by!(key: "admin_user_access:#{other.id}").destroy!
+    change_rule("retry_minutes", [ 1 ])
+    @during_lookup = -> { flunk("must stop before profile lookup") }
+    2.times { attempt(row) }
+    assert_equal 1, @sent.size
+    assert_equal failed, row.results
+    assert_equal "failed", row.status
+    assert_nil row.scheduled_at
+    assert_equal 1, Log.where(source: "job", action: "notification.retry", status: "failed", target_id: row.id).count
+    @during_lookup = nil
+    @result = 0
+    Notifications.retry_failed!(row, ids: [ "template" ], actor: @admin)
+    attempt(row)
+    assert_equal "sent", row.status
+    assert_equal 2, @sent.size
+  end
+
+  test "manual buyer resend lost during preflight preserves the exhausted failure and follow up" do
+    change_rule(EVENT, true)
+    row = retry_node([ 1 ])
+    @result = 42001
+    attempt(row)
+    travel_to row.scheduled_at
+    attempt(row)
+    assert_notice_count(1)
+    failed = row.results
+    other = create_authorized_admin!(username: "other_sender")
+    Notifications.retry_failed!(row, ids: [ "template" ], actor: other)
+    @during_lookup = -> { Setting.find_by!(key: "admin_user_access:#{other.id}").destroy! }
+    @result = 0
+    2.times { attempt(row) }
+    assert_equal failed, row.results
+    assert_equal 2, @sent.size
+    assert_nil row.scheduled_at
+    assert_notice_count(1)
+  end
+
+  test "manual buyer resend denial preserves the existing automatic deadline and quota" do
+    row = retry_node([ 2 ])
+    @result = 42001
+    attempt(row)
+    deadline = row.scheduled_at
+    Notifications.retry_failed!(row, ids: [ "template" ], actor: @admin)
+    Setting.find_by!(key: "admin_user_access:#{@admin.id}").destroy!
+    attempt(row)
+    assert_equal deadline, row.scheduled_at
+    assert_equal 0, row.results.sole["automatic_count"]
+    assert_equal 1, @sent.size
+    travel_to deadline
+    @result = 0
+    2.times { attempt(row) }
+    assert_equal "sent", row.status
+    assert_equal 1, row.results.sole["automatic_count"]
+    assert_equal 2, @sent.size
+  end
+
+  test "manual buyer resend does not trust a previous audit for a legacy queued item" do
+    configure
+    accept
+    row = publish
+    @result = 45015
+    attempt(row)
+    Notifications.retry_failed!(row, ids: [ "template" ], actor: @admin)
+    attempt(row)
+    failed = row.results.sole
+    legacy = failed.except("attempt_kind").merge("status" => "pending",
+      "history" => failed["history"] + [ failed.except("history", "message_id") ])
+    row.update!(status: "pending", response_data: row.response_data.merge("messages" => [ legacy ]))
+    attempt(row)
+    assert_equal "failed", row.status
+    assert_equal failed, row.results.sole
+    assert_equal 2, @sent.size
+  end
+
+  test "manual buyer resend interrupted after posting remains unknown despite later revocation" do
+    change_rule(EVENT, true)
+    row = retry_node([])
+    @result = 42001
+    attempt(row)
+    other = create_authorized_admin!(username: "interrupted_sender")
+    Notifications.retry_failed!(row, ids: [ "template" ], actor: other)
+    @during_send = -> { raise "interrupted" }
+    assert_raises(RuntimeError) { attempt(row) }
+    Setting.find_by!(key: "admin_user_access:#{other.id}").destroy!
+    @during_send = nil
+    2.times { attempt(row) }
+    assert_equal "unknown", row.results.sole["buyer_state"]
+    assert_predicate row, :uncertain?
+    assert_empty row.retryable_ids
+    assert_equal 2, @sent.size
+    assert_notice_count(1)
+  end
+
   test "buyer retry never promotes old pending or failed receipts to automatic work" do
     configure
     accept

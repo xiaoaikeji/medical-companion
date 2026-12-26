@@ -30,6 +30,7 @@ module Notifications
             # The template/profile lookups can take time. Never carry the old
             # configuration through a withdrawal or a change during those calls.
             Appointments::BuyerNotice.check!(notification)
+            Appointments::BuyerNoticeRetry.check_sender!(notification)
           end
           sending_template = template && @target["order_notice"].present?
           Wechat::OfficialAccountMessageClient.new.send_message(token, body.merge(touser: openid), template: template)
