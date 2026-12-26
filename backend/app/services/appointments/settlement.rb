@@ -177,7 +177,8 @@ module Appointments
         Marketing::Checkout.settle!(user: @order.user, number: @order.order_no, outcome: "paid",
           cents: @order.paid, paid_at: time)
       end
-      PaymentReceiver.audit!(@order, status)
+      log = PaymentReceiver.audit!(@order, status)
+      InvitationNotice.enqueue(log) if status == "paid"
       Cancellation.cancel_settled!(@order) if @order.cancellation.present?
       @order
     end

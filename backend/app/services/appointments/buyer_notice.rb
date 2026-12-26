@@ -13,14 +13,18 @@ module Appointments
       "appointment.change_proposed" => [ "待答复", "有新的预约方案，请回到原单核对并答复" ],
       "appointment.change_applied" => [ "已变更", "预约安排已变更，请回到原单查看" ],
       "appointment.exit_approved" => [ "安排变更", "预约安排有更新，请回到原单查看" ],
-      "appointment.exit_rejected" => [ "安排更新", "预约安排有更新，请回到原单查看" ]
+      "appointment.exit_rejected" => [ "安排更新", "预约安排有更新，请回到原单查看" ],
+      "appointment.paid" => [ "已支付", "预约支付成功，请回到订单查看进度" ],
+      "appointment.started" => [ "服务中", "服务已开始，请回到订单查看进度" ],
+      "appointment.completed" => [ "已完成", "服务已完成，请回到订单查看结果" ]
     }.freeze
 
     LABELS = {
       "appointment.accepted" => "服务人员已接单", "appointment.material_needed" => "待补充材料或授权",
       "appointment.material_reminder" => "补交截止前提醒", "appointment.submitted" => "待确认服务完成",
       "appointment.change_proposed" => "预约变更待答复", "appointment.change_applied" => "预约变更已生效",
-      "appointment.exit_approved" => "服务人员退出已通过", "appointment.exit_rejected" => "服务人员退出未通过"
+      "appointment.exit_approved" => "服务人员退出已通过", "appointment.exit_rejected" => "服务人员退出未通过",
+      "appointment.paid" => "预约支付成功", "appointment.started" => "服务已开始", "appointment.completed" => "服务正式完成"
     }.freeze
 
     def self.fields(event)
@@ -42,6 +46,8 @@ module Appointments
 
     def initialize(order, event)
       @order, @event = order, event
+      @key = BuyerProgress.key_for(event.action)
+      @progress = BuyerProgress.new(order, event) if BuyerProgress::ACTIONS.key?(event.action)
     end
 
     # The caller holds the original order lock. Deduplicate independently of
@@ -52,9 +58,9 @@ module Appointments
       return :pending if Log.exists?(category: "notification", action: "notification.order_skipped", correlation_id: node)
 
       verify!
-      Notifications::TemplateMessages.new(@account).deliver(event: @event.action, subject: @order, recipients: [ @recipient ],
+      Notifications::TemplateMessages.new(@account).deliver(event: @key, subject: @order, recipients: [ @recipient ],
         data: values, idempotency_key: node, order_notice: proof(Directory::BuyerNoticeRules.retry_schedule,
-          Directory::BuyerNoticeRules.importance(@event.action))).sole
+          Directory::BuyerNoticeRules.importance(@key))).sole
     rescue Notifications::Error, ActiveRecord::RecordNotFound, KeyError, ArgumentError, TypeError => error
       reason = error.is_a?(Skip) ? error.message : "订单提醒配置或收件人待核实"
       skip(reason)
@@ -73,7 +79,8 @@ module Appointments
         target = row.payload.fetch("target")
         order = Order.appointments.find(row.subject_id) if row.subject_type == "Order"
         raise Skip, "原预约或通知凭证不符" unless order && target["order_notice"].is_a?(Hash) && !target["callback_id"]
-        event = Log.find_by!(id: target["order_notice"]["event_id"], category: "appointment", action: row.event, target_type: "Order", target_id: order.id)
+        event = Log.find_by!(id: target["order_notice"]["event_id"], category: "appointment", target_type: "Order", target_id: order.id)
+        raise Skip, "原预约或通知凭证不符" unless BuyerProgress.key_for(event.action) == row.event
         new(order, event).check!(row, target, token)
       end
     rescue ActiveRecord::RecordNotFound, KeyError, ArgumentError, TypeError, ActiveRecord::Encryption::Errors::Base
@@ -98,21 +105,21 @@ module Appointments
     private
 
     def original
-      Notification.where(subject: @order, event: @event.action)
+      Notification.where(subject: @order, event: @key)
         .where("payload #>> '{target,order_notice,node}' = ?", node).order(:id).first
     end
 
     def verify!
-      unless EVENTS.key?(@event.action) && @event.category == "appointment" && @event.target_type == "Order" &&
+      unless EVENTS.key?(@key) && @event.category == "appointment" && @event.target_type == "Order" &&
           @event.target_id == @order.id && InvitationNotice.current_buyer_event?(@order, @event)
         raise Skip, "提醒事项已变化"
       end
       settings = Setting.find_by(key: "notifications")
-      @config = settings&.settings&.dig("events", @event.action)
+      @config = settings&.settings&.dig("events", @key)
       raise Skip, "订单提醒未启用" unless @config.is_a?(Hash) && @config["enabled"] == true
       # Both records use the same log sequence, even if two edits land in
       # the same microsecond. A later re-enable only applies to new events.
-      kind = Directory::Change::NOTICE_EVENTS.key(@event.action)
+      kind = Directory::Change::NOTICE_EVENTS.key(@key)
       @switch_log = Directory::Change.history(kind, settings).maximum(:id)
       raise Skip, "提醒开关已变更，旧事项不补发" if @switch_log && @switch_log > @event.id
       @source = @order.app
@@ -120,7 +127,7 @@ module Appointments
       @route = NoticeAccount.new(@source)
       @account = @route.account
       raise Skip, "原小程序未指定可用的订单通知公众号" unless @account && @route.version.present? && !@route.changed_after?(@event)
-      @binding = Notifications::AccountConfiguration.new(@account).data.dig("template_bindings", @event.action)
+      @binding = Notifications::AccountConfiguration.new(@account).data.dig("template_bindings", @key)
       unless @binding.is_a?(Hash) && @binding["revision"].present? && Time.zone.iso8601(@binding.fetch("bound_at")) <= @event.created_at &&
           self.class.valid_mapping?(@binding.fetch("mapping"))
         raise Skip, "未绑定有效的订单提醒模板"
@@ -149,21 +156,29 @@ module Appointments
     end
 
     def node
-      @node ||= Digest::SHA256.hexdigest([ @order.id, @order.user_id, @event.action,
-        @event.details.values_at("request_id", "attempt_no", "version") ].to_json)
+      @node ||= begin
+        reference = @event.details.values_at("request_id", "attempt_no", "version") unless @progress
+        Digest::SHA256.hexdigest([ @order.id, @order.user_id, @key, reference ].to_json)
+      end
     end
 
     def values
-      status, tip = EVENTS.fetch(@event.action)
-      { "status" => status, "tip" => tip, "occurred_at" => @event.created_at }
+      status, tip = EVENTS.fetch(@key)
+      if @event.action == "appointment.partial"
+        status, tip = "已处理", "提前结束，已处理，请回到订单查看结果"
+      end
+      { "status" => status, "tip" => tip, "occurred_at" => @progress&.occurred_at || @event.created_at }
     end
 
     def proof(schedule, importance)
+      # Issuing an invitation changes the attempt, not the payment receipt.
+      attempt = @order.assignment["attempt_no"] unless @key == "appointment.paid"
       stamp = [ @route.version, @binding, @config, @route.peers.sort, @source.open_platform_account_id,
         @source.lock_version, @account.lock_version, @source.app_authorization&.event_at, @account.app_authorization&.event_at,
         @switch_log, @buyer.id, @buyer.openid, @recipient.id, @recipient.openid, @recipient.unionid,
         @fan.subscribed_at, @fan.unsubscribed_at, @fan.event_at,
-        @order.details["arrangement_revision"], @order.assignment["attempt_no"], @order.scheduled_at ]
+        @order.details["arrangement_revision"], attempt, @order.scheduled_at ]
+      stamp << [ @event.action, @progress.occurred_at.iso8601(6) ] if @progress
       stamp << schedule.sort if schedule.is_a?(Hash)
       stamp << [ "importance", importance.sort ] if importance.is_a?(Hash)
       { "event_id" => @event.id, "node" => node, "version" => AppConfiguration.new(@source).digest(stamp),

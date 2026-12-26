@@ -5,12 +5,13 @@ module Admins
     ISSUES = { "appointment.accepted" => "接单提醒", "appointment.material_needed" => "补交提醒",
       "appointment.material_reminder" => "截止提醒", "appointment.submitted" => "完单提醒",
       "appointment.change_proposed" => "变更答复提醒", "appointment.change_applied" => "变更生效提醒",
-      "appointment.exit_approved" => "退出通过提醒", "appointment.exit_rejected" => "退出驳回提醒" }.freeze
+      "appointment.exit_approved" => "退出通过提醒", "appointment.exit_rejected" => "退出驳回提醒",
+      "appointment.paid" => "支付成功提醒", "appointment.started" => "开始服务提醒", "appointment.completed" => "正式完成提醒" }.freeze
     STATES = { "notice_exhausted" => "发送失败", "notice_unknown" => "发送结果待核实" }.freeze
 
     def initialize(access)
       raise Patients::Denied unless access.coordinate_orders?
-      @scope = access.orders.appointments.where(status: %w[pending_confirmation scheduled in_service pending_completion])
+      @scope = access.orders.appointments.where(status: %w[pending_confirmation scheduled in_service pending_completion completed])
     end
 
     def rows(order_id: nil, filters: {})

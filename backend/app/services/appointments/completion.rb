@@ -245,7 +245,7 @@ module Appointments
       @data = order.fulfillment
       @clock = CompletionClock.new(order, ledger.rows)
       log = audit!(event)
-      InvitationNotice.enqueue(log) if event == "submitted"
+      InvitationNotice.enqueue(log) if event.in?(%w[submitted confirmed auto_completed partial])
       order.lock_version
     end
 

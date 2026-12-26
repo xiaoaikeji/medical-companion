@@ -38,12 +38,15 @@ module Appointments
         return leave_notice(event) unless reminder
         return
       end
-      return unless event.category == "appointment" && event.target_type == "Order" && (EVENTS.key?(event.action) || Change::ACTIONS.key?(event.action))
+      return unless event.category == "appointment" && event.target_type == "Order"
+      progress = BuyerProgress::ACTIONS.key?(event.action)
+      return unless progress || EVENTS.key?(event.action) || Change::ACTIONS.key?(event.action)
       return if reminder && event.action != "appointment.invited"
       key = reminder ? REMINDER : event.action
 
       Order.transaction do
         order = Order.lock.find(event.target_id)
+        next BuyerNotice.new(order, event).queue if progress
         next change_notice(order, event) if Change::ACTIONS.key?(event.action)
         attempt = event.details["attempt_no"]
         notice = Compensation::EVENTS.key?(event.action)
@@ -135,6 +138,7 @@ module Appointments
     # Shared by initial routing and the last check before a template is sent.
     def self.current_buyer_event?(order, event)
       return false if order.supplement? || event.status != "success" || event.details["order_no"] != order.order_no
+      return BuyerProgress.new(order, event).current? if BuyerProgress::ACTIONS.key?(event.action)
       if Change::ACTIONS.key?(event.action)
         last = order.details.fetch("arrangement_history", []).last
         return false unless last && last["action"] == event.action.delete_prefix("appointment.")

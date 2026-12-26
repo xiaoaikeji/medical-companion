@@ -333,7 +333,8 @@ module Appointments
     def save!(event, note = nil)
       record!(event, note)
       persist!
-      audit!(event)
+      log = audit!(event)
+      InvitationNotice.enqueue(log) if event.in?(%w[started assisted])
       @order.lock_version
     end
 

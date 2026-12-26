@@ -12,13 +12,14 @@ class BookingNoticeSettingsTest < ActionDispatch::IntegrationTest
     @desk = create_authorized_admin!(username: "notice_desk", role: "customer_service")
   end
 
-  test "the only eight switches start off and an unchanged save creates no settings" do
+  test "all buyer switches start off and an unchanged save creates no settings" do
     state = form(@operator)
     assert_equal Appointments::BuyerNotice::LABELS.keys.sort, EVENTS.values.sort
-    assert_equal 8, EVENTS.size
-    assert_select "#buyer-notices [role=radiogroup]", count: 8
+    assert_equal %w[accepted material_needed material_reminder submitted change_proposed change_applied
+      exit_approved exit_rejected paid started completed].map { |key| "appointment.#{key}" }, EVENTS.values
+    assert_select "#buyer-notices [role=radiogroup]", count: 11
     assert_select "#buyer-notices-form [data-admin-submit]", count: 1
-    assert_select "#buyer-notices input[value='0'][checked]", count: 8
+    assert_select "#buyer-notices input[value='0'][checked]", count: 11
     assert_select "#buyer-notices input[value='1'][checked]", count: 0
     help = css_select("#buyer-notices-title button[data-bs-toggle=tooltip]").sole["title"]
     assert_match(/下单小程序指定的公众号只提醒下单人，代家人预约也一样/, help)
@@ -34,15 +35,32 @@ class BookingNoticeSettingsTest < ActionDispatch::IntegrationTest
     assert_redirected_to admins_buyer_notices_path
     assert_equal EVENTS.values.index_with({ "enabled" => true }), events
     assert_empty Setting.where(key: "booking")
-    assert_equal 8, changes.count
+    assert_equal 11, changes.count
     assert changes.all? { |log| log.details["version"] == 1 && log.details["effective_at"].present? && log.actor_id == @operator.id }
     sign_in @desk
     get admins_buyer_notices_path
     assert_response :ok
-    assert_select "#buyer-notices .badge", text: "已开启", count: 8
+    assert_select "#buyer-notices .badge", text: "已开启", count: 11
     assert_select "#buyer-notices input, #buyer-notices-form", count: 0
     submit(state, KEY => "1")
     assert_response :forbidden
+  end
+
+  test "a previous eight-event form cannot reset new switches or their importance" do
+    old = reminder_form(@operator)
+    %w[paid started completed].each do |name|
+      %i[values tokens].each { |key| old[key].delete("notice_#{name}") }
+      %i[rule proof].each { |key| old[key].delete("notice_important_#{name}") }
+    end
+    assert_equal 8, old[:values].size
+    save_reminders(reminder_form(@operator), { "notice_important_completed" => "important" }, "notice_completed" => "1")
+    assert_redirected_to admins_buyer_notices_path
+    save_reminders(old, {}, KEY => "1")
+    assert_redirected_to admins_buyer_notices_path
+    assert_equal true, events.dig(EVENT, "enabled")
+    assert_equal true, events.dig("appointment.completed", "enabled")
+    assert_equal true, RULES.importance("appointment.completed").fetch("important")
+    assert_empty Notification.all
   end
 
   test "only the exact event changes, material lead and unknown keys survive in either order" do
@@ -215,7 +233,7 @@ class BookingNoticeSettingsTest < ActionDispatch::IntegrationTest
     record = Setting.find_by!(key: "notifications")
     assert_equal({ "buyer_importance" => EVENTS.values.index_with(true), "retry_minutes" => [ 7, 2, 7 ] }, record.settings)
     refute Setting.exists?(key: "booking")
-    assert_equal 9, Log.directory_changes.count
+    assert_equal 12, Log.directory_changes.count
     rules = RULES.read(actor: @desk)
     assert rules.values.all? { |rule| rule.published? && rule.version == 1 && rule.effective_at.present? && !rule.token }
     assert_equal 3, rules["retry_minutes"].retry_limit
@@ -351,8 +369,8 @@ class BookingNoticeSettingsTest < ActionDispatch::IntegrationTest
 
   test "buyer reminder fields save importance and ordered minutes in the existing form without enabling anything" do
     first = reminder_form(@operator)
-    assert_select "#buyer-notices select", count: 8
-    assert_select "#buyer-notices select option[selected]", text: "未设置", count: 8
+    assert_select "#buyer-notices select", count: 11
+    assert_select "#buyer-notices select option[selected]", text: "未设置", count: 11
     save_reminders(first, {})
     assert_redirected_to admins_buyer_notices_path
     assert_not Setting.exists?(key: "notifications")
