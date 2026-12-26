@@ -188,7 +188,154 @@ class BookingNoticeSettingsTest < ActionDispatch::IntegrationTest
     assert_response :forbidden
   end
 
+  RULES = Directory::BuyerNoticeRules
+
+  test "buyer notice policy has no defaults, ranks only buyer events and does not enable them" do
+    initial = RULES.read(actor: @operator)
+    assert_equal (EVENTS.values + [ "retry_minutes" ]).sort, initial.keys.sort
+    assert initial.values.all? { |rule| rule.status == :unset && rule.value.nil? && rule.token.present? }
+    assert_nil initial["retry_minutes"].retry_limit
+    assert_empty Setting.where(key: %w[notifications booking])
+    edits = EVENTS.values.index_with(true).merge("retry_minutes" => [ 7, 2, 7 ])
+    assert_no_difference("Notification.count") { publish_rules(@operator, initial, edits) }
+    record = Setting.find_by!(key: "notifications")
+    assert_equal({ "buyer_importance" => EVENTS.values.index_with(true), "retry_minutes" => [ 7, 2, 7 ] }, record.settings)
+    refute Setting.exists?(key: "booking")
+    assert_equal 9, Log.directory_changes.count
+    rules = RULES.read(actor: @desk)
+    assert rules.values.all? { |rule| rule.published? && rule.version == 1 && rule.effective_at.present? && !rule.token }
+    assert_equal 3, rules["retry_minutes"].retry_limit
+    assert_equal [ 7, 2, 7 ], rules["retry_minutes"].value
+    assert rules.fetch(EVENT).value
+    before = RULES.read(actor: @admin)
+    assert_no_difference("Log.count") { publish_rules(@admin, before, edits) }
+    publish_rules(@admin, before, EVENT => false, "retry_minutes" => [])
+    current = RULES.read(actor: @operator)
+    assert_equal false, current.fetch(EVENT).value
+    assert_equal true, current["appointment.submitted"].value
+    assert_equal 0, current.fetch("retry_minutes").retry_limit
+    assert_equal 2, current.fetch("retry_minutes").version
+    assert_equal 2, current.fetch(EVENT).version
+    assert_nil record.reload.settings["events"]
+  end
+
+  test "buyer notice policy preserves reserved values until explicitly published and verifies each history" do
+    data = { "events" => { EVENT => { "enabled" => true, "templates" => { "unrelated" => "keep" } },
+      Appointments::Materials::REMINDER => { "lead_minutes" => 30 } }, "retry_minutes" => [ 12 ],
+      "buyer_importance" => { "other" => false, EVENT => true }, "reserved" => "keep" }
+    record = Setting.create!(key: "notifications", settings: data)
+    state = RULES.read(actor: @admin)
+    assert_equal :unpublished, state.fetch(EVENT).status
+    assert_nil state.fetch(EVENT).value
+    assert_nil state.fetch("retry_minutes").retry_limit
+    publish_rules(@admin, state, EVENT => true, "retry_minutes" => [ 12 ])
+    assert_equal data, record.reload.settings
+    assert_equal 1, RULES.read(actor: @desk).fetch("retry_minutes").retry_limit
+    assert_equal 2, Log.directory_changes.count
+    record.update!(settings: data.merge("retry_minutes" => [ 6 ]))
+    assert_nil RULES.read(actor: @desk).fetch("retry_minutes").value
+    record.update!(settings: data.merge("retry_minutes" => "secret", "buyer_importance" => { EVENT => "invalid" }))
+    bad = RULES.read(actor: @operator)
+    assert_equal :invalid, bad.fetch(EVENT).status
+    assert_nil bad.fetch("retry_minutes").token
+    refute_includes bad.inspect, "secret"
+    assert_raises(Directory::Change::Conflict) { publish_rules(@admin, state, EVENT => true) }
+    assert_equal "secret", record.reload.settings["retry_minutes"]
+  end
+
+  test "buyer notice policy merges independent edits but rejects stale versions or borrowed tokens" do
+    before = RULES.read(actor: @operator)
+    other = RULES.read(actor: @admin)
+    switches = form(@operator)
+    publish_rules(@admin, other, EVENT => true)
+    submit(switches, KEY => "1", "material_lead" => "21")
+    assert_redirected_to admins_booking_settings_path
+    publish_rules(@operator, before, "appointment.submitted" => false, "retry_minutes" => [ 9 ])
+    assert_equal true, events[EVENT]["enabled"]
+    assert_equal 21, events.dig(Appointments::Materials::REMINDER, "lead_minutes")
+    assert_equal true, RULES.read(actor: @desk).fetch(EVENT).value
+    stale = RULES.read(actor: @operator)
+    publish_rules(@admin, RULES.read(actor: @admin), EVENT => false)
+    publish_rules(@admin, RULES.read(actor: @admin), EVENT => true)
+    assert_raises(Directory::Change::Conflict) { publish_rules(@operator, stale, "retry_minutes" => [], EVENT => false) }
+    assert_equal [ 9 ], RULES.read(actor: @desk).fetch("retry_minutes").value
+    current = RULES.read(actor: @operator)
+    assert_raises(Directory::Change::Conflict) { publish_rules(@admin, current, EVENT => false) }
+    swapped = current.merge(EVENT => current.fetch("appointment.submitted"))
+    assert_raises(Directory::Change::Conflict) { publish_rules(@operator, swapped, EVENT => false) }
+    assert_equal 3, RULES.read(actor: @desk).fetch(EVENT).version
+  end
+
+  test "buyer notice policy rejects unsupported input and rechecks actor grants" do
+    state = RULES.read(actor: @operator)
+    [ nil, true, "7", [ -1 ], [ "5" ], [ 1.5 ], [ 0 ], [ nil ], {} ].each do |bad|
+      assert_raises(Directory::Change::Conflict) { publish_rules(@operator, state, EVENT => true, "retry_minutes" => bad) }
+    end
+    [ "false", 0, nil, {}, [] ].each do |bad|
+      assert_raises(Directory::Change::Conflict) { publish_rules(@operator, state, EVENT => bad) }
+    end
+    assert_raises(Directory::Change::Conflict) do
+      RULES.publish!(actor: @operator, edits: { "appointment.invited" => { token: state[EVENT].token, value: true } })
+    end
+    assert_raises(Directory::Change::Denied) { publish_rules(@desk, state, EVENT => true) }
+    grant = Setting.find_by!(key: "admin_user_access:#{@operator.id}")
+    grant.update!(settings: grant.settings.merge("user_ids" => []))
+    assert_raises(Directory::Change::Denied) { publish_rules(@operator, state, EVENT => true) }
+    assert_raises(Directory::Change::Denied) { RULES.read(actor: @operator) }
+    assert_empty Setting.where(key: %w[notifications booking])
+    assert_empty Log.directory_changes
+  end
+
+  test "buyer notice policy rolls back both fields when the second history write fails" do
+    state = RULES.read(actor: @operator)
+    original = Log.method(:record!)
+    Log.define_singleton_method(:record!) do |**attributes|
+      raise ActiveRecord::RecordNotSaved if attributes[:action] == "directory.notice_retry_minutes"
+      original.call(**attributes)
+    end
+    begin
+      assert_raises(ActiveRecord::RecordNotSaved) { publish_rules(@operator, state, EVENT => true, "retry_minutes" => [ 8 ]) }
+    ensure
+      Log.define_singleton_method(:record!, original)
+    end
+    assert_empty Log.directory_changes
+    assert_empty Setting.where(key: %w[notifications booking])
+  end
+
+  test "buyer notice policy audit identifies the rule and exact setting and hides unsafe data" do
+    record = Setting.create!(key: "notifications", settings: { "retry_minutes" => [ 12 ] })
+    publish_rules(@operator, RULES.read(actor: @operator), EVENT => false, "retry_minutes" => [ 8, 4 ])
+    priority, retry_log = Log.directory_changes.order(:id).to_a
+    assert_equal [ "未设置", "普通" ], OperationLogDetails.for(priority).rows.values_at("变更前", "变更后")
+    assert_equal [ "未发布（最多重试 1 次，依次间隔 12 分钟）", "最多重试 2 次，依次间隔 8 分钟、4 分钟" ],
+      OperationLogDetails.for(retry_log).rows.values_at("变更前", "变更后")
+    sign_in @admin
+    get admins_operation_log_path(priority)
+    assert_response :ok
+    assert_includes response.body, "服务人员已接单"
+    get admins_directory_history_path("notice_retry_minutes", target: record.id)
+    follow_redirect!
+    assert_select "tbody td", text: "##{retry_log.id}", count: 1
+    invalid = Log.record!(category: "settings", actor: @admin, target: record, action: retry_log.action,
+      details: { version: 2, before: {}, after: { notice_retry_minutes: [ "secret" ] } })
+    refute_includes OperationLogDetails.for(invalid).rows.inspect, "secret"
+    assert_nil RULES.read(actor: @desk).fetch("retry_minutes").value
+    reset!
+    sign_in @desk
+    get admins_booking_settings_path
+    assert_select "#booking-settings-readonly"
+    get admins_operation_log_path(priority)
+    assert_response :not_found
+    get admins_directory_history_path("notice_retry_minutes")
+    assert_response :forbidden
+  end
+
   private
+
+  def publish_rules(actor, state, values)
+    edits = values.to_h { |key, value| [ key, { value: value, token: state.fetch(key).token } ] }
+    RULES.publish!(actor: actor, edits: edits)
+  end
 
   def form(actor)
     sign_in actor

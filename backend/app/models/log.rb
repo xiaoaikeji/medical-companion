@@ -55,6 +55,7 @@ class Log < ApplicationRecord
     [ "settings", "directory.complete_hours" ] => "修改自动完单时限",
     [ "settings", "directory.wait_minutes" ] => "修改失联等待时长",
     [ "settings", "directory.material_minutes" ] => "修改材料补交时限",
+    **Directory::BuyerNoticeRules::LABELS.to_h { |key, label| [ [ "settings", "directory.#{key}" ], "修改#{label}" ] },
     **Directory::Change::NOTICE_LABELS.to_h { |key, label| [ [ "settings", "directory.#{key}" ], "修改下单人公众号提醒 · #{label}" ] },
     [ "settings", "directory.material_lead" ] => "修改补交提醒提前量",
     [ "settings", "directory.accept_minutes" ] => "修改接单时限",

@@ -585,6 +585,17 @@ class OperationLogDetails
     before, after = details.values_at("before", "after")
     if before.is_a?(Hash) && after.is_a?(Hash)
       kind = action.delete_prefix("directory.")
+      if Directory::BuyerNoticeRules::FIELDS.key?(kind)
+        return Projection.new(rows, true) unless before.key?(kind) && Directory::BuyerNoticeRules.valid?(kind, after[kind])
+
+        original = Directory::BuyerNoticeRules.describe(kind, before[kind])
+        return Projection.new(rows, true) unless original
+
+        rows["变更字段"] = Directory::BuyerNoticeRules::LABELS.fetch(kind)
+        rows["变更前"] = before["unpublished"] == true ? "未发布（#{original}）" : original
+        rows["变更后"] = Directory::BuyerNoticeRules.describe(kind, after[kind])
+        return Projection.new(rows, false)
+      end
       if Directory::Change::NOTICE_EVENTS.key?(kind)
         labels = { true => "开启", false => "关闭" }
         return Projection.new(rows, true) unless [ before, after ].all? { |values| labels.key?(values[kind]) }

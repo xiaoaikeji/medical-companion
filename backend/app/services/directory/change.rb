@@ -7,9 +7,9 @@ module Directory
 
     NOTICE_EVENTS = Appointments::BuyerNotice::LABELS.keys.to_h { |event| [ event.sub("appointment.", "notice_"), event ] }.freeze
     NOTICE_LABELS = NOTICE_EVENTS.transform_values { |event| Appointments::BuyerNotice::LABELS.fetch(event) }.freeze
-    NOTIFICATION_KEYS = [ "material_lead", *NOTICE_EVENTS.keys ].freeze
+    NOTIFICATION_KEYS = [ "material_lead", *NOTICE_EVENTS.keys, *BuyerNoticeRules::FIELDS.keys ].freeze
     TRAVEL_LABELS = { "same_site_minutes" => "同一院区间隔", "other_site_minutes" => "不同地点间隔" }.freeze
-    ACTIONS = TRAVEL_LABELS.merge(NOTICE_LABELS).merge("verify_mobile" => "下单时要求验证手机号", "reply_minutes" => "协调答复时限", "payment_minutes" => "付款时限", "accept_minutes" => "接单时限", "wait_minutes" => "失联等待时长", "complete_hours" => "自动完单时限", "material_minutes" => "材料补交时限", "material_lead" => "补交提醒提前量", "patient_limit" => "家庭档案上限", "area" => "地区", "hospital" => "院区", "default_area_id" => "默认地区", "hospital_enabled" => "医院列表", "max_days" => "最远可约天数").freeze
+    ACTIONS = TRAVEL_LABELS.merge(NOTICE_LABELS, BuyerNoticeRules::LABELS).merge("verify_mobile" => "下单时要求验证手机号", "reply_minutes" => "协调答复时限", "payment_minutes" => "付款时限", "accept_minutes" => "接单时限", "wait_minutes" => "失联等待时长", "complete_hours" => "自动完单时限", "material_minutes" => "材料补交时限", "material_lead" => "补交提醒提前量", "patient_limit" => "家庭档案上限", "area" => "地区", "hospital" => "院区", "default_area_id" => "默认地区", "hospital_enabled" => "医院列表", "max_days" => "最远可约天数").freeze
     LABELS = TRAVEL_LABELS.merge(NOTICE_LABELS).merge("verify_mobile" => "下单时要求验证手机号", "reply_minutes" => "协调答复时限", "payment_minutes" => "付款时限", "accept_minutes" => "接单时限", "wait_minutes" => "失联等待时长", "complete_hours" => "自动完单时限", "material_minutes" => "材料补交时限", "material_lead" => "补交提醒提前量", "patient_limit" => "家庭档案上限", "enabled" => "启用", "is_hot" => "热门", "sort" => "排序", "note" => "内部备注", "area_id" => "实际地区",
       "campus" => "院区名称", "address" => "地址", "latitude" => "纬度", "longitude" => "经度", "deleted_at" => "归档时间",
       "default_area_id" => "默认地区", "hospital_enabled" => "医院列表", "max_days" => "最远可约天数").freeze
@@ -53,6 +53,7 @@ module Directory
       when "complete_hours" then { kind => record.settings.fetch(kind, 24) }
       when "wait_minutes" then { kind => record.settings.fetch(kind, 30) }
       when "patient_limit" then { kind => Directory.patient_limit(record) }
+      when *BuyerNoticeRules::FIELDS.keys then { kind => BuyerNoticeRules.stored(kind, record) }
       when *NOTIFICATION_KEYS
         events = record.settings["events"]
         event = events[NOTICE_EVENTS.fetch(kind, Appointments::Materials::REMINDER)] if events.is_a?(Hash)
@@ -74,7 +75,7 @@ module Directory
     end
 
     def settings(edits, confirm_close: false)
-      raise ArgumentError unless (edits.keys - SETTING_KEYS).empty?
+      raise ArgumentError unless (edits.keys - SETTING_KEYS - BuyerNoticeRules::FIELDS.keys).empty?
 
       write(create_booking: (edits.keys - NOTIFICATION_KEYS).any?) do
         # Version changes in untouched fields do not invalidate a save. Validate all
@@ -151,11 +152,17 @@ module Directory
     end
 
     def verify!(kind, record, revision = @revision)
+      revision = BuyerNoticeRules.revision(kind, @actor, revision) if BuyerNoticeRules::FIELDS.key?(kind)
       return if revision == self.class.revision(kind, record, @booking)
-      raise Conflict, (SETTING_KEYS.include?(kind) ? "#{ACTIONS.fetch(kind)}已变化，请刷新后重新核对" : INVALID)
+      raise Conflict, (ACTIONS.key?(kind) && record.is_a?(Setting) ? "#{ACTIONS.fetch(kind)}已变化，请刷新后重新核对" : INVALID)
     end
 
     def setting_value(kind, value)
+      if BuyerNoticeRules::FIELDS.key?(kind)
+        return value if BuyerNoticeRules.valid?(kind, value)
+
+        raise Conflict, kind == BuyerNoticeRules::RETRY ? "请按重试顺序填写每次间隔的分钟数" : "请确认提醒是否重要"
+      end
       if NOTICE_EVENTS.key?(kind)
         raise Conflict, "请选择#{NOTICE_LABELS.fetch(kind)}提醒的开启或关闭状态" unless %w[0 1].include?(value)
         return value == "1"
@@ -201,7 +208,29 @@ module Directory
       end
     end
 
+    def change_notice_rule(kind, value)
+      previous = self.class.values(kind, @notifications)
+      last = self.class.history(kind, @notifications).order(id: :desc).first
+      if BuyerNoticeRules.published?(kind, previous[kind], last)
+        return if previous[kind] == value
+      elsif !previous[kind].nil?
+        previous["unpublished"] = true
+      end
+
+      data = @notifications.settings
+      field = BuyerNoticeRules::FIELDS.fetch(kind)
+      updated = if kind == BuyerNoticeRules::RETRY
+        data.merge(field => value)
+      else
+        data.merge("buyer_importance" => data.fetch("buyer_importance", {}).merge(field => value))
+      end
+      @notifications.update!(settings: updated)
+      record_history(kind, @notifications, previous)
+    end
+
     def change_setting(kind, value)
+      return change_notice_rule(kind, value) if BuyerNoticeRules::FIELDS.key?(kind)
+
       if NOTIFICATION_KEYS.include?(kind)
         previous = self.class.values(kind, @notifications)
         return if previous[kind] == value

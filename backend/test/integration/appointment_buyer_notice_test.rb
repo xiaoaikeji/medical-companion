@@ -402,6 +402,30 @@ class AppointmentBuyerNoticeTest < ActionDispatch::IntegrationTest
     assert_empty message.retryable_ids
   end
 
+  test "buyer notice policy cannot enable a switch, invalidate a queued notice or revive it after closing" do
+    configure
+    accept
+    message = publish
+    proof = message.payload.dig("target", "order_notice")
+    rules = Directory::BuyerNoticeRules
+    state = rules.read(actor: @admin)
+    rules.publish!(actor: @admin, edits: { EVENT => { token: state.fetch(EVENT).token, value: true },
+      "retry_minutes" => { token: state.fetch("retry_minutes").token, value: [ 2, 8 ] } })
+    assert_empty @sent
+    assert_equal proof, message.reload.payload.dig("target", "order_notice")
+    Appointments::BuyerNotice.check!(message)
+    assert_equal 1, Notification.count
+    toggle("0")
+    newer = rules.read(actor: @admin)
+    rules.publish!(actor: @admin, edits: { EVENT => { token: newer.fetch(EVENT).token, value: false } })
+    assert_equal false, @switch.reload.settings.dig("events", EVENT, "enabled")
+    toggle("1")
+    Notifications::Delivery.run(message.id)
+    assert_predicate message.reload, :disabled?
+    assert_empty @sent
+    assert_equal 1, Notification.count
+  end
+
   test "opening through booking settings sends a new event only through B and unrelated switches do not invalidate it" do
     @switch.update!(settings: {})
     select_sender(@apps.first, @one)
