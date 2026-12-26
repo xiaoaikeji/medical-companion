@@ -41,6 +41,7 @@ export function useServiceBrowser(view) {
   const categories = shallowRef([])
   const rows = shallowRef([])
   const banner = shallowRef(null)
+  const shortcuts = shallowRef([])
   // 首页按项目自己的展示标记跨页汇总，点分类只过滤本页，不改列表页查询。
   const cards = computed(() => home && category.value !== null
     ? rows.value.filter(row => row.categoryId === category.value) : rows.value)
@@ -77,19 +78,24 @@ export function useServiceBrowser(view) {
   let areaTask, serviceTask
   let opening = false
 
+  function clearHomeEntries() {
+    banner.value = null
+    shortcuts.value = []
+  }
+
   function clear() {
     request.invalidate()
     page = 0
     item.value = failure.value = null
     rows.value = []
-    banner.value = null
+    clearHomeEntries()
     more.value = busy.value = empty.value = false
     maxDays.value = null
   }
 
   function failed(error) {
     busy.value = false
-    if (error.stage === 'session' || [401, 403].includes(error.statusCode)) banner.value = null
+    if (error.stage === 'session' || [401, 403].includes(error.statusCode)) clearHomeEntries()
     if (['area_unavailable', 'category_unavailable', 'service_unavailable', 'service_context_changed'].includes(error.code)) {
       clear()
       categories.value = []
@@ -130,7 +136,13 @@ export function useServiceBrowser(view) {
       }
       page = result.page
       // 首页只接受当前地区第一笔无分类结果，后续页仅追加项目。
-      if (home && page === 1) banner.value = result.banner ?? null
+      if (home && page === 1) {
+        banner.value = result.banner ?? null
+        shortcuts.value = result.shortcuts ?? []
+      } else if (home && shortcuts.value.length) {
+        // 后页不能添加入口，当前目录中已失效的分类要立即收回。
+        shortcuts.value = shortcuts.value.filter(item => result.categories.some(root => root.id === item.category))
+      }
       more.value = result.hasMore
       empty.value = page === 1 && !result.items.length
       categories.value = result.categories.filter(row => !home || row.onHomepage)
@@ -188,6 +200,12 @@ export function useServiceBrowser(view) {
 
   function openService(key) {
     if (cards.value.some(row => row.id === key)) visit('/pages/service/detail?id=' + key)
+  }
+
+  function openShortcut(item) {
+    if (!home || !ready.value) return
+    const current = shortcuts.value.find(row => row.icon === item?.icon && row.category === item.category)
+    if (current) visit('/pages/service/index?categoryId=' + current.category)
   }
 
   function openBanner(key) {
@@ -272,7 +290,7 @@ export function useServiceBrowser(view) {
   }))
   return {
     area, category, categories, cards, item, maxDays, status, more, directory,
-    select, openDirectory, openService, banner, openBanner, nextPage, retry, refresh,
+    select, openDirectory, openService, banner, openBanner, shortcuts, openShortcut, nextPage, retry, refresh,
     location, openAreas, closeAreas, selectArea,
   }
 }

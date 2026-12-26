@@ -139,7 +139,7 @@ function deal(name) {
 .promo .pt { font-size:15px; font-weight:700; color:var(--care-brand); line-height:1.35; }
 .promo .pl { display:inline-block; margin-top:6px; font-size:11px; font-weight:700; color:#fff; background:var(--care-action); padding:3px 9px; border-radius:12px }
 .promo .pf { position:absolute; right:2px; bottom:-6px; width:89px; height:96px; z-index:1 }
-.quickentry { display:flex; margin:10px 12px 0; background:#fff; border-radius:14px; padding:14px 3px 12px; box-shadow:0 3px 12px rgba(26,90,71,.05); }
+.quickentry { display:flex; justify-content:space-around; margin:10px 12px 0; background:#fff; border-radius:14px; padding:14px 3px 12px; box-shadow:0 3px 12px rgba(26,90,71,.05); }
 .quickitem { width:20%; display:flex; flex-direction:column; align-items:center;  }
 .quickitem .qicon { width:44px; height:44px; border-radius:50%; background:var(--care-action); display:flex; align-items:center; justify-content:center; box-shadow:0 3px 7px rgba(26,90,71,.22) }
 .quickitem .qicon .art { width:23px; height:23px; filter:brightness(0) invert(1) }

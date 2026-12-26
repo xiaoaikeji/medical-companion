@@ -54,6 +54,23 @@ function runtime(replies, user = null) {
 const list = v => v.readServices({ areaId: 7 })
 const show = v => v.readService({ areaId: 7, id: 15 })
 
+test('快捷入口按固定图标顺序读取有效一级分类，拒绝无关键、伪目标和非首页响应', async () => {
+  const read = async (value, extra = {}) => {
+    const categories = [ ...page.categories, { id: 4, name: '同名', on_homepage: false }, { id: 9, name: '同名', on_homepage: false } ]
+    const v = runtime([ok({ ...page, ...extra, categories, service_shortcuts: value })])
+    const result = await v.readServices({ areaId: 7, page: extra.page, categoryId: extra.category_id })
+    assert.equal(result.items.length, 1)
+    return Array.from(result.shortcuts, item => [item.icon, item.category])
+  }
+  for (const value of [null, undefined, {}, [], 'invalid', { advisor: 4, training: 2, agency: 99, family: '2', care: [2] }]) {
+    assert.deepEqual(await read(value), [])
+  }
+  const mapping = { family: 4, agency: 9, care: 2, url: '/other', image_url: 'unused' }
+  assert.deepEqual(await read(mapping), [['care', 2], ['agency', 9], ['family', 4]])
+  assert.deepEqual(await read(mapping, { page: 2 }), [])
+  assert.deepEqual(await read(mapping, { category_id: 2 }), [])
+})
+
 test('横幅仅认无分类首笔的完整数据，旧响应、非法目标和文案不阻断目录', async () => {
   const banner = { service_id: 21, line_one: '第一行', line_two: '第二行', button: '查看项目' }
   const read = async (value, extra = {}) => {

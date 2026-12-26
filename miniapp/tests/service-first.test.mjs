@@ -64,7 +64,7 @@ test('配置的横幅沿用有效链接，不按项目名称猜跳转，保障�
   const configurationStatus = ref('ready')
   const area = ref(null), banner = ref(null)
   const page = mount(home, 'homeData', {
-    useServiceBrowser: () => ({ area, banner }), firstAppearance: ref(true), configurationStatus,
+    useServiceBrowser: () => ({ area, banner, shortcuts: ref([]) }), firstAppearance: ref(true), configurationStatus,
     pageLinks: ref({ home_banner: [link, { link_type: 'contact' }] }), organization, locationPoint: org => org.point,
   })
   const data = () => page.homeData.value
@@ -86,6 +86,26 @@ test('配置的横幅沿用有效链接，不按项目名称猜跳转，保障�
   assert.equal(data().banners[0], link)
   configurationStatus.value = 'error'
   assert.equal(data().banners.length, 0)
+})
+
+test('A 沿用原图标和快捷行，仅显示配置已确认且有地区的护理、代办、长者入口', () => {
+  const area = ref({ id: 7 }), configurationStatus = ref('ready'), firstAppearance = ref(true)
+  const shortcuts = ref([{ icon: 'care', category: 7 }, { icon: 'agency', category: 2 }, { icon: 'family', category: 5 }])
+  const { homeData } = mount(home, 'homeData', {
+    useServiceBrowser: () => ({ area, banner: ref(null), shortcuts }), firstAppearance, configurationStatus,
+    pageLinks: ref({ home_banner: [] }),
+  })
+  assert.match(home, /@shortcut="openShortcut"/)
+  assert.match(first, /class="quickitem"[\s\S]*emit\('shortcut', item\)[\s\S]*careIcons\[item.icon\]/)
+  assert.deepEqual(Array.from(homeData.value.channels, row => row.name), ['护理服务', '代办服务', '长者陪伴'])
+  firstAppearance.value = false
+  assert.equal(homeData.value.channels, undefined)
+  firstAppearance.value = true
+  area.value = null
+  assert.equal(homeData.value.channels, undefined)
+  area.value = { id: 9 }
+  shortcuts.value = []
+  assert.equal(homeData.value.channels, undefined)
 })
 
 test('详情费用沿用接口单位、金额和须知，按次或按时不能从预计时长推断', () => {

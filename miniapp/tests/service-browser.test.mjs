@@ -61,6 +61,86 @@ function mount(view, options = {}) {
   return { ...context, ...page, ...hooks, sync, pending, events, ids: () => Array.from(page.cards.value, row => row.id) }
 }
 
+test('首页快捷入口指向绑定的非首页分类，后续页不覆盖，连续点击只开一页，返回后重新核对', async () => {
+  const p = mount('home')
+  const entry = { icon: 'agency', category: 5 }
+  await p.sync()
+  p.pending[0].resolve({ ...result([item(1, true)], 1, true), shortcuts: [entry] })
+  await tick()
+  p.pending[1].resolve({ ...result([item(3)], 2), shortcuts: [{ icon: 'family', category: 7 }] })
+  await tick()
+  assert.equal(p.shortcuts.value[0], entry)
+  p.openShortcut({ icon: 'care', category: 5 })
+  p.openShortcut({ ...entry, category: 7 })
+  assert.deepEqual(p.events, ['areas'])
+  p.openShortcut(entry)
+  p.openShortcut(entry)
+  assert.deepEqual(p.events, ['areas', '/pages/service/index?categoryId=5'])
+  p.hide()
+  await p.sync()
+  assert.equal(p.shortcuts.value.length, 0)
+  p.show()
+  await p.sync()
+  p.pending[2].resolve(result([item(1, true)]))
+  await tick()
+  p.openShortcut(entry)
+  assert.equal(p.events.length, 3)
+  assert.equal(p.shortcuts.value.length, 0)
+  const directory = mount('list', { categoryId: '5' })
+  await directory.sync()
+  assert.equal(directory.pending[0].categoryId, 5)
+  directory.pending[0].reject({ code: 'category_unavailable' })
+  await tick()
+  assert.equal(directory.status.value.action, '全部服务')
+  directory.retry()
+  assert.equal(directory.pending[1].categoryId, null)
+})
+
+test('快捷入口切城、换号及停用时立即失效，早先地区响应、已停用根分类不能恢复旧目标', async () => {
+  const p = mount('home')
+  const care = { icon: 'care', category: 7 }, agency = { icon: 'agency', category: 5 }
+  await p.sync()
+  p.serviceAreas.value = area(4)
+  await p.sync()
+  p.pending[1].resolve({ ...result([], 1, true), shortcuts: [care, agency] })
+  p.pending[0].resolve({ ...result([]), shortcuts: [agency] })
+  await tick()
+  assert.equal(p.shortcuts.value.length, 2)
+  p.pending[2].resolve({ ...result([], 2), categories: [categories[1]] })
+  await tick()
+  assert.deepEqual(Array.from(p.shortcuts.value, i => i.icon), ['care'])
+  p.openShortcut(agency)
+  p.signedIn.value = true
+  p.serviceAreas.value = null
+  await p.sync()
+  assert.equal(p.shortcuts.value.length, 0)
+  p.openShortcut(care)
+  p.serviceAreas.value = area(4)
+  await p.sync()
+  p.pending.at(-1).resolve({ ...result([item(1, true)]), shortcuts: [care] })
+  await tick()
+  assert.equal(p.shortcuts.value.length, 1)
+  p.configurationStatus.value = 'disabled'
+  await p.sync()
+  assert.equal(p.shortcuts.value.length, 0)
+  p.openShortcut(care)
+  assert.ok(p.events.every(event => event === 'areas'))
+})
+
+test('首页后续页失权收起快捷入口，旧点击不能发起跳转', async () => {
+  const p = mount('home')
+  const entry = { icon: 'agency', category: 5 }
+  await p.sync()
+  p.pending[0].resolve({ ...result([item(1, true)], 1, true), shortcuts: [entry] })
+  await tick()
+  assert.equal(p.shortcuts.value.length, 1)
+  p.pending[1].reject({ statusCode: 403 })
+  await tick()
+  assert.equal(p.shortcuts.value.length, 0)
+  p.openShortcut(entry)
+  assert.deepEqual(p.events, ['areas'])
+})
+
 test('首笔横幅可跨页和分类进详情，返回后新首笔撤销，旧点击及重复点击无效', async () => {
   const p = mount('home')
   await p.sync()

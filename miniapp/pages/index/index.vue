@@ -96,15 +96,18 @@ import { useServiceBrowser } from '@/pages/service/browser.js'
 import { serviceAreas, savingArea, areaError, confirmBrowsing, refreshServiceAreas } from '@/store/areas.js'
 
 const {
-  area, directory, category, select, openService, openDirectory, banner, openBanner, retry, refresh,
+  area, directory, category, select, openService, openDirectory, banner, openBanner, shortcuts, openShortcut, retry, refresh,
   location, openAreas, closeAreas, selectArea,
 } = useServiceBrowser('home')
 const showAreas = computed(() => firstAppearance.value && configurationStatus.value === 'ready')
+const shortcutNames = { care: '护理服务', agency: '代办服务', family: '长者陪伴' }
 const homeData = computed(() => {
   const hero = { slogan: ['专业陪诊'] }
   const promo = showAreas.value && area.value && banner.value
   if (promo) Object.assign(hero, { project: promo.serviceId, title: promo.lines, action: promo.button })
-  return { banner: hero, banners: showAreas.value && !promo ? banners.value : [] }
+  const channels = showAreas.value && area.value && shortcuts.value.length
+    ? shortcuts.value.map(item => ({ ...item, name: shortcutNames[item.icon] })) : undefined
+  return { banner: hero, banners: showAreas.value && !promo ? banners.value : [], channels }
 })
 // #endif
 
@@ -142,7 +145,7 @@ onPullDownRefresh(async () => {
   <template v-if="firstAppearance">
     <home-first :app-name="appName" :home-data="homeData" :location="location" :category="category"
       :directory="area ? directory : null" @region="openAreas" @select="select" @service="openService"
-      @retry="retry" @all="openDirectory" @promo="openBanner" @close-region="closeAreas" @select-area="selectArea">
+      @retry="retry" @all="openDirectory" @promo="openBanner" @shortcut="openShortcut" @close-region="closeAreas" @select-area="selectArea">
       <view v-if="configurationStatus === 'error'" class="area-row" role="status">
         <text class="area-value">暂时无法读取应用配置</text>
         <button class="area-action" @tap="checkAppAccess()">重新加载</button>

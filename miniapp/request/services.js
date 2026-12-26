@@ -101,8 +101,16 @@ export async function readServices({ areaId, categoryId = null, page = 1 }) {
     ids.add(item.id)
     return item
   })
-  const banner = page === 1 && categoryId === null ? serviceBanner(data.service_banner) : null
-  return { areaId, categoryId, page, maxDays: data.max_days, hasMore: data.has_more, categories, items, banner }
+  const initial = page === 1 && categoryId === null
+  const banner = initial ? serviceBanner(data.service_banner) : null
+  const shortcuts = []
+  if (initial) {
+    for (const icon of ['care', 'agency', 'family']) {
+      const category = data.service_shortcuts?.[icon]
+      if (roots.has(category)) shortcuts.push({ icon, category })
+    }
+  }
+  return { areaId, categoryId, page, maxDays: data.max_days, hasMore: data.has_more, categories, items, banner, shortcuts }
 }
 
 export async function readService({ areaId, id }) {
