@@ -25,6 +25,7 @@ const tabs=computed(()=>{
 })
 const barClass = computed(() => {
   // #ifdef PEIZHEN_PREVIEW
+  if (thirdAppearance.value && props.staffIndex < 0) return 'appearance-themed care-third'
   if (secondAppearance.value) return 'care-second'
   // #endif
   return appearanceClass.value
@@ -38,7 +39,7 @@ function open(item) {
   }
   if (item.url !== props.current) return openPageLink(item)
   // #ifdef PEIZHEN_PREVIEW
-  if (secondAppearance.value) return
+  if (secondAppearance.value || thirdAppearance.value) return
   // #endif
   if ((!previewBar || appearanceClass.value) && item.url !== '/pages/index/index') requestTabLogin(item.url)
 }
@@ -46,6 +47,7 @@ function open(item) {
 function icon(item) {
   const active = activeTab(item)
   // #ifdef PEIZHEN_PREVIEW
+  if (thirdAppearance.value && props.staffIndex < 0) return '/static/care/tabbar/c-' + item.icon + '.svg'
   if (secondAppearance.value)
     return '/static/care/tabbar/b-' + item.icon + (active ? '-active' : '') + '.svg'
   if (props.staffIndex >= 0 || !appearanceClass.value) return '/static/care/tabbar/' + item.icon + (active ? '-active' : '') + '.png'
@@ -118,5 +120,13 @@ function icon(item) {
 .tab-bar.care-second .tab-selected { color:var(--care-brand); }
 .tab-bar.care-second .tab-icon { width:max(20px,44rpx); height:max(20px,44rpx); }
 .tab-bar.care-second .tab-pressed { background:#fff5ec; }
+
+.tab-bar.care-third, .tab-bar-space.care-third { height:calc(max(49px, 108rpx) + env(safe-area-inset-bottom)); }
+.tab-bar.care-third { border-color:#edf1f2; }
+.care-third .tab-item { color:#767e80; font-size:max(11px,23rpx); line-height:1.25; gap:5rpx; }
+.care-third .tab-icon { width:max(18px,35rpx); height:max(18px,35rpx); filter:grayscale(1); }
+.care-third .tab-selected { color:#269e9f; font-weight:600; }
+.care-third .tab-selected .tab-icon { filter:none; }
+.care-third .tab-pressed { background:#eefafa; }
 /* #endif */
 </style>

@@ -1,6 +1,6 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { onPullDownRefresh, onShow } from '@dcloudio/uni-app'
+import { onPullDownRefresh, onShow, onHide } from '@dcloudio/uni-app'
 import { firstAppearance, appearanceClass, customAppearance, customTabBar, thirdAppearance } from '@/store/appearance.js'
 import { appName, configurationStatus, organizationProfile as organization, pageLinks } from '@/store/app-configuration.js'
 import { handleTabShow } from '@/utils/guest-tab.js'
@@ -9,18 +9,22 @@ import { callOrganization } from '@/utils/call-organization.js'
 import { locationPoint, openLocation } from '@/utils/location.js'
 
 // #ifdef PEIZHEN_PREVIEW
+import HomeThird from './components/home_third.vue'
+import { serviceCards } from '@/utils/catalog.js'
 import HomeSecond from './components/home_second.vue'
 import { money } from '@/utils/format.js'
 import HomeFirst from './components/home_first.vue'
 import { secondAppearance } from '@/store/appearance.js'
 import {
+  catalog, error, region, regions, selectRegion,
   preview, startPreview, refreshCatalog, sheet, homeData, pending, openService, serviceCategory, serviceFocus, chooseScenario,
 } from '@/store/catalog.js'
 import { market, go, people, lab, user, requireUser } from '@/store/local.js'
 import { openOrders } from '@/store/orders.js'
-import { scenarios } from '@/mock/catalog.js'
+import { scenarios, cityProvinces, unopenedCity } from '@/mock/catalog.js'
 
 const showSecond = computed(() => preview.value && secondAppearance.value)
+const showThird = computed(() => preview.value && thirdAppearance.value)
 const secondCategory = ref('')
 const packages = computed(() => {
   if (!homeData.value.packages) return []
@@ -40,6 +44,38 @@ const showRecruitment = computed(() => {
   return app ? !app.deleted && !app.disabled && (!app.bound || app.status !== '已通过') : lab.open
 })
 
+const thirdTabs = [
+  { id: 'accompany', name: '就医陪诊' },
+  { id: 'agency', name: '代办服务' },
+  { id: 'nursing', name: '护理服务' },
+]
+const thirdCategory = ref(thirdTabs[0].id)
+const thirdCards = computed(() => serviceCards(catalog.value, thirdCategory.value, region.value))
+const thirdScenarios = [...scenarios, '当地未开通']
+const unavailableCity = ref('')
+function previewThirdScene(index) {
+  // 沿用无默认地区场景。未开通的示例城市不作为可下单地点，也不请求定位。
+  const unopened = Number(index) === scenarios.length
+  unavailableCity.value = unopened ? unopenedCity : ''
+  chooseScenario(unopened ? scenarios.indexOf('无默认') : index)
+  if (unopened) sheet.value = false
+}
+watch(region, city => { if (city) unavailableCity.value = '' })
+watch([showThird, () => lab.epoch], (_, [wasVisible]) => {
+  if (wasVisible) {
+    sheet.value = false
+    unavailableCity.value = ''
+  }
+})
+onHide(() => { if (showThird.value) sheet.value = false })
+function viewPrices() {
+  if (!region.value) {
+    sheet.value = regions.value.length > 1
+    return
+  }
+  shortcut({ category: thirdCategory.value })
+}
+
 function openPlan(name) {
   const plan = market.plans.find(item => item.name === name)
   go('benefits/cards', { plan: plan?.id })
@@ -57,7 +93,6 @@ function shortcut(item) {
 
 // #ifndef PEIZHEN_PREVIEW
 import { shallowRef } from 'vue'
-import { onHide } from '@dcloudio/uni-app'
 import { signedIn } from '@/store/session.js'
 import {
   serviceAreas, savingArea, areaError, confirmBrowsing, refreshServiceAreas, chooseServiceArea,
@@ -103,7 +138,7 @@ onShow(() => {
 })
 onPullDownRefresh(async () => {
   // #ifdef PEIZHEN_PREVIEW
-  if (showFirst.value || showSecond.value) {
+  if (showFirst.value || showSecond.value || showThird.value) {
     try { if (!sheet.value) await refreshCatalog() } finally { uni.stopPullDownRefresh() }
     return
   }
@@ -122,7 +157,7 @@ onPullDownRefresh(async () => {
   <page-meta :page-style="areaPanel ? 'overflow:hidden' : ''" />
   <!-- #endif -->
   <!-- #ifdef PEIZHEN_PREVIEW -->
-  <page-meta :page-style="(showFirst || showSecond) && sheet ? 'overflow:hidden' : ''" />
+  <page-meta :page-style="(showFirst || showSecond || showThird) && sheet ? 'overflow:hidden' : ''" />
   <home-first v-if="showFirst" :app-name="appName" :home-data="homeData" :people="people"
     :category="category" :show-recruitment="showRecruitment" :applied="!!application" :scenarios="scenarios"
     @select="category = $event" @service="openService" @retry="refreshCatalog" @orders="openOrders('全部')"
@@ -137,6 +172,15 @@ onPullDownRefresh(async () => {
     @shortcut="shortcut" @plans="go('benefits/cards')" @plan="openPlan"
     @gift="requireUser() && go('benefits/cards', { tab: 'gift' })" @shared="go('people/shared')"
     @join="requireUser() && go('join/index')" @scenario="chooseScenario" />
+  <home-third v-else-if="showThird" :app-name="appName" :banner="homeData.banner"
+    :show-recruitment="showRecruitment" :applied="!!application" :scenarios="thirdScenarios"
+    :region="region" :regions="regions" :provinces="cityProvinces" :unopened="unavailableCity" :choosing="sheet"
+    :tabs="thirdTabs" :category="thirdCategory" :cards="thirdCards" :failed="error" :loading="!catalog"
+    @select="thirdCategory = $event" @service="openService" @retry="refreshCatalog" @scenario="previewThirdScene"
+    @choose="sheet = regions.length > 1" @cancel="sheet = false" @confirm="sheet && selectRegion($event)"
+    @prices="viewPrices" @orders="requireUser() && openOrders('全部')" @plans="go('benefits/cards')"
+    @join="showRecruitment && requireUser() && go('join/index')" @people="go('people/index')"
+    @shared="go('people/shared')" @feedback="go('ucenter/feedback')" />
   <template v-else>
   <!-- #endif -->
   <view class="home" :class="[appearanceClass, { grid: customAppearance && !thirdAppearance }]">

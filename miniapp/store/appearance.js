@@ -25,7 +25,7 @@ export const thirdAppearance = computed(() => presentation.value.appearance === 
 export const firstAppearance = computed(() => presentation.value.appearance === 'A')
 // #ifdef PEIZHEN_PREVIEW
 export const secondAppearance = computed(() => preview && presentation.value.appearance === 'B')
-export const careAppearance = computed(() => firstAppearance.value || secondAppearance.value)
+export const careAppearance = computed(() => firstAppearance.value || secondAppearance.value || (preview && thirdAppearance.value))
 // #endif
 export const customAppearance = computed(() => !firstAppearance.value)
 export const appearanceClass = computed(() => thirdAppearance.value ? 'appearance-themed appearance-c' : customAppearance.value ? 'appearance-themed' : '')

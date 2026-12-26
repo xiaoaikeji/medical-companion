@@ -31,7 +31,7 @@ test('tourist A registers four matching tabs with normal and selected icons', ()
     assert.notDeepEqual(...files)
   }
   assert.deepEqual(normalizePresentation({ appearance: 'B', tab_bar: nativeTabs }, true).tab_bar, presentation.tab_bar)
-  assert.deepEqual(normalizePresentation({ appearance: 'C' }, true).tab_bar, nativeTabs)
+  assert.deepEqual(normalizePresentation({ appearance: 'C' }, true).tab_bar, presentation.tab_bar)
   assert.deepEqual(normalizePresentation().tab_bar, nativeTabs)
 })
 

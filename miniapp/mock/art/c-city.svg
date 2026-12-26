@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 160">
+  <defs>
+    <linearGradient id="lawn" x2="0" y2="1"><stop stop-color="#f6fbff"/><stop offset="1" stop-color="#cce5b9"/></linearGradient>
+    <linearGradient id="leaf" x2="1" y2=".4"><stop stop-color="#d6ed96"/><stop offset="1" stop-color="#72b28f"/></linearGradient>
+    <linearGradient id="sky" x2=".6" y2="1"><stop stop-color="#ecfffc"/><stop offset="1" stop-color="#8dc4df"/></linearGradient>
+    <linearGradient id="sun" x2="1" y2=".1"><stop stop-color="#fffef1"/><stop offset="1" stop-color="#fae7ba"/></linearGradient>
+    <clipPath id="edge"><circle cx="80" cy="80" r="77"/></clipPath>
+    <g id="tree"><ellipse cy="6" rx="9" ry="3" fill="#719d89" opacity=".26"/><rect x="-2" y="-10" width="4" height="16" rx="2" fill="#b9865d"/><path d="M-8-13Q-6-31 0-31T8-13Q9-4 0-4T-8-13" fill="url(#leaf)"/></g>
+    <g id="windows" fill="#699798" opacity=".38"><path d="M0 0h4v6H0zm10 0h4v6h-4zM0 13h4v6H0zm10 0h4v6h-4zM0 26h4v6H0zm10 0h4v6h-4z"/></g>
+  </defs>
+  <g clip-path="url(#edge)">
+    <circle cx="80" cy="80" r="77" fill="url(#lawn)"/>
+    <path d="m-8 83 170 66M24 159l139-70" stroke="white" stroke-width="21"/>
+    <path d="m-8 83 170 66M24 159l139-70" stroke="#acbfc2" stroke-width="16"/>
+    <path d="m-8 83 170 66M24 159l139-70" stroke="white" stroke-width="2" stroke-dasharray="9 6"/>
+    <use href="#tree" x="15" y="78"/><use href="#tree" x="142" y="85"/>
+    <path d="M61 19 89 11l19 8v59L91 86H61Z" fill="url(#sun)"/><path d="m89 27 19-8v59l-19 8" fill="#edcc91"/><path fill="#fffffa" d="M61 19 89 11l19 8-19 8Z"/>
+    <use href="#windows" transform="translate(69 29) skewY(13)"/>
+    <path d="m20 47 20-6 11 5v37l-30 4Z" fill="#acd0d4"/>
+    <path d="m103 47 21-7 11 6v39l-33 5Z" fill="#acd4ac"/>
+    <path d="m35 62 23-7 15 6v37l-15 6-23-7Z" fill="url(#sun)"/><path d="m58 69 15-8v37l-15 6" fill="#e6d39f"/>
+    <use href="#windows" transform="translate(39 71) skewY(15) scale(.86 .7)"/>
+    <path d="m76 60 23-7 17 7v32l-16 10-24-6Z" fill="url(#sky)"/><path d="m100 67 16-7v32l-16 10" fill="#7fadc7"/>
+    <use href="#windows" transform="translate(81 69) skewY(14) scale(.9 .73)"/>
+    <use href="#tree" x="40" y="126"/><use href="#tree" x="124" y="101"/><use href="#tree" x="109" y="149"/>
+  </g>
+</svg>

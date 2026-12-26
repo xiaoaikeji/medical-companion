@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 88 88">
+  <defs><linearGradient id="tile" x2=".92" y2="1"><stop stop-color="#66c7ff"/><stop offset="1" stop-color="#488bea"/></linearGradient></defs>
+  <rect width="88" height="88" rx="28" fill="url(#tile)"/>
+  <g transform="translate(20 25)" opacity=".08" fill="#1b627a"><g transform="rotate(-22 24 24)"><rect x="9" y="7" width="34" height="24" rx="4" opacity=".65"/><rect x="4" y="15" width="34" height="24" rx="4"/><path stroke="#60aeef" stroke-width="3" d="M4 21h34"/><path fill="#60aeef" d="M10 30h9v3h-9z"/></g></g>
+  <g transform="translate(20 20)" fill="white"><g transform="rotate(-22 24 24)"><rect x="9" y="7" width="34" height="24" rx="4" opacity=".65"/><rect x="4" y="15" width="34" height="24" rx="4"/><path stroke="#60aeef" stroke-width="3" d="M4 21h34"/><path fill="#60aeef" d="M10 30h9v3h-9z"/></g></g>
+</svg>

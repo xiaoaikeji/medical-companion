@@ -2,6 +2,13 @@ import { services, packages } from './services.js'
 import { banner, channels, regions, staff } from './home.js'
 
 export const scenarios = ['标准', '零地区', '单地区', '无默认', '长地名', '空分类', '停售', '停止履约', '未设天数', '缺图', '慢响应', '加载失败', '无推荐', '零天数', '未设时长', '分钟预约', '无需提前', '提前量超出范围', '无效提前量', '长姓名与项目', '无可指定人员', '人员休息']
+// 只给预览的两级选择器分组。没有开放的城市不能加入可选择列表。
+export const cityProvinces = {
+  北京: '北京', 上海: '上海', 广州: '广东', 深圳: '广东', 成都: '四川', 西安: '陕西',
+  杭州: '浙江', 郑州: '河南', 武汉: '湖北', 长沙: '湖南', 重庆: '重庆', 黔西南布依族苗族自治州: '贵州',
+}
+export const unopenedCity = '苏州'
+
 export function regionOptions(scene) {
   switch (scene) {
     case '零地区': return []

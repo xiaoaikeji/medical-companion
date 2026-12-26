@@ -82,7 +82,7 @@ test('权益结清的退次和权益返还不写作现金到账', () => {
   assert.equal(ui.refundRows.value[0].name, '权益返还')
 })
 
-test('预览 B 用户与服务人员四项底栏各自选中，白色细节可见，A、C 保留原图', () => {
+test('预览 B 用户与服务人员四项底栏各自选中，白色细节可见，A 保留原图，C 用户端用独立资源', () => {
   const file = read('components/custom-appearance-tab-bar/custom-appearance-tab-bar.vue')
   const props = { staffIndex: -1 }
   const { icon, tabs, secondAppearance, thirdAppearance, appearanceClass } = runInNewContext(setup(file) +
@@ -122,7 +122,13 @@ test('预览 B 用户与服务人员四项底栏各自选中，白色细节可�
   assert.equal(icon(userTabs[0]), '/static/care/tabbar/home-active.png')
   thirdAppearance.value = true
   appearanceClass.value = 'appearance-themed appearance-c'
-  assert.equal(icon(userTabs[0]), '/static/tabbar/third/home.png')
+  for (const item of userTabs) {
+    props.current = item.url
+    assert.equal(icon(item), '/static/care/tabbar/c-' + item.icon + '.svg')
+    assert.match(read('mock/art/tabbar/c-' + item.icon + '.svg'), /<svg/)
+  }
+  props.staffIndex = 2
+  assert.equal(icon(tabs.value[2]), '/static/care/tabbar/order-active.png')
 })
 
 test('C17 A/B 未配置、曾拒绝、有旧授权的原单都能查进度并返回原列表', () => {
