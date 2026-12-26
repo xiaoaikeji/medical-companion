@@ -99,7 +99,6 @@
       <%= render "admins/shared/segments", form: form, field: :hospital_enabled, label: "小程序医院列表", choices: { "1" => "显示", "0" => "隐藏" }, value: @form.hospital_enabled? ? "1" : "0" %>
         <% if @form.errors.any? %><div class="form-hint">当前生效：<%= @effective_hospital ? "已开启" : "已关闭" %></div><% end %>
       <% end %>
-      <%= render "buyer_notices", form: form %>
     <% end %>
   <% end %>
   <% if @effective_hospital %>
@@ -153,7 +152,6 @@
       <%= render layout: "admins/shared/settings_row", locals: { label: "小程序医院列表" } do %>
         <span class="badge <%= @effective_hospital ? "bg-success-lt" : "bg-secondary-lt" %>"><%= @effective_hospital ? "已开启" : "已关闭" %></span>
       <% end %>
-      <%= render "buyer_notices", form: nil %>
     </div>
   </section>
 <% end %>

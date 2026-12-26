@@ -10,12 +10,10 @@ module Admins
       values = params.require(:booking_settings).permit(*keys).to_h
       tokens = params.require(:setting_token).permit(*keys).to_h
       @form = Directory::SettingsForm.new(booking: @booking, actor: current_admin, values: values, tokens: tokens)
-      requested = params[:booking_settings].keys.grep(/\Anotice_/)
-      unless requested.all? { |key| Directory::Change::NOTICE_EVENTS.key?(key) && values[key].is_a?(String) }
-        raise Directory::Change::Conflict, "请核对下单人公众号提醒选项"
+      if params.key?(:buyer_rule) || params.key?(:buyer_token) || (params[:booking_settings].keys + params[:setting_token].keys).grep(/\Anotice_/).any?
+        raise Directory::Change::Conflict, "预约设置已更新，本次未保存，请刷新页面后重试"
       end
-      @notice_fields = Directory::BuyerNoticeFields.new(current_admin, values: params[:buyer_rule], tokens: params[:buyer_token])
-      edits = @form.edits!.merge(@notice_fields.edits!)
+      edits = @form.edits!
       change.settings(edits, confirm_close: params[:confirm_close] == "1")
       saved(edits.empty? ? "设置没有变化" : "设置已保存")
     rescue Directory::Change::Conflict => error
@@ -27,7 +25,6 @@ module Admins
     private
 
     def load_effective
-      @notice_fields ||= Directory::BuyerNoticeFields.new(current_admin)
       @effective_default = Area.opened.find_by(id: Directory.id(@booking.settings["default_area_id"]))
       @effective_hospital = @booking.settings["hospital_enabled"] == true
     end

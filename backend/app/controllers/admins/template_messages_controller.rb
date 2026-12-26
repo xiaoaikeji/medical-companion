@@ -5,6 +5,7 @@ module Admins
     rescue_from Notifications::Error, Wechat::Error, Wechat::BaseClient::Rejected, HttpConnection::Unavailable, with: :failed
 
     def index
+      @notice_fields = Directory::BuyerNoticeFields.new(current_admin)
       @accounts = App.wechat_official_accounts.order(:nickname, :id)
       @app = params[:app_id].present? ? @accounts.find(params[:app_id]) : @accounts.first
       return unless @app

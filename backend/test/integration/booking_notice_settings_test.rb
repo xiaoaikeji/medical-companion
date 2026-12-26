@@ -17,30 +17,30 @@ class BookingNoticeSettingsTest < ActionDispatch::IntegrationTest
     assert_equal Appointments::BuyerNotice::LABELS.keys.sort, EVENTS.values.sort
     assert_equal 8, EVENTS.size
     assert_select "#buyer-notices [role=radiogroup]", count: 8
-    assert_select "#booking-settings-form [data-admin-submit]", count: 1
+    assert_select "#buyer-notices-form [data-admin-submit]", count: 1
     assert_select "#buyer-notices input[value='0'][checked]", count: 8
     assert_select "#buyer-notices input[value='1'][checked]", count: 0
     help = css_select("#buyer-notices-title button[data-bs-toggle=tooltip]").sole["title"]
     assert_match(/下单小程序指定的公众号只提醒下单人，代家人预约也一样/, help)
     assert_match(/未指定公众号、未绑定模板或下单人未关注时不发/, help)
-    assert_match(/重新开启只提醒新事项.*重要性只影响新提醒，不改变开关/, help)
+    assert_match(/重新开启只提醒新事项.*重要性只影响新提醒的跟进，不决定是否发送/, help)
     assert_match(/重试用尽仍失败或发送结果不明时，客服在共享待办跟进/, help)
     assert_select "#buyer-notices > p", count: 0
     assert_select "#buyer-notices-title + .settings-row", /服务人员已接单/
     submit(state)
-    assert_redirected_to admins_booking_settings_path
+    assert_redirected_to admins_buyer_notices_path
     assert_empty Setting.where(key: %w[notifications booking])
     submit(state, EVENTS.keys.index_with("1"))
-    assert_redirected_to admins_booking_settings_path
+    assert_redirected_to admins_buyer_notices_path
     assert_equal EVENTS.values.index_with({ "enabled" => true }), events
     assert_empty Setting.where(key: "booking")
     assert_equal 8, changes.count
     assert changes.all? { |log| log.details["version"] == 1 && log.details["effective_at"].present? && log.actor_id == @operator.id }
     sign_in @desk
-    get admins_booking_settings_path
+    get admins_buyer_notices_path
     assert_response :ok
     assert_select "#buyer-notices .badge", text: "已开启", count: 8
-    assert_select "#buyer-notices input, #booking-settings-form", count: 0
+    assert_select "#buyer-notices input, #buyer-notices-form", count: 0
     submit(state, KEY => "1")
     assert_response :forbidden
   end
@@ -53,17 +53,19 @@ class BookingNoticeSettingsTest < ActionDispatch::IntegrationTest
     original = setting.settings.deep_dup
     before = form(@operator)
     submit(before, KEY => "1", "notice_material_reminder" => "1")
-    assert_redirected_to admins_booking_settings_path
+    assert_redirected_to admins_buyer_notices_path
     expected = original.deep_dup
     expected["events"][EVENT]["enabled"] = true
     expected["events"][Appointments::Materials::REMINDER]["enabled"] = true
     assert_equal expected, setting.reload.settings
-    submit(before, "material_lead" => "15")
+    save_lead("15")
     assert_redirected_to admins_booking_settings_path
     expected["events"][Appointments::Materials::REMINDER]["lead_minutes"] = 15
     assert_equal expected, setting.reload.settings
-    submit(form(@admin), "material_lead" => "20", "notice_material_reminder" => "0")
+    save_lead("20")
     assert_redirected_to admins_booking_settings_path
+    submit(form(@admin), "notice_material_reminder" => "0")
+    assert_redirected_to admins_buyer_notices_path
     expected["events"][Appointments::Materials::REMINDER].merge!("lead_minutes" => 20, "enabled" => false)
     assert_equal expected, setting.reload.settings
     assert_equal 20, Appointments::Materials.reminder_minutes
@@ -73,17 +75,17 @@ class BookingNoticeSettingsTest < ActionDispatch::IntegrationTest
     mine = form(@operator)
     theirs = form(@admin)
     submit(theirs, KEY => "1")
-    assert_redirected_to admins_booking_settings_path
+    assert_redirected_to admins_buyer_notices_path
     sign_in @operator
     submit(mine, KEY => "1", "notice_submitted" => "1")
     assert_response :unprocessable_content
     assert_select "[role=alert]", /已变化/
     refute events.key?("appointment.submitted")
     submit(mine, "notice_submitted" => "1")
-    assert_redirected_to admins_booking_settings_path
+    assert_redirected_to admins_buyer_notices_path
     assert_equal true, events[EVENT]["enabled"]
     submit(form(@admin), KEY => "0")
-    assert_redirected_to admins_booking_settings_path
+    assert_redirected_to admins_buyer_notices_path
     sign_in @operator
     submit(mine, KEY => "1")
     assert_response :unprocessable_content
@@ -115,7 +117,7 @@ class BookingNoticeSettingsTest < ActionDispatch::IntegrationTest
     assert_empty Setting.where(key: "notifications")
   end
 
-  test "a failed second audit rolls back the first switch and lead without touching other events" do
+  test "a failed second audit rolls back the first switch without touching other events" do
     state = form(@operator)
     orig = Log.method(:record!)
     seen = []
@@ -125,22 +127,27 @@ class BookingNoticeSettingsTest < ActionDispatch::IntegrationTest
       orig.call(**attributes)
     end
     begin
-      submit(state, KEY => "1", "notice_submitted" => "1", "material_lead" => "10")
+      submit(state, KEY => "1", "notice_submitted" => "1")
     ensure
       Log.define_singleton_method(:record!, orig)
     end
     assert_response :unprocessable_content
-    assert_equal %w[directory.material_lead directory.notice_accepted directory.notice_submitted], seen
+    assert_equal %w[directory.notice_accepted directory.notice_submitted], seen
     assert_empty changes
     assert_empty Setting.where(key: "notifications")
-    assert_select "#booking_settings_notice_accepted_1[checked]"
+    assert_select "#buyer_rule_notice_accepted_1[checked]"
   end
 
   test "an old client without switches can still save lead time and cannot reset choices" do
     submit(form(@operator), KEY => "1")
-    state = form(@operator)
-    state.each_value { |fields| fields.except!(*EVENTS.keys) }
-    submit(state, "material_lead" => "12")
+    save_lead("12", { KEY => "0" })
+    assert_response :unprocessable_content
+    refute_includes response.body, 'id="buyer-notices"'
+    assert_nil Appointments::Materials.reminder_minutes
+    save_lead("12", {}, buyer_rule: { IMPORTANT => "important" })
+    assert_response :unprocessable_content
+    assert_nil RULES.importance(EVENT)
+    save_lead("12")
     assert_redirected_to admins_booking_settings_path
     assert_equal true, events[EVENT]["enabled"]
     assert_equal 12, Appointments::Materials.reminder_minutes
@@ -148,7 +155,8 @@ class BookingNoticeSettingsTest < ActionDispatch::IntegrationTest
 
   test "history through list, details and bookmarks requires the exact event and settings object" do
     booking = Setting.create!(key: "booking", settings: {})
-    submit(form(@admin), KEY => "1", "material_lead" => "12")
+    submit(form(@admin), KEY => "1")
+    save_lead("12")
     row = changes.sole
     lead = Log.find_by!(action: "directory.material_lead")
     notification = Setting.find_by!(key: "notifications")
@@ -254,8 +262,10 @@ class BookingNoticeSettingsTest < ActionDispatch::IntegrationTest
     other = RULES.read(actor: @admin)
     switches = form(@operator)
     publish_rules(@admin, other, EVENT => true)
-    submit(switches, KEY => "1", "material_lead" => "21")
+    save_lead("21")
     assert_redirected_to admins_booking_settings_path
+    submit(switches, KEY => "1")
+    assert_redirected_to admins_buyer_notices_path
     publish_rules(@operator, before, "appointment.submitted" => false, "retry_minutes" => [ 9 ])
     assert_equal true, events[EVENT]["enabled"]
     assert_equal 21, events.dig(Appointments::Materials::REMINDER, "lead_minutes")
@@ -339,15 +349,15 @@ class BookingNoticeSettingsTest < ActionDispatch::IntegrationTest
   IMPORTANT = "notice_important_accepted"
   INTERVALS = "notice_retry_minutes"
 
-  test "booking reminder fields save importance and ordered minutes in the existing form without enabling anything" do
+  test "buyer reminder fields save importance and ordered minutes in the existing form without enabling anything" do
     first = reminder_form(@operator)
     assert_select "#buyer-notices select", count: 8
     assert_select "#buyer-notices select option[selected]", text: "未设置", count: 8
     save_reminders(first, {})
-    assert_redirected_to admins_booking_settings_path
+    assert_redirected_to admins_buyer_notices_path
     assert_not Setting.exists?(key: "notifications")
     save_reminders(first, IMPORTANT => "important", INTERVALS => "9， 2,9")
-    assert_redirected_to admins_booking_settings_path
+    assert_redirected_to admins_buyer_notices_path
     data = Setting.find_by!(key: "notifications").settings
     assert_equal({ "buyer_importance" => { EVENT => true }, "retry_minutes" => [ 9, 2, 9 ] }, data)
     second = reminder_form(@operator)
@@ -355,10 +365,10 @@ class BookingNoticeSettingsTest < ActionDispatch::IntegrationTest
     assert_equal "9，2，9", second[:rule][INTERVALS]
     assert_select "#buyer-notices", /暂停自动重试/
     save_reminders(second, IMPORTANT => "ordinary", INTERVALS => "0")
-    assert_redirected_to admins_booking_settings_path
+    assert_redirected_to admins_buyer_notices_path
     assert_empty Notification.all
     sign_in @desk
-    get admins_booking_settings_path
+    get admins_buyer_notices_path
     assert_response :ok
     assert_select "#buyer-notices", /不重试/
     assert_select "#buyer-notices", /普通/
@@ -367,18 +377,18 @@ class BookingNoticeSettingsTest < ActionDispatch::IntegrationTest
     assert_response :forbidden
   end
 
-  test "booking reminder fields preserve unrelated concurrent edits but reject stale, mixed and revoked forms" do
+  test "buyer reminder fields preserve unrelated concurrent edits but reject stale, mixed and revoked forms" do
     first = reminder_form(@operator)
     second = reminder_form(@admin)
     save_reminders(second, INTERVALS => "3")
-    assert_redirected_to admins_booking_settings_path
+    assert_redirected_to admins_buyer_notices_path
     sign_in @operator
     save_reminders(first, IMPORTANT => "important")
-    assert_redirected_to admins_booking_settings_path
+    assert_redirected_to admins_buyer_notices_path
     save_reminders(first, { INTERVALS => "4" }, KEY => "1")
     assert_response :unprocessable_content
     assert_select "#buyer_rule_notice_retry_minutes[value='4']"
-    assert_select "#booking_settings_notice_accepted_1[checked]"
+    assert_select "#buyer_rule_notice_accepted_1[checked]"
     save_reminders(second, INTERVALS => "0")
     assert_response :unprocessable_content
     data = Setting.find_by!(key: "notifications").settings
@@ -389,7 +399,7 @@ class BookingNoticeSettingsTest < ActionDispatch::IntegrationTest
     assert_response :forbidden
   end
 
-  test "booking reminder fields reject ambiguous minutes and never publish reserved or malformed data on an unrelated edit" do
+  test "buyer reminder fields reject ambiguous minutes and never publish reserved or malformed data on an unrelated edit" do
     record = Setting.create!(key: "notifications", settings: { retry_minutes: [ 9 ], buyer_importance: { EVENT => true } })
     page = reminder_form(@admin)
     assert_select "#buyer-notices", /原值未发布/
@@ -400,7 +410,7 @@ class BookingNoticeSettingsTest < ActionDispatch::IntegrationTest
       assert_response :unprocessable_content
     end
     save_reminders(page, {}, KEY => "1")
-    assert_redirected_to admins_booking_settings_path
+    assert_redirected_to admins_buyer_notices_path
     assert_nil RULES.retry_schedule
     assert_nil RULES.importance(EVENT)
     record.reload.update!(settings: record.settings.merge("retry_minutes" => "hidden"))
@@ -421,8 +431,8 @@ class BookingNoticeSettingsTest < ActionDispatch::IntegrationTest
   end
 
   def save_reminders(page, rules, switches = {})
-    patch admins_booking_settings_path, params: { booking_settings: page[:values].merge(switches), setting_token: page[:tokens],
-      buyer_rule: page[:rule].merge(rules), buyer_token: page[:proof] }
+    patch admins_buyer_notices_path, params: { buyer_rule: page[:values].merge(switches).merge(page[:rule]).merge(rules),
+      buyer_token: page[:tokens].merge(page[:proof]) }
   end
 
   def publish_rules(actor, state, values)
@@ -432,17 +442,27 @@ class BookingNoticeSettingsTest < ActionDispatch::IntegrationTest
 
   def form(actor)
     sign_in actor
-    get admins_booking_settings_path
+    get admins_buyer_notices_path
     assert_response :ok
-    fields = %w[default_area_id hospital_enabled material_lead] + EVENTS.keys
-    tokens = fields.to_h { |key| [ key, css_select("input[name='setting_token[#{key}]']").sole["value"] ] }
-    values = EVENTS.keys.to_h { |key| [ key, css_select("#booking_settings_#{key} input[checked]").sole["value"] ] }
-    { tokens: tokens, values: values.merge("default_area_id" => "", "hospital_enabled" => "0",
-      "material_lead" => css_select("#booking_settings_material_lead").sole["value"].to_s) }
+    tokens = EVENTS.keys.to_h { |key| [ key, css_select("input[name='buyer_token[#{key}]']").sole["value"] ] }
+    values = EVENTS.keys.to_h { |key| [ key, css_select("#buyer_rule_#{key} input[checked]").sole["value"] ] }
+    { tokens: tokens, values: values }
   end
 
   def submit(state, edits = {})
-    patch admins_booking_settings_path, params: { booking_settings: state[:values].merge(edits), setting_token: state[:tokens] }
+    patch admins_buyer_notices_path, params: { buyer_rule: state[:values].merge(edits), buyer_token: state[:tokens] }
+  end
+
+  def save_lead(minutes, extra = {}, **other)
+    get admins_booking_settings_path(anchor: "buyer-notices")
+    assert_response :ok
+    assert_select "#buyer-notices, [name*='notice_'], [name^=buyer_rule], [name^=buyer_token]", count: 0
+    assert_select "#booking_settings_material_lead"
+    tokens = %w[default_area_id hospital_enabled material_lead].to_h do |key|
+      [ key, css_select("input[name='setting_token[#{key}]']").sole["value"] ]
+    end
+    patch admins_booking_settings_path, params: { booking_settings: { default_area_id: "", hospital_enabled: "0",
+      material_lead: minutes }.merge(extra), setting_token: tokens }.merge(other)
   end
 
   def changes = Log.where(action: EVENTS.keys.map { |name| "directory.#{name}" })

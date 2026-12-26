@@ -1,5 +1,5 @@
 document.addEventListener("DOMContentLoaded", () => {
-  const form = document.querySelector("#entry-form, #booking-settings-form");
+  const form = document.querySelector("#entry-form, #booking-settings-form, #buyer-notices-form, #buyer-notices");
   if (!form) return;
 
   const location = form.querySelector("[data-check-location]");

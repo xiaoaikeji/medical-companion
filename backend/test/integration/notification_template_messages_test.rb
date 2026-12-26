@@ -35,6 +35,89 @@ class NotificationTemplateMessagesTest < ActionDispatch::IntegrationTest
   end
   teardown { remove_wechat_stubs }
 
+  test "template editor saves shared switches without rebinding, inviting or sending" do
+    get admins_template_messages_path(app_id: @b.id)
+    assert_response :ok
+    path = css_select("#notice-settings form").sole["action"]
+    fields = %w[notice_accepted notice_important_accepted notice_retry_minutes]
+    tokens = fields.to_h { |key| [ key, css_select("#notice-settings input[name='buyer_token[#{key}]']").sole["value"] ] }
+    options = { notice_accepted: "1", notice_important_accepted: "important", notice_retry_minutes: "4,2" }
+    assert_no_difference([ "Notification.count", "Setting.where(key: 'notification').count" ]) do
+      patch path, params: { buyer_rule: options, buyer_token: tokens }
+      assert_redirected_to admins_template_messages_path(app_id: @b.id)
+    end
+    assert_equal 1, @reads
+    assert_equal 3, Log.directory_changes.count
+    [ @a, @b ].each do |account|
+      get admins_template_messages_path(app_id: account.id)
+      assert_select "tr[data-template-event='appointment.accepted']" do
+        assert_select "td", text: "已开启"
+        assert_select "td", text: "重要"
+        assert_select ".badge", text: "未绑定"
+      end
+      assert_select "#notice-settings #buyer_rule_notice_retry_minutes[value='4，2']"
+    end
+    switch = "notice_accepted"
+    fresh = css_select("#notice-settings input[name='buyer_token[#{switch}]']").sole["value"]
+    patch path, params: { buyer_rule: options, buyer_token: tokens }
+    assert_response :unprocessable_content
+    assert_select "a[href=?]", admins_template_messages_path(app_id: @b.id), text: /返回微信模板绑定/
+    assert_equal 3, Log.directory_changes.count
+    patch path, params: { buyer_rule: { switch => "0" }, buyer_token: { switch => fresh } }
+    assert_redirected_to admins_template_messages_path(app_id: @b.id)
+    assert_equal true, Directory::BuyerNoticeRules.importance("appointment.accepted")["important"]
+    assert_equal false, Setting.find_by!(key: "notifications").settings.dig("events", "appointment.accepted", "enabled")
+    assert_empty @sent
+  end
+
+  test "business roles have the shared rule only and cannot open an account, binding or template return" do
+    get admins_template_messages_path(app_id: @a.id)
+    path = css_select("#notice-settings form").sole["action"]
+    token = css_select("#notice-settings input[name='buyer_token[notice_accepted]']").sole["value"]
+    reads = @reads
+    %w[operator customer_service].each do |role|
+      actor = create_authorized_admin!(username: "restricted_#{role}", role: role)
+      sign_in actor
+      get admins_booking_settings_path
+      assert_select "a[href=?]", admins_buyer_notices_path, text: /订单提醒/
+      assert_select "#buyer-notices", count: 0
+      get admins_buyer_notices_path
+      assert_response :success
+      assert_select "#buyer-notices-form", count: role == "operator" ? 1 : 0
+      assert_select "[data-template-editor], [data-template-choice], [data-template-event]", count: 0
+      refute_includes response.body, @a.appid
+      refute_includes response.body, "活动开始提醒"
+      assert_select "a[href*='template_messages']", count: 0
+      get admins_template_messages_path(app_id: @a.id)
+      assert_response :forbidden
+      get admins_buyer_notices_path(app_id: @a.id)
+      assert_response :forbidden
+      patch path, params: { buyer_rule: { notice_accepted: "1" }, buyer_token: { notice_accepted: token } }
+      assert_response :forbidden
+      patch admins_app_template_message_path(@a), params: { template_binding: { event: "appointment.accepted" } }
+      assert_response :forbidden
+      delete admins_app_template_message_path(@a), params: { template_binding: { event: "appointment.accepted" } }
+      assert_response :forbidden
+    end
+    sign_in @admin
+    Setting.find_by!(key: "admin_user_access:#{@admin.id}").update!(settings: {})
+    patch path, params: { buyer_rule: { notice_accepted: "1" }, buyer_token: { notice_accepted: token } }
+    assert_response :forbidden
+    assert_equal reads, @reads
+    assert_empty Log.directory_changes
+    assert_empty @sent
+  end
+
+  test "no account still allows the global reminder form without exposing a binding action" do
+    App.where(id: [ @a.id, @b.id ]).update_all(app_type: "mini_program")
+    get admins_template_messages_path
+    assert_response :ok
+    assert_select "#notice-settings [role=radiogroup]", count: 8
+    assert_select "#template-binding, [data-template-edit]", count: 0
+    assert_includes response.body, "还没有公众号"
+    assert_equal 0, @reads
+  end
+
   test "each reminder shows binding and switch separately with one shared editor" do
     @a.update!(verified_digest: AppConfiguration.new(@a).digest(@a.appsecret))
     Setting.create!(key: "notifications", settings: { events: { "appointment.material_needed" => { enabled: true } } })
@@ -49,10 +132,13 @@ class NotificationTemplateMessagesTest < ActionDispatch::IntegrationTest
     assert_select "#template-binding [data-template-choice]", count: 1
     assert_select "#template-binding [data-template-preview]", count: 1
     assert_select "#template-binding .modal-dialog-scrollable [data-template-guide]"
-    assert_select "a[href=?]", admins_booking_settings_path(anchor: "buyer-notices"), count: 1
-    assert_equal [ "提醒设置", "回复内容" ], css_select(".page-header a").map { |a| a.text.strip }
+    assert_select "a[href=?]", admins_booking_settings_path(anchor: "buyer-notices"), count: 0
+    assert_equal [ "提醒设置", "回复内容" ], css_select(".page-header button, .page-header a").map { |a| a.text.strip }
     assert_select ".page-header a.btn-sm[href=?] svg", admins_reply_contents_path(app_id: @a.id)
-    assert_select ".page-header a.btn-sm[href=?] svg", admins_booking_settings_path(anchor: "buyer-notices")
+    assert_select ".page-header button.btn-sm[data-bs-target='#notice-settings'] svg"
+    assert_select "#notice-settings .modal-dialog-scrollable", /适用于所有公众号/
+    assert_select "#notice-settings form[action=?]", admins_buyer_notices_path(from_templates: 1, app_id: @a.id)
+    assert_select "#notice-settings [role=radiogroup]", count: 8
     assert_select "[data-template-event='appointment.accepted']" do
       assert_select "td[data-template-title]", text: "活动开始提醒"
       assert_select "td .badge", text: "已绑定"
@@ -77,7 +163,9 @@ class NotificationTemplateMessagesTest < ActionDispatch::IntegrationTest
     get admins_template_messages_path(app_id: @b.id)
     assert_response :success
     assert_select "[data-template-editor]", count: 0
-    assert_select ".page-header a[href=?]", admins_booking_settings_path(anchor: "buyer-notices"), count: 1
+    assert_select ".page-header button[data-bs-target='#notice-settings']", count: 1
+    assert_select "[data-explicit-fields=true]", count: 8
+    assert_select "[data-template-edit]", count: 0
     assert_select ".page-header a[href=?]", admins_reply_contents_path(app_id: @b.id)
     assert_empty @sent
   end
@@ -97,7 +185,7 @@ class NotificationTemplateMessagesTest < ActionDispatch::IntegrationTest
     @template_error = true
     get admins_template_messages_path(app_id: @a.id)
     assert_response :success
-    assert_equal %w[activity_reminder activity_start], css_select("[data-template-event]").map { |el| el["data-template-event"] }.sort
+    assert_equal %w[activity_reminder activity_start], css_select("[data-template-event][data-explicit-fields=false]").map { |el| el["data-template-event"] }.sort
     assert_select "[data-template-event='activity_start'] [data-template-unbind]:not(.d-none)"
     assert_select "[data-template-event='activity_start'] [data-template-choice]", count: 0
     assert_select "#template-binding, [data-template-edit]", count: 0

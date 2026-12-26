@@ -1,22 +1,23 @@
 <%# locals: (form:) %>
-<% settings = Setting.find_or_initialize_by(key: "notifications") unless form
-   fields = @notice_fields %>
-<section id="buyer-notices" class="border-top mt-3 pt-4" aria-labelledby="buyer-notices-title">
+<% content_for :head do %><%= javascript_include_tag "admins/directory", defer: true %><% end %>
+<% fields = @notice_fields %>
+<section id="buyer-notices" aria-labelledby="buyer-notices-title">
   <h2 class="card-title mb-2 d-flex align-items-center gap-1" id="buyer-notices-title">
-    下单人公众号提醒
-    <%= render "admins/shared/field_help", label: "查看下单人公众号提醒说明", text: "下单小程序指定的公众号只提醒下单人，代家人预约也一样。未指定公众号、未绑定模板或下单人未关注时不发。重新开启只提醒新事项。修改重要性只影响新提醒，不改变开关。重要提醒重试用尽仍失败或发送结果不明时，客服在共享待办跟进。" %>
+    适用于所有公众号
+    <%= render "admins/shared/field_help", label: "查看下单人公众号提醒说明", text: "下单小程序指定的公众号只提醒下单人，代家人预约也一样。未指定公众号、未绑定模板或下单人未关注时不发。重新开启只提醒新事项。重要性只影响新提醒的跟进，不决定是否发送。重要提醒重试用尽仍失败或发送结果不明时，客服在共享待办跟进。" %>
   </h2>
   <% Directory::Change::NOTICE_LABELS.each do |key, label| %>
     <% kind = key.sub("notice_", "notice_important_")
-       help = key == "notice_material_reminder" ? "还需设置上方的补交提醒提前量，且本单有补交截止时间。" : nil %>
+       help = key == "notice_material_reminder" ? "还需在预约设置中填写补交提醒提前量，且本单有补交截止时间。" : nil %>
     <%= render layout: "admins/shared/settings_row", locals: { form: form, field: key, label: label, help: help } do %>
       <div class="d-flex gap-2 align-items-center">
         <div class="col min-w-0">
           <% if form %>
+            <%= hidden_field_tag "buyer_token[#{key}]", fields.token(key) %>
             <%= render "admins/shared/segments", form: form, field: key, label: label,
-                  choices: { "1" => "开启", "0" => "关闭" }, value: form.object.public_send(key) %>
+                  choices: { "1" => "开启", "0" => "关闭" }, value: fields.value(key) %>
           <% else %>
-            <% enabled = Directory::Change.values(key, settings).fetch(key) %>
+            <% enabled = fields.enabled?(key) %>
             <span class="badge <%= enabled ? "bg-success-lt" : "bg-secondary-lt" %>"><%= enabled ? "已开启" : "已关闭" %></span>
           <% end %>
         </div>

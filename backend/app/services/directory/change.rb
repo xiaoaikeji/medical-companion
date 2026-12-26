@@ -14,7 +14,7 @@ module Directory
       "campus" => "院区名称", "address" => "地址", "latitude" => "纬度", "longitude" => "经度", "deleted_at" => "归档时间",
       "default_area_id" => "默认地区", "hospital_enabled" => "医院列表", "max_days" => "最远可约天数").freeze
     INVALID = "此配置已变化，请刷新后重新核对".freeze
-    SETTING_KEYS = (%w[default_area_id hospital_enabled verify_mobile max_days reply_minutes payment_minutes accept_minutes wait_minutes complete_hours material_minutes material_lead patient_limit] + Directory::TRAVEL.keys + NOTICE_EVENTS.keys).freeze
+    SETTING_KEYS = (%w[default_area_id hospital_enabled verify_mobile max_days reply_minutes payment_minutes accept_minutes wait_minutes complete_hours material_minutes material_lead patient_limit] + Directory::TRAVEL.keys).freeze
 
     def self.manage?(access, admin)
       access.global? && admin.enabled? && admin.role.in?(%w[super_admin operator])
@@ -27,6 +27,13 @@ module Directory
     def self.changes(kind, model, ids)
       Log.where(source: "admin", category: "settings", status: "success", action: "directory.#{kind}",
         actor_type: "Admin", target_type: model.name, target_id: ids)
+    end
+
+    def self.history_versions(record, kinds)
+      return {} unless record.persisted?
+
+      Log.directory_changes.where(target_type: "Setting", target_id: record.id, action: kinds.map { |kind| "directory.#{kind}" })
+        .group(:action).maximum(:id)
     end
 
     def self.revisions(kind, rows, booking)
@@ -75,7 +82,7 @@ module Directory
     end
 
     def settings(edits, confirm_close: false)
-      raise ArgumentError unless (edits.keys - SETTING_KEYS - BuyerNoticeRules::FIELDS.keys).empty?
+      raise ArgumentError unless (edits.keys - SETTING_KEYS - NOTIFICATION_KEYS).empty?
 
       write(create_booking: (edits.keys - NOTIFICATION_KEYS).any?) do
         # Version changes in untouched fields do not invalidate a save. Validate all

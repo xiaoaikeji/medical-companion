@@ -143,6 +143,9 @@ module AdminsHelper
     business << [ "评价设置", admins_review_settings_path, "admins/review_settings" ] if Directory::Change.manage?(user_access, current_admin)
     business << [ "投诉设置", admins_complaint_settings_path, "admins/complaint_settings" ] if Directory::Change.manage?(user_access, current_admin)
     business << [ "预约设置", admins_booking_settings_path, [ "admins/booking_settings", (history if Directory::Change::SETTING_KEYS.include?(kind)) ].compact ] if directory_readable?
+    if directory_readable? && !user_access.global_admin?
+      business << [ "订单提醒", admins_buyer_notices_path, "admins/buyer_notices" ]
+    end
     groups << [ "业务管理", :settings, business ] if business.any?
     if Taker.manage?(current_admin, user_access)
       groups << [ "人员管理", :user, [ [ "服务人员", admins_takers_path, [ "admins/takers", (controller_path if availability && @origin&.key?(:person)) ].compact ] ] ]

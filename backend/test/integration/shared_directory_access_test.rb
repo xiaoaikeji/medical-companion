@@ -57,7 +57,7 @@ class SharedDirectoryAccessTest < ActionDispatch::IntegrationTest
   end
 
   def menu_paths
-    [ admins_areas_path, admins_hospitals_path, admins_booking_settings_path ]
+    [ admins_areas_path, admins_hospitals_path, admins_booking_settings_path, admins_buyer_notices_path ]
   end
 
   def read_paths
@@ -72,9 +72,12 @@ class SharedDirectoryAccessTest < ActionDispatch::IntegrationTest
     read_paths.each do |path|
       get path
       assert_response :ok
-      assert_select "#entry-form, #booking-settings-form, a[href*='/history'], main a[href*='/edit']", count: 0
+      assert_select "#entry-form, #booking-settings-form, #buyer-notices-form, a[href*='/history'], main a[href*='/edit']", count: 0
       assert_select "a[href=?]", new_admins_hospital_path, count: 0
     end
+    get admins_buyer_notices_path
+    assert_select "#buyer-notices-readonly [role=radiogroup], #buyer-notices input, [data-template-choice]", count: 0
+    assert_select "#buyer-notices-readonly", /适用于所有公众号/
     get admins_booking_settings_path
     assert_select "#booking-settings-readonly", text: /杭州市.*已开启/m
     get admins_area_options_path(q: "杭州")
@@ -97,7 +100,7 @@ class SharedDirectoryAccessTest < ActionDispatch::IntegrationTest
       post admins_hospitals_path, params: { hospital: { name: "无权新增" } }
       assert_response :forbidden
       [ admins_area_path(@area), admins_hospital_path(@campus), archive_admins_hospital_path(@campus),
-        restore_admins_hospital_path(@campus), admins_booking_settings_path ].each do |path|
+        restore_admins_hospital_path(@campus), admins_booking_settings_path, admins_buyer_notices_path ].each do |path|
         patch path, params: { area: { enabled: false }, hospital: { enabled: false }, booking_settings: { hospital_enabled: "0" } }
         assert_response :forbidden
       end
@@ -120,6 +123,8 @@ class SharedDirectoryAccessTest < ActionDispatch::IntegrationTest
     get admins_root_path
     assert_response :ok
     menu_paths.each { |path| assert_select "#sidebar-menu a[href=?]", path, count: 0 }
+    get admins_buyer_notices_path
+    assert_response :forbidden
     (read_paths + [ admins_area_options_path ]).each do |path|
       get path, params: { app_id: @a.id }
       assert_response :forbidden

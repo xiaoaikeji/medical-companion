@@ -427,7 +427,7 @@ class AppointmentBuyerNoticeTest < ActionDispatch::IntegrationTest
     assert_equal 1, Notification.count
   end
 
-  test "opening through booking settings sends a new event only through B and unrelated switches do not invalidate it" do
+  test "opening through buyer notice settings sends a new event only through B and unrelated switches do not invalidate it" do
     @switch.update!(settings: {})
     select_sender(@apps.first, @one)
     select_sender(@apps.last, @two)
@@ -833,14 +833,11 @@ class AppointmentBuyerNoticeTest < ActionDispatch::IntegrationTest
   end
 
   def toggle(value, key = "notice_accepted")
-    get admins_booking_settings_path
+    get admins_buyer_notices_path
     assert_response :ok
-    tokens = [ "default_area_id", "hospital_enabled", key ].to_h do |kind|
-      [ kind, css_select("input[name='setting_token[#{kind}]']").sole["value"] ]
-    end
-    patch admins_booking_settings_path, params: { booking_settings: { default_area_id: "", hospital_enabled: "1", key => value },
-      setting_token: tokens }
-    assert_redirected_to admins_booking_settings_path
+    token = css_select("input[name='buyer_token[#{key}]']").sole["value"]
+    patch admins_buyer_notices_path, params: { buyer_rule: { key => value }, buyer_token: { key => token } }
+    assert_redirected_to admins_buyer_notices_path
   end
 
   def enable_events(*events)

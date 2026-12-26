@@ -1,0 +1,18 @@
+<% content_for :title, "订单提醒" %>
+<%= render layout: "admins/shared/list_page_header", locals: { title: "订单提醒", icon: :bell } do %>
+  <%= admin_action_link "返回微信模板绑定", @return_path, icon: :arrow_left if @return_path %>
+<% end %>
+<% if @manage %>
+  <%= render "admins/shared/enhanced_select_assets" %>
+  <%= form_with scope: :buyer_rule, url: admins_buyer_notices_path(@context || {}), method: :patch,
+        class: "card settings-sheet", id: "buyer-notices-form", data: { admin_form: true } do |form| %>
+    <%= render layout: "admins/shared/configuration_card", locals: { settings: true } do %>
+      <% if @error %><div class="alert alert-danger" tabindex="-1" role="alert"><%= @error %></div><% end %>
+      <%= render "fields", form: form %>
+    <% end %>
+  <% end %>
+<% else %>
+  <section class="card settings-sheet" id="buyer-notices-readonly">
+    <div class="card-body"><%= render "fields", form: nil %></div>
+  </section>
+<% end %>
