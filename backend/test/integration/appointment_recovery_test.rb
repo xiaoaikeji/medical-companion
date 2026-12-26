@@ -393,6 +393,37 @@ class AppointmentRecoveryTest < ActionDispatch::IntegrationTest
     assert_empty Fund.where(kind: Fund::CORRECTION)
   end
 
+  test "only explicitly verified complaints on the refunded segment can move its dispute start" do
+    segment = earn(extra: true)
+    parent = Order.find(segment.parent_order_id)
+    cases = Appointments::Complaint
+    claims = [ parent.id, segment.id, segment.id ].map do |id|
+      travel 1.minute
+      cases.request!(@a, parent.id, version: parent.reload.lock_version, key: SecureRandom.hex(6),
+        type: "收费问题", description: "核对加时服务", row_ids: [ id ])
+    end
+    travel 1.minute
+    link = lambda do |claim, number|
+      cases.handle!(@desk, parent.id, no: claim["no"], version: claim["version"], order_version: parent.reload.lock_version,
+        step: "close", reply: "已核对加时服务", next_step: nil, checked: "1", internal_note: "核对实际履行和本段退款", refund_no: number)
+    end
+    refund(segment, "10") do |number|
+      assert_raises(Catalog::Error) { link.call(claims.first, number) }
+      assert_no_difference("Fund.count") do
+        link.call(claims.last, number)
+        link.call(claims.second, number)
+      end
+    end
+    assert_no_difference("Fund.count") { suggest_recovery(segment.reload, "10") }
+    receipt = Log.find_by!(target_type: "Order", target_id: parent.id, action: "appointment.complaint_submitted", actor_id: @buyer.id,
+      id: parent.reload.details.dig("complaints", claims.second["no"], "event_id"))
+    proposal = Book.new(segment.reload).proposal
+    assert_equal [ claims.second["no"], claims.second["submitted_at"], receipt.id ],
+      proposal.values_at("complaint_no", "disputed_at", "event_id")
+    approve(segment)
+    assert_equal [ -4000 ], debits(segment)
+  end
+
   private
 
   def fail_log(action)
@@ -449,6 +480,7 @@ class AppointmentRecoveryTest < ActionDispatch::IntegrationTest
       quote = intake.preview(@a, owner, **options, requested_cents: @amount)
       intake.request!(@b, owner, **options, ticket: quote["ticket"], reason: "请核对履行情况")["refund_no"]
     end
+    yield @number if block_given?
     edits = { "party" => party, "commission" => retain }.compact
     review_args = options.merge(number: @number, changes: edits)
     quote = review.preview(@desk, owner, **review_args)

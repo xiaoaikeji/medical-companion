@@ -32,12 +32,22 @@ module Appointments
       last = @row.details.fetch("commission_adjustments", []).last
       return true if last && last["decision"] == "pause"
       return true if @review && (!last || last["refunded"] != @row.refunded)
-      cases = @row.details.slice("complaints", "disputes", "risks").compact_blank
-      cases.present? && last&.dig("cases") != self.class.case_revision(@row)
+      self.class.recheck_cases?(@row)
+    end
+
+    def self.cases(row)
+      data = row.details.slice("complaints", "disputes", "risks")
+      data["complaints"] = ComplaintCase.for_row(row) if data.key?("complaints")
+      data.delete("complaints") if data["complaints"].blank?
+      data
     end
 
     def self.case_revision(row)
-      Checkout.fingerprint(row.details.slice("complaints", "disputes", "risks").to_json)
+      Checkout.fingerprint(cases(row).to_json)
+    end
+
+    def self.recheck_cases?(row)
+      cases(row).compact_blank.any? && row.details.fetch("commission_adjustments", []).last&.dig("cases") != case_revision(row)
     end
 
     # Check the original cash/benefit evidence under lock. A returned pass
@@ -94,7 +104,7 @@ module Appointments
       end
       @blocks << "退款记录待核实" if uncertain && !reasons.include?("refund")
       %w[complaints disputes risks].each do |key|
-        records = @row.details[key]
+        records = self.class.cases(@row)[key]
         next if records.blank?
         records = records.values if records.is_a?(Hash) && !records.key?("submitted_at")
         records = [ records ] unless records.is_a?(Array)

@@ -58,13 +58,18 @@ module Appointments
       reasons << "handover" if row.supplement? && row.assignment.dig("handover", "status") == "manual"
       %w[complaints disputes risks refund].each do |kind|
         records = kind == "refund" ? row.details.dig("refund", "items") : row.details[kind]
+        records = ComplaintCase.for_row(row) if kind == "complaints"
         if records.is_a?(Hash)
           records = records.key?("submitted_at") ? [ records ] : records.values
         end
         records = Array(records) + row.refund_items if kind == "refund"
         Array(records).each do |item|
+          unless item.is_a?(Hash)
+            reasons << kind
+            next
+          end
           next if item["closed_at"] || item["withdrawn_at"] || item["status"].in?(%w[withdrawn rejected success succeeded failed cancelled closed])
-          next unless item["submitted_at"] || (kind == "refund" && item["status"].in?(CancellationRefund::OPEN))
+          next if kind == "refund" && !item["submitted_at"] && !item["status"].in?(CancellationRefund::OPEN)
           submitted = kind == "refund" && item["kind"].in?(%w[service overtime]) ? item["requested_at"] : item["submitted_at"]
           if submitted
             at = Time.zone.iso8601(submitted)

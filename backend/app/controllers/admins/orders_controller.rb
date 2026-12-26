@@ -7,6 +7,7 @@ module Admins
       return render :index, status: :unprocessable_content unless days
 
       rows = OrderList.follow_up(@scope.appointments, @filters[:follow_up])
+      rows = OrderList.complaint(rows, @filters[:complaint])
       rows = OrderList.completion(rows, @filters[:completion])
       rows = OrderList.arrival(rows, @filters[:arrival])
       rows = OrderList.cancellation(rows, @filters[:cancellation])
@@ -15,6 +16,9 @@ module Admins
         buyers = user_access.users.matching_identity(q).select(:id)
         supplements = @scope.supplements.where("order_no ILIKE ?", "%#{Order.sanitize_sql_like(q)}%")
         matching = OrderList.by_segment(rows, supplements)
+        if user_access.coordinate_orders? && BusinessNumber::FORMAT.match?(q)
+          matching = matching.or(rows.where("jsonb_exists(orders.details->'complaints', ?)", q))
+        end
         rows = rows.where(user_id: buyers).or(rows.where("orders.order_no ILIKE ?", "%#{Order.sanitize_sql_like(q)}%")).or(matching)
       end
       rows = rows.where(@filters.slice(:app_id)).by_payment(@filters[:payment_status])
@@ -68,6 +72,42 @@ module Admins
       if user_access.coordinate_orders? && Appointments::Scheduling.waiting(@scope).exists?(id: @order.id)
         prepare_time
       end
+    end
+
+    def complaint_review
+      return head :forbidden unless user_access.coordinate_orders?
+      row = @scope.appointments.find(Directory.id(params[:id]))
+      input = params.require(:complaint_review)
+      fields = %w[no order_version version step checked reply internal_note next_step refund_no]
+      return head :bad_request unless input.is_a?(ActionController::Parameters) && (input.keys - fields).empty? &&
+        input.values.all? { |v| v.is_a?(String) } && BusinessNumber::FORMAT.match?(input[:no].to_s) &&
+        %i[version order_version].all? { |key| input[key]&.match?(/\A\d{1,18}\z/) }
+      location = admins_order_path(row, @base.merge(list_page_params, anchor: "complaint-#{input[:no]}"))
+      Appointments::Complaint.handle!(current_admin, row.id, no: input[:no], version: input[:version].to_i,
+        order_version: input[:order_version].to_i, step: input[:step], reply: input[:reply], next_step: input[:next_step],
+        internal_note: input[:internal_note], refund_no: input[:refund_no], checked: input[:checked])
+      redirect_to location, notice: "投诉记录已更新", status: :see_other
+    rescue Patients::Denied
+      head :forbidden
+    rescue Catalog::Error => error
+      return redirect_to location, alert: error.message, status: :see_other if row.reload.lock_version.to_s != input[:order_version]
+      @complaint_input = input
+      flash.now[:alert] = error.message
+      show
+      render :show, status: :unprocessable_content
+    rescue ActiveRecord::StaleObjectError, ActiveRecord::LockWaitTimeout, ActiveRecord::Deadlocked
+      redirect_to location, alert: "办理中，请核对最新进度", status: :see_other
+    end
+
+    def complaint_photo
+      response.headers["Cache-Control"] = "private, no-store"
+      return head :forbidden unless user_access.coordinate_orders? && params[:mode].in?(%w[view download])
+      download = params[:mode] == "download"
+      type, data = Appointments::Complaint.staff_photo(current_admin, params[:id], no: params[:no],
+        attachment_id: params[:attachment_id], download: download)
+      send_data data, type: type, disposition: download ? "attachment" : "inline", filename: "proof.#{MediaUpload::IMAGES.key(type)}"
+    rescue Patients::Denied, MediaUpload::Invalid, ActiveRecord::RecordNotFound
+      head :not_found
     end
 
     def compensation_review
@@ -718,6 +758,7 @@ module Admins
       @filters = { q: params.permit(:q)[:q]&.strip&.first(100).presence,
         status: params[:status].presence_in(OrderList::STATES.keys), material: params[:material].presence_in(OrderList::MATERIALS.keys),
         cancellation: params[:cancellation].presence_in(OrderList::CANCELLATIONS.keys),
+        complaint: (params[:complaint].presence_in(OrderList::COMPLAINTS.keys) if user_access.coordinate_orders?),
         completion: params[:completion].presence_in(OrderList::COMPLETIONS.keys),
         extra: params[:extra].presence_in(OrderList::EXTRAS.keys),
         arrival: params[:arrival].presence_in(OrderList::ARRIVAL.keys),
@@ -728,6 +769,15 @@ module Admins
       # return path on detail forms and use the new group on the list.
       if (legacy = params[:status].presence_in(OrderList::GROUPS.keys)) && !@filters[:material]
         @filters[action_name == "index" ? :material : :status] = legacy
+      end
+      if params.key?(:complaint_log)
+        raise ActiveRecord::RecordNotFound if @owner || !user_access.coordinate_orders?
+        event = Log.operations_visible_to(current_admin, access: user_access).where(category: "appointment", target_type: "Order",
+          action: Appointments::Complaint::ACTIONS.keys).find(Directory.id(params[:complaint_log]))
+        @scope = @scope.where(id: event.target_id).or(@scope.for_parents(event.target_id))
+        back = params.permit(back: %i[operation status page actor_id date_range from to])[:back]
+        @origin = { complaint_log: event.id, back: back }.compact_blank
+        @return = [ "返回日志详情", admins_operation_log_path(event, back || {}) ]
       end
       @base = @origin.merge(@filters)
     end

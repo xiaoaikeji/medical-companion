@@ -151,6 +151,23 @@ class OperationLogDetails
       fields["试算金额"] = Yuan.format(data["suggested_cents"]) if data["suggested_cents"].is_a?(Integer)
       return Projection.new(fields.compact, false)
     end
+    if log.category == "settings" && log.action == Appointments::ComplaintRules::ACTION
+      fields = { "操作" => "修改投诉时限" }
+      { "before" => "修改前", "after" => "修改后" }.each do |key, label|
+        rules = log.details[key]
+        next unless rules.is_a?(Hash) && Appointments::ComplaintRules::DEFAULTS.keys.all? { |k| rules[k].is_a?(Integer) }
+        fields[label] = "首次回应 #{rules['respond_hours']} 小时，反馈 #{rules['resolve_hours']} 小时"
+      end
+      return Projection.new(fields, false)
+    end
+    if log.category == "appointment" && Appointments::Complaint::ACTIONS.key?(log.action)
+      fields = { "操作" => Appointments::Complaint::ACTIONS.fetch(log.action) }
+      { "order_no" => "原订单编号", "complaint_no" => "投诉编号" }.each do |key, label|
+        value = log.details[key]
+        fields[label] = value if value.is_a?(String) && BusinessNumber::FORMAT.match?(value)
+      end
+      return Projection.new(fields, false)
+    end
     if log.category == "appointment" && Appointments::Compensation::ACTIONS.key?(log.action)
       data = log.details
       fields = { "操作" => Appointments::Compensation::ACTIONS.fetch(log.action) }

@@ -1,0 +1,83 @@
+<% task = complaint
+   data = task.item
+   no = data.fetch("no")
+   steps = Appointments::ComplaintCase::STEPS
+   rows = [order, *@ledger.rows]
+   parts = rows.select { |r| data["row_ids"].include?(r.id) }
+   scope_label = parts.map { |r| r == order ? "预约服务" : "加时第 #{@ledger.rows.index(r) + 1} 段 · #{r.order_no}" }.join("、")
+   actual = order.fulfillment["taker_id"] if order.fulfillment["started_at"]
+   name = @invited_name if actual && actual == order.taker_id
+   staff = actual ? "#{name.presence || '人员'} ##{actual}" : "暂无已核实的开工记录"
+   history = task.staff_history
+   choices = Appointments::ComplaintLink.new(order, rows, task).choices
+   proof_action = "d-inline-flex align-items-center gap-1 p-0 link-primary text-decoration-none bg-transparent border-0 rounded-1 focus-ring" %>
+<section class="card mb-3" id="complaint-<%= no %>">
+  <div class="card-header flex-wrap gap-2">
+    <h2 class="card-title mb-0">订单投诉</h2>
+    <span class="badge bg-<%= { "pending" => "blue", "processing" => "orange", "closed" => "success" }.fetch(data["status"], "secondary") %>-lt"><%= Appointments::ComplaintCase::STATES[data["status"]] %></span>
+    <% if task.open? && history %>
+      <%= render "admins/shared/field_help", label: "查看办理说明", text: "首次回应和反馈都从提交时计时。反馈进展后还要跟进。结案不代办退款或佣金复核。" %>
+      <div class="ms-sm-auto d-flex flex-wrap gap-2">
+        <% task.steps.each do |step, label| %>
+          <button type="button" class="btn btn-sm <%= 'btn-primary' if step == task.steps.keys.first %>" data-bs-toggle="modal" data-bs-target="#case-<%= no %>-<%= step %>">
+            <%= render "layouts/admins/icon", name: { "close" => :check, "reply" => :send, "progress" => :edit }.fetch(step) %><%= label %>
+          </button>
+        <% end %>
+      </div>
+    <% end %>
+  </div>
+  <div class="card-body">
+    <% fields = { "投诉编号" => no, "涉及服务" => scope_label, "实际服务人员" => staff }
+       if task.open?
+         fields["提交时间"] = commission_time(data["submitted_at"])
+         fields[data["first_reply_at"] ? "首次回应" : "回应截止"] = commission_time(data["first_reply_at"] || data["respond_by"])
+         fields[data["feedback_at"] ? "首次反馈" : "反馈截止"] = commission_time(data["feedback_at"] || data["resolve_by"])
+       end %>
+    <%= render "admins/shared/field_rows", fields: fields, columns: 3, spacious: true %>
+    <% if task.overdue?(:response) || task.overdue?(:feedback) %>
+      <div class="text-danger mt-2 d-flex gap-1 align-items-center">
+        <%= render "layouts/admins/icon", name: :alert %><%= [("首响超时" if task.overdue?(:response)), ("反馈超时" if task.overdue?(:feedback))].compact.join("、") %>，请尽快跟进
+      </div>
+    <% end %>
+    <ol class="timeline mt-3 mb-0">
+      <% unless history %><li class="text-danger">投诉材料待核实，暂不能办理</li><% end %>
+      <% Array(history).reverse_each do |event| %>
+        <li class="timeline-event">
+          <div class="timeline-event-icon rounded-circle bg-blue-lt"><%= render "layouts/admins/icon", name: :history %></div>
+          <div class="timeline-event-card text-break">
+            <div class="d-flex flex-wrap gap-2 justify-content-between">
+              <strong><%= steps[event["step"]] || (event["step"] == "submitted" ? "下单人提交 · #{data['type']}" : "下单人撤销") %></strong>
+              <span class="text-secondary"><%= "经办人 ##{event['actor_id']} · " if steps.key?(event["step"]) %><%= commission_time(event["at"]) %></span>
+            </div>
+            <% if event["description"] %>
+              <div class="mt-1"><%= event["description"] %></div>
+              <% data["attachment_ids"].each_with_index do |id, i| %>
+                <div class="d-flex gap-3 flex-wrap align-items-center mt-2">
+                  <span>图片 <%= i + 1 %></span>
+                  <% { "view" => ["查看", :eye], "download" => ["下载", :export] }.each do |mode, (label, icon)| %>
+                    <%= button_to complaint_photo_admins_order_path(order), params: { no: no, attachment_id: id, mode: mode },
+                          form: { target: "_blank", rel: "noopener", class: "d-flex" }, class: proof_action do %>
+                      <%= render "layouts/admins/icon", name: icon, icon_class: "icon-sm" %><%= label %>
+                    <% end %>
+                  <% end %>
+                </div>
+              <% end %>
+            <% elsif event["reply"] %>
+              <div class="mt-1">对外回复 · <%= event["reply"] %></div>
+              <% if event["next_step"] %><div>后续安排 · <%= event["next_step"] %></div><% end %>
+              <% if event["refund_no"] %><div>已核实关联退款 · <%= event["refund_no"] %></div><% end %>
+              <div class="text-secondary">内部依据 · <%= event["internal_note"] %></div>
+            <% end %>
+          </div>
+        </li>
+      <% end %>
+    </ol>
+  </div>
+</section>
+<% if task.open? && history %>
+  <%= render "admins/shared/enhanced_select_assets" if choices.any? %>
+  <% task.steps.each do |step, label| %>
+    <%= render "complaint_dialog", order: order, data: data, step: step, label: label, choices: choices, scope_label: scope_label,
+          description: history.first["description"] %>
+  <% end %>
+<% end %>

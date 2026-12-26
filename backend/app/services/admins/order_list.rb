@@ -11,6 +11,29 @@ module Admins
     GROUPS = { "materials" => "材料待办", "overdue" => "补交超时" }.freeze
     MATERIALS = GROUPS.merge(Appointments::Materials::LABELS).freeze
 
+    COMPLAINTS = { "open" => "待跟进", "response" => "首响超时", "feedback" => "反馈超时",
+      "closed" => "已结案", "withdrawn" => "已撤销" }.freeze
+
+    def self.complaint(scope, key)
+      return scope unless COMPLAINTS.key?(key)
+
+      # Keep status and both deadlines on the same complaint, even if this
+      # appointment has several. Stored timestamps share the same zone.
+      tasks = <<~SQL.squish
+        SELECT 1 FROM jsonb_each(CASE WHEN jsonb_typeof(orders.details->'complaints') = 'object'
+          THEN orders.details->'complaints' ELSE '{}'::jsonb END) AS c(no, task)
+        WHERE task->>'no' = no AND task->>'order_no' = orders.order_no
+      SQL
+      states = key.in?(%w[closed withdrawn]) ? [ key ] : Appointments::ComplaintCase::OPEN
+      condition = "#{tasks} AND task->>'status' IN (:states)"
+      if key == "response"
+        condition += " AND task->>'first_reply_at' IS NULL AND task->>'respond_by' <= :now"
+      elsif key == "feedback"
+        condition += " AND task->>'feedback_at' IS NULL AND task->>'resolve_by' <= :now"
+      end
+      scope.where("EXISTS (#{condition})", states: states, now: Time.current.iso8601(6))
+    end
+
     ARRIVAL = { "pending" => "异常签到待核实", "late" => "迟到待跟进", "absence" => "失联待处理",
       "conflict" => "开始冲突", "pass" => "用卡待核实", "cancelled" => "未履约待核对" }.freeze
 

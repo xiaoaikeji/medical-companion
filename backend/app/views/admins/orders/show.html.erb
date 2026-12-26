@@ -17,6 +17,9 @@
           "服务须知" => item["notice"] } %>
   </div>
 </section>
+<% if user_access.coordinate_orders? %>
+  <%= render partial: "complaint", collection: Appointments::ComplaintCase.all(order), locals: { order: order } %>
+<% end %>
 <%= render "cancellation", order: order if order.cancellation.present? && user_access.coordinate_orders? %>
 <%= render "compensation", order: order if user_access.coordinate_orders? && order.compensation %>
 <%= render "pass_returns", order: order if user_access.coordinate_orders? && order.pass_returns.any? %>

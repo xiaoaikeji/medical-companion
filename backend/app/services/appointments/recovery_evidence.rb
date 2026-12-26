@@ -47,8 +47,8 @@ module Appointments
         .where(source: "user", actor_type: "User", actor_id: @row.user_id).sole
       return unless stamp == original.dig("suggestion", "calculated_at") && Time.iso8601(stamp) <= logged.created_at &&
         logged.created_at <= Time.iso8601(item.fetch("reviewed_at")) && logged.created_at <= Time.current
-      { "refund_no" => item["refund_no"], "first_no" => original["refund_no"], "disputed_at" => stamp,
-        "event_id" => logged.id, "party" => party, "suggested_cents" => amount }
+      ComplaintLink.origin(@row, { "refund_no" => item["refund_no"], "first_no" => original["refund_no"], "disputed_at" => stamp,
+        "event_id" => logged.id, "party" => party, "suggested_cents" => amount })
     rescue KeyError, ArgumentError, TypeError, NoMethodError, ActiveRecord::RecordNotFound, ActiveRecord::SoleRecordExceeded
       nil
     end

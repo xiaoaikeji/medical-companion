@@ -13,9 +13,9 @@
      fields.merge!("原扣款凭证" => "资金记录 ##{source.id} · #{admin_list_time(source.created_at)} · #{financial_amount(-source.amount)}",
        "可冲正上限" => financial_amount(book.correctable(source)))
    else
-     fields.merge!("原始争议" => "#{commission_time(source['disputed_at'])} · 申请 #{source['first_no']}",
+     fields.merge!("原始争议" => "#{commission_time(source['disputed_at'])} · #{source['complaint_no'] ? "投诉 #{source['complaint_no']}" : "申请 #{source['first_no']}"}",
        "责任归属" => Appointments::Cancellation::PARTIES[source["party"]], "售后提议保留" => financial_amount(source["suggested_cents"]))
-     fields["退款单号"] = source["refund_no"] if source["first_no"] != source["refund_no"]
+     fields["退款单号"] = source["refund_no"] if source["complaint_no"] || source["first_no"] != source["refund_no"]
      if review
        fields.merge!("应保留总额" => financial_amount(source["retain"]), "本次新增" => financial_amount(source["amount"]),
          "核准后累计" => financial_amount(book.approved + source["amount"]), "提交依据" => Appointments::RecoveryBook.note(row, source))

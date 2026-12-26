@@ -122,7 +122,7 @@ module Appointments
       @row.refund_status = @row.refunded.positive? ? "partial" : "none"
       if @row.details["paused_for_extra_refund"] && @row.details.dig("commission", "status") == "paused" &&
           OvertimeLedger.adjustment(@row)["commission_action"] != "review" &&
-          blocks.empty? && @row.refunded >= @row.details.dig("extra_review", "refund_target").to_i
+          blocks.empty? && !CommissionCheck.recheck_cases?(@row) && @row.refunded >= @row.details.dig("extra_review", "refund_target").to_i
         @row.details["commission"]["status"] = "pending"
         @row.details.delete("paused_for_extra_refund")
       end

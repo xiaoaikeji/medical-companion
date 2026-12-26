@@ -8,6 +8,7 @@ class Order < ApplicationRecord
   REFUNDS = { "none" => "无退款", "processing" => "退款中", "partial" => "部分退款", "full" => "全部退款" }.freeze
 
   has_many_attached :compensation_photos
+  has_many_attached :complaint_photos
   has_many_attached :arrival_photos
   has_many_attached :feedback_photos
   belongs_to :user
@@ -37,6 +38,7 @@ class Order < ApplicationRecord
   validate :check_people
   validate :preserve_supplement, on: :update
   validate :preserve_compensation, on: :update, if: :will_save_change_to_details?
+  validate :preserve_complaints, on: :update, if: :will_save_change_to_details?
   validate :preserve_commission, on: :update, if: :will_save_change_to_details?
   validate :preserve_start, on: :update
   after_update :schedule_commission, if: :saved_change_to_details?
@@ -161,6 +163,12 @@ class Order < ApplicationRecord
     return unless current && current["status"] == "pending" && current != previous
 
     AppointmentCommissionWorker.enqueue(id, current["settle_at"])
+  end
+
+  def preserve_complaints
+    unless Appointments::ComplaintCase.preserved?(details_in_database, details)
+      errors.add(:base, "请保留原投诉、处理经过和关联凭据")
+    end
   end
 
   def preserve_commission

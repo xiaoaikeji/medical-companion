@@ -85,6 +85,10 @@ module Appointments
       commission = row.details["commission"]
       # A later dispute requires a settlement review even after withdrawal.
       return unless commission && commission["status"].in?(%w[pending paused])
+      if ComplaintCase.for_row(row).present? && CommissionCheck.recheck_cases?(row)
+        commission["status"] = "paused"
+        return
+      end
       last = row.details.fetch("commission_adjustments", []).last
       if last && (last["refunded"] == row.refunded || last["decision"] == "pause")
         commission["status"] = "paused" if last["decision"] == "pause" || outstanding?(row, finding)

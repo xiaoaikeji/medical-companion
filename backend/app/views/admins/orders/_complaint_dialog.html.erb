@@ -1,0 +1,37 @@
+<% no = data["no"]
+   dialog = "case-#{no}-#{step}"
+   reopen = @complaint_input && @complaint_input[:no] == no && @complaint_input[:step] == step
+   input = reopen ? @complaint_input : {}
+   title = { "reply" => "首次回应投诉", "progress" => "反馈投诉进展", "close" => "投诉结案" }.fetch(step)
+   summary = { "投诉编号" => no, "涉及服务" => scope_label, data["type"] => description } %>
+<%= render layout: "admins/shared/action_dialog", locals: { modal_id: dialog, title: title,
+      url: complaint_review_admins_order_path(order, @context), scope: :complaint_review, icon: :check, fields: summary,
+      scrollable: true, reopen: reopen, submit_label: step == "close" ? "确认结案" : "保存回复" } do |f| %>
+  <% { no: no, step: step, order_version: order.lock_version, version: data["version"] }.each do |key, value| %>
+    <%= f.hidden_field key, value: value, id: nil %>
+  <% end %>
+  <% prompts = { reply: { "reply" => "对外回复", "progress" => "目前进展", "close" => "处理结论" }.fetch(step) }
+     prompts[:next_step] = "后续安排" if step == "progress"
+     prompts[:internal_note] = "核实依据（仅内部可见）" %>
+  <% prompts.each do |key, text| %>
+    <div class="mb-3">
+      <%= f.label key, text, for: "#{dialog}-#{key}", class: "form-label required" %>
+      <%= f.text_area key, value: input[key], id: "#{dialog}-#{key}", required: true, autocomplete: "off", rows: 2, maxlength: 300, class: "form-control" %>
+    </div>
+  <% end %>
+  <% if choices.any? %>
+    <div class="mb-3">
+      <div class="d-flex align-items-center gap-1 mb-2">
+        <%= f.label :refund_no, "同一事项的退款申请", class: "form-label mb-0", for: "#{dialog}-refund" %>
+        <%= render "admins/shared/field_help", label: "查看关联说明", text: "仅在核实由这次投诉引起时关联，并在依据里写明。影响后续追回顺序，不会自动扣款。" %>
+      </div>
+      <% options = choices.map { |row, number| ["#{row.supplement? ? '加时服务' : '预约服务'} · #{number}", number] } %>
+      <%= f.select :refund_no, options_for_select(options, input[:refund_no]), { include_blank: "不关联" },
+            id: "#{dialog}-refund", class: "form-select", data: { enhanced_select: "single", inline_dropdown: true } %>
+    </div>
+  <% end %>
+  <label class="form-check mb-0">
+    <%= f.check_box :checked, required: true, id: "#{dialog}-checked", class: "form-check-input" %>
+    <span class="form-check-label">已核对本单和材料，<%= step == "close" ? "确认结案，退款与佣金另行核实" : "确认对外回复，保留后续跟进" %></span>
+  </label>
+<% end %>

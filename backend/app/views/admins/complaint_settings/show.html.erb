@@ -1,0 +1,21 @@
+<% content_for :title, "投诉设置" %>
+<%= render layout: "admins/shared/list_page_header", locals: { title: "投诉设置", icon: :settings } do %>
+  <%= admin_action_link "修改记录", admins_operation_logs_path(operation: Appointments::ComplaintRules::ACTION), icon: :history %>
+  <%= admin_action_link "待跟进投诉", admins_orders_path(complaint: "open"), icon: :calendar if user_access.coordinate_orders? %>
+<% end %>
+<%= form_with scope: :complaint_rules, url: admins_complaint_settings_path, method: :patch,
+      class: "card settings-sheet", data: { admin_form: true, unsaved: response.status >= 400 } do |f| %>
+  <%= f.hidden_field :revision, value: @revision %>
+  <%= render layout: "admins/shared/configuration_card", locals: { title: "投诉办理时限", settings: true,
+        title_help: "两项都从下单人提交投诉时开始计算。修改只对新投诉生效。" } do %>
+    <% { "respond_hours" => ["首次回应", "需要经办人实际回应。自动回执不算。"],
+         "resolve_hours" => ["反馈时限", "给出结论，或说明进展和后续安排。反馈进展后仍要跟进。"] }.each do |key, (label, help)| %>
+      <%= render layout: "admins/shared/settings_row", locals: { form: f, field: key, label: label, required: true, help: help } do %>
+        <div class="input-group">
+          <%= f.text_field key, value: @hours[key], required: true, size: nil, inputmode: "numeric", autocomplete: "off", class: "form-control" %>
+          <span class="input-group-text">小时</span>
+        </div>
+      <% end %>
+    <% end %>
+  <% end %>
+<% end %>

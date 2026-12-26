@@ -109,6 +109,12 @@ class Log < ApplicationRecord
       business = business.or(where(category: "withdrawal", source: "admin", actor_type: "Admin", action: Withdrawal::HANDLING.keys,
         target_type: "Withdrawal", target_id: access.withdrawals.select(:id)))
     end
+    if Directory::Change.manage?(access, admin)
+      rules = where(category: "settings", source: "admin", actor_type: "Admin", action: Appointments::ComplaintRules::ACTION,
+        target_type: "Setting", target_id: Setting.where(key: "reviews").select(:id))
+      rules = rules.where(actor_id: admin.id) unless access.global_admin?
+      business = business.or(rules)
+    end
     if access.manage_withdrawals?
       business = business.or(where(category: "settings", source: "admin", actor_type: "Admin", action: Withdrawals::Rules::ACTION,
         target_type: "Setting", target_id: Setting.where(key: "withdrawal").select(:id)))
@@ -123,7 +129,7 @@ class Log < ApplicationRecord
     end
     if access.read_orders?
       appointments = where(category: "appointment", target_type: "Order", target_id: access.orders.select(:id),
-        action: Appointments::Compensation::ACTIONS.keys + Appointments::CommissionSettlement::ACTIONS.keys + Appointments::PassReturn::ACTIONS.keys + Appointments::BenefitRequest::ACTIONS.keys + Appointments::ServiceRefund::ACTIONS.keys + Appointments::Cancellation::ACTIONS.keys + Appointments::Coordination::ACTIONS.keys + Appointments::PaymentReceiver::ACTIONS.keys + Appointments::Scheduling::ACTIONS.keys + Appointments::Dispatch::HISTORY.keys + Appointments::Change::ACTIONS.keys + Appointments::Fulfillment::ACTIONS.keys + Appointments::Overtime::ACTIONS.keys + Appointments::Completion::ACTIONS.keys)
+        action: Appointments::Complaint::ACTIONS.keys + Appointments::Compensation::ACTIONS.keys + Appointments::CommissionSettlement::ACTIONS.keys + Appointments::PassReturn::ACTIONS.keys + Appointments::BenefitRequest::ACTIONS.keys + Appointments::ServiceRefund::ACTIONS.keys + Appointments::Cancellation::ACTIONS.keys + Appointments::Coordination::ACTIONS.keys + Appointments::PaymentReceiver::ACTIONS.keys + Appointments::Scheduling::ACTIONS.keys + Appointments::Dispatch::HISTORY.keys + Appointments::Change::ACTIONS.keys + Appointments::Fulfillment::ACTIONS.keys + Appointments::Overtime::ACTIONS.keys + Appointments::Completion::ACTIONS.keys)
       appointments = appointments.where(source: "admin", actor_type: "Admin", actor_id: admin.id) unless access.global_admin?
       financial = Appointments::CommissionRecovery::ACTIONS.keys.excluding("appointment.commission_proposed")
       ordinary = appointments.where.not(action: financial)

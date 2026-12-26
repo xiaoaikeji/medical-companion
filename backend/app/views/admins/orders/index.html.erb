@@ -6,12 +6,13 @@
     option_hints: { "materials" => "包括待核清单、待补材料和待逐项授权，含补交超时的订单" } },
   { label: "到场跟进", key: :arrival, options: Admins::OrderList::ARRIVAL, selected: @filters[:arrival] },
   { label: "完单跟进", key: :completion, options: Admins::OrderList::COMPLETIONS, selected: @filters[:completion] },
+  ({ label: "投诉跟进", key: :complaint, options: Admins::OrderList::COMPLAINTS, selected: @filters[:complaint] } if user_access.coordinate_orders?),
   { label: "加时补款", key: :extra, options: Admins::OrderList::EXTRAS, selected: @filters[:extra], display: :pills },
   { label: "变更跟进", key: :follow_up, options: Admins::OrderList::FOLLOW_UP, selected: @filters[:follow_up] },
   { label: "取消跟进", key: :cancellation, options: Admins::OrderList::CANCELLATIONS, selected: @filters[:cancellation] },
   { label: "支付状态", key: :payment_status, options: Order::PAYMENT_LABELS, selected: @filters[:payment_status] },
   { label: "来源应用", key: :app_id, options: @apps, selected: @filters[:app_id] }
-]
+].compact
 primary, more = rows.partition { |row| row[:key].in?(%i[status material]) || row[:selected].present? } %>
 <%= render layout: "admins/shared/list_filters", locals: { id: "order-filters", label: "预约订单筛选",
       rows: primary + more, visible_count: primary.size, toggle_in_header: true, extra_border: false,
@@ -41,7 +42,7 @@ primary, more = rows.partition { |row| row[:key].in?(%i[status material]) || row
       <% @base.except(:q, :date_range, :back).each do |key, value| %><%= f.hidden_field key, value: value %><% end %>
       <% @origin[:back]&.each do |key, value| %><%= hidden_field_tag "back[#{key}]", value %><% end %>
       <div class="list-keyword">
-        <%= f.search_field :q, value: @filters[:q], size: nil, maxlength: 100, class: "form-control", placeholder: "订单 / 补款单 / 用户", aria: { label: "订单编号、补款单号、用户昵称或用户编号" } %>
+        <%= f.search_field :q, value: @filters[:q], size: nil, maxlength: 100, class: "form-control", placeholder: "订单 / 补款 / 投诉 / 用户", aria: { label: "订单编号、补款单号、投诉编号、用户昵称或用户编号" } %>
       </div>
       <%= render "admins/shared/list_date_range", id: "order-range", name: :date_range, label: "下单日期", value: @filters[:date_range], error: @date_errors[:date_range] %>
       <%= render "admins/shared/list_search_actions", reset_url: (admins_orders_path(@origin) if @filters.any?) %>
@@ -64,7 +65,9 @@ primary, more = rows.partition { |row| row[:key].in?(%i[status material]) || row
       </tr></thead>
       <tbody>
         <% @orders.each do |order| %>
-          <% path = admins_order_path(order, @context) %>
+          <% cases = user_access.coordinate_orders? ? Appointments::ComplaintCase.all(order) : []
+             focus = cases.find { |c| c.item["no"] == @filters[:q] }
+             path = admins_order_path(order, @context.merge(anchor: ("complaint-#{focus.item['no']}" if focus))) %>
           <tr>
             <%= admin_list_id(order.id) %>
             <td class="order-service" data-label="服务项目"><%= render "admins/shared/list_text", text: order.item.fetch("name"), url: path, fit: true, multiline: true %></td>
@@ -84,6 +87,10 @@ primary, more = rows.partition { |row| row[:key].in?(%i[status material]) || row
                  extra = extra_progress(order, @segments[order.id]) %>
               <% unless extra && progress == "—" %>
                 <span class="text-nowrap"><%= progress %></span><% if order.material_overdue %><span class="text-danger text-nowrap">（补交超时）</span><% end %>
+              <% end %>
+              <% if cases.any?(&:open?) %>
+                <% late = cases.any? { |c| c.overdue?(:response) || c.overdue?(:feedback) } %>
+                <div class="<%= late ? 'text-danger' : 'text-primary' %>"><%= late ? "投诉超时" : "投诉待跟进" %></div>
               <% end %>
               <% if order.compensation && user_access.coordinate_orders? %>
                 <div class="text-primary">补偿<%= Appointments::Compensation::STATES[order.compensation["status"]] %></div>

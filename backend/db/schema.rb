@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_26_110500) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_26_120100) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -261,6 +261,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_110500) do
     t.string "target_type", limit: 100
     t.text "user_agent"
     t.index "((details ->> 'attempt_no'::text))", name: "unique_appointment_invitation", unique: true, where: "(((category)::text = 'appointment'::text) AND ((action)::text = 'appointment.invited'::text))"
+    t.index "((details ->> 'complaint_no'::text))", name: "unique_appointment_complaint", unique: true, where: "((action)::text = 'appointment.complaint_submitted'::text)"
     t.index ["action"], name: "index_logs_on_action"
     t.index ["actor_type", "actor_id", "created_at", "id"], name: "index_logs_on_actor_history"
     t.index ["category"], name: "index_logs_on_category"

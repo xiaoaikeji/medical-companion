@@ -93,7 +93,13 @@ class OrdersFlowTest < ActionDispatch::IntegrationTest
     [ {}, { owner: @buyer.id }, { owner: @buyer.id, patient: @patient.id } ].each do |scope|
       get admins_orders_path(scope)
       assert_select "button[aria-controls=order-filters][aria-expanded=false]"
-      assert_select "#order-filters nav", count: 7
+      assert_select "#order-filters nav", count: 8
+      assert_select "#order-filters nav[aria-label=投诉跟进]" do
+        assert_select "a", count: Admins::OrderList::COMPLAINTS.size + 1
+        Admins::OrderList::COMPLAINTS.each do |key, label|
+          assert_select "a[href=?]", admins_orders_path(scope.merge(complaint: key)), text: label
+        end
+      end
       assert_select "select[aria-label=加时补款]", count: 0
       assert_select "#order-filters nav.nav-pills.flex-wrap[aria-label=加时补款]" do
         assert_select "a.active[aria-current=page]", text: "全部"
@@ -108,10 +114,15 @@ class OrdersFlowTest < ActionDispatch::IntegrationTest
       assert_select "td.order-service [data-list-text]", text: @service.name
 
       get admins_orders_path(scope.merge(app_id: @apps.first.id, payment_status: "unpaid"))
-      assert_select "#order-filters nav", count: 5
+      assert_select "#order-filters nav", count: 6
       assert_select "#order-filters nav[aria-label=来源应用], #order-filters nav[aria-label=支付状态]", count: 0
       assert_select "nav[aria-label=来源应用] a.active", text: @apps.first.nickname
       assert_select "nav[aria-label=支付状态] a.active", text: "未支付"
+      assert_select ".list-search-actions a[href=?]", admins_orders_path(scope), text: /重置筛选/
+
+      get admins_orders_path(scope.merge(complaint: "feedback"))
+      assert_select "#order-filters nav[aria-label=投诉跟进]", count: 0
+      assert_select "nav[aria-label=投诉跟进] a.active[aria-current=page]", text: "反馈超时"
       assert_select ".list-search-actions a[href=?]", admins_orders_path(scope), text: /重置筛选/
 
       get admins_orders_path(scope.merge(extra: "verify"))

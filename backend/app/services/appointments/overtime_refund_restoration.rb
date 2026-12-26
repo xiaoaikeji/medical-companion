@@ -38,7 +38,8 @@ module Appointments
 
     def release!
       return unless @record&.dig("status") == "paused"
-      return if @row.details.fetch("commission_adjustments", []).last&.dig("decision") == "pause"
+      return if @row.details.fetch("commission_adjustments", []).last&.dig("decision") == "pause" ||
+        CommissionCheck.recheck_cases?(@row)
       approved = OvertimeLedger.adjustment(@row)
       return unless @row.details["paused_for_extra_refund"] ||
         (approved["commission_action"] == "retain" && approved["commission_cents"] == @record["cents"])
