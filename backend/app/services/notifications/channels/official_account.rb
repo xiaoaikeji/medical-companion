@@ -23,6 +23,7 @@ module Notifications
         when "template" then content.merge(client_msg_id: "peizhen-#{notification.id}-#{message['id']}")
         else raise Error, "该公众号不支持此消息类型"
         end
+        sending_template = false
         response = Wechat::AccessToken.with_token(app) do |token|
           if @target["order_notice"]
             Appointments::BuyerNotice.check!(notification, token: token)
@@ -30,6 +31,7 @@ module Notifications
             # configuration through a withdrawal or a change during those calls.
             Appointments::BuyerNotice.check!(notification)
           end
+          sending_template = template && @target["order_notice"].present?
           Wechat::OfficialAccountMessageClient.new.send_message(token, body.merge(touser: openid), template: template)
         end
         receipt(response)
@@ -38,7 +40,9 @@ module Notifications
       rescue Wechat::Error => error
         raise Error, error.message
       rescue Wechat::BaseClient::Rejected => error
-        receipt("errcode" => error.code)
+        result = receipt("errcode" => error.code)
+        result["evidence"] = "token_rejected" if sending_template && [ 40014, 42001 ].include?(error.code)
+        result
       end
 
       private

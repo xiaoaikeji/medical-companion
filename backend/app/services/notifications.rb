@@ -46,14 +46,22 @@ module Notifications
   def self.retry_failed!(notification, ids:, actor:, request: nil)
     Notification.connection_pool.with_connection do |db|
       lock = "hashtextextended('peizhen.notification:#{Integer(notification.id)}', 0)"
+      attempt = notification.attempt_count
       raise Error, "该通知正在发送，请稍后查看结果" unless db.select_value("SELECT pg_try_advisory_lock(#{lock})")
       begin
         notification.with_lock do
+          buyer_retry = Appointments::BuyerNoticeRetry.for(notification)
+          buyer_retry&.check_manual!(actor, request ? request.request_parameters["notice_attempt"] : attempt)
           selected = Array(ids).map(&:to_s).uniq
           raise Error, "只能补发已明确失败的消息" if selected.empty? || (selected - notification.retryable_ids).any?
           rows = notification.results.deep_dup
           rows.each do |r|
             next unless selected.include?(r["message_id"])
+            if buyer_retry
+              r.replace(buyer_retry.pending(r, "manual"))
+              notification.scheduled_at = nil
+              next
+            end
             history = r.fetch("history", []) + [ r.except("history", "message_id") ]
             r.merge!("status" => "pending", "history" => history)
           end

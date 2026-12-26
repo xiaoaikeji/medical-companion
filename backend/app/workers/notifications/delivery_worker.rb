@@ -8,7 +8,7 @@ module Notifications
       pending = Notification.where(status: "pending").where("scheduled_at IS NULL OR scheduled_at <= ?", Time.current)
       interrupted = Notification.where(status: "sending", last_attempt_at: ..10.minutes.ago)
         .where("response_data ->> 'finished_at' IS NULL")
-      pending.or(interrupted).find_each(&:enqueue)
+      pending.or(interrupted).or(Appointments::BuyerNoticeRetry.scheduled).find_each(&:enqueue)
     end
   end
 end

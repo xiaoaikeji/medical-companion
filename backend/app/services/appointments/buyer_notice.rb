@@ -3,6 +3,7 @@ module Appointments
   # A worker or support recipient of the same event is a different route.
   class BuyerNotice
     class Skip < Notifications::Error; end
+    class PreflightUnavailable < Notifications::Error; end
 
     EVENTS = {
       "appointment.accepted" => [ "已接单", "服务人员已接单，请回到订单查看安排" ],
@@ -52,7 +53,7 @@ module Appointments
 
       verify!
       Notifications::TemplateMessages.new(@account).deliver(event: @event.action, subject: @order, recipients: [ @recipient ],
-        data: values, idempotency_key: node, order_notice: proof).sole
+        data: values, idempotency_key: node, order_notice: proof(Directory::BuyerNoticeRules.retry_schedule)).sole
     rescue Notifications::Error, ActiveRecord::RecordNotFound, KeyError, ArgumentError, TypeError => error
       reason = error.is_a?(Skip) ? error.message : "订单提醒配置或收件人待核实"
       skip(reason)
@@ -80,10 +81,14 @@ module Appointments
 
     def check!(row, target, token)
       verify!
-      unless original&.id == row.id && target["order_notice"] == proof && target["channel_type"] == "wechat_official_account" &&
+      unless original&.id == row.id && target["order_notice"] == proof(target["order_notice"]["retry"]) && target["channel_type"] == "wechat_official_account" &&
           target["app_id"] == @account.id && target["appid"] == @account.appid && target["user_app_id"] == @recipient.id &&
           row.messages == [ Notifications::TemplateMessages.message(@binding, values) ]
         raise Skip, "原安排、收件人或通知配置已变化"
+      end
+      result = row.result_for("template")
+      if result["attempt_kind"] == "automatic" && result["stage"] == "request_started"
+        BuyerNoticeRetry.for(row)&.check!
       end
       check_channel!(token) if token
     end
@@ -151,13 +156,14 @@ module Appointments
       { "status" => status, "tip" => tip, "occurred_at" => @event.created_at }
     end
 
-    def proof
+    def proof(schedule)
       stamp = [ @route.version, @binding, @config, @route.peers.sort, @source.open_platform_account_id,
         @source.lock_version, @account.lock_version, @source.app_authorization&.event_at, @account.app_authorization&.event_at,
         @switch_log, @buyer.id, @buyer.openid, @recipient.id, @recipient.openid, @recipient.unionid,
         @fan.subscribed_at, @fan.unsubscribed_at, @fan.event_at,
         @order.details["arrangement_revision"], @order.assignment["attempt_no"], @order.scheduled_at ]
-      { "event_id" => @event.id, "node" => node, "version" => AppConfiguration.new(@source).digest(stamp) }
+      stamp << schedule.sort if schedule.is_a?(Hash)
+      { "event_id" => @event.id, "node" => node, "version" => AppConfiguration.new(@source).digest(stamp), "retry" => schedule }.compact
     end
 
     # A failed preflight has not attempted a send. Only the actual send can
@@ -172,7 +178,7 @@ module Appointments
     rescue Wechat::BaseClient::Rejected
       raise Skip, "公众号模板或关注身份无权核实"
     rescue HttpConnection::Unavailable
-      raise Notifications::Error, "暂时无法核对公众号模板或关注身份，尚未发送"
+      raise PreflightUnavailable, "暂时无法核对公众号模板或关注身份，尚未发送"
     end
   end
 end

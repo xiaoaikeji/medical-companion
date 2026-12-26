@@ -56,6 +56,7 @@ class AppointmentBuyerNoticeTest < ActionDispatch::IntegrationTest
     end
     @stubs.post("/cgi-bin/message/template/send") do |env|
       @sent << [ env.params["access_token"], JSON.parse(env.body) ]
+      @during_send&.call
       response_for(errcode: @result || 0, msgid: @sent.size)
     end
   end
@@ -457,7 +458,206 @@ class AppointmentBuyerNoticeTest < ActionDispatch::IntegrationTest
     assert_equal 1, @sent.size
   end
 
+  test "buyer retry preserves the original node and observed intervals and exhausts once" do
+    row = retry_node([ 3, 1 ])
+    state = @order.reload.attributes
+    @result = 42001
+    attempt(row)
+    assert_equal "token_rejected", row.results.sole["evidence"]
+    assert_equal "retryable", row.results.sole["buyer_state"]
+    assert_equal 3.minutes.from_now, row.scheduled_at
+    get admins_notification_path(row)
+    assert_response :success
+    assert_select "input[name=notice_attempt][value='1']"
+    assert_includes response.body, "等待自动重试"
+    travel 179.seconds
+    attempt(row)
+    assert_equal 1, @sent.size
+    assert_empty Appointments::BuyerNoticeRetry.scheduled
+    change_rule(EVENT, false)
+    travel 1.second
+    @result = 40014
+    Sidekiq::Testing.fake! do
+      Notifications::DeliveryWorker.jobs.clear
+      2.times { Notifications::DeliveryWorker.new.perform }
+      Notifications::DeliveryWorker.drain
+    end
+    assert_equal 2, @sent.size
+    assert_equal 1.minute.from_now, row.reload.scheduled_at
+    assert_equal 1, row.results.sole["automatic_count"]
+    travel 1.minute
+    2.times { attempt(row) }
+    result = row.results.sole
+    assert_equal "exhausted", result["buyer_state"]
+    assert_nil row.scheduled_at
+    assert_equal 2, result["automatic_count"]
+    assert_equal %w[initial automatic], result["history"].pluck("attempt_kind")
+    assert_equal [ 42001, 40014 ], result["history"].map { |r| r.dig("response", "errcode") }
+    assert_equal 3, @sent.size
+    assert_equal 1, @sent.uniq.size
+    assert_equal row.id, publish.id
+    assert_equal state, @order.reload.attributes
+  end
+
+  test "buyer retry distinguishes an unsent preflight from an uncertain send" do
+    row = retry_node([ 2 ])
+    @during_lookup = -> { raise Faraday::TimeoutError }
+    attempt(row)
+    assert_equal "preflight", row.results.sole["evidence"]
+    assert_empty @sent
+    @during_lookup = nil
+    @during_send = -> { raise Faraday::ConnectionFailed, "lost" }
+    travel_to row.scheduled_at
+    2.times { attempt(row) }
+    assert_equal 1, @sent.size
+    assert_equal "unknown", row.results.sole["buyer_state"]
+    assert_predicate row, :uncertain?
+    assert_nil row.scheduled_at
+    assert_empty row.retryable_ids
+  end
+
+  test "buyer retry pauses a changed schedule even when switched back and never restarts it" do
+    row = retry_node([ 1, 2 ])
+    @result = 40014
+    attempt(row)
+    travel_to row.scheduled_at
+    attempt(row)
+    change_rule("retry_minutes", [ 5 ])
+    change_rule("retry_minutes", [ 1, 2 ])
+    travel_to row.scheduled_at
+    2.times { attempt(row) }
+    assert_equal "paused", row.results.sole["buyer_state"]
+    assert_equal 1, row.results.sole["automatic_count"]
+    assert_equal "token_rejected", row.results.sole["history"].last["evidence"]
+    assert_nil row.scheduled_at
+    assert_equal 2, @sent.size
+  end
+
+  test "buyer retry rechecks schedule during preflight before posting" do
+    row = retry_node([ 1 ])
+    @result = 42001
+    attempt(row)
+    travel_to row.scheduled_at
+    @during_lookup = -> { change_rule("retry_minutes", []) }
+    attempt(row)
+    assert_equal "paused", row.results.sole["buyer_state"]
+    assert_nil row.scheduled_at
+    assert_equal 1, @sent.size
+  end
+
+  test "buyer retry respects manual work and rejects a stale form without losing the remaining retry" do
+    row = retry_node([ 1 ])
+    @result = 40014
+    attempt(row)
+    path = retry_failed_admins_notification_path(row)
+    old = { message_ids: [ "template" ], notice_attempt: row.attempt_count }
+    post path, params: old
+    assert_equal "pending", row.reload.status
+    assert_nil row.scheduled_at
+    attempt(row)
+    assert_equal "manual", row.results.sole["attempt_kind"]
+    assert_equal 0, row.results.sole["automatic_count"]
+    post path, params: old
+    assert_equal "failed", row.reload.status
+    assert_equal 1, Log.where(action: "notification.retry", status: "success").count
+    travel_to row.scheduled_at
+    @result = 0
+    2.times { attempt(row) }
+    assert_equal 3, @sent.size
+    assert_equal "accepted", row.results.sole["buyer_state"]
+    assert_equal 1, row.results.sole["automatic_count"]
+    assert_nil row.scheduled_at
+    assert_equal %w[initial manual], row.results.sole["history"].pluck("attempt_kind")
+  end
+
+  test "buyer retry never promotes old pending or failed receipts to automatic work" do
+    configure
+    accept
+    row = publish
+    change_rule("retry_minutes", [ 1 ])
+    @result = 42001
+    2.times { attempt(row) }
+    assert_equal 1, @sent.size
+    assert_nil row.scheduled_at
+    assert_nil row.results.sole["buyer_state"]
+    assert_empty Appointments::BuyerNoticeRetry.scheduled
+  end
+
+  test "buyer retry interruption after an automatic send remains uncertain on restart" do
+    row = retry_node([ 1, 2 ])
+    @result = 40014
+    attempt(row)
+    travel_to row.scheduled_at
+    @during_send = -> { raise "stopped" }
+    assert_raises(RuntimeError) { attempt(row) }
+    assert_equal "request_started", row.reload.results.sole["stage"]
+    @during_send = nil
+    travel 10.minutes
+    2.times { attempt(row) }
+    assert_equal 2, @sent.size
+    assert_equal "unknown", row.results.sole["buyer_state"]
+    assert_equal 1, row.results.sole["automatic_count"]
+    assert_empty row.retryable_ids
+    assert_nil row.scheduled_at
+  end
+
+  { 45015 => "rejected", 40001 => "rejected", -1 => "unknown" }.each do |code, state|
+    test "buyer retry does not infer automatic permission from response #{code}" do
+      row = retry_node([ 1 ])
+      @result = code
+      2.times { attempt(row) }
+      assert_equal state, row.results.sole["buyer_state"]
+      assert_equal 1, @sent.size
+      assert_nil row.scheduled_at
+    end
+  end
+
+  {
+    "cancellation" => -> { @order.reload.update!(status: "cancelled") },
+    "assignment" => -> { @order.reload.update!(details: @order.details.merge("assignment" => @order.assignment.merge("attempt_no" => "other"))) },
+    "reopening" => -> { toggle("0"); toggle("1") },
+    "change of sender" => -> { select_sender(@apps.first, @two) },
+    "template change" => -> { @new_content = "新进度：{{thing1.DATA}}" },
+    "revocation" => -> { @one.create_app_authorization!(revoked_at: Time.current) },
+    "identity change" => -> { UserApp.where(id: @fan.id).update_all(openid: "other-identifier") },
+    "unsubscribe" => -> { @unfollow = true }
+  }.each do |name, mutate|
+    test "buyer retry skips an obsolete event after #{name}" do
+      row = retry_node([ 1 ])
+      @result = 42001
+      attempt(row)
+      travel_to row.scheduled_at
+      Rails.cache.write(direct_token_key(@one), @one.appid)
+      instance_exec(&mutate)
+      attempt(row)
+      assert_equal "skipped", row.results.sole["buyer_state"]
+      assert_nil row.scheduled_at
+      assert_equal 1, @sent.size
+      assert_empty row.retryable_ids
+    end
+  end
+
   private
+
+  def change_rule(key, value)
+    rules = Directory::BuyerNoticeRules
+    token = rules.read(actor: @admin).fetch(key).token
+    rules.publish!(actor: @admin, edits: { key => { token: token, value: value } })
+  end
+
+  def retry_node(minutes)
+    travel_to 1.second.from_now
+    change_rule("retry_minutes", minutes)
+    configure
+    @order = accept
+    publish
+  end
+
+  def attempt(row)
+    Rails.cache.write(direct_token_key(@one), @one.appid)
+    Notifications::Delivery.run(row.id)
+    row.reload
+  end
 
   def toggle(value, key = "notice_accepted")
     get admins_booking_settings_path

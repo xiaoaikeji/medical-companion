@@ -31,6 +31,19 @@ module Directory
       end
     end
 
+    # A worker needs only the currently published retry rule, never an
+    # administrator's edit credentials or an inferred default.
+    def self.retry_schedule
+      Setting.uncached do
+        record = Setting.find_by(key: "notifications")
+        next unless record
+
+        log = Change.history(RETRY, record).order(id: :desc).first
+        rule = read_rule(RETRY, record, log, nil)
+        { "publication" => log.id, "minutes" => rule.value } if rule.published?
+      end
+    end
+
     # Submit only explicitly edited fields, keyed by the exact event or retry_minutes.
     def self.publish!(actor:, edits:)
       raise Change::Denied unless actor.is_a?(Admin) && actor.persisted?

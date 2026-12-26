@@ -19,7 +19,9 @@ module Notifications
     def run
       return if @row.scheduled_at&.future?
       interrupted = @row.status == "sending" && !@row.response_data.key?("finished_at")
-      return unless @row.status == "pending" || interrupted
+      @buyer_retry = Appointments::BuyerNoticeRetry.for(@row)
+      automatic = @buyer_retry&.due?
+      return unless @row.status == "pending" || interrupted || automatic
       predecessor = @row.payload.dig("target", "after_notification_id")
       if predecessor && Notification.where(id: predecessor, status: %w[pending sending])
           .where("response_data ->> 'finished_at' IS NULL").exists?
@@ -27,8 +29,13 @@ module Notifications
       end
 
       subject = @row.subject
+      data = @row.response_data.except("finished_at")
+      if automatic
+        prior = @row.result_for("template")
+        data["messages"] = [ @buyer_retry.pending(prior, "automatic") ]
+      end
       @row.update!(status: "sending", attempt_count: @row.attempt_count + 1, last_attempt_at: Time.current,
-        job_id: @job_id, response_data: @row.response_data.except("finished_at"))
+        job_id: @job_id, response_data: data)
       generation = @row.payload.fetch("target").fetch("generation", 0)
       @row.messages.each do |message|
         result = @row.result_for(message["id"])
@@ -44,6 +51,10 @@ module Notifications
         if @row.payload.dig("target", "order_notice") || (message["type"] == "template" && Appointments::BuyerNotice::EVENTS.key?(@row.event))
           begin
             Appointments::BuyerNotice.check!(@row)
+            @buyer_retry.check! if @buyer_retry && result["attempt_kind"] == "automatic"
+          rescue Appointments::BuyerNoticeRetry::Changed => error
+            save_result(message, result.merge("status" => "failed", "stage" => "retry_paused", "error_message" => error.message))
+            next
           rescue Appointments::BuyerNotice::Skip => error
             save_result(message, result.merge("status" => "failed", "stage" => "disabled", "error_message" => error.message))
             next
@@ -59,14 +70,18 @@ module Notifications
           save_result(message, @row.result_for(message["id"]).merge("status" => accepted ? "sent" : "failed",
             "stage" => accepted ? "channel_accepted" : "channel_rejected", "response" => outcome["response"],
             "error_message" => outcome["error_message"],
-            "sent_at" => accepted ? Time.current.iso8601 : nil))
+            "sent_at" => accepted ? Time.current.iso8601 : nil).merge(outcome.slice("evidence")))
+        rescue Appointments::BuyerNoticeRetry::Changed => error
+          save_result(message, @row.result_for(message["id"]).merge("status" => "failed", "stage" => "retry_paused", "error_message" => error.message))
         rescue HttpConnection::Unavailable
           save_result(message, @row.result_for(message["id"]).merge("provider_state" => "unknown", "stage" => "awaiting_verification",
             "error_message" => "请求结果待核实，请先核对渠道，系统不会自动补发"))
         rescue Appointments::BuyerNotice::Skip => error
           save_result(message, @row.result_for(message["id"]).merge("status" => "failed", "stage" => "disabled", "error_message" => error.message))
         rescue Error => error
-          save_result(message, @row.result_for(message["id"]).merge("status" => "failed", "stage" => "validation_failed", "error_message" => error.message))
+          failure = @row.result_for(message["id"]).merge("status" => "failed", "stage" => "validation_failed", "error_message" => error.message)
+          failure["evidence"] = "preflight" if @buyer_retry && error.is_a?(Appointments::BuyerNotice::PreflightUnavailable)
+          save_result(message, failure)
         end
       end
       finish
@@ -83,6 +98,7 @@ module Notifications
     end
 
     def save_result(message, result)
+      @buyer_retry&.record(result)
       rows = @row.results.reject { |r| r["message_id"] == message["id"] }
       rows << result.merge("message_id" => message["id"])
       @row.update!(response_data: @row.response_data.merge("messages" => rows))
@@ -104,6 +120,7 @@ module Notifications
         "#{result['message_id']}：#{error}" if error.present?
       end
       @row.transaction do
+        @row.scheduled_at = @buyer_retry.scheduled_at if @buyer_retry
         @row.update!(status: status, sent_at: all_sent ? Time.current : nil, error_message: errors.join("；").presence,
           response_data: @row.response_data.merge("finished_at" => Time.current.iso8601))
         subject = @row.subject
