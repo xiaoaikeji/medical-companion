@@ -57,9 +57,12 @@ module Api
         render json: @app.slice(:provider, :appid).merge(status: "disabled"), status: :forbidden
       end
 
+      def session_token
+        request.authorization.to_s[/\ABearer ([^\s]+)\z/i, 1]
+      end
+
       def session_credential
-        token = request.authorization.to_s[/\ABearer ([^\s]+)\z/i, 1]
-        MiniProgramSession.new(@app, token)
+        MiniProgramSession.new(@app, session_token)
       end
 
       def require_session(lock: false)

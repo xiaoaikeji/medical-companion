@@ -22,7 +22,7 @@ namespace :api do
     resources :areas, only: :index
     patch "area_selection", to: "areas#select_area", as: :area_selection
     resources :hospitals, only: :index
-    resources :patients, only: :index, format: false
+    resources :patients, only: %i[index create], format: false
     resources :services, only: %i[index show], format: false
     get "services/:id/cover/:key", to: "services#cover", as: :service_cover,
       constraints: { id: /[1-9]\d*/, key: /[a-f0-9]{64}/ }, format: false

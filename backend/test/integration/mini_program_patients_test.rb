@@ -46,13 +46,15 @@ class MiniProgramPatientsTest < ActionDispatch::IntegrationTest
     refute_match(/1390000|09-10|11-12|本人|default|selected/, response.body)
   end
 
-  test "no alternate owner, archive, filter or write endpoint" do
+  test "no alternate owner, archive, filter, edit or delete endpoint" do
     [ { user_id: @other.id }, { archived: 1 }, { id: 1 }, { page: 1 } ].each do |query|
       get @path, headers: auth(@token), params: query
       assert_response :bad_request
       assert_equal "invalid_query", response.parsed_body["code"]
     end
-    assert_raises(ActionController::RoutingError) { Rails.application.routes.recognize_path(@path, method: :post) }
+    %i[patch delete].each do |method|
+      assert_raises(ActionController::RoutingError) { Rails.application.routes.recognize_path("#{@path}/1", method: method) }
+    end
   end
 
   test "missing, expired, wrong app, disabled account and paused application never return records" do
@@ -81,13 +83,107 @@ class MiniProgramPatientsTest < ActionDispatch::IntegrationTest
     refute response.parsed_body.key?("items")
   end
 
+  test "name alone works, returns only the new id and version, and rechecks the actual limit" do
+    assert_empty choices
+    assert_equal Directory::PATIENT_LIMIT, response.parsed_body["patient_limit"]
+    limit = Setting.create!(key: "booking", settings: { patient_limit: 2 })
+    create_patient({ name: "  青山  " })
+    assert_response :created
+    row = Patient.sole
+    assert_equal({ "id" => row.id, "version" => row.lock_version }, response.parsed_body)
+    assert_equal @user.id, row.user_id
+    assert_equal "青山", row.name
+    assert_nil row.relationship
+    assert_nil row.phone
+    assert_equal [ row.id ], choices.pluck("id")
+    assert_equal 2, response.parsed_body["patient_limit"]
+    limit.update!(settings: { patient_limit: 1 })
+    assert_no_difference("Patient.count") do
+      create_patient({ name: "绿水" })
+      assert_response :unprocessable_content
+      assert_match(/上限/, response.parsed_body["message"])
+    end
+    assert_equal [ row.id ], choices.pluck("id")
+    assert_equal 1, response.parsed_body["patient_limit"]
+  end
+
+  test "namesakes and the previous self need independent current confirmations without document hints" do
+    old = Patient.create!(user: @user, name: "重名", relationship: "本人", id_number: "TEST-ID-4321")
+    other = Patient.create!(user: @other, name: old.name, relationship: "本人")
+    form = { name: old.name, relationship: "本人" }
+    assert_no_difference("Patient.count") do
+      create_patient(form)
+      assert_response :conflict
+      assert_equal %w[code message], response.parsed_body.keys.sort
+      assert_equal "patient_confirmation_required", response.parsed_body["code"]
+      create_patient(form, same_name: [ old.id ])
+      assert_response :conflict
+      assert_match(/本人/, response.parsed_body["message"])
+      create_patient(form, same_name: [ old.id ], replace_self: [ other.id, other.lock_version ])
+      assert_response :conflict
+      previous = [ old.id, old.lock_version ]
+      old.update!(birthday: "1989-01-01")
+      create_patient(form, same_name: [ old.id ], replace_self: previous)
+      assert_response :conflict
+      assert_equal "本人", old.reload.relationship
+    end
+    confirmed = { same_name: [ old.id ], replace_self: [ old.id, old.lock_version ] }
+    assert_difference("Patient.count", 1) { create_patient(form, **confirmed) }
+    assert_response :created
+    created = response.parsed_body.fetch("id")
+    assert_nil old.reload.relationship
+    assert_equal "TEST-ID-4321", old.id_number
+    assert_equal "本人", other.reload.relationship
+    assert_equal [ created ], Patient.active.where(user: @user, relationship: "本人").pluck(:id)
+    assert_no_difference("Patient.count") do
+      create_patient(form, **confirmed)
+      assert_response :conflict
+    end
+    assert_equal [ old.id, created ], choices.pluck("id")
+  end
+
+  test "only the owner can save optional care details, with no write from other apps or foreign fields" do
+    form = { name: "青山", relationship: "家人", phone: "13900007654", profile: { care_needs: [ "慢行" ],
+      languages: [ "粤语" ], mobility: "轮椅", emergency_contact: { name: "联系人", phone: "13900000002" } } }
+    assert_no_difference("Patient.count") do
+      post @path, params: { patient_form: form }, as: :json
+      assert_response :unauthorized
+      post api_mini_program_patients_path(@other_app.appid), params: { patient_form: form }, headers: auth(@token), as: :json
+      assert_response :unauthorized
+      [ { user_id: @other.id }, { id: 1 }, { id_number: "private" }, { insurance_number: "private" } ].each do |extra|
+        create_patient(form.merge(extra))
+        assert_response :bad_request
+      end
+      create_patient(form, user_id: @other.id)
+      assert_response :bad_request
+      create_patient(form, same_name: true)
+      assert_response :bad_request
+      create_patient(form, replace_self: [ 1, 0 ])
+      assert_response :bad_request
+      create_patient(form.merge(profile: { emergency_contact: { name: "联系人" } }))
+      assert_response :unprocessable_content
+    end
+    create_patient(form)
+    assert_response :created
+    row = Patient.sole
+    assert_equal @user.id, row.user_id
+    assert_equal "轮椅", row.profile.fetch("mobility")
+    assert_equal [ "粤语" ], row.profile.fetch("languages")
+    audit = Log.where(target_type: "Patient", target_id: row.id).sole
+    refute_match(/1390000|青山|轮椅|粤语|慢行/, [ audit.details, response.body ].to_s)
+  end
+
   private
+
+  def create_patient(form, **confirmation)
+    post @path, params: { patient_form: form, **confirmation }, headers: auth(@token), as: :json
+  end
 
   def choices(token = @token, app = @program)
     get api_mini_program_patients_path(app.appid), headers: auth(token)
     assert_response :ok
     assert_includes response.headers["Cache-Control"], "no-store"
-    assert_equal [ "items" ], response.parsed_body.keys
+    assert_equal %w[items patient_limit], response.parsed_body.keys.sort
     response.parsed_body.fetch("items")
   end
 
