@@ -46,6 +46,10 @@ module Admins::RecordHistoryHelper
 
   def record_target_path(log)
     id = log.target_id
+    if log.category == "withdrawal" && log.target_type == "Withdrawal" && user_access.withdrawals.exists?(id)
+      return admins_withdrawals_path(record: id, from_log: log.id, back: @list_context)
+    end
+    return admins_withdrawal_settings_path if log.action == Withdrawals::Rules::ACTION && user_access.manage_withdrawals?
     if log.action == "plan.refund" && log.details["card_action"] && Marketing.log_scope("plan", current_admin, user_access).exists?(log.id)
       sale = PassPurchase.where(user_id: id, app_id: user_access.apps.select(:id)).find_by(number: log.details["number"])
       if sale && user_access.users.exists?(sale.pass_card&.holder_id)

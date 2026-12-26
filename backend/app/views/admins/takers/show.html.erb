@@ -1,6 +1,9 @@
 <% row = @taker; content_for :title, "服务人员详情" %>
 <%= render layout: "admins/shared/list_page_header", locals: { title: "服务人员详情", icon: :user } do %>
   <%= admin_action_link(*@back, icon: :arrow_left) %>
+  <% if user_access.read_withdrawals? && user_access.taker_withdrawals(row.id).exists? %>
+    <%= admin_action_link "提现记录", admins_withdrawals_path(taker_id: row.id, back: @context), icon: :wallet %>
+  <% end %>
   <% if user_access.read_commissions? && user_access.compensation_orders.where("details#>>'{cancellation,taker_id}' = ?", row.id.to_s).exists? %>
     <%= admin_action_link "补偿明细", admins_commissions_path(income: "compensation", taker_id: row.id, back: @context), icon: :wallet %>
   <% end %>

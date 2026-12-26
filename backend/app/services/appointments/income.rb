@@ -1,6 +1,6 @@
 module Appointments
-  # Only called by the two verified order flows, after locking accounts and
-  # the original order. Neither callers nor jobs can supply balance deltas.
+  # Called under the account and related order locks. Changes are derived
+  # from verified business records, never from an editable balance.
   class Income
     def self.lock_accounts(buyer, payee, order_ids:)
       ids = [ buyer ]
@@ -39,10 +39,26 @@ module Appointments
       credit!(Fund::COMPENSATION, claim.fetch("amount_cents"), "compensation:#{@row.id}:#{@user.id}")
     end
 
-    # Shared handoff after a full credit, or after a new approval. A
-    # future release of frozen funds must first post its own full entry.
-    def collect!(trigger)
+    def spendable
       reconcile!
+      @user.balance - allocations.values.sum { |parts| parts.values.sum }
+    end
+
+    def reserve!(application)
+      raise Catalog::Error, "请核实提现申请" unless application.pending? && application.persisted? &&
+        application.user_id == @user.id && !application.funds.exists?
+      post!(nil, Fund::FREEZE, -application.amount, "freeze:#{application.id}", withdrawal: application)
+    end
+
+    def release!(application)
+      raise Catalog::Error, "请核实提现冻结记录" unless application.withdrawn? && application.user_id == @user.id &&
+        application.funds.where(kind: Fund::FREEZE, amount: -application.amount).exists?
+      fund = post!(nil, Fund::RELEASE, application.amount, "release:#{application.id}", withdrawal: application)
+      collect!("release:#{fund.id}")
+      fund
+    end
+
+    private def allocations
       books = self.class.recoveries(@user.id).map { |row| RecoveryBook.new(row) }
       remaining = @user.balance
       grouped = {}
@@ -61,7 +77,12 @@ module Appointments
         (grouped[book] ||= {})[key] = taken
         remaining -= taken
       end
-      grouped.map do |book, parts|
+      grouped
+    end
+
+    def collect!(trigger)
+      reconcile!
+      allocations.map do |book, parts|
         row = book.row
         fund = post!(row, Fund::RECOVERY, -parts.values.sum, "recovery:#{row.id}:#{trigger}", recovery_parts: parts)
         RecoveryBook.new(row)
@@ -86,20 +107,22 @@ module Appointments
       fund
     end
 
-    private def post!(row, kind, amount, key, **links)
-      raise Catalog::Error, "请在原单事务内核账" unless Order.current_transaction.open? && @user.balance + amount >= 0
-      reconcile!
-      fund = Fund.create!(user: @user, order: row, kind: kind, amount: amount, frozen_change: 0,
-        balance: @user.balance + amount, frozen_balance: @user.frozen_balance, idempotency_key: key, **links)
+    private def post!(row, kind, amount, key, withdrawal: nil, **links)
+      frozen = withdrawal ? -amount : 0
+      raise Catalog::Error, "请在原单事务内核账" unless Order.current_transaction.open? && @user.balance + amount >= 0 && @user.frozen_balance + frozen >= 0
+      reconcile!(transition: withdrawal)
+      fund = Fund.create!(user: @user, order: row, withdrawal: withdrawal, kind: kind, amount: amount, frozen_change: frozen,
+        balance: @user.balance + amount, frozen_balance: @user.frozen_balance + frozen, idempotency_key: key, **links)
       changed = User.where(id: @user.id, balance: @user.balance, frozen_balance: @user.frozen_balance)
-        .update_all(balance: fund.balance, updated_at: fund.created_at)
+        .update_all(balance: fund.balance, frozen_balance: fund.frozen_balance, updated_at: fund.created_at)
       raise Catalog::Error, "账号余额已变化" unless changed == 1
       @user.reload
       reconcile!
       fund
     end
 
-    def reconcile!
+    def reconcile!(transition: nil)
+      Withdrawal.check_funds!(@user) unless transition
       history = Fund.where(user_id: @user.id)
       totals = history.pick(Arel.sql("COALESCE(SUM(amount), 0)"), Arel.sql("COALESCE(SUM(frozen_change), 0)"))
       last = history.order(id: :desc).pick(:balance, :frozen_balance) || [ 0, 0 ]

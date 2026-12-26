@@ -18,6 +18,8 @@ namespace :admins do
   get "leaves/:id", to: "leaves#show", as: :leave
   post "leaves/:id/review", to: "leaves#review", as: :review_leave
   resources :commissions, only: :index
+  resources :withdrawals, only: :index
+  resource :withdrawal_settings, only: %i[show update]
   resources :orders, only: %i[index show] do
     post :coordinate, on: :member
     post :schedule, on: :member

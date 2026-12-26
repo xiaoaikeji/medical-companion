@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_25_110300) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_26_110400) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -170,7 +170,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_110300) do
 
   create_table "funds", force: :cascade do |t|
     t.bigint "user_id", null: false
-    t.bigint "order_id", null: false
+    t.bigint "order_id"
     t.integer "kind", null: false
     t.bigint "amount", null: false
     t.bigint "frozen_change", null: false
@@ -180,13 +180,15 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_110300) do
     t.datetime "created_at", null: false
     t.bigint "original_fund_id"
     t.jsonb "recovery_parts"
+    t.bigint "withdrawal_id"
     t.index ["idempotency_key"], name: "index_funds_on_idempotency_key", unique: true
     t.index ["order_id", "user_id"], name: "compensation_once", unique: true, where: "(kind = 6)"
     t.index ["order_id"], name: "commission_once", unique: true, where: "(kind = 1)"
     t.index ["original_fund_id"], name: "index_funds_on_original_fund_id"
     t.index ["user_id", "order_id"], name: "commission_account_orders", where: "(kind = 1)"
     t.index ["user_id"], name: "index_funds_on_user_id"
-    t.check_constraint "balance >= 0 AND frozen_balance >= 0 AND frozen_change = 0 AND ((kind = ANY (ARRAY[1, 6])) AND amount > 0 AND balance >= amount AND original_fund_id IS NULL AND recovery_parts IS NULL OR kind = 5 AND amount < 0 AND original_fund_id IS NULL AND recovery_parts IS NOT NULL AND jsonb_typeof(recovery_parts) = 'object'::text AND recovery_parts <> '{}'::jsonb OR kind = 7 AND amount > 0 AND balance >= amount AND original_fund_id IS NOT NULL AND original_fund_id < id AND recovery_parts IS NULL)", name: "service_fund_changes"
+    t.index ["withdrawal_id", "kind"], name: "index_funds_on_withdrawal_id_and_kind", unique: true, where: "(withdrawal_id IS NOT NULL)"
+    t.check_constraint "order_id IS NOT NULL AND withdrawal_id IS NULL AND balance >= 0 AND frozen_balance >= 0 AND frozen_change = 0 AND ((kind = ANY (ARRAY[1, 6])) AND amount > 0 AND balance >= amount AND original_fund_id IS NULL AND recovery_parts IS NULL OR kind = 5 AND amount < 0 AND original_fund_id IS NULL AND recovery_parts IS NOT NULL AND jsonb_typeof(recovery_parts) = 'object'::text AND recovery_parts <> '{}'::jsonb OR kind = 7 AND amount > 0 AND balance >= amount AND original_fund_id IS NOT NULL AND original_fund_id < id AND recovery_parts IS NULL) OR order_id IS NULL AND withdrawal_id IS NOT NULL AND original_fund_id IS NULL AND recovery_parts IS NULL AND balance >= 0 AND frozen_balance >= 0 AND frozen_change = (- amount) AND (kind = 2 AND amount < 0 AND frozen_balance >= frozen_change OR kind = 3 AND amount > 0 AND balance >= amount)", name: "wallet_changes"
   end
 
   create_table "group_notice_templates", force: :cascade do |t|
@@ -848,6 +850,27 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_110300) do
     t.index ["app_id"], name: "index_wechat_plugin_updates_on_app_id"
   end
 
+  create_table "withdrawals", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.bigint "app_id", null: false
+    t.string "withdrawal_no", limit: 20, null: false
+    t.string "request_key", limit: 64, null: false
+    t.bigint "amount", null: false
+    t.bigint "fee", null: false
+    t.integer "status", default: 0, null: false
+    t.jsonb "details", null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["app_id"], name: "index_withdrawals_on_app_id"
+    t.index ["id", "user_id"], name: "index_withdrawals_on_id_and_user_id", unique: true
+    t.index ["user_id", "created_at"], name: "index_withdrawals_on_user_id_and_created_at"
+    t.index ["user_id", "request_key"], name: "index_withdrawals_on_user_id_and_request_key", unique: true
+    t.index ["user_id"], name: "index_withdrawals_on_user_id"
+    t.index ["withdrawal_no"], name: "index_withdrawals_on_withdrawal_no", unique: true
+    t.check_constraint "(jsonb_typeof(details -> 'rules'::text) = 'object'::text AND length(details #>> '{account,encrypted_ref}'::text[]) > 0 AND length(details #>> '{account,channel}'::text[]) > 0 AND (status = 0 AND NOT details ? 'withdrawn_at'::text OR status = 6 AND length(details ->> 'withdrawn_at'::text) > 0)) IS TRUE", name: "withdrawal_snapshot"
+    t.check_constraint "amount > fee AND fee >= 0 AND withdrawal_no::text ~ '^[0-9]{20}$'::text", name: "withdrawal_terms"
+  end
+
   add_foreign_key "active_storage_attachments", "active_storage_blobs", column: "blob_id"
   add_foreign_key "active_storage_variant_records", "active_storage_blobs", column: "blob_id"
   add_foreign_key "app_authorizations", "admins", column: "initiator_id"
@@ -862,6 +885,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_110300) do
   add_foreign_key "funds", "funds", column: "original_fund_id"
   add_foreign_key "funds", "orders"
   add_foreign_key "funds", "users"
+  add_foreign_key "funds", "withdrawals", column: ["withdrawal_id", "user_id"], primary_key: ["id", "user_id"]
   add_foreign_key "hospitals", "areas", on_delete: :restrict
   add_foreign_key "links", "apps", on_delete: :restrict
   add_foreign_key "marketing_events", "admins", column: "actor_id"
@@ -921,4 +945,6 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_25_110300) do
   add_foreign_key "user_apps", "users"
   add_foreign_key "wechat_notification_events", "apps"
   add_foreign_key "wechat_plugin_updates", "apps", on_delete: :cascade
+  add_foreign_key "withdrawals", "apps"
+  add_foreign_key "withdrawals", "users"
 end

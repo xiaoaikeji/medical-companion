@@ -121,6 +121,8 @@ module AdminsHelper
         [ "退款记录", admins_refund_records_path, ("admins/financial_records" if kind == "refunds") ]
       ]
       finance << [ "佣金明细", admins_commissions_path, "admins/commissions" ] if user_access.read_commissions?
+      finance << [ "提现记录", admins_withdrawals_path, "admins/withdrawals" ] if user_access.read_withdrawals?
+      finance << [ "提现设置", admins_withdrawal_settings_path, "admins/withdrawal_settings" ] if user_access.manage_withdrawals?
       groups << [ "财务管理", :wallet, finance ]
     end
     business = []
@@ -255,6 +257,8 @@ module AdminsHelper
         actions.merge!(user_access.global_admin? ? leaves : leaves.except("taker.leave_requested", "taker.leave_withdrawn"))
       end
     end
+    actions.merge!(Withdrawal::ACTIONS) if user_access.read_withdrawals?
+    actions[Withdrawals::Rules::ACTION] = "修改提现设置" if user_access.manage_withdrawals?
     actions.merge!(Patients::Audit::ACTIONS) if user_access.global_admin?
     actions.merge!(TakerChange::ACTIONS) if Taker.manage?(current_admin, user_access)
     actions["skill.save"] = "维护技能资质" if Catalog.access(current_admin, "service", user_access).include?(:manage)
@@ -297,9 +301,13 @@ module AdminsHelper
   end
 
   def log_subject_label(type, id)
-    type = { "GroupNoticeTemplate" => "群通知模板", "Notification" => "通知记录", "Admin" => "管理员", "User" => "用户账号", "App" => "应用",
+    type = { "Withdrawal" => "提现单", "GroupNoticeTemplate" => "群通知模板", "Notification" => "通知记录", "Admin" => "管理员", "User" => "用户账号", "App" => "应用",
       "Poster" => "海报", "Link" => "页面配置", "Setting" => "配置", "Category" => "分类", "Patient" => "家庭档案", "Order" => "预约订单", "Taker" => "服务人员", "MarketingOffer" => "营销方案" }.fetch(type, nil)
     [ type.presence, ("##{id}" if id) ].compact.join(" ").presence || "—"
+  end
+
+  def withdrawal_badge(row)
+    tag.span(Withdrawal::STATES.fetch(row.status), class: "badge #{row.pending? ? 'bg-blue-lt' : 'bg-secondary-lt'}")
   end
 
   def app_status_badge(status)

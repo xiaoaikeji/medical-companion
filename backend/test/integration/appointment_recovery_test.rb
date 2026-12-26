@@ -1,10 +1,11 @@
 require "test_helper"
 %w[appointment_setup appointment_benefits appointment_arrival appointment_cash wechat_http_test wechat_pay_protocol
-  appointment_service appointment_refund_channel].each { |name| require_relative "../support/#{name}" }
+  appointment_service appointment_refund_channel withdrawal_account].each { |name| require_relative "../support/#{name}" }
 
 class AppointmentRecoveryTest < ActionDispatch::IntegrationTest
   include AppointmentService
   include AppointmentRefundChannel
+  include WithdrawalAccount
 
   Flow = Appointments::CommissionRecovery
   Book = Appointments::RecoveryBook
@@ -15,6 +16,29 @@ class AppointmentRecoveryTest < ActionDispatch::IntegrationTest
     @values[:service_version] = @service.lock_version
     Setting.create!(key: "commission", settings: { rate_bps: 8000, overtime_bps: 10000, settle_days: 0 })
     @version, @reference, @sent = "v3", "500000000000000000001", 0
+  end
+
+  test "a withdrawal release is posted in full before approved recoveries and rolls back with their audit" do
+    a, b = disputes
+    approve(b)
+    approve(a)
+    number = Withdrawal.sole.withdrawal_no
+    fail_log("debited") { withdrawal_service.cancel!(number) }
+    assert Withdrawal.sole.pending?
+    assert_equal [ 0, 20000 ], wallet
+    result = withdrawal_service.cancel!(number)
+    assert_equal [ [ 3, nil, 20000, -20000 ], [ 5, a.id, -8000, 0 ], [ 5, b.id, -6000, 0 ] ],
+      Fund.order(:id).last(3).map { |f| f.values_at(:kind, :order_id, :amount, :frozen_change) }
+    assert_equal [ 6000, 0 ], wallet
+    assert_no_difference("Fund.count") { assert_equal result, withdrawal_service.cancel!(number) }
+    sign_in @supervisor
+    get admins_withdrawals_path(record: Withdrawal.sole.id)
+    assert_response :success
+    assert_select "#withdrawal-detail .timeline-event", 4
+    assert_select "#withdrawal-detail .timeline-event:last-child", text: /本笔后可用 60 元/
+    [ a, b ].each do |order|
+      assert_select "a[href=?]", admins_commissions_path(income: "recovery", q: order.order_no)
+    end
   end
 
   test "first dispute takes priority even when the second is approved first and the trigger is replayed" do
@@ -133,7 +157,7 @@ class AppointmentRecoveryTest < ActionDispatch::IntegrationTest
 
   test "a full compensation credit posts before pending recoveries and a failed debit log rolls back both" do
     row = earn
-    historical_hold(row, 8000)
+    historical_hold(8000)
     refund(row, "0")
     suggest_recovery(row, "0")
     approve(row)
@@ -187,7 +211,7 @@ class AppointmentRecoveryTest < ActionDispatch::IntegrationTest
   test "same-time disputes follow the original request log, not order id or approval order" do
     older = earn
     later = earn
-    historical_hold(later, 20000)
+    historical_hold(20000)
     refund(later, "20")
     suggest_recovery(later, "20")
     refund(older, "40")
@@ -292,7 +316,7 @@ class AppointmentRecoveryTest < ActionDispatch::IntegrationTest
     @service.update!(price: 30000)
     @values[:service_version] = @service.lock_version
     row = earn
-    historical_hold(row, 22000)
+    historical_hold(22000)
     refund(row, "200")
     suggest_recovery(row, "200")
     approve(row)
@@ -445,22 +469,12 @@ class AppointmentRecoveryTest < ActionDispatch::IntegrationTest
     b = earn
     refund(b, "40")
     suggest_recovery(b, "40")
-    historical_hold(b, 20000)
+    historical_hold(20000)
     [ a, b ]
   end
 
-  # A pre-existing withdrawal is a test double only. Use a transaction-local
-  # shadow table with the real constraints restored for every new operation.
-  def historical_hold(row, cents)
-    db = Fund.connection
-    raise unless Rails.env.test? && db.transaction_open?
-    constraint = db.select_value("SELECT pg_get_constraintdef(oid) FROM pg_constraint WHERE conrelid='public.funds'::regclass AND conname='service_fund_changes'")
-    db.execute("CREATE TEMP TABLE funds (LIKE public.funds INCLUDING ALL) ON COMMIT DROP")
-    db.execute("ALTER TABLE pg_temp.funds DROP CONSTRAINT service_fund_changes")
-    db.execute("INSERT INTO pg_temp.funds SELECT * FROM public.funds")
-    Fund.create!(order: row, user: @worker, kind: 2, amount: -cents, frozen_change: cents, idempotency_key: "fixture-hold",
-      balance: @worker.reload.balance - cents, frozen_balance: cents)
-    User.where(id: @worker.id).update_all(balance: @worker.balance - cents, frozen_balance: cents)
-    db.execute("ALTER TABLE pg_temp.funds ADD CONSTRAINT service_fund_changes #{constraint} NOT VALID")
+  def historical_hold(cents)
+    enable_withdrawals
+    apply_withdrawal(cents)
   end
 end

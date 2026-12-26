@@ -1,0 +1,89 @@
+<% content_for :title, "提现记录" %>
+<% empty = @records&.empty? %>
+<% content_for :fill_content, "true" if empty %>
+<%= render layout: "admins/shared/list_page_header", locals: { title: "提现记录", icon: :wallet } do %>
+  <% if user_access.manage_withdrawals? %>
+    <%= admin_action_link "提现设置", admins_withdrawal_settings_path, icon: :settings %>
+  <% end %>
+  <% if user_access.read_commissions? %>
+    <%= admin_action_link "佣金明细", admins_commissions_path(@origin[:from_log] ? {} : @origin), icon: :wallet %>
+  <% end %>
+  <%= admin_action_link(*@return, icon: :arrow_left) if @return %>
+<% end %>
+<% if @payee || @person %>
+  <section class="card mb-3">
+    <div class="card-body py-3 d-flex flex-wrap gap-3">
+      <% if @payee %>
+        <strong>收款用户编号 · <%= @payee.user_no %></strong>
+        <% if user_access.global? %>
+          <span>可用余额 <b class="text-primary"><%= financial_amount(@payee.balance) %></b></span>
+          <span>冻结余额 <%= financial_amount(@payee.frozen_balance) %></span>
+        <% end %>
+      <% else %>
+        <strong>履约人员 · <%= @person.name %></strong>
+        <span class="text-secondary">按原收入的收款账号查提现</span>
+      <% end %>
+    </div>
+  </section>
+<% end %>
+<% filters = [{ label: "提现状态", key: :status, options: Withdrawal::STATES.transform_keys(&:to_s), selected: @filters[:status] },
+              { label: "收款方式", key: :channel, options: Withdrawals::Rules::CHANNELS, selected: @filters[:channel] },
+              { label: "来源应用", key: :app_id, options: @apps, selected: @filters[:app_id] }] %>
+<%= render "admins/shared/list_filters", id: "withdrawal-filters", label: "提现筛选", rows: filters,
+      filter_url: ->(changes) { admins_withdrawals_path(@base.merge(changes).compact) } %>
+<section class="<%= class_names("card financial-list contains-inline", "flex-fill" => empty) %>" aria-label="提现记录">
+  <div class="card-header flex-shrink-0">
+    <%= admin_list_search admins_withdrawals_path, label: "搜索提现记录", date_search: true do |form| %>
+      <% URI.decode_www_form(@base.except(:q, :date_range).to_query).each do |key, value| %>
+        <%= hidden_field_tag key, value %>
+      <% end %>
+      <div class="list-keyword">
+        <%= form.search_field :q, value: @filters[:q], size: nil, class: "form-control", placeholder: "单号/收款用户编号", aria: { label: "提现单号或收款用户编号" } %>
+      </div>
+      <%= render "admins/shared/list_date_range", id: "withdrawal-range", name: :date_range, label: "申请日期", value: @filters[:date_range], error: @date_errors[:date_range] %>
+      <%= render "admins/shared/list_search_actions", reset_url: (admins_withdrawals_path(@origin) if @filters.any?) %>
+      <%= render "admins/shared/list_date_feedback" %>
+    <% end %>
+  </div>
+  <% if empty %>
+    <%= render "admins/shared/list_empty", icon: :wallet, title: "暂无提现记录", description: ("可调整筛选条件后重新搜索。" if @filters.any?) %>
+  <% elsif @records %>
+    <table class="table table-fixed table-vcenter card-table table-hover admin-list-table mb-0 refund-table">
+      <thead>
+        <tr>
+          <th scope="col" class="list-column-id px-2">ID</th>
+          <th scope="col" class="col-5 col-md-4 col-xl-3 col-xxl-2 px-2">提现单号</th>
+          <th scope="col" class="d-none d-md-table-cell px-2">提现状态</th>
+          <th scope="col" class="d-none d-xl-table-cell px-2">来源应用</th>
+          <th scope="col" class="d-none d-xxl-table-cell px-2">收款用户编号</th>
+          <th scope="col" class="d-none d-xl-table-cell px-2">收款方式</th>
+          <th scope="col" class="financial-amount px-2">申请金额</th>
+          <th scope="col" class="d-none d-md-table-cell list-column-time px-2">申请时间</th>
+          <th scope="col" class="list-column-action px-2">操作</th>
+        </tr>
+      </thead>
+      <tbody>
+        <% @records.each do |row| %>
+          <% badge = withdrawal_badge(row) %>
+          <tr>
+            <%= admin_list_id(row.id) %>
+            <td class="px-2"><%= render "admins/shared/list_text", text: row.withdrawal_no %></td>
+            <td class="d-none d-md-table-cell px-2"><%= badge %></td>
+            <td class="d-none d-xl-table-cell px-2"><%= @apps[row.app_id] %></td>
+            <td class="d-none d-xxl-table-cell px-2"><%= row.user.user_no %></td>
+            <td class="d-none d-xl-table-cell px-2"><%= Withdrawals::Rules::CHANNELS.fetch(row.channel) %></td>
+            <td class="financial-amount px-2 text-break" data-label="申请"><%= financial_amount(row.amount) %><div class="d-md-none"><%= badge %></div></td>
+            <td class="d-none d-md-table-cell text-nowrap list-column-time px-2"><%= admin_list_time(row.created_at) %></td>
+            <td class="px-2">
+              <%= link_to admins_withdrawals_path(@base.merge(page: (@pagy.page if @pagy.page > 1), record: row.id).compact), class: "btn btn-sm btn-info text-nowrap" do %>
+                <%= render "layouts/admins/icon", name: :eye %>查看
+              <% end %>
+            </td>
+          </tr>
+        <% end %>
+      </tbody>
+    </table>
+    <%= render "admins/shared/pagination", pagy: @pagy, url: ->(page) { admins_withdrawals_path(@base.merge(page: page)) } %>
+  <% end %>
+</section>
+<%= render "detail", row: @record if @record %>

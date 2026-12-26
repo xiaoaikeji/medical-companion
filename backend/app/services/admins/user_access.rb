@@ -11,6 +11,8 @@ module Admins
     def initialize(admin)
       @approve_recovery = admin.enabled? && admin.approve_commission_recovery?
       @correct_recovery = admin.enabled? && admin.correct_commission_recovery?
+      @withdrawals = admin.enabled? && admin.view_withdrawals?
+      @configure_withdrawals = admin.enabled? && admin.configure_withdrawals?
       @financial = admin.enabled? && admin.view_financial_records?
       @order_handler = admin.enabled? && admin.role.in?(%w[customer_service operator super_admin])
       @statistics = true
@@ -64,6 +66,23 @@ module Admins
     def approve_recovery? = @approve_recovery && coordinate_orders?
     def correct_recovery? = @correct_recovery && coordinate_orders?
     def read_commissions? = @financial && read_orders?
+
+    def read_withdrawals? = @withdrawals && @financial && read_orders?
+    def manage_withdrawals? = @configure_withdrawals && global?
+
+    def withdrawals
+      return Withdrawal.none unless read_withdrawals?
+      Withdrawal.where(app_id: apps.wechat_mini_programs.select(:id), user_id: users.select(:id))
+    end
+
+    # Use the original credit, never the person’s current account binding.
+    def taker_withdrawals(id)
+      original = commission_orders.where("details#>>'{commission,taker_id}' = ?", id.to_s)
+      compensation = compensation_orders.where("details#>>'{cancellation,taker_id}' = ?", id.to_s)
+      credits = Fund.where(kind: Fund::COMMISSION, order_id: original.select(:id))
+        .or(Fund.where(kind: Fund::COMPENSATION, order_id: compensation.select(:id)))
+      withdrawals.where(user_id: credits.select(:user_id))
+    end
 
     def compensation_orders
       return Order.none unless read_commissions?

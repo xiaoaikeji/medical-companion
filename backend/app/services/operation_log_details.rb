@@ -94,6 +94,29 @@ class OperationLogDetails
   end
 
   def self.for(log)
+    if log.category == "withdrawal" && Withdrawal::ACTIONS.key?(log.action)
+      data = log.details
+      fields = {}
+      fields["提现单号"] = data["number"] if data["number"].is_a?(String) && Payments::NUMBER.match?(data["number"])
+      fields["申请金额"] = Yuan.format(data["amount_cents"]) if data["amount_cents"].is_a?(Integer)
+      fields["资金记录 ID"] = data["fund_id"] if data["fund_id"].is_a?(Integer)
+      return Projection.new(fields, false)
+    end
+    if log.category == "settings" && log.action == Withdrawals::Rules::ACTION
+      fields = {}
+      { "修改前" => "before", "修改后" => "after" }.each do |name, key|
+        rule = log.details[key]
+        next unless rule.is_a?(Hash) && rule["channels"].is_a?(Hash) && Withdrawals::Rules::DEFAULTS.keys.all? { |k| rule[k].is_a?(Integer) }
+        channels = Withdrawals::Rules::CHANNELS.map do |code, title|
+          entry = rule["channels"][code]
+          next unless entry.is_a?(Hash) && entry["required"].is_a?(Array)
+          names = Withdrawals::Rules::FIELDS.values_at(*entry["required"]).compact
+          "#{title}#{entry['enabled'] ? '开启' : '关闭'}（#{names.join('、')}）"
+        end
+        fields[name] = "最低 #{Yuan.format(rule['min_cents'])} · 每日 #{rule['daily_limit']} 次 · 手续费 #{Yuan.format(rule['fee_cents'])} · #{channels.compact.join('、')}"
+      end
+      return Projection.new(fields, false)
+    end
     if log.category == "appointment" && Appointments::PassReturn::ACTIONS.key?(log.action)
       data = log.details
       fields = { "办理结果" => Appointments::PassReturn::STATES[data["status"]] }

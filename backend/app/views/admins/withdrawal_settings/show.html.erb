@@ -1,0 +1,44 @@
+<% content_for :title, "提现设置" %>
+<%= render layout: "admins/shared/list_page_header", locals: { title: "提现设置", icon: :wallet } do %>
+  <%= admin_action_link "修改记录", admins_operation_logs_path(operation: Withdrawals::Rules::ACTION), icon: :history %>
+  <% if user_access.read_withdrawals? %>
+    <%= admin_action_link "提现记录", admins_withdrawals_path, icon: :wallet %>
+  <% end %>
+<% end %>
+<%= form_with model: @form, scope: :withdrawal, url: admins_withdrawal_settings_path, method: :patch,
+      class: "card settings-sheet", data: { admin_form: true, unsaved: response.status >= 400 } do |form| %>
+  <%= form.hidden_field :revision %>
+  <%= render layout: "admins/shared/configuration_card", locals: { title: "申请规则", record: @form,
+        title_help: "保存后只对新申请生效，已提交的提现沿用申请时的规则。", settings: true } do %>
+    <% { minimum: ["最低提现金额", "元", "每次提现至少要申请的金额。"],
+         limit: ["每日申请次数", "次", "同一账号的各入口合并计算，按北京时间自然日统计。已撤回的申请也计次。"],
+         fee: ["每笔手续费", "元", "手续费必须低于申请金额。本人撤回免手续费，退回全部冻结款。"] }.each do |key, (label, unit, help)| %>
+      <%= render layout: "admins/shared/settings_row", locals: { form: form, field: key, label: label, required: true, help: help } do %>
+        <div class="input-group">
+          <%= form.text_field key, required: true, size: nil, class: "form-control", maxlength: (key == :limit ? 19 : 20),
+                inputmode: (key == :limit ? "numeric" : "decimal"), autocomplete: "off" %>
+          <span class="input-group-text"><%= unit %></span>
+        </div>
+      <% end %>
+    <% end %>
+    <hr class="my-3">
+    <h2 class="card-title d-flex align-items-center gap-1">收款方式
+      <%= render "admins/shared/field_help", label: "查看收款方式说明", text: "每种方式都要核实本人收款账号。勾选其他必填项后，申请时也要一并提交。关闭不影响旧申请。" %>
+    </h2>
+    <% Withdrawals::Rules::CHANNELS.each do |code, title| %>
+      <%= render layout: "admins/shared/settings_row", locals: { label: title, multiline: true } do %>
+        <%= render "admins/shared/segments", form: form, field: code, label: title, choices: { "1" => "开启", "0" => "关闭" }, value: @form.public_send(code) %>
+        <div class="mt-3 d-flex gap-2 flex-wrap align-items-center" role="group" aria-label="<%= title %>必填项">
+          <span class="text-secondary">必填项</span>
+          <% Withdrawals::Rules.fields(code).each do |key, field| %>
+            <label class="form-check mb-0">
+              <%= check_box_tag "withdrawal[#{code}_fields][]", key, key == "account" || Array(@form.public_send("#{code}_fields")).include?(key),
+                    class: "form-check-input", id: "field-#{code}-#{key}", disabled: key == "account" %>
+              <span class="form-check-label"><%= field %></span>
+            </label>
+          <% end %>
+        </div>
+      <% end %>
+    <% end %>
+  <% end %>
+<% end %>

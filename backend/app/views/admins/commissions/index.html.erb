@@ -6,6 +6,9 @@
     <% next if mode == @origin[:income] %>
     <%= admin_action_link label, admins_commissions_path(@origin.merge(income: mode)), icon: :wallet %>
   <% end %>
+  <% if user_access.read_withdrawals? %>
+    <%= admin_action_link "提现记录", admins_withdrawals_path(@origin.except(:income)), icon: :wallet %>
+  <% end %>
   <% if @return %><%= admin_action_link(*@return, icon: :arrow_left) %><% end %>
 <% end %>
 <% if @payee || @person %>

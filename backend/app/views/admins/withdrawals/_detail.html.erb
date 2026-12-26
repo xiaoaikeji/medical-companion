@@ -1,0 +1,50 @@
+<% rules = row.details.fetch("rules")
+   fields = { "提现单号" => row.withdrawal_no, "收款用户编号" => row.user.user_no,
+              "来源应用" => @apps[row.app_id], "申请时间" => admin_list_time(row.created_at),
+              "收款方式" => Withdrawals::Rules::CHANNELS.fetch(row.channel) }
+   fields["收款账号"] = @masked_account if @masked_account
+   fields["申请金额"] = financial_amount(row.amount)
+   fields["申请时手续费"] = financial_amount(row.fee)
+   fields["预计实到"] = financial_amount(row.net) if row.pending?
+   fields["申请时规则"] = "最低 #{financial_amount(rules['min_cents'])} · 每日 #{rules['daily_limit']} 次"
+   fields["撤回时间"] = admin_list_time(Time.iso8601(row.details["withdrawn_at"])) if row.withdrawn? %>
+<button type="button" hidden data-bs-toggle="modal" data-bs-target="#withdrawal-detail"></button>
+<div class="modal modal-blur fade" id="withdrawal-detail" tabindex="-1" data-action-dialog data-reopen aria-labelledby="withdrawal-title">
+  <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content">
+      <header class="modal-header">
+        <h2 class="modal-title" id="withdrawal-title">提现详情</h2>
+        <span class="ms-2"><%= withdrawal_badge(row) %></span>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
+      </header>
+      <div class="modal-body">
+        <%= render "admins/shared/field_rows", fields: fields, full: ["申请时规则"],
+              hints: { "申请金额" => "申请时冻结全额。本人撤回免手续费，解冻后优先扣回已核准的欠款。" } %>
+        <% if row.withdrawn? %><p class="mt-2 text-secondary mb-0">本人已撤回，免手续费，原冻结款已全额解冻。</p><% end %>
+        <h3 class="h3 mt-4">资金变动</h3>
+        <ol class="timeline mb-0">
+          <% @movements.each do |fund| %>
+            <% title = { Fund::FREEZE => "申请冻结", Fund::RELEASE => "撤回解冻", Fund::RECOVERY => "解冻后扣回" }.fetch(fund.kind) %>
+            <li class="timeline-event">
+              <div class="timeline-event-icon rounded-circle bg-blue-lt"><%= render "layouts/admins/icon", name: :wallet %></div>
+              <div class="timeline-event-card">
+                <div class="d-flex gap-2 flex-wrap">
+                  <b><%= title %></b><span class="text-secondary">流水 #<%= fund.id %></span>
+                  <span class="ms-sm-auto text-secondary"><%= admin_list_time(fund.created_at) %></span>
+                </div>
+                <% if fund.kind == Fund::RECOVERY %>
+                  <%= link_to "原单 #{fund.order.order_no}", admins_commissions_path(income: "recovery", q: fund.order.order_no),
+                        class: "text-break", target: "_blank", rel: "noopener" %>
+                <% end %>
+                <div>可用 <%= "+" if fund.amount.positive? %><%= financial_amount(fund.amount) %> · 冻结 <%= "+" if fund.frozen_change.positive? %><%= financial_amount(fund.frozen_change) %></div>
+                <% if user_access.global? %>
+                  <div class="text-secondary">本笔后可用 <%= financial_amount(fund.balance) %> · 冻结余额 <%= financial_amount(fund.frozen_balance) %></div>
+                <% end %>
+              </div>
+            </li>
+          <% end %>
+        </ol>
+      </div>
+    </div>
+  </div>
+</div>

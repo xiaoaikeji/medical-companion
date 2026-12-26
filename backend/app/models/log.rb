@@ -94,6 +94,14 @@ class Log < ApplicationRecord
   def self.operations_visible_to(admin, access: Admins::UserAccess.new(admin), include_memberships: true)
     operations = where(source: "admin", [ :category, :action ] => OPERATION_EVENTS.keys)
     business = Points.log_scope(admin, access).or(TakerChange.logs(admin, access))
+    if access.read_withdrawals?
+      business = business.or(where(category: "withdrawal", source: "user", actor_type: "User", action: Withdrawal::ACTIONS.keys,
+        target_type: "Withdrawal", target_id: access.withdrawals.select(:id)).where("actor_id = (SELECT user_id FROM withdrawals WHERE id = logs.target_id)"))
+    end
+    if access.manage_withdrawals?
+      business = business.or(where(category: "settings", source: "admin", actor_type: "Admin", action: Withdrawals::Rules::ACTION,
+        target_type: "Setting", target_id: Setting.where(key: "withdrawal").select(:id)))
+    end
     business = business.or(Memberships.log_scope(admin, access)) if include_memberships
     business = business.or(Catalog.log_scope(admin, access))
     Marketing::KINDS.each_key { |kind| business = business.or(Marketing.log_scope(kind, admin, access)) } if include_memberships
