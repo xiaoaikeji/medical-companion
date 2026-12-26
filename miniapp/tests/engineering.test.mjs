@@ -34,8 +34,9 @@ test('每页仅注册一次，展示组件不注册路由，底栏仅指向本�
     assert.deepEqual(tabs, normalizePresentation(null, preview).tab_bar.map(tab => tab.url))
     for (const url of tabs) assert.ok(routes.includes(url.slice(1)))
     if (!preview) {
+      assert.deepEqual(routes.filter(route => route.startsWith('pages/service/')), ['pages/service/index', 'pages/service/detail'])
       assert.deepEqual(tabs, nativeTabs.map(tab => tab.url))
-      assert.doesNotMatch(JSON.stringify(config), /static\/care|pages\/(orders|service|staff|booking|benefits)\//)
+      assert.doesNotMatch(JSON.stringify(config), /static\/care|pages\/(orders|staff|booking|benefits)\//)
     }
   }
 })

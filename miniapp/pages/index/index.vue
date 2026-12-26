@@ -93,18 +93,18 @@ function shortcut(item) {
 
 // #ifndef PEIZHEN_PREVIEW
 import { shallowRef } from 'vue'
+import { useServiceBrowser } from '@/pages/service/browser.js'
 import { signedIn } from '@/store/session.js'
 import {
   serviceAreas, savingArea, areaError, confirmBrowsing, refreshServiceAreas, chooseServiceArea,
 } from '@/store/areas.js'
 
-const visible = ref(false)
+const { area, categories, cards, status, select, openService, retry, refresh } = useServiceBrowser('home')
 const showAreas = computed(() => firstAppearance.value && configurationStatus.value === 'ready')
 const areaPanel = shallowRef(null)
 const search = ref('')
 const currentArea = computed(() => serviceAreas.value?.areas.find(area => area.id === serviceAreas.value.id))
 const matches = computed(() => areaPanel.value?.areas.filter(area => area.path.includes(search.value.trim())) || [])
-let refreshTask
 function openAreas() {
   if (!showAreas.value || !serviceAreas.value?.canSwitch || savingArea.value) return
   search.value = ''
@@ -113,14 +113,11 @@ function openAreas() {
 function selectArea(id) {
   const snapshot = areaPanel.value
   areaPanel.value = null
-  if (showAreas.value && visible.value) return chooseServiceArea(snapshot, id)
+  if (showAreas.value) return chooseServiceArea(snapshot, id)
 }
-watch([visible, showAreas, signedIn], () => {
-  areaPanel.value = null
-  if (visible.value && showAreas.value) refreshTask = refreshServiceAreas()
-}, { flush: 'sync' })
+watch([showAreas, signedIn], () => { areaPanel.value = null }, { flush: 'sync' })
 watch(serviceAreas, () => { areaPanel.value = null }, { flush: 'sync' })
-onHide(() => { visible.value = false; areaPanel.value = null })
+onHide(() => { areaPanel.value = null })
 // #endif
 
 const home = '/pages/index/index'
@@ -132,9 +129,6 @@ const showAbout = computed(() => ['company_name', 'address', 'introduction', 'im
 const title = computed(() => organization.value.company_name || appName.value)
 onShow(() => {
   handleTabShow(home)
-  // #ifndef PEIZHEN_PREVIEW
-  visible.value = true
-  // #endif
 })
 onPullDownRefresh(async () => {
   // #ifdef PEIZHEN_PREVIEW
@@ -144,9 +138,11 @@ onPullDownRefresh(async () => {
   }
   // #endif
   try {
+    // #ifdef PEIZHEN_PREVIEW
     await checkAppAccess()
+    // #endif
     // #ifndef PEIZHEN_PREVIEW
-    if (showAreas.value) await refreshTask
+    await refresh()
     // #endif
   } finally { uni.stopPullDownRefresh() }
 })
@@ -237,7 +233,19 @@ onPullDownRefresh(async () => {
         <text class="subtitle">公告</text>
         <text class="copy">{{ organization.announcement }}</text>
       </view>
+      <!-- #ifndef PEIZHEN_PREVIEW -->
+      <view v-if="area" class="services">
+        <view class="heading">陪诊服务
+          <text class="area-link" aria-role="button" @tap="select(null)">全部服务 ›</text>
+        </view>
+        <custom-catalog home :tabs="categories" :cards="cards" :status="status"
+          @select="select" @service="openService" @retry="retry" />
+      </view>
+      <view class="heading">{{ area ? '常用功能' : '常用服务' }}</view>
+      <!-- #endif -->
+      <!-- #ifdef PEIZHEN_PREVIEW -->
       <view class="heading">常用服务</view>
+      <!-- #endif -->
       <view class="actions">
         <navigator v-if="showAbout" url="/pages/ucenter/organization" class="action">
           <text class="symbol">i</text>关于我们
@@ -285,6 +293,8 @@ onPullDownRefresh(async () => {
 .appearance-c .action { border-radius: 0; }
 .appearance-c .symbol { border-radius: 50%; }
 /* #ifndef PEIZHEN_PREVIEW */
+.services .heading { display:flex; align-items:center; justify-content:space-between; margin:32rpx 0 12rpx; }
+.services .area-link { font-weight:400; }
 .areas { margin: -18rpx 0 18rpx; }
 .area-row { display: flex; align-items: center; min-height: 44px; gap: 20rpx; }
 .area-label, .area-hint, .area-caption { color: #586966; font-size: 26rpx; }

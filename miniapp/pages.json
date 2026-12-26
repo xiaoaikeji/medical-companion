@@ -13,8 +13,10 @@
     { "path": "pages/benefits/index", "style": { "navigationStyle": "custom" } },
     { "path": "pages/benefits/cards", "style": { "navigationStyle": "custom" } },
     { "path": "pages/benefits/purchase", "style": { "navigationStyle": "custom" } },
+    // #endif
     { "path": "pages/service/index", "style": { "navigationStyle": "custom", "enablePullDownRefresh": true } },
     { "path": "pages/service/detail", "style": { "navigationStyle": "custom", "enablePullDownRefresh": true } },
+    // #ifdef PEIZHEN_PREVIEW
     { "path": "pages/orders/index", "style": { "navigationStyle": "custom", "enablePullDownRefresh": true } },
     { "path": "pages/people/index", "style": { "navigationStyle": "custom" } },
     { "path": "pages/people/profile", "style": { "navigationStyle": "custom" } },

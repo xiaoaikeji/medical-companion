@@ -1,4 +1,5 @@
 <script setup>
+// #ifdef PEIZHEN_PREVIEW
 import PriceThird from './components/price_third.vue'
 import { serviceCards } from '@/utils/catalog.js'
 import { cityProvinces } from '@/mock/catalog.js'
@@ -49,9 +50,21 @@ onShow(() => handleTabShow(url))
 onPullDownRefresh(async () => {
   try { if (!sheet.value) await refreshCatalog() } finally { uni.stopPullDownRefresh() }
 })
+// #endif
+// #ifndef PEIZHEN_PREVIEW
+import { onPullDownRefresh, onReachBottom } from '@dcloudio/uni-app'
+import { useServiceBrowser } from './browser.js'
+
+const { area, categories, category, cards, more, status, select, openService, nextPage, retry, refresh } = useServiceBrowser('list')
+onReachBottom(nextPage)
+onPullDownRefresh(async () => {
+  try { await refresh() } finally { uni.stopPullDownRefresh() }
+})
+// #endif
 </script>
 
 <template>
+  <!-- #ifdef PEIZHEN_PREVIEW -->
   <page-meta :page-style="(sheet || picking) ? 'overflow:hidden' : ''" />
   <view v-if="preview && thirdAppearance" class="prices-third">
     <view class="price-header"><custom-page-header title="服务价格" back /></view>
@@ -78,9 +91,25 @@ onPullDownRefresh(async () => {
     <custom-appearance-tab-bar :current="url" />
     <custom-region panel :second="secondAppearance" />
   </view>
+  <!-- #endif -->
+  <!-- #ifndef PEIZHEN_PREVIEW -->
+  <view class="directory-page">
+    <custom-page-header title="全部服务" back />
+    <view v-if="area" class="directory-area">服务地区 · {{ area.path }}</view>
+    <custom-catalog v-if="area" :tabs="categories" :category="category" :cards="cards" :more="more" :status="status"
+      @select="select" @service="openService" @next="nextPage" @retry="retry" />
+    <custom-page-status v-else-if="status" compact :kind="status.action ? 'page' : 'loading'" :title="status.title"
+      :primary="status.action" @primary="retry" />
+  </view>
+  <!-- #endif -->
 </template>
 
 <style scoped>
+/* #ifndef PEIZHEN_PREVIEW */
+.directory-page { min-height:100vh; box-sizing:border-box; padding:0 28rpx calc(36rpx + env(safe-area-inset-bottom)); background:#f4f6f7; color:#1f332a; overflow-wrap:anywhere; }
+.directory-area { font-size:14px; color:#395a4e; padding:24rpx 0; }
+/* #endif */
+/* #ifdef PEIZHEN_PREVIEW */
 .prices-third { min-height:100vh; background:#f4f5f8; color:#29272a; }
 .price-header { position:sticky; top:0; z-index:5; background:white; }
 .region { background:linear-gradient(135deg,#123d30,var(--care-brand) 55%,var(--care-accent)); border-radius:0 0 20px 20px; color:#deeae3; padding:2px 16px; display:flex; justify-content:space-between; align-items:center; font-size:11px; }
@@ -92,4 +121,5 @@ onPullDownRefresh(async () => {
 .list-title { font-size:32rpx; font-weight:650; color:var(--care-text); }
 .all-services { line-height:44px; }
 .list-note { display:flex; gap:24rpx; align-items:center; margin-top:-10rpx; }
+/* #endif */
 </style>

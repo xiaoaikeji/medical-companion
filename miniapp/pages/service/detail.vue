@@ -1,4 +1,5 @@
 <script setup>
+// #ifdef PEIZHEN_PREVIEW
 import DetailThird from './components/detail_third.vue'
 import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
 import { careIcons } from '@/config/care-icons.js'
@@ -81,9 +82,22 @@ watch([item, error], async ([value]) => {
 onPullDownRefresh(async () => {
   try { await refreshCatalog() } finally { uni.stopPullDownRefresh() }
 })
+// #endif
+// #ifndef PEIZHEN_PREVIEW
+import { onPullDownRefresh } from '@dcloudio/uni-app'
+import { useServiceBrowser } from './browser.js'
+import { formatMinutes } from '@/utils/catalog.js'
+import { money } from '@/utils/format.js'
+
+const { area, item, status, maxDays, retry, refresh } = useServiceBrowser('detail')
+onPullDownRefresh(async () => {
+  try { await refresh() } finally { uni.stopPullDownRefresh() }
+})
+// #endif
 </script>
 
 <template>
+  <!-- #ifdef PEIZHEN_PREVIEW -->
   <page-meta :page-style="panel ? 'overflow:hidden' : ''" />
   <view class="care-page" :class="{ 'care-second': secondAppearance, 'detail-third': thirdAppearance }">
     <view class="care-header"><custom-page-header :title="thirdAppearance && item && !error && item.name.length <= 7 ? item.name + ' · 服务详情' : '服务详情'" :inverse="!secondAppearance && !thirdAppearance" back /></view>
@@ -160,24 +174,67 @@ onPullDownRefresh(async () => {
       </custom-panel>
     </view>
   </view>
+  <!-- #endif -->
+  <!-- #ifndef PEIZHEN_PREVIEW -->
+  <view class="directory-page">
+    <custom-page-header title="服务详情" back />
+    <custom-page-status v-if="status" compact :kind="status.action ? 'page' : 'loading'" :title="status.title"
+      :primary="status.action" @primary="retry" />
+    <template v-else-if="area && item">
+      <view class="dhero">
+        <view class="dname">{{ item.name }}</view>
+        <view v-if="item.intro" class="ddesc">{{ item.intro }}</view>
+        <view class="rate">¥{{ item.price }}<text v-if="item.original" class="original">¥{{ item.original }}</text></view>
+        <view class="ddesc">{{ item.duration }} · {{ item.locationType === 'home' ? '上门' : '到院' }} · {{ area.path }}</view>
+      </view>
+      <view class="bc-card">
+        <view class="dt">预约须知</view>
+        <view class="dnotice">{{ item.requiresPresence ? '需服务对象本人参加' : '无需服务对象本人参加' }}</view>
+        <view v-if="!maxDays" class="dnotice">暂未开放新预约</view>
+        <view v-else class="dnotice">{{ item.advance ? item.advance + '，' : '' }}最远可约到 {{ maxDays }} 天后，具体以排班为准。</view>
+        <view v-if="item.notice" class="dnotice">{{ item.notice }}</view>
+      </view>
+      <view v-if="item.steps" class="bc-card">
+        <view class="dt">服务流程</view>
+        <view class="dnotice">{{ item.steps }}</view>
+      </view>
+      <view class="bc-card">
+        <view class="dt">费用说明</view>
+        <view v-if="item.included" class="dnotice"><text class="label">包含</text>{{ item.included }}</view>
+        <view v-if="item.excluded" class="dnotice"><text class="label">不含</text>{{ item.excluded }}</view>
+        <view v-if="item.overtime" class="dnotice">双方确认后可加时，每{{ formatMinutes(item.overtime.unitMinutes) }} ¥{{ money(item.overtime.unitCents) }}。</view>
+        <view class="dnotice">{{ item.feeNotice }}</view>
+      </view>
+    </template>
+  </view>
+  <!-- #endif -->
 </template>
 
 <style scoped>
+.dhero { position:relative; background:linear-gradient(145deg,var(--care-brand),#123d30 25%,var(--care-accent)); padding:20px 16px; color:white; overflow:hidden; }
+.dhero .dname { font-size:22px; font-weight:700; letter-spacing:1px; }
+.dhero .ddesc { font-size:13px; color:#ebf8ef; line-height:1.5; margin-top:5px; }
+.bc-card .dt { font-size:16px; font-weight:650; color:var(--care-brand); padding-left:9px; border-left:3px solid var(--care-gold); margin-bottom:14px; }
+.dnotice { font-size:13px; color:#435e50; line-height:1.75; margin-top:7px; }
+/* #ifndef PEIZHEN_PREVIEW */
+.directory-page { --care-brand:#17674f; --care-accent:#148366; --care-gold:#c59b5e; min-height:100vh; background:#f4f6f7; overflow-wrap:anywhere; padding-bottom:calc(32rpx + env(safe-area-inset-bottom)); }
+.bc-card { background:white; border-radius:22rpx; padding:32rpx; margin:24rpx 28rpx 0; }
+.dnotice, .ddesc { white-space:pre-wrap; }
+.label { font-weight:600; margin-right:16rpx; }
+.rate { margin-top:24rpx; font-size:24px; font-weight:600; }
+.original { margin-left:16rpx; font-size:14px; text-decoration:line-through; font-weight:400; }
+/* #endif */
+/* #ifdef PEIZHEN_PREVIEW */
 .detail-third { --care-background:#f4f5f9; --care-text:#282d30; --care-muted:#657075; --care-link:#177e81; --care-action:#ed762f; }
 .detail-third .care-header { background:white; }
 .detail-third .bc-link { color:#177e81; }
-.dhero { position:relative; background:linear-gradient(145deg,var(--care-brand),#123d30 25%,var(--care-accent)); padding:20px 16px; color:white; overflow:hidden; }
 .dhero .dlogo { position:absolute; right:-30px; top:-20px; width:150px; height:150px; opacity:.12; pointer-events:none }
-.dhero .dname { font-size:22px; font-weight:700; letter-spacing:1px; }
-.dhero .ddesc { font-size:13px; color:#ebf8ef; line-height:1.5; margin-top:5px; }
 .dhero .dtag { display:inline-block; margin-top:10px; font-size:10px; color:#FFF0D2; background:rgba(201,160,99,.35); border:1px solid rgba(228,199,154,.6); padding:3px 10px; border-radius:12px }
-.bc-card .dt { font-size:16px; font-weight:650; color:var(--care-brand); padding-left:9px; border-left:3px solid var(--care-gold); margin-bottom:14px; }
 .dinc { display:flex; align-items:center; font-size:14px; color:#3f594c; margin-top:10px; }
 .dinc .art { width:15px; height:15px; margin-right:8px; margin-top:1px; flex-shrink:0 }
 .dstep { display:flex; align-items:center; font-size:14px; color:#3f594c; margin-bottom:14px; position:relative; }
 .dstep:last-child { margin-bottom:0 }
 .dstep .dn { width:22px; height:22px; border-radius:50%; background:#E4F1E9; color:var(--care-accent); font-size:11px; font-weight:700; display:flex; align-items:center; justify-content:center; margin-right:10px; flex-shrink:0 }
-.dnotice { font-size:13px; color:#435e50; line-height:1.75; margin-top:7px; }
 .dcall { display:flex; align-items:center; padding-top:14px; margin-top:12px; border-top:1px dashed #dce7df; font-size:13px; color:#16775d; }
 .dcall .art { width:15px; height:15px; margin-right:6px }
 .dcall .dar { margin-left:auto }
@@ -221,4 +278,5 @@ onPullDownRefresh(async () => {
 .care-second .dcall { padding:22rpx; border:0; }
 .care-second .dbuy { box-shadow:none; z-index:5; }
 .care-second .dp .b,.care-second .dp .small { color:var(--care-price); }
+/* #endif */
 </style>

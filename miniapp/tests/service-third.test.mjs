@@ -12,6 +12,7 @@ const computed = get => ({ get value() { return get() } })
 const noop = () => {}
 function mount(name, result, context) {
   const setup = read(name).split('<script setup>')[1].split('</script>')[0]
+    .replace(/\/\/ #ifndef PEIZHEN_PREVIEW[\s\S]*?\/\/ #endif/g, '')
     .replace(/^import [\s\S]*? from '[^']+'\s*$/gm, '')
   return runInNewContext(setup + '\n;({' + result + '})', {
     ref, computed, watch: noop, onShow: noop, onHide: noop, onUnload: noop, onLoad: noop,

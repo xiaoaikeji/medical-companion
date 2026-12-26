@@ -1,10 +1,12 @@
 <script setup>
+// #ifdef PEIZHEN_PREVIEW
 import { careIcons } from '@/config/care-icons.js'
 import { computed, ref, watch } from 'vue'
 import { catalog, error, region, regions, sheet } from '@/store/catalog.js'
 import { serviceCards } from '@/utils/catalog.js'
 const props = defineProps({ category: String, home: Boolean, second: Boolean, featured: Boolean, focus: Object })
 const emit = defineEmits(['select', 'service', 'retry', 'orders'])
+const layout = computed(() => props.second ? (props.home ? 'second-list' : 'second-list compact') : 'bc-section')
 const failed = ref({})
 watch(catalog, () => { failed.value = {} })
 const cards = computed(() => serviceCards(catalog.value, props.category, region.value))
@@ -14,10 +16,17 @@ const visibleCards = computed(() => {
   const featured = props.featured && cards.value.find(item => item.id === 'elder-care')
   return featured ? [featured] : cards.value
 })
+// #endif
+// #ifndef PEIZHEN_PREVIEW
+defineProps({ home: Boolean, category: Number, tabs: Array, cards: Array, status: Object, more: Boolean })
+const layout = 'directory'
+const emit = defineEmits(['select', 'service', 'retry', 'next'])
+// #endif
 </script>
 
 <template>
-  <view :class="second ? (home ? 'second-list' : 'second-list compact') : 'bc-section'">
+  <view :class="layout">
+    <!-- #ifdef PEIZHEN_PREVIEW -->
     <view v-if="home && !second" class="hothead"><text class="b">热门服务</text><text class="span">专业陪诊师陪同就医</text></view>
     <custom-page-status v-if="error" compact theme-class="care-state" kind="error" title="服务加载失败"
       description="暂时无法获取服务项目，请稍后重试" primary="重新加载" @primary="emit('retry')" />
@@ -49,29 +58,61 @@ const visibleCards = computed(() => {
       <view class="svctabs">
         <view v-for="tab in catalog.categories" :key="tab.id" class="svctab" aria-role="button" :aria-selected="category === tab.id" :class="{ on: category === tab.id }" @tap="emit('select', tab.id)">{{ tab.name }}</view>
       </view>
+    <!-- #endif -->
+    <!-- #ifndef PEIZHEN_PREVIEW -->
+    <view v-if="tabs.length" class="filters">
+      <view v-if="!home" class="filter" :class="{ chosen: !category }" aria-role="button"
+        :aria-selected="!category" @tap="emit('select', null)">全部</view>
+      <view v-for="tab in tabs" :key="tab.id" class="filter" :class="{ chosen: category === tab.id, shortcut: home }"
+        aria-role="button" :aria-selected="category === tab.id" @tap="emit('select', tab.id)">{{ tab.name }}</view>
+    </view>
+    <!-- #endif -->
       <view class="svclist">
         <view v-for="item in cards" :key="item.id" class="svcitem" hover-class="touch" aria-role="button" @tap="emit('service', item.id)">
+          <!-- #ifdef PEIZHEN_PREVIEW -->
           <image v-if="item.photo && !failed[item.id]" class="si" :src="item.photo" mode="aspectFill" lazy-load @error="failed[item.id] = true" />
           <view v-else class="si bc-empty-photo">暂无图片</view>
+          <!-- #endif -->
           <view class="svcinfo">
             <view class="svctitle">{{ item.name }}</view>
             <view class="svcdesc">{{ item.summary }}</view>
+            <!-- #ifdef PEIZHEN_PREVIEW -->
             <view v-if="item.duration" class="svcdur"><image class="art" :src="careIcons.clock" />{{ item.duration }}{{ item.advance ? ' · ' + item.advance : '' }}</view>
             <view class="svcbot">
               <view class="svcpr"><text class="b">{{ item.price }}</text><text class="i">元 / {{ item.unit }}</text></view>
               <view class="svcbook">{{ item.reason ? '查看说明' : '预约' }}</view>
             </view>
             <text v-if="item.reason" class="svcdesc">{{ item.reason }}</text>
+            <!-- #endif -->
+            <!-- #ifndef PEIZHEN_PREVIEW -->
+            <view class="svcdur">{{ item.duration }}{{ item.advance ? ' · ' + item.advance : '' }}</view>
+            <view class="svcbot">
+              <view class="svcpr">¥<text class="b">{{ item.price }}</text><text v-if="item.original" class="original">¥{{ item.original }}</text></view>
+              <view class="svcbook">查看详情 ›</view>
+            </view>
+            <!-- #endif -->
           </view>
         </view>
+        <!-- #ifdef PEIZHEN_PREVIEW -->
         <custom-page-status v-if="!cards.length" compact theme-class="care-state" kind="empty"
           title="此分类暂无服务" description="试试其他分类，或切换服务地区" />
+        <!-- #endif -->
       </view>
+    <!-- #ifdef PEIZHEN_PREVIEW -->
     </view>
+    <!-- #endif -->
+    <!-- #ifndef PEIZHEN_PREVIEW -->
+    <view v-if="status" class="notice" role="status">
+      <text>{{ status.title }}</text>
+      <text v-if="status.action" class="link" aria-role="button" @tap="emit('retry')">{{ status.action }}</text>
+    </view>
+    <view v-else-if="more" class="link" aria-role="button" @tap="emit('next')">加载更多</view>
+    <!-- #endif -->
   </view>
 </template>
 
 <style scoped>
+/* #ifdef PEIZHEN_PREVIEW */
 .svctabs { display:flex; height:44px; background:linear-gradient(135deg,#19765a,#17674f); border-radius:14px 14px 0 0; overflow:hidden; margin:0 -12px 4px; }
 .svctab { flex:1; display:flex; align-items:center; justify-content:center; font-size:13px; color:#fff; position:relative; z-index:1 }
 .svctab.on { color:#16614d; font-weight:600; z-index:3; }
@@ -80,6 +121,7 @@ const visibleCards = computed(() => {
 .svctab:last-child.on:before { clip-path:polygon(14% 0,100% 0,100% 100%,0 100%); }
 .svctab:only-child.on:before { clip-path:none; }
 .svctab.on:after { content:""; position:absolute; bottom:6px; left:32%; width:36%; height:2px; background:#0E9B88; border-radius:2px; z-index:1 }
+/* #endif */
 .svclist { display:flex; flex-direction:column; }
 .svcitem { display:flex; padding:13px 0; align-items:center; border-bottom:1px solid #ecf2ef; }
 .svcitem .si { width:90px; height:90px; border-radius:10px; flex:none; }
@@ -102,6 +144,24 @@ const visibleCards = computed(() => {
 .touch .svcbook { transform:scale(.97); }
 @media (prefers-reduced-motion: reduce) { .svcbook { transition:none; } }
 .svcitem:last-child { border:0; padding-bottom:6px; }
+/* #ifndef PEIZHEN_PREVIEW */
+.directory { --care-muted:#586966; --care-price:#b95020; background:white; border-radius:22rpx; padding:12rpx 28rpx; overflow-wrap:anywhere; }
+.directory .svcinfo { margin:0; }
+.directory .svcdesc { font-size:13px; display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
+.directory .svcdur, .original { font-size:12px; }
+.directory .svcpr { display:flex; align-items:baseline; flex-wrap:wrap; white-space:normal; }
+.directory .svcbot { gap:8rpx; }
+.original { margin-left:12rpx; text-decoration:line-through; color:#697870; font-weight:400; }
+.filters, .notice { display:flex; flex-wrap:wrap; align-items:center; gap:0 32rpx; }
+.filters { border-bottom:1px solid #ecf2ef; }
+.filter, .link { display:flex; justify-content:center; align-items:center; min-height:44px; font-size:14px; color:#52615b; }
+.filter.chosen, .link { font-weight:600; color:#14664f; }
+.filter.shortcut { color:#17674f; }
+.filter.shortcut::after { content:'›'; margin-left:8rpx; }
+.filter.chosen { box-shadow:inset 0 -3px #17876c; }
+.notice { justify-content:center; color:#576660; font-size:14px; padding:20rpx 0; }
+/* #endif */
+/* #ifdef PEIZHEN_PREVIEW */
 .second-list { margin:0 20rpx; }
 .categories { display:flex; background:var(--care-brand); color:white; border-radius:16rpx 16rpx 0 0; overflow:hidden; }
 .category { flex:1; display:flex; align-items:center; justify-content:center; min-height:84rpx; font-size:28rpx; position:relative; }
@@ -136,4 +196,5 @@ const visibleCards = computed(() => {
   .duration,.summary { font-size:11px; }
   .compact .name { flex-wrap:wrap; }
 }
+/* #endif */
 </style>
