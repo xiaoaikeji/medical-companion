@@ -22,5 +22,6 @@ namespace :api do
     resources :areas, only: :index
     patch "area_selection", to: "areas#select_area", as: :area_selection
     resources :hospitals, only: :index
+    resources :services, only: %i[index show], format: false
   end
 end
