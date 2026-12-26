@@ -60,10 +60,10 @@ function runtime({ appid = 'fixtureA', user = '', saved = user && credential(use
   const auth = evaluate('store/session.js', { ...common, createSessionClient, deviceContext: () => ({}),
     createEntryQueue: () => ({ activate() {}, pruneSessions() {}, leave() {}, retry: async () => {} }),
   }, 'signedIn, sessionEndReason, unverifiedRenewals, readProfile, requestForUser, signOut, signIn')
-  const transport = evaluate('request/areas.js', { ...http, ...auth }, 'readServiceAreas, saveServiceArea')
+  const transport = evaluate('request/areas.js', { ...http, ...auth }, 'readServiceAreas, saveServiceArea, readHospitals')
   const store = evaluate('store/areas.js', { ...common, ...auth, ...transport },
     'serviceAreas, areaError, savingArea, confirmBrowsing, refreshServiceAreas, chooseServiceArea')
-  return { ...store, ...auth, calls, replies, pauseApp, configurationStatus,
+  return { ...store, ...auth, hospitals: transport.readHospitals, calls, replies, pauseApp, configurationStatus,
     read: store.refreshServiceAreas, select: id => store.chooseServiceArea(store.serviceAreas.value, id),
     paths: () => calls.map(c => c.url.split('/').at(-1)) }
 }
@@ -392,4 +392,90 @@ test('01 游客手选再登录，原公共刷新迟到不能停用新会话或�
   assert.equal(v.configurationStatus.value, 'ready')
   assert.equal(v.serviceAreas.value.id, 19)
   assert.deepEqual(v.paths(), ['public_areas', 'public_areas', 'session', 'me', 'areas'])
+})
+
+// 正式院区查询复用应用会话。返回的院区可属于当前服务城市下的区县。
+const campus = { id: 3, name: '市立医院西院', address: '新区院前路 3 号', area_id: 65, area_name: '新区' }
+const hospitalPage = (items, page = 1, more = false) => ({
+  status: items.length ? 'open' : 'empty', items, page, has_more: more,
+})
+
+test('02 按地区和医院名查院区，翻页保留查询条件，只取公开字段', async () => {
+  const first = Array.from({ length: 20 }, (_, i) => ({ ...campus, id: i + 10 }))
+  const v = runtime({ user: 'u1', replies: [
+    ok(hospitalPage(first, 1, true)), ok(hospitalPage([{ ...campus, note: '内部备注' }], 2)),
+  ] })
+  const query = { areaId: 19, keyword: '  市立医院  ' }
+  const a = await v.hospitals(query)
+  assert.equal(a.hasMore, true)
+  assert.equal(a.items.length, 20)
+  const b = await v.hospitals({ ...query, page: 2 })
+  assert.equal(b.hasMore, false)
+  assert.equal(b.areaId, 19)
+  assert.equal(b.keyword, '市立医院')
+  assert.equal(b.page, 2)
+  assert.equal(b.status, 'open')
+  assert.deepEqual({ ...b.items[0] }, { id: 3, name: campus.name, address: campus.address, areaId: 65, areaName: '新区' })
+  assert.deepEqual(v.paths(), ['hospitals', 'hospitals'])
+  for (const [i, call] of v.calls.entries()) {
+    assert.equal(call.method, 'GET')
+    assert.equal(call.header.Authorization, 'Bearer fixture-u1')
+    assert.deepEqual({ ...call.data }, { area_id: 19, q: '市立医院', page: i + 1 })
+  }
+})
+
+test('02 总开关关闭、搜索无结果、撤回地区、限流和断网分别处理', async () => {
+  const v = runtime({ user: 'u1', replies: [
+    ok({ status: 'closed', items: [], has_more: false, message: '医院列表暂未开启，请联系客服核实' }),
+    ok(hospitalPage([])), { statusCode: 422, data: { code: 'area_unavailable' } },
+    { statusCode: 429 }, Error('offline'), ok(hospitalPage([campus])),
+  ] })
+  const read = () => v.hospitals({ areaId: 19 })
+  const closed = await read()
+  assert.equal(closed.status, 'closed')
+  assert.match(closed.message, /客服/)
+  const empty = await read()
+  assert.equal(empty.status, 'empty')
+  assert.match(empty.message, /手动填写/)
+  await assert.rejects(read(), e => e.statusCode === 422 && e.code === 'area_unavailable')
+  await assert.rejects(read(), e => e.statusCode === 429)
+  await assert.rejects(read(), /网络连接失败/)
+  assert.equal((await read()).items[0].id, 3)
+})
+
+test('02 游客不请求院区，过期只重读本人，退出后迟到响应失效', async () => {
+  const query = { areaId: 19 }
+  const guest = runtime()
+  await assert.rejects(guest.hospitals(query), /登录/)
+  assert.equal(guest.calls.length, 0)
+  const good = runtime({ user: 'u1', replies: [expired, ok(credential('u1')), ok(hospitalPage([campus]))] })
+  assert.equal((await good.hospitals(query)).items.length, 1)
+  assert.deepEqual(good.paths(), ['hospitals', 'session', 'hospitals'])
+  const changed = runtime({ user: 'u1', replies: [expired, ok(credential('u2'))] })
+  await assert.rejects(changed.hospitals(query))
+  assert.equal(changed.paths().filter(x => x === 'hospitals').length, 1)
+  const pending = Promise.withResolvers()
+  const late = runtime({ user: 'u1', replies: [pending.promise] })
+  const result = late.hospitals(query)
+  await new Promise(resolve => setImmediate(resolve))
+  assert.deepEqual(late.paths(), ['hospitals'])
+  await late.signOut()
+  pending.resolve(ok(hospitalPage([campus])))
+  await assert.rejects(result, /退出/)
+})
+
+test('02 错页、混乱的开关和重复或不完整的院区不能当作可选列表', async () => {
+  const bad = runtime({ user: 'u1' })
+  for (const params of [{ areaId: 0 }, { areaId: '19' }, { areaId: 19, page: 0 }, { areaId: 19, page: 1000001 }]) {
+    await assert.rejects(bad.hospitals(params))
+  }
+  assert.equal(bad.calls.length, 0)
+  for (const data of [
+    null, hospitalPage([campus], 2), hospitalPage([campus, campus]), hospitalPage([{ ...campus, address: '' }]),
+    { ...hospitalPage([campus]), status: 'closed' }, { ...hospitalPage([]), has_more: true },
+    { ...hospitalPage([]), status: 'open' }, { ...hospitalPage([campus]), has_more: 'true' },
+  ]) {
+    bad.replies.push(ok(data))
+    await assert.rejects(bad.hospitals({ areaId: 19 }), /院区信息/)
+  }
 })

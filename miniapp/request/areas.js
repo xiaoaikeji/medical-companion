@@ -43,3 +43,33 @@ export async function saveServiceArea(id) {
   if (result.id !== id) throw new Error('地区变更未获确认')
   return result
 }
+
+// 只查询已登录用户指定的服务地区。院区的实际区县可能是该地区的下级。
+export async function readHospitals({ areaId, keyword = '', page = 1 }) {
+  if (!Number.isSafeInteger(areaId) || areaId <= 0) throw new Error('请先选择服务地区')
+  if (!Number.isInteger(page) || page < 1 || page > 1000000) throw new Error('请重新查询医院')
+  const q = Array.from(keyword.trim()).slice(0, 200).join('')
+  const data = await requestForUser('hospitals', {
+    data: { area_id: areaId, q, page }, expectedStatus: 200,
+  })
+  const invalid = () => { throw new Error('院区信息未获确认，请重新加载') }
+  if (!Array.isArray(data?.items) || typeof data.has_more !== 'boolean' || data.items.length > 20) invalid()
+  const { status, items, has_more: hasMore } = data
+  if (status !== 'closed' && data.page !== page) invalid()
+  const result = { areaId, keyword: q, page, status, hasMore }
+  if (status === 'closed' || status === 'empty') {
+    if (items.length || hasMore) invalid()
+    const fallback = status === 'closed' ? '医院列表暂未开启，请联系客服核实' : '找不到医院，可手动填写医院全名和院区信息'
+    return { ...result, items: [], message: data.message || fallback }
+  }
+  if (status !== 'open' || !items.length || (hasMore && items.length !== 20)) invalid()
+  const ids = new Set()
+  const rows = items.map(item => {
+    if (!item || !Number.isSafeInteger(item.id) || item.id <= 0 || ids.has(item.id) ||
+        !Number.isSafeInteger(item.area_id) || item.area_id <= 0 ||
+        ![item.name, item.address, item.area_name].every(value => typeof value === 'string' && value.trim())) invalid()
+    ids.add(item.id)
+    return { id: item.id, name: item.name, address: item.address, areaId: item.area_id, areaName: item.area_name }
+  })
+  return { ...result, items: rows, message: '' }
+}
