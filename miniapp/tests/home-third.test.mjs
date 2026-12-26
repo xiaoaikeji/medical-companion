@@ -11,10 +11,10 @@ const view = read('pages/index/components/home_third.vue')
 const ref = value => ({ value })
 const computed = get => ({ get value() { return get() } })
 
-function wheel(region, scene = '标准') {
+function wheel(region, scene = '标准', options = {}) {
   const calls = []
   let visible
-  const props = { region, regions: regionOptions(scene), provinces: cityProvinces, choosing: true }
+  const props = { region, regions: regionOptions(scene), provinces: cityProvinces, choosing: true, ...options }
   const script = read('components/custom-region-third/custom-region-third.vue').split('<script setup>')[1].split('</script>')[0].replace(/^import .*$/gm, '')
   const controls = runInNewContext(script + '\n;({selected,groups,roll,moving,confirm})', {
     ref, computed, defineProps: () => props, defineEmits: () => (...args) => calls.push(args),
@@ -41,6 +41,21 @@ test('C 首页 · 省市联动只从开放地区取值，滚动与取消不写�
   w.moving.value = false
   w.confirm()
   assert.deepEqual(w.calls, [['confirm', '广州']])
+})
+
+test('C 接口滚轮以地区 ID 回显和提交同名区县，上级只取实际路径', () => {
+  const regions = [{ id: 2, name: '城区', parent: '甲省 / 甲市' }, { id: 4, name: '城区', parent: '乙市' },
+    { id: 7, name: '北京', parent: '' }]
+  const w = wheel('城区', undefined, { regions, currentId: 4 })
+  assert.equal(w.selected.value.id, 4)
+  assert.deepEqual(Array.from(w.groups.value, g => g.name), ['甲省 / 甲市', '乙市', '其他地区'])
+  w.turn(0, 0)
+  w.confirm()
+  assert.deepEqual(w.calls, [['confirm', 2]])
+  const direct = wheel('', undefined, { regions: [{ id: 1, name: '甲' }, { id: 2, name: '乙' }] })
+  direct.turn(1)
+  direct.confirm()
+  assert.deepEqual(direct.calls, [['confirm', 2]])
 })
 
 test('C 首页 · 未开通城市不混入开放目录，零地区和单地区不能手动切换', () => {
@@ -84,5 +99,7 @@ test('C 首页 · 三类项目复用目录、价格、时长及不可预约原�
   assert.match(page, /@join="showRecruitment && requireUser\(\) && go\('join\/index'\)"/)
   const regular = page.replace(/\/\/ #ifdef PEIZHEN_PREVIEW[\s\S]*?\/\/ #endif/g, '')
     .replace(/<!-- #ifdef PEIZHEN_PREVIEW -->[\s\S]*?<!-- #endif -->/g, '')
-  assert.doesNotMatch(regular, /home-third|home_third|thirdCards|thirdTabs|@\/mock\//)
+  assert.match(regular, /<home-third v-else-if="thirdAppearance"/)
+  assert.match(regular, /@prices="openDirectory"/)
+  assert.doesNotMatch(regular, /thirdCards|thirdTabs|@\/mock\//)
 })

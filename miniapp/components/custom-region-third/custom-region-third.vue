@@ -1,36 +1,41 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
-const props = defineProps({ choosing: Boolean, region: String, regions: Array, provinces: Object })
+const props = defineProps({ choosing: Boolean, region: String, regions: Array, provinces: Object, currentId: Number })
 const emit = defineEmits(['confirm', 'cancel'])
 const canChoose = computed(() => props.regions.length > 1)
 
-// 滚动只改弹层草稿，确认时按当前开放的城市名交还原选区动作。
+// 预览沿用城市名，接口只以地区 ID 选中和提交。同名地区按已返回的上级路径区分。
+const label = city => typeof city === 'string' ? city : city.name
+const cityKey = city => typeof city === 'string' ? city : city.id
 const groups = computed(() => {
   const options = new Map()
   for (const city of props.regions) {
-    const name = props.provinces[city] || '其他地区'
+    const name = (typeof city === 'string' ? props.provinces[city] : city.parent) || '其他地区'
     if (!options.has(name)) options.set(name, [])
     options.get(name).push(city)
   }
   return Array.from(options, ([name, cities]) => ({ name, cities }))
 })
+const grouped = computed(() => props.regions.some(city => typeof city === 'string' || city.parent))
 const indices = ref([0, 0])
 const moving = ref(false)
 const cityList = computed(() => groups.value[indices.value[0]]?.cities || [])
+const options = computed(() => cityList.value.map(city => ({ id: cityKey(city), name: label(city) })))
 const selected = computed(() => cityList.value[indices.value[1]])
 watch(() => props.choosing, visible => {
   moving.value = false
   if (!visible) return
-  const row = Math.max(0, groups.value.findIndex(group => group.cities.includes(props.region)))
-  indices.value = [row, Math.max(0, groups.value[row]?.cities.indexOf(props.region) ?? 0)]
+  const current = city => cityKey(city) === (props.currentId ?? props.region)
+  const row = Math.max(0, groups.value.findIndex(group => group.cities.some(current)))
+  indices.value = [row, Math.max(0, groups.value[row]?.cities.findIndex(current) ?? 0)]
 }, { immediate: true })
 function roll({ detail }) {
-  const [province, city] = detail.value
+  const [province, city] = grouped.value ? detail.value : [0, detail.value[0]]
   if (!props.choosing || !groups.value[province]) return
   indices.value = [province, province === indices.value[0] ? city : 0]
 }
 function confirm() {
-  if (props.choosing && canChoose.value && !moving.value && selected.value) emit('confirm', selected.value)
+  if (props.choosing && canChoose.value && !moving.value && selected.value) emit('confirm', cityKey(selected.value))
 }
 </script>
 
@@ -40,14 +45,14 @@ function confirm() {
     <view class="drawer" aria-role="dialog" aria-label="选择城市">
       <view class="close" aria-role="button" aria-label="取消" hover-class="press" @tap="emit('cancel')" />
       <view class="drawer-title">选择城市</view>
-      <picker-view class="wheel" :value="indices" indicator-style="height:48px" @change="roll"
+      <picker-view class="wheel" :value="grouped ? indices : [indices[1]]" indicator-style="height:48px" @change="roll"
         @pickstart="moving = true" @pickend="moving = false">
-        <picker-view-column>
-          <view v-for="group in groups" :key="group.name" class="option">{{ group.name }}</view>
+        <picker-view-column v-if="grouped">
+          <view v-for="group in groups" :key="group.name" class="option"><text :class="{ long: group.name.length > 8 }">{{ group.name }}</text></view>
         </picker-view-column>
         <picker-view-column>
-          <view v-for="city in cityList" :key="city" class="option">
-            <text :class="{ long: city.length > 8 }">{{ city }}</text>
+          <view v-for="city in options" :key="city.id" class="option">
+            <text :class="{ long: city.name.length > 8 }">{{ city.name }}</text>
           </view>
         </picker-view-column>
       </picker-view>

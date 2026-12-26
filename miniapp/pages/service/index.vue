@@ -1,12 +1,13 @@
 <script setup>
 import { appName, configurationStatus } from '@/store/app-configuration.js'
-// #ifdef PEIZHEN_PREVIEW
 import PriceThird from './components/price_third.vue'
+import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
+import { computed } from 'vue'
+// #ifdef PEIZHEN_PREVIEW
 import { serviceCards } from '@/utils/catalog.js'
 import { cityProvinces } from '@/mock/catalog.js'
 import { requireUser } from '@/store/local.js'
-import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
-import { computed, ref, watch } from 'vue'
+import { ref, watch } from 'vue'
 import { onShow, onHide, onPullDownRefresh } from '@dcloudio/uni-app'
 import { openOrders } from '@/store/orders.js'
 import {
@@ -15,9 +16,19 @@ import {
 } from '@/store/catalog.js'
 import { handleTabShow } from '@/utils/guest-tab.js'
 
+const pageVisible = preview
+const byline = '小艾陪诊'
 const directory = null
 const location = null
-const events = { orders: () => openOrders('全部') }
+const events = {
+  orders: () => openOrders('全部'),
+  openAreas: () => { sheet.value = regions.value.length > 1 },
+  closeAreas: () => { sheet.value = false },
+  selectArea: id => sheet.value && selectRegion(id),
+  pick: () => { picking.value = true }, close: () => { picking.value = false },
+  priceOrders: () => requireUser() && openOrders('全部'),
+}
+const loading = computed(() => !catalog.value)
 const back = false
 function select(id) { serviceCategory.value = id }
 function retry() { return refreshCatalog() }
@@ -61,13 +72,23 @@ onPullDownRefresh(async () => {
 // #ifndef PEIZHEN_PREVIEW
 import { onPullDownRefresh, onReachBottom } from '@dcloudio/uni-app'
 import { useServiceBrowser } from './browser.js'
-import { secondAppearance } from '@/store/appearance.js'
 
 const {
-  category: serviceCategory, directory, focus, select, openService, nextPage, retry, refresh,
+  category: serviceCategory, directory, focus, select, openService, nextPage, retry, refresh, area, priceGroups,
   location, openAreas, closeAreas, selectArea,
 } = useServiceBrowser('list')
 const events = { openAreas, closeAreas, selectArea, nextPage }
+const pageVisible = true
+const byline = computed(() => configurationStatus.value === 'ready' ? appName.value : '')
+const region = computed(() => area.value?.path || '')
+const regions = computed(() => location.value.areas)
+const sheet = computed(() => !!location.value.panel)
+const chooseGroup = select
+const viewProject = openService
+const cityProvinces = null
+const picking = false
+const loading = computed(() => directory.value.status?.kind === 'loading')
+const error = false
 function showAll() { return select(null) }
 const back = true
 onReachBottom(nextPage)
@@ -78,23 +99,20 @@ onPullDownRefresh(async () => {
 </script>
 
 <template>
-  <!-- #ifndef PEIZHEN_PREVIEW -->
-  <page-meta :page-style="location.panel ? 'overflow:hidden' : ''" />
-  <!-- #endif -->
-  <!-- #ifdef PEIZHEN_PREVIEW -->
   <page-meta :page-style="(sheet || picking) ? 'overflow:hidden' : ''" />
-  <view v-if="preview && thirdAppearance" class="prices-third">
+  <view v-if="pageVisible && thirdAppearance" class="prices-third">
     <view class="price-header"><custom-page-header title="服务价格" back /></view>
-    <price-third :groups="priceGroups" :category="serviceCategory" :region="region" :switchable="regions.length > 1"
-      :failed="error" :loading="!catalog" :picking="picking" @group="chooseGroup" @service="viewProject"
-      @choose="sheet = regions.length > 1" @retry="refreshCatalog" @orders="requireUser() && openOrders('全部')"
-      @pick="picking = true" @close="picking = false" />
+    <price-third :byline="byline" :groups="priceGroups" :category="serviceCategory" :region="region" :switchable="regions.length > 1"
+      :failed="error" :loading="loading" :status="directory?.status" :picking="picking" @group="chooseGroup" @service="viewProject"
+      @choose="events.openAreas" @retry="retry" @orders="events.priceOrders"
+      @pick="events.pick" @close="events.close" />
+    <!-- #ifdef PEIZHEN_PREVIEW -->
     <custom-appearance-tab-bar :current="url" />
-    <custom-region-third :choosing="sheet" :region="region" :regions="regions" :provinces="cityProvinces"
-      @cancel="sheet = false" @confirm="sheet && selectRegion($event)" />
+    <!-- #endif -->
+    <custom-region-third :choosing="sheet" :region="region" :current-id="location?.id" :regions="regions" :provinces="cityProvinces"
+      @cancel="events.closeAreas" @confirm="events.selectArea" />
   </view>
-  <template v-else-if="preview">
-  <!-- #endif -->
+  <template v-else-if="pageVisible">
   <view class="care-page" :class="{ 'care-second': secondAppearance }">
     <view class="care-header"><custom-page-header :title="focus ? appName : '服务'" :back="back || !!focus" :inverse="!secondAppearance" /></view>
     <view v-if="focus" class="focused-list">
@@ -115,9 +133,7 @@ onPullDownRefresh(async () => {
     <!-- #endif -->
     <custom-region panel :second="secondAppearance" :location="location" @close="events.closeAreas" @select="events.selectArea" />
   </view>
-  <!-- #ifdef PEIZHEN_PREVIEW -->
   </template>
-  <!-- #endif -->
 </template>
 
 <style scoped>
@@ -126,10 +142,8 @@ onPullDownRefresh(async () => {
 /* #endif */
 .region { background:linear-gradient(135deg,#123d30,var(--care-brand) 55%,var(--care-accent)); border-radius:0 0 20px 20px; color:#deeae3; padding:2px 16px; display:flex; justify-content:space-between; align-items:center; font-size:11px; }
 .place { max-width:55%; }
-/* #ifdef PEIZHEN_PREVIEW */
 .prices-third { min-height:100vh; background:#f4f5f8; color:#29272a; }
 .price-header { position:sticky; top:0; z-index:5; background:white; }
-/* #endif */
 .care-second { background:white; }
 .care-second .region { background:var(--care-brand); color:white; border-radius:0; margin:0; padding:0 20rpx; }
 .care-second .place { background:transparent; }

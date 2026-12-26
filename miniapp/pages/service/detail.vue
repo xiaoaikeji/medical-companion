@@ -3,9 +3,9 @@ import { computed, ref, watch } from 'vue'
 import { careIcons } from '@/config/care-icons.js'
 
 const failedImage = ref(null)
-// #ifdef PEIZHEN_PREVIEW
 import DetailThird from './components/detail_third.vue'
 import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
+// #ifdef PEIZHEN_PREVIEW
 import { nextTick } from 'vue'
 import { onLoad, onShow, onPullDownRefresh, onUnload } from '@dcloudio/uni-app'
 import { catalog, region, refreshCatalog, preview, startPreview, error } from '@/store/catalog.js'
@@ -99,29 +99,28 @@ onPullDownRefresh(async () => {
 // #ifndef PEIZHEN_PREVIEW
 import { onPullDownRefresh } from '@dcloudio/uni-app'
 import { useServiceBrowser } from './browser.js'
-import { secondAppearance } from '@/store/appearance.js'
+import { appName } from '@/store/app-configuration.js'
 import { formatMinutes } from '@/utils/catalog.js'
 import { money } from '@/utils/format.js'
 
 const { area, item, status, maxDays, retry, refresh } = useServiceBrowser('detail')
-const thirdAppearance = false
 const error = false
 const region = computed(() => area.value?.path)
 const reason = computed(() => maxDays.value ? '' : '暂未开放新预约')
-const booking = computed(() => ({ advance: item.value?.advance }))
+const booking = computed(() => ({ advance: item.value?.advance, reason: reason.value }))
 const durationLabel = computed(() => item.value?.duration)
 const notes = computed(() => !item.value ? [] : [
   [item.value.locationType === 'home' ? '上门' : '到院', item.value.requiresPresence ? '需服务对象本人参加' : '无需服务对象本人参加'].join(' · '),
   maxDays.value ? '最远可约到 ' + maxDays.value + ' 天后，具体以排班为准。' : reason.value,
 ])
+const overtimeNote = computed(() => {
+  const overtime = item.value?.overtime
+  return overtime ? '双方确认后可加时，每' + formatMinutes(overtime.unitMinutes) + ' ¥' + money(overtime.unitCents) + '。' : '不支持加时，不收取加时费。'
+})
 const fees = computed(() => {
   if (!item.value) return []
-  const { excluded, overtime, feeNotice } = item.value
-  return [
-    excluded && '不含' + excluded,
-    overtime ? '双方确认后可加时，每' + formatMinutes(overtime.unitMinutes) + ' ¥' + money(overtime.unitCents) + '。' : '不支持加时，不收取加时费。',
-    feeNotice,
-  ].filter(Boolean)
+  const { excluded, feeNotice } = item.value
+  return [excluded && '不含' + excluded, overtimeNote.value, feeNotice].filter(Boolean)
 })
 onPullDownRefresh(async () => {
   try { await refresh() } finally { uni.stopPullDownRefresh() }
@@ -152,6 +151,8 @@ watch(item, () => { failedImage.value = null })
   <!-- #ifndef PEIZHEN_PREVIEW -->
     <custom-page-status v-if="status" theme-class="care-state" :kind="status.kind || (status.action ? 'error' : 'loading')" :title="status.title"
       :primary="status.action" @primary="retry" />
+    <detail-third v-else-if="thirdAppearance && area && item" :item="item" :region="region" :booking="booking"
+      :app-name="appName" :duration="durationLabel" :notes="notes" :overtime-note="overtimeNote" />
     <template v-else-if="area && item">
   <!-- #endif -->
       <view class="dhero">
@@ -243,11 +244,9 @@ watch(item, () => { failedImage.value = null })
 .dnotice,.ddesc { white-space:pre-wrap; }
 .original { margin-left:8px; color:var(--care-muted); font-size:12px; text-decoration:line-through; }
 /* #endif */
-/* #ifdef PEIZHEN_PREVIEW */
 .detail-third { --care-background:#f4f5f9; --care-text:#282d30; --care-muted:#657075; --care-link:#177e81; --care-action:#ed762f; }
 .detail-third .care-header { background:white; }
 .detail-third .bc-link { color:#177e81; }
-/* #endif */
 .dhero .dlogo { position:absolute; right:-30px; top:-20px; width:150px; height:150px; opacity:.12; pointer-events:none }
 .dhero .dtag { display:inline-block; margin-top:10px; font-size:10px; color:#FFF0D2; background:rgba(201,160,99,.35); border:1px solid rgba(228,199,154,.6); padding:3px 10px; border-radius:12px }
 .dinc { display:flex; align-items:center; font-size:14px; color:#3f594c; margin-top:10px; }

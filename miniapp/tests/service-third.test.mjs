@@ -16,9 +16,29 @@ function mount(name, result, context) {
     .replace(/^import [\s\S]*? from '[^']+'\s*$/gm, '')
   return runInNewContext(setup + '\n;({' + result + '})', {
     ref, computed, watch: noop, onShow: noop, onHide: noop, onUnload: noop, onLoad: noop,
-    onPullDownRefresh: noop, startPreview: noop, configurationStatus: ref('demo'), ...context,
+    onPullDownRefresh: noop, startPreview: noop, configurationStatus: ref('demo'), preview: ref(true), ...context,
   })
 }
+
+test('C 正式价表与详情保留原图位和选项卡，不显示未开放的资格、预约、按次和目录加时断言', () => {
+  const live = name => read(name).replace(/^[ \t]*(?:\/\/|<!--|\/\*) #ifdef PEIZHEN_PREVIEW[\s\S]*?^[ \t]*(?:\/\/|<!--|\/\*) #endif.*$/gm, '')
+  const prices = live('components/price_third')
+  const detail = live('components/detail_third')
+  assert.match(live('index'), /<price-third [^>]*:groups="priceGroups"/)
+  assert.match(live('detail'), /<detail-third [^>]*:overtime-note="overtimeNote"/)
+  assert.match(prices, /item.originalPriceCents > item.priceCents/)
+  assert.match(prices, /groups.find\(g => g.id === props.category\)/)
+  assert.doesNotMatch(prices, /按次服务|选择项目预约|查看旧卡|加时收费|其余项目|查看订单/)
+  assert.match(detail, /服务介绍.*下单须知/)
+  assert.match(detail, /custom-consultation/)
+  assert.match(detail, /item.feeNotice/)
+  assert.doesNotMatch(detail, /立即预约|按次计费|按次服务|收藏|平台安排|旧卡|点上方|垫付|进入「订单」/)
+  for (const view of [prices, detail]) {
+    assert.match(view, /c-curve.svg/)
+    assert.match(view, /\$event.currentTarget.dataset.photo/)
+    assert.doesNotMatch(view, /@\/mock\/|store\/(catalog|local)/)
+  }
+})
 
 test('C 价格 · 首页同分类、同项目取价，切城或旧入口不能打开失效项目', () => {
   const catalog = ref(catalogSample('北京', '标准')), region = ref('北京')

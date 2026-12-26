@@ -23,10 +23,9 @@ const tabs=computed(()=>{
   return appearanceTabBar.value
 })
 const secondBar = computed(() => secondAppearance.value && (previewBar || props.current === '/pages/index/index'))
+const thirdBar = computed(() => thirdAppearance.value && props.staffIndex < 0 && (previewBar || props.current === '/pages/index/index'))
 const barClass = computed(() => {
-  // #ifdef PEIZHEN_PREVIEW
-  if (thirdAppearance.value && props.staffIndex < 0) return 'appearance-themed care-third'
-  // #endif
+  if (thirdBar.value) return 'appearance-themed care-third'
   if (secondBar.value) return 'care-second'
   return appearanceClass.value
 })
@@ -46,9 +45,7 @@ function open(item) {
 
 function icon(item) {
   const active = activeTab(item)
-  // #ifdef PEIZHEN_PREVIEW
-  if (thirdAppearance.value && props.staffIndex < 0) return '/static/care/tabbar/c-' + item.icon + '.svg'
-  // #endif
+  if (thirdBar.value && item.icon !== 'feedback') return '/static/care/tabbar/c-' + item.icon + '.svg'
   if (secondBar.value && item.icon !== 'feedback')
     return '/static/care/tabbar/b-' + item.icon + (active ? '-active' : '') + '.svg'
   if ((props.staffIndex >= 0 || !appearanceClass.value) && item.icon !== 'feedback') return '/static/care/tabbar/' + item.icon + (active ? '-active' : '') + '.png'
@@ -120,7 +117,6 @@ function icon(item) {
 .tab-bar.care-second .tab-icon { width:max(20px,44rpx); height:max(20px,44rpx); }
 .tab-bar.care-second .tab-pressed { background:#fff5ec; }
 
-/* #ifdef PEIZHEN_PREVIEW */
 .tab-bar.care-third, .tab-bar-space.care-third { height:calc(max(49px, 108rpx) + env(safe-area-inset-bottom)); }
 .tab-bar.care-third { border-color:#edf1f2; }
 .care-third .tab-item { color:#767e80; font-size:max(11px,23rpx); line-height:1.25; gap:5rpx; }
@@ -128,5 +124,4 @@ function icon(item) {
 .care-third .tab-selected { color:#269e9f; font-weight:600; }
 .care-third .tab-selected .tab-icon { filter:none; }
 .care-third .tab-pressed { background:#eefafa; }
-/* #endif */
 </style>

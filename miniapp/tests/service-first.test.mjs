@@ -127,7 +127,7 @@ test('B 原首页及目录只接入当前可用数据，金额沿用元字符串
   assert.equal(price({ price: '498' }), '498.00')
   assert.equal(price({ price: '298.01' }), '298.01')
   assert.equal(price({ price: '0.05' }), '0.05')
-  for (const view of [list, detail]) assert.match(view, /import \{ secondAppearance \} from '@\/store\/appearance.js'/)
+  for (const view of [list, detail]) assert.match(view, /import \{ secondAppearance, thirdAppearance \} from '@\/store\/appearance.js'/)
 })
 
 test('详情费用沿用接口单位、金额和须知，按次或按时不能从预计时长推断', () => {

@@ -53,6 +53,17 @@ test('appearance A shares icons across channels, profiles, cards and navigation'
   }
 })
 
+test('B、C 的共用图只保留在 static/care，预览不能覆盖原图', () => {
+  const shared = [
+    'tabbar/b-home-active.svg', 'tabbar/b-profile.svg', 'tabbar/c-home.svg', 'tabbar/c-profile.svg',
+    'c-city.svg', 'c-curve.svg', 'c-advisor.svg', 'c-plan.svg',
+  ]
+  for (const path of shared) {
+    assert.match(file('static/care/' + path).toString(), /<svg\b[^>]*viewBox=/, path)
+    assert.equal(existsSync(new URL('../mock/art/' + path, import.meta.url)), false, path)
+  }
+})
+
 test('valid manual selection outranks defaults and never silently picks among several', () => {
   const list = ['北京','上海']
   assert.equal(resolveRegion(list,'上海','北京'), '上海')

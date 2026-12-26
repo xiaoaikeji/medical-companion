@@ -1,9 +1,11 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
+// #ifdef PEIZHEN_PREVIEW
 import { formatMinutes } from '@/utils/catalog.js'
+// #endif
 
 const props = defineProps({
-  groups: Array, category: String, region: String, switchable: Boolean,
+  byline: String, groups: Array, category: [String, Number], status: Object, region: String, switchable: Boolean,
   failed: Boolean, loading: Boolean, picking: Boolean,
 })
 const emit = defineEmits(['choose', 'retry', 'orders', 'group', 'service', 'pick', 'close'])
@@ -11,11 +13,17 @@ const active = computed(() => props.groups.find(g => g.id === props.category) ||
 // 选中的分类排到最前，其他分类仍可连续往下看。
 const sections = computed(() => active.value
   ? [active.value, ...props.groups.filter(group => group !== active.value)] : [])
+// #ifdef PEIZHEN_PREVIEW
+function timing(item) { return item.reason || (item.perVisit ? '按次服务' : '服务时间 ' + item.duration) }
 const entries = computed(() => sections.value.flatMap(group => group.items))
 const pickLabel = computed(() => entries.value.some(item => !item.reason) ? '选择项目预约'
   : entries.value.some(item => item.offSale && !item.stopped) ? '查看旧卡兑换项目' : '')
 const extraFees = computed(() => entries.value
   .filter(item => item.extra && !item.perVisit && !item.stopped))
+// #endif
+// #ifndef PEIZHEN_PREVIEW
+function timing(item) { return item.duration }
+// #endif
 const missing = ref({})
 watch(() => props.groups, () => { missing.value = {} })
 </script>
@@ -24,7 +32,7 @@ watch(() => props.groups, () => { missing.value = {} })
   <view class="yellow">
     <view class="banner">
       <image src="/static/care/guide.png" class="guide" mode="aspectFit" />
-      <view class="byline">小艾陪诊</view>
+      <view class="byline">{{ byline }}</view>
       <view class="slogan">“陪诊服务<view>价格清单”</view></view>
     </view>
     <view class="directory">
@@ -36,11 +44,13 @@ watch(() => props.groups, () => { missing.value = {} })
         </view>
       </view>
       <view class="city-row" :aria-role="switchable ? 'button' : 'text'" @tap="switchable && emit('choose')">
-        <text class="city-label">服务地区</text><text class="city">{{ region || (switchable ? '请选择' : '暂无开放地区') }}</text>
+        <text class="city-label">服务地区</text><text class="city">{{ region || (switchable ? '请选择' : status?.action || loading ? '' : '暂无开放地区') }}</text>
         <text class="switch" v-if="switchable">切换城市 ›</text>
       </view>
     </view>
-    <view v-if="failed" class="empty">暂时无法读取服务价格<button @tap="emit('retry')">重新加载</button></view>
+    <view v-if="status" class="empty">{{ status.title }}<button v-if="status.action" @tap="emit('retry')">{{ status.action }}</button></view>
+    <!-- #ifdef PEIZHEN_PREVIEW -->
+    <view v-else-if="failed" class="empty">暂时无法读取服务价格<button @tap="emit('retry')">重新加载</button></view>
     <view v-else-if="!region" class="empty">
       {{ switchable ? '按实际服务地点选择城市' : '暂未开放预约，已有订单仍可查看' }}
       <button v-if="switchable" @tap="emit('choose')">选择城市</button>
@@ -48,26 +58,29 @@ watch(() => props.groups, () => { missing.value = {} })
     </view>
     <view v-else-if="loading" class="empty">正在加载价格…</view>
     <view v-else-if="!active" class="empty">当前地区暂无服务</view>
+    <!-- #endif -->
     <view v-for="group in sections" v-else :key="group.id" class="section">
       <view class="heading">{{ group.name }}</view>
       <view class="items">
         <view v-if="!group.items.length" class="absent">此分类暂无服务</view>
         <view v-for="item in group.items" :key="item.id" class="entry" aria-role="button" hover-class="pressed"
           @tap="emit('service', item.id)">
-          <image v-if="item.photo && !missing[item.id]" class="pic" :src="item.photo" mode="aspectFill" @error="missing[item.id] = true" />
+          <image v-if="item.photo && missing[item.id] !== item.photo" class="pic" :key="item.photo" :src="item.photo" mode="aspectFill"
+            :data-photo="item.photo" @error="missing[item.id] = $event.currentTarget.dataset.photo" />
           <image v-else class="pic" src="/static/care/c-plan.svg" />
           <view class="copy">
             <view class="name">{{ item.name }}</view>
-            <view class="timing" :class="{ warn: item.reason }">{{ item.reason || (item.perVisit ? '按次服务' : '服务时间 ' + item.duration) }}</view>
+            <view class="timing" :class="{ warn: item.reason }">{{ timing(item) }}</view>
           </view>
           <view class="cost">
-            <view><text class="money">{{ item.price }}</text> 元/{{ item.unit }}</view>
-            <text v-if="item.original > item.price && !item.reason" class="original">原价 ¥{{ item.original }}</text>
+            <view><text class="money">{{ item.price }}</text> 元{{ item.unit ? '/' + item.unit : '' }}</view>
+            <text v-if="(item.browseOnly ? item.originalPriceCents > item.priceCents : item.original > item.price) && !item.reason" class="original">原价 ¥{{ item.original }}</text>
           </view>
         </view>
       </view>
     </view>
   </view>
+  <!-- #ifdef PEIZHEN_PREVIEW -->
   <view v-if="entries.length" class="tips">
     <view class="plus">加时收费</view>
     <view v-for="item in extraFees" :key="item.id">{{ item.name }}加时 {{ item.extra }} 元 / {{ formatMinutes(item.extraUnitMinutes) }}，须双方确认后另付。</view>
@@ -87,6 +100,7 @@ watch(() => props.groups, () => { missing.value = {} })
       </view>
     </custom-panel>
   </template>
+  <!-- #endif -->
 </template>
 
 <style scoped>
@@ -102,6 +116,10 @@ watch(() => props.groups, () => { missing.value = {} })
 .categories { background:linear-gradient(105deg,#ea4c93,#ea4751); display:flex; }
 .category { flex:1; min-height:44px; height:86rpx; font-size:max(13px,28rpx); color:white; position:relative; display:flex; align-items:center; justify-content:center; }
 .category text { position:relative; }
+/* #ifndef PEIZHEN_PREVIEW */
+.categories { overflow-x:auto; }
+.category { min-width:max-content; padding:0 10rpx; }
+/* #endif */
 .curve { position:absolute; width:100%; height:100%; inset:0; }
 .active { color:#202126; font-weight:650; }
 .active::after { content:''; position:absolute; height:6rpx; width:42rpx; border-radius:5rpx; background:#f9e965; bottom:6rpx; }

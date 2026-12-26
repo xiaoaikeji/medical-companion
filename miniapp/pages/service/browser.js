@@ -2,7 +2,7 @@ import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { onHide, onLoad, onShow, onUnload } from '@dcloudio/uni-app'
 import { readService, readServices } from '@/request/services.js'
 import { configurationStatus } from '@/store/app-configuration.js'
-import { firstAppearance, secondAppearance } from '@/store/appearance.js'
+import { firstAppearance, secondAppearance, thirdAppearance } from '@/store/appearance.js'
 import { areaError, chooseServiceArea, confirmBrowsing, refreshServiceAreas, savingArea, serviceAreas } from '@/store/areas.js'
 import { signedIn, sessionEndReason } from '@/store/session.js'
 import { checkAppAccess } from '@/utils/app-access.js'
@@ -33,7 +33,8 @@ export function useServiceBrowser(view) {
   const home = view === 'home'
   const detail = view === 'detail'
   const visible = ref(false)
-  const ready = computed(() => visible.value && (firstAppearance.value || secondAppearance.value) && configurationStatus.value === 'ready')
+  const prices = computed(() => view === 'list' && thirdAppearance.value)
+  const ready = computed(() => visible.value && (firstAppearance.value || secondAppearance.value || thirdAppearance.value) && configurationStatus.value === 'ready')
   const browsing = ref(false)
   const snapshot = computed(() => browsing.value && !savingArea.value &&
     !confirmBrowsing.value && !areaError.value && sessionEndReason.value !== 'account_changed' &&
@@ -57,6 +58,8 @@ export function useServiceBrowser(view) {
       label: savingArea.value ? '切换中…' : selected?.name || (current?.canSwitch ? '选地区' : current ? '未开放' : '服务地区'),
       path: selected?.path, switchable: !!(ready.value && current?.canSwitch && !savingArea.value),
       guest: !signedIn.value, panel: areaPanel.value,
+      areas: ready.value && !savingArea.value && !confirmBrowsing.value && !areaError.value ? current?.areas || [] : [],
+      id: selected?.id,
     }
   })
   function openAreas() {
@@ -131,12 +134,12 @@ export function useServiceBrowser(view) {
         page: 1, hasMore: false, categories: [], items: [result.item], maxDays: result.maxDays,
       }))
     }
-    return readServices({ areaId, categoryId: home ? null : category.value, page: page + 1 })
+    return readServices({ areaId, categoryId: home || prices.value ? null : category.value, page: page + 1 })
   }
 
   function load() {
     if (!area.value || busy.value) return
-    if (invalidCategory) return failed({ code: 'category_unavailable' })
+    if (invalidCategory && !prices.value) return failed({ code: 'category_unavailable' })
     if (detail && !id) return failed({ code: 'service_unavailable' })
     const areaId = area.value.id
     busy.value = true
@@ -187,11 +190,11 @@ export function useServiceBrowser(view) {
         else indexed.set(row.id, displayItem(row))
       }
       rows.value = [...indexed.values()]
-      if (home && !result.hasMore && !categories.value.some(tab => tab.id === category.value)) {
+      if ((home || prices.value) && !result.hasMore && !categories.value.some(tab => tab.id === category.value)) {
         category.value = hasOther.value ? null : categories.value[0]?.id ?? null
       }
       // Home flags are independent of recommendation and can occur beyond the first page.
-      if (result.hasMore && (home || page < depth)) load()
+      if (result.hasMore && (home || prices.value || page < depth)) load()
     }, failed)
     return serviceTask
   }
@@ -207,6 +210,11 @@ export function useServiceBrowser(view) {
 
   function select(key) {
     if (!area.value || (key !== null && !categories.value.some(row => row.id === key))) return
+    if (prices.value) {
+      category.value = key
+      uni.pageScrollTo({ scrollTop: 0, duration: 0 })
+      return
+    }
     if (home) {
       if (key === null && !hasOther.value) return
       category.value = key
@@ -221,8 +229,8 @@ export function useServiceBrowser(view) {
     return load()
   }
 
-  function visit(url) {
-    if (opening || !area.value) return
+  function visit(url, needsArea = true) {
+    if (opening || !ready.value || (needsArea && !area.value)) return
     opening = true
     uni.navigateTo({ url, fail() {
       opening = false
@@ -231,10 +239,18 @@ export function useServiceBrowser(view) {
   }
 
   function openDirectory() {
-    if (home) visit('/pages/service/index')
+    if (!home) return
+    if (!area.value) return openAreas()
+    const selected = thirdAppearance.value && categories.value.some(row => row.id === category.value)
+    visit('/pages/service/index' + (selected ? '?categoryId=' + category.value : ''))
+  }
+
+  function openFeedback() {
+    if (home && thirdAppearance.value) visit('/pages/ucenter/feedback', false)
   }
 
   function openService(key) {
+    if (prices.value && (busy.value || failure.value || more.value)) return
     if (cards.value.some(row => row.id === key)) visit('/pages/service/detail?id=' + key)
   }
 
@@ -260,27 +276,29 @@ export function useServiceBrowser(view) {
   const status = computed(() => {
     if (configurationStatus.value === 'error') return { title: '暂时无法读取应用配置', action: '重新加载' }
     if ((ready.value && !browsing.value) || configurationStatus.value === 'loading' || savingArea.value) return { kind: 'loading', title: '正在确认服务地区…' }
-    if (home && secondAppearance.value && !area.value) {
+    if (((home && secondAppearance.value) || (thirdAppearance.value && !detail)) && !area.value) {
       if (areaError.value) return { title: areaError.value, action: confirmBrowsing.value ? '游客浏览' : '重新加载' }
-      if (serviceAreas.value?.needsSelection) return { title: '请选择服务地区', action: '选择地区' }
+      if (serviceAreas.value?.needsSelection) return { title: '请选择服务地区', action: '选择地区', target: 'areas' }
       return { kind: 'empty', title: serviceAreas.value?.message || '暂无可预约地区' }
     }
     if (!area.value) return { title: areaError.value || serviceAreas.value?.message || '请先确认服务地区', action: '返回首页' }
     if (failure.value) return failure.value
     if (busy.value) return { kind: 'loading', title: '正在加载服务…' }
-    if (empty.value) return { title: !home && category.value ? '此分类暂无服务' : '该地区暂无服务' }
+    if (empty.value) return { title: !home && !prices.value && category.value ? '此分类暂无服务' : '该地区暂无服务' }
     // 目录非空时先看所有首页项目，单个空分类不影响其他分类。
     if (home && secondAppearance.value && page > 0 && !more.value && !rows.value.length) {
       return { kind: 'empty', title: '可在全部服务中查看当地项目', action: '全部服务', target: 'directory' }
     }
     if (home && !cards.value.length && categories.value.length) return { title: '此分类暂无服务' }
-    if (home && !cards.value.length && !categories.value.length) return { title: '可在全部服务中查看当地项目' }
+    if (home && !cards.value.length && !categories.value.length) {
+      return { title: thirdAppearance.value ? '可在服务价格中查看当地项目' : '可在全部服务中查看当地项目' }
+    }
     return null
   })
 
   function retry() {
     if (configurationStatus.value === 'error') return checkAppAccess()
-    if (home && secondAppearance.value && !area.value) {
+    if (((home && secondAppearance.value) || (thirdAppearance.value && !detail)) && !area.value) {
       if (serviceAreas.value?.needsSelection && !areaError.value) return openAreas()
       return refreshServiceAreas(true)
     }
@@ -313,7 +331,7 @@ export function useServiceBrowser(view) {
   })
   onUnload(() => { visible.value = false; request.invalidate() })
 
-  watch([ready, signedIn, secondAppearance], ([active], _, invalidate) => {
+  watch([ready, signedIn, secondAppearance, thirdAppearance], ([active], _, invalidate) => {
     browsing.value = false
     if (!active) return
     let stale = false
@@ -343,12 +361,20 @@ export function useServiceBrowser(view) {
     await areaTask
     await serviceTask
   }
+  // C 价格表按原顺序连续显示所有分组。完整读完再显示，分类只决定哪组在前。
+  const priceGroups = computed(() => {
+    if (!prices.value || status.value || more.value) return []
+    const groups = new Map(categories.value.map(({ id, name }) => [id, { id, name, items: [] }]))
+    for (const row of rows.value) groups.get(row.categoryId)?.items.push(row)
+    return [...groups.values()]
+  })
+
   const directory = computed(() => ({
     tabs: tabs.value, cards: cards.value, status: status.value, more: !home && more.value,
   }))
   return {
     area, category, categories, cards, item, maxDays, status, more, directory, focus,
     select, openDirectory, openService, banner, openBanner, shortcuts, openShortcut, nextPage, retry, refresh,
-    location, openAreas, closeAreas, selectArea,
+    location, openAreas, closeAreas, selectArea, priceGroups, openFeedback,
   }
 }

@@ -4,7 +4,8 @@ import { computed, ref, watch } from 'vue'
 const props = defineProps({
   appName: String, banner: Object, scenarios: Array, showRecruitment: Boolean, applied: Boolean,
   region: String, regions: Array, provinces: Object, choosing: Boolean, unopened: String,
-  category: String, tabs: Array, cards: Array, failed: Boolean, loading: Boolean,
+  status: Object, currentId: Number, notice: String,
+  category: [String, Number], tabs: Array, cards: Array, failed: Boolean, loading: Boolean,
 })
 const emit = defineEmits([
   'choose', 'confirm', 'cancel', 'scenario', 'orders', 'select', 'service', 'retry',
@@ -12,7 +13,9 @@ const emit = defineEmits([
 ])
 const title = computed(() => props.appName.length > 7 ? props.appName.slice(0, 6) + '…' : props.appName)
 const canChoose = computed(() => props.regions.length > 1)
-const cityText = computed(() => props.region || props.unopened || (canChoose.value ? '选城市' : '未开通'))
+const failure = computed(() => props.failed || (props.status?.action && props.status.target !== 'areas'))
+const cityText = computed(() => props.region || props.unopened ||
+  (props.status && (props.loading || failure.value) ? '服务地区' : canChoose.value ? '选城市' : '未开通'))
 const missing = ref({})
 watch(() => props.cards, () => { missing.value = {} })
 </script>
@@ -20,7 +23,7 @@ watch(() => props.cards, () => { missing.value = {} })
 <template>
   <view class="third-home">
     <view class="nav"><custom-page-header :title="title" /></view>
-    <view class="wash" :class="{ loading: loading && !failed }">
+    <view class="wash" :class="{ loading: loading && !failed && !status }">
       <view class="mast">
         <view class="city" :aria-role="canChoose ? 'button' : 'text'" :aria-label="cityText"
           hover-class="press" @tap="canChoose && emit('choose')">
@@ -29,6 +32,7 @@ watch(() => props.cards, () => { missing.value = {} })
         <text class="wordmark">{{ appName }}</text>
         <view v-if="regions.length" class="prices" aria-role="button" hover-class="press" @tap="emit('prices')"><text class="coin">¥</text>服务价格</view>
       </view>
+      <!-- #ifdef PEIZHEN_PREVIEW -->
       <template v-if="banner">
         <swiper class="carousel" :circular="showRecruitment" :duration="280">
           <swiper-item v-if="showRecruitment">
@@ -66,46 +70,61 @@ watch(() => props.cards, () => { missing.value = {} })
           </view>
         </view>
       </template>
+      <!-- #endif -->
     </view>
     <view class="catalog">
-      <view class="choices" role="tablist">
-        <view v-for="tab in tabs" :key="tab.id" class="choice" :class="[tab.id, { active: tab.id === category }]"
+      <view v-if="notice" class="empty sub">{{ notice }}</view>
+      <view v-if="tabs.length" class="choices" role="tablist">
+        <view v-for="tab in tabs" :key="tab.id" class="choice" :class="{ active: tab.id === category }"
           aria-role="tab" :aria-selected="tab.id === category" hover-class="press" @tap="emit('select', tab.id)">
           <image v-if="tab.id === category" class="curve" src="/static/care/c-curve.svg" />
           <text>{{ tab.name }}</text>
         </view>
       </view>
-      <view v-if="failed" class="empty">
-        <view>服务加载失败</view><view class="sub">暂时无法读取服务项目</view>
-        <view class="action retry" aria-role="button" hover-class="press" @tap="emit('retry')">重新加载</view>
+      <view v-if="loading && status" class="empty sub">{{ status.title }}</view>
+      <view v-else-if="failure" class="empty">
+        <view>{{ status ? status.title : '服务加载失败' }}</view><view v-if="!status" class="sub">暂时无法读取服务项目</view>
+        <view class="action retry" aria-role="button" hover-class="press" @tap="emit('retry')">{{ status ? status.action : '重新加载' }}</view>
       </view>
       <view v-else-if="!region" class="empty">
         <image class="town" src="/static/care/c-city.svg" />
-        <view>{{ unopened ? unopened + '暂未开通服务' : canChoose ? '请选择服务城市' : '暂无可预约地区' }}</view>
+        <view>{{ status ? status.title : unopened ? unopened + '暂未开通服务' : canChoose ? '请选择服务城市' : '暂无可预约地区' }}</view>
         <view v-if="canChoose" class="sub"><view v-if="unopened" class="pin" />{{ unopened || '按实际服务地点选择' }}</view>
+        <!-- #ifdef PEIZHEN_PREVIEW -->
         <view v-else class="sub">已预约的订单仍可查看</view>
+        <!-- #endif -->
         <view v-if="canChoose" class="action switch" aria-role="button" hover-class="press"
           @tap="emit('choose')">{{ unopened ? '切换城市' : '选择城市' }}</view>
+        <!-- #ifdef PEIZHEN_PREVIEW -->
         <view v-else class="action orders" aria-role="button" hover-class="press" @tap="emit('orders')">查看订单</view>
+        <!-- #endif -->
       </view>
       <view v-else-if="loading" class="empty sub">正在加载服务…</view>
       <view v-else-if="!cards.length" class="empty">
-        <view>此分类暂无服务</view><view class="sub">试试其他分类{{ canChoose ? '，或切换城市' : '' }}</view>
+        <view>{{ status ? status.title : '此分类暂无服务' }}</view>
+        <view v-if="!status || tabs.length > 1" class="sub">试试其他分类{{ canChoose ? '，或切换城市' : '' }}</view>
         <view v-if="canChoose" class="action switch" aria-role="button" hover-class="press" @tap="emit('choose')">切换城市</view>
       </view>
       <template v-else>
         <view v-for="item in cards" :key="item.id" class="product" aria-role="button"
           hover-class="press" @tap="emit('service', item.id)">
-          <image v-if="item.photo && !missing[item.id]" class="photo" mode="aspectFill" :src="item.photo"
-            @error="missing[item.id] = true" />
+          <image v-if="item.photo && missing[item.id] !== item.photo" class="photo" mode="aspectFill" :src="item.photo"
+            :key="item.photo" :data-photo="item.photo" @error="missing[item.id] = $event.currentTarget.dataset.photo" />
           <view v-else class="photo fallback"><image src="/static/care/c-advisor.svg" />暂无图片</view>
           <view class="info">
             <view class="name">{{ item.name }}</view>
-            <view class="summary" :class="{ restricted: item.reason }">{{ item.reason || item.summary }}</view>
+            <view v-if="item.reason || item.summary" class="summary" :class="{ restricted: item.reason }">{{ item.reason || item.summary }}</view>
             <view v-if="item.duration && !item.perVisit" class="duration"><view class="clock" />{{ item.duration }}</view>
             <view class="amount">
-              <view class="price">{{ item.price }}<text>元/{{ item.unit }}</text></view>
-              <view class="reserve" :class="{ unavailable: item.reason }">{{ item.reason ? '查看说明' : '预约' }}</view>
+              <view class="price">{{ item.price }}<text>元{{ item.unit ? '/' + item.unit : '' }}</text></view>
+              <view class="reserve" :class="{ unavailable: item.reason }">
+                <!-- #ifdef PEIZHEN_PREVIEW -->
+                {{ item.reason ? '查看说明' : '预约' }}
+                <!-- #endif -->
+                <!-- #ifndef PEIZHEN_PREVIEW -->
+                查看说明
+                <!-- #endif -->
+              </view>
             </view>
           </view>
         </view>
@@ -114,17 +133,21 @@ watch(() => props.cards, () => { missing.value = {} })
 
     <view class="foot">
       <view class="motto">{{ appName }}<text v-if="banner"> · {{ banner.footer }}</text></view>
-      <view class="links">
+      <view v-if="!status || appName" class="links">
+        <!-- #ifdef PEIZHEN_PREVIEW -->
         <text aria-role="button" @tap="emit('orders')">我的订单</text>
         <text v-if="showRecruitment" aria-role="button" @tap="emit('join')">{{ applied ? '入驻进度' : '申请入驻' }}</text>
+        <!-- #endif -->
         <text aria-role="button" @tap="emit('feedback')">意见反馈</text>
       </view>
+      <!-- #ifdef PEIZHEN_PREVIEW -->
       <picker :range="scenarios" @change="emit('scenario', $event.detail.value)">
         <view class="lab">开发预览 · 切换场景</view>
       </picker>
+      <!-- #endif -->
     </view>
     <custom-appearance-tab-bar current="/pages/index/index" />
-    <custom-region-third :choosing="choosing" :region="region" :regions="regions" :provinces="provinces"
+    <custom-region-third :current-id="currentId" :choosing="choosing" :region="region" :regions="regions" :provinces="provinces"
       @cancel="emit('cancel')" @confirm="emit('confirm', $event)" />
   </view>
 </template>
@@ -178,6 +201,11 @@ watch(() => props.cards, () => { missing.value = {} })
 .choices { display:flex; background:var(--mist); height:max(44px,84rpx); border-radius:20rpx 20rpx 0 0; overflow:hidden; box-shadow:0 -4rpx 20rpx #2747430d; }
 .choice { flex:1; color:white; display:flex; align-items:center; justify-content:center; font-size:31rpx; font-weight:500; position:relative; }
 .choice text { position:relative; }
+/* #ifndef PEIZHEN_PREVIEW */
+.choices { overflow-x:auto; }
+.choice { min-width:max-content; padding:0 10rpx; }
+.summary { overflow-wrap:anywhere; }
+/* #endif */
 .active { color:#289fa3; font-weight:650; }
 .curve { width:100%; height:100%; position:absolute; inset:0; }
 .active:first-child::before,.active:last-child::before { position:absolute; content:''; background:white; width:50%; height:100%; top:0; }

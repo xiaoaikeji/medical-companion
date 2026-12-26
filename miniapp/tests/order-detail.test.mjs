@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
+import { existsSync, readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
 import { orderCard, orderMoney } from '../utils/orders.js'
 import { terminal } from '../utils/booking.js'
@@ -8,6 +8,10 @@ import { settled } from '../utils/settlement.js'
 import { userTabs } from '../config/appearance.js'
 
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
+function readTabIcon(name) {
+  const shared = 'static/care/tabbar/' + name
+  return read(existsSync(new URL('../' + shared, import.meta.url)) ? shared : 'mock/art/tabbar/' + name)
+}
 const setup = file => file.split('<script setup>')[1].split('</script>')[0].replace(/^import .*$/gm, '')
 const computed = fn => ({ get value() { return fn() } })
 const noop = () => {}
@@ -97,7 +101,7 @@ test('预览 B 用户与服务人员四项底栏各自选中，白色细节可�
       const active = item.url === props.current
       const name = 'b-' + item.icon + (active ? '-active' : '') + '.svg'
       assert.equal(icon(item), '/static/care/tabbar/' + name)
-      const svg = read('mock/art/tabbar/' + name)
+      const svg = readTabIcon(name)
       assert.match(svg, active ? /#fff/ : /#333333/)
       if (active && item.icon === 'order') assert.equal(svg.match(/h11/g).length, 3)
     }
@@ -110,7 +114,7 @@ test('预览 B 用户与服务人员四项底栏各自选中，白色细节可�
       const active = i === current
       const file = 'b-' + names[i] + (active ? '-active' : '') + '.svg'
       assert.equal(icon(item), '/static/care/tabbar/' + file)
-      assert.match(read('mock/art/tabbar/' + file), active ? /#fff/ : /#333333/)
+      assert.match(readTabIcon(file), active ? /#fff/ : /#333333/)
     }
   }
   secondAppearance.value = false
@@ -125,7 +129,7 @@ test('预览 B 用户与服务人员四项底栏各自选中，白色细节可�
   for (const item of userTabs) {
     props.current = item.url
     assert.equal(icon(item), '/static/care/tabbar/c-' + item.icon + '.svg')
-    assert.match(read('mock/art/tabbar/c-' + item.icon + '.svg'), /<svg/)
+    assert.match(readTabIcon('c-' + item.icon + '.svg'), /<svg/)
   }
   props.staffIndex = 2
   assert.equal(icon(tabs.value[2]), '/static/care/tabbar/order-active.png')

@@ -50,7 +50,8 @@ function mount(view, options = {}, appearance = 'A') {
     watch, nextTick: () => Promise.resolve(), readService: read, readServices: read,
     onShow: fn => { hooks.show = fn }, onLoad: fn => { hooks.load = fn },
     onHide: fn => { hooks.hide = fn }, onUnload: fn => { hooks.unload = fn },
-    configurationStatus: ref('ready'), firstAppearance: ref(appearance === 'A'), secondAppearance: ref(appearance === 'B'), serviceAreas: ref(area(3)),
+    configurationStatus: ref('ready'), firstAppearance: ref(appearance === 'A'), secondAppearance: ref(appearance === 'B'),
+    thirdAppearance: ref(appearance === 'C'), serviceAreas: ref(area(3)),
     signedIn: ref(false), sessionEndReason: ref(''), savingArea: ref(false), confirmBrowsing: ref(false), areaError: ref(''),
     refreshServiceAreas: async () => { events.push('areas') },
     uni: { pageScrollTo() {}, navigateTo: ({ url }) => events.push(url), switchTab: ({ url }) => events.push(url) },
@@ -60,6 +61,130 @@ function mount(view, options = {}, appearance = 'A') {
   hooks.show()
   return { ...context, ...page, ...hooks, sync, pending, events, ids: () => Array.from(page.cards.value, row => row.id) }
 }
+
+test('C 首页跨页汇总首页项目，忽略 A/B 绑定，价格页带当前一级分类且不可连跳', async () => {
+  const p = mount('home', {}, 'C')
+  await p.sync()
+  const other = { ...item(8, true), categoryId: 5 }
+  p.pending[0].resolve({ ...result([item(4)], 1, true), banner: { serviceId: 4 }, secondBanner: { serviceId: 4 },
+    shortcuts: [{ icon: 'care', category: 5 }], secondShortcuts: [{ icon: 'clock', target: 4 }] })
+  await tick()
+  p.pending[1].resolve(result([item(7, true), other], 2))
+  await tick()
+  assert.deepEqual(p.ids(), [7, 8])
+  assert.equal(p.banner.value, null)
+  assert.equal(p.shortcuts.value.length, 0)
+  p.select(7)
+  assert.deepEqual(p.ids(), [7])
+  p.openDirectory()
+  p.openDirectory()
+  assert.deepEqual(p.events, ['areas', '/pages/service/index?categoryId=7'])
+  p.hide()
+  await p.sync()
+  p.show()
+  await p.sync()
+  p.pending[2].resolve({ ...result([item(6)]), categories: [categories[0]] })
+  await tick()
+  assert.match(p.status.value.title, /服务价格/)
+  p.openDirectory()
+  assert.equal(p.events.at(-1), '/pages/service/index')
+})
+
+test('C 价格读整本目录，分类只调顺序，后页失败重试前不展示半份数据', async () => {
+  const p = mount('list', { categoryId: '7' }, 'C')
+  await p.sync()
+  assert.equal(p.pending[0].categoryId, null)
+  p.pending[0].resolve(result([item(1)], 1, true))
+  await tick()
+  assert.equal(p.priceGroups.value.length, 0)
+  p.pending[1].reject(Error('offline'))
+  await tick()
+  assert.equal(p.status.value.action, '重新加载')
+  assert.equal(p.priceGroups.value.length, 0)
+  p.openService(1)
+  assert.deepEqual(p.events, [])
+  p.retry()
+  assert.equal(p.pending[2].page, 2)
+  assert.equal(p.pending[2].categoryId, null)
+  p.pending[2].resolve(result([{ ...item(2), categoryId: 5 }, { ...item(1), priceCents: 9800 }], 2))
+  await tick()
+  assert.equal(p.category.value, 7)
+  assert.deepEqual(Array.from(p.priceGroups.value, g => Array.from(g.items, row => row.id)), [[2], [1]])
+  assert.equal(p.priceGroups.value[1].items[0].price, '98')
+  p.select(5)
+  assert.equal(p.category.value, 5)
+  assert.equal(p.pending.length, 3)
+  p.openService(2)
+  assert.deepEqual(p.events, ['/pages/service/detail?id=2'])
+  p.hide()
+  await p.sync()
+  p.show()
+  await p.sync()
+  p.pending[3].resolve(result([item(3)]))
+  await tick()
+  assert.deepEqual(p.ids(), [3])
+  assert.equal(p.category.value, 5)
+  p.openService(2)
+  assert.equal(p.events.length, 1)
+})
+
+test('C 同名区县依 ID 确认，切城、换号、停用后连读旧响应和旧滚轮确认均无效', async () => {
+  const p = mount('list', {}, 'C')
+  const areas = [21, 26].map(id => ({ id, name: '城区', path: id + ' / 城区' }))
+  p.serviceAreas.value = { id: 21, areas, canSwitch: true }
+  await p.sync()
+  p.pending[0].resolve(result([item(21)], 1, true))
+  await tick()
+  p.openAreas()
+  p.selectArea(26)
+  assert.equal(p.choices[0][1], 26)
+  p.openAreas()
+  p.serviceAreas.value = { id: 26, areas, canSwitch: true }
+  await p.sync()
+  p.selectArea(21)
+  assert.equal(p.choices.length, 1)
+  p.pending[1].resolve(result([item(22)], 2))
+  p.pending[2].resolve(result([item(26)]))
+  await tick()
+  assert.deepEqual(p.ids(), [26])
+  p.signedIn.value = true
+  p.serviceAreas.value = area(77)
+  await p.sync()
+  p.sessionEndReason.value = 'account_changed'
+  await p.sync()
+  p.pending.at(-1).resolve(result([item(77)]))
+  await tick()
+  assert.deepEqual(p.ids(), [])
+  p.configurationStatus.value = 'disabled'
+  await p.sync()
+  assert.equal(p.location.value.areas.length, 0)
+})
+
+test('C 零地区、未选、确认游客和停售不展示无来源项目', async () => {
+  const p = mount('home', {}, 'C')
+  p.serviceAreas.value = { id: null, areas: [], message: '本地尚未开放' }
+  await p.sync()
+  assert.equal(p.status.value.title, '本地尚未开放')
+  p.serviceAreas.value = { id: null, areas: area(7).areas, canSwitch: true, needsSelection: true }
+  await p.sync()
+  p.openDirectory()
+  assert.equal(p.location.value.panel, p.serviceAreas.value)
+  p.closeAreas()
+  p.confirmBrowsing.value = true
+  p.areaError.value = '请确认'
+  assert.equal(p.status.value.action, '游客浏览')
+  assert.equal(p.pending.length, 0)
+  p.openFeedback()
+  assert.equal(p.events.at(-1), '/pages/ucenter/feedback')
+  const d = mount('detail', { id: '12' }, 'C')
+  await d.sync()
+  d.pending[0].reject({ code: 'service_unavailable' })
+  await tick()
+  assert.equal(d.status.value.kind, 'empty')
+  assert.equal(d.item.value, null)
+  d.retry()
+  assert.equal(d.events.at(-1), '/pages/index/index')
+})
 
 test('B 不受首页分类和分页限制，停权与切城后旧点击或迟到响应均无效', async () => {
   const banner = { serviceId: 31, lines: ['一', '二'] }
@@ -227,9 +352,6 @@ test('B 用真实首页标记和价格，忽略 A 运营目标，切城、停用
   p.pending[3].resolve(result([item(6, true)]))
   await tick()
   assert.deepEqual(p.ids(), [6])
-  const c = mount('home', {}, 'C')
-  await c.sync()
-  assert.deepEqual(c.pending, [])
 })
 
 test('B 地区未选可打开原选择层，失败可重试，目录切类和详情停售能正常回退', async () => {

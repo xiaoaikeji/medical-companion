@@ -11,8 +11,8 @@ import { locationPoint, openLocation } from '@/utils/location.js'
 import HomeFirst from './components/home_first.vue'
 import HomeSecond from './components/home_second.vue'
 import { secondAppearance } from '@/store/appearance.js'
-// #ifdef PEIZHEN_PREVIEW
 import HomeThird from './components/home_third.vue'
+// #ifdef PEIZHEN_PREVIEW
 import { serviceCards } from '@/utils/catalog.js'
 import { money } from '@/utils/format.js'
 import {
@@ -97,7 +97,7 @@ import { serviceAreas, savingArea, areaError, confirmBrowsing, refreshServiceAre
 
 const {
   area, directory, category, select, openService, openDirectory, banner, openBanner, shortcuts, openShortcut, retry, refresh,
-  location, openAreas, closeAreas, selectArea,
+  location, openAreas, closeAreas, selectArea, openFeedback,
 } = useServiceBrowser('home')
 const secondBanner = computed(() => secondAppearance.value && area.value && banner.value
   ? { project: banner.value.serviceId, lines: banner.value.lines } : null)
@@ -179,6 +179,12 @@ onPullDownRefresh(async () => {
       <text class="bc-title">公告</text><text class="copy">{{ organization.announcement }}</text>
     </view>
   </home-second>
+  <home-third v-else-if="thirdAppearance" :app-name="configurationStatus === 'ready' ? appName : ''"
+    :region="area?.name || ''" :regions="location.areas" :current-id="location.id" :choosing="!!location.panel"
+    :tabs="directory.tabs" :category="category" :cards="directory.cards" :status="directory.status"
+    :notice="area ? serviceAreas?.notice : ''" :loading="directory.status?.kind === 'loading'"
+    @select="select" @service="openService" @retry="retry" @prices="openDirectory" @feedback="openFeedback"
+    @choose="openAreas" @cancel="closeAreas" @confirm="selectArea" />
   <template v-else>
   <!-- #endif -->
   <!-- #ifdef PEIZHEN_PREVIEW -->
@@ -206,7 +212,7 @@ onPullDownRefresh(async () => {
     @contact="go('ucenter/organization')" @prices="viewPrices" @orders="requireUser() && openOrders('全部')" @plans="go('benefits/cards')"
     @join="showRecruitment && requireUser() && go('join/index')" @people="go('people/index')"
     @shared="go('people/shared')" @feedback="go('ucenter/feedback')" />
-  <custom-page-status v-else-if="secondAppearance" theme-class="care-state" kind="error"
+  <custom-page-status v-else-if="secondAppearance || thirdAppearance" theme-class="care-state" kind="error"
     title="暂时无法读取应用配置" primary="重新加载" @primary="checkAppAccess()" />
   <template v-else>
   <!-- #endif -->

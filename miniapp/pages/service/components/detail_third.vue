@@ -1,43 +1,70 @@
 <script setup>
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
+// #ifdef PEIZHEN_PREVIEW
 import { formatMinutes } from '@/utils/catalog.js'
+// #endif
 const props = defineProps({
+  appName: String, notes: Array, overtimeNote: String,
   item: Object, region: String, booking: Object, duration: String, favorite: Boolean,
   person: String, selected: String, action: String, disabled: Boolean, noCards: Boolean,
 })
 const emit = defineEmits(['save', 'book', 'people'])
 const terms = ref(false)
-const failed = ref(false)
+const failed = ref(null)
+watch(() => props.item, () => { failed.value = null })
+// #ifdef PEIZHEN_PREVIEW
+const byline = '小艾陪诊'
 const timeRate = computed(() => props.item.extra && !props.item.perVisit
   ? '加时 ' + props.item.extra + ' 元 / ' + formatMinutes(props.item.extraUnitMinutes) + '，双方确认后另付。'
   : '本项目不支持付费加时。')
 const otherFees = computed(() => props.item.category === 'sharedchild'
   ? ['代购物品', '门票', '交通费'] : ['挂号与检查', '药品', '停车与寄送'])
+// #endif
+// #ifndef PEIZHEN_PREVIEW
+const byline = computed(() => props.appName)
+const timeRate = computed(() => props.overtimeNote)
+const otherFees = computed(() => [props.item.excluded || props.item.feeNotice])
+// #endif
 </script>
 
 <template>
   <view class="intro">
     <view class="poster">
-      <image v-if="item.photo && !failed" class="visual" mode="aspectFill" :src="item.photo" @error="failed = true" />
+      <image v-if="item.photo && failed !== item.photo" class="visual" mode="aspectFill" :src="item.photo"
+        :key="item.photo" :data-photo="item.photo" @error="failed = $event.currentTarget.dataset.photo" />
       <image v-else class="visual fallback" mode="aspectFit" src="/static/care/guide.png" />
       <view class="fade" />
       <view class="caption">
-        <text>小艾陪诊</text>
+        <text>{{ byline }}</text>
         <view>服务指南</view>
-        <view class="emphasis">{{ item.perVisit ? '按次服务' : duration ? duration + '服务' : '项目介绍' }}</view>
+        <view class="emphasis">
+          <!-- #ifdef PEIZHEN_PREVIEW -->
+          {{ item.perVisit ? '按次服务' : duration ? duration + '服务' : '项目介绍' }}
+          <!-- #endif -->
+          <!-- #ifndef PEIZHEN_PREVIEW -->
+          {{ duration }}
+          <!-- #endif -->
+        </view>
       </view>
     </view>
     <view class="summary">
       <view class="top">
         <view class="subject">{{ item.name }}</view>
-        <view class="price">{{ item.price }}<text>元/{{ item.unit }}</text></view>
+        <view class="price">{{ item.price }}<text>元{{ item.unit ? '/' + item.unit : '' }}</text></view>
       </view>
       <view class="meta">
         <view>{{ region }}<text v-if="!booking.reason"> · {{ booking.advance }}</text></view>
+        <!-- #ifdef PEIZHEN_PREVIEW -->
         <view class="save" aria-role="button" hover-class="press" @tap="emit('save')"><text class="bc-star" :class="{ filled: favorite }" />{{ favorite ? '已收藏' : '收藏' }}</view>
+        <!-- #endif -->
       </view>
+      <!-- #ifdef PEIZHEN_PREVIEW -->
       <view v-if="booking.reason" class="restricted">{{ booking.reason }}<text v-if="noCards">，当前账号暂无对应次卡</text></view>
-      <view class="brief"><text class="mark">!</text><text>{{ item.notice }}</text></view>
+      <!-- #endif -->
+      <!-- #ifndef PEIZHEN_PREVIEW -->
+      <view v-if="booking.reason" class="restricted">{{ booking.reason }}</view>
+      <!-- #endif -->
+      <view v-if="item.notice" class="brief"><text class="mark">!</text><text>{{ item.notice }}</text></view>
     </view>
   </view>
   <view class="tabs">
@@ -48,24 +75,31 @@ const otherFees = computed(() => props.item.category === 'sharedchild'
     </view>
   </view>
   <view class="content">
+    <!-- #ifdef PEIZHEN_PREVIEW -->
     <view v-if="!booking.reason" class="match" aria-role="button" hover-class="press" @tap="emit('people')">
       <text>服务人员</text><text class="who">{{ selected || (person ? '原人员不可约，请重选' : '平台安排') }} ›</text>
     </view>
+    <!-- #endif -->
     <template v-if="!terms">
-      <view class="copy">
-        <view class="desc">{{ item.desc }}</view>
-        <view class="topic">服务内容<text v-if="item.tag" class="tag">{{ item.tag }}</text></view>
-        <view v-for="(line,i) in item.includes" :key="line" class="point"><text>{{ i + 1 }}、</text>{{ line }}</view>
-        <view class="headline">服务流程</view>
-        <view v-for="(step,i) in item.process" :key="step" class="step"><text class="num">{{ i < 9 ? '0' : '' }}{{ i+1 }}</text><text>{{ step }}</text></view>
+      <view v-if="item.desc || item.tag || item.includes?.length || item.process?.length" class="copy">
+        <view v-if="item.desc" class="desc">{{ item.desc }}</view>
+        <view v-if="item.tag || item.includes?.length" class="topic">服务内容<text v-if="item.tag" class="tag">{{ item.tag }}</text></view>
+        <view v-for="(line,i) in item.includes" :key="i" class="point"><text>{{ i + 1 }}、</text>{{ line }}</view>
+        <view v-if="item.process?.length" class="headline">服务流程</view>
+        <view v-for="(step,i) in item.process" :key="i" class="step"><text class="num">{{ i < 9 ? '0' : '' }}{{ i+1 }}</text><text>{{ step }}</text></view>
       </view>
       <view class="scope">
         <view class="headline">费用说明</view>
         <view class="comparison">
           <view class="included">
             <view class="label">本单服务费</view>
+            <!-- #ifdef PEIZHEN_PREVIEW -->
             <view>{{ item.perVisit ? '按次计费' : duration ? '含' + duration + '服务' : '时长待确认' }}</view>
             <view v-if="item.perVisit && duration">{{ duration }}，仅供排班</view>
+            <!-- #endif -->
+            <!-- #ifndef PEIZHEN_PREVIEW -->
+            <view>{{ item.price }}元 · {{ duration }}</view>
+            <!-- #endif -->
             <view>{{ timeRate }}</view>
           </view>
           <view class="separate">
@@ -73,20 +107,36 @@ const otherFees = computed(() => props.item.category === 'sharedchild'
             <view v-for="line in otherFees" :key="line">{{ line }}</view>
           </view>
         </view>
+        <!-- #ifdef PEIZHEN_PREVIEW -->
         <view class="sub">另付费用请直接付给收费方，平台和服务人员不垫付。</view>
+        <!-- #endif -->
+        <!-- #ifndef PEIZHEN_PREVIEW -->
+        <view v-if="item.excluded" class="sub">{{ item.feeNotice }}</view>
+        <!-- #endif -->
       </view>
     </template>
     <view class="answers">
       <view v-if="!terms" class="headline">常见问题解答</view>
       <view class="question">
         <view class="ask">什么时候可以预约？</view>
+        <!-- #ifdef PEIZHEN_PREVIEW -->
         <view class="answer">{{ booking.reason || (booking.range + booking.start) }}</view>
+        <!-- #endif -->
+        <!-- #ifndef PEIZHEN_PREVIEW -->
+        <view class="answer">{{ notes[0] }}。{{ booking.reason || (booking.advance + '，' + notes[1]) }}</view>
+        <!-- #endif -->
       </view>
       <view v-if="terms" class="question">
         <view class="ask">本次服务如何计费？</view>
+        <!-- #ifdef PEIZHEN_PREVIEW -->
         <view class="answer">{{ item.perVisit ? '按次计费，预计时长仅用于排班。' : duration ? '本次服务包含' + duration + '。' : '时长待确认。' }}{{ timeRate }}
           {{ otherFees.join('、') }}等费用需另付。</view>
+        <!-- #endif -->
+        <!-- #ifndef PEIZHEN_PREVIEW -->
+        <view class="answer">服务基础价 {{ item.price }} 元。{{ timeRate }}{{ item.excluded ? '不含' + item.excluded + '。' : '' }}{{ item.feeNotice }}</view>
+        <!-- #endif -->
       </view>
+      <!-- #ifdef PEIZHEN_PREVIEW -->
       <view v-if="!booking.reason" class="question">
         <view class="ask">如何选择服务人员？</view>
         <view class="answer">点上方「服务人员」可查看可指定的人选，也可由平台安排。实际可约时间以选定人员的排班为准。</view>
@@ -95,13 +145,16 @@ const otherFees = computed(() => props.item.category === 'sharedchild'
         <view class="ask">在哪里查看预约进度？</view>
         <view class="answer">下单后进入「订单」，点开本次服务查看安排和后续进度。</view>
       </view>
+      <!-- #endif -->
       <custom-consultation><view class="help">还有疑问？联系平台 ›</view></custom-consultation>
     </view>
   </view>
+  <!-- #ifdef PEIZHEN_PREVIEW -->
   <view class="space" />
   <view class="bottom">
     <button class="reserve" :disabled="disabled" hover-class="press" @tap="emit('book')">{{ action }}</button>
   </view>
+  <!-- #endif -->
 </template>
 
 <style scoped>
