@@ -1,15 +1,162 @@
 document.addEventListener("DOMContentLoaded", () => {
-  const root = document.querySelector("[data-template-editor]");
-  const dialog = root?.querySelector("#template-binding");
-  if (!dialog) return;
+  const root = document.querySelector("[data-notice-url]");
+  if (!root) return;
 
-  const templates = JSON.parse(root.dataset.templates), events = JSON.parse(root.dataset.events), bindings = JSON.parse(root.dataset.bindings);
+  const feedback = root.querySelector("[data-template-feedback]");
+  let timer, action = 0;
+  function placeFeedback() {
+    // Keep the notice on the first visible divider, clear of the navigation
+    // and the text and buttons on both sides of the divider.
+    const alert = feedback.firstElementChild;
+    if (!alert) return;
+    const middle = alert.offsetTop + alert.offsetHeight / 2;
+    const row = Array.from(root.querySelectorAll("tr[data-template-event]")).find(item => {
+      const box = item.getBoundingClientRect();
+      return box.bottom >= middle && box.bottom + middle <= window.innerHeight;
+    });
+    feedback.style.marginTop = row ? (row.getBoundingClientRect().bottom - middle) + "px" : "";
+  }
+  window.addEventListener("scroll", placeFeedback, { passive: true });
+  function clearFeedback() {
+    ++action;
+    clearTimeout(timer);
+    feedback.replaceChildren();
+    return action;
+  }
+
+  function report(text, failed = false) {
+    const alert = root.querySelector("[data-template-flash]").content.firstElementChild.cloneNode(true);
+    if (failed) alert.classList.replace("alert-success", "alert-danger");
+    alert.classList.add("py-0", "px-2", "lh-sm", "mb-0");
+    alert.textContent = text;
+    clearFeedback();
+    feedback.append(alert);
+    requestAnimationFrame(placeFeedback);
+    timer = setTimeout(clearFeedback, failed ? 8000 : 3500);
+  }
+  const previous = document.querySelector("#content > div > .alert-success");
+  if (previous) {
+    report(previous.textContent);
+    previous.remove();
+  }
+  document.addEventListener("show.bs.modal", clearFeedback);
+  window.addEventListener("pagehide", clearFeedback);
+
+  const headers = { Accept: "application/json", "Content-Type": "application/json",
+    "X-CSRF-Token": document.querySelector("meta[name='csrf-token']")?.content || "" };
+
+  function reflect(button, result) {
+    const priority = button.hasAttribute("data-priority");
+    const active = result.value === (priority ? "important" : "1");
+    const next = priority ? (active ? "ordinary" : "important") : (active ? "0" : "1");
+    const text = priority ? (active ? "重要" : "普通") : (active ? "已开启" : "已关闭");
+    button.dataset.noticeToken = result.token || "";
+    button.disabled = !result.token;
+    button.value = next;
+    button.querySelector("span").textContent = priority ? (active ? "设为普通" : "设为重要") : (active ? "关闭" : "开启");
+    const selector = priority ? "[data-importance-state]" : "[data-notice-state]";
+    button.closest("tr").querySelectorAll(selector).forEach(item => {
+      item.textContent = result.value === "unset" ? result.status : text;
+      if (!priority && item.tagName === "TD") {
+        item.classList.toggle("text-success", active);
+        item.classList.toggle("text-secondary", !active);
+      }
+    });
+  }
+
+  let lastButton;
+  root.addEventListener("click", async event => {
+    const button = event.target.closest("button[data-notice-field]");
+    if (!button || (lastButton === button && event.detail > 1) || button.hasAttribute("aria-busy") || !button.dataset.noticeToken) return;
+    lastButton = button;
+    const id = clearFeedback();
+    button.setAttribute("aria-busy", "true");
+    const field = button.dataset.noticeField;
+    const url = new URL(root.dataset.noticeUrl, location.href);
+    url.searchParams.set("field", field);
+    const body = { buyer_rule: { [field]: button.value }, buyer_token: { [field]: button.dataset.noticeToken } };
+    try {
+      const response = await fetch(url, { method: "PATCH", headers, body: JSON.stringify(body) });
+      const result = await response.json();
+      if (window.handleStarterDemoResponse?.(result)) return;
+      if (result.field !== field) throw new Error();
+      reflect(button, result);
+      if (id === action) report(result.error || "提醒设置已保存", !response.ok);
+    } catch {
+      // A lost response may follow a committed write. Only read back this
+      // field; never repeat the mutation or guess which value won.
+      try {
+        const response = await fetch(url, { headers });
+        const current = await response.json();
+        if (!response.ok || current.field !== field) throw new Error();
+        reflect(button, current);
+        if (id === action) report("保存结果未确认，已显示当前设置", true);
+      } catch {
+        reflect(button, { value: "unset", status: "请刷新后核对" });
+        if (id === action) report("无法核对当前设置，请刷新并检查权限", true);
+      }
+    } finally {
+      button.removeAttribute("aria-busy");
+    }
+  });
+
+  const dialog = root.querySelector("#template-binding");
+  let revision = root.dataset.revision;
+  const bindings = JSON.parse(root.dataset.bindings);
+  function bindingChanged(item, event, binding, title, result) {
+    const drafts = { ...currentDrafts() };
+    delete drafts[event];
+    revision = String(result.revision);
+    storeDrafts(drafts);
+    if (binding) bindings[event] = binding;
+    else delete bindings[event];
+    root.querySelectorAll("[data-template-unbind-revision]").forEach(input => { input.value = revision; });
+    item.removeAttribute("data-template-outdated");
+    item.querySelectorAll("[data-template-title]").forEach(cell => {
+      cell.textContent = title || (cell.tagName === "TD" ? "—" : "");
+    });
+    item.querySelectorAll("[data-template-status]").forEach(status => {
+      status.className = binding ? "badge bg-success-lt" : "badge bg-secondary-lt";
+      status.textContent = binding ? "已绑定" : "未绑定";
+    });
+    const label = item.querySelector("[data-template-edit-label]");
+    if (label) label.textContent = binding ? "修改" : "绑定";
+    item.querySelector("[data-template-unbind]").classList.toggle("d-none", !binding);
+  }
+  root.querySelectorAll("[data-template-remove]").forEach(remove => {
+    remove.addEventListener("submit", async event => {
+      event.preventDefault();
+      const name = remove.dataset.templateRemove;
+      if (remove.hasAttribute("aria-busy") || !bindings[name]) return;
+      remove.setAttribute("aria-busy", "true");
+      const id = clearFeedback();
+      try {
+        const body = JSON.stringify({ template_binding: { event: name, revision } });
+        const response = await fetch(remove.action, { method: "DELETE", headers, body });
+        const result = await response.json();
+        if (window.handleStarterDemoResponse?.(result)) return;
+        if (!response.ok) {
+          if (id === action) report(result.error || "未能解除绑定", true);
+          return;
+        }
+        const item = root.querySelector(`[data-template-event="${CSS.escape(name)}"]`);
+        bindingChanged(item, name, null, "", result);
+        if (id === action) report("模板绑定已解除");
+      } catch {
+        if (id === action) report("无法确认解除结果，请刷新后核对", true);
+      } finally {
+        remove.removeAttribute("aria-busy");
+      }
+    });
+  });
+  if (!dialog) return;
+  const templates = JSON.parse(root.dataset.templates), events = JSON.parse(root.dataset.events);
   const form = dialog.querySelector("form"), choice = form.querySelector("[data-template-choice]");
   const fields = form.querySelector("[data-template-fields]"), preview = form.querySelector("[data-template-preview]");
-  const feedback = root.querySelector("[data-template-feedback]"), error = form.querySelector("[data-template-error]");
+  const error = form.querySelector("[data-template-error]");
   const save = form.querySelector("[data-admin-submit]");
   const guide = form.querySelector("[data-template-guide]");
-  let revision = root.dataset.revision, row, key, definition, explicit, template, mapping;
+  let row, key, definition, explicit, template, mapping;
 
   function currentDrafts() {
     const saved = history.state?.templateEditor;
@@ -108,7 +255,7 @@ document.addEventListener("DOMContentLoaded", () => {
         examples.append(pair);
       }
     }
-    feedback.hidden = error.hidden = true;
+    error.hidden = true;
     const draft = currentDrafts()[key];
     const selected = draft?.template_id ?? bindings[key]?.template_id ?? "";
     form.querySelector(".modal-title").textContent = definition.label;
@@ -135,35 +282,22 @@ document.addEventListener("DOMContentLoaded", () => {
 
   form.addEventListener("submit", async e => {
     e.preventDefault();
-    if (save.disabled || !row) return;
+    if (save.disabled || !row || form.hasAttribute("aria-busy")) return;
     const binding = { template_id: choice.value, mapping: { ...mapping } };
     const title = template.title;
+    const id = clearFeedback();
     window.adminForms.setBusy(form, true);
     form.querySelector(".modal-body").inert = true;
     error.hidden = true;
     try {
-      const response = await fetch(root.dataset.url, { method: "PATCH", headers: { Accept: "application/json", "Content-Type": "application/json", "X-CSRF-Token": document.querySelector("meta[name='csrf-token']")?.content || "" }, body: JSON.stringify({ template_binding: { event: key, ...binding, revision } }) });
+      const response = await fetch(root.dataset.url, { method: "PATCH", headers, body: JSON.stringify({ template_binding: { event: key, ...binding, revision } }) });
       const result = await response.json();
       if (window.handleStarterDemoResponse?.(result)) return;
       if (!response.ok) throw new Error(result.error || "绑定未保存");
-      const drafts = { ...currentDrafts() };
-      delete drafts[key];
-      revision = String(result.revision);
-      storeDrafts(drafts);
-      bindings[key] = binding;
-      root.querySelectorAll("[data-template-unbind-revision]").forEach(input => { input.value = revision; });
-      row.removeAttribute("data-template-outdated");
-      row.querySelectorAll("[data-template-title]").forEach(item => { item.textContent = title; });
-      row.querySelectorAll("[data-template-status]").forEach(item => {
-        item.className = "badge bg-success-lt";
-        item.textContent = "已绑定";
-      });
-      row.querySelector("[data-template-edit-label]").textContent = "修改";
-      row.querySelector("[data-template-unbind]").classList.remove("d-none");
-      feedback.textContent = "已为「" + definition.label + "」绑定「" + title + "」。";
-      feedback.hidden = false;
+      bindingChanged(row, key, binding, title, result);
+      if (id === action) report("模板已绑定");
     } catch (failure) {
-      error.textContent = failure.message;
+      error.textContent = failure instanceof SyntaxError || failure instanceof TypeError ? "无法确认绑定结果，请刷新后核对" : failure.message;
       error.hidden = false;
       form.querySelector(".modal-body").scrollTop = 0;
       return;

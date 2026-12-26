@@ -81,10 +81,11 @@ module Directory
       settings({ kind => { value: value, revision: @revision } }, confirm_close: true)
     end
 
-    def settings(edits, confirm_close: false)
+    def settings(edits, confirm_close: false, system: false)
       raise ArgumentError unless (edits.keys - SETTING_KEYS - NOTIFICATION_KEYS).empty?
 
       write(create_booking: (edits.keys - NOTIFICATION_KEYS).any?) do
+        raise Denied if system && !@actor.super_admin?
         # Version changes in untouched fields do not invalidate a save. Validate all
         # edited fields against the one locked row before recording any changes.
         if edits.keys.intersect?(NOTIFICATION_KEYS)

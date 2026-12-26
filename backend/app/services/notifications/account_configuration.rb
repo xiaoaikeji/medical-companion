@@ -112,7 +112,7 @@ module Notifications
       end
     end
 
-    def update!(expected, actor:, request:, action:, fields: nil)
+    def update!(expected, actor:, request:, action:, fields: nil, return_revision: false)
       Setting.transaction do
         Setting.connection.execute("SELECT pg_advisory_xact_lock(71020013)")
         row = Setting.find_or_create_by!(key: "notification")
@@ -124,8 +124,10 @@ module Notifications
         values["accounts"] ||= {}
         values["accounts"][app.appid] = config
         row.update!(settings: values)
-        Log.record!(category: "notification", action: action, actor: actor, target: app, request: request,
+        entry = Log.record!(category: "notification", action: action, actor: actor, target: app, request: request,
           details: { fields: fields || [ action.delete_prefix("notification.") ] })
+        # Read the canonical JSONB value while our write lock is still held.
+        return_revision ? revision : entry
       end
     rescue Error => error
       Log.record!(category: "notification", action: action, actor: actor, target: app, request: request, status: "failed", details: { reason: error.message })

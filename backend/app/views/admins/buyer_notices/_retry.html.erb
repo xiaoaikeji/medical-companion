@@ -1,0 +1,16 @@
+<%# locals: (fields:, form:) %>
+<% kind = Directory::BuyerNoticeRules::RETRY %>
+<%= render layout: "admins/shared/settings_row", locals: { label: "重试间隔（分钟）", multiline: true,
+      help: "所有公众号的下单人提醒共用。每个数字表示距离上次失败要等几分钟，填几个数字就最多重试几次。发送结果不明时不会自动重试。" } do %>
+  <% if form && fields.rule(kind).token %>
+    <%= hidden_field_tag "buyer_token[#{kind}]", fields.token(kind) %>
+    <%= text_field_tag "buyer_rule[#{kind}]", fields.value(kind), class: "form-control", placeholder: fields.status(kind),
+          aria: { label: "重试间隔（分钟）", describedby: "retry-help" }, autocomplete: "off" %>
+    <div id="retry-help" class="form-hint">依次填写，用逗号分隔。不重试填 0。</div>
+    <% if fields.rule(kind).published? %>
+      <div class="mt-1 text-warning">修改间隔后，正在等待重试的提醒将暂停自动重试，已用次数保留。</div>
+    <% end %>
+  <% else %>
+    <%= fields.status(kind) || Directory::BuyerNoticeRules.describe(kind, fields.rule(kind).value) %>
+  <% end %>
+<% end %>

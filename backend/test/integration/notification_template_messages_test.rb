@@ -35,45 +35,120 @@ class NotificationTemplateMessagesTest < ActionDispatch::IntegrationTest
   end
   teardown { remove_wechat_stubs }
 
-  test "template editor saves shared switches without rebinding, inviting or sending" do
+  test "one click saves one current field, shared across accounts, without publishing other rules" do
     get admins_template_messages_path(app_id: @b.id)
     assert_response :ok
-    path = css_select("#notice-settings form").sole["action"]
-    fields = %w[notice_accepted notice_important_accepted notice_retry_minutes]
-    tokens = fields.to_h { |key| [ key, css_select("#notice-settings input[name='buyer_token[#{key}]']").sole["value"] ] }
-    options = { notice_accepted: "1", notice_important_accepted: "important", notice_retry_minutes: "4,2" }
+    path = css_select("[data-notice-url]").sole["data-notice-url"]
+    token = ->(kind) { css_select("[data-notice-field='#{kind}']").sole["data-notice-token"] }
+    switch = "notice_accepted"
+    importance = "notice_important_accepted"
+    first, priority = token.call(switch), token.call(importance)
+    retry_token = css_select("#notice-settings input[name='buyer_token[notice_retry_minutes]']").sole["value"]
+    assert_select "tr[data-template-event='appointment.accepted'] td[data-importance-state]", text: "普通"
+    assert_select "button[data-notice-field='#{importance}'][value=important]", text: /设为重要/
+    save = ->(kind, signature, value) do
+      patch path, params: { field: kind, buyer_rule: { kind => value }, buyer_token: { kind => signature } }, as: :json
+    end
     assert_no_difference([ "Notification.count", "Setting.where(key: 'notification').count" ]) do
-      patch path, params: { buyer_rule: options, buyer_token: tokens }
+      save.call(switch, first, "1")
+      assert_response :ok
+      fresh = response.parsed_body.fetch("token")
+      refute_equal first, fresh
+      assert_nil Directory::BuyerNoticeRules.importance("appointment.accepted")
+      refute Setting.find_by!(key: "notifications").settings.key?("buyer_importance")
+      save.call(switch, first, "1")
+      assert_response :unprocessable_content
+      assert_equal "1", response.parsed_body["value"]
+      save.call(importance, priority, "important")
+      assert_response :ok
+      save.call(switch, fresh, "0")
+      assert_response :ok
+      assert_equal "0", response.parsed_body["value"]
+      assert_equal true, Directory::BuyerNoticeRules.importance("appointment.accepted")["important"]
+      patch path, params: { buyer_rule: { notice_retry_minutes: "4,2" }, buyer_token: { notice_retry_minutes: retry_token } }
       assert_redirected_to admins_template_messages_path(app_id: @b.id)
     end
     assert_equal 1, @reads
-    assert_equal 3, Log.directory_changes.count
+    assert_equal 4, Log.directory_changes.count
     [ @a, @b ].each do |account|
       get admins_template_messages_path(app_id: account.id)
       assert_select "tr[data-template-event='appointment.accepted']" do
-        assert_select "td", text: "已开启"
-        assert_select "td", text: "重要"
-        assert_select ".badge", text: "未绑定"
+        assert_select "td[data-notice-state]", text: "已关闭"
+        assert_select "td[data-importance-state]", text: "重要"
+        assert_select "[data-template-status]", text: "未绑定"
       end
       assert_select "#notice-settings #buyer_rule_notice_retry_minutes[value='4，2']"
     end
-    switch = "notice_accepted"
-    fresh = css_select("#notice-settings input[name='buyer_token[#{switch}]']").sole["value"]
-    patch path, params: { buyer_rule: options, buyer_token: tokens }
+    save.call(importance, token.call(importance), "ordinary")
+    assert_response :ok
+    assert_equal false, Directory::BuyerNoticeRules.importance("appointment.accepted")["important"]
+    assert_empty @sent
+  end
+
+  test "stale tabs, borrowed tokens, mixed payloads and lost access cannot overwrite a row" do
+    path = admins_buyer_notices_path(from_templates: 1, app_id: @a.id)
+    key = "notice_accepted"
+    get path, params: { field: key }, as: :json
+    token = response.parsed_body.fetch("token")
+    other = create_authorized_admin!(username: "other_editor")
+    sign_in other
+    body = { field: key, buyer_rule: { key => "1" }, buyer_token: { key => token } }
+    patch path, params: body, as: :json
     assert_response :unprocessable_content
-    assert_select "a[href=?]", admins_template_messages_path(app_id: @b.id), text: /返回微信模板绑定/
-    assert_equal 3, Log.directory_changes.count
-    patch path, params: { buyer_rule: { switch => "0" }, buyer_token: { switch => fresh } }
-    assert_redirected_to admins_template_messages_path(app_id: @b.id)
-    assert_equal true, Directory::BuyerNoticeRules.importance("appointment.accepted")["important"]
-    assert_equal false, Setting.find_by!(key: "notifications").settings.dig("events", "appointment.accepted", "enabled")
+    patch path, params: body.merge(buyer_token: { key => response.parsed_body.fetch("token") }), as: :json
+    assert_response :success
+    sign_in @admin
+    patch path, params: body, as: :json
+    assert_response :unprocessable_content
+    assert_equal "1", response.parsed_body["value"]
+    fresh = response.parsed_body.fetch("token")
+    patch path, params: { field: key, buyer_rule: { key => "0", notice_submitted: "1" }, buyer_token: { key => fresh } }, as: :json
+    assert_response :unprocessable_content
+    Setting.find_by!(key: "admin_user_access:#{@admin.id}").update!(settings: {})
+    patch path, params: { field: key, buyer_rule: { key => "0" }, buyer_token: { key => fresh } }, as: :json
+    assert_response :forbidden
+    get path, params: { field: key }, as: :json
+    assert_response :forbidden
+    assert_equal 1, Log.directory_changes.count
+    assert_empty @sent
+  end
+
+  test "an unreadable original is blocked and a legacy unconfirmed importance remains explicit" do
+    Setting.create!(key: "notifications", settings: { buyer_importance: {
+      "appointment.accepted" => true, "appointment.submitted" => "true"
+    } })
+    get admins_template_messages_path(app_id: @a.id)
+    assert_select "tr[data-template-event='appointment.accepted'] td[data-importance-state]", text: "原值未发布"
+    assert_select "tr[data-template-event='appointment.submitted'] td[data-importance-state]", text: "原值待核实"
+    assert_select "button[data-notice-field=notice_important_submitted]", count: 0
+    assert_empty Log.directory_changes
+  end
+
+  test "JSON bind and unbind receipts contain only the revision written by that edit" do
+    @a.update!(verified_digest: AppConfiguration.new(@a).digest(@a.appsecret))
+    path = admins_app_template_message_path(@a)
+    body = { event: "appointment.accepted", template_id: "tpl-#{@a.appid}", revision: @config.revision,
+      mapping: { thing1: "tip", time2: "occurred_at" } }
+    patch path, params: { template_binding: body }, as: :json
+    assert_response :success
+    token = response.parsed_body.fetch("revision")
+    assert_equal @config.revision, token
+    assert_nil Directory::BuyerNoticeRules.importance("appointment.accepted")
+    assert_empty Log.directory_changes
+    delete path, params: { template_binding: body.slice(:event, :revision) }, as: :json
+    assert_response :unprocessable_content
+    delete path, params: { template_binding: body.slice(:event).merge(revision: token) }, as: :json
+    assert_response :success
+    assert_equal @config.revision, response.parsed_body["revision"]
+    assert_nil @config.data.dig("template_bindings", body[:event])
+    assert_empty Log.directory_changes
     assert_empty @sent
   end
 
   test "business roles have the shared rule only and cannot open an account, binding or template return" do
     get admins_template_messages_path(app_id: @a.id)
     path = css_select("#notice-settings form").sole["action"]
-    token = css_select("#notice-settings input[name='buyer_token[notice_accepted]']").sole["value"]
+    token = css_select("[data-notice-field=notice_accepted]").sole["data-notice-token"]
     reads = @reads
     %w[operator customer_service].each do |role|
       actor = create_authorized_admin!(username: "restricted_#{role}", role: role)
@@ -112,7 +187,8 @@ class NotificationTemplateMessagesTest < ActionDispatch::IntegrationTest
     App.where(id: [ @a.id, @b.id ]).update_all(app_type: "mini_program")
     get admins_template_messages_path
     assert_response :ok
-    assert_select "#notice-settings [role=radiogroup]", count: 8
+    assert_select "[data-notice-field]", count: 16
+    assert_select "#notice-settings [data-notice-field], #notice-settings select", count: 0
     assert_select "#template-binding, [data-template-edit]", count: 0
     assert_includes response.body, "还没有公众号"
     assert_equal 0, @reads
@@ -129,32 +205,39 @@ class NotificationTemplateMessagesTest < ActionDispatch::IntegrationTest
     get admins_template_messages_path(app_id: @a.id)
     assert_response :success
     assert_select "tr[data-explicit-fields=true]", count: 8
+    row = css_select("tr[data-template-event='appointment.accepted']").sole
+    assert_equal %w[提醒事项 微信模板 本号绑定 提醒 重要性 操作], row.ancestors("table").first.css("th").map(&:text)
+    assert_equal %w[修改 开启 设为重要 解除], row.css("td:last-child button").map { |button| button.text.strip }
+    assert_equal 4, row.css("td:last-child button svg").size
+    assert_empty row.css("td:not(:last-child) [data-notice-field]")
+    assert_select "[data-notice-url] [data-template-feedback]", count: 1
     assert_select "#template-binding [data-template-choice]", count: 1
     assert_select "#template-binding [data-template-preview]", count: 1
     assert_select "#template-binding .modal-dialog-scrollable [data-template-guide]"
     assert_select "a[href=?]", admins_booking_settings_path(anchor: "buyer-notices"), count: 0
-    assert_equal [ "提醒设置", "回复内容" ], css_select(".page-header button, .page-header a").map { |a| a.text.strip }
+    assert_equal [ "重试设置", "回复内容" ], css_select(".page-header button, .page-header a").map { |a| a.text.strip }
     assert_select ".page-header a.btn-sm[href=?] svg", admins_reply_contents_path(app_id: @a.id)
     assert_select ".page-header button.btn-sm[data-bs-target='#notice-settings'] svg"
-    assert_select "#notice-settings .modal-dialog-scrollable", /适用于所有公众号/
+    assert_select "#notice-settings .modal-dialog-scrollable", /重试间隔/
     assert_select "#notice-settings form[action=?]", admins_buyer_notices_path(from_templates: 1, app_id: @a.id)
-    assert_select "#notice-settings [role=radiogroup]", count: 8
+    assert_select "[data-notice-field]", count: 16
+    assert_select "#notice-settings [data-notice-field], #notice-settings select", count: 0
     assert_select "[data-template-event='appointment.accepted']" do
       assert_select "td[data-template-title]", text: "活动开始提醒"
-      assert_select "td .badge", text: "已绑定"
-      assert_select "td", text: "已关闭"
+      assert_select "td [data-template-status]", text: "已绑定"
+      assert_select "td[data-notice-state]", text: "已关闭"
       assert_select "button[data-template-edit]", /修改/
       assert_select "button[data-template-unbind]:not(.d-none)"
     end
     assert_select "[data-template-event='appointment.material_needed']" do
-      assert_select "td .badge", text: "未绑定"
-      assert_select "td", text: "已开启"
+      assert_select "td [data-template-status]", text: "未绑定"
+      assert_select "td[data-notice-state]", text: "已开启"
       assert_select "button[data-template-edit]", /绑定/
       assert_select "button[data-template-unbind]:not(.d-none)", count: 0
     end
     assert_select "[data-template-event='activity_start']", text: /已开启|已关闭/, count: 0
     get admins_template_messages_path(app_id: @b.id)
-    assert_select "[data-template-event='appointment.accepted'] .badge", text: "未绑定"
+    assert_select "[data-template-event='appointment.accepted'] [data-template-status]", text: "未绑定"
     assert_empty @sent
   end
 
@@ -189,7 +272,7 @@ class NotificationTemplateMessagesTest < ActionDispatch::IntegrationTest
     assert_select "[data-template-event='activity_start'] [data-template-unbind]:not(.d-none)"
     assert_select "[data-template-event='activity_start'] [data-template-choice]", count: 0
     assert_select "#template-binding, [data-template-edit]", count: 0
-    assert_select "[data-template-event='activity_start'] .badge", text: "待核对"
+    assert_select "[data-template-event='activity_start'] [data-template-status]", text: "待核对"
     revision = css_select("#unbind-template-activity_start input[name='template_binding[revision]']").sole["value"]
     delete admins_app_template_message_path(@a), params: { template_binding: { event: "activity_start", revision: revision } }
     assert_redirected_to admins_template_messages_path(app_id: @a.id)

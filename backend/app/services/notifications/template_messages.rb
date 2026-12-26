@@ -31,7 +31,7 @@ module Notifications
       unless fields.any? && mapping.keys.sort == fields.keys.sort && mapping.values.all? { |value| definition["fields"].key?(value) }
         raise Error, "请为每个微信字段选择业务数据"
       end
-      @config.update!(revision, actor: actor, request: request, action: "notification.template_bind") do |data|
+      @config.update!(revision, actor: actor, request: request, action: "notification.template_bind", return_revision: true) do |data|
         binding = { "template_id" => template_id, "title" => template["title"], "fields" => fields, "mapping" => mapping }
         if Appointments::BuyerNotice::EVENTS.key?(event)
           authorize_buyer_event!(actor)
@@ -47,7 +47,7 @@ module Notifications
 
     def unbind!(event:, revision:, actor:, request: nil)
       raise Error, "该事件不能绑定微信模板消息" unless EventCatalog.for_templates.key?(event)
-      @config.update!(revision, actor: actor, request: request, action: "notification.template_unbind") do |data|
+      @config.update!(revision, actor: actor, request: request, action: "notification.template_unbind", return_revision: true) do |data|
         authorize_buyer_event!(actor) if Appointments::BuyerNotice::EVENTS.key?(event)
         data.fetch("template_bindings", {}).delete(event)
       end

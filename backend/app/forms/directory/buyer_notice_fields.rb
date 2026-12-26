@@ -16,9 +16,12 @@ module Directory
     def rule(kind) = @rules.fetch(BuyerNoticeRules::FIELDS.fetch(kind))
     def status(kind) = STATUS[rule(kind).status]
     def enabled?(key) = Change.values(key, @settings).fetch(key)
-    def importance(event)
-      kind = BuyerNoticeRules::EVENTS.key(event)
-      status(kind) || IMPORTANCE.fetch(original(kind))
+
+    def inline(kind)
+      key = Change::NOTICE_EVENTS.key?(kind)
+      selected = original(kind)
+      { field: kind, value: (!key && rule(kind).status == :unset ? "ordinary" : selected),
+        token: (token(kind) if key || rule(kind).token), status: (status(kind) unless key) }
     end
 
     def value(kind)

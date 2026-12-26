@@ -15,13 +15,14 @@ module Admins
 
     def update
       input = params.require(:template_binding).permit(:event, :template_id, :revision, mapping: {}).to_h
-      Notifications::TemplateMessages.new(@app).bind!(event: input["event"], template_id: input["template_id"], mapping: input["mapping"], revision: input["revision"], actor: current_admin, request: request)
-      render json: { revision: Notifications::AccountConfiguration.new(@app).revision }
+      revision = Notifications::TemplateMessages.new(@app).bind!(event: input["event"], template_id: input["template_id"], mapping: input["mapping"], revision: input["revision"], actor: current_admin, request: request)
+      render json: { revision: revision }
     end
 
     def destroy
       input = params.require(:template_binding).permit(:event, :revision)
-      Notifications::TemplateMessages.new(@app).unbind!(event: input[:event], revision: input[:revision], actor: current_admin, request: request)
+      revision = Notifications::TemplateMessages.new(@app).unbind!(event: input[:event], revision: input[:revision], actor: current_admin, request: request)
+      return render json: { revision: revision } if request.format.json?
       redirect_to admins_template_messages_path(app_id: @app.id), notice: "模板绑定已解除", status: :see_other
     end
 
@@ -34,7 +35,7 @@ module Admins
         @error = error.message
         @templates = []
         render :index
-      elsif action_name == "destroy"
+      elsif action_name == "destroy" && !request.format.json?
         redirect_to admins_template_messages_path(app_id: @app.id), alert: error.message, status: :see_other
       else
         render json: { error: error.message }, status: :unprocessable_content
