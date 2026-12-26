@@ -1,5 +1,7 @@
 module Patients
   class Registry
+    class Stale < Conflict; end
+
     class Confirmation < Conflict
       attr_reader :choices
 
@@ -37,9 +39,9 @@ module Patients
       end
     end
 
-    def update!(id, version:, values:, replace_self: nil)
+    def update!(id, version:, values:, replace_self: nil, partial_profile: false)
       edit(id, version) do |owner, row|
-        assign(row, values)
+        assign(row, values, partial_profile: partial_profile)
         validate!(row)
         replace!(owner, row, replace_self)
         changed = Patient::DOCUMENTS.select do |_type, field|
@@ -100,17 +102,29 @@ module Patients
       @session.transaction do |owner|
         scope = archived ? Patient.archived : Patient.active
         row = scope.where(user: owner).lock.find(Directory.id(id))
-        raise Conflict, "档案已变化，请刷新后再操作" unless row.lock_version == version
+        raise Stale, "档案已变化，请刷新后再操作" unless row.lock_version == version
 
         yield owner, row
       end
     end
 
-    def assign(row, values)
+    # 编辑页只提交变更项。锁内按版本合并，保留未回传的电话和其它照护资料。
+    def merge_profile(current, patch)
+      raise Conflict, "请核对档案偏好" unless patch.is_a?(Hash) && (patch.keys - Patient::PROFILE).empty?
+
+      current.merge(patch) do |field, old, value|
+        field == "emergency_contact" && value.is_a?(Hash) ? old.merge(value) : value
+      end.compact
+    end
+
+    def assign(row, values, partial_profile: false)
       raise Conflict, "请核对档案字段" unless values.is_a?(Hash)
 
       fields = values.stringify_keys
       raise Conflict, "请核对档案字段" unless (fields.keys - Audit::FIELDS.keys).empty?
+      if partial_profile && fields.key?("profile")
+        fields["profile"] = merge_profile(row.profile, fields["profile"])
+      end
       fields["profile"] = {} if fields.key?("profile") && fields["profile"].nil?
       fields.each do |key, value|
         next if key == "profile" && value.is_a?(Hash)
