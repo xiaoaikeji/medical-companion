@@ -43,9 +43,37 @@ test('接口 A 使用定稿图位和原组件，未开放入口和体验代码�
   assert.match(login, /\.care-login \.permission \.login-button/)
   assert.doesNotMatch(login, /getPhoneNumber|bindPhone|本机体验|体验登录|重新注册/)
   for (const source of [mine, index, login, live('organization')]) {
-    assert.doesNotMatch(source, /@\/mock\/|store\/(local|catalog|account|orders)|开发预览|进入工作台|切换身份|我的订单|我的卡券|常用就诊人|我的收入|ucenter\/account/)
+    assert.doesNotMatch(source, /@\/mock\/|store\/(local|catalog|account|orders)|开发预览|进入工作台|切换身份|我的订单|我的卡券|我的收藏|我的收入|ucenter\/account/)
   }
-  for (const name of ['about','arrow','mobile','document']) assert.ok(readFileSync(new URL('..' + careIcons[name], import.meta.url)).length)
+  assert.match(mine, /familyReady[\s\S]*careIcons.person[\s\S]*常用就诊人/)
+  assert.match(index, /:family-ready="familyReady" @family="openFamily"/)
+  for (const name of ['person','about','arrow','mobile','document']) assert.ok(readFileSync(new URL('..' + careIcons[name], import.meta.url)).length)
+})
+
+test('常用就诊人仅在当前应用 A 核实本人后打开，连点、换应用、未就绪均拦截', () => {
+  const urls = []
+  let current = true
+  const p = page('index', 'openFamily, familyReady', {
+    isSessionAppCurrent: () => current, readProfile: async () => {},
+    uni: { navigateTo: ({ url }) => urls.push(url) },
+  })
+  p.openFamily()
+  p.signedIn.value = true
+  p.openFamily()
+  p.profile.value = { user_no: 'a' }
+  p.firstAppearance.value = false
+  p.openFamily()
+  p.firstAppearance.value = true
+  p.configurationStatus.value = 'error'
+  p.openFamily()
+  p.configurationStatus.value = 'ready'
+  current = false
+  p.openFamily()
+  assert.equal(urls.length, 0)
+  current = true
+  p.openFamily()
+  p.openFamily()
+  assert.deepEqual(urls, ['/pages/family/index'])
 })
 
 test('微信隐私拒绝不登录，再进入需主动登录，读取失败只重读本人资料，客服按原意图继续', async () => {

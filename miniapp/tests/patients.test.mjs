@@ -38,7 +38,7 @@ function runtime(replies, saved = credential('a'), pageApp = 'testA') {
     pauseApp: () => { configurationStatus.value = 'disabled' } }
   const auth = evaluate('store/session', { ...common, createSessionClient, deviceContext: () => ({}),
     createEntryQueue: () => ({ activate() {}, pruneSessions() {}, leave() {} }),
-  }, 'signedIn, profile, isSessionAppCurrent, requestForUser, signOut')
+  }, 'signedIn, profile, isSessionAppCurrent, requestForUser, signOut, readProfile, unverifiedRenewals')
   app.value = pageApp
   const patients = evaluate('request/patients', { ...common, ...auth }, 'readPatients, readPatientDirectory, createPatient')
   return { ...auth, ...patients, app, configurationStatus, calls, writes }
@@ -198,5 +198,195 @@ test('旧响应无上限、已满、切号、切应用或暂停时不发送草�
     await assert.rejects(pending)
     await assert.rejects(v.save({ name: '乙' }))
     assert.equal(v.calls.length, 2)
+  }
+})
+
+function familyPage(replies, name = 'edit', query = {}) {
+  const session = runtime(replies)
+  session.profile.value = { user_no: 'a' }
+  const hooks = {}, changes = [], navigation = []
+  const ctx = {
+    ...session, firstAppearance: ref(true), ref, shallowRef: ref, reactive: form => form,
+    computed: get => ({ get value() { return get() } }),
+    watch: (source, fn) => changes.push({ source, fn }),
+    onLoad: fn => { hooks.load = fn }, onShow: fn => { hooks.show = fn },
+    onHide: fn => { hooks.hide = fn }, onUnload: fn => { hooks.unload = fn },
+    checkAppAccess: async () => {}, familyHint,
+    getCurrentPages: () => [{ route: 'pages/family/index' }, { route: 'pages/family/edit' }],
+    uni: { navigateTo: ({ url }) => navigation.push(url), navigateBack: () => navigation.push('back') },
+  }
+  const { useFamilyDirectory } = evaluate('pages/family/directory', ctx, 'useFamilyDirectory')
+  const script = readFileSync(new URL('../pages/family/' + name + '.vue', import.meta.url), 'utf8')
+    .split('</script>')[0].replace('<script setup>', '').replace(/\/\/ #ifdef PEIZHEN_PREVIEW[\s\S]*?\/\/ #endif/g, '')
+    .replace(/^import .*$/gm, '')
+  const fields = name === 'edit' ? 'form, panel, message, expand, matches, save, closePanel' : 'canAdd, people, openAdd'
+  const page = runInNewContext(script + '\n;({valid, failed, status, reload, ' + fields + '})', { ...ctx, useFamilyDirectory })
+  hooks.load(query)
+  return { ...ctx, ...page, ...hooks, navigation,
+    changed(source) {
+      for (const item of changes) {
+        if (source === item.source || (!source && Array.isArray(item.source))) item.fn()
+      }
+    },
+    posts: () => session.calls.filter(c => c.method === 'POST' && c.url.endsWith('/patients')),
+  }
+}
+
+test('接口家庭档案只注册名单与新增，原图位没有模拟操作，旧参数、非 A、游客不读档', async () => {
+  const live = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8')
+    .replace(/^[ \t]*(?:\/\/|<!--|\/\*) #ifdef PEIZHEN_PREVIEW[\s\S]*?^[ \t]*(?:\/\/|<!--|\/\*) #endif.*$/gm, '')
+  const config = JSON.parse(live('pages.json').replace(/^\s*\/\/.*$/gm, ''))
+  assert.deepEqual(config.pages.map(p => p.path).filter(p => p.startsWith('pages/family/')),
+    ['pages/family/index', 'pages/family/edit'])
+  const index = live('pages/family/index.vue'), edit = live('pages/family/edit.vue')
+  assert.match(index, /bc-default-avatar[\s\S]*familyHint[\s\S]*新建档案/)
+  assert.match(edit, /基础信息[\s\S]*照护与紧急联系人[\s\S]*custom-panel[\s\S]*familyHint/)
+  assert.doesNotMatch(index + edit, /store\/local|utils\/family\.js|@\/mock|编辑档案|证件管理|删除档案|保存并选择|选择此人|pickExisting|@tap="choose|\.id\s*}}/)
+  for (const page of ['index', 'edit']) {
+    for (const query of [{ id: '12' }, { pick: 'x' }, {}]) {
+      const v = familyPage([directory], page, query)
+      if (!Object.keys(query).length) v.firstAppearance.value = false
+      await v.show()
+      assert.equal(v.valid.value, false)
+      assert.equal(v.calls.length, 0)
+    }
+    const v = familyPage([directory], page)
+    v.signedIn.value = false
+    await v.show()
+    assert.equal(v.calls.length, 0)
+  }
+})
+
+test('列表返回重读，缺上限或名额不足只读，重试与迟到不覆盖新名单', async () => {
+  let resolve
+  const v = familyPage([new Promise(done => { resolve = done }), list, ok({ items: [row, current].map((p, i) => ({ ...p, id: i + 1 })), patient_limit: 1 }),
+    ok({ items: [], patient_limit: 3 })], 'index')
+  const old = v.show()
+  await new Promise(done => setImmediate(done))
+  v.hide()
+  await v.show()
+  resolve(directory)
+  await old
+  assert.equal(v.canAdd.value, false)
+  assert.equal(v.people.value[0].relation, null)
+  v.openAdd()
+  v.hide()
+  assert.equal(v.people.value.length, 0)
+  await v.show()
+  assert.equal(v.people.value.length, 2)
+  v.openAdd()
+  assert.equal(v.navigation.length, 0)
+  await v.reload()
+  assert.equal(v.people.value.length, 0)
+  v.openAdd()
+  v.openAdd()
+  assert.deepEqual(v.navigation, ['/pages/family/edit'])
+})
+
+test('同名并更换本人经冲突重读再确认，重复冲突按新编号集合和原本人新版本重问', async () => {
+  const newer = ok({ items: [{ ...current, version: 3 }, { ...row, id: 7 }], patient_limit: 3 })
+  const final = ok({ items: [{ ...row, ...created.data }], patient_limit: 3 })
+  const v = familyPage([directory, confirmation, directory, confirmation, newer, created, final])
+  await v.show()
+  await v.save(false)
+  assert.match(v.message.value, /姓名/)
+  Object.assign(v.form, { name: row.name, relation: '本人', emergency: '甲' })
+  await v.save(false)
+  assert.equal(v.expand.value, true)
+  v.form.emergency = ''
+  await v.save(true)
+  assert.equal(v.posts().length, 0)
+  await Promise.all([v.save(false), v.save(false)])
+  assert.equal(v.panel.value, '同名并更换本人')
+  await v.save(false)
+  assert.equal(v.posts().length, 1)
+  await v.save(true)
+  assert.equal(v.matches.value.length, 2)
+  assert.equal(v.panel.value, '同名并更换本人')
+  await v.save(true)
+  const payloads = JSON.parse(JSON.stringify(v.posts().map(c => c.data)))
+  assert.equal(payloads[0].same_name, undefined)
+  assert.deepEqual(payloads[1].replace_self, [4, 2])
+  assert.deepEqual(payloads[2].same_name, [4, 7])
+  assert.deepEqual(payloads[2].replace_self, [4, 3])
+  assert.deepEqual(v.navigation, ['back'])
+})
+
+test('单项冲突只确认该项，取消、改字、离页和冲突消失都不能沿用确认', async () => {
+  for (const self of [true, false]) {
+    const v = familyPage([directory, confirmation, directory, confirmation, directory, confirmation, ok({ items: [], patient_limit: 2 })])
+    await v.show()
+    Object.assign(v.form, self ? { name: '甲', relation: '本人' } : { name: row.name })
+    await v.save(false)
+    assert.equal(v.panel.value, self ? '更换本人' : '重名')
+    v.closePanel()
+    await v.save(true)
+    assert.equal(v.posts().length, 1)
+    await v.save(false)
+    v.form.phone = '1'
+    v.changed(v.form)
+    await v.save(true)
+    assert.equal(v.posts().length, 2)
+    await v.save(false)
+    assert.equal(v.panel.value, '')
+    assert.match(v.message.value, /重新核对/)
+    v.hide()
+    await v.save(false)
+    assert.equal(v.posts().length, 3)
+  }
+})
+
+test('续登、结果未明与保存后的核对失败均不自动重发，成功回执须匹配编号和版本', async () => {
+  const found = ok({ items: [{ ...row, ...created.data }], patient_limit: 2 })
+  const expiredPage = familyPage([directory, expired, ok(credential('a')), directory])
+  await expiredPage.show()
+  expiredPage.form.name = '甲'
+  await expiredPage.save(false)
+  assert.match(expiredPage.message.value, /重新确认/)
+  assert.equal(expiredPage.posts().length, 1)
+  assert.equal(expiredPage.calls.at(-1).method, 'GET')
+  for (const reply of [created, { statusCode: 500 }]) {
+    const v = familyPage([directory, reply, { statusCode: 502 }, found])
+    await v.show()
+    v.form.name = row.name
+    await v.save(false)
+    assert.equal(v.failed.value, true)
+    await v.save(false)
+    await v.reload()
+    if (reply === created) {
+      assert.equal(v.form.name, '')
+      await v.save(false)
+    } else {
+      assert.equal(v.form.name, row.name)
+      assert.match(v.message.value, /未确认保存结果/)
+    }
+    assert.equal(v.posts().length, 1)
+    assert.deepEqual(v.navigation, reply === created ? ['back'] : [])
+  }
+  const v = familyPage([directory, created, ok({ items: [{ ...row, id: 14, version: 1 }], patient_limit: 2 })])
+  await v.show()
+  v.form.name = row.name
+  await v.save(false)
+  assert.match(v.status.value, /名单已变化/)
+  assert.equal(v.navigation.length, 0)
+})
+
+test('切应用、换号、停用、续登身份不明或卸载立即清表单，迟到的保存不返回或重读', async () => {
+  for (const change of [v => { v.profile.value = { user_no: 'b' } }, v => { v.app.value = 'testB' },
+    v => { v.configurationStatus.value = 'disabled' }, v => v.changed(v.unverifiedRenewals), v => v.unload()]) {
+    let finish
+    const v = familyPage([directory, new Promise(resolve => { finish = resolve })])
+    await v.show()
+    Object.assign(v.form, { name: row.name, phone: '10000000000', needs: '照护' })
+    const pending = v.save(false)
+    await new Promise(resolve => setImmediate(resolve))
+    change(v)
+    v.changed()
+    assert.ok(Object.values(v.form).every(field => field === ''))
+    finish(created)
+    await pending
+    assert.equal(v.valid.value, false)
+    assert.equal(v.calls.length, 2)
+    assert.equal(v.navigation.length, 0)
   }
 })

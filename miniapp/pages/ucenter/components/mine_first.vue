@@ -9,15 +9,15 @@ guestNote = '登录后查看订单与权益'
 // #endif
 defineProps({
   account: Object, epoch: [Number, String], back: Boolean, showBar: { type: Boolean, default: true },
-  links: Array, saving: Boolean, binding: Boolean,
+  familyReady: Boolean, links: Array, saving: Boolean, binding: Boolean,
   // #ifdef PEIZHEN_PREVIEW
   appName: String, cards: Array, shortcuts: Array, rolePanel: Boolean, scenarios: Array,
   // #endif
 })
 const emit = defineEmits([
-  'login', 'logout', 'edit', 'avatar', 'phone', 'denied', 'failed',
+  'login', 'logout', 'edit', 'avatar', 'phone', 'denied', 'failed', 'family',
   // #ifdef PEIZHEN_PREVIEW
-  'roles', 'dismiss', 'staff', 'member', 'cards', 'card', 'orders', 'family', 'saved', 'join', 'income', 'scenario',
+  'roles', 'dismiss', 'staff', 'member', 'cards', 'card', 'orders', 'saved', 'join', 'income', 'scenario',
   // #endif
 ])
 </script>
@@ -76,12 +76,14 @@ const emit = defineEmits([
           <image class="ca" :src="careIcons.arrow" />
         </view>
       </view>
-      <view class="bc-panel sec menu">
-        <view class="mi family" hover-class="touch" @tap="emit('family')"><image class="art" :src="careIcons.person" /><text class="mn">常用就诊人</text><text class="mdesc">管理家人就诊信息</text><image class="marrow" :src="careIcons.arrow" /></view>
-        <view class="mi saved end" hover-class="touch" @tap="emit('saved')"><image class="art" :src="careIcons.favorite" /><text class="mn">我的收藏</text><image class="marrow" :src="careIcons.arrow" /></view>
-      </view>
     </template>
     <!-- #endif -->
+    <view v-if="account && (previewMenu || familyReady)" class="bc-panel sec menu">
+      <view class="mi family" :class="{ end: !previewMenu }" hover-class="touch" @tap="emit('family')"><image class="art" :src="careIcons.person" /><text class="mn">常用就诊人</text><text class="mdesc">管理家人就诊信息</text><image class="marrow" :src="careIcons.arrow" /></view>
+      <!-- #ifdef PEIZHEN_PREVIEW -->
+      <view class="mi saved end" hover-class="touch" @tap="emit('saved')"><image class="art" :src="careIcons.favorite" /><text class="mn">我的收藏</text><image class="marrow" :src="careIcons.arrow" /></view>
+      <!-- #endif -->
+    </view>
     <view v-if="previewMenu || links.length" class="bc-panel sec menu">
       <!-- #ifdef PEIZHEN_PREVIEW -->
       <view v-if="account && account.identity.title" class="mi join" hover-class="touch" @tap="emit('join')">

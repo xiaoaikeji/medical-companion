@@ -1,7 +1,7 @@
 // 外观 A 定稿图标在预览与接口页面共用。
 export const careIcons = {
-  // #ifdef PEIZHEN_PREVIEW
   person: '/static/care/tabbar/profile-active.png',
+  // #ifdef PEIZHEN_PREVIEW
   swap: '/static/care/swap.svg',
   work: '/static/care/tabbar/work-active.png',
   payment: '/static/care/payment.svg',

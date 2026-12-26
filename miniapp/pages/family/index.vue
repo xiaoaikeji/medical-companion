@@ -1,12 +1,19 @@
 <script setup>
+const privacyNote = '仅自己可见，已提交的订单保留原资料'
+// #ifdef PEIZHEN_PREVIEW
 import { secondAppearance } from '@/store/appearance.js'
-import { ref } from 'vue'
+import { computed, ref } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import { privatePage, user, go, selection, back, toast } from '@/store/local.js'
 import { familyHint } from '@/utils/family.js'
 
 const valid = privatePage()
+const limit = 10
+const canAdd = true
 const pick = ref('')
+const people = computed(() => user.value?.family || [])
+const listTitle = computed(() => pick.value ? '选择服务对象' : '家庭档案')
+const listNote = computed(() => pick.value ? '本次请选择一位服务对象' : privacyNote)
 let choosing = false
 
 onLoad((q) => {
@@ -52,8 +59,18 @@ function docSummary(p) {
   const count = Number(Boolean(p.documents?.identity)) + Number(Boolean(p.documents?.medical))
   return count ? `已保存 ${count} 项` : '查看或补充'
 }
+// #endif
+// #ifndef PEIZHEN_PREVIEW
+import { useFamilyDirectory } from './directory.js'
+import { familyHint } from '@/utils/family-hint.js'
+
+const { valid, people, limit, canAdd, restriction, openAdd, status, failed, reload } = useFamilyDirectory()
+const listTitle = '家庭档案'
+const listNote = privacyNote
+// #endif
 </script>
 <template>
+  <!-- #ifdef PEIZHEN_PREVIEW -->
   <view v-if="valid && secondAppearance" class="care-page care-second bc b-family">
     <view class="care-header">
       <custom-page-header back :title="pick ? '选择服务对象' : '家庭档案'" />
@@ -135,42 +152,62 @@ function docSummary(p) {
       >{{ user.family.length >= 10 ? '已达 10 份上限' : '＋ 新增服务对象' }}</view>
     </view>
   </view>
+  <!-- #endif -->
+  <!-- #ifndef PEIZHEN_PREVIEW -->
+  <view v-if="!valid" class="care-page bc">
+    <view class="care-header"><custom-page-header inverse back title="家庭档案" /></view>
+    <custom-page-status compact theme-class="care-state" :title="status"
+      :primary="failed ? '重新加载' : ''" @primary="reload" />
+  </view>
+  <!-- #endif -->
   <view class="care-page bc" v-else-if="valid">
     <view class="care-header"
-      ><custom-page-header inverse back :title="pick ? '选择服务对象' : '家庭档案'"
+      ><custom-page-header inverse back :title="listTitle"
     /></view>
     <view class="bc-note bc-spaced"
-      >{{ pick ? '本次请选择一位服务对象' : '仅自己可见，已提交的订单保留原资料' }} ·
-      {{ user.family.length }}/10</view
+      >{{ listNote }} ·
+      {{ people.length }}{{ limit ? '/' + limit : ' 份' }}</view
     >
-    <view class="bc-card person" v-for="p in user.family" :key="p.id">
-      <view class="bc-between choose" hover-class="bc-press" @tap="choose(p.id)">
+    <!-- #ifndef PEIZHEN_PREVIEW -->
+    <view v-if="!canAdd" class="bc-alert bc-spaced">{{ restriction }}</view>
+    <!-- #endif -->
+    <view class="bc-card person" v-for="p in people" :key="p.id">
+      <!-- #ifdef PEIZHEN_PREVIEW -->
+      <view class="choose" hover-class="bc-press" @tap="choose(p.id)">
+      <!-- #endif -->
+      <view class="bc-between">
         <view class="bc-icon bc-default-avatar" aria-hidden="true" />
         <view class="bc-grow"
           ><view class="bc-head">{{ p.name }}</view
           ><view class="bc-note"
-            >{{ familyHint(p, user.family) }}</view
+            >{{ familyHint(p, people) }}</view
           ></view
         >
+        <!-- #ifdef PEIZHEN_PREVIEW -->
         <text class="bc-link">{{ pick ? '选择' : '编辑' }} ›</text>
+        <!-- #endif -->
+      </view>
+      <!-- #ifdef PEIZHEN_PREVIEW -->
       </view>
       <view class="bc-row docs" @tap="go('family/documents', { id: p.id })"
         >证件管理<text class="bc-link">查看或补充 ›</text></view
       >
+      <!-- #endif -->
     </view>
     <custom-page-status
-      v-if="!user.family.length"
+      v-if="!people.length"
       kind="empty"
       theme-class="care-state"
       title="暂无家庭档案"
-      description="只填写姓名即可创建档案"
+      :description="canAdd ? '只填写姓名即可创建档案' : ''"
     />
-    <view class="bc-bar"
+    <view v-if="canAdd" class="bc-bar"
       ><view class="bc-primary bc-grow add" @tap="openAdd">＋ 新建档案</view></view
     >
   </view>
 </template>
 <style scoped>
+/* #ifdef PEIZHEN_PREVIEW */
 .b-family {
   --b-px: 28rpx;
   padding-bottom: calc(152rpx + env(safe-area-inset-bottom, 0px));
@@ -449,4 +486,5 @@ function docSummary(p) {
     padding-right: 24rpx;
   }
 }
+/* #endif */
 </style>

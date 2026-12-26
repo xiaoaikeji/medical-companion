@@ -1,11 +1,17 @@
 <script setup>
+import { reactive, ref, computed } from 'vue'
+// #ifdef PEIZHEN_PREVIEW
 import { secondAppearance } from '@/store/appearance.js'
-import { reactive, ref, computed, watch } from 'vue'
+import { watch } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import { privatePage, user, selection, back, go, toast } from '@/store/local.js'
 import { familyError, saveFamily, canRemove, familyHint } from '@/utils/family.js'
 
 const valid = privatePage()
+// #endif
+const panel = ref('')
+const message = ref('')
+const expand = ref(false)
 const form = reactive({
   name: '',
   relation: '',
@@ -17,14 +23,19 @@ const form = reactive({
   emergency: '',
   emergencyPhone: '',
 })
+function closePanel() {
+  panel.value = ''
+}
+
+// #ifdef PEIZHEN_PREVIEW
 const RELATIONS = ['本人', '母亲', '父亲', '家人', '朋友']
 const EXTRA_KEYS = ['language', 'mobility', 'needs', 'emergency', 'emergencyPhone']
 const CONFLICT_PANELS = ['重名', '更换本人', '同名并更换本人']
 
 const pick = ref('')
-const panel = ref('')
-const message = ref('')
-const expand = ref(false)
+const editTitle = computed(() => form.id ? '编辑档案' : '新建档案')
+const saveTitle = computed(() => pick.value ? '保存并选择' : '保存档案')
+const sensitive = false
 const invalidProfile = ref(false)
 
 const matching = computed(() => user.value?.family?.find((p) => p.name === form.name.trim()))
@@ -73,10 +84,6 @@ onLoad((q) => {
     }
   }
 })
-
-function closePanel() {
-  panel.value = ''
-}
 
 function toggleRelation(r) {
   form.relation = form.relation === r ? '' : r
@@ -196,9 +203,21 @@ function remove(confirmed = false) {
   user.value.family = user.value.family.filter((p) => p.id !== form.id)
   back()
 }
+// #endif
+// #ifndef PEIZHEN_PREVIEW
+import { useFamilyDirectory } from './directory.js'
+import { familyHint } from '@/utils/family-hint.js'
+
+const editTitle = '新建档案'
+const saveTitle = '保存档案'
+const sensitive = true
+const { valid, status, failed, reload, matches, previousSelf, people, save } =
+  useFamilyDirectory({ form, panel, message, expand })
+// #endif
 </script>
 <template>
   <page-meta :page-style="panel ? 'overflow:hidden' : ''" />
+  <!-- #ifdef PEIZHEN_PREVIEW -->
   <view v-if="valid && secondAppearance" class="care-page care-second bc b-family-edit">
     <view class="care-header">
       <custom-page-header back :title="form.id ? '编辑档案' : '新建档案'" />
@@ -489,9 +508,17 @@ function remove(confirmed = false) {
       </view>
     </custom-panel>
   </view>
+  <!-- #endif -->
+  <!-- #ifndef PEIZHEN_PREVIEW -->
+  <view v-if="!valid" class="care-page bc">
+    <view class="care-header"><custom-page-header inverse back :title="editTitle" /></view>
+    <custom-page-status compact theme-class="care-state" :title="status"
+      :primary="failed ? '重新加载' : ''" @primary="reload" />
+  </view>
+  <!-- #endif -->
   <view class="care-page bc" v-else-if="valid">
     <view class="care-header"
-      ><custom-page-header inverse back :title="form.id ? '编辑档案' : '新建档案'"
+      ><custom-page-header inverse back :title="editTitle"
     /></view>
     <view class="bc-card">
       <view class="bc-title">基础信息</view>
@@ -530,15 +557,18 @@ function remove(confirmed = false) {
         ><view class="bc-row">紧急电话<input :cursor-spacing="120" password v-model="form.emergencyPhone" placeholder="选填" /></view
       ></template>
     </view>
+    <!-- #ifdef PEIZHEN_PREVIEW -->
     <view v-if="form.id" class="bc-card"
       ><view class="bc-row" @tap="go('family/documents', { id: form.id })">证件管理<text>›</text></view
       ><view class="bc-row bc-bad remove" @tap="remove(false)">删除档案</view></view
     >
+    <!-- #endif -->
     <view v-if="message" class="bc-alert bc-spaced">{{ message }}</view>
     <view class="bc-bar"
-      ><view class="bc-primary bc-grow save" @tap="save(false)">{{ pick ? '保存并选择' : '保存档案' }}</view></view
+      ><view class="bc-primary bc-grow save" @tap="save(false)">{{ saveTitle }}</view></view
     >
-    <custom-panel v-if="panel" :second="false" :title="panel === '重名' ? '已有同名档案' : panel + '档案'" @close="closePanel">
+    <custom-panel v-if="panel" :sensitive="sensitive" :second="false" :title="panel === '重名' ? '已有同名档案' : panel + '档案'" @close="closePanel">
+      <!-- #ifdef PEIZHEN_PREVIEW -->
       <view
         v-if="(panel === '重名'||panel==='同名并更换本人') && matching"
         class="bc-row existing"
@@ -557,10 +587,22 @@ function remove(confirmed = false) {
       <view class="bc-primary confirm" @tap="panel === '删除' ? remove(true) : save(true)">{{
         panel === '重名' ? '仍要新增' : panel==='同名并更换本人'?'仍要新增并设为本人':'确认' + panel
       }}</view>
+      <!-- #endif -->
+      <!-- #ifndef PEIZHEN_PREVIEW -->
+      <view v-for="person in matches" :key="person.id" class="bc-row existing">
+        <text class="bc-note">{{ person.name }} · {{ familyHint(person, people) }}</text>
+      </view>
+      <view class="bc-note" v-if="matches.length">新增会保留独立档案。</view>
+      <view class="bc-note" v-if="previousSelf">设为本人将取消「{{ previousSelf.name }}」的本人标记，不移动证件和订单。</view>
+      <view class="bc-primary confirm" @tap="save(true)">{{
+        panel === '重名' ? '仍要新增' : panel === '同名并更换本人' ? '仍要新增并设为本人' : '确认更换本人'
+      }}</view>
+      <!-- #endif -->
     </custom-panel>
   </view>
 </template>
 <style scoped>
+/* #ifdef PEIZHEN_PREVIEW */
 .b-family-edit {
   --b-px: 30rpx;
   padding-bottom: calc(56rpx + env(safe-area-inset-bottom, 0px));
@@ -877,4 +919,5 @@ function remove(confirmed = false) {
     min-width: 132rpx;
   }
 }
+/* #endif */
 </style>

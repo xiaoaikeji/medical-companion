@@ -21,8 +21,10 @@
     { "path": "pages/people/index", "style": { "navigationStyle": "custom" } },
     { "path": "pages/people/profile", "style": { "navigationStyle": "custom" } },
     { "path": "pages/people/shared", "style": { "navigationStyle": "custom" } },
+    // #endif
     { "path": "pages/family/index", "style": { "navigationStyle": "custom" } },
     { "path": "pages/family/edit", "style": { "navigationStyle": "custom" } },
+    // #ifdef PEIZHEN_PREVIEW
     { "path": "pages/family/documents", "style": { "navigationStyle": "custom" } },
     { "path": "pages/ucenter/saved", "style": { "navigationStyle": "custom" } },
     { "path": "pages/ucenter/account", "style": { "navigationStyle": "custom" } },
