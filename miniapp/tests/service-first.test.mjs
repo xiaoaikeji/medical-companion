@@ -62,8 +62,9 @@ test('配置的横幅沿用有效链接，不按项目名称猜跳转，保障�
   const link = { image_url: 'configured', link_type: 'location' }
   const organization = ref({ mobile: 'fixture', show_phone_on_homepage: true })
   const configurationStatus = ref('ready')
+  const area = ref(null), banner = ref(null)
   const page = mount(home, 'homeData', {
-    useServiceBrowser: () => ({}), firstAppearance: ref(true), configurationStatus,
+    useServiceBrowser: () => ({ area, banner }), firstAppearance: ref(true), configurationStatus,
     pageLinks: ref({ home_banner: [link, { link_type: 'contact' }] }), organization, locationPoint: org => org.point,
   })
   const data = () => page.homeData.value
@@ -71,6 +72,17 @@ test('配置的横幅沿用有效链接，不按项目名称猜跳转，保障�
   for (const key of ['channels', 'packages', 'people']) assert.equal(data()[key], undefined)
   for (const key of ['project', 'trust', 'recruit', 'gift']) assert.equal(data().banner[key], undefined)
   organization.value = { point: true }
+  assert.equal(data().banners[0], link)
+  banner.value = { serviceId: 11, lines: ['第一行', '第二行'], button: '查看服务' }
+  assert.equal(data().banner.project, undefined)
+  area.value = { id: 7 }
+  assert.equal(data().banner.project, 11)
+  assert.equal(data().banner.title, banner.value.lines)
+  assert.equal(data().banner.action, '查看服务')
+  assert.equal(data().banners.length, 0)
+  assert.match(first, /emit\('promo', hero.project\)[\s\S]*guide\.png/)
+  assert.match(home, /@promo="openBanner"/)
+  banner.value = null
   assert.equal(data().banners[0], link)
   configurationStatus.value = 'error'
   assert.equal(data().banners.length, 0)

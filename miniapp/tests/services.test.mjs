@@ -54,6 +54,24 @@ function runtime(replies, user = null) {
 const list = v => v.readServices({ areaId: 7 })
 const show = v => v.readService({ areaId: 7, id: 15 })
 
+test('横幅仅认无分类首笔的完整数据，旧响应、非法目标和文案不阻断目录', async () => {
+  const banner = { service_id: 21, line_one: '第一行', line_two: '第二行', button: '查看项目' }
+  const read = async (value, extra = {}) => {
+    const v = runtime([ok({ ...page, ...extra, service_banner: value })])
+    const result = await v.readServices({ areaId: 7, page: extra.page, categoryId: extra.category_id })
+    assert.equal(result.items[0].id, item.id)
+    return result.banner
+  }
+  for (const row of [null, undefined, {}, { ...banner, service_id: 0 }, { ...banner, service_id: '21' },
+    { ...banner, line_one: ' ' }, { ...banner, button: ' 查看' }, { ...banner, line_two: '坏\n行' }, { ...banner, button: '长'.repeat(13) }]) {
+    assert.equal(await read(row), null)
+  }
+  assert.equal(await read(banner, { page: 2 }), null)
+  assert.equal(await read(banner, { category_id: 2 }), null)
+  const promo = await read({ ...banner, url: '/other', image_url: 'unused' })
+  assert.deepEqual(JSON.parse(JSON.stringify(promo)), { serviceId: 21, lines: ['第一行', '第二行'], button: '查看项目' })
+})
+
 test('封面仅可来自当前应用、项目和地区的受控接口，缺失和不安全地址不影响目录', async () => {
   const key = 'a'.repeat(64)
   const url = 'https://services.invalid/api/apps/wechat/fixtureA/services/15/cover/' + key + '?area_id=7'

@@ -68,6 +68,14 @@ function summary(row, areaId) {
   }
 }
 
+// 可选推广内容不影响原目录。旧响应、缺项和无效绑定均回到普通轮播。
+function serviceBanner(row) {
+  const valid = (value, max) => typeof value === 'string' && value && value.trim() === value &&
+    [...value].length <= max && !/[\u0000-\u001f\u007f-\u009f\u2028\u2029]/.test(value)
+  if (!positive(row?.service_id) || !valid(row.line_one, 11) || !valid(row.line_two, 11) || !valid(row.button, 12)) return null
+  return { serviceId: row.service_id, lines: [row.line_one, row.line_two], button: row.button }
+}
+
 export async function readServices({ areaId, categoryId = null, page = 1 }) {
   if (categoryId !== null && !positive(categoryId)) throw new Error('请重新选择服务分类')
   if (!positive(page) || page > 1000000) throw new Error('请重新查询服务')
@@ -93,7 +101,8 @@ export async function readServices({ areaId, categoryId = null, page = 1 }) {
     ids.add(item.id)
     return item
   })
-  return { areaId, categoryId, page, maxDays: data.max_days, hasMore: data.has_more, categories, items }
+  const banner = page === 1 && categoryId === null ? serviceBanner(data.service_banner) : null
+  return { areaId, categoryId, page, maxDays: data.max_days, hasMore: data.has_more, categories, items, banner }
 }
 
 export async function readService({ areaId, id }) {

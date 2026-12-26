@@ -40,6 +40,7 @@ export function useServiceBrowser(view) {
   const category = ref(null)
   const categories = shallowRef([])
   const rows = shallowRef([])
+  const banner = shallowRef(null)
   // 首页按项目自己的展示标记跨页汇总，点分类只过滤本页，不改列表页查询。
   const cards = computed(() => home && category.value !== null
     ? rows.value.filter(row => row.categoryId === category.value) : rows.value)
@@ -81,12 +82,14 @@ export function useServiceBrowser(view) {
     page = 0
     item.value = failure.value = null
     rows.value = []
+    banner.value = null
     more.value = busy.value = empty.value = false
     maxDays.value = null
   }
 
   function failed(error) {
     busy.value = false
+    if (error.stage === 'session' || [401, 403].includes(error.statusCode)) banner.value = null
     if (['area_unavailable', 'category_unavailable', 'service_unavailable', 'service_context_changed'].includes(error.code)) {
       clear()
       categories.value = []
@@ -126,6 +129,8 @@ export function useServiceBrowser(view) {
         return
       }
       page = result.page
+      // 首页只接受当前地区第一笔无分类结果，后续页仅追加项目。
+      if (home && page === 1) banner.value = result.banner ?? null
       more.value = result.hasMore
       empty.value = page === 1 && !result.items.length
       categories.value = result.categories.filter(row => !home || row.onHomepage)
@@ -183,6 +188,10 @@ export function useServiceBrowser(view) {
 
   function openService(key) {
     if (cards.value.some(row => row.id === key)) visit('/pages/service/detail?id=' + key)
+  }
+
+  function openBanner(key) {
+    if (home && ready.value && banner.value && key === banner.value.serviceId) visit('/pages/service/detail?id=' + key)
   }
 
   function nextPage() {
@@ -263,7 +272,7 @@ export function useServiceBrowser(view) {
   }))
   return {
     area, category, categories, cards, item, maxDays, status, more, directory,
-    select, openDirectory, openService, nextPage, retry, refresh,
+    select, openDirectory, openService, banner, openBanner, nextPage, retry, refresh,
     location, openAreas, closeAreas, selectArea,
   }
 }

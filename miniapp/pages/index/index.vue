@@ -96,15 +96,16 @@ import { useServiceBrowser } from '@/pages/service/browser.js'
 import { serviceAreas, savingArea, areaError, confirmBrowsing, refreshServiceAreas } from '@/store/areas.js'
 
 const {
-  area, directory, category, select, openService, openDirectory, retry, refresh,
+  area, directory, category, select, openService, openDirectory, banner, openBanner, retry, refresh,
   location, openAreas, closeAreas, selectArea,
 } = useServiceBrowser('home')
 const showAreas = computed(() => firstAppearance.value && configurationStatus.value === 'ready')
-// 公开配置只提供轮播链接。没有绑定项目的营销位、保障和快捷入口不能从目录推断。
-const homeData = computed(() => ({
-  banner: { slogan: ['专业陪诊'] },
-  banners: showAreas.value ? banners.value : [],
-}))
+const homeData = computed(() => {
+  const hero = { slogan: ['专业陪诊'] }
+  const promo = showAreas.value && area.value && banner.value
+  if (promo) Object.assign(hero, { project: promo.serviceId, title: promo.lines, action: promo.button })
+  return { banner: hero, banners: showAreas.value && !promo ? banners.value : [] }
+})
 // #endif
 
 const home = '/pages/index/index'
@@ -141,7 +142,7 @@ onPullDownRefresh(async () => {
   <template v-if="firstAppearance">
     <home-first :app-name="appName" :home-data="homeData" :location="location" :category="category"
       :directory="area ? directory : null" @region="openAreas" @select="select" @service="openService"
-      @retry="retry" @all="openDirectory" @close-region="closeAreas" @select-area="selectArea">
+      @retry="retry" @all="openDirectory" @promo="openBanner" @close-region="closeAreas" @select-area="selectArea">
       <view v-if="configurationStatus === 'error'" class="area-row" role="status">
         <text class="area-value">暂时无法读取应用配置</text>
         <button class="area-action" @tap="checkAppAccess()">重新加载</button>
@@ -169,7 +170,7 @@ onPullDownRefresh(async () => {
   <page-meta :page-style="(showFirst || showSecond || showThird) && sheet ? 'overflow:hidden' : ''" />
   <home-first v-if="showFirst" :app-name="appName" :home-data="homeData" :people="people"
     :category="category" :show-recruitment="showRecruitment" :applied="!!application" :scenarios="scenarios"
-    @select="category = $event" @service="openService" @retry="refreshCatalog" @orders="openOrders('全部')"
+    @select="category = $event" @service="openService" @promo="openService" @retry="refreshCatalog" @orders="openOrders('全部')"
     @shortcut="shortcut" @plans="go('benefits/cards')" @plan="openPlan"
     @gift="requireUser() && go('benefits/cards', { tab: 'gift' })"
     @people="go('people/index')" @person="go('people/profile', { id: $event })"

@@ -8,7 +8,7 @@ const props = defineProps({
   showRecruitment: Boolean, applied: Boolean, scenarios: Array,
 })
 const emit = defineEmits([
-  'region', 'closeRegion', 'selectArea', 'all', 'select', 'service', 'retry', 'orders', 'shortcut', 'plans', 'plan', 'gift',
+  'region', 'closeRegion', 'selectArea', 'all', 'select', 'service', 'promo', 'retry', 'orders', 'shortcut', 'plans', 'plan', 'gift',
   'people', 'person', 'shared', 'join', 'pending', 'scenario',
 ])
 const hero = computed(() => props.homeData?.banner)
@@ -41,8 +41,8 @@ function deal(name) {
         <view class="slogan"><view>{{ hero.slogan[0] }}</view><view v-if="hero.slogan[1]" class="subtitle">{{ hero.slogan[1] }}</view></view>
         <view v-if="hero.trust" class="trust"><view v-for="(label,i) in hero.trust" :key="label" class="span"><image class="art" :src="trustIcons[i]" />{{ label }}</view></view>
       </view>
-      <view v-if="hero.project" class="promo" @tap="emit('service', hero.project)">
-        <view class="pc"><view v-for="line in hero.title" :key="line" class="pt">{{ line }}</view><view class="pl">{{ hero.action }} ›</view></view>
+      <view v-if="hero.project" class="promo" @tap="emit('promo', hero.project)">
+        <view class="pc"><view v-for="(line, index) in hero.title" :key="index" class="pt">{{ line }}</view><view class="pl">{{ hero.action }} ›</view></view>
         <image class="pf" mode="aspectFit" src="/static/care/guide.png" />
       </view>
       <swiper v-else-if="homeData.banners && homeData.banners.length" class="configured" :indicator-dots="homeData.banners.length > 1"
