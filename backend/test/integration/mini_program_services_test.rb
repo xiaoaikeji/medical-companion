@@ -21,6 +21,47 @@ class MiniProgramServicesTest < ActionDispatch::IntegrationTest
         overtime: { unit_minutes: 60, unit_cents: 5000, note: "private" } })
   end
 
+  test "only the current app and first open-area directory may promote an independently sellable project" do
+    refute read.key?("service_banner")
+    target = service("后页项目", @home, sort: 100)
+    20.times { |n| service("项目#{n}", @root) }
+    banner = { "enabled" => true, "service_id" => target.id, "line_one" => "标题一", "line_two" => "标题二",
+      "button" => "查看", "note" => "private" }
+    @a.update!(page_presentation: { service_banner: banner })
+    first = read
+    assert_equal banner.except("enabled", "note"), first.fetch("service_banner")
+    assert_not_includes first["items"].pluck("id"), target.id
+    second = read(page: 2)
+    assert_includes second["items"].pluck("id"), target.id
+    refute second.key?("service_banner")
+    refute read(category_id: @root.id).key?("service_banner")
+    refute read(target.id).key?("service_banner")
+    refute read(app: @b).key?("service_banner")
+    reject_query(400, "invalid_query", service_id: target.id)
+    [ { "enabled" => false }, { "line_one" => "" }, { "service_id" => -1 }, { "button" => 1 } ].each do |change|
+      @a.update!(page_presentation: { service_banner: banner.merge(change) })
+      refute read.key?("service_banner")
+    end
+    %w[B C].each do |theme|
+      @a.update!(page_presentation: { appearance: theme, service_banner: banner })
+      refute read.key?("service_banner")
+    end
+    @a.update!(page_presentation: { appearance: "A", service_banner: banner })
+    @other.update!(enabled: false)
+    reject_query(422, "area_unavailable", area_id: @other.id)
+    assert_equal target.id, read.dig("service_banner", "service_id")
+    @home.update_column(:state, "disabled")
+    refute read.key?("service_banner")
+    @home.update_column(:state, "active")
+    target.update!(rules: target.rules.merge("sale_closed" => true))
+    refute read.key?("service_banner")
+    reject_query(404, "service_unavailable", target.id)
+    @a.update!(status: "disabled")
+    get path(nil), params: { area_id: @area.id }
+    assert_response :forbidden
+    refute response.parsed_body.key?("service_banner")
+  end
+
   test "public list and detail share ordered first-level categories, price and explicitly public fields" do
     parent = service("全日陪诊", @root, sort: 2, recommend: true)
     other = service("上门陪护", @home, location_type: "home")

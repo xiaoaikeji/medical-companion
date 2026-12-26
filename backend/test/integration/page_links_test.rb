@@ -203,6 +203,69 @@ class PageLinksTest < ActionDispatch::IntegrationTest
     assert_select "form[action=?]", admins_app_page_presentation_path(app)
   end
 
+  test "a service banner is opt in, app scoped, versioned and independent of shared links and legacy forms" do
+    app = App.create!(provider: "wechat", appid: "wx-banner-one", status: "active")
+    other = App.create!(provider: "wechat", appid: "wx-banner-two", status: "active")
+    service = Service.create!(category: Category.create!(kind: "service", name: "门诊"),
+      name: "隔离项目", enabled: true, price: 10000, duration: 60, rules: { requires_presence: true, no_skill_required: true })
+    path = admins_app_page_presentation_path(app)
+    form = MiniProgramPresentation.for(app).settings
+    form["tabs"].each_value { |row| row["enabled"] = row["enabled"] ? "1" : "0" }
+    banner = { enabled: "1", service_id: service.id, line_one: "隔离标题", line_two: "第二行", button: "查看项目" }
+    save = ->(**changes) { patch path, params: { presentation: form.merge("lock_version" => app.reload.lock_version).merge(changes.stringify_keys) } }
+
+    sign_in_as("operator")
+    save.call(service_banner: banner)
+    assert_response :forbidden
+    assert_empty app.reload.page_presentation
+    delete destroy_admin_session_path
+    sign_in_as("super_admin")
+    link = create_banner("共享图片")
+    get admins_mini_program_appearance_path(app_id: app.id)
+    assert_select "select#banner-service option[value=?]", service.id.to_s
+    assert_select "input[name='presentation[service_banner][enabled]'][checked]", count: 0
+    [ { service_id: "1x" }, { service_id: nil }, { line_one: " " }, { line_one: " 首行" }, { line_two: "换\n行" },
+      { button: "字" * 13 }, { enabled: "true" } ].each do |change|
+      save.call(service_banner: banner.merge(change))
+      assert_response :unprocessable_content
+      assert_select ".invalid-feedback, [role=alert]", minimum: 1
+      assert_empty app.reload.page_presentation
+    end
+    initial = app.lock_version
+    save.call(service_banner: banner)
+    assert_response :see_other
+    expected = banner.stringify_keys.merge("enabled" => true)
+    assert_equal expected, app.reload.page_presentation.fetch("service_banner")
+    assert_empty other.reload.page_presentation
+    assert_equal [ link.id ], ids(config(app), "home_banner")
+    refute_includes response.body, "隔离标题"
+    refute_includes config(other).to_s, "隔离标题"
+    log = Log.find_by!(action: "app.page_presentation", target_type: "App", target_id: app.id)
+    refute_includes log.attributes.to_s, "隔离标题"
+    assert_no_changes -> { app.reload.lock_version } do
+      save.call(service_banner: banner)
+      assert_response :see_other
+      save.call(lock_version: initial, service_banner: { enabled: "0" })
+      assert_match(/已变更/, flash[:alert])
+    end
+    form["tabs"]["profile"]["label"] = "个人中心"
+    %w[B C A].each do |appearance|
+      save.call(appearance: appearance)
+      assert_response :see_other
+      assert_equal expected, app.reload.page_presentation.fetch("service_banner")
+      assert_equal "个人中心", app.page_presentation.dig("tabs", "profile", "label")
+      assert_equal appearance, app.page_presentation["appearance"]
+    end
+    service.update!(enabled: false)
+    save.call(service_banner: { enabled: "0" })
+    assert_response :see_other
+    assert_equal expected.merge("enabled" => false), app.reload.page_presentation.fetch("service_banner")
+    save.call(service_banner: banner)
+    assert_response :unprocessable_content
+    refute app.reload.page_presentation.dig("service_banner", "enabled")
+    assert_equal [ link.id ], ids(config(app), "home_banner")
+  end
+
   test "only super admins may save presentation and only for a WeChat mini program" do
     app = App.create!(provider: "wechat", appid: "wx-test-scope", status: "active")
     sign_in_as("operator")

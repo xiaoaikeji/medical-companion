@@ -66,6 +66,41 @@
           <% end %>
         </fieldset>
       </div>
+      <% banner = @presentation.service_banner %>
+      <% prefix = "presentation[service_banner]" %>
+      <fieldset class="border-top mt-4 pt-4">
+        <legend class="card-title mb-3 d-flex align-items-center gap-1">
+          外观 A 服务横幅
+          <%= render "admins/shared/field_help", label: "查看服务横幅说明",
+                text: "仅用于当前小程序。启用时请选择项目并填全两行标题和按钮文字。项目在所选地区可售时优先展示，点击进入详情。关闭或项目不可售时沿用原轮播。" %>
+        </legend>
+        <div class="row g-3">
+          <div class="col-12">
+            <label class="form-check form-switch mb-0">
+              <%= hidden_field_tag "#{prefix}[enabled]", "0", id: nil %>
+              <%= check_box_tag "#{prefix}[enabled]", "1", banner["enabled"] == true, class: "form-check-input", role: "switch" %>
+              <span class="form-check-label">启用服务横幅</span>
+            </label>
+          </div>
+          <div class="col-12 col-lg-6">
+            <% error = @presentation.errors[:service_id].first %>
+            <%= label_tag "banner-service", "关联服务项目", class: "form-label" %>
+            <%= select_tag "#{prefix}[service_id]", options_for_select(banner_services, banner["service_id"]),
+                  id: "banner-service", include_blank: "选择服务项目", class: class_names("form-select", "is-invalid": error),
+                  data: { enhanced_select: "search" }, aria: { describedby: ("banner-service-error" if error) } %>
+            <%= tag.div error, id: "banner-service-error", class: "invalid-feedback d-block" if error %>
+          </div>
+          <% MiniProgramPresentation::BANNER_TEXT.each do |key, (label, limit)| %>
+            <div class="col-12 col-lg-6">
+              <% error = @presentation.errors[key].first %>
+              <%= label_tag "banner-#{key}", "#{label}（最多 #{limit} 个字符）", class: "form-label" %>
+              <%= text_field_tag "#{prefix}[#{key}]", banner[key], id: "banner-#{key}",
+                    class: class_names("form-control", "is-invalid": error), aria: { describedby: ("banner-#{key}-error" if error) } %>
+              <%= tag.div error, id: "banner-#{key}-error", class: "invalid-feedback d-block" if error %>
+            </div>
+          <% end %>
+        </div>
+      </fieldset>
     </div>
     <div class="card-footer">
       <div class="<%= admin_form_actions_class %>">

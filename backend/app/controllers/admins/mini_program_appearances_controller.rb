@@ -10,11 +10,15 @@ module Admins
 
     def update
       tab_keys = MiniProgramPresentation::TABS.keys.index_with { %i[label sort_order enabled] }
-      input = params.expect(presentation: [ :appearance, :lock_version, { tabs: tab_keys } ])
-      @presentation = MiniProgramPresentation.new(input.except(:lock_version).to_h)
+      input = params.expect(presentation: [ :appearance, :lock_version,
+        { tabs: tab_keys, service_banner: MiniProgramPresentation::BANNER_FIELDS } ])
+      current = MiniProgramPresentation.for(@app)
+      @presentation = MiniProgramPresentation.new(appearance: input[:appearance], tabs: input[:tabs]&.to_h,
+        service_banner: current.service_banner)
+      @presentation.edit_banner(input[:service_banner].to_h) if input.key?(:service_banner)
       # An editor opened before the feedback entry was added only submits the original two rows.
       if @presentation.tabs && !@presentation.tabs.key?("feedback")
-        @presentation.tabs["feedback"] = MiniProgramPresentation.for(@app).tabs.fetch("feedback")
+        @presentation.tabs["feedback"] = current.tabs.fetch("feedback")
       end
       @presentation_version = input[:lock_version]
       unless @presentation.valid?
@@ -36,6 +40,19 @@ module Admins
     end
 
     private
+
+    helper_method :banner_services
+
+    def banner_services
+      selected = Directory.id(@presentation.service_banner["service_id"])
+      choices = Service.for_sale.order(:sort, :id).pluck(:name, :code, :id).map do |name, code, id|
+        [ "#{name} · #{code}", id ]
+      end
+      if selected && choices.none? { |_, id| id == selected }
+        choices.unshift([ "原项目不可售 · ##{selected}", selected ])
+      end
+      choices
+    end
 
     def load_apps
       @apps = App.wechat_mini_programs.order(:nickname, :appid)

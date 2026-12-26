@@ -21,7 +21,12 @@ module Api
           return render_error(:unprocessable_content, "category_unavailable", "服务分类不可用，请重新选择")
         end
 
-        render json: @catalog.list(category_id, page)
+        result = @catalog.list(category_id, page)
+        if page == 1 && category_id.nil?
+          banner = MiniProgramPresentation.for(@app).public_service_banner
+          result[:service_banner] = banner if banner && @catalog.available?(banner.fetch(:service_id))
+        end
+        render json: result
       end
 
       def show

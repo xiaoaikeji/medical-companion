@@ -32,6 +32,9 @@ module Directory
         has_more: items.size > PAGE_SIZE, items: items.first(PAGE_SIZE).map { |row| summary(row) })
     end
 
+    # The configured target may be outside the first page or the homepage categories.
+    def available?(id) = services.exists?(id: id)
+
     def detail(id)
       row = services.find_by(id: id)
       return unless row
