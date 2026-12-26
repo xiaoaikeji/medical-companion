@@ -164,17 +164,17 @@ class WithdrawalHandlingTest < ActionDispatch::IntegrationTest
     sign_in @operator
     context = { payee_id: @worker.id, back: { page: 2 }, q: @worker.user_no, app_id: @withdrawal.app_id }
     detail = context.merge(record: @withdrawal.id)
-    [ [ 0, "审核提现" ], [ 1, "标记打款中" ], [ 5, "登记打款结果" ] ].each do |state, label|
+    [ [ 0, "审核提现", "审核提现" ], [ 1, "办理打款", "标记打款中" ], [ 5, "登记结果", "登记打款结果" ] ].each do |state, label, title|
       action = admins_withdrawals_path(detail.merge(handle: state))
       assert_no_difference([ "Fund.count", "Log.where(category: 'withdrawal').count", "@withdrawal.reload.lock_version" ]) do
         get admins_withdrawals_path(context)
-        assert_select "td a[href=?]", admins_withdrawals_path(detail), text: "查看"
+        assert_select "td a[href=?]", admins_withdrawals_path(detail), text: "查看详情"
         assert_select "td a[href=?]", action, text: label
         get admins_withdrawals_path(detail)
         assert_select "#withdrawal-detail[data-reopen]"
         assert_select "#withdrawal-handling, #transfer_review_ticket", false
         get action
-        assert_select "#withdrawal-handling[data-reopen] .modal-title", text: label
+        assert_select "#withdrawal-handling[data-reopen] .modal-title", text: title
         assert_select "#withdrawal-detail", false
         assert_select "form[action=?]", handle_admins_withdrawal_path(@withdrawal, context.merge(handle: state))
         assert_private response.body
@@ -182,7 +182,7 @@ class WithdrawalHandlingTest < ActionDispatch::IntegrationTest
       if state == 5
         sign_in @peer
         get admins_withdrawals_path(context)
-        assert_select "td a", count: 1, text: "查看"
+        assert_select "td a", count: 1, text: "查看详情"
         get action
         assert_response :not_found
         sign_in @operator
@@ -192,7 +192,150 @@ class WithdrawalHandlingTest < ActionDispatch::IntegrationTest
       assert_response :not_found
     end
     get admins_withdrawals_path(context)
-    assert_select "td a", count: 1, text: "查看"
+    assert_select "td a", count: 1, text: "查看详情"
+  end
+
+  test "last filtered page disappears but each next dialog opens once with fresh scope, ticket and no verification" do
+    @wallet.cancel!(@withdrawal.withdrawal_no)
+    enable_withdrawals(limit: 25, fee: 200)
+    rows = Array.new(21) { request_row(1000) }
+    @withdrawal = rows.first
+    sign_in @operator
+    filters = { q: @worker.user_no, channel: "bank", status: "0", app_id: @withdrawal.app_id, payee_id: @worker.id,
+      date_range: Date.current.iso8601, back: { page: 4, q: "example" } }
+    get admins_withdrawals_path(filters.merge(page: 2))
+    assert_select "tbody tr", 1
+    approval = instruction("approve")
+    post handle_admins_withdrawal_path(@withdrawal, filters.merge(page: 2, handle: 0)), params: { transfer_review: approval }
+    assert_response :see_other
+    location = response.location
+    assert_not_includes location, approval[:ticket]
+    assert_not_includes location, approval[:stamp]
+    assert_no_difference([ "Fund.count", "Log.where(category: 'withdrawal').count" ]) { follow_redirect! }
+    assert_response :ok
+    assert_select "tbody tr", 20
+    assert_select "tbody", text: /#{@withdrawal.withdrawal_no}/, count: 0
+    assert_select "a[href=?]", admins_user_path(@worker, filters[:back])
+    assert_select "#withdrawal-handling[data-reopen] .modal-title", text: "标记打款中"
+    assert_select "#transfer_review_stamp, [data-verify-account]", count: 0
+    start = css_select("#transfer_review_ticket").sole["value"]
+    refute_equal approval[:ticket], start
+    assert_equal [ 3000, 21000 ], balances
+    action = handle_admins_withdrawal_path(@withdrawal, filters.merge(handle: 1))
+    assert_select "form[action=?]", action
+    get location
+    assert_select "#withdrawal-handling", false
+    post action, params: { transfer_review: { checked: "1", ticket: start, decision: "start" } }
+    assert_response :see_other
+    assert_no_difference([ "Fund.count", "Log.where(category: 'withdrawal').count" ]) { follow_redirect! }
+    assert_select "#withdrawal-handling[data-reopen] .modal-title", text: "登记打款结果"
+    assert_select "#transfer_review_stamp[value='']"
+    assert_select "#transfer_review_checked[checked]", false
+    assert_select "form[action=?]", handle_admins_withdrawal_path(@withdrawal, filters.merge(handle: 5))
+    assert_private response.body
+    refute_equal start, css_select("#transfer_review_ticket").sole["value"]
+    assert_equal [ 3000, 21000 ], balances
+    post action, params: { transfer_review: { checked: "1", ticket: start, decision: "start" } }
+    assert_redirected_to admins_withdrawals_path(filters)
+    follow_redirect!
+    assert_select "#withdrawal-handling", false
+    assert_equal 1, Log.where(action: "withdrawal.start").count
+  end
+
+  test "replay, competing handler and rights changes cannot open the next step" do
+    sign_in @operator
+    request = instruction("approve")
+    path = handle_admins_withdrawal_path(@withdrawal, status: "0", handle: 0)
+    post path, params: { transfer_review: request }
+    assert_response :see_other
+    service(@peer).call(instruction("start", actor: @peer))
+    follow_redirect!
+    assert_response :ok
+    assert_select "#withdrawal-handling", false
+    post path, params: { transfer_review: request }
+    assert_redirected_to admins_withdrawals_path(status: "0")
+    follow_redirect!
+    assert_select "#withdrawal-handling", false
+    assert_equal @peer.id, @withdrawal.reload.handler_id
+    sign_in @peer
+    assert_raises(Patients::Denied) { service(@peer).verify!(request[:ticket]) }
+  end
+
+  test "scoped transfer preserves the log source when leaving the payable list" do
+    sign_in @operator
+    submit_transfer(instruction("approve"))
+    grant = Setting.find_by!(key: "admin_user_access:#{@operator.id}")
+    grant.update!(settings: grant.settings.merge("app_ids" => [ @withdrawal.app_id ], "user_ids" => [ @worker.id ]))
+    event = Log.find_by!(action: "withdrawal.approve")
+    origin = { from_log: event.id, back: { page: 3 }, app_id: @withdrawal.app_id, status: "1" }
+    get admins_withdrawals_path(origin)
+    assert_select "td a", text: "办理打款"
+    post handle_admins_withdrawal_path(@withdrawal, origin.merge(handle: 1)), params: { transfer_review: instruction("start") }
+    follow_redirect!
+    assert_response :ok
+    assert_select "tbody tr", count: 0
+    assert_select "a[href=?]", admins_operation_log_path(event, page: 3)
+    assert_select "#withdrawal-handling .modal-title", text: "登记打款结果"
+    assert_select "form[action=?]", handle_admins_withdrawal_path(@withdrawal, origin.merge(handle: 5))
+    assert_no_match(/当前可用|当前冻结|可用余额 \d/, response.body)
+    assert_private response.body
+  end
+
+  test "rejection, stale approval and a forged resume cannot open an action" do
+    sign_in @operator
+    approval = instruction("approve")
+    path = handle_admins_withdrawal_path(@withdrawal, status: "0", handle: 0)
+    [ instruction("reject"), approval ].each do |request|
+      post path, params: { transfer_review: request }
+      assert_redirected_to admins_withdrawals_path(status: "0")
+      follow_redirect!
+      assert_select "#withdrawal-handling", false
+      assert_equal [ 24000, 0 ], balances
+    end
+    get admins_withdrawals_path(resume: "invented", record: @withdrawal.id, handle: 1)
+    assert_select "#withdrawal-handling", false
+    assert_equal [ 1, 2, 3 ], Fund.order(:id).pluck(:kind)
+  end
+
+  test "review-only actor never gets a transfer prompt or authority" do
+    permission = Admin.instance_method(:handle_transfers?)
+    Admin.define_method(:handle_transfers?) { false }
+    sign_in @operator
+    post handle_admins_withdrawal_path(@withdrawal, status: "0", handle: 0), params: { transfer_review: instruction("approve") }
+    assert_redirected_to admins_withdrawals_path(status: "0")
+    get admins_withdrawals_path
+    assert_select "td a", count: 1, text: "查看详情"
+    assert_select "#withdrawal-handling", false
+    post handle_admins_withdrawal_path(@withdrawal, handle: 1), params: { transfer_review: instruction("start") }
+    assert_response :not_found
+    assert @withdrawal.reload.payable?
+  ensure
+    Admin.define_method(:handle_transfers?, permission)
+  end
+
+  test "a pending transfer error returns to its own dialog and revocation between steps stops continuation" do
+    sign_in @operator
+    submit_transfer(instruction("approve"))
+    path = handle_admins_withdrawal_path(@withdrawal, status: "1", handle: 1)
+    post path, params: { transfer_review: instruction("start") }
+    assert_response :see_other
+    grant = Setting.find_by!(key: "admin_user_access:#{@operator.id}")
+    original = grant.settings.deep_dup
+    grant.update!(settings: original.merge("app_ids" => [ @apps.first.id ]))
+    follow_redirect!
+    assert_select "#withdrawal-handling", false
+    grant.update!(settings: original.merge("app_ids" => [ @apps.last.id ]))
+    post handle_admins_withdrawal_path(@withdrawal, status: "1", handle: 5),
+      params: { transfer_review: instruction("failed").except(:confirmed_failure) }
+    assert_response :see_other
+    follow_redirect!
+    assert_select "#withdrawal-handling .modal-title", text: "登记打款结果"
+    assert_private response.body
+    assert @withdrawal.reload.processing?
+    assert_equal [ 4000, 20000 ], balances
+    post handle_admins_withdrawal_path(@withdrawal, status: "1", handle: 5), params: { transfer_review: instruction("failed") }
+    assert_redirected_to admins_withdrawals_path(status: "1")
+    assert_equal [ 24000, 0 ], balances
   end
 
   test "only the current scoped handler can submit or view, logs and ordinary responses stay masked" do
@@ -210,7 +353,10 @@ class WithdrawalHandlingTest < ActionDispatch::IntegrationTest
     post handle_admins_withdrawal_path(@withdrawal, q: @worker.user_no), params: {
       transfer_review: { ticket: receipt, stamp: info["stamp"], decision: "approve", checked: "1" }
     }
-    assert_redirected_to admins_withdrawals_path(q: @worker.user_no)
+    assert_response :see_other
+    follow_redirect!
+    assert_select "#withdrawal-handling .modal-title", text: "标记打款中"
+    assert_select "form[action=?]", handle_admins_withdrawal_path(@withdrawal, q: @worker.user_no, handle: 1)
     post verify_account_admins_withdrawal_path(@withdrawal), params: { ticket: receipt }
     assert_response :not_found
     submit_transfer(instruction("start"))
@@ -226,7 +372,9 @@ class WithdrawalHandlingTest < ActionDispatch::IntegrationTest
     assert_response :not_found
     scope.update!(settings: restored)
     post handle_admins_withdrawal_path(@withdrawal), params: { transfer_review: payment }
-    assert_response :see_other
+    assert_redirected_to admins_withdrawals_path
+    follow_redirect!
+    assert_select "#withdrawal-handling", false
     assert @withdrawal.reload.paid?
     get admins_withdrawals_path(record: @withdrawal.id)
     assert_response :success

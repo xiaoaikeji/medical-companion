@@ -3,6 +3,13 @@
   const dialog = document.querySelector("#withdrawal-handling");
   if (!dialog) return;
   const form = dialog.querySelector("form");
+  // Refresh and history navigation return to the original filtered list.
+  // Never restore a handled form, account or proof from the back/forward cache.
+  const list = form.querySelector("[data-return-url]").dataset.returnUrl;
+  window.history.replaceState(window.history.state, "", list);
+  window.addEventListener("pageshow", event => {
+    if (event.persisted) window.location.replace(list);
+  });
   const select = form.querySelector("select");
   const verify = form.querySelector("[data-verify-account]");
   if (!verify) return;

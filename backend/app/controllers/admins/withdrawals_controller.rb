@@ -21,7 +21,6 @@ module Admins
       end
       if Withdrawal::STATES.keys.map(&:to_s).include?(params[:status])
         @filters[:status] = params[:status]
-        rows = rows.where(status: @filters[:status])
       end
       if Withdrawals::Rules::CHANNELS.key?(params[:channel])
         @filters[:channel] = params[:channel]
@@ -37,8 +36,22 @@ module Admins
         accounts = user_access.users.where("user_no LIKE ?", term).select(:id)
         rows = rows.where("withdrawal_no LIKE ?", term).or(rows.where(user_id: accounts))
       end
-      @pagy, @records = pagy(:offset, rows.preload(:user).order(id: :desc), limit: 20)
-      return redirect_to admins_withdrawals_path(@base.merge(page: @pagy.last)) if @pagy.page > @pagy.last
+      # A successful transition can remove the row from a status filter.
+      # Keep the listing filtered, and recheck all other constraints for the
+      # one dialog requested by this administrator's redirect.
+      eligible = rows
+      rows = rows.where(status: @filters[:status]) if @filters[:status]
+      listing = rows.preload(:user).order(id: :desc)
+      @pagy, @records = pagy(:offset, listing, limit: 20)
+      if @pagy.page > @pagy.last
+        unless params.key?(:resume)
+          flash.keep(:notice)
+          flash.keep(:alert)
+          return redirect_to admins_withdrawals_path(@base.merge(page: @pagy.last))
+        end
+        @pagy, @records = pagy(:offset, listing, limit: 20, page: @pagy.last)
+      end
+      return resume_dialog(eligible) if params.key?(:resume)
 
       return unless params.key?(:record)
       @record = rows.preload(:user, :funds).find(Directory.id(params[:record]))
@@ -83,15 +96,17 @@ module Admins
           "start" => "已标记打款中，仅本次经办人可核对收款信息和登记结果",
           "paid" => "已登记打款成功，勿重复转账", "failed" => "已登记确认失败并全额解冻" }.fetch(input[:decision])
       end
-      redirect_to admins_withdrawals_path(return_context), notice: message, status: :see_other
+      context = return_context
+      if result == :recorded && (status = { "approve" => 1, "start" => 5 }[input[:decision]])
+        queue_dialog(context, status, advancing: true)
+      end
+      redirect_to admins_withdrawals_path(context), notice: message, status: :see_other
     rescue Patients::Denied, ActiveRecord::RecordNotFound
       head :not_found
     rescue Catalog::Error, MediaUpload::Invalid, MediaUpload::Failed => error
       context = return_context
-      row = user_access.withdrawals.find_by(id: Directory.id(params[:id]))
-      if row && operation(row) && params[:handle] == row.status.to_s && (!context[:status] || context[:status] == row.status.to_s)
-        context.merge!(record: row.id, handle: row.status)
-      end
+      expected = Withdrawals::Handling::FROM[input[:decision]]
+      queue_dialog(context, expected) if expected && params[:handle] == expected.to_s
       warning = input&.[](:decision) == "paid" ? "。若已转账，只补登记，切勿再次转账。" : ""
       redirect_to admins_withdrawals_path(context), alert: "#{error.message}#{warning}", status: :see_other
     end
@@ -100,11 +115,31 @@ module Admins
 
     def handling = Withdrawals::Handling.new(current_admin, params[:id])
 
+    # The one-use redirect carries no account data, ticket or verification.
+    # It cannot grant authority. The GET must resolve scope and operation anew.
+    def queue_dialog(context, status, advancing: false)
+      row = user_access.withdrawals.find_by(id: Directory.id(params[:id]), status: status)
+      return unless row && operation(row)
+      return if advancing && row.payable? && row.reviewer_id != current_admin.id
+
+      context[:resume] = SecureRandom.hex(12)
+      flash[:withdrawal_dialog] = [ context[:resume], current_admin.id, row.id, row.status, row.lock_version ]
+    end
+
+    def resume_dialog(eligible)
+      nonce, actor, id, status, version = flash[:withdrawal_dialog]
+      return unless nonce.present? && params[:resume] == nonce && actor == current_admin.id
+
+      row = eligible.preload(:user).find_by(id: id, status: status, lock_version: version)
+      return unless row && (@operation = operation(row))
+      @record = row
+    end
+
     def operation(row)
       return "审核提现" if row.pending? && user_access.review_withdrawals?
       return unless user_access.handle_transfers?
-      return "标记打款中" if row.payable?
-      "登记打款结果" if row.processing? && row.handler_id == current_admin.id
+      return "办理打款" if row.payable?
+      "登记结果" if row.processing? && row.handler_id == current_admin.id
     end
 
     def return_context

@@ -78,7 +78,7 @@
               <% context = @base.merge(page: (@pagy.page if @pagy.page > 1), record: row.id).compact %>
               <div class="d-flex flex-wrap align-items-center gap-2">
                 <%= link_to admins_withdrawals_path(context), class: "btn btn-sm btn-info text-nowrap" do %>
-                  <%= render "layouts/admins/icon", name: :eye %>查看
+                  <%= render "layouts/admins/icon", name: :eye %>查看详情
                 <% end %>
                 <% if (label = operation(row)) %>
                   <%= link_to admins_withdrawals_path(context.merge(handle: row.status)), class: "btn btn-sm btn-primary text-nowrap" do %>
