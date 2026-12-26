@@ -1,9 +1,10 @@
 <script setup>
 import { selectPhoto } from '@/utils/native.js'
 import { careIcons } from '@/config/care-icons.js'
-import { secondAppearance } from '@/store/appearance.js'
+import JoinThird from './components/join_third.vue'
+import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
 import { ref, computed, reactive, watch } from 'vue'
-import { privatePage, user, lab, consume, changeRole, allowed, toast, businessTime } from '@/store/local.js'
+import { go, privatePage, user, lab, consume, changeRole, allowed, toast, businessTime } from '@/store/local.js'
 import { canApply, submitApplication } from '@/utils/family.js'
 import { localTime } from '@/utils/format.js'
 
@@ -43,7 +44,7 @@ const pageTitle = computed(() =>
   step.value === '说明'
     ? '服务人员入驻'
     : step.value === '申请'
-      ? secondApply.value && isResubmit.value
+      ? (secondApply.value || thirdAppearance.value) && isResubmit.value
         ? '修改并补交'
         : '入驻申请'
       : '申请进度',
@@ -310,7 +311,7 @@ function toggleAgreed() {
 
 function openProgress() {
   if (!valid.value) return
-  if (application.value) {
+  if (application.value || thirdAppearance.value) {
     step.value = '进度'
     uni.pageScrollTo({ scrollTop: 0, duration: 0 })
     return
@@ -462,11 +463,13 @@ function review(e) {
 <template>
   <page-meta :page-style="panel ? 'overflow:hidden' : ''" />
   <view
-    class="care-page bc"
+    class="care-page"
     :class="{
       'care-second': secondIntro || secondApply || secondProgress,
       'b-join-page': secondIntro,
-      'b-apply-page': secondApply,
+      'bc': !thirdAppearance || step === '申请',
+      'c-join': thirdAppearance,
+      'b-apply-page': secondApply || (thirdAppearance && step === '申请'),
       'b-progress-page': secondProgress,
       'b-progress-has-dock': secondProgress && progressState.hasAction,
     }"
@@ -474,11 +477,17 @@ function review(e) {
   >
     <view class="care-header"
       ><custom-page-header
-        :inverse="!(secondIntro || secondApply || secondProgress)"
+        :inverse="!(thirdAppearance || secondIntro || secondApply || secondProgress)"
         back
         :title="pageTitle"
     /></view>
-    <template v-if="step === '说明' && lab.open">
+    <join-third v-if="thirdAppearance && step !== '申请'"
+      :intro="step === '说明' && !application" :open="lab.open" :requirements="requirements" :skills="SKILLS"
+      :state="progressState" :number="application?.id" :applicant="application?.name" :area="regionSummary"
+      :skill="application?.skill" :expiry="application?.expiry" :options="SECOND_REVIEW_OPTIONS"
+      :selected="reviewIndex" :switching="switching" @apply="edit" @progress="openProgress"
+      @workbench="enterWorkbench" @review="review({ detail: { value: $event } })" @contact="go('ucenter/organization')" />
+    <template v-else-if="step === '说明' && lab.open">
       <template v-if="secondIntro">
         <view class="b-hero">
           <image class="b-hero-art" src="/static/care/recruit-second.jpg" mode="aspectFill" />
@@ -557,7 +566,7 @@ function review(e) {
       </template>
     </template>
     <template v-else-if="step === '申请'">
-      <template v-if="secondApply">
+      <template v-if="secondApply || thirdAppearance">
         <view class="b-apply-body">
           <view v-if="closedForNew" class="b-apply-notice b-apply-notice-closed" role="alert">
             <view class="b-apply-notice-title">已暂停接受新申请</view>
@@ -681,7 +690,7 @@ function review(e) {
                   <text class="b-apply-req">*</text>
                 </view>
                 <text class="b-apply-status-tag" :class="{ 'b-apply-status-done': Boolean(form.material) }">{{
-                  form.material ? '已选择' : '待上传'
+                  form.material ? '已选择' : thirdAppearance ? '待选择' : '待上传'
                 }}</text>
               </view>
               <view
@@ -763,7 +772,8 @@ function review(e) {
             @tap="toggleAgreed"
           >
             <view class="b-apply-check" :class="{ 'b-apply-check-on': form.agreed }" aria-hidden="true" />
-            <text class="b-agree-text">已核对资料，同意平台核实身份、服务范围及技能</text>
+            <view v-if="thirdAppearance" class="b-agree-text">已核对资料，同意平台核实<text class="verify-items">身份、服务范围及技能</text></view>
+            <text v-else class="b-agree-text">已核对资料，同意平台核实身份、服务范围及技能</text>
           </view>
 
           <view class="b-apply-footnote">仅填写虚构资料用于静态预览，不会上传真实证件或发起真实申请。</view>
@@ -2541,5 +2551,30 @@ function review(e) {
   .b-cta-press {
     transform: none;
   }
+}
+.c-join {
+  --care-background:#f4f5f9; --care-card:#fff; --care-text:#24262c; --care-copy:#4b525e;
+  --care-muted:#69707c; --care-action:#ee752c; --care-tint:#ecfaf8; --care-link:#167774;
+  --apply-ink:#212329; --apply-copy:#49505d; --apply-sep:#eaedf0; --care-gutter:32rpx;
+  background:#f4f5f9; color:#232429;
+}
+.c-join .care-header { background:#fff; }
+.c-join .verify-items { display:inline-block; }
+.c-join .b-apply-body { padding-top:32rpx; }
+.c-join .b-apply-card,.c-join .b-agree-card { border-radius:24rpx; }
+.c-join .b-apply-card-head { padding-top:30rpx; padding-bottom:23rpx; }
+.c-join .b-apply-card-head::before {
+  display:inline-block; content:''; width:7rpx; height:27rpx; border-radius:8rpx;
+  margin-right:12rpx; background:#ef762e; vertical-align:-2rpx;
+}
+.c-join .b-apply-chip { min-height:40px; padding:0 20rpx; border-radius:44rpx; border-color:transparent; background:#f4f5f9; }
+.c-join .b-apply-chips .b-apply-chip { flex:1; padding:0 4rpx; }
+.c-join .b-apply-chip.bc-on { border-color:#51b9ae; }
+.c-join .b-apply-input { color:#232429; }
+.c-join .b-apply-input,.c-join .b-apply-date { font-size:max(14px,29rpx); }
+.c-join .b-proof-box:not(.b-proof-box-err) { border-color:#b9dbd8; background:#f3fbfa; }
+.c-join .b-apply-dock { padding-left:50rpx; padding-right:50rpx; box-shadow:none; }
+.c-join .b-apply-cta:not(.b-apply-cta-disabled),.c-join .b-panel-confirm:not(.b-apply-cta-disabled) {
+  background:#ef752d; box-shadow:none; font-weight:500;
 }
 </style>

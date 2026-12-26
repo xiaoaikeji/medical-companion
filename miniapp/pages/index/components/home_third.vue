@@ -8,7 +8,7 @@ const props = defineProps({
 })
 const emit = defineEmits([
   'choose', 'confirm', 'cancel', 'scenario', 'orders', 'select', 'service', 'retry',
-  'prices', 'join', 'plans', 'shared', 'people', 'feedback',
+  'prices', 'join', 'contact', 'plans', 'shared', 'people', 'feedback',
 ])
 const title = computed(() => props.appName.length > 7 ? props.appName.slice(0, 6) + '…' : props.appName)
 const canChoose = computed(() => props.regions.length > 1)
@@ -52,12 +52,8 @@ watch(() => props.cards, () => { missing.value = {} })
           </swiper-item>
         </swiper>
         <view class="quick">
-          <view class="entry">
-            <custom-consultation label="在线咨询">
-              <view class="contact" hover-class="press">
-                <image src="/static/care/c-chat.svg" />在线咨询<text>联系平台</text>
-              </view>
-            </custom-consultation>
+          <view class="entry contact" hover-class="press" aria-role="button" @tap="emit('contact')">
+            <image src="/static/care/c-chat.svg" />在线咨询<text>联系平台</text>
           </view>
           <view class="entry plan" hover-class="press" aria-role="button" @tap="emit('plans')">
             <image src="/static/care/c-plan.svg" />服务套餐<text>按需选卡</text>
@@ -174,8 +170,7 @@ watch(() => props.cards, () => { missing.value = {} })
 .family-copy { left:34%; width:41%; font-size:40rpx; top:39rpx; }
 .family-copy view { color:#d46031; font-size:46rpx; }
 .quick { display:flex; margin:0 -8rpx; padding:40rpx 0 51rpx; }
-.entry { flex:1; min-width:0; }
-.entry,.contact { display:flex; flex-direction:column; align-items:center; font-size:27rpx; line-height:38rpx; font-weight:600; text-align:center; }
+.entry { flex:1; min-width:0; display:flex; flex-direction:column; align-items:center; font-size:27rpx; line-height:38rpx; font-weight:600; text-align:center; }
 .entry image { width:96rpx; height:96rpx; margin-bottom:22rpx; }
 .entry text { color:#60686d; font-size:max(11px,23rpx); font-weight:400; line-height:34rpx; margin-top:5rpx; }
 

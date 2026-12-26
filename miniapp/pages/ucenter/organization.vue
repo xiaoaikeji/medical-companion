@@ -1,6 +1,7 @@
 <script setup>
 // #ifdef PEIZHEN_PREVIEW
-import { careAppearance, secondAppearance } from '@/store/appearance.js'
+import { careAppearance, secondAppearance, thirdAppearance } from '@/store/appearance.js'
+import { appName } from '@/store/app-configuration.js'
 import { preview } from '@/store/catalog.js'
 // #endif
 import { appearanceClass } from '@/store/appearance.js'
@@ -12,9 +13,11 @@ import { callOrganization } from '@/utils/call-organization.js'
 import { locationPoint, openLocation } from '@/utils/location.js'
 
 // #ifdef PEIZHEN_PREVIEW
-const orgTheme = computed(() => secondAppearance.value ? 'care-page care-second about-b' : appearanceClass.value)
+const orgTitle = computed(() => thirdAppearance.value ? '联系平台' : '关于我们')
+const showDesk = computed(() => thirdAppearance.value && ['ready', 'demo'].includes(configurationStatus.value))
+const orgTheme = computed(() => thirdAppearance.value ? 'contact-third' : secondAppearance.value ? 'care-page care-second about-b' : appearanceClass.value)
 const organization = computed(() => {
-  if (!secondAppearance.value) return organizationProfile.value
+  if (!secondAppearance.value && !thirdAppearance.value) return organizationProfile.value
   // 配置读取中或失败时，不能继续展示上次的机构、号码或导航点。
   if (configurationStatus.value !== 'ready') return {}
   const data = { ...organizationProfile.value }
@@ -24,6 +27,8 @@ const organization = computed(() => {
 })
 // #endif
 // #ifndef PEIZHEN_PREVIEW
+const orgTitle = '关于我们'
+const showDesk = false
 const orgTheme = appearanceClass
 const organization = organizationProfile
 // #endif
@@ -53,8 +58,9 @@ onShow(checkAppAccess)
 
 <template>
   <!-- #ifdef PEIZHEN_PREVIEW -->
-  <view v-if="secondAppearance && aboutState !== 'profile'" class="care-page care-second">
-    <view class="care-header"><custom-page-header title="关于我们" back /></view>
+  <view v-if="(secondAppearance && aboutState !== 'profile') || (thirdAppearance && !showDesk)"
+    class="care-page" :class="secondAppearance ? 'care-second' : 'contact-state'">
+    <view class="care-header"><custom-page-header :title="orgTitle" back /></view>
     <custom-page-status v-if="aboutState === 'loading'" class="entry" theme-class="entry-second" kind="loading" title="正在读取机构资料…" />
     <custom-page-status v-else-if="aboutState === 'error'" class="entry" theme-class="entry-second" kind="error"
       title="暂时无法读取机构资料" description="请稍后重试。" primary="重试" secondary="返回"
@@ -63,7 +69,7 @@ onShow(checkAppAccess)
     <custom-page-status v-else class="entry" theme-class="entry-second" kind="empty" title="暂无机构资料"
       description="机构简介和联系方式尚未发布" primary="返回" @primary="leaveOrganization" />
   </view>
-  <view v-else-if="preview && careAppearance && !hasIdentity && !hasContact && !organization.introduction" class="care-page">
+  <view v-else-if="!thirdAppearance && preview && careAppearance && !hasIdentity && !hasContact && !organization.introduction" class="care-page">
     <view class="care-header"><custom-page-header title="关于我们" inverse back /></view>
     <custom-page-status theme-class="care-state" kind="empty" title="暂无机构资料"
       description="机构简介和联系方式尚未发布" primary="返回" @primary="leaveOrganization" />
@@ -71,7 +77,23 @@ onShow(checkAppAccess)
   <template v-else>
   <!-- #endif -->
   <view class="organization-page" :class="orgTheme">
-    <view class="organization-header"><custom-page-header title="关于我们" back /></view>
+    <view class="organization-header"><custom-page-header :title="orgTitle" back /></view>
+    <!-- #ifdef PEIZHEN_PREVIEW -->
+    <template v-if="showDesk">
+      <view class="contact-cover">
+        <image src="/static/care/recruit-second.jpg" mode="aspectFill" aria-hidden="true" />
+        <view class="caption">有问题？<text>找客服</text></view>
+      </view>
+      <view class="contact-desk">
+        <view class="contact-intro">
+          <image src="/static/care/c-chat.svg" aria-hidden="true" />
+          <view><view class="contact-name">{{ appName }}</view>平台客服</view>
+        </view>
+        <image class="guide" src="/static/care/guide.png" mode="aspectFit" aria-hidden="true" />
+        <custom-consultation label="在线咨询"><view class="chat" hover-class="link-pressed">在线咨询</view></custom-consultation>
+      </view>
+    </template>
+    <!-- #endif -->
     <view v-if="hasIdentity || hasContact" class="organization-card">
       <view v-if="hasIdentity" class="organization-identity" :class="{ 'wide-image': showImage && imageRatio >= 1.5 }">
         <!-- #ifdef PEIZHEN_PREVIEW -->
@@ -103,7 +125,7 @@ onShow(checkAppAccess)
       <view class="intro-title">机构简介</view>
       <view class="organization-introduction">{{ organization.introduction }}</view>
     </view>
-    <view v-if="!hasIdentity && !hasContact && !organization.introduction" class="organization-card organization-status" role="status">
+    <view v-if="!showDesk && !hasIdentity && !hasContact && !organization.introduction" class="organization-card organization-status" role="status">
       {{ configurationStatus === 'loading' ? '正在读取机构资料' : configurationStatus === 'error' ? '机构资料暂不可用' : '暂无机构资料' }}
     </view>
   </view>
@@ -141,6 +163,24 @@ onShow(checkAppAccess)
 .appearance-themed .organization-card { border-radius: var(--appearance-radius); }
 .appearance-themed .route-link { color: var(--appearance-accent); background: var(--appearance-tint); }
 /* #ifdef PEIZHEN_PREVIEW */
+.organization-page.contact-third { background:linear-gradient(155deg,#f4a34e,#ffc36a 73%,#ffad52); color:#202124; }
+.contact-cover { position:relative; height:680rpx; overflow:hidden; }
+.contact-cover image { position:absolute; top:0; right:0; width:100%; height:100%; }
+.contact-cover::after { position:absolute; inset:0; content:''; background:linear-gradient(165deg,#ffc274 4%,transparent 45%),linear-gradient(0deg,#ffb961,transparent 26%); }
+.caption { position:relative; z-index:1; padding:42rpx 0 0 45rpx; font-size:64rpx; font-weight:1000; -webkit-text-stroke:2rpx; letter-spacing:2rpx; transform:skew(-7deg); text-shadow:0 4rpx white,0 -4rpx white,-4rpx 0 white,4rpx 0 white,0 8rpx #7d451739; }
+.caption text { color:#ee6622; }
+.contact-desk,.contact-third .organization-card { position:relative; background:#fff; margin:28rpx 46rpx; border-radius:40rpx; padding:0 34rpx; overflow-wrap:anywhere; }
+.contact-desk { margin-top:-104rpx; padding:32rpx 48rpx 42rpx; border-radius:60rpx; }
+.contact-intro { display:flex; align-items:center; gap:20rpx; font-size:26rpx; color:#9c501e; }
+.contact-intro image { width:94rpx; height:94rpx; flex:none; }
+.contact-name { font-size:34rpx; font-weight:600; color:#212126; line-height:1.5; }
+.guide { display:block; width:300rpx; height:310rpx; margin:4rpx auto 30rpx; }
+.chat { display:flex; align-items:center; justify-content:center; min-height:44px; height:88rpx; border-radius:50rpx; font-size:33rpx; background:#ee742c; color:white; }
+.link-pressed.chat { opacity:.75; }
+.contact-third .route-link,.contact-third .phone-field { color:#14736f; }
+.contact-third .route-link { background:#edf9f7; }
+.contact-third .organization-header { z-index:2; }
+.contact-state .care-header { background:#fff; }
 .organization-page.about-b { background:var(--care-background); color:var(--care-text); }
 .about-b .organization-card { margin:18rpx 0 0; border-radius:0; padding:0 32rpx; font-size:14px; }
 .about-b .organization-header + .organization-card { margin-top:0; }

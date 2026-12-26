@@ -164,15 +164,15 @@ test('C 停用后不再显示可登录状态，注销后仍须另作确认，A�
   assert.match(mount(lab).loginClass.value, /login-second/)
 })
 
-test('F02 B 只展示当前有效机构数据，加载、失败和停用收回旧资料，重试后恢复', () => {
+test('F02 B/C 只展示当前有效机构数据，加载、失败和停用收回旧资料，C 可在离线预览查看联系平台', () => {
   const organizationProfile = ref({ company_name: '虚构机构', mobile: ' 0000-0000000 ', address: '示例地址',
     address_longitude: 115, address_latitude: 35, image_url: '' })
-  const configurationStatus = ref('ready'), secondAppearance = ref(true)
+  const configurationStatus = ref('ready'), secondAppearance = ref(true), thirdAppearance = ref(false)
   const location = read('utils/location.js').split('export async function openLocation')[0]
     .replace(/^import .*$/gm, '').replace('export function', 'function')
   const page = runInNewContext(location + script('pages/ucenter/organization.vue') +
-    '\n;({ aboutState, organization, canNavigate, hasContact, imageRatio })', {
-    organizationProfile, configurationStatus, secondAppearance, ref, computed, watch() {}, onShow() {}, checkAppAccess() {},
+    '\n;({ orgTitle, showDesk, aboutState, organization, canNavigate, hasContact, imageRatio })', {
+    organizationProfile, configurationStatus, secondAppearance, thirdAppearance, ref, computed, watch() {}, onShow() {}, checkAppAccess() {},
   })
   assert.equal(page.aboutState.value, 'profile')
   assert.equal(page.organization.value.mobile, '0000-0000000')
@@ -194,6 +194,19 @@ test('F02 B 只展示当前有效机构数据，加载、失败和停用收回�
   assert.equal(page.aboutState.value, 'empty')
   secondAppearance.value = false
   assert.equal(page.organization.value, organizationProfile.value)
+  thirdAppearance.value = true
+  assert.equal(page.orgTitle.value, '联系平台')
+  assert.equal(page.showDesk.value, true)
+  organizationProfile.value = { mobile: ' 0000-0000000 ' }
+  assert.equal(page.organization.value.mobile, '0000-0000000')
+  for (const status of ['demo', 'loading', 'disabled', 'error']) {
+    configurationStatus.value = status
+    assert.equal(page.showDesk.value, status === 'demo')
+    assert.equal(page.organization.value.mobile, undefined)
+  }
+  assert.match(read('pages/index/components/home_third.vue'), /@tap="emit\('contact'\)"/)
+  assert.match(read('pages/index/index.vue'), /@contact="go\('ucenter\/organization'\)"/)
+  assert.match(read('pages/ucenter/organization.vue'), /<custom-consultation label="在线咨询">/)
 })
 
 test('F01 暂停后的错误仍留在暂停状态，明确恢复才退出', async () => {

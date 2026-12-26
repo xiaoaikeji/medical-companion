@@ -115,6 +115,7 @@ function createSyncVue() {
 
 function mountJoinScript({
   second = true,
+  third = false,
   open = true,
   application = null,
   valid = true,
@@ -149,6 +150,7 @@ function mountJoinScript({
     selectPhoto,
     careIcons: { document: '/static/care/document.png' },
     secondAppearance: state.secondAppearance,
+    thirdAppearance: ref(third),
     ref,
     computed,
     reactive,
@@ -262,26 +264,26 @@ test('B10, B11, and B12 scope care-second, page classes, and header inverse stri
   assert.match(template, /'b-join-page':\s*secondIntro/)
   assert.match(template, /'b-apply-page':\s*secondApply/)
   assert.match(template, /'b-progress-page':\s*secondProgress/)
-  assert.match(template, /:inverse="!\(secondIntro \|\| secondApply \|\| secondProgress\)"/)
+  assert.match(template, /:inverse="!\(thirdAppearance \|\| secondIntro \|\| secondApply \|\| secondProgress\)"/)
   assert.match(template, /<template v-if="secondIntro">/)
-  assert.match(template, /<template v-if="secondApply">/)
+  assert.match(template, /<template v-if="secondApply \|\| thirdAppearance">/)
   assert.match(template, /<template v-if="secondProgress">/)
   assert.doesNotMatch(template, /secondAppearance/)
 
-  // A/C application branch keeps original classes and preview behavior.
+  // A application branch keeps original classes and preview behavior.
   const applySection = template.match(/<template v-else-if="step === '申请'">([\s\S]*?)<template v-else-if="application">/)?.[1] || ''
   const legacyIdx = applySection.lastIndexOf('<template v-else>')
-  assert.ok(legacyIdx > 0, 'legacy A/C apply branch must exist')
+  assert.ok(legacyIdx > 0, 'legacy A apply branch must exist')
   const legacyApply = applySection.slice(legacyIdx)
   assert.match(legacyApply, /class="bc-card"/)
   assert.match(legacyApply, /class="bc-row proof proof-slot"/)
   assert.match(legacyApply, /@tap="panel = true"/)
   assert.match(legacyApply, /<custom-panel v-if="panel" title="确认申请"/)
 
-  // A/C progress branch keeps original markup and REVIEW_OPTIONS untouched.
+  // A progress branch keeps original markup and REVIEW_OPTIONS untouched.
   const progressSection = template.match(/<template v-else-if="application">([\s\S]*?)<custom-page-status/)?.[1] || ''
   const legacyProgIdx = progressSection.lastIndexOf('<template v-else>')
-  assert.ok(legacyProgIdx > 0, 'legacy A/C progress branch must exist')
+  assert.ok(legacyProgIdx > 0, 'legacy A progress branch must exist')
   const legacyProg = progressSection.slice(legacyProgIdx)
   assert.match(legacyProg, /class="bc-hero"/)
   assert.match(legacyProg, /class="bc-card"/)
@@ -941,4 +943,66 @@ test('共用写入口核实账号与原记录，停用后恢复也不能重用�
   assert.ok(submitApplication(a, data, true, state.nowMs, source))
   assert.equal(a.application.id, 'R9')
   assert.equal(a.application.status, '已驳回')
+})
+
+test('C 从本人进度查空记录、提交和原号补交，不经手机号查询或新开申请', async () => {
+  const { vm, state } = mountJoinScript({ second: false, third: true })
+  vm.openProgress()
+  assert.equal(vm.step.value, '进度')
+  assert.equal(vm.progressState.value, null)
+  vm.edit()
+  vm.form.name = '小林'
+  vm.selectRegion('北京')
+  assert.equal(vm.form.scope, '')
+  vm.selectScope('海淀区')
+  vm.selectSkill('代取报告')
+  await vm.proof()
+  vm.onExpiryChange({ detail: { value: '2028-12-01' } })
+  vm.openPreview()
+  assert.equal(vm.errorField.value, 'agreed')
+  vm.toggleAgreed()
+  vm.openPreview()
+  vm.closePanel()
+  assert.equal(vm.application.value, null)
+  vm.openPreview()
+  vm.submit()
+  vm.submit()
+  assert.equal(vm.progressState.value.key, 'pending')
+  assert.equal(vm.regionSummary.value, '北京 · 海淀区')
+  const id = vm.application.value.id
+  state.lab.open = false
+  vm.review({ detail: { value: 0 } })
+  vm.edit()
+  assert.equal(vm.pageTitle.value, '修改并补交')
+  assert.equal(vm.form.material, false)
+  assert.equal(vm.form.agreed, false)
+  await vm.proof()
+  vm.toggleAgreed()
+  vm.openPreview()
+  vm.submit()
+  assert.equal(vm.application.value.id, id)
+  assert.equal(vm.progressState.value.key, 'pending')
+  vm.review({ detail: { value: 1 } })
+  vm.enterWorkbench()
+  assert.deepEqual(state.roleChangedCalls, [])
+  vm.review({ detail: { value: 3 } })
+  vm.enterWorkbench()
+  assert.deepEqual(state.roleChangedCalls, [true])
+  assert.equal(vm.application.value.rest, true)
+})
+
+test('C 换号、停用或关闭新入驻后旧确认不能写入', async () => {
+  for (const change of [s => { s.user.value = localAccount('other') }, s => { s.valid.value = false }, s => { s.lab.open = false }]) {
+    const { vm, state } = mountJoinScript({ second: false, third: true })
+    const before = state.user.value
+    vm.edit()
+    Object.assign(vm.form, { name: '模拟申请人', expiry: '2028-01-01', agreed: true, material: true })
+    vm.openPreview()
+    assert.equal(vm.panel.value, true)
+    change(state)
+    vm.submit()
+    assert.equal(before.application, null)
+    assert.equal(state.user.value.application, null)
+    assert.equal(vm.panel.value, false)
+  }
 })

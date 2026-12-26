@@ -178,7 +178,7 @@ onPullDownRefresh(async () => {
     :tabs="thirdTabs" :category="thirdCategory" :cards="thirdCards" :failed="error" :loading="!catalog"
     @select="thirdCategory = $event" @service="openService" @retry="refreshCatalog" @scenario="previewThirdScene"
     @choose="sheet = regions.length > 1" @cancel="sheet = false" @confirm="sheet && selectRegion($event)"
-    @prices="viewPrices" @orders="requireUser() && openOrders('全部')" @plans="go('benefits/cards')"
+    @contact="go('ucenter/organization')" @prices="viewPrices" @orders="requireUser() && openOrders('全部')" @plans="go('benefits/cards')"
     @join="showRecruitment && requireUser() && go('join/index')" @people="go('people/index')"
     @shared="go('people/shared')" @feedback="go('ucenter/feedback')" />
   <template v-else>
