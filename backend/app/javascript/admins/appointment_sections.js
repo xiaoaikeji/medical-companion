@@ -71,4 +71,3 @@ document.addEventListener("DOMContentLoaded", () => {
   if (location.hash && !reopened) showHash(true);
   else remember(chosen);
 });
-

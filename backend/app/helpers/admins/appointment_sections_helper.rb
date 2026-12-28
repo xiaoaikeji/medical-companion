@@ -111,4 +111,3 @@ module Admins::AppointmentSectionsHelper
     end
   end
 end
-
