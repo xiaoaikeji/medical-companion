@@ -29,7 +29,7 @@
         <div class="col-12 col-sm-6 col-xl-2">
           <%= form.select :actor_id, [["全部操作人", "all"]] + @actor_options.map { |admin| [admin.display_name, admin.id] },
                 { selected: @filters[:actor_id] || "all" }, class: "form-select", aria: { label: "操作人" },
-                data: { bs_toggle: "combobox", bs_search_placeholder: "搜索操作人", bs_no_results_text: "未找到操作人" } %>
+                placeholder: "搜索操作人", data: { enhanced_select: "search" } %>
         </div>
       <% end %>
       <div class="col-12 col-sm-6 col-xl-auto list-search operation-log-date">
