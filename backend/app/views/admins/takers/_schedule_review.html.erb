@@ -1,0 +1,29 @@
+<%# locals: (review:) %>
+<div class="modal-body" data-schedule-review>
+  <% if review.replaced %>
+    <div class="alert alert-warning" role="alert">排班修改或预约情况已变化，请重新核对。</div>
+  <% end %>
+  <h3 class="card-title">本次调班</h3>
+  <% names = @options.items.transform_values(&:name) %>
+  <dl class="row g-2">
+    <% review.events.each do |event| %>
+      <dt class="col-sm-3"><%= TakerSchedule.label(event[:day]) %></dt>
+      <dd class="col-sm-9 mb-0 text-break"><%= event[:after] ? TakerSchedule.describe(event[:after], names) : "恢复每周排班" %></dd>
+    <% end %>
+  </dl>
+  <h3 class="card-title">受影响的预约（<%= review.bookings.size %>）</h3>
+  <div class="list-group list-group-flush">
+    <% review.bookings.each do |item| %>
+      <div class="list-group-item px-0 d-flex flex-wrap align-items-center gap-2" data-affected-order>
+        <%= link_to item.number, admins_order_path(item.id), target: "_blank", rel: "noopener",
+              class: "text-nowrap", aria: { label: "查看预约单 #{item.number}" } %>
+        <span class="badge bg-orange-lt"><%= Appointments::Leave::KINDS.fetch(item.state.to_s) %></span>
+        <div class="ms-sm-auto d-flex flex-wrap gap-1">
+          <span class="text-nowrap"><%= item.from.strftime("%Y-%m-%d %H:%M") %></span>
+          <span class="text-nowrap">至 <%= item.to.strftime(item.from.to_date == item.to.to_date ? "%H:%M" : "%Y-%m-%d %H:%M") %></span>
+        </div>
+      </div>
+    <% end %>
+  </div>
+  <p class="mt-3 mb-0">调班不改变已有预约。请另行联系服务人员和客服核对安排。</p>
+</div>

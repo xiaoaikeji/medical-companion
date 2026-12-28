@@ -408,8 +408,10 @@ class OperationLogDetails
         ids = [ before, after ].compact.flatten.flat_map { |slot| slot.fetch("service_ids", []) }
         names = Service.where(id: ids).pluck(:id, :name).to_h
         display = ->(slots) { !slots && day.size > 1 ? "沿用每周排班" : TakerSchedule.describe(slots, names) }
-        return Projection.new({ "调整日期" => TakerSchedule.label(day),
-          "变更前" => display.call(before), "变更后" => display.call(after) }, false)
+        changes = { "调整日期" => TakerSchedule.label(day), "变更前" => display.call(before), "变更后" => display.call(after) }
+        affected = log.details["affected"]
+        changes["受影响预约"] = "#{affected.size} 笔" if affected.is_a?(Array) && affected.any?
+        return Projection.new(changes, false)
       end
       if TakerChange::PROJECT_ACTIONS.key?(log.action)
         states = log.action.in?(%w[taker.grant taker.revoke]) ? %w[未授权 已授权] : %w[未限制 已限制]
