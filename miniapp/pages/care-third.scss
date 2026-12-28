@@ -1,0 +1,55 @@
+// 第三套离线页面复用现有表单、确认层和底部操作，仅在显式选用的页面生效。
+.care-third {
+  --care-brand: #107c78;
+  --care-accent: #118783;
+  --care-background: #f4f5f9;
+  --care-text: #252f37;
+  --care-muted: #576777;
+  --care-link: #0c746f;
+  --care-gold: #db7826;
+  --care-price: #cf561c;
+  --care-action: #0d7e79;
+  --care-tint: #e2f5f3;
+  --care-border: #e8edf1;
+  --care-radius: 22rpx;
+  --care-gutter: 24rpx;
+  --care-shadow: 0 4rpx 18rpx #23395005;
+  --care-hero: linear-gradient(120deg,#096561,#118480);
+  --care-status-ink: var(--care-text);
+  --care-status-muted: var(--care-muted);
+  --care-status-action: var(--care-action);
+  --avatar-bg: var(--care-tint);
+  --avatar-ink: var(--care-link);
+  color: var(--care-text);
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+
+  .care-header { color: var(--care-text); background: white; }
+  .bc-title { color: var(--care-text); font-size: 16px; border: 0; padding: 0; line-height: 1.45; }
+  .bc-head { font-size: 18px; }
+  .bc-note, .dev { color: var(--care-muted); line-height: 1.6; }
+  .bc-card { margin-top: 20rpx; margin-bottom: 20rpx; }
+  .bc-hero { margin: 20rpx var(--care-gutter); padding: 32rpx; background: var(--care-hero); border-radius: var(--care-radius); }
+  .bc-sub { color: #e7fffc; font-size: 13px; }
+  .bc-row { color: var(--care-text); border-color: var(--care-border); font-size: 14px; min-height: 48px; }
+  .bc-row input, .bc-input { color: var(--care-text); }
+  .bc-alert { color: #85400d; background: #fff4e6; }
+  .bc-bad { color: #b5412c; }
+  .bc-primary, .bc-line { min-height: 44px; text-align: center; border-radius: 48rpx; }
+  .bc-line { color: var(--care-link); border-color: #a2d9d5; }
+  .bc-bar { box-shadow: 0 -5rpx 20rpx #22334408; }
+  .bc-chip { color: #47596a; background: #f2f5f8; min-height: 40px; font-size: 13px; }
+  .bc-chip.bc-on { background: var(--care-tint); color: var(--care-link); box-shadow: inset 0 0 0 1px #8acdc6; font-weight: 600; }
+  .bc-default-avatar, .bc-empty-photo, .bc-tag { color: var(--care-link); background: var(--care-tint); }
+  &.care-work {
+    color: var(--care-text);
+    .field-title { color: var(--care-text); }
+    .status { color: var(--care-link); }
+    .meta, .bc-note { color: var(--care-muted); line-height: 1.55; }
+    .bc-hero { border-radius: var(--care-radius); }
+    .bc-hero .bc-tag { background: #e1fbf7; color: #09635f; }
+    textarea { font-size: 14px; line-height: 1.55; color: var(--care-text); }
+    .bc-bar { padding-top: 10px; }
+  }
+  .bc-row.proof-slot { background: #f0faf9; border-color: #7ebebd; }
+}

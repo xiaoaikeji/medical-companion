@@ -194,7 +194,7 @@ test('B09 documents page isolates appearance B, separates actions, masks input a
   const endTemplate = rest.lastIndexOf('</template>')
   const templateBlock = rest.slice(0, endTemplate)
   const styleBlock = rest.slice(endTemplate)
-  const [bBranch, legacyBranch = ''] = templateBlock.split('<view class="care-page bc" v-else-if="person">')
+  const [bBranch, legacyBranch = ''] = templateBlock.split(/<view class="care-page bc"[^>]*v-else-if="person">/)
 
   // 外观 B 独立分支且不套用 A 的 hero 或 case.scss。
   assert.match(bBranch, /v-if="valid && secondAppearance"/)

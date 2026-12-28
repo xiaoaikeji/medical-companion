@@ -1,5 +1,5 @@
 <script setup>
-import { secondAppearance } from '@/store/appearance.js'
+import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
 import { computed, ref, watch } from 'vue'
 import { onLoad, onHide, onUnload } from '@dcloudio/uni-app'
 import { privatePage, user, back, consume, toast } from '@/store/local.js'
@@ -496,8 +496,8 @@ function updateLegacy() {
       </template>
     </custom-panel>
   </view>
-  <view class="care-page bc" v-else-if="person">
-    <view class="care-header"><custom-page-header inverse back title="证件管理" /></view>
+  <view class="care-page bc" :class="{ 'care-third': thirdAppearance }" v-else-if="person">
+    <view class="care-header"><custom-page-header :inverse="!thirdAppearance" back title="证件管理" /></view>
     <view class="bc-hero"
       ><view class="bc-head">{{ person.name }}</view
       ><view class="bc-sub">证件按项保存 · 仅限虚构样例</view></view
@@ -539,8 +539,8 @@ function updateLegacy() {
       <view class="bc-primary save" @tap="updateLegacy">{{ value ? '确认保存' : '确认清空' }}</view>
     </custom-panel>
   </view>
-  <view v-else class="care-page bc">
-    <view class="care-header"><custom-page-header inverse back title="证件管理" /></view>
+  <view v-else class="care-page bc" :class="{ 'care-third': thirdAppearance }">
+    <view class="care-header"><custom-page-header :inverse="!thirdAppearance" back title="证件管理" /></view>
     <view class="bc-card">当前档案不可用，请返回原单核实。</view>
   </view>
 </template>
@@ -949,4 +949,8 @@ function updateLegacy() {
     min-width: 132rpx;
   }
 }
+.care-third .reveal { display:flex; align-items:center; min-height:44px; flex:none; }
+.care-third .change { color:var(--care-link); font-weight:500; }
+.care-third .number { width:100%; min-height:48px; box-sizing:border-box; }
+.care-third .example, .care-third .correction { flex:1; min-height:44px; padding-inline:6px; }
 </style>
