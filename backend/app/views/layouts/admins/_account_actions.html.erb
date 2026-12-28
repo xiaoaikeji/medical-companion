@@ -1,3 +1,7 @@
+<div class="dropdown-header admin-account-identity text-wrap text-break">
+  <div class="fw-medium text-body"><%= current_admin.display_name %></div>
+  <div class="small text-secondary"><%= current_admin.role_name %></div>
+</div>
 <%= link_to "账号与密码", edit_admins_account_path, class: "dropdown-item" %>
 <button type="button" class="dropdown-item" data-bs-toggle="offcanvas" data-bs-target="#theme-settings" aria-controls="theme-settings">个人外观</button>
 <div class="dropdown-divider"></div>
