@@ -1,46 +1,132 @@
 window.initializeAdminSelects = (root = document) => {
   if (!window.TomSelect) return;
 
-  function positionDialogSelect(widget, panel) {
+  // Tom Select owns focus, ARIA and values. Only the open menu's geometry
+  // belongs here; its owner may be an ordinary page, a draft, or a review.
+  function positionSelect(widget) {
+    const { wrapper, control, dropdown: menu, dropdown_content: content } = widget;
+    const inline = menu.parentElement === wrapper;
+    let listeners, observer, frame, ancestors, panel, resized;
+
+    const scaleOf = node => node.currentCSSZoom || (node.getBoundingClientRect().width / node.offsetWidth) || 1;
+
+    function bounds() {
+      const viewport = window.visualViewport;
+      let top = viewport?.offsetTop ?? 0;
+      let bottom = top + (viewport?.height ?? window.innerHeight);
+      for (const node of ancestors) {
+        const scale = scaleOf(node);
+        const edge = node.getBoundingClientRect().top + node.clientTop * scale;
+        top = Math.max(top, edge);
+        bottom = Math.min(bottom, edge + node.clientHeight * scale);
+      }
+      // In a body with visible overflow, the fixed dialog actions are still
+      // not usable menu space.
+      if (panel) {
+        const rect = panel.getBoundingClientRect();
+        top = Math.max(top, rect.top);
+        bottom = Math.min(bottom, rect.bottom);
+      }
+      return { top, bottom };
+    }
+
+    function place(allowScroll = false) {
+      if (!listeners || !widget.isOpen) return;
+      const row = content.querySelector("[data-selectable]") || content.firstElementChild;
+      const rowHeight = row?.getBoundingClientRect().height || control.offsetHeight;
+      const scale = scaleOf(menu);
+      const gap = Math.max(0, parseFloat(getComputedStyle(menu).marginTop) || 0) * scale;
+      const trim = (menu.offsetHeight - content.clientHeight) * scale + gap + 1;
+      const one = Math.min(content.scrollHeight * scale, rowHeight) + trim;
+      const two = Math.min(content.scrollHeight * scale, rowHeight * 2) + trim;
+
+      // Before flipping a last-row menu, make room in the existing scroll
+      // area, but never move the control past the visible top.
+      if (allowScroll) {
+        const scrollers = panel ? ancestors : [...ancestors, document.scrollingElement];
+        for (const node of scrollers) {
+          if (node.scrollHeight <= node.clientHeight || (node !== document.scrollingElement && !/^(auto|scroll|overlay)$/.test(getComputedStyle(node).overflowY))) continue;
+          const { top, bottom } = bounds(), box = control.getBoundingClientRect();
+          const shift = Math.min(two - (bottom - box.bottom), box.top - top);
+          if (shift > 0) node.scrollTop += Math.ceil(shift / scaleOf(node));
+        }
+      }
+
+      const { top, bottom } = bounds(), box = control.getBoundingClientRect();
+      const below = bottom - box.bottom, above = box.top - top;
+      const up = below < one && above > below;
+      // max-height only: the native menu cap still applies on large screens.
+      content.style.maxHeight = `min(var(--admin-select-max-height), ${Math.max(0, Math.floor(((up ? above : below) - trim) / scale))}px)`;
+      if (inline) {
+        menu.style.top = up ? "auto" : "100%";
+        menu.style.bottom = up ? "100%" : "auto";
+      } else {
+        // Body- and dialog-portaled menus use their own coordinate system.
+        // Correct their rendered offset, including a zoomed app or scrolled parent.
+        menu.style.width = (box.width / scale) + "px";
+        const rect = menu.getBoundingClientRect(), css = getComputedStyle(menu);
+        const destination = up ? box.top - rect.height - gap : box.bottom + gap;
+        menu.style.left = ((parseFloat(css.left) || 0) + (box.left - rect.left) / scale) + "px";
+        menu.style.top = ((parseFloat(css.top) || 0) + (destination - rect.top) / scale) + "px";
+      }
+    }
+
     widget.focus_node.addEventListener("keydown", event => {
       if (event.key !== "Escape" || !widget.isOpen) return;
       event.stopImmediatePropagation();
       event.preventDefault();
       widget.close();
     }, true);
-    widget.on("dropdown_open", menu => {
-      for (const tip of panel.querySelectorAll("[data-bs-toggle='tooltip']")) {
-        window.tabler.Tooltip.getInstance(tip)?.hide();
+    widget.hook("after", "positionDropdown", () => place());
+    widget.on("dropdown_open", () => {
+      panel = wrapper.closest(".modal-body, .offcanvas-body");
+      panel?.querySelectorAll("[data-bs-toggle='tooltip']").forEach(tip => window.tabler.Tooltip.getInstance(tip)?.hide());
+      if (inline && wrapper.closest("[data-action-dialog]")) {
+        // Keep the existing Tabler treatment for operation dialogs.
+        menu.classList.add("dropdown-menu", "show", "w-100", "p-0");
+        menu.dataset.bsPopper = "static";
       }
-      menu.classList.add("dropdown-menu", "show", "w-100", "p-0");
-      menu.dataset.bsPopper = "static";
-
-      // A dialog can change height or scrolling mode between openings.
-      // Keep the menu inside the visible body, clear of its header and footer.
-      const viewport = window.visualViewport;
-      const top = viewport?.offsetTop ?? 0;
-      const bottom = top + (viewport?.height ?? window.innerHeight);
-      const frame = panel.getBoundingClientRect();
-      const box = widget.wrapper.getBoundingClientRect();
-      const clipped = getComputedStyle(panel).overflowY !== "visible";
-      const within = Math.max(frame.bottom - box.bottom, box.top - frame.top);
-      // A short, non-scrolling body is not a clipping boundary. Prefer the
-      // space between header and footer when the menu fits there.
-      const inside = clipped || within >= menu.offsetHeight;
-      const below = Math.floor((inside ? Math.min(frame.bottom, bottom) : bottom) - box.bottom);
-      const above = Math.floor(box.top - (inside ? Math.max(frame.top, top) : top));
-      const up = menu.offsetHeight > below && above > below;
-      widget.wrapper.classList.toggle("dropup", up);
-      const content = widget.dropdown_content;
-      const room = (up ? above : below) - (menu.offsetHeight - content.offsetHeight);
-      const limit = parseFloat(getComputedStyle(content).maxHeight);
-      if (!Number.isFinite(limit) || room < limit) content.style.maxHeight = Math.max(0, room) + "px";
+      ancestors = [];
+      for (let node = wrapper.parentElement; node && node !== document.body; node = node.parentElement) {
+        if (/^(auto|scroll|hidden|clip|overlay)$/.test(getComputedStyle(node).overflowY)) ancestors.push(node);
+      }
+      const nativeLimit = getComputedStyle(content).maxHeight;
+      content.style.setProperty("--admin-select-max-height", nativeLimit === "none" ? "100vh" : nativeLimit);
+      listeners = new AbortController();
+      const options = { capture: true, passive: true, signal: listeners.signal };
+      const schedule = event => {
+        if (event.target instanceof Node && menu.contains(event.target)) return;
+        if (event.type === "resize") resized = true;
+        if (!frame) frame = requestAnimationFrame(() => {
+          frame = 0;
+          place(resized);
+          resized = false;
+        });
+      };
+      document.addEventListener("scroll", schedule, options);
+      window.addEventListener("resize", schedule, options);
+      window.visualViewport?.addEventListener("resize", schedule, options);
+      window.visualViewport?.addEventListener("scroll", schedule, options);
+      // Typing or an async lookup can change the menu height while open.
+      observer = new ResizeObserver(() => schedule({}));
+      observer.observe(content);
+      observer.observe(control);
+      place(true);
     });
-    widget.on("dropdown_close", () => {
-      widget.wrapper.classList.remove("dropup");
-      widget.dropdown.classList.remove("show");
-      widget.dropdown_content.style.removeProperty("max-height");
-    });
+    function resetPlacement() {
+      observer?.disconnect();
+      listeners?.abort();
+      listeners = null;
+      cancelAnimationFrame(frame);
+      frame = 0;
+      resized = false;
+      for (const key of ["top", "bottom", "left", "width"]) menu.style.removeProperty(key);
+      content.style.removeProperty("max-height");
+      content.style.removeProperty("--admin-select-max-height");
+      menu.classList.remove("show");
+    }
+    widget.on("dropdown_close", resetPlacement);
+    widget.on("destroy", resetPlacement);
   }
 
   root.querySelectorAll("select[data-enhanced-select]").forEach((select) => {
@@ -77,8 +163,7 @@ window.initializeAdminSelects = (root = document) => {
     }
 
     const widget = new window.TomSelect(select, options);
-    const panel = select.closest("[data-action-dialog] .modal-body");
-    if (panel && select.hasAttribute("data-inline-dropdown")) positionDialogSelect(widget, panel);
+    positionSelect(widget);
     if (submitOnChange) widget.on("change", () => select.form?.requestSubmit());
     if (select.hasAttribute("data-filter-links")) {
       widget.on("change", (path) => {
