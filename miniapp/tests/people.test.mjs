@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
 import { catalogSample } from '../mock/catalog.js'
 import { now } from '../mock/booking.js'
-import { minute, day } from '../utils/format.js'
+import { minute, day, formatTime } from '../utils/format.js'
 import { createTeam, dateKey } from '../utils/schedule.js'
 import { serviceCards, latestRequest } from '../utils/catalog.js'
 import { bookableDates, publicPeople, workerOptions } from '../utils/people.js'
@@ -264,4 +264,34 @@ test('B01 reconciles the visible list after profile return, failure, retry and o
   assert.equal(p.selected.value, '全部')
   assert.equal(p.filtered.value.length, 0)
   assert.equal(p.notices.length, 2)
+})
+
+test('C11 profile filters dates for the chosen person and rechecks the item before booking', () => {
+  const script = readFileSync(new URL('../pages/people/profile.vue', import.meta.url), 'utf8')
+    .split('<script setup>')[1].split('</script>')[0].replace(/^import .*$/gm, '')
+  const ref = value => ({ value })
+  const region = ref('北京'), hooks = {}, visits = [], notices = []
+  let items = [{ id: 'checkup', dates: [now, now + day] }, { id: 'halfday', dates: [now] }]
+  const ui = runInNewContext(script + '\n;({ dates, day, shown, book, choosing })', {
+    ref, computed: get => ({ get value() { return get() } }), region, error: ref(false), formatTime,
+    onLoad: fn => { hooks.load = fn }, onShow() {}, onUnload() {},
+    watch: (source, fn) => { if (source === region) hooks.city = fn },
+    personItems: id => id === 'lin' ? items : [], refreshPeople() {},
+    openService: (...args) => visits.push(args), toast: msg => notices.push(msg),
+  })
+  hooks.load({ id: 'lin' })
+  assert.deepEqual([...ui.dates.value], ['', '12/17', '12/18'])
+  ui.day.value = '12/18'
+  assert.equal(ui.shown.value.length, 1)
+  const selected = ui.shown.value[0]
+  assert.equal(selected.first, now + day)
+  ui.book(selected)
+  items = [{ id: 'checkup', dates: [now] }]
+  ui.book(selected)
+  assert.deepEqual(visits, [['checkup', 'lin']])
+  assert.deepEqual(notices, ['可约时间已变化，请重新选择'])
+  ui.choosing.value = true
+  hooks.city()
+  assert.equal(ui.day.value, '')
+  assert.equal(ui.choosing.value, false)
 })

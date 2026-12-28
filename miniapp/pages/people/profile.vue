@@ -1,11 +1,13 @@
 <script setup>
 import { ref, computed, watch, nextTick } from 'vue'
 import { onLoad, onShow, onUnload } from '@dcloudio/uni-app'
-import { secondAppearance } from '@/store/appearance.js'
+import ProfileThird from './components/profile_third.vue'
+import { cityProvinces } from '@/mock/catalog.js'
+import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
 import { ratings } from '@/utils/reviews.js'
 import { active, bookingTeam, go, records, saved, toggleSave, people, personItems, refreshPeople, back, toast } from '@/store/local.js'
 import { openOrders } from '@/store/orders.js'
-import { catalog, region, regions, sheet, openService, error, refreshCatalog } from '@/store/catalog.js'
+import { catalog, region, regions, sheet, selectRegion, openService, error, refreshCatalog } from '@/store/catalog.js'
 import { serviceDuration } from '@/utils/catalog.js'
 import { formatTime } from '@/utils/format.js'
 const id = ref('')
@@ -53,12 +55,16 @@ function book(item) {
 </script>
 <template>
   <page-meta :page-style="sheet || (person && choosing) ? 'overflow:hidden' : ''" />
-  <view class="care-page bc" :class="{ 'care-second': secondAppearance }">
-    <view class="care-header"><custom-page-header :inverse="!secondAppearance" back title="人员主页" /></view>
+  <view class="care-page bc" :class="{ 'care-second': secondAppearance, 'profile-third': thirdAppearance }">
+    <view class="care-header"><custom-page-header :inverse="!secondAppearance && !thirdAppearance" back title="人员主页" /></view>
     <custom-page-status v-if="error" theme-class="care-state" kind="error" title="人员资料加载失败" primary="重试" @primary="refreshCatalog" />
     <custom-page-status v-else-if="!catalog" theme-class="care-state" kind="loading" title="正在核对可约项目…" />
     <view v-else-if="person">
-      <template v-if="secondAppearance">
+      <profile-third v-if="thirdAppearance" :person="person" :favorite="saved('p:' + id)"
+        :region="region" :changeable="regions.length > 1" :dates="dates" :day="day" :items="shown"
+        @favorite="toggleSave('p:' + id)" @region="sheet = regions.length > 1"
+        @day="day = $event" @book="book" @others="others" />
+      <template v-else-if="secondAppearance">
         <view class="sunrise">
           <view class="identity">
             <image v-if="person.avatar && !failed.face" class="photo" mode="aspectFill"
@@ -113,7 +119,7 @@ function book(item) {
         <view class="bc-note">可约日 · 今天及未来 {{ catalog.days }} 天内按项目查看可选时段</view>
       </view>
       </template>
-      <view class="bc-card projects"><view class="bc-title">可预约项目</view>
+      <view v-if="!thirdAppearance" class="bc-card projects"><view class="bc-title">可预约项目</view>
         <view v-if="!shown.length" class="bc-link area" @tap="day = ''">当日暂无可约项目，查看其他日期 ›</view>
         <view class="project bc-row" hover-class="bc-press" v-for="item in shown" :key="item.id" @tap="book(item)">
           <image v-if="item.photo && !failed[item.id]" @error="failed[item.id] = true" class="bc-icon" :src="item.photo" mode="aspectFill" />
@@ -138,13 +144,14 @@ function book(item) {
           <custom-consultation><view class="bc-line consult">咨询客服</view></custom-consultation>
         </view>
         <view class="bc-link others" hover-class="bc-press" @tap="others">换人</view>
-        <view class="bc-primary bc-grow reserve" hover-class="bc-press"
+        <view v-if="thirdAppearance && !shown.length && !day" class="bc-primary bc-grow reserve" hover-class="bc-press" @tap="others">重新选人</view>
+        <view v-else class="bc-primary bc-grow reserve" hover-class="bc-press"
           @tap="!shown.length ? day = '' : shown.length === 1 ? book(shown[0]) : choosing = true">{{ shown.length ? '预约服务' : '查看其他日期' }}</view>
       </view>
       <custom-panel v-if="choosing" :second="secondAppearance" title="选择预约项目" @close="choosing = false">
         <view class="bc-row book" hover-class="bc-press" v-for="item in shown" :key="item.id" @tap="book(item)">
           <view class="bc-grow">{{ item.name }}<view class="bc-note">{{ person.name }} · {{ serviceDuration(item) }}</view></view>
-          <text class="bc-link">¥{{ item.price }} ›</text>
+          <text class="bc-link">{{ item.price != null && item.price !== '' ? '¥' + item.price + ' ›' : '›' }}</text>
         </view>
       </custom-panel>
     </view>
@@ -160,10 +167,33 @@ function book(item) {
       @primary="others"
       @secondary="sheet = regions.length > 1"
     />
-    <custom-region v-if="regions.length > 1" :second="secondAppearance" panel />
+    <custom-region-third v-if="thirdAppearance && regions.length > 1" :choosing="sheet"
+      :region="region" :regions="regions" :provinces="cityProvinces"
+      @cancel="sheet = false" @confirm="sheet && selectRegion($event)" />
+    <custom-region v-else-if="regions.length > 1" :second="secondAppearance" panel />
   </view>
 </template>
 <style scoped>
+.profile-third {
+  --care-background:#f4f5f9;
+  --care-text:#272d32;
+  --care-brand:#272d32;
+  --care-link:#147875;
+  --care-action:linear-gradient(115deg,#47beb1,#31abb3);
+  --care-gold:#4dbcb4;
+  --care-shadow:none;
+  --care-radius:18rpx;
+  --care-gutter:24rpx;
+  --care-status-ink:#272d32;
+  --care-status-muted:#636d77;
+  --care-status-action:#ed742b;
+  overflow-wrap:anywhere;
+}
+.profile-third .care-header { background:linear-gradient(white 40%,#f4f5f9); }
+.profile-third .consult { color:#147875; border-color:#b2dedb; }
+.profile-third .others { display:flex; min-height:44px; align-items:center; padding:0 8px; }
+.profile-third .bc-note { color:#636d77; }
+
 .support { flex: none; width: 92px; }
 .others { flex: none; padding: 12px 8px; font-size: 14px; }
 .consult { padding: 9px 12px; }
