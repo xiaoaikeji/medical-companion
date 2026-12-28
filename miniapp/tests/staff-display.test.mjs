@@ -105,13 +105,13 @@ function desk() {
   }
   const flush = () => listeners.forEach(fn => fn())
   const vm = runInNewContext(store + page +
-    '\n;({ useStaffOrder, tick, overview, identity, openSummary, secondPanel, select, toggleRest, secondAppearance, rows, summaries, results, notice, filter, failed, openItem, listTabs, emptyText })', {
+    '\n;({ useStaffOrder, tick, overview, identity, openSummary, secondPanel, select, toggleRest, secondAppearance, thirdAppearance, thirdReception, rows, summaries, results, notice, filter, failed, openItem, listTabs, emptyText })', {
     ref, computed, watch, onShow: fn => show.push(fn), onHide: fn => hide.push(fn), onLoad: fn => load.push(fn), onUnload: noop,
     lab, active, user, allowed: computed(() => switchable(p, user.value)), team, staffView, staffAction, fieldsFor, qualified, checkSlot, staffMoney,
     workOverview, localTime, dateKey, hm, ranges, invitationTime, taskLabel,
     records: () => [...orders.map(order => ({ account, order })), { account: { id: p.user, team },
       order: { ...job, owner: p.user, no: 'self' } }],
-    businessTime: () => clock.value, secondAppearance: ref(true), synchronizeOrders: noop,
+    businessTime: () => clock.value, secondAppearance: ref(true), thirdAppearance: ref(false), synchronizeOrders: noop,
     consume: name => {
       if (lab.fault !== name) return false
       lab.fault = ''
@@ -191,6 +191,29 @@ test('D01 · 旧版本、换轮、撤回、到期和隐藏页面不再打开原�
 })
 
 for (const [tab, name] of [[0, 'D01'], [3, 'D04']]) {
+  test(name + ' · 外观 C 点按时资格刚到期只进入资格页，隐藏后不再响应', () => {
+    const vm = desk()
+    vm.secondAppearance.value = false
+    vm.thirdAppearance.value = true
+    vm.select(tab)
+    vm.p.until = vm.clock.value + 1
+    vm.thirdReception()
+    assert.equal(vm.identity.value.state, '休息中')
+    vm.clock.value++
+    for (const resting of [true, false]) {
+      vm.p.rest = resting
+      vm.thirdReception()
+      assert.equal(vm.identity.value.state, '资格到期')
+      assert.equal(vm.identity.value.action, '查看资格')
+      assert.equal(vm.p.rest, resting)
+      assert.equal(vm.calls.shift()[0], 'staff/skills')
+    }
+    vm.hide()
+    vm.thirdReception()
+    assert.equal(vm.calls.length, 0)
+    assert.equal(vm.p.rest, false)
+  })
+
   test(name + ' · 整体资格到期优先，不能把休息误切为接单或更改原偏好', () => {
     const vm = desk()
     vm.select(tab)

@@ -1045,7 +1045,7 @@ onShareAppMessage(() => {
         <view class="bc-card"
           ><view class="bc-title">服务包含</view>
           <view v-for="g in product.groups" :key="g.key" class="include"
-            ><image :src="careIcons.check" /><view
+            ><image class="include-check" :src="careIcons.check" /><view
               >{{ names(g) }} · {{ g.total }} 次{{ g.ids.length > 1 ? '共享' : ''
               }}<view class="bc-note"
                 >每次 {{ g.minutes }} 分钟{{ product.groups.length > 1 ? ' · 本组独立计次' : '' }}</view
@@ -1053,11 +1053,11 @@ onShareAppMessage(() => {
             ></view
           >
           <view class="include"
-            ><image :src="careIcons.check" />{{ product.giftable ? '首次核销激活' : '购卡到账生效' }} · 有效期
+            ><image class="include-check" :src="careIcons.check" />{{ product.giftable ? '首次核销激活' : '购卡到账生效' }} · 有效期
             {{ validity(product) }}</view
           >
           <view class="include" v-if="product.activateDays"
-            ><image :src="careIcons.check" />{{
+            ><image class="include-check" :src="careIcons.check" />{{
               incoming
                 ? '最晚激活 ' + localTime(product.activateBy)
                 : '发卡后 ' + product.activateDays + ' 天内激活'
@@ -3769,5 +3769,8 @@ onShareAppMessage(() => {
 .care-third .bc-hero .gold { color:white; border-color:#8cd1cb; min-height:44px; display:flex; align-items:center; flex:none; }
 .care-third .counts { background:var(--care-tint); border-radius:18rpx; }
 .care-third .counts .strong { color:var(--care-link); }
-.care-third .include { color:var(--care-text); }
+.care-third .include { color:var(--care-text); line-height:22px; }
+.care-third .include-check { width:18px; height:18px; flex:none; margin-top:2px; }
+.care-third .include .bc-note { margin:3px 0 0; font-size:13px; }
+.care-third .include .num { flex:none; color:var(--care-link); background:var(--care-tint); }
 </style>

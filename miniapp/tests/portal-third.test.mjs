@@ -71,6 +71,20 @@ test('C15 注销列表使用带版本的原行，受限履约记录不展示原�
   assert.match(page('ucenter/components/closure_third'), /row.link && emit\('visit', row.id\)/)
 })
 
+test('C15 注销待办按组收起，保留所有原始行号和总数', () => {
+  const expanded = {}
+  const { visibleRows } = section('ucenter/components/closure_third', 'function visibleRows', '</script>',
+    'visibleRows', { expanded })
+  const orders = { name: '订单与售后', rows: Array.from({ length: 6 }, (_, i) => ({ id: '2-' + i })) }
+  const cards = { name: '会员与权益', rows: orders.rows.slice(0, 4) }
+  assert.deepEqual(visibleRows(orders), orders.rows.slice(0, 2))
+  expanded[orders.name] = true
+  assert.equal(visibleRows(orders).length, 6)
+  assert.equal(visibleRows(orders)[5].id, '2-5')
+  assert.equal(visibleRows(cards).length, 2)
+  assert.equal(visibleRows({ ...cards, rows: cards.rows.slice(0, 3) }).length, 3)
+})
+
 test('C16 微信原生反馈保留，暂停页取暂停前的外观，网页重试沿用访问检查', () => {
   assert.match(page('ucenter/feedback'), /<button class="bc-primary" open-type="feedback">/)
   assert.match(page('common/service_paused'), /pausedAppearanceClass === 'appearance-themed appearance-c'/)
@@ -150,6 +164,9 @@ test('C19 工作台按原身份和到期时刻显示操作，过期入口只能�
   time.value++
   assert.equal(ui.identity.value.action, '查看资格')
   assert.match(page('join/components/board_third'), /identity\.expired \? emit\('skills'\) : emit\('rest'\)/)
+  const mine = page('join/staff').split('class="bc-hero staff-hero"')[1].split('class="bc-hero staff-profile"')[0]
+  assert.match(mine, /identity\.state/)
+  assert.match(mine, /@tap="thirdReception"[\s\S]*identity\.action/)
   p.value = null
   assert.equal(ui.identity.value, null)
 })

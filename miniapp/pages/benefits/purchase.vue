@@ -126,6 +126,17 @@ const amountTitle = computed(() => {
 const choices = computed(() =>
   !valid.value || !draft.value ? [] : offers(a.value, draft.value),
 )
+const offerLabel = computed(() => {
+  const selected = price.value
+  if (!thirdAppearance.value || selected.id !== 'cash') return selected.label
+  return selected.credit > 0 ? '积分抵扣' : '未使用优惠'
+})
+const pointsLabel = computed(() => {
+  if (!price.value.combine) return '不可用积分'
+  if (!points.value) return '不用积分'
+  if (thirdAppearance.value && !price.value.points) return '暂无可抵积分'
+  return '已使用 ' + price.value.points + ' 分'
+})
 
 // 外观 B · E07 购卡确认与旧单展示态（严格读快照，不写业务内核）
 const cardAvailability = computed(() => {
@@ -831,7 +842,7 @@ function cancel() {
             class="bc-grow"
             ><view class="strong">{{ item.name }}</view
             ><view class="bc-note">{{ fee ? '永久有效 · 新单生效' : item.desc }}</view></view
-          ><text class="bc-money">¥{{ money(item.price) }}</text></view
+          ><text v-if="!thirdAppearance || price.reason" class="bc-money">¥{{ money(item.price) }}</text></view
         >
         <view class="bc-row"
           >购买人<text class="bc-val">{{ a.nickname }}</text></view
@@ -850,21 +861,26 @@ function cancel() {
         <view class="bc-row"
           >{{ fee ? '目标等级售价' : '套餐售价' }}<text>¥{{ money(item.price) }}</text></view
         >
-        <view class="bc-row" v-if="fee"
+        <template v-if="fee && thirdAppearance">
+          <view class="bc-row">升级方式<text>{{ price.mode }}</text></view>
+          <view class="bc-row" v-if="price.off > 0">原资格抵扣<text class="deduction">−¥{{ money(price.off) }}</text></view>
+        </template>
+        <view class="bc-row" v-else-if="fee"
           >{{ price.mode }} · 原资格可抵<text>−¥{{ money(price.off) }}</text></view
         >
         <template v-else>
-          <view class="bc-row choose" @tap="!sale && (panel = true)"
-            >优惠选择<text class="bc-val">{{ price.label }}{{ sale ? '' : ' ›' }}</text></view
+          <view class="bc-row choose" @tap="!sale && (panel = true)">
+            {{ thirdAppearance && sale ? '已选优惠' : '优惠选择' }}
+            <text class="bc-val">{{ offerLabel }}{{ sale ? '' : ' ›' }}</text>
+          </view>
+          <view v-if="!thirdAppearance || price.off > 0" class="bc-row"
+            >指定套餐券<text class="deduction">−¥{{ money(price.off) }}</text></view
           >
-          <view class="bc-row"
-            >指定套餐券<text>−¥{{ money(price.off) }}</text></view
-          >
-          <view class="bc-row"
-            >使用 {{ price.points }} 分<text>−¥{{ money(price.credit) }}</text></view
+          <view v-if="!thirdAppearance || price.credit > 0" class="bc-row"
+            >使用 {{ price.points }} 分<text class="deduction">−¥{{ money(price.credit) }}</text></view
           ></template
         >
-        <view class="bc-row"
+        <view v-if="!thirdAppearance" class="bc-row"
           >{{ sale ? sale.payment : '应付' }}<text class="bc-money">¥{{ money(price.amount) }}</text></view
         >
         <view v-if="sale?.review" class="bc-alert">{{ sale.review }}</view>
@@ -879,7 +895,7 @@ function cancel() {
       >
       <view class="bc-bar" v-if="!price.reason">
         <view class="bc-grow"
-          >合计 <text class="bc-money">¥{{ money(price.amount) }}</text></view
+          >{{ thirdAppearance ? (sale ? sale.payment : '应付') : '合计' }} <text class="bc-money">¥{{ money(price.amount) }}</text></view
         >
         <view
           v-if="sale?.status === '已完成'"
@@ -897,11 +913,9 @@ function cancel() {
           >{{ price.id === p.id ? '✓ ' : '' }}{{ p.label
           }}<text>{{ p.reason || '实付 ¥' + money(p.amount) }}</text></view
         >
-        <view class="bc-row" @tap="points = !points"
-          >可用 {{ Math.max(a.points, 0) }} 分<text>{{
-            !price.combine ? '不可用积分' : points ? '已使用 ' + price.points + ' 分' : '不用积分'
-          }}</text></view
-        >
+        <view class="bc-row" @tap="points = !points">
+          可用 {{ Math.max(a.points, 0) }} 分<text>{{ pointsLabel }}</text>
+        </view>
         <view class="bc-row" @tap="go('benefits/index', { tab: 'coupons' })">查看可领券<text>›</text></view>
         <view class="bc-primary done" @tap="panel = false">确认选择</view></custom-panel
       >
@@ -1623,6 +1637,8 @@ function cancel() {
   .bc-row { align-items:center; padding-top:20rpx; padding-bottom:20rpx; }
 }
 .care-third .choose .bc-val { color:var(--care-link); }
+.care-third .bc-line.cancel { margin:20rpx var(--care-gutter); }
+.care-third .deduction { color:var(--care-price); font-weight:600; }
 .care-third .bc-bar { padding-left:24rpx; padding-right:24rpx; }
 .care-third .bc-bar .bc-primary { flex:none; min-width:38%; }
 .care-third .bc-money { font-size:18px; }

@@ -381,7 +381,11 @@ function scenario(e) {
               }}</view></view
             ></view
           >
-          <view class="bc-line claim" v-if="!c.activity && !claimReason(a, c)" @tap="get(c)">领取</view>
+          <template v-if="!c.activity && !claimReason(a, c)">
+            <view v-if="thirdAppearance" class="coupon-claim" aria-role="button" hover-class="bc-press"
+              @tap.stop="get(c)"><text>领取</text></view>
+            <view v-else class="bc-line claim" @tap="get(c)">领取</view>
+          </template>
           <text v-else class="bc-small">{{
             !c.activity
               ? claimReason(a, c)
@@ -572,5 +576,6 @@ function scenario(e) {
 }
 .care-third .bc-row .bc-money { font-size:17px; }
 .care-third .upgrade { gap:16rpx; align-items:center; }
-.care-third .bc-row .bc-line { flex:none; padding:0 12px; }
+.coupon-claim { flex:none; display:flex; align-items:center; justify-content:center; min-height:44px; }
+.coupon-claim text { background:var(--care-action); border-radius:22px; padding:7px 16px; color:white; font-size:14px; font-weight:500; }
 </style>
