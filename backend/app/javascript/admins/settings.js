@@ -46,5 +46,20 @@ if (settingsForm) {
     });
   }
 
-  settingsForm.querySelector(".alert[role=alert]")?.focus();
+  const alert = settingsForm.querySelector(".alert[role=alert]");
+  if (alert) {
+    alert.focus();
+  } else if (settingsForm.hasAttribute("data-settings-error-focus")) {
+    // On opted-in configuration forms, guide users back to the first visible
+    // field error after a server validation failure (including long settings).
+    for (const field of settingsForm.querySelectorAll("input.is-invalid, textarea.is-invalid, select.is-invalid, [aria-invalid=true]")) {
+      const target = field.tomselect?.control_input || field;
+      if (field.matches(":disabled") || target.matches(":disabled") ||
+          !target.getClientRects().length || getComputedStyle(target).visibility !== "visible") continue;
+
+      target.focus({ preventScroll: true });
+      (field.closest(".settings-row") || target).scrollIntoView({ block: "center", inline: "nearest" });
+      break;
+    }
+  }
 }
