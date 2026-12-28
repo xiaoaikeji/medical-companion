@@ -1,23 +1,60 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { secondAppearance } from '@/store/appearance.js'
-import { catalog, openService, region, regions, sheet, error, refreshCatalog } from '@/store/catalog.js'
+import SharedThird from './components/shared_third.vue'
+import { cityProvinces } from '@/mock/catalog.js'
+import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
+import { catalog, openService, region, regions, sheet, error, refreshCatalog, selectRegion } from '@/store/catalog.js'
 import { serviceDuration, serviceCards } from '@/utils/catalog.js'
 import { openOrders } from '@/store/orders.js'
 const choosing = ref(false)
 const failed = ref(false)
 const items = computed(() => serviceCards(catalog.value, 'sharedchild', region.value))
-watch(region, () => { choosing.value = false })
+const hasPrice = price => Number.isFinite(price) && price >= 0
+const current = computed(() => !!region.value && regions.value.includes(region.value) && catalog.value?.region === region.value && !error.value)
+const rows = computed(() => current.value ? items.value : [])
+watch([region, thirdAppearance], () => { choosing.value = false })
+watch(rows, () => { if (thirdAppearance.value) choosing.value = false })
+// 微信组件事件跨层传递后对象引用可能改变，按当次城市和项目编号回查。
+function visit({ id, city }) {
+  if (!thirdAppearance.value || sheet.value || city !== region.value) return
+  const item = rows.value.find(row => row.id === id)
+  if (item) book(item)
+}
+function chooseService() {
+  const list = thirdAppearance.value ? rows.value : items.value
+  if (sheet.value || !list.length) return
+  if (list.length === 1) book(list[0])
+  else choosing.value = true
+}
 function book(item) {
+  if (thirdAppearance.value && (sheet.value || !rows.value.includes(item))) return
   choosing.value = false
   openService(item.id)
 }
 </script>
 <template>
   <page-meta :page-style="sheet || choosing ? 'overflow:hidden' : ''" />
-  <view class="care-page bc" :class="{ 'care-second': secondAppearance }">
-    <view class="care-header"><custom-page-header :inverse="!secondAppearance" back :title="secondAppearance ? '长者陪伴' : '共享儿女'" /></view>
-    <template v-if="secondAppearance">
+  <view class="care-page bc" :class="{ 'care-second': secondAppearance, 'shared-third': thirdAppearance }">
+    <view class="care-header">
+      <custom-page-header :inverse="!secondAppearance && !thirdAppearance" back
+        :title="secondAppearance || thirdAppearance ? '长者陪伴' : '共享儿女'" />
+    </view>
+    <template v-if="thirdAppearance">
+      <shared-third :city="region" :can-pick="regions.length > 1" :rows="rows"
+        @region="sheet = regions.length > 1" @visit="visit" />
+      <custom-page-status v-if="error" compact theme-class="care-state" kind="error"
+        title="陪伴项目加载失败" primary="重新加载" @primary="refreshCatalog" />
+      <custom-page-status v-else-if="!regions.length" compact theme-class="care-state" kind="empty"
+        title="暂无可预约地区" primary="查看我的订单" @primary="openOrders('全部')" />
+      <custom-page-status v-else-if="!region" compact theme-class="care-state" kind="empty"
+        title="请选择长者所在地" primary="选择城市" @primary="sheet = true" />
+      <custom-page-status v-else-if="!current" compact theme-class="care-state" kind="loading" title="正在加载陪伴项目…" />
+      <custom-page-status v-else-if="!rows.length" compact theme-class="care-state" kind="empty"
+        title="当地暂无陪伴项目" :primary="regions.length > 1 ? '切换城市' : ''" @primary="sheet = true" />
+      <custom-region-third v-if="regions.length > 1" :choosing="sheet" :region="region" :regions="regions"
+        :provinces="cityProvinces" @cancel="sheet = false" @confirm="sheet && selectRegion($event)" />
+    </template>
+    <template v-else-if="secondAppearance">
       <view class="warm-cover">
         <image v-if="!failed" class="cover-art" mode="aspectFill" src="/static/care/shared.png" @error="failed = true" />
         <view class="cover-text">为家中的长者<view>预约陪伴</view><text>聊天 · 兴趣陪练 · 探访</text></view>
@@ -32,17 +69,6 @@ function book(item) {
         <custom-catalog second :focus="{}" category="sharedchild" @service="openService"
           @retry="refreshCatalog" @orders="openOrders('全部')" />
       </view>
-      <view class="bc-bar" v-if="items.length && region && !error">
-        <view class="ask"><custom-consultation><view class="bc-line">咨询客服</view></custom-consultation></view>
-        <view class="bc-primary bc-grow reserve" hover-class="bc-press"
-          @tap="items.length === 1 ? book(items[0]) : choosing = true">选择服务</view>
-      </view>
-      <custom-panel v-if="choosing" second title="选择陪伴服务" @close="choosing = false">
-        <view v-for="item in items" :key="item.id" class="bc-row choice" hover-class="bc-press" @tap="book(item)">
-          <view class="bc-grow">{{ item.name }}<view class="bc-note">{{ item.reason || item.duration }}</view></view>
-          <text class="bc-money">¥{{ item.price }} ›</text>
-        </view>
-      </custom-panel>
       <custom-region v-if="regions.length > 1" second panel />
     </template>
     <template v-else>
@@ -93,9 +119,30 @@ function book(item) {
       ></view
     >
     </template>
+    <template v-if="thirdAppearance ? rows.length : secondAppearance && items.length && region && !error">
+      <view class="bc-bar">
+        <view class="ask"><custom-consultation><view class="bc-line">咨询客服</view></custom-consultation></view>
+        <view class="bc-primary bc-grow reserve" aria-role="button" hover-class="bc-press"
+          @tap="chooseService">选择服务</view>
+      </view>
+      <custom-panel v-if="choosing" :second="secondAppearance" title="选择陪伴服务" @close="choosing = false">
+        <view v-for="item in items" :key="item.id" class="bc-row choice" aria-role="button" hover-class="bc-press" @tap="book(item)">
+          <view class="bc-grow">{{ item.name }}<view class="bc-note">{{ item.reason || item.duration }}</view></view>
+          <text v-if="!thirdAppearance || hasPrice(item.price)" class="bc-money">¥{{ item.price }} ›</text>
+        </view>
+      </custom-panel>
+    </template>
   </view>
 </template>
 <style scoped>
+.shared-third { --care-background:#f4f5f9; --care-text:#272d32; --care-action:#10807a; --care-price:#e16621; --care-status-action:#147875; }
+.shared-third .care-header { background:white; }
+.shared-third .bc-bar { border:none; box-shadow:0 -5rpx 20rpx #2233440b; }
+.shared-third .bc-bar .bc-line,.shared-third .reserve { min-height:44px; border-radius:48rpx; font-size:max(14px,28rpx); }
+.shared-third .bc-bar .bc-line { border-color:#aededa; color:#126e6b; }
+.shared-third .reserve { background:#10807a; }
+.shared-third .choice { overflow-wrap:anywhere; }
+
 .bc-bar{padding:8px 12px calc(12px + env(safe-area-inset-bottom));gap:9px}
 .first-bar .bc-line{border-color:#91b6a8;color:#176b51;font-size:12px;min-height:44px;padding:7px 10px;border-radius:18px}
 .first-bar .bc-primary{min-height:44px;background:linear-gradient(135deg,#19785a,#145e49);font-size:13px;font-weight:700}
