@@ -19,6 +19,7 @@
     <% else %>
       <%= hidden_field_tag :form_token, @form_token %>
     <% end %>
+    <% focus_field = (original ? [:remark] : %i[direction amount remark]).find { |field| @adjustment.errors[field].any? } %>
     <div class="card-body">
       <% if original %>
         <%= render "correction", original: original %>
@@ -27,28 +28,30 @@
           "调整前" => @book.net, Points.title(@adjustment.direction) => point_change(@adjustment.delta), "调整后" => @book.net + @adjustment.delta,
           "调整原因" => @adjustment.remark }, full: ["调整原因"] %>
       <% else %>
-        <div class="row g-3 align-items-center">
-        <fieldset class="col-12 col-md-4">
-          <legend class="form-label required">调整方向</legend>
-          <% { "manual_add" => "增加", "manual_sub" => "扣减" }.each do |value, label| %>
-            <label class="form-check form-check-inline mb-0">
-              <%= form.radio_button :direction, value, class: "form-check-input", required: true %><span class="form-check-label"><%= label %></span>
-            </label>
-          <% end %>
-          <%= admin_field_errors(@adjustment, :direction) %>
-        </fieldset>
-        <div class="col-12 col-md">
-          <%= form.label :amount, "调整数量", class: "form-label required" %>
-          <%= form.text_field :amount, size: nil, inputmode: "numeric", required: true, maxlength: 10, placeholder: "请填写正整数", class: admin_field_class(@adjustment, :amount),
-                aria: { invalid: @adjustment.errors[:amount].any?, describedby: ("amount-error" if @adjustment.errors[:amount].any?) } %>
-          <%= admin_field_errors(@adjustment, :amount) %>
-        </div>
+        <div class="row g-3 align-items-start">
+          <fieldset class="col-12 col-md-6">
+            <legend class="form-label required">调整方向</legend>
+            <div class="nav nav-segmented w-100">
+              <% { "manual_add" => "增加", "manual_sub" => "扣减" }.each do |value, label| %>
+                <%= form.radio_button :direction, value, required: true, autofocus: focus_field == :direction && value == "manual_add", class: "nav-link-input visually-hidden d-block",
+                      aria: { invalid: @adjustment.errors[:direction].any?, describedby: ("direction-error" if @adjustment.errors[:direction].any?) } %>
+                <%= form.label :direction, label, value: value, class: "nav-link px-2 col" %>
+              <% end %>
+            </div>
+            <%= admin_field_errors(@adjustment, :direction) %>
+          </fieldset>
+          <div class="col-12 col-md-6">
+            <%= form.label :amount, "调整数量", class: "form-label required" %>
+            <%= form.text_field :amount, size: nil, inputmode: "numeric", required: true, autofocus: focus_field == :amount, maxlength: 10, placeholder: "请填写正整数", class: admin_field_class(@adjustment, :amount),
+                  aria: { invalid: @adjustment.errors[:amount].any?, describedby: ("amount-error" if @adjustment.errors[:amount].any?) } %>
+            <%= admin_field_errors(@adjustment, :amount) %>
+          </div>
         </div>
       <% end %>
       <% unless @confirm_token %>
         <div class="mt-3">
           <%= form.label :remark, "#{action}原因", class: "form-label required" %>
-          <%= form.text_area :remark, required: true, maxlength: 300, rows: 3, placeholder: "请勿填写个人敏感信息", class: admin_field_class(@adjustment, :remark),
+          <%= form.text_area :remark, required: true, autofocus: focus_field == :remark, maxlength: 300, rows: 3, placeholder: "请勿填写个人敏感信息", class: admin_field_class(@adjustment, :remark),
                 aria: { invalid: @adjustment.errors[:remark].any?, describedby: ("remark-error" if @adjustment.errors[:remark].any?) } %>
           <%= admin_field_errors(@adjustment, :remark) %>
         </div>
