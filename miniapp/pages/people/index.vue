@@ -1,10 +1,12 @@
 <script setup>
 import { computed, ref, watchEffect } from 'vue'
 import { onShow, onHide } from '@dcloudio/uni-app'
-import { secondAppearance } from '@/store/appearance.js'
+import PeopleThird from './components/people_third.vue'
+import { cityProvinces } from '@/mock/catalog.js'
+import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
 import { openOrders } from '@/store/orders.js'
 import { people, go, consume, refreshPeople, toast } from '@/store/local.js'
-import { catalog, region, regions, sheet, error, refreshCatalog } from '@/store/catalog.js'
+import { catalog, region, regions, sheet, error, selectRegion, refreshCatalog } from '@/store/catalog.js'
 const failedImages = ref({})
 const tags = computed(() => ['全部', ...new Set(people.value.flatMap(p => p.tags))])
 const selected = ref('全部')
@@ -37,13 +39,22 @@ function open(p) {
 </script>
 <template>
   <page-meta :page-style="sheet ? 'overflow:hidden' : ''" />
-  <view class="care-page" :class="{ 'care-second': secondAppearance }">
+  <view class="care-page" :class="{ 'care-second': secondAppearance, 'people-third': thirdAppearance }">
     <view class="care-header"
-      ><custom-page-header title="优选服务人员" :inverse="!secondAppearance" back />
+      ><custom-page-header title="优选服务人员" :inverse="!secondAppearance && !thirdAppearance" back />
       <view v-if="secondAppearance" class="area-band">
         <view class="city"><custom-region second /></view><text>按服务地区选人</text>
       </view>
+      <view v-if="thirdAppearance && regions.length" class="area-third">
+        <view class="location" :aria-role="regions.length > 1 ? 'button' : 'text'"
+          @tap="sheet = regions.length > 1">
+          <view class="pin" />{{ region || '选择地区' }}<view v-if="regions.length > 1" class="caret" />
+        </view>
+        <text v-if="!error && !failed && region && catalog">{{ filtered.length }} 位服务人员</text>
+      </view>
       <scroll-view
+        v-if="!thirdAppearance || tags.length > 1"
+        class="tag-strip"
         scroll-x
         :scroll-into-view="'filter-' + Math.max(0, tags.indexOf(selected) - 2)"
         enhanced
@@ -56,7 +67,9 @@ function open(p) {
             class="cf"
             :class="{ on: selected === tag }"
             @tap="selected = tag"
-            >{{ tag }}</view
+            >
+            <image v-if="thirdAppearance && selected === tag" class="curve" src="/static/care/c-curve.svg" aria-hidden="true" />
+            <text>{{ tag }}</text></view
           >
         </view></scroll-view
       >
@@ -87,6 +100,7 @@ function open(p) {
       primary="查看全部"
       @primary="selected = '全部'"
     />
+    <people-third v-else-if="thirdAppearance" :people="filtered" @open="open" />
     <view v-else-if="secondAppearance" class="results">
       <view v-for="p in filtered" :key="p.id" class="person-card" hover-class="bc-press" @tap="open(p)">
         <view class="portrait-box">
@@ -136,8 +150,11 @@ function open(p) {
         ></view
       >
     </view>
-    <view v-if="!secondAppearance && regions.length > 1 && region" class="care-message" @tap="sheet = true">{{ region || '选择地区' }} · 切换服务地区 ›</view>
-    <custom-region v-if="regions.length > 1" :second="secondAppearance" panel />
+    <view v-if="!secondAppearance && !thirdAppearance && regions.length > 1 && region" class="care-message" @tap="sheet = true">{{ region || '选择地区' }} · 切换服务地区 ›</view>
+    <custom-region-third v-if="thirdAppearance && regions.length > 1" :choosing="sheet"
+      :region="region" :regions="regions" :provinces="cityProvinces"
+      @cancel="sheet = false" @confirm="sheet && selectRegion($event)" />
+    <custom-region v-else-if="regions.length > 1" :second="secondAppearance" panel />
   </view>
 </template>
 <style scoped>
@@ -302,4 +319,30 @@ function open(p) {
 .ask { width:126rpx; color:var(--care-link); box-shadow:inset 0 0 0 1px #efbc9b; }
 .choose { color:white; width:168rpx; background:var(--care-action); }
 @media (max-width:340px) { .intro,.rail .cf,.choose,.ask { font-size:12px; } .career,.rating-line { font-size:11px; } }
+.people-third {
+  --care-background:#f4f5f9;
+  --care-text:#272d32;
+  --care-tint:#e8f8f6;
+  --care-status-ink:#272d32;
+  --care-status-muted:#636d77;
+  --care-status-action:#ed742b;
+}
+.people-third .care-header { background:linear-gradient(white 40%,#f4f5f9); }
+.area-third,.location { display:flex; align-items:center; gap:14rpx; }
+.area-third { justify-content:space-between; padding:0 32rpx; background:linear-gradient(#e0f7f9,#f4f5f9); color:#566870; font-size:max(12px,25rpx); }
+.area-third text { flex:none; }
+.location { min-height:44px; overflow-wrap:anywhere; font-size:max(14px,28rpx); color:var(--care-text); }
+.pin { flex:none; width:.68em; height:.68em; border:.09em solid; border-radius:60% 60% 60% 15%; transform:rotate(-45deg); display:flex; align-items:center; justify-content:center; }
+.pin::after { content:''; width:.25em; height:.25em; background:currentColor; border-radius:50%; }
+.caret { border:8rpx solid transparent; border-top-color:currentColor; margin-top:8rpx; }
+.people-third .tag-strip { width:calc(100% - 48rpx); margin:0 24rpx; border-radius:18rpx 18rpx 0 0; overflow:hidden; background:linear-gradient(102deg,#65c6b6,#53bfc6); }
+.people-third .cfilters { padding:0; gap:0; background:transparent; }
+.people-third .cf { position:relative; flex:none; min-width:44px; padding:0 26rpx; background:none; text-align:center; color:white; line-height:max(44px,86rpx); font-size:max(13px,28rpx); }
+.people-third .cf.on { background:transparent; color:#147875; font-weight:600; }
+.people-third .curve { position:absolute; inset:0; width:100%; height:100%; }
+.people-third .cf text { position:relative; }
+.people-third .on:first-child::before,.people-third .on:last-child::before { content:''; position:absolute; top:0; bottom:0; width:50%; background:white; }
+.people-third .on:first-child::before { left:0; }
+.people-third .on:last-child::before { right:0; }
+.people-third .on::after { content:''; position:absolute; width:32rpx; height:5rpx; background:#52bfc0; border-radius:5rpx; left:50%; bottom:8rpx; transform:translateX(-50%); }
 </style>
