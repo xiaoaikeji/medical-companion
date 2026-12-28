@@ -10,7 +10,10 @@
       danger: action.in?(%w[suspend decline]), reopen: failed } do |f| %>
   <%= f.hidden_field :decision, value: action, id: nil %>
   <%= f.hidden_field :token, value: @decision.token(action, @review), id: nil %>
-  <div class="text-secondary mb-3"><%= decision_impact(action, destination) %></div>
+  <div class="<%= class_names("d-flex align-items-start gap-2 mb-3 text-break", action.in?(%w[suspend decline]) ? "text-warning" : "text-secondary") %>">
+    <% if action.in?(%w[suspend decline]) %><%= render "layouts/admins/icon", name: :alert, icon_class: "flex-shrink-0" %><% end %>
+    <span><%= decision_impact(action, destination) %></span>
+  </div>
   <% if failed %><div class="text-danger mb-2" role="alert"><%= @issue %></div><% end %>
   <% if reason_label %>
     <div class="mb-3">
