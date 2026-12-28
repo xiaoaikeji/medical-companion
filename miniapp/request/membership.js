@@ -31,27 +31,33 @@ function parseNextLevel(value, basis) {
   return { code: value.code, name: value.name, [basis]: threshold }
 }
 
+function parseOffer(row) {
+  if (!isRecord(row) || !validCode(row.target) ||
+      !nonEmptyText(row.title) || !validCode(row.plan) || !MODES.has(row.mode) ||
+      !positiveInt(row.price) || !nonNegativeInt(row.credit) || row.credit > row.price ||
+      (row.mode === 'full' && row.credit !== 0) ||
+      !nonNegativeInt(row.due) || row.due !== row.price - row.credit ||
+      !nonEmptyText(row.revision)) invalid()
+  return {
+    target: row.target,
+    title: row.title,
+    plan: row.plan,
+    mode: row.mode,
+    price: row.price,
+    credit: row.credit,
+    due: row.due,
+    revision: row.revision,
+  }
+}
+
 function parseOffers(rows) {
   if (!Array.isArray(rows)) invalid()
   const targets = new Set()
   return Array.from(rows, row => {
-    if (!isRecord(row) || !validCode(row.target) || targets.has(row.target) ||
-        !nonEmptyText(row.title) || !validCode(row.plan) || !MODES.has(row.mode) ||
-        !positiveInt(row.price) || !nonNegativeInt(row.credit) || row.credit > row.price ||
-        (row.mode === 'full' && row.credit !== 0) ||
-        !nonNegativeInt(row.due) || row.due !== row.price - row.credit ||
-        !nonEmptyText(row.revision)) invalid()
-    targets.add(row.target)
-    return {
-      target: row.target,
-      title: row.title,
-      plan: row.plan,
-      mode: row.mode,
-      price: row.price,
-      credit: row.credit,
-      due: row.due,
-      revision: row.revision,
-    }
+    const offer = parseOffer(row)
+    if (targets.has(offer.target)) invalid()
+    targets.add(offer.target)
+    return offer
   })
 }
 
@@ -79,12 +85,29 @@ function parseMembership(data) {
   }
 }
 
-// 仅以当前登录会话只读本人会员信息，不接收账号或筛选参数，不做游客或预览回退，也不在本地保存。
-export async function readMembership() {
+function parseQuote(data, target) {
+  if (!isRecord(data) || !nonEmptyText(data.confirmation)) invalid()
+  const offer = parseOffer(data.offer)
+  if (offer.target !== target) invalid()
+  return { offer, confirmation: data.confirmation }
+}
+
+async function readForMember(path, options, parse) {
   checkContext()
   const owner = profile.value?.user_no
-  const data = await requestForUser('membership', { expectedStatus: 200 })
+  const data = await requestForUser(path, options)
   checkContext()
   if (owner && owner !== profile.value?.user_no) throw new Error('账号已切换，请重新读取会员信息')
-  return parseMembership(data)
+  return parse(data)
+}
+
+// 仅以当前登录会话只读本人会员信息，不接收账号或筛选参数，不做游客或预览回退，也不在本地保存。
+export function readMembership() {
+  return readForMember('membership', { expectedStatus: 200 }, parseMembership)
+}
+
+// 报价仅供本人核对。限时凭据原样返回，零差额也须另行确认。
+export async function readMembershipQuote(target) {
+  if (!validCode(target)) throw new Error('请选择有效的目标等级')
+  return readForMember('membership/quote', { expectedStatus: 200, data: { target } }, data => parseQuote(data, target))
 }
