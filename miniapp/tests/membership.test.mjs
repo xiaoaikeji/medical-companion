@@ -80,7 +80,7 @@ function runtime(replies, saved = credential('a'), pageApp = 'testA', { demo } =
   }, 'signedIn, profile, isSessionAppCurrent, requestForUser, signOut, readProfile, unverifiedRenewals, demoMode')
   app.value = pageApp
   const membershipContext = demo === undefined ? { ...common, ...auth } : { ...common, ...auth, demoMode: demo }
-  const membership = evaluate('request/membership', membershipContext, 'readMembership')
+  const membership = evaluate('request/membership', membershipContext, 'readMembership, readMembershipQuote')
   return { ...auth, ...membership, app, configurationStatus, calls, writes }
 }
 
@@ -317,4 +317,103 @@ test('拦截在途切应用、停用、退出登录及换号的迟到结果，�
   profileLoaded.release()
   assert.deepEqual(plain(await pendingSame), basicPayload)
   assert.equal(vSame.writes.length, 0)
+})
+
+test('只读升级报价仅传目标等级，原样返回限时凭据并允许零差额且不自动提交或存储', async () => {
+  const zeroOffer = { ...offer, credit: 500, due: 0 }
+  const v = runtime([
+    ok({ offer: { ...offer, discount: 100 }, confirmation: 'tok:v1+a/b==', user_no: 'secret' }),
+    ok({ offer: zeroOffer, confirmation: ' zero-due/1 ' }),
+  ])
+  const first = await v.readMembershipQuote('silver', { user_no: 'b' })
+  assert.equal(v.calls.length, 1)
+  assert.equal(v.calls[0].method, 'GET')
+  assert.equal(v.calls[0].url, 'https://membership.invalid/api/apps/wechat/testA/membership/quote')
+  assert.equal(v.calls[0].header.Authorization, 'Bearer test-a')
+  assert.deepEqual(plain(v.calls[0].data), { target: 'silver' })
+  assert.deepEqual(plain(first), { offer, confirmation: 'tok:v1+a/b==' })
+
+  const zero = await v.readMembershipQuote('silver')
+  assert.deepEqual(plain(zero), { offer: zeroOffer, confirmation: ' zero-due/1 ' })
+  assert.equal(v.calls.length, 2)
+  assert.equal(v.calls.every(c => c.method === 'GET'), true)
+  assert.equal(v.writes.length, 0)
+})
+
+test('升级报价拒绝非法目标、错目标、金额冲突、空凭据并透传 409 冲突原错且不回退旧报价', async () => {
+  const badTarget = runtime([])
+  for (const target of [undefined, null, '', ' silver', 'silver ', 'bad/code', '银卡', 'a'.repeat(101), 123]) {
+    await assert.rejects(badTarget.readMembershipQuote(target))
+  }
+  assert.equal(badTarget.calls.length, 0)
+
+  const malformed = [
+    null,
+    [],
+    { confirmation: 'c-1' },
+    { offer: { ...offer, target: 'gold' }, confirmation: 'c-1' },
+    { offer: { ...offer, credit: 100, due: 401 }, confirmation: 'c-1' },
+    { offer: { ...offer, mode: 'full', credit: 100, due: 400 }, confirmation: 'c-1' },
+    { offer: { ...offer, price: 0, credit: 0, due: 0 }, confirmation: 'c-1' },
+    { offer, confirmation: '' },
+    { offer, confirmation: '   ' },
+    { offer, confirmation: null },
+    { offer, confirmation: 123 },
+    { offer },
+  ]
+  for (const data of malformed) {
+    const v = runtime([ok(data)])
+    await assert.rejects(v.readMembershipQuote('silver'), /会员信息未获确认/)
+    assert.equal(v.writes.length, 0)
+  }
+
+  const conflict = { statusCode: 409, data: { code: 'membership_conflict' } }
+  const v = runtime([ok({ offer, confirmation: 'c-1' }), conflict])
+  assert.deepEqual(plain(await v.readMembershipQuote('silver')), { offer, confirmation: 'c-1' })
+  await assert.rejects(v.readMembershipQuote('silver'), { statusCode: 409, code: 'membership_conflict' })
+  assert.equal(v.calls.length, 2)
+  assert.equal(v.writes.length, 0)
+})
+
+test('升级报价拦截权限异常、跨号续期及在途换号或切应用的迟到响应', async () => {
+  const guest = runtime([ok({ offer, confirmation: 'c-1' })], null)
+  await assert.rejects(guest.readMembershipQuote('silver'), /请先登录/)
+  assert.equal(guest.calls.length, 0)
+
+  const preview = runtime([ok({ offer, confirmation: 'c-1' })], credential('a'), 'testA', { demo: true })
+  await assert.rejects(preview.readMembershipQuote('silver'), /预览/)
+  assert.equal(preview.calls.length, 0)
+
+  const paused = runtime([ok({ offer, confirmation: 'c-1' })])
+  paused.configurationStatus.value = 'disabled'
+  await assert.rejects(paused.readMembershipQuote('silver'), /应用状态已变化/)
+  assert.equal(paused.calls.length, 0)
+
+  const switched = runtime([ok({ offer, confirmation: 'c-1' })], credential('a'), 'testB')
+  await assert.rejects(switched.readMembershipQuote('silver'), /应用已切换/)
+  assert.equal(switched.calls.length, 0)
+
+  const crossRenew = runtime([expired, ok(credential('b')), ok({ offer, confirmation: 'c-1' })], credential('a'))
+  await assert.rejects(crossRenew.readMembershipQuote('silver'))
+  assert.equal(crossRenew.calls.filter(c => c.method === 'GET').length, 1)
+
+  const accountSwitch = delayed(ok({ offer, confirmation: 'c-1' }))
+  const vSwitch = runtime([accountSwitch.handler])
+  vSwitch.profile.value = { user_no: 'a' }
+  const pendingSwitch = vSwitch.readMembershipQuote('silver')
+  await accountSwitch.started
+  assert.equal(vSwitch.calls.length, 1)
+  vSwitch.profile.value = { user_no: 'b' }
+  accountSwitch.release()
+  await assert.rejects(pendingSwitch, /账号已切换/)
+  assert.equal(vSwitch.writes.length, 0)
+
+  const appSwitch = delayed(ok({ offer, confirmation: 'c-1' }))
+  const vApp = runtime([appSwitch.handler])
+  const pendingApp = vApp.readMembershipQuote('silver')
+  await appSwitch.started
+  vApp.app.value = 'testB'
+  appSwitch.release()
+  await assert.rejects(pendingApp)
+  assert.equal(vApp.writes.length, 0)
 })
