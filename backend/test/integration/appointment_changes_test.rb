@@ -393,6 +393,71 @@ class AppointmentChangesTest < ActionDispatch::IntegrationTest
     assert_equal @taker.id, row.reload.taker_id
   end
 
+  test "repeating the current handover from the order is a no-op only for the same staff and opinion" do
+    row = accepted
+    row.update!(status: "in_service", details: row.details.merge("fulfillment" => { "started_at" => @at.iso8601 }))
+    as_worker { @no = Leave.file!(@session, key: "x", start_at: @at, end_at: @at + 1.hour, reason: "有事") }
+    stale = row.lock_version
+    process_item(row, "handover")
+    snapshot = row.reload.attributes
+    form = { operation: "handover", review_note: "  已核实  ", version: row.lock_version }
+    post change_arrangement_admins_order_path(row), params: form
+    assert_response :see_other
+    assert_match(/已登记.*未重复/, flash[:notice])
+    assert_equal snapshot, row.reload.attributes
+    assert_equal @no, row.assignment.dig("handover", "leave_no")
+    assert_equal "handover", leave["items"].sole["result"]
+    assert_equal 1, Log.where(action: "appointment.handover", target_id: row.id).count
+    post change_arrangement_admins_order_path(row), params: form.merge(version: stale)
+    assert flash[:alert]
+    assert_equal snapshot, row.reload.attributes
+
+    other = create_authorized_admin!(username: "handoverdesk", role: "customer_service")
+    [ "已核实", "家属已到院", "已核实" ].each do |text|
+      Change.resolve!(other, row.id, version: row.reload.lock_version, operation: "handover", note: text)
+    end
+    entries = row.reload.details.fetch("arrangement_history").select { |item| item["action"] == "handover" }
+    assert_equal [ @desk.id, other.id, other.id, other.id ], entries.pluck("actor_id")
+    assert_equal [ "已核实", "已核实", "家属已到院", "已核实" ], entries.map { |item| item.dig("handover", "opinion") }
+    assert_equal [ @no ], entries.map { |item| item.dig("handover", "leave_no") }.uniq
+    assert_equal 4, Log.where(action: "appointment.handover", target_id: row.id).count
+    sign_in other
+    Setting.find_by!(key: "admin_user_access:#{other.id}").destroy!
+    last = row.attributes
+    post change_arrangement_admins_order_path(row), params: form.merge(version: row.lock_version)
+    assert_response :forbidden
+    assert_equal last, row.reload.attributes
+  end
+
+  test "a matching leave review links the existing order handover without rewriting its original history" do
+    row = accepted
+    row.update!(status: "in_service", details: row.details.merge("fulfillment" => { "started_at" => @at.iso8601 }))
+    as_worker { @no = Leave.file!(@session, key: "x", start_at: @at, end_at: @at + 1.hour, reason: "有事") }
+    Change.resolve!(@desk, row.id, version: row.lock_version, operation: "handover", note: "已核实")
+    original = row.reload.attributes
+    original_leave = leave
+    fail_audit = ->(entry) { raise "audit" if entry.action == "taker.leave_item" }
+    begin
+      Log.set_callback(:create, :before, fail_audit)
+      assert_raises(RuntimeError) { process_item(row, "handover") }
+    ensure
+      Log.skip_callback(:create, :before, fail_audit)
+    end
+    assert_equal original, row.reload.attributes
+    assert_equal original_leave, leave
+    process_item(row, "handover")
+    assert_equal @no, row.reload.assignment.dig("handover", "leave_no")
+    assert_equal "handover", leave["items"].sole["result"]
+    assert_equal original.dig("details", "arrangement_history"), row.details["arrangement_history"]
+    assert_equal 1, Log.where(action: "taker.leave_item").count
+    assert_equal 1, Log.where(action: "appointment.handover", target_id: row.id).count
+    current = row.attributes
+    Change.resolve!(@desk, row.id, version: row.lock_version, operation: "handover", note: "已核实")
+    assert_equal current, row.reload.attributes
+    assert_raises(Catalog::Error) { process_item(row, "handover") }
+    assert_equal [ "in_service", @taker.id ], [ row.reload.status, row.taker_id ]
+  end
+
   private
 
   def accepted(**opts)

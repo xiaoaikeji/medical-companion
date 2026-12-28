@@ -400,6 +400,43 @@ class AppointmentCompensationTest < ActionDispatch::IntegrationTest
     assert_response :not_found
   end
 
+  test "departure at acceptance still requires evidence and a manual decision" do
+    cash_cancel
+    accepted = Time.iso8601(@row.assignment.fetch("accepted_at"))
+    as_worker do
+      assert_raises(Catalog::Error) { submit_claim(at: accepted - 1.second) }
+      assert_raises(Catalog::Error) { submit_claim(at: accepted, photos: []) }
+      assert_equal "pending", submit_claim(at: accepted)["status"]
+    end
+    assert_empty Fund.where(order: @row)
+    decide("rejected", nil)
+    assert_equal "rejected", @row.reload.compensation["status"]
+    assert_empty Fund.where(order: @row)
+  end
+
+  test "departure in the cancellation second is reviewable without advancing a second into the next interval" do
+    cash_cancel
+    requested = Time.iso8601(@row.cancellation.fetch("requested_at"))
+    as_worker do
+      assert_raises(Catalog::Error) { submit_claim(at: requested + 1.second) }
+      assert_equal "pending", submit_claim(at: requested.change(usec: 500_000))["status"]
+    end
+    assert_empty Fund.where(order: @row)
+    decide("rejected", nil)
+    assert_empty Fund.where(order: @row)
+  end
+
+  test "departure at arrival can be submitted and never grants an automatic payment" do
+    cash_cancel(arrived: true)
+    arrival = Time.iso8601(@row.details.fetch("arrival_history").last.fetch("arrived_at"))
+    as_worker do
+      assert_raises(Catalog::Error) { submit_claim(at: arrival + 1.second) }
+      assert_equal "pending", submit_claim(at: arrival)["status"]
+    end
+    assert_equal 1, @row.reload.compensation_photos.count
+    assert_empty Fund.where(order: @row)
+  end
+
   private
 
   def auto

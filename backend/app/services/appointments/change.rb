@@ -267,10 +267,21 @@ module Appointments
 
     def handover!(note, leave_no: nil)
       stale! unless Change.handover?(@order)
-      # An order note can supplement the current handover without processing
-      # a new leave request. Keep the leave already reviewed for this service.
-      leave_no ||= @assignment.dig("handover", "leave_no") if @assignment.dig("handover", "status") == "manual"
-      @assignment = @assignment.merge("handover" => { "status" => "manual", "opinion" => Change.note(note),
+      opinion = Change.note(note)
+      current = @assignment["handover"]
+      if current && current["status"] == "manual"
+        leave_no ||= current["leave_no"]
+        if repeated_handover?(current, opinion, leave_no)
+          # Leave.process! still records the review in this transaction. Link the
+          # current assignment without changing the original handover history.
+          if leave_no && !current["leave_no"]
+            linked = @assignment.merge("handover" => current.merge("leave_no" => leave_no))
+            @order.update!(details: @order.details.merge("assignment" => linked))
+          end
+          return @order.lock_version
+        end
+      end
+      @assignment = @assignment.merge("handover" => { "status" => "manual", "opinion" => opinion,
         "leave_no" => leave_no, "at" => Time.current.iso8601(6) }.compact)
       save!("handover")
     end
@@ -294,6 +305,15 @@ module Appointments
     end
 
     private
+
+    def repeated_handover?(current, opinion, leave_no)
+      return false if current["opinion"] != opinion || (current["leave_no"] && current["leave_no"] != leave_no)
+
+      last = @order.details.fetch("arrangement_history", []).reverse_each.find { |item| item["action"] == "handover" }
+      last && last["attempt_no"] == @assignment["attempt_no"] && last["taker_id"] == @order.taker_id &&
+        last["actor"] == @actor.class.name && last["actor_id"] == @actor.id &&
+        last.dig("handover", "at") == current["at"] && last.dig("handover", "opinion") == opinion
+    end
 
     def verify!
       stale! unless Change.actionable?(@order) && User.lock("FOR SHARE NOWAIT").exists?(id: @order.user_id, status: "active") &&
