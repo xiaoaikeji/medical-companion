@@ -219,3 +219,61 @@ test('空目录与停售、地区失效、限流、网络异常严格分开', as
   await assert.rejects(list(runtime([new Error('offline')])), /网络连接失败/)
   await assert.rejects(list(runtime([{ statusCode: 204 }])), /尚未确认/)
 })
+
+test('列表与详情共同保留安全非负整数 version，兼容旧响应缺失且不透传 lock_version', async () => {
+  for (const version of [0, 1, Number.MAX_SAFE_INTEGER]) {
+    const v = runtime([
+      ok({ ...page, items: [{ ...item, version, lock_version: version }] }),
+      ok({ ...detail, item: { ...detail.item, version, lock_version: version } }),
+    ])
+    const listed = (await list(v)).items[0]
+    const shown = (await show(v)).item
+    assert.equal('version' in listed, true)
+    assert.equal('version' in shown, true)
+    assert.equal(listed.version, version)
+    assert.equal(shown.version, version)
+    assert.equal('lock_version' in listed || 'lockVersion' in listed, false)
+    assert.equal('lock_version' in shown || 'lockVersion' in shown, false)
+  }
+
+  const updated = runtime([
+    ok({ ...page, items: [{ ...item, price_cents: 29800, version: 0 }] }),
+    ok({ ...detail, item: { ...detail.item, price_cents: 29800, version: 0 } }),
+    ok({ ...page, items: [{ ...item, price_cents: 29801, version: 1 }] }),
+    ok({ ...detail, item: { ...detail.item, price_cents: 29801, version: 1 } }),
+  ])
+  const beforeList = (await list(updated)).items[0]
+  const beforeShow = (await show(updated)).item
+  const afterList = (await list(updated)).items[0]
+  const afterShow = (await show(updated)).item
+  assert.deepEqual([beforeList.priceCents, beforeList.version], [29800, 0])
+  assert.deepEqual([beforeShow.priceCents, beforeShow.version], [29800, 0])
+  assert.deepEqual([afterList.priceCents, afterList.version], [29801, 1])
+  assert.deepEqual([afterShow.priceCents, afterShow.version], [29801, 1])
+
+  const legacy = runtime([
+    ok({ ...page, items: [{ ...item, lock_version: 2 }] }),
+    ok({ ...detail, item: { ...detail.item, lock_version: 2 } }),
+  ])
+  const legacyList = (await list(legacy)).items[0]
+  const legacyShow = (await show(legacy)).item
+  assert.equal('version' in legacyList, false)
+  assert.equal(legacyList.version, undefined)
+  assert.equal('version' in legacyShow, false)
+  assert.equal(legacyShow.version, undefined)
+  assert.equal('lock_version' in legacyList || 'lockVersion' in legacyList, false)
+  assert.equal('lock_version' in legacyShow || 'lockVersion' in legacyShow, false)
+})
+
+test('列表与详情出现非法 version 字段值时均按未获确认拒绝', async () => {
+  const invalidValues = [
+    undefined, null, '', '0', '1', true, false, -1, -100, -0, 0.1, 1.5,
+    NaN, Infinity, -Infinity, Number.MAX_SAFE_INTEGER + 1, Number.MIN_SAFE_INTEGER, {}, [], [0],
+  ]
+  for (const version of invalidValues) {
+    await assert.rejects(list(runtime([ok({ ...page, items: [{ ...item, version }] })])), /未获确认/)
+    await assert.rejects(show(runtime([ok({ ...detail, item: { ...detail.item, version } })])), /未获确认/)
+  }
+  const secondInvalid = { ...item, id: 16, version: null }
+  await assert.rejects(list(runtime([ok({ ...page, items: [{ ...item, version: 0 }, secondInvalid] })])), /未获确认/)
+})
