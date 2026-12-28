@@ -1,6 +1,7 @@
 <script setup>
 import { avatar, nickname } from '@/store/account.js'
-import { secondAppearance } from '@/store/appearance.js'
+import BenefitThird from './components/benefit_third.vue'
+import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
 import { catalog } from '@/store/catalog.js'
 import { computed, ref } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
@@ -95,8 +96,8 @@ function scenario(e) {
 }
 </script>
 <template>
-  <view v-if="valid" :class="{ 'care-second': secondAppearance, 'member-center': secondAppearance && tab === 'member' && !records }" class="care-page bc care-equity">
-    <view class="care-header"><custom-page-header :inverse="!secondAppearance" back :title="secondAppearance && records ? '会员购买记录' : title[tab]" /></view>
+  <view v-if="valid" :class="{ 'care-third': thirdAppearance, 'care-second': secondAppearance, 'member-center': secondAppearance && tab === 'member' && !records }" class="care-page bc care-equity">
+    <view class="care-header"><custom-page-header :inverse="!secondAppearance && !thirdAppearance" back :title="secondAppearance && records ? '会员购买记录' : title[tab]" /></view>
     <template v-if="tab === 'member'">
       <template v-if="secondAppearance">
         <template v-if="records">
@@ -163,7 +164,12 @@ function scenario(e) {
         </template>
       </template>
       <template v-else>
-      <view class="bc-hero">
+      <benefit-third v-if="thirdAppearance" :tab="tab" :title="level.name"
+        :subtitle="a.level.source + ' · ' + (level.rank ? '指定服务满' + money(level.minimum) + '元减' + money(level.off) + '元' : '可领取优惠券、使用积分和次卡')"
+        :percent="next ? Math.min(100, p[m.basis] * 100 / next[m.basis]) : 100"
+        :progress-text="next ? '距' + next.name + '还差 ' + (amount ? '¥' + money(delta) : delta + ' 次有效服务') : '已达最高开放等级'"
+        :detail="'有效服务 ' + p.count + ' 次 · 累计消费 ¥' + money(p.amount) + ' · 按' + (amount ? '消费' : '次数') + '升级'" />
+      <view v-else class="bc-hero">
         <view class="bc-between"
           ><view class="bc-head">{{ level.name }}</view
           ><text class="gold">永久有效</text></view
@@ -277,7 +283,10 @@ function scenario(e) {
         </template>
       </template>
       <template v-else>
-      <view class="bc-hero"
+      <benefit-third v-if="thirdAppearance" :tab="tab" :title="(a.points < 0 ? '待补积分 ' : '可用积分 ') + Math.abs(a.points)"
+        :subtitle="'已冻结 ' + locked + ' 分 · 冻结时减少可用积分，抵扣时不再减。'"
+        :detail="a.points < 0 ? '新增积分优先补足欠分。' : ''" />
+      <view v-else class="bc-hero"
         ><view>{{ a.points < 0 ? '待补积分' : '可用积分' }}</view
         ><view class="figure">{{ Math.abs(a.points) }}</view>
         <view class="bc-sub">已冻结 {{ locked }} 分 · 冻结时减少可用积分，抵扣时不再减。</view>
@@ -351,7 +360,9 @@ function scenario(e) {
         <view v-if="booking" class="bc-bar"><view class="bc-primary bc-grow return-plan" hover-class="bc-press" @tap="back">返回结算选券</view></view>
       </template>
       <template v-else>
-      <view class="bc-hero"
+      <benefit-third v-if="thirdAppearance" :tab="tab" :title="'可用 ' + count + ' 张'"
+        subtitle="单笔最多使用一张，优惠券与会员减免二选一" />
+      <view v-else class="bc-hero"
         ><view class="bc-head">可用 {{ count }} 张</view
         ><view class="bc-sub">单笔最多使用一张，优惠券与会员减免二选一</view></view
       >
@@ -387,6 +398,8 @@ function scenario(e) {
       </template>
     </template>
   </view>
+  <custom-page-status v-else-if="thirdAppearance" theme-class="entry-third" kind="empty" title="当前页面已失效"
+    description="登录账号或身份已变化，请从首页重新进入。" primary="返回首页" @primary="go('index/index', {}, true)" />
 </template>
 <style scoped lang="scss">
 @import "./benefits.scss";
@@ -557,4 +570,7 @@ function scenario(e) {
   .ticket-fold { display:block; padding:12rpx 0; }
   .conditions { display:block; margin-top:4rpx; }
 }
+.care-third .bc-row .bc-money { font-size:17px; }
+.care-third .upgrade { gap:16rpx; align-items:center; }
+.care-third .bc-row .bc-line { flex:none; padding:0 12px; }
 </style>
