@@ -97,7 +97,12 @@ class PageLinksTest < ActionDispatch::IntegrationTest
     assert_select "nav[aria-label=小程序] a[href=?]", admins_mini_program_appearance_path(app_id: second.id)
     assert_select "form[action=?]", admins_app_page_presentation_path(first) do
       assert_select "input[type=radio][value=A][checked]"
-      assert_select "input[type=checkbox][checked]", count: 2
+      assert_select ".nav-segmented[role=radiogroup]", count: 5
+      assert_select "input[type=checkbox], input[type=hidden][name$='[enabled]']", count: 0
+      %w[home profile feedback].each do |key|
+        assert_select "input[type=radio][name='presentation[tabs][#{key}][enabled]']", count: 2
+        assert_select "input[name='presentation[tabs][#{key}][enabled]'][checked][value=?]", key == "feedback" ? "0" : "1"
+      end
     end
 
     defaults = config(first)
@@ -114,7 +119,7 @@ class PageLinksTest < ActionDispatch::IntegrationTest
     follow_redirect!
     assert_select "input[type=radio][value=B][checked]"
     assert_select "input#profile-label[value='个人中心']"
-    assert_select "input[type=checkbox][name='presentation[tabs][feedback][enabled]'][checked]", count: 0
+    assert_select "input[type=radio][name='presentation[tabs][feedback][enabled]'][value='0'][checked]"
     result = config(first)
     assert_equal "B", result["appearance"]
     assert_equal [
@@ -160,7 +165,7 @@ class PageLinksTest < ActionDispatch::IntegrationTest
       assert_response :ok
       assert_select "input#feedback-label[value='意见反馈']"
       assert_select "input#feedback-order[value='15']"
-      assert_select "input[aria-label='显示意见反馈入口'][checked]", count: 0
+      assert_select "[role=radiogroup][aria-label='意见反馈入口'] input[value='0'][checked] + label", text: "隐藏"
       current = config(app)
       assert_equal "B", current["appearance"]
       assert_equal %w[服务首页], current["tab_bar"].pluck("label")
@@ -366,7 +371,7 @@ class PageLinksTest < ActionDispatch::IntegrationTest
     link = create_banner("共享图片")
     get admins_mini_program_appearance_path(app_id: app.id)
     assert_select "select#banner-service option[value=?]", service.id.to_s
-    assert_select "input[name='presentation[service_banner][enabled]'][checked]", count: 0
+    assert_select "input[name='presentation[service_banner][enabled]'][value='0'][checked] + label", text: "关闭横幅"
     [ { service_id: "1x" }, { service_id: nil }, { line_one: " " }, { line_one: " 首行" }, { line_two: "换\n行" },
       { button: "字" * 13 }, { enabled: "true" } ].each do |change|
       save.call(service_banner: banner.merge(change))

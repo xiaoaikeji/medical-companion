@@ -16,7 +16,7 @@ class SkillDirectoryTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "input[name='skill[reason]']", count: 0
     assert_select ".card-header #skill_enabled", count: 0
-    assert_select ".card-body #skill_enabled[role=switch]"
+    assert_select ".card-body #skill_enabled[role=radiogroup] input[type=radio]", count: 2
     assert_no_difference("Skill.count") { post admins_skills_path, params: { skill: @fields.merge(name: "") } }
     assert_response :unprocessable_content
     assert_difference("Skill.count") { post admins_skills_path, params: { skill: @fields } }
@@ -36,7 +36,7 @@ class SkillDirectoryTest < ActionDispatch::IntegrationTest
     get edit_admins_skill_path(row)
     assert_response :success
     assert_select ".card-header #skill_enabled", count: 0
-    assert_select ".card-body #skill_enabled[role=switch]"
+    assert_select ".card-body #skill_enabled[role=radiogroup] input[type=radio]", count: 2
     update = @fields.merge(revision: row.revision)
     patch admins_skill_path(row), params: { skill: update.merge(kind: "1") }
     assert_response :unprocessable_content

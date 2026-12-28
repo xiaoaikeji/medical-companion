@@ -297,7 +297,11 @@ class PeizhenMembershipsTest < ActionDispatch::IntegrationTest
 
   test "settings form validates active thresholds, stores version, shows history and rejects stale posts" do
     get admins_membership_settings_path
-    assert_select "select[data-enhanced-select=single]", count: 2
+    assert_select "form.settings-sheet[data-unsaved=false] .settings-row", count: 2
+    assert_select "#membership_basis_count[checked] + label", text: "累计有效次数"
+    assert_select "#membership_mode_difference[checked] + label", text: "补差价"
+    assert_select "[data-basis-impact][data-current-basis=count][hidden]"
+    assert_select ".card-footer button[type=submit]", text: "保存设置"
     assert_select "input[name*=levels]", count: 0
     get admins_membership_levels_path
     assert_response :ok
@@ -327,11 +331,16 @@ class PeizhenMembershipsTest < ActionDispatch::IntegrationTest
     settings = { basis: "amount", mode: "full", version: "1", reason: "切换消费" }
     patch admins_membership_settings_path, params: { membership: settings }
     assert_response :unprocessable_content
+    assert_select "form.settings-sheet[data-unsaved=true]" do
+      assert_select "#membership_basis_amount[checked] + label", text: "累计消费金额"
+      assert_select "#membership_mode_full[checked] + label", text: "全额购买"
+      assert_select "[data-basis-impact][data-current-basis=count]"
+    end
     assert_equal 1, Memberships::Rules.current.version
     get edit_admins_membership_level_path(1, q: "星级", status: "enabled")
     assert_response :ok
     assert_select "input[value='星级']"
-    assert_select "input[role=switch][name='level[auto]']"
+    assert_select "input[type=radio][name='level[auto]'][value='1'][checked]"
     assert_select "button[data-bs-toggle=tooltip][aria-label=查看允许自动升级说明]"
     assert_operator response.body.index('id="level_auto"'), :<, response.body.index('id="level_coverage"')
     assert_operator response.body.index('id="level_auto"'), :<, response.body.index('id="level_description"')
@@ -357,20 +366,20 @@ class PeizhenMembershipsTest < ActionDispatch::IntegrationTest
     assert_equal 3, Memberships::Rules.current.version
   end
 
-  test "level forms share switches, preserve the plan on edits and apply the new status with a version check" do
+  test "level forms share segmented controls, preserve the plan on edits and apply the new status with a version check" do
     publish
     [ new_admins_membership_level_path, edit_admins_membership_level_path(1) ].each do |path|
       get path
       assert_response :ok
-      assert_select ".card-header input[role=switch], input[name='level[plan]']", count: 0
-      assert_select ".card-body #level_enabled[role=switch][checked]"
+      assert_select ".card-header [role=radiogroup], [role=switch], input[name='level[plan]']", count: 0
+      assert_select ".card-body #level_enabled_1[checked]"
       assert_select ".card-header:has(h2:contains('升级规则')) + .card-body" do
-        assert_select "#level_auto[role=switch]"
-        assert_select "#level_paid[role=switch]"
+        assert_select "#level_auto[role=radiogroup] input[type=radio]", count: 2
+        assert_select "#level_paid[role=radiogroup] input[type=radio]", count: 2
         assert_select "#level_price"
       end
     end
-    assert_select "#level_paid[checked]"
+    assert_select "#level_paid_1[checked]"
     assert_select "#level_price[value='39']"
     assert_select "form[data-disable-field='level[enabled]'][data-disable-value='0']"
     assert_select ".modal h2", text: "停用会员等级"
@@ -389,7 +398,7 @@ class PeizhenMembershipsTest < ActionDispatch::IntegrationTest
     patch url, params: { level: fields.merge(enabled: "1"), exceptions: {} }
     assert_not account.rules.level("silver")["enabled"]
     get edit_admins_membership_level_path(1)
-    assert_select "#level_enabled[checked]", count: 0
+    assert_select "#level_enabled_0[checked]"
     assert_select ".modal h2", text: "启用会员等级"
     patch url, params: { level: fields.merge(version: "2", enabled: "1"), exceptions: {} }
     assert account.rules.level("silver")["enabled"]
@@ -425,8 +434,8 @@ class PeizhenMembershipsTest < ActionDispatch::IntegrationTest
       post admins_membership_levels_path, params: { level: fields.merge(price: price), exceptions: {} }
       assert_response :unprocessable_content
       assert_select "#level_price.is-invalid"
-      assert_select "#level_paid[checked]"
-      assert_select "#level_auto[checked]", count: 0
+      assert_select "#level_paid_1[checked]"
+      assert_select "#level_auto_0[checked]"
       assert_equal 0, account.rules.version
     end
     post admins_membership_levels_path, params: { level: fields.merge(price: "19.90"), exceptions: {} }
@@ -445,7 +454,7 @@ class PeizhenMembershipsTest < ActionDispatch::IntegrationTest
     assert_raises(Memberships::Conflict) { account.quote(first["code"]) }
     get edit_admins_membership_level_path(first["list_id"])
     assert_select "#level_price[value='19.9']"
-    assert_select "#level_paid[checked]", count: 0
+    assert_select "#level_paid_0[checked]"
     patch url, params: { level: fields.merge(version: "2", paid: "1", price: "25"), exceptions: {} }
     assert_equal [ first["plan"], 2500 ], account.rules.levels.sole.values_at("plan", "price")
   end

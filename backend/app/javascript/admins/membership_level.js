@@ -1,8 +1,7 @@
 document.addEventListener("DOMContentLoaded", () => {
   const form = document.getElementById("membership-level-form");
-  const status = form.querySelector("#level_enabled");
-  const auto = form.querySelector("#level_auto");
-  const paid = form.querySelector("#level_paid");
+  const enabled = key => form.elements.namedItem("level[" + key + "]").value === "1";
+
   function syncField(name, enabled, required) {
     const field = form.elements["level[" + name + "]"];
     field.disabled = !enabled;
@@ -11,13 +10,17 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   function update() {
+    const automatic = enabled("auto");
+    const paid = enabled("paid");
     for (const key of ["count", "amount"]) {
-      syncField(key, auto.checked, auto.checked && status.checked && form.dataset.threshold === key);
+      syncField(key, automatic, automatic && enabled("enabled") && form.dataset.threshold === key);
     }
-    syncField("price", paid.checked, paid.checked);
+    syncField("price", paid, paid);
   }
 
-  for (const control of [status, auto, paid]) control.addEventListener("change", update);
+  for (const key of ["enabled", "auto", "paid"]) {
+    form.querySelector("#level_" + key).addEventListener("change", update);
+  }
   form.addEventListener("formdata", ({ formData }) => {
     for (const box of form.querySelectorAll("input[name='chosen[]']:checked:disabled")) {
       formData.append("retained_services[]", box.value);
@@ -27,6 +30,6 @@ document.addEventListener("DOMContentLoaded", () => {
       if (input.disabled) formData.set("level[retained_" + key + "]", input.value);
     }
   });
-  window.addEventListener("pageshow", update);
+  window.addEventListener("pageshow", () => setTimeout(update, 0));
   update();
 });

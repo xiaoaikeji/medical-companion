@@ -13,7 +13,7 @@ class AdminFormLayoutTest < ActionDispatch::IntegrationTest
   teardown { restore_marketing }
 
   test "one or more form actions use the same centered Tabler gaps" do
-    [ admins_point_settings_path, new_admins_user_point_path(@user),
+    [ admins_point_settings_path, admins_membership_settings_path, new_admins_user_point_path(@user),
       new_admins_administrator_path, new_admins_app_path, new_admins_category_path(kind: "product"),
       new_admins_membership_level_path, new_admins_offer_path("coupon"), new_admins_offer_path("plan") ].each do |path|
       get path
@@ -50,7 +50,14 @@ class AdminFormLayoutTest < ActionDispatch::IntegrationTest
         if kind == "plan"
           assert_select "button[aria-label=查看兑换分组说明][title*='共用 3 次'][title*='另算 2 次'][title*='保存'] + button[name=add_group]"
         end
-        assert_select ".card-header:has(h2:contains('使用规则')) + .card-body #{toggle}[type=checkbox]", count: 1
+        assert_select ".card-header:has(h2:contains('使用规则')) + .card-body" do
+          if kind == "plan"
+            assert_select "input#offer_gift[type=checkbox]"
+          else
+            assert_select "#offer_points[role=radiogroup] input[type=radio]", count: 2
+            assert_select "#offer_points input[checked]", count: 1
+          end
+        end
         assert_select "form.card .col-12.col-md-6 #offer_name"
         assert_select "form.card .col-12.col-md-6 .input-group #offer_stock"
         assert_select "form.card .col-12.col-md-6 .input-group #offer_per_user"
