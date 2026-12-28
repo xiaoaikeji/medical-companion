@@ -17,7 +17,7 @@
   </div>
   <div class="card-body">
     <%= render "admins/shared/field_rows", spacious: true, fields: {
-          "建档用户" => @user.display_name, "用户编号" => @user.user_no,
+          "建档用户" => render("admins/shared/list_text", text: @user.display_name, multiline: true), "用户编号" => @user.user_no,
           "建档时间" => admin_list_time(@patient.created_at), "最近修改" => admin_list_time(@patient.updated_at) } %>
   </div>
 </section>

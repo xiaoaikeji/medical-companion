@@ -12,33 +12,33 @@
 </section>
 <section class="<%= class_names("card", "flex-fill" => @patients.empty?) %>">
   <div class="card-header gap-2 flex-wrap">
-    <h2 class="card-title mb-0 text-break"><%= @user.display_name %></h2>
+    <h2 class="card-title mb-0 min-w-0"><%= render "admins/shared/list_text", text: @user.display_name, multiline: true %></h2>
     <span class="text-secondary">用户编号 <%= @user.user_no %></span>
     <span class="badge bg-blue-lt ms-auto">有效档案 <%= @total %> 份</span>
     <%= render "admins/shared/field_help", label: "查看有效档案说明", text: "这里列出该用户为自己或他人建立的有效档案，只有建档人能维护。" %>
   </div>
   <% if @patients.any? %>
     <div class="table-responsive">
-      <table class="table table-vcenter card-table table-hover admin-list-table mb-0 text-nowrap">
+      <table class="table table-sm table-vcenter card-table table-hover admin-list-table mb-0 text-nowrap">
         <thead><tr>
           <th scope="col" class="list-column-id px-2">ID</th>
-          <% %w[姓名 身份证 医保卡].each do |label| %><th scope="col" class="px-2"><%= label %></th><% end %>
+          <% %w[姓名 身份证 医保卡].each do |label| %><th scope="col" class="px-1 px-sm-2"><%= label %></th><% end %>
           <th scope="col" class="d-none d-md-table-cell px-2">建档时间</th>
-          <th scope="col" class="list-column-action px-2">操作</th>
+          <th scope="col" class="list-column-action px-1 px-sm-2">操作</th>
         </tr></thead>
         <tbody>
           <% @patients.each do |patient| %>
             <% url = admins_user_patient_path(@user, patient, @context) %>
             <tr>
               <%= admin_list_id(patient.id) %>
-              <td class="px-2">
-                <%= link_to patient_name(patient), url, class: "fw-medium" %>
-                <% if patient.self_record %><span class="badge bg-blue-lt ms-1">本人</span><% end %>
+              <td class="px-1 px-sm-2 text-wrap">
+                <%= link_to patient_name(patient), url, class: "fw-medium text-nowrap" %>
+                <% if patient.self_record %><span class="badge bg-blue-lt ms-sm-1">本人</span><% end %>
               </td>
-              <td class="px-2"><%= patient_document_badge(patient.has_id) %></td>
-              <td class="px-2"><%= patient_document_badge(patient.has_insurance) %></td>
+              <td class="px-1 px-sm-2"><%= patient_document_badge(patient.has_id) %></td>
+              <td class="px-1 px-sm-2"><%= patient_document_badge(patient.has_insurance) %></td>
               <td class="d-none d-md-table-cell px-2"><%= admin_list_time(patient.created_at) %></td>
-              <td class="px-2"><%= admin_action_link "查看", url, icon: :eye, classes: "btn-sm btn-info" %></td>
+              <td class="px-1 px-sm-2"><%= admin_action_link "查看", url, icon: :eye, classes: "btn-sm btn-info px-1 px-sm-2" %></td>
             </tr>
           <% end %>
         </tbody>

@@ -7,7 +7,7 @@
   </span>
   <div class="overflow-hidden fw-medium">
     <% if local_assigns[:detail] %>
-      <h2 class="card-title mb-0 text-break"><%= user.display_name %></h2>
+      <h2 class="card-title mb-0"><%= render "admins/shared/list_text", text: user.display_name, multiline: true %></h2>
     <% else %>
       <%= render "admins/shared/list_text", text: user.display_name, url: local_assigns[:url] %>
     <% end %>
