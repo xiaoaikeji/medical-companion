@@ -162,6 +162,16 @@ window.initializeAdminSelects = (root = document) => {
       );
     }
 
+    if (select.hasAttribute("data-no-results-text")) {
+      options.render ||= {};
+      options.render.no_results = () => {
+        const message = document.createElement("div");
+        message.className = "no-results";
+        message.textContent = select.dataset.noResultsText;
+        return message;
+      };
+    }
+
     const widget = new window.TomSelect(select, options);
     positionSelect(widget);
     if (submitOnChange) widget.on("change", () => select.form?.requestSubmit());
