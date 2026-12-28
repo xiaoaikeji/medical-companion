@@ -11,10 +11,10 @@
 <% end %>
 <section class="<%= class_names("card", "flex-fill" => empty) %>" aria-label="插件记录"><% if @app %>
   <%= render "admins/shared/filter_reset", url: admins_plugins_path %>
-  <div class="card-header flex-wrap gap-2"><h2 class="card-title"><%= @app.display_name %> 的插件</h2>
-    <div class="card-actions"><%= link_to admins_app_path(@app, tab: "plugins"), class: "btn" do %><%= render "layouts/admins/icon", name: :settings %>管理插件<% end %></div>
+  <div class="card-header flex-wrap gap-2"><h2 class="card-title text-break min-w-0"><%= @app.display_name %> 的插件</h2>
+    <div class="ms-md-auto"><%= link_to admins_app_path(@app, tab: "plugins"), class: "btn" do %><%= render "layouts/admins/icon", name: :settings %>管理插件<% end %></div>
   </div>
-  <% if @load_error %><div class="card-body"><p class="alert alert-warning" role="alert"><%= @load_error %></p>
+  <% if @load_error %><div class="card-body"><p class="alert alert-warning text-break" role="alert"><%= @load_error %></p>
     <%= link_to admins_plugins_path(app_id: @app.id), class: "btn" do %><%= render "layouts/admins/icon", name: :rotate %>重新读取<% end %>
   </div><% else %><%= render "admins/apps/plugin_table", plugins: @plugins, manage: false %><% end %>
 <% else %>

@@ -48,6 +48,9 @@ document.addEventListener("submit", async (event) => {
   const panel = form.closest("[data-qrcode-panel]");
   const button = form.querySelector("button");
   if (button.disabled) return;
+  // Replacement removes the focused button. Preserve its logical target
+  // unless the user deliberately moved focus elsewhere while loading.
+  const restoreFocus = document.activeElement === button;
   button.disabled = true;
   const alert = panel.querySelector("[role='alert']");
   alert.hidden = true;
@@ -61,10 +64,14 @@ document.addEventListener("submit", async (event) => {
     panel.querySelectorAll("img[src]").forEach((image) => URL.revokeObjectURL(image.src));
     panel.replaceWith(updated);
     await loadPanel(updated);
+    if (restoreFocus && document.activeElement === document.body) {
+      updated.querySelector("button[type='submit']:not(:disabled)")?.focus({ preventScroll: true });
+    }
   } catch {
     alert.textContent = "刷新失败，请检查登录状态后重试。";
     alert.hidden = false;
     button.disabled = false;
+    if (restoreFocus && document.activeElement === document.body) button.focus({ preventScroll: true });
   }
 });
 
@@ -79,28 +86,54 @@ if (modal) {
   let request;
   let imageUrl;
 
+  function clearImage() {
+    image.hidden = download.hidden = retry.hidden = true;
+    image.removeAttribute("src");
+    download.removeAttribute("href");
+    download.removeAttribute("download");
+    if (imageUrl) URL.revokeObjectURL(imageUrl);
+    imageUrl = null;
+  }
+
   async function loadCode() {
+    if (!trigger) return;
+    request?.abort();
+    // Retry removes the previously focused action while loading. Keep focus
+    // inside the dialog so Esc stays available during that transition.
+    const retryFocused = document.activeElement === retry;
+    if (retryFocused) modal.focus({ preventScroll: true });
+    clearImage();
     const { qrcodeTitle, qrcodeUrl, appName, appid } = trigger.dataset;
     modal.querySelector("#app-qrcode-title").textContent = qrcodeTitle;
     modal.querySelector("[data-app-name]").textContent = appName;
     image.alt = qrcodeTitle;
+    status.hidden = false;
     status.textContent = "正在获取" + qrcodeTitle + "…";
-    retry.hidden = true;
     const controller = new AbortController();
     request = controller;
 
     try {
       const blob = await fetchCode(qrcodeUrl, controller.signal);
-      if (controller.signal.aborted) return;
+      if (controller.signal.aborted || request !== controller) return;
       imageUrl = URL.createObjectURL(blob);
-      image.src = download.href = imageUrl;
+      image.src = imageUrl;
+      // A successful HTTP response is not enough: verify actual image decoding
+      // before exposing this account's preview or downloadable object URL.
+      await image.decode();
+      if (controller.signal.aborted || request !== controller) return;
+      download.href = imageUrl;
       download.download = appid + "-" + qrcodeTitle + (blob.type === "image/png" ? ".png" : ".jpg");
       image.hidden = download.hidden = false;
+      status.hidden = true;
       status.textContent = "";
+      if (retryFocused && document.activeElement === modal) download.focus({ preventScroll: true });
     } catch (error) {
-      if (!controller.signal.aborted) {
-        status.textContent = error.message;
+      if (!controller.signal.aborted && request === controller) {
+        clearImage();
+        status.hidden = false;
+        status.textContent = error instanceof TypeError || error.name === "EncodingError" ? "图片暂不可读，请重试。" : error.message;
         retry.hidden = false;
+        if (retryFocused && document.activeElement === modal) retry.focus({ preventScroll: true });
       }
     }
   }
@@ -111,12 +144,15 @@ if (modal) {
     loadCode();
   });
 
-  modal.addEventListener("hidden.bs.modal", () => {
+  modal.addEventListener("hide.bs.modal", () => {
+    // Do not let a pending fetch/decode display the old account while closing.
     request?.abort();
-    image.hidden = download.hidden = retry.hidden = true;
-    image.removeAttribute("src");
-    download.removeAttribute("href");
-    if (imageUrl) URL.revokeObjectURL(imageUrl);
-    imageUrl = null;
+  });
+  modal.addEventListener("hidden.bs.modal", () => {
+    clearImage();
+    request = null;
+    trigger = null;
+    status.hidden = false;
+    status.textContent = "";
   });
 }
