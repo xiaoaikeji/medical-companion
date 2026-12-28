@@ -69,7 +69,7 @@ const emit = defineEmits([
         <view class="section-head" hover-class="pressed" aria-role="button" @tap="emit('cards')">
           <text class="section-title">我的卡券</text><text class="muted">查看全部 ›</text>
         </view>
-        <view v-for="card in cards" :key="card.id" class="row card-row" hover-class="pressed"
+        <view v-for="card in cards.slice(0, 2)" :key="card.id" class="row card-row" hover-class="pressed"
           aria-role="button" @tap="emit('card', card.id)">
           <image class="icon" :src="careIcons[card.icon]" mode="aspectFit" />
           <view class="grow">{{ card.name }}<view class="muted">{{ card.balance }}</view></view>

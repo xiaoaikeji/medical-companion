@@ -101,21 +101,40 @@ function send() {
 </script>
 <template>
   <page-meta :page-style="selected ? 'overflow:hidden' : ''" />
-  <view class="care-page bc care-equity" :class="{ 'care-second': secondAppearance, 'adjust-third': third, 'case-third': third }">
-    <view class="care-header"><custom-page-header :inverse="!secondAppearance && !third" back :title="no ? '服务评价' : '我的评价'" /></view>
+  <view class="care-page bc care-equity" :class="{ 'care-second': secondAppearance, 'adjust-third': thirdAppearance, 'case-third': thirdAppearance }">
+    <view class="care-header"><custom-page-header :inverse="!secondAppearance && !thirdAppearance" back :title="no ? '服务评价' : '我的评价'" /></view>
     <template v-if="staff && !no && actor">
-      <view class="bc-hero"
+      <view v-if="thirdAppearance" class="current">
+        <view class="lead">{{ avg || '暂无评价' }}</view>
+        <view>仅统计当前公开的评价 · 申诉期间正常计分</view>
+      </view>
+      <view v-else class="bc-hero"
         ><view class="bc-head">{{ avg || '暂无评价' }}</view
         ><view class="bc-sub">仅统计当前公开的评价 · 申诉期间正常计分</view></view
       >
       <view v-for="entry in list" :key="entry.order.no" class="bc-card received">
-        <view class="bc-title">{{ entry.order.name }} · {{ entry.order.no }}</view>
-        <template v-if="live(entry.order.rating)"
-          ><view class="bc-between"
-            >{{ entry.order.rating.nickname
-            }}<text class="stars">{{ entry.order.rating.stars }} 星</text></view
-          >
-          <view class="bc-note">{{ entry.order.rating.text }}</view>
+        <view v-if="thirdAppearance" class="bc-between case-head">
+          <view class="bc-title">{{ entry.order.name }}</view>
+          <text class="meta">{{ entry.order.no }}</text>
+        </view>
+        <view v-else class="bc-title">{{ entry.order.name }} · {{ entry.order.no }}</view>
+        <template v-if="live(entry.order.rating)">
+          <template v-if="thirdAppearance">
+            <view class="bc-between received-user">
+              <text class="meta">{{ entry.order.rating.nickname }}</text>
+              <view class="stars received-stars">
+                <text v-for="n in 5" :key="n" class="bc-star" :class="{ filled: n <= entry.order.rating.stars }" /> {{ entry.order.rating.stars }} 星
+              </view>
+            </view>
+            <view v-if="entry.order.rating.text" class="case-body">{{ entry.order.rating.text }}</view>
+          </template>
+          <template v-else
+            ><view class="bc-between"
+              >{{ entry.order.rating.nickname
+              }}<text class="stars">{{ entry.order.rating.stars }} 星</text></view
+            >
+            <view class="bc-note">{{ entry.order.rating.text }}</view>
+          </template>
           <custom-case-images :images="entry.order.rating.images" readonly
         /></template>
         <template v-if="entry.order.appeal">
@@ -136,9 +155,9 @@ function send() {
       </view>
       <view v-if="!list.length" class="bc-card">还没有收到公开评价</view>
       <custom-panel :second="secondAppearance" v-if="selected" title="评价申诉" @close="selected = null">
-        <view class="bc-note"
-          >申诉针对收到的第 {{ selected.version }} 版，仅平台核实。不会变更订单、结算或资料权限。</view
-        >
+        <view :class="thirdAppearance ? 'application' : 'bc-note'">
+          申诉针对收到的第 {{ selected.version }} 版，仅平台核实。不会变更订单、结算或资料权限。
+        </view>
         <textarea
           v-model="proof.text"
           :focus="focus"
@@ -153,8 +172,8 @@ function send() {
       >
     </template>
     <template v-else-if="o">
-      <view v-if="third" class="current">
-        <view class="lead">{{ o.person || '本次服务' }}<text>{{ o.name }}</text></view>
+      <view v-if="thirdAppearance" class="current">
+        <view class="lead">{{ staff ? '评价下单人' : o.person || '本次服务' }}<text>{{ o.name }}</text></view>
         <view>订单号 {{ o.no }}</view>
       </view>
       <view v-else class="bc-hero"
@@ -194,8 +213,8 @@ function send() {
         <view v-if="can && !edit" class="bc-line revise" @tap="begin">修改评价</view>
       </view>
       <view v-if="edit && can" class="bc-card">
-        <view v-if="third" class="bc-between rating-head">
-          <view class="bc-title">本次服务体验</view>
+        <view v-if="thirdAppearance" class="bc-between rating-head">
+          <view class="bc-title">{{ staff ? '本次配合情况' : '本次服务体验' }}</view>
           <view class="meta">{{ model.stars ? model.stars + ' 星' : '请点选星级' }}</view>
         </view>
         <view v-else class="bc-title">{{ staff ? '本次配合情况' : '本次服务体验' }}</view>
@@ -253,6 +272,10 @@ function send() {
   .stars { margin-top:16rpx; font-size:max(15px,31rpx); letter-spacing:3rpx; }
   .stars,.star { color:#ea792b; }
   .revise { margin-top:24rpx; }
+  .received-user { flex-wrap:wrap; gap:8rpx 16rpx; align-items:center; }
+  .received-stars { margin-top:0; white-space:nowrap; }
+  .received .bc-row { margin-top:16rpx; }
+  .appeal-progress text { color:var(--care-link); }
 }
 .rating-label { text-align:center; margin-top:16rpx; font-size:26rpx; color:var(--care-link); }
 .care-second .star { color:var(--care-brand); }

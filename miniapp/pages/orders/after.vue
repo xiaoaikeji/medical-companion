@@ -168,12 +168,13 @@ function send() {
 </script>
 <template>
   <page-meta :page-style="panel ? 'overflow:hidden' : ''" />
-  <view class="care-page bc care-equity" :class="{ 'care-second': secondAppearance, 'adjust-third': third, 'case-third': third }">
-    <view class="care-header"><custom-page-header :inverse="!secondAppearance && !third" back title="售后与退款" /></view>
+  <view class="care-page bc care-equity" :class="{ 'care-second': secondAppearance, 'adjust-third': thirdAppearance, 'case-third': thirdAppearance }">
+    <view class="care-header"><custom-page-header :inverse="!secondAppearance && !thirdAppearance" back title="售后与退款" /></view>
     <template v-if="x && !o.legacy && ['已付款','权益结清'].includes(o.payment) && (o.kind || o.started || o.status === '已取消')">
-      <view v-if="third" class="current">
+      <view v-if="thirdAppearance" class="current">
         <view class="lead">{{ o.name }}<text>{{ o.status }}</text></view>
-        <view>订单号 {{ o.no }}</view>
+        <view v-if="o.kind">{{ x.no }} · 退款退回原支付渠道</view>
+        <view v-else>订单号 {{ o.no }}</view>
       </view>
       <view v-else class="bc-hero"
         ><view class="bc-between"
@@ -198,16 +199,17 @@ function send() {
           >{{ i ? '加时 ' + i : '基础服务' }} · ¥{{ money(b.amount) }}</view
         ></view
       >
-      <view class="bc-card">
-        <template v-if="third">
-          <view v-if="bills.length > 1" class="bc-options bills">
+      <view class="bc-card" :class="{ purchase: thirdAppearance && o.kind }">
+        <template v-if="thirdAppearance">
+          <view v-if="o.kind" class="bc-title">{{ title }}</view>
+          <view v-if="third && bills.length > 1" class="bc-options bills">
             <view v-for="(b, i) in bills" :key="b.no" class="bc-chip bill" :class="{ 'bc-on': i === index }"
               aria-role="button" :aria-pressed="i === index" @tap="index = i">{{ billLabel(i) }}</view>
           </view>
-          <view v-if="index" class="meta">补款单 {{ x.no }} · {{ x.status }}</view>
-          <template v-if="x.amount">
+          <view v-if="third && index" class="meta">补款单 {{ x.no }} · {{ x.status }}</view>
+          <template v-if="x.amount || o.kind">
             <view class="bc-between cash"><text>原实付</text><text class="bc-money">¥{{ money(x.amount) }}</text></view>
-            <view class="balances">
+            <view v-if="x.amount" class="balances">
               <view v-for="(v, i) in [x.refunded || 0, held(x), netCap]" :key="i">
                 <view class="meta">{{ ['已退', '在途', '可申请'][i] }}</view>¥{{ money(v) }}
               </view>
@@ -223,7 +225,7 @@ function send() {
               ? '核实后退回原卡本组 1 次，不退购卡款。'
               : '未开始，本次预约已释放占用。'
         }}</view>
-        <view v-else-if="!third" class="bc-row"
+        <view v-else-if="!thirdAppearance" class="bc-row"
           >原实付<text class="bc-money">¥{{ money(x.amount) }}</text></view
         >
         <view v-if="o.kind === 'fee'" class="bc-note"
@@ -258,20 +260,20 @@ function send() {
           <view v-if="third" class="bc-between case-head">
             <text class="meta">申请单 {{ r.no }}</text><text class="bc-link status">{{ r.conflict || r.status }}</text>
           </view>
-          <view v-else class="bc-between"
-            ><text>{{ r.no }} · {{ r.kind === 'card' ? '购卡' : r.kind === 'fee' ? '会费' : r.kind }}</text
+          <view v-else class="bc-between" :class="{ 'case-head': thirdAppearance }"
+            ><text :class="{ meta: thirdAppearance }">{{ r.no }} · {{ r.kind === 'card' ? '购卡' : r.kind === 'fee' ? '会费' : r.kind }}</text
             ><text class="bc-link status">{{ r.conflict || r.status }}</text></view
           >
-          <template v-if="third">
+          <template v-if="thirdAppearance">
             <view class="case-body">{{ r.reason }}</view>
             <view class="meta">{{ localTime(r.at) }} 提交</view>
             <view v-if="x.amount" class="bc-note">
               {{ r.requested == null ? '申请客服核定' : '申请 ¥' + money(r.requested) }}
-              <text v-if="r.approved || r.closed || r.amount !== r.requested"> · {{ r.approved ? '核准' : r.closed ? '已释放' : '预留' }} ¥{{ money(r.amount) }}</text>
+              <text v-if="o.kind || r.approved || r.closed || r.amount !== r.requested"> · {{ r.approved ? '核准' : r.closed ? '已释放' : '预留' }} ¥{{ money(r.amount) }}</text>
             </view>
           </template>
           <view v-else class="bc-note">{{ localTime(r.at) }} · {{ r.reason }}</view>
-          <view v-if="!third && x.amount" class="bc-note"
+          <view v-if="!thirdAppearance && x.amount" class="bc-note"
             >申请 {{ r.requested == null ? '客服核定' : '¥' + money(r.requested) }} ·
             {{ r.approved ? '核准' : r.closed ? '已释放' : '预留' }} ¥{{ money(r.amount) }}</view
           >
@@ -311,6 +313,10 @@ function send() {
         <view v-if="third" class="application">
           <view>{{ billLabel(index) }} · {{ x.no }}</view>
           <view class="bc-note">{{ pass ? '核准后退回原卡 1 次' : x.amount ? '最多申请 ¥' + money(netCap) + '，退款原路退回' : '请客服核对可退权益' }}</view>
+        </view>
+        <view v-else-if="thirdAppearance" class="application">
+          <view>{{ o.name }} · {{ x.no }}</view>
+          <view class="bc-note">本次上限 ¥{{ money(netCap) }} · 其他在途已扣除</view>
         </view>
         <view v-else class="bc-note">{{
           pass ? '核准后退 1 次' : '本次上限 ¥' + money(netCap) + ' · 其他在途已扣除'
@@ -388,6 +394,7 @@ function send() {
   .balances>view { flex:1 1 auto; font-weight:600; }
   .balances>view:last-child { text-align:right; color:var(--care-link); }
   .balances .meta { font-weight:400; margin-bottom:6rpx; }
+  .purchase .balances { margin-bottom:16rpx; }
   .bc-case { border-color:#ebeff2; }
   .bc-title + .bc-case { padding-top:0; }
   .bc-case:last-child { padding-bottom:0; }

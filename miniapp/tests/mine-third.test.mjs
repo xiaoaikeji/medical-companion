@@ -81,3 +81,16 @@ test('C14 order counts preserve the original filters and the all-orders total', 
   assert.match(mine, /account.orders/)
   assert.match(mine, /emit\('card', card.id\)/)
 })
+
+test('C 我的只预览前两张卡，保留真实总数、查看全部和原卡入口', () => {
+  const loop = mine.match(/v-for="card in ([^"]+)"/)
+  assert.ok(loop)
+  for (const count of [0, 1, 2, 3, 12]) {
+    const cards = Object.freeze(Array.from({ length: count }, (_, id) => ({ id })))
+    const preview = runInNewContext(loop[1], { cards })
+    assert.deepEqual(Array.from(preview), cards.slice(0, 2))
+  }
+  assert.match(mine, /{{ cards\.length }}<\/view>我的卡券/)
+  assert.match(mine, /v-if="cards\.length"[^]*?@tap="emit\('cards'\)"[^]*?查看全部/)
+  assert.match(mine, /:key="card\.id"[^]*?@tap="emit\('card', card\.id\)"/)
+})

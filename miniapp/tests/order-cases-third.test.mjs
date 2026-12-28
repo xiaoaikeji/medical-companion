@@ -232,3 +232,29 @@ test('C 投诉失败保留输入，答复、结案与撤回按原编号隔离', 
   assert.equal(p.o.value, undefined)
   assert.equal(p.order.complaints.length, 2)
 })
+
+test('C 人员评价、购卡与会员售后沿用统一页头，业务仍按角色和原交易分开', () => {
+  for (const page of ['review', 'after']) {
+    const template = readFileSync(new URL('../pages/orders/' + page + '.vue', import.meta.url), 'utf8')
+      .split('<template>')[1]
+    assert.match(template, /'case-third': thirdAppearance/)
+    assert.match(template, /:inverse="!secondAppearance && !thirdAppearance"/)
+  }
+  for (const kind of ['card', 'fee']) {
+    const p = mount('after')
+    p.order.kind = kind
+    p.order.segments = []
+    Object.assign(p.order, { refunds: [{ amount: 1234, requested: 1234, status: '待审核' }] })
+    assert.equal(p.third.value, false)
+    assert.equal(p.netCap.value, 29800 - 1234)
+    assert.equal(p.history.value[0].amount, 1234)
+  }
+  const desk = mount('review', { staff: true, list: true })
+  reviews.rate(desk.account, desk.order, desk.account, { stars: 4 })
+  desk.open(desk.list.value[0])
+  desk.proof.text = '切换账号前的申诉'
+  desk.leave()
+  desk.send()
+  assert.equal(desk.list.value.length, 0)
+  assert.equal(desk.order.appeal, undefined)
+})
