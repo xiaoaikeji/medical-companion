@@ -154,7 +154,8 @@ class MiniProgramServicesTest < ActionDispatch::IntegrationTest
       assert_equal [ false, true ], items.first.values_at("on_homepage", "recommend")
       assert_equal({ "id" => @row.id, "category_id" => @root.id, "name" => "半日陪诊", "price_cents" => 29800,
         "original_price_cents" => 32800, "advance_minutes" => 120, "duration_minutes" => 240, "location_type" => "hospital",
-        "on_homepage" => true, "recommend" => false, "intro" => "协助办理手续", "tags" => "门诊陪同", "cover_url" => nil }, items.last)
+        "on_homepage" => true, "recommend" => false, "intro" => "协助办理手续", "tags" => "门诊陪同", "cover_url" => nil,
+        "version" => 0 }, items.last)
       item = read(@row.id)["item"]
       assert_equal items.last, item.slice(*items.last.keys)
       assert_equal [ "会合", "请带就诊材料", "陪同就诊", "检查费", true ],
@@ -170,6 +171,37 @@ class MiniProgramServicesTest < ActionDispatch::IntegrationTest
     @booking.update!(settings: {})
     assert_nil read["max_days"]
     assert_nil read(@row.id)["max_days"]
+  end
+
+  test "list and detail expose lock_version as version without leaking internal column name and track price updates" do
+    other = service("全日陪诊", @root, sort: 2)
+    assert_equal 0, @row.lock_version
+    assert_equal 0, other.lock_version
+    assert_no_queries_match(/"users"|"user_apps"|"orders"|"pass_cards"|"active_storage_blobs"|\b(?:INSERT|UPDATE|DELETE)\b/i) do
+      list_items = read["items"]
+      refute_includes response.body, "lock_version"
+      assert_equal [ [ other.id, 29800, 0 ], [ @row.id, 29800, 0 ] ],
+        list_items.map { |i| i.values_at("id", "price_cents", "version") }
+      detail_item = read(@row.id)["item"]
+      refute_includes response.body, "lock_version"
+      assert_equal [ 29800, 0 ], detail_item.values_at("price_cents", "version")
+      assert_not detail_item.key?("lock_version")
+    end
+
+    @row.update!(price: 29801)
+    assert_equal 1, @row.reload.lock_version
+    assert_equal [ [ other.id, 29800, 0 ], [ @row.id, 29801, 1 ] ],
+      read["items"].map { |i| i.values_at("id", "price_cents", "version") }
+    refute_includes response.body, "lock_version"
+    assert_equal [ 29801, 1 ], read(@row.id)["item"].values_at("price_cents", "version")
+    refute_includes response.body, "lock_version"
+    assert_equal [ 29800, 0 ], read(other.id)["item"].values_at("price_cents", "version")
+
+    @row.update!(price: 30800)
+    assert_equal 2, @row.reload.lock_version
+    assert_equal [ 30800, 2 ], read["items"].last.values_at("price_cents", "version")
+    assert_equal [ 30800, 2 ], read(@row.id)["item"].values_at("price_cents", "version")
+    assert_equal [ 30800, 2 ], read(@row.id, area_id: @other.id, app: @b)["item"].values_at("price_cents", "version")
   end
 
   test "WeChat GET requests may declare JSON without sending a body" do
