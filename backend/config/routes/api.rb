@@ -13,6 +13,7 @@ namespace :api do
   scope "apps/wechat/:appid", module: :mini_program, as: :mini_program do
     resource :session, only: %i[create destroy]
     resource :me, only: %i[show update], controller: :profiles
+    resource :points, only: :show, controller: :points, format: false
     resource :membership, only: %i[show create] do
       get :quote
     end
