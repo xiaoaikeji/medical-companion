@@ -40,5 +40,17 @@
         </div>
       <% end %>
     <% end %>
+    <hr class="my-3">
+    <h2 class="card-title">出发与到场补偿</h2>
+    <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :compensation, label: "补偿参考金额",
+          help_trigger: "hover focus click", help: "仅供客服审核新申请时参考。留空表示未设置，填 0 表示参考金额为 0 元。已有申请保留原值，实际补偿由客服核定。" } do %>
+      <div class="input-group">
+        <%= form.text_field :compensation, size: nil, class: admin_field_class(@form, :compensation),
+              maxlength: 20, inputmode: "decimal", autocomplete: "off", placeholder: "未设置", autofocus: @form.errors[:compensation].any?,
+              aria: { invalid: @form.errors[:compensation].any?, describedby: ("compensation-error" if @form.errors[:compensation].any?) } %>
+        <span class="input-group-text">元</span>
+      </div>
+      <%= admin_field_errors(@form, :compensation) %>
+    <% end %>
   <% end %>
 <% end %>

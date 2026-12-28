@@ -2,7 +2,7 @@ module Points
   class Settings
     include ActiveModel::Model
     DEFAULTS = { "redeem" => true, "per_yuan" => 100, "cap" => 10, "reward" => 1 }.freeze
-    attr_accessor :valid_days, :revision, :reason, :redeem, :per_yuan, :cap, :reward
+    attr_accessor :valid_days, :expired_point_days, :revision, :reason, :redeem, :per_yuan, :cap, :reward
 
     def effective
       DEFAULTS.to_h do |key, default|
@@ -25,6 +25,8 @@ module Points
     end
 
     validates :valid_days, format: { with: /\A(0|[1-9]\d{0,4})\z/, message: "请填写 0 至 99999 的整数，0 表示永久" }
+
+    validates :expired_point_days, allow_nil: true, format: { with: /\A[1-9]\d{0,4}\z/, message: "请填写 1 至 99999 的整数" }
 
     def self.current(lock: false)
       raise Denied unless Points.enabled?
@@ -58,16 +60,38 @@ module Points
           errors.add(:base, error.message)
           raise
         end
-        next if before.valid_days == valid_days.to_i && before.effective == rules
+        earlier, later = before.effective, rules
+        if Points.policy == PeizhenPoints && !expired_point_days.nil?
+          previous = update_expired_period
+          earlier = earlier.merge("expired_point_days" => previous)
+          later = later.merge("expired_point_days" => expired_point_days.to_i)
+        end
+        next if before.valid_days == valid_days.to_i && earlier == later
 
         version = revision.to_i + 1
         stored = rules.except("cap", "reward").merge("grant_per_yuan" => rules["reward"], "cap_bps" => (rules["cap"].to_d * 100).to_i)
         record.update!(settings: record.settings.except("cap", "reward").merge(stored).merge("valid_days" => valid_days.to_i, "version" => version))
         subsidy = PeizhenForecast.check!(record, actor, confirmation, reason: reason) if before.effective != rules
         Log.record!(category: "points", action: "points.configure", actor: actor, target: record,
-          details: { subsidy: subsidy, before: before.effective, after: rules, days_before: before.valid_days, days_after: valid_days.to_i, version: version,
+          details: { subsidy: subsidy, before: earlier, after: later, days_before: before.valid_days, days_after: valid_days.to_i, version: version,
                      reason: subsidy&.dig(:reason), effective_at: Time.current.iso8601(6) }.compact)
       end
+    end
+
+    private
+
+    # The points version covers this field. Coupon settings share the marketing row.
+    def update_expired_period
+      record = Setting.lock.find_by(key: "marketing")
+      previous = PeizhenPoints.expired_point_days(record)
+      return previous if previous == expired_point_days.to_i
+
+      unless record
+        Setting.insert_all([ { key: "marketing" } ], unique_by: :key)
+        record = Setting.lock.find_by!(key: "marketing")
+      end
+      record.update!(settings: record.settings.merge("expired_point_days" => expired_point_days.to_i))
+      previous
     end
   end
 end

@@ -97,8 +97,14 @@ class AppointmentCompensationTest < ActionDispatch::IntegrationTest
     assert_equal "pending", record["status"]
     assert_equal record, claim
     assert_equal 1, @row.reload.compensation_photos.count
-    @reference_setting.update!(settings: { compensation_cents: 800 })
-    assert_equal 2500, @row.compensation["reference_cents"]
+    sign_in create_authorized_admin!(username: "travel_editor", role: "operator")
+    get admins_withdrawal_settings_path
+    assert_equal "25", css_select("#withdrawal_compensation").sole["value"]
+    patch admins_withdrawal_settings_path, params: { withdrawal: { revision: css_select("#withdrawal_revision").sole["value"],
+      minimum: "10", fee: "0", limit: "1", wechat: "0", bank: "0", compensation: "8.01" } }
+    assert_response :see_other
+    assert_equal 801, @reference_setting.reload.settings["compensation_cents"]
+    assert_equal 2500, @row.reload.compensation["reference_cents"]
     refund
     assert_equal 27000, @row.reload.refunded
     assert_equal "pending", @row.compensation["status"]

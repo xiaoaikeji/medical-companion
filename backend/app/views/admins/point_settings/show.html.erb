@@ -32,5 +32,18 @@
       </div>
       <%= admin_field_errors(@form, :valid_days) %>
     <% end %>
+    <% if Points.policy == PeizhenPoints %>
+      <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :expired_point_days, label: "过期积分补用期",
+            required: true, help_trigger: "hover focus click",
+            help: "退回的积分已过期时，从实际退分起计算补用天数。因用户原因分次退回同一批积分，沿用首次截止时间。平台责任按本次退分计算。" } do %>
+        <div class="input-group">
+          <%= form.text_field :expired_point_days, size: nil, inputmode: "numeric", required: true, maxlength: 5,
+                class: admin_field_class(@form, :expired_point_days), autofocus: @form.errors[:expired_point_days].any?,
+                aria: { invalid: @form.errors[:expired_point_days].any?, describedby: ("expired_point_days-error" if @form.errors[:expired_point_days].any?) } %>
+          <span class="input-group-text">天</span>
+        </div>
+        <%= admin_field_errors(@form, :expired_point_days) %>
+      <% end %>
+    <% end %>
   <% end %>
 <% end %>

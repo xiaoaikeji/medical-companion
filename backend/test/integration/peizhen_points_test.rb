@@ -318,6 +318,83 @@ class PeizhenPointsTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "expired redemption period is a separate versioned rule, with no change to coupon reissue" do
+    sign_in @operator
+    get admins_point_settings_path
+    assert_response :success
+    assert_select "#point_settings_expired_point_days[value='7']"
+    assert_not Setting.exists?(key: "marketing")
+    row = Setting.create!(key: "marketing", settings: { "reissue_days" => 13, "other" => "kept" })
+    args = { valid_days: "365", revision: field("point_settings[revision]") }
+    [ "", "0", "-1", "1.5", "100000" ].each do |bad|
+      patch admins_point_settings_path, params: { point_settings: args.merge(expired_point_days: bad) }
+      assert_response :unprocessable_content
+      assert_select "#point_settings_expired_point_days[aria-invalid=true]"
+    end
+    assert_no_difference -> { Log.where(action: "points.configure").count } do
+      patch admins_point_settings_path, params: { point_settings: args.merge(expired_point_days: "7") }
+      assert_response :see_other
+    end
+    assert_not row.reload.settings.key?("expired_point_days")
+    patch admins_point_settings_path, params: { point_settings: args.merge(expired_point_days: "11") }
+    assert_response :see_other
+    assert_equal [ 13, "kept", 11 ], row.reload.settings.values_at("reissue_days", "other", "expired_point_days")
+    log = Log.where(action: "points.configure").sole
+    assert_equal [ 7, 11 ], %w[before after].map { |side| log.details.dig(side, "expired_point_days") }
+    get admins_operation_log_path(log)
+    assert_response :success
+    assert_includes response.body, "7 → 11"
+    patch admins_point_settings_path, params: { point_settings: args.merge(expired_point_days: "6") }
+    assert_response :conflict
+    get admins_point_settings_path
+    assert_select "#point_settings_expired_point_days[value='11']"
+    args.merge!(revision: field("point_settings[revision]"), valid_days: "180")
+    patch admins_point_settings_path, params: { point_settings: args }
+    assert_response :see_other
+    assert_equal 11, row.reload.settings["expired_point_days"]
+    sign_in @support
+    patch admins_point_settings_path, params: { point_settings: args.merge(expired_point_days: "4") }
+    assert_response :forbidden
+    assert_equal 11, row.reload.settings["expired_point_days"]
+  end
+
+  test "a failed points audit rolls back the shared marketing value and points revision together" do
+    marketing = Setting.create!(key: "marketing", settings: { "reissue_days" => 14 })
+    config = Points::Settings.current
+    config.expired_point_days = "9"
+    fail_audit = ->(entry) { raise "audit" if entry.action == "points.configure" }
+    begin
+      Log.set_callback(:create, :before, fail_audit)
+      assert_raises(RuntimeError) { config.save!(@operator) }
+    ensure
+      Log.skip_callback(:create, :before, fail_audit)
+    end
+    assert_equal({ "reissue_days" => 14 }, marketing.reload.settings)
+    assert_equal config.revision, Points::Settings.current.revision
+    assert_not Log.exists?(action: "points.configure")
+  end
+
+  test "a new period affects future expired refunds but not the first user extension" do
+    ledger = Points::Ledger.new(@user)
+    ledger.grant!(key: "award", source: "service", number: "a", amount: 100, days: 1, remark: "完单赠分")
+    hold = ledger.hold!(key: "order", source: "service", number: "b", amount: 100, deadline: 1.hour.from_now)
+    spend = ledger.settle!(key: "spend", hold: hold, outcome: :paid, paid_at: Time.current)
+    refund = lambda do |key, who|
+      ledger.return!(key: key, spend: spend, number: key, amount: 30, responsibility: who, remark: "退款").entries.sole
+    end
+    travel 2.days
+    first = refund.call("first", :user)
+    assert_in_delta 7.days.to_i, first.expires_at - Time.current, 1
+    travel 1.day
+    sign_in @operator
+    get admins_point_settings_path
+    patch admins_point_settings_path, params: { point_settings: { valid_days: "365", expired_point_days: "12",
+      revision: field("point_settings[revision]") } }
+    assert_response :see_other
+    assert_equal first.expires_at, refund.call("second", :user).expires_at
+    assert_in_delta 12.days.to_i, refund.call("third", :platform).expires_at - Time.current, 1
+  end
+
   private
 
   def state
