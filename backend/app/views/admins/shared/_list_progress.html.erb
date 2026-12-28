@@ -1,0 +1,17 @@
+<%# locals: (items:) %>
+<%# The caller supplies its existing, authorized display order. No query, sorting or interpretation here. %>
+<% render_item = ->(item) { item[:url] ? link_to(item.fetch(:label), item[:url], class: item[:tone]) : tag.span(item.fetch(:label), class: item[:tone]) }
+   inline = items.size > 2 ? items.first(1) : items
+   additional = items.drop(inline.size) %>
+<div class="list-progress">
+  <% if items.empty? %><span>—</span><% end %>
+  <% inline.each do |item| %><div><%= render_item.call(item) %></div><% end %>
+  <% if additional.any? %>
+    <details data-list-progress>
+      <summary class="small link-secondary text-decoration-underline" data-bs-toggle="tooltip" data-bs-placement="top" data-bs-custom-class="list-progress-tip" title="<%= items.map { |item| item.fetch(:label) }.join("\n") %>">另 <%= additional.size %> 项</summary>
+      <div class="list-progress-details mt-1">
+        <% additional.each do |item| %><div><%= render_item.call(item) %></div><% end %>
+      </div>
+    </details>
+  <% end %>
+</div>
