@@ -112,7 +112,7 @@
     </section>
   <% end %>
   <section class="card">
-    <%= render layout: "admins/shared/form_section", locals: { first: true, title: "介绍与须知" } do %>
+    <%= render layout: "admins/shared/form_section", locals: { first: true, title: "介绍与须知", collapse_id: ("service-introduction" if s.persisted?), expanded: true } do %>
       <div class="col-12">
         <div class="col-12 col-sm-8 col-lg-6">
           <%= render "admins/shared/single_image_field", form: f, image: cover, label: "项目封面",
