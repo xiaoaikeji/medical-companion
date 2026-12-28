@@ -154,7 +154,7 @@ function detail(link) {
       <view class="bc-between"
         ><view class="field-title">{{ thirdAppearance && expired ? '资格到期' : p.rest ? '休息中' : '接单中' }}</view
         ><view v-if="thirdAppearance && expired" class="backlink toggle" @tap="reception">查看资格 ›</view
-        ><view v-else class="backlink toggle" @tap="toggleRest">{{ p.rest ? '恢复接单' : '暂停接单' }} ›</view></view
+        ><view v-else class="backlink toggle" @tap="thirdAppearance ? reception() : toggleRest()">{{ p.rest ? '恢复接单' : '暂停接单' }} ›</view></view
       >
       <view class="bc-between">
         <view class="arrow prev" @tap="move(-1)" aria-label="上月">‹</view>
@@ -190,7 +190,7 @@ function detail(link) {
         ><text class="bc-val">{{ s[2] ? s[2].map(nameFor).join('、') : '全部可接项目' }}</text></view
       >
       <view class="bc-note" v-if="!shifts.length">全天休息</view>
-      <view class="bc-alert" v-if="p.rest">休息中，暂不接新单。已接服务安排不变。</view>
+      <view class="bc-alert" v-if="p.rest && !(thirdAppearance && expired)">休息中，暂不接新单。已接服务安排不变。</view>
       <view v-for="l in leaves" :key="l.no" class="bc-alert"
         >请假 · {{ localTime(l.start) }} 至 {{ localTime(l.end) }}</view
       >
