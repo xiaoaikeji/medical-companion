@@ -31,6 +31,9 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   initialize();
+  // Blurring a wrapping Tom Select can move the button before the click,
+  // especially on touch devices. Preserve its native keyboard activation.
+  clear.addEventListener("mousedown", event => { event.preventDefault(); event.stopPropagation(); });
   clear.addEventListener("click", () => selection.clear());
   main.addEventListener("change", () => {
     if (parent.value === main.value) return;
