@@ -32,7 +32,7 @@
                 data: { bs_toggle: "combobox", bs_search_placeholder: "搜索操作人", bs_no_results_text: "未找到操作人" } %>
         </div>
       <% end %>
-      <div class="col-12 col-sm-6 col-xl-3">
+      <div class="col-12 col-sm-6 col-xl-auto list-search operation-log-date">
         <%= render "admins/shared/list_date_range", id: "log-date-range", name: :date_range, value: @date_range, label: "操作", error: @date_errors[:date_range] %>
       </div>
       <div class="col-auto btn-list">
@@ -50,7 +50,7 @@
   <% if empty %>
     <%= render "admins/shared/list_empty", icon: :chart, title: (@filters.any? ? "没有符合条件的日志" : "暂无操作日志"), description: (@filters.any? ? "试试其他条件，或重置筛选。" : "后续操作记录会显示在这里。") %>
   <% elsif @date_errors.blank? %>
-    <table class="table table-fixed table-vcenter card-table table-hover admin-list-table mb-0">
+    <table class="table table-fixed table-vcenter card-table table-hover admin-list-table operations-log-table mb-0">
       <caption class="visually-hidden">操作日志列表</caption>
       <thead><tr>
         <th scope="col" class="list-column-id px-2">ID</th>
@@ -68,17 +68,17 @@
           <% target_label = operation_log_target(log) %>
           <tr>
             <%= admin_list_id(log.id) %>
-            <td class="px-2 py-2">
-              <%= render "admins/shared/list_text", text: operation_log_title(log) %>
+            <td class="px-2 py-2 operation-log-summary">
+              <%= render "admins/shared/list_text", text: operation_log_title(log), multiline: true %>
               <div class="d-sm-none text-secondary small"><%= render "admins/shared/list_text", text: "操作人：#{actor_label}" %></div>
               <div class="d-md-none text-secondary small"><%= render "admins/shared/list_text", text: "对象：#{target_label}" %></div>
               <div class="d-lg-none text-secondary small"><time datetime="<%= log.created_at.iso8601 %>"><%= admin_list_time(log.created_at) %></time></div>
             </td>
             <td class="d-none d-sm-table-cell"><%= render "admins/shared/list_text", text: actor_label %></td>
             <td class="d-none d-md-table-cell"><%= render "admins/shared/list_text", text: target_label %></td>
-            <td class="px-2"><%= render "status", status: log.status %></td>
+            <td class="px-2 operation-log-result"><%= render "status", status: log.status %></td>
             <td class="d-none d-lg-table-cell text-nowrap px-2"><%= admin_list_time(log.created_at) %></td>
-            <td class="px-2"><%= link_to admins_operation_log_path(log, @list_context), class: "btn btn-sm btn-info text-nowrap", aria: { label: "查看日志 ##{log.id}：#{operation_log_title(log)}" } do %><%= render "layouts/admins/icon", name: :eye %>查看<% end %></td>
+            <td class="px-2 operation-log-action"><%= link_to admins_operation_log_path(log, @list_context), class: "btn btn-sm btn-info text-nowrap", aria: { label: "查看日志 ##{log.id}：#{operation_log_title(log)}" } do %><%= render "layouts/admins/icon", name: :eye %>查看<% end %></td>
           </tr>
         <% end %>
       </tbody>
