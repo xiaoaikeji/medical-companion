@@ -3,7 +3,7 @@ import { ref, computed, watch } from 'vue'
 import { onLoad, onHide } from '@dcloudio/uni-app'
 import { useStaff, nameFor, shortTime } from '@/store/staff.js'
 import { records, back, toast } from '@/store/local.js'
-import { secondAppearance } from '@/store/appearance.js'
+import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
 import { scheduleChange, copy, dateKey, ranges, weekday, hm, parseTime, midnight, heldBy, workEnd } from '@/utils/schedule.js'
 import { day, localTime } from '@/utils/format.js'
 import { finish } from '@/utils/booking.js'
@@ -180,8 +180,8 @@ function confirm(event) {
       </view>
     </custom-panel>
   </view>
-  <view v-else-if="p && available" class="care-page bc care-work">
-    <view class="care-header"><custom-page-header inverse back title="编辑时段" /></view>
+  <view v-else-if="p && available" class="care-page bc care-work" :class="{ 'care-third': thirdAppearance }">
+    <view class="care-header"><custom-page-header :inverse="!thirdAppearance" back title="编辑时段" /></view>
     <view class="bc-hero"
       ><view class="bc-head">{{ title }}</view>
       <view class="bc-sub">{{
@@ -244,6 +244,10 @@ function confirm(event) {
       <view class="bc-primary confirm" :data-id="preview.id" @tap="confirm">确认保存</view>
     </custom-panel>
   </view>
+  <view v-else-if="thirdAppearance" class="care-page care-third">
+    <view class="care-header"><custom-page-header back title="编辑时段" /></view>
+    <custom-page-status compact theme-class="care-state" kind="empty" title="当前无法编辑，请从我的排班重新进入。" />
+  </view>
 </template>
 <style scoped>
 .review { overflow-wrap:anywhere; line-height:1.6; font-size:max(14px,27rpx); font-variant-numeric:tabular-nums; }
@@ -257,4 +261,9 @@ function confirm(event) {
 .affected { padding:16rpx 20rpx; border-radius:12rpx; background:#faf8f6; margin-top:12rpx; }
 .affected view:first-child { font-weight:600; }
 .review .confirm { margin-top:28rpx; }
+.care-third .from .bc-line, .care-third .to .bc-line {
+  border:none; border-radius:14rpx; background:var(--care-tint); font-size:16px; font-weight:600;
+}
+.care-third .bc-row .bc-link { display:flex; align-items:center; min-height:44px; white-space:nowrap; }
+.care-third .summary-slot { border-color:var(--care-border); }
 </style>

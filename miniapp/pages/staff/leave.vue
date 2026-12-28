@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { onLoad, onHide, onUnload } from '@dcloudio/uni-app'
-import { secondAppearance } from '@/store/appearance.js'
+import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
 import { demoMode } from '@/store/session.js'
 import { useStaff, nameFor } from '@/store/staff.js'
 import { dateKey, toMs, impacts, applyLeave, onLeave, workEnd } from '@/utils/schedule.js'
@@ -833,8 +833,8 @@ function onRevokeConfirmTap(event) {
       </view>
     </custom-panel>
   </view>
-  <view v-else-if="p" class="care-page bc care-work">
-    <view class="care-header"><custom-page-header inverse back title="请假与处理进度" /></view>
+  <view v-else-if="p" class="care-page bc care-work" :class="{ 'care-third': thirdAppearance }">
+    <view class="care-header"><custom-page-header :inverse="!thirdAppearance" back title="请假与处理进度" /></view>
     <view class="bc-card">
       <view class="bc-title">申请请假</view>
       <view v-for="(label, i) in ['开始', '结束']" :key="i" class="bc-row">
@@ -893,6 +893,10 @@ function onRevokeConfirmTap(event) {
         >撤销请假<text class="revoke-note">已处理的改派不变</text></view>
       </view>
     </view>
+  </view>
+  <view v-else-if="thirdAppearance" class="care-page care-third">
+    <view class="care-header"><custom-page-header back title="请假与处理进度" /></view>
+    <custom-page-status compact theme-class="care-state" kind="empty" title="当前无法查看，请返回核对服务人员身份。" />
   </view>
 </template>
 <style scoped>
@@ -1084,4 +1088,11 @@ function onRevokeConfirmTap(event) {
 .b-modal-danger.disabled {
   opacity: 0.6;
 }
+.care-third .day { margin-left:auto; }
+.care-third .day .backlink, .care-third .time .backlink {
+  justify-content:center; background:var(--care-tint); padding:0 14rpx; border-radius:14rpx;
+}
+.care-third .time { min-width:140rpx; }
+.care-third .reason { min-height:210rpx; }
+.care-third .submit { margin-top:24rpx; }
 </style>

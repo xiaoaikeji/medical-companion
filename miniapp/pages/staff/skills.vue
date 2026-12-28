@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { onUnload } from '@dcloudio/uni-app'
-import { secondAppearance } from '@/store/appearance.js'
+import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
 import { demoMode } from '@/store/session.js'
 import { useStaff, nameFor } from '@/store/staff.js'
 import { renew, reviewProof, dateKey, toMs } from '@/utils/schedule.js'
@@ -694,8 +694,8 @@ function previewBlock(index) {
     </custom-panel>
   </view>
 
-  <view class="care-page bc care-work" v-else-if="p">
-    <view class="care-header"><custom-page-header inverse back title="技能与接单偏好" /></view>
+  <view class="care-page bc care-work" :class="{ 'care-third': thirdAppearance }" v-else-if="p">
+    <view class="care-header"><custom-page-header :inverse="!thirdAppearance" back title="技能与接单偏好" /></view>
     <view class="bc-card">
       <view class="bc-title">技能资质</view>
       <view v-for="c in p.certificates" :key="c.id" class="bc-row">
@@ -739,7 +739,7 @@ function previewBlock(index) {
         <text class="bc-grow">{{ nameFor(id) }}</text>
         <text v-if="p.blocked.includes(id)" class="bc-bad">平台已限制</text>
         <switch
-          color="#23765c"
+          :color="thirdAppearance ? '#107c78' : '#23765c'"
           :aria-label="nameFor(id)"
           :disabled="p.blocked.includes(id)"
           :checked="!p.excluded.includes(id) && !p.blocked.includes(id)"
@@ -766,6 +766,10 @@ function previewBlock(index) {
       >
       <view class="bc-primary" @tap="submit">提交续审</view>
     </custom-panel>
+  </view>
+  <view v-else-if="thirdAppearance" class="care-page care-third">
+    <view class="care-header"><custom-page-header back title="技能与接单偏好" /></view>
+    <custom-page-status compact theme-class="care-state" kind="empty" title="当前无法查看，请返回核对服务人员身份。" />
   </view>
 </template>
 <style scoped>
@@ -1081,4 +1085,8 @@ function previewBlock(index) {
     transform: none;
   }
 }
+.care-third .validity { display:flex; flex-wrap:wrap; align-items:center; gap:8rpx; }
+.care-third .validity .expired { color:#a13d1c; background:#fff0df; }
+.care-third .proof { color:var(--care-link); padding:0 16rpx; border-radius:44rpx; background:#edf9f8; }
+.care-third .bc-row .field-title { font-size:15px; }
 </style>

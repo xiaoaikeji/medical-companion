@@ -1,6 +1,6 @@
 <script setup>
 import { orderMoney } from '@/utils/orders.js'
-import { secondAppearance } from '@/store/appearance.js'
+import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
 import OrderFields from './components/order_fields.vue'
 import { ref, computed, watch } from 'vue'
 import { onHide } from '@dcloudio/uni-app'
@@ -85,9 +85,9 @@ function accept() {
 </script>
 <template>
   <page-meta :page-style="panel || fields.length ? 'overflow:hidden' : ''" />
-  <view class="care-page bc care-work" :class="{ 'care-second': secondAppearance }">
+  <view class="care-page bc care-work" :class="{ 'care-second': secondAppearance, 'care-third': thirdAppearance }">
     <view class="care-header"
-      ><custom-page-header :inverse="!secondAppearance" back :title="invitation ? '邀请详情' : '服务单详情'"
+      ><custom-page-header :inverse="!secondAppearance && !thirdAppearance" back :title="invitation ? '邀请详情' : '服务单详情'"
     /></view>
     <template v-if="r && p">
       <DetailSecond v-if="secondDetail" class="staff-detail" :order="r" :deadline="deadline"
@@ -311,4 +311,9 @@ function accept() {
 .unavailable { text-align:center; color:var(--care-muted); padding:46rpx 24rpx; font-size:max(12px,25rpx); }
 .unavailable image { width:176rpx; height:184rpx; margin-bottom:21rpx; }
 .return { line-height:48px; color:var(--care-link); font-size:15px; }
+.care-third .meta { align-items:flex-start; font-size:14px; }
+.care-third .meta image { margin-top:6rpx; flex:none; }
+.care-third .bc-rule { background:var(--care-border); margin:24rpx 0; }
+.care-third .reveal { font-weight:500; }
+.care-third .bc-bar .reject { color:#a63e28; border-color:#e3b8ab; }
 </style>

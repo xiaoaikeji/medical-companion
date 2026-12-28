@@ -1,7 +1,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { onHide, onUnload } from '@dcloudio/uni-app'
-import { secondAppearance } from '@/store/appearance.js'
+import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
 import { useStaffOrder } from '@/store/staff.js'
 import { localTime } from '@/utils/format.js'
 import { selectPhoto } from '@/utils/native.js'
@@ -493,9 +493,9 @@ function logContact(e) {
 </script>
 <template>
   <page-meta :page-style="secondAppearance && helpPanel ? 'overflow:hidden' : ''" />
-  <view class="care-page bc care-work" :class="{ 'care-second': secondAppearance }">
+  <view class="care-page bc care-work" :class="{ 'care-second': secondAppearance, 'care-third': thirdAppearance }">
     <view class="care-header">
-      <custom-page-header :inverse="!secondAppearance" back :title="headerTitle" />
+      <custom-page-header :inverse="!secondAppearance && !thirdAppearance" back :title="headerTitle" />
     </view>
 
     <template v-if="secondAppearance">
@@ -872,4 +872,8 @@ function logContact(e) {
     transform: none;
   }
 }
+.care-third .locate, .care-third .camera, .care-third .anomaly { min-height:52px; }
+.care-third .code-hint { color:var(--care-muted); }
+.care-third .digits:not(.invalid) { background:#f0faf9; color:var(--care-text); border-color:#96d8d3; }
+.care-third .digits:focus:not(.invalid) { background:white; border-color:var(--care-action); }
 </style>

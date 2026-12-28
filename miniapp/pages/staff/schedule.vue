@@ -2,7 +2,7 @@
 import { computed, ref } from 'vue'
 import { useStaff, nameFor, shortTime, openOrder } from '@/store/staff.js'
 import ScheduleSecond from './components/schedule_second.vue'
-import { secondAppearance } from '@/store/appearance.js'
+import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
 import { go, records, user, toast } from '@/store/local.js'
 import { dateKey, weekday, midnight, ranges, hm, impacts, onLeave, workEnd } from '@/utils/schedule.js'
 import { finish } from '@/utils/booking.js'
@@ -148,12 +148,13 @@ function detail(link) {
       @rest="reception" @edit="edit" @leave="leave" @detail="detail" />
     <view v-else class="care-message">{{ user && user.application && user.application.disabled ? '服务人员身份已停用，无法查看排班。' : '当前无法查看排班，请返回核对服务人员身份。' }}</view>
   </view>
-  <view v-else-if="p" class="care-page bc care-work">
-    <view class="care-header"><custom-page-header inverse back title="我的排班" /></view>
+  <view v-else-if="p" class="care-page bc care-work" :class="{ 'care-third': thirdAppearance }">
+    <view class="care-header"><custom-page-header :inverse="!thirdAppearance" back title="我的排班" /></view>
     <view class="bc-card">
       <view class="bc-between"
-        ><view class="field-title">{{ p.rest ? '休息中' : '接单中' }}</view
-        ><view class="backlink toggle" @tap="toggleRest">{{ p.rest ? '恢复接单' : '暂停接单' }} ›</view></view
+        ><view class="field-title">{{ thirdAppearance && expired ? '资格到期' : p.rest ? '休息中' : '接单中' }}</view
+        ><view v-if="thirdAppearance && expired" class="backlink toggle" @tap="reception">查看资格 ›</view
+        ><view v-else class="backlink toggle" @tap="toggleRest">{{ p.rest ? '恢复接单' : '暂停接单' }} ›</view></view
       >
       <view class="bc-between">
         <view class="arrow prev" @tap="move(-1)" aria-label="上月">‹</view>
@@ -214,6 +215,10 @@ function detail(link) {
       ><view class="bc-grow">请假与处理进度</view
       ><view class="bc-primary leave" @tap="go('staff/leave', { date: selected })">查看或申请</view></view
     >
+  </view>
+  <view v-else-if="thirdAppearance" class="care-page care-third">
+    <view class="care-header"><custom-page-header back title="我的排班" /></view>
+    <custom-page-status compact theme-class="care-state" kind="empty" title="当前无法查看，请返回核对服务人员身份。" />
   </view>
 </template>
 <style scoped>
@@ -279,4 +284,10 @@ function detail(link) {
 .off {
   background: #c6d1ca;
 }
+.care-third .arrow { color:var(--care-link); }
+.care-third .weekday, .care-third .legend { color:var(--care-muted); }
+.care-third .today { color:var(--care-link); background:var(--care-tint); }
+.care-third .selected { color:white; background:var(--care-action); font-weight:600; }
+.care-third .selected .dot { box-shadow:0 0 0 1px white; }
+.care-third .legend { border-top:1px solid var(--care-border); padding-top:24rpx; }
 </style>
