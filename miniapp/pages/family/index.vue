@@ -1,7 +1,8 @@
 <script setup>
 const privacyNote = '仅自己可见，已提交的订单保留原资料'
 // #ifdef PEIZHEN_PREVIEW
-import { secondAppearance } from '@/store/appearance.js'
+import FamilyThird from './components/family_third.vue'
+import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
 import { computed, ref } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import { privatePage, user, go, selection, back, toast } from '@/store/local.js'
@@ -12,6 +13,9 @@ const limit = 10
 const canAdd = true
 const pick = ref('')
 const people = computed(() => user.value?.family || [])
+const familyRows = computed(() => thirdAppearance.value && valid.value ? people.value.map(person => ({
+  id: person.id, name: person.name, hint: familyHint(person, people.value), docs: docSummary(person),
+})) : [])
 const listTitle = computed(() => pick.value ? '选择服务对象' : '家庭档案')
 const listNote = computed(() => pick.value ? '本次请选择一位服务对象' : privacyNote)
 let choosing = false
@@ -71,7 +75,18 @@ const listNote = privacyNote
 </script>
 <template>
   <!-- #ifdef PEIZHEN_PREVIEW -->
-  <view v-if="valid && secondAppearance" class="care-page care-second bc b-family">
+  <view v-if="valid && thirdAppearance" class="care-page care-third bc">
+    <view class="care-header"><custom-page-header back :title="listTitle" /></view>
+    <view class="bc-between directory-title">
+      <text class="bc-grow">{{ listNote }}</text><text>{{ people.length }}/{{ limit }}</text>
+    </view>
+    <family-third v-if="familyRows.length" :rows="familyRows" :pick="!!pick" @visit="choose" @docs="openDocs" />
+    <custom-page-status v-else compact theme-class="care-state" kind="empty" title="暂无家庭档案"
+      description="只填写姓名即可创建档案" />
+    <view v-if="people.length >= limit" class="bc-alert bc-spaced">已达 {{ limit }} 份上限，请先管理已有档案</view>
+    <view v-else class="bc-bar"><view class="bc-primary bc-grow add" @tap="openAdd">＋ 新建档案</view></view>
+  </view>
+  <view v-else-if="valid && secondAppearance" class="care-page care-second bc b-family">
     <view class="care-header">
       <custom-page-header back :title="pick ? '选择服务对象' : '家庭档案'" />
     </view>
@@ -205,9 +220,15 @@ const listNote = privacyNote
       ><view class="bc-primary bc-grow add" @tap="openAdd">＋ 新建档案</view></view
     >
   </view>
+  <!-- #ifdef PEIZHEN_PREVIEW -->
+  <custom-page-status v-else-if="thirdAppearance" theme-class="entry-third" kind="empty" title="当前页面已失效"
+    description="登录账号或身份已变化，请从首页重新进入。" primary="返回首页" @primary="go('index/index', {}, true)" />
+  <!-- #endif -->
 </template>
 <style scoped>
 /* #ifdef PEIZHEN_PREVIEW */
+.directory-title { color:var(--care-muted); margin:28rpx var(--care-gutter) 20rpx; font-size:13px; }
+.directory-title text:last-child { font-weight:600; color:var(--care-link); }
 .b-family {
   --b-px: 28rpx;
   padding-bottom: calc(152rpx + env(safe-area-inset-bottom, 0px));

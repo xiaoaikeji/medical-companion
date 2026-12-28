@@ -1,13 +1,14 @@
 <script setup>
 import { reactive, ref, computed } from 'vue'
 // #ifdef PEIZHEN_PREVIEW
-import { secondAppearance } from '@/store/appearance.js'
+import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
 import { watch } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import { privatePage, user, selection, back, go, toast } from '@/store/local.js'
 import { familyError, saveFamily, canRemove, familyHint } from '@/utils/family.js'
 
 const valid = privatePage()
+const editTheme = computed(() => thirdAppearance.value ? 'care-third' : '')
 // #endif
 const panel = ref('')
 const message = ref('')
@@ -205,6 +206,7 @@ function remove(confirmed = false) {
 }
 // #endif
 // #ifndef PEIZHEN_PREVIEW
+const editTheme = ''
 import { useFamilyDirectory } from './directory.js'
 import { familyHint } from '@/utils/family-hint.js'
 
@@ -516,9 +518,9 @@ const { valid, status, failed, reload, matches, previousSelf, people, save } =
       :primary="failed ? '重新加载' : ''" @primary="reload" />
   </view>
   <!-- #endif -->
-  <view class="care-page bc" v-else-if="valid">
+  <view class="care-page bc" :class="editTheme" v-else-if="valid">
     <view class="care-header"
-      ><custom-page-header inverse back :title="editTitle"
+      ><custom-page-header :inverse="!editTheme" back :title="editTitle"
     /></view>
     <view class="bc-card">
       <view class="bc-title">基础信息</view>
@@ -569,8 +571,14 @@ const { valid, status, failed, reload, matches, previousSelf, people, save } =
     >
     <custom-panel v-if="panel" :sensitive="sensitive" :second="false" :title="panel === '重名' ? '已有同名档案' : panel + '档案'" @close="closePanel">
       <!-- #ifdef PEIZHEN_PREVIEW -->
+      <template v-if="thirdAppearance && (panel === '重名' || panel === '同名并更换本人')">
+        <view v-for="person in matches" :key="person.id" class="bc-row existing" @tap="pickExisting(person.id)">
+          <view class="bc-grow">{{ person.name }}<view class="bc-note">{{ familyHint(person, user.family) }}</view></view>
+          <text class="bc-link">{{ pick ? '选择此人' : '查看已有档案' }} ›</text>
+        </view>
+      </template>
       <view
-        v-if="(panel === '重名'||panel==='同名并更换本人') && matching"
+        v-else-if="(panel === '重名'||panel==='同名并更换本人') && matching"
         class="bc-row existing"
         @tap="pickExisting(matching.id)"
         >{{ matching.name }} · {{ matching.relation }} · {{ matching.id
@@ -578,7 +586,7 @@ const { valid, status, failed, reload, matches, previousSelf, people, save } =
       >
       <view class="bc-note">{{
         panel === '重名'
-          ? '新增会保留两份独立档案。'
+          ? (thirdAppearance ? '新增将创建独立档案，已有档案保持不变。' : '新增会保留两份独立档案。')
           : panel === '同名并更换本人' ? '已有同名档案。新增并设为本人将取消原本人的标记，不转移证件或订单。'
           : panel === '删除'
             ? '删除后不影响已完成订单。'
@@ -600,9 +608,18 @@ const { valid, status, failed, reload, matches, previousSelf, people, save } =
       <!-- #endif -->
     </custom-panel>
   </view>
+  <!-- #ifdef PEIZHEN_PREVIEW -->
+  <custom-page-status v-else-if="thirdAppearance" theme-class="entry-third" kind="empty" title="当前页面已失效"
+    description="登录账号或身份已变化，请从首页重新进入。" primary="返回首页" @primary="go('index/index', {}, true)" />
+  <!-- #endif -->
 </template>
 <style scoped>
 /* #ifdef PEIZHEN_PREVIEW */
+.care-third .bc-options { gap:6px; }
+.care-third .relation { flex:1; min-width:44px; padding:6px; }
+.care-third .expand { min-height:44px; font-size:15px; font-weight:600; }
+.care-third .remove { color:#b5412c; }
+.care-third .bc-row input { text-align:right; min-height:40px; font-size:15px; }
 .b-family-edit {
   --b-px: 30rpx;
   padding-bottom: calc(56rpx + env(safe-area-inset-bottom, 0px));

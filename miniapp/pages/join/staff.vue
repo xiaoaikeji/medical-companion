@@ -1,7 +1,8 @@
 <script setup>
 import StaffOrdersSecond from './components/staff_orders_second.vue'
+import BoardThird from './components/board_third.vue'
 import StaffSecond from './components/staff_second.vue'
-import { secondAppearance } from '@/store/appearance.js'
+import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
 import { computed, ref } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import { go, changeRole, records, consume, businessTime, toast } from '@/store/local.js'
@@ -174,9 +175,9 @@ onShow(() => {
 })
 </script>
 <template>
-  <view v-if="p" class="care-page care-work" :class="{ 'care-second': secondAppearance }">
+  <view v-if="p" class="care-page care-work" :class="{ 'care-second': secondAppearance, 'care-third': thirdAppearance }">
     <view class="care-header"
-      ><custom-page-header :title="titles[index]" :inverse="!secondAppearance" />
+      ><custom-page-header :title="titles[index]" :inverse="!secondAppearance && !thirdAppearance" />
       <view v-if="secondAppearance && !secondPanel" class="staff-strip" role="tablist">
         <view v-for="(s, i) in listTabs" :key="i" :id="'staff-filter-' + i" class="staff-filter"
           :class="{ current: i === filter }" role="tab" :aria-selected="i === filter"
@@ -205,7 +206,11 @@ onShow(() => {
       :notice="notice"
       @visit="openItem" @retry="select(index, filter)" @more="limit += 20" />
     <template v-else-if="index === 0">
-      <view class="bc-hero">
+      <board-third v-if="thirdAppearance" :identity="identity"
+        :invites="invites.length" :today="today.length" :waiting="count"
+        @rest="p && shown && toggleRest()" @skills="p && shown && go('staff/skills')"
+        @invites="select(1)" @today="showToday" @waiting="select(2, 2)" />
+      <view v-else class="bc-hero">
         <view class="bc-between"
           ><view class="bc-head">{{ p.name }}</view
           ><view class="rest" aria-role="button" hover-class="bc-press" @tap="toggleRest"><text>{{ p.rest ? '恢复接单' : '暂停接单' }}</text></view></view
@@ -384,6 +389,10 @@ onShow(() => {
     <custom-staff-lab class="dev-staff" />
     <custom-appearance-tab-bar class="staff-tabs" current="" :staff-index="index" @select="select" />
   </view>
+  <view v-else-if="thirdAppearance" class="care-page care-third">
+    <view class="care-header"><custom-page-header back title="工作台" /></view>
+    <custom-page-status compact theme-class="care-state" kind="empty" title="当前无法查看，请返回核对服务人员身份。" />
+  </view>
 </template>
 <style scoped>
 .staff-strip { display:flex; background:#fff; }
@@ -493,4 +502,12 @@ onShow(() => {
 .order-status { flex:none; font-size:12px; font-weight:600; color:#176b51; background:#e7f6ed; padding:4px 9px; border-radius:14px; }
 .order-status.pending { background:#fff1e6; color:#a4451d; }
 .order-status.done { background:#f2f5f3; color:#52665c; }
+.care-third .more-tasks, .care-third .task-action, .care-third .chosen { color:var(--care-link); }
+.care-third .empty, .care-third .bottom, .care-third .segments { color:var(--care-muted); }
+.care-third .quick, .care-third .consult { color:var(--care-text); min-width:0; }
+.care-third .quick .symbol { background:var(--care-tint); border-radius:50%; }
+.care-third .job .job-action { border-radius:40rpx; min-height:44px; }
+.care-third .staff-profile { gap:20rpx; }
+.care-third .filter { flex:1; text-align:center; padding:14px 1px; }
+.care-third .chosen::after { bottom:0; width:36px; left:calc(50% - 18px); }
 </style>

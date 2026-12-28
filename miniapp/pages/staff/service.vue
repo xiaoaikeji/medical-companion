@@ -3,7 +3,7 @@ import OrderFields from './components/order_fields.vue'
 import ServiceSecond from './components/service_second.vue'
 import { computed, ref, watch } from 'vue'
 import { onHide, onUnload } from '@dcloudio/uni-app'
-import { secondAppearance } from '@/store/appearance.js'
+import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
 import { useStaffOrder, timerLabel } from '@/store/staff.js'
 import { staffMoney } from '@/utils/staff-display.js'
 import { localTime, minute } from '@/utils/format.js'
@@ -457,9 +457,9 @@ function goIncome() {
 </script>
 <template>
   <page-meta :page-style="panel || fields.length ? 'overflow:hidden' : ''" />
-  <view class="care-page bc care-work" :class="{ 'care-second': secondAppearance }">
+  <view class="care-page bc care-work" :class="{ 'care-second': secondAppearance, 'care-third': thirdAppearance }">
     <view class="care-header">
-      <custom-page-header :inverse="!secondAppearance" back :title="headerTitle" />
+      <custom-page-header :inverse="!secondAppearance && !thirdAppearance" back :title="headerTitle" />
     </view>
 
     <!-- 外观 B -->
@@ -1139,4 +1139,8 @@ function goIncome() {
     transform: none;
   }
 }
+.care-third .elapsed { font-size:clamp(30px,9vw,40px); line-height:1.25; margin:30rpx 0 20rpx; }
+.care-third .bc-hero .bc-sub { border-top:1px solid #ffffff38; padding-top:16rpx; }
+.care-third .extra, .care-third .photo { color:var(--care-link); border:0; background:var(--care-tint); }
+.care-third .handover, .care-third .interrupt { min-height:52px; }
 </style>

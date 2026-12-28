@@ -1,6 +1,6 @@
 <script setup>
 import { avatar, nickname } from '@/store/account.js'
-import { secondAppearance } from '@/store/appearance.js'
+import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
 import { returnToMember } from '@/store/booking.js'
 import {
   cardLabel,
@@ -432,6 +432,7 @@ function cancel() {
     v-if="valid"
     class="care-page bc care-equity"
     :class="{
+      'care-third': thirdAppearance,
       'care-second': secondFee || secondCard,
       'member-theme': secondFee,
       'purchase-b-page': secondCard,
@@ -439,7 +440,7 @@ function cancel() {
   >
     <view class="care-header">
       <custom-page-header
-        :inverse="!secondCard"
+        :inverse="!secondCard && !thirdAppearance"
         back
         :title="
           secondFee
@@ -823,7 +824,7 @@ function cancel() {
       </view>
     </template>
     <template v-else-if="item">
-      <view class="bc-card"
+      <view class="bc-card purchase-summary"
         ><view class="bc-title">{{ fee ? '会员权益' : '套餐信息' }}</view>
         <view class="bc-row"
           ><image v-if="item.photo" class="bc-icon" :src="item.photo" mode="aspectFill" /><view
@@ -905,6 +906,9 @@ function cancel() {
         <view class="bc-primary done" @tap="panel = false">确认选择</view></custom-panel
       >
     </template>
+    <custom-page-status v-else-if="thirdAppearance" compact theme-class="care-state" kind="empty"
+      :title="q.no ? '购买记录不存在或无权查看' : fee ? '当前会员等级不可购买' : '套餐方案不存在或已下架'"
+      description="请从原入口重新选择。" />
     <view v-else class="bc-card">暂无可查看的购买记录</view>
   </view>
   <view v-else-if="secondAppearance" class="care-page cards-stale">
@@ -918,6 +922,8 @@ function cancel() {
       </view>
     </view>
   </view>
+  <custom-page-status v-else-if="thirdAppearance" theme-class="entry-third" kind="empty" title="当前页面已失效"
+    description="登录账号或身份已变化，请从首页重新进入。" primary="返回首页" @primary="go('index/index', {}, true)" />
 </template>
 
 <style scoped lang="scss">
@@ -1609,4 +1615,15 @@ function cancel() {
     padding: 0 24rpx;
   }
 }
+.care-third .purchase-summary {
+  background:linear-gradient(155deg,#e0f7f4,white 60%);
+  .bc-title { margin-bottom:16rpx; color:var(--care-link); }
+  .strong { color:var(--care-text); font-size:16px; }
+  .bc-icon { width:108rpx; height:108rpx; }
+  .bc-row { align-items:center; padding-top:20rpx; padding-bottom:20rpx; }
+}
+.care-third .choose .bc-val { color:var(--care-link); }
+.care-third .bc-bar { padding-left:24rpx; padding-right:24rpx; }
+.care-third .bc-bar .bc-primary { flex:none; min-width:38%; }
+.care-third .bc-money { font-size:18px; }
 </style>

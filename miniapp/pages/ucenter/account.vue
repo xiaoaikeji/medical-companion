@@ -2,7 +2,8 @@
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { active, lab, toast, go } from '@/store/local.js'
 import { avatar, nickname, chooseAvatar, saveAccount, verifyPhone, mobile, saving, binding } from '@/store/account.js'
-import { secondAppearance } from '@/store/appearance.js'
+import AccountThird from './components/account_third.vue'
+import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
 import { signOut } from '@/store/session.js'
 
 const epoch = lab.epoch
@@ -274,6 +275,14 @@ async function leave() {
       >{{ saveLabel }}</view>
     </view>
   </view>
+  <view v-else-if="valid && thirdAppearance" class="care-page care-third">
+    <view class="care-header"><custom-page-header back title="个人资料与账号" /></view>
+    <account-third :avatar="avatar" :name="name" :phone-tail="mobile ? mobile.slice(-4) : ''" :review="review"
+      :saving="saving" :binding="binding" :family="lab.role === '用户'" @choose="chooseAvatar"
+      @edit="name = $event; onInput()" @review="reviewed({ detail: $event })"
+      @authorized="verifyPhone" @denied="toast('未授权，原资料已保留')" @failed="toast('未能获取手机号，请重试')"
+      @family="go('family/index')" @leave="leave" @closure="go('ucenter/closure')" @save="save" />
+  </view>
   <view v-else-if="valid" class="care-page bc">
     <view class="care-header"><custom-page-header inverse back title="个人资料与账号" /></view>
     <view class="bc-card">
@@ -303,6 +312,8 @@ async function leave() {
       <view class="bc-note">注销后，用户和服务人员身份将同时失效。</view>
     </view>
   </view>
+  <custom-page-status v-else-if="thirdAppearance" theme-class="entry-third" kind="empty" title="当前页面已失效"
+    description="登录账号或身份已变化，请从首页重新进入。" primary="返回首页" @primary="go('index/index', {}, true)" />
 </template>
 <style scoped>
 .risk { margin-top: 24px; padding: 6px 14px 12px; }

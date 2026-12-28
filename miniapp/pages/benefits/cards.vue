@@ -16,7 +16,8 @@ import {
   back,
 } from '@/store/local.js'
 import { catalog, error as catalogError } from '@/store/catalog.js'
-import { secondAppearance } from '@/store/appearance.js'
+import PassThird from './components/pass_third.vue'
+import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
 import {
   cardLabel,
   isPlanOnSale,
@@ -568,10 +569,10 @@ onShareAppMessage(() => {
   <view
     v-if="valid"
     class="care-page bc care-equity"
-    :class="{ 'care-second': secondPage, 'cards-b-page': secondPage }"
+    :class="{ 'care-third': thirdAppearance, 'care-second': secondPage, 'cards-b-page': secondPage }"
   >
     <view class="care-header"
-      ><custom-page-header :inverse="!secondPage" back :title="secondGift ? giftTitle : title[view]"
+      ><custom-page-header :inverse="!secondPage && !thirdAppearance" back :title="secondGift ? giftTitle : title[view]"
     /></view>
     <template v-if="secondGift">
       <template v-if="giftList">
@@ -1031,7 +1032,9 @@ onShareAppMessage(() => {
         </view>
       </template>
       <template v-else-if="product">
-        <view class="bc-hero cover"
+        <pass-third v-if="thirdAppearance" :photo="product.photo" :title="product.name"
+          :subtitle="product.desc" :detail="product.unit" />
+        <view v-else class="bc-hero cover"
           ><image class="mark" src="/static/care/watermark.png" /><image
             class="bc-icon"
             :src="product.photo"
@@ -1685,7 +1688,10 @@ onShareAppMessage(() => {
         </view>
       </template>
       <template v-else-if="card">
-        <view class="bc-hero"
+        <pass-third v-if="thirdAppearance" :title="card.name" :badge="passState(card, at)"
+          :subtitle="cardLabel(card) + ' · ' + (card.buyer && card.buyer !== owner ? '好友赠送' : '本人购买')"
+          :detail="card.expires ? '有效至 ' + localTime(card.expires) : '首次核销起 ' + validity(card) + (card.activateBy ? ' · 请于 ' + localTime(card.activateBy) + ' 前激活' : '')" />
+        <view v-else class="bc-hero"
           ><view class="bc-between"
             ><view class="bc-head bc-grow">{{ card.name }}</view
             ><text class="gold">{{ passState(card, at) }}</text></view
@@ -1793,6 +1799,8 @@ onShareAppMessage(() => {
       </view>
     </view>
   </view>
+  <custom-page-status v-else-if="thirdAppearance" theme-class="entry-third" kind="empty" title="当前页面已失效"
+    description="登录账号或身份已变化，请从首页重新进入。" primary="返回首页" @primary="go('index/index', {}, true)" />
 </template>
 <style scoped lang="scss">
 @import "./benefits.scss";
@@ -3752,4 +3760,14 @@ onShareAppMessage(() => {
     transition: none;
   }
 }
+.care-third .pass {
+  .bc-title { margin:0; }
+  .bc-tag { flex:none; }
+  .bc-row { flex-wrap:wrap; margin:12rpx 0; }
+  .bc-row text { color:var(--care-link); font-size:13px; }
+}
+.care-third .bc-hero .gold { color:white; border-color:#8cd1cb; min-height:44px; display:flex; align-items:center; flex:none; }
+.care-third .counts { background:var(--care-tint); border-radius:18rpx; }
+.care-third .counts .strong { color:var(--care-link); }
+.care-third .include { color:var(--care-text); }
 </style>
