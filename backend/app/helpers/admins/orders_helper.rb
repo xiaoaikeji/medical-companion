@@ -374,6 +374,48 @@ module Admins::OrdersHelper
     "—"
   end
 
+  # Keep the existing progress projection; only compact its authorized
+  # display items. Open complaints are shown at their actual handling stage.
+  def order_progress_items(order, cases, rows)
+    items = []
+    opened = cases.select(&:open?)
+    if opened.any?
+      late = opened.any? { |task| task.overdue?(:response) || task.overdue?(:feedback) }
+      label = if late
+        "投诉超时"
+      elsif opened.any? { |task| task.item["status"] == "pending" }
+        "投诉待回应"
+      else
+        "投诉处理中"
+      end
+      items << { label: label, tone: late ? "text-danger" : "text-primary" }
+    end
+    progress = order_list_progress(order)
+    if progress != "—" || order.material_overdue
+      label = progress == "待核佣金" ? "佣金待核对" : progress
+      label += "（补交超时）" if order.material_overdue
+      item = { label: label, tone: ("text-danger" if order.material_overdue) }
+      # Do not put time-critical materials behind an optional summary.
+      order.material_overdue ? items.unshift(item) : items << item
+    end
+    if user_access.coordinate_orders?
+      controls = order.details.fetch("review_controls", {}).values
+      if controls.any? { |c| c.dig("follow_up", "status").in?(%w[pending processing]) }
+        items << { label: "差评待跟进", tone: "text-primary" }
+      end
+      if controls.any? { |c| c.fetch("appeals", {}).values.any? { |a| a["status"].in?(%w[pending processing]) } }
+        items << { label: "申诉待办理", tone: "text-primary" }
+      end
+      if order.compensation
+        items << { label: "补偿#{Appointments::Compensation::STATES[order.compensation['status']]}", tone: "text-primary" }
+      end
+    end
+    if (extra = extra_progress(order, rows))
+      items << { label: extra, tone: "text-primary" }
+    end
+    items
+  end
+
   def segment_status(row)
     return "待核账" if row.payment_review?
     return "部分履行，已完单" if row.status == "completed" && row.details["partial"]
