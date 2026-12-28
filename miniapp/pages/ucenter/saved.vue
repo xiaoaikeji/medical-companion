@@ -1,9 +1,11 @@
 <script setup>
 import { computed, ref } from 'vue'
 import { onShow } from '@dcloudio/uni-app'
-import { secondAppearance } from '@/store/appearance.js'
+import SavedThird from './components/saved_third.vue'
+import { cityProvinces } from '@/mock/catalog.js'
+import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
 import { privatePage, user, toggleSave, go, people, toast, refreshPeople } from '@/store/local.js'
-import { catalog, openService, region, regions, sheet, error, refreshCatalog, serviceFocus } from '@/store/catalog.js'
+import { catalog, openService, region, regions, sheet, selectRegion, error, refreshCatalog, serviceFocus } from '@/store/catalog.js'
 import { availability, serviceDuration } from '@/utils/catalog.js'
 
 const valid = privatePage()
@@ -41,22 +43,39 @@ function visit(row) {
 </script>
 <template>
   <page-meta :page-style="sheet ? 'overflow:hidden' : ''" />
-  <view v-if="valid" class="care-page bc" :class="{ 'care-second': secondAppearance }">
+  <view v-if="valid" class="care-page bc" :class="{ 'care-second': secondAppearance, 'saved-third': thirdAppearance }">
     <view class="care-header">
-      <custom-page-header :inverse="!secondAppearance" back title="我的收藏" />
+      <custom-page-header :inverse="!secondAppearance && !thirdAppearance" back title="我的收藏" />
+      <view v-if="thirdAppearance">
+        <view v-if="regions.length" class="area-third">
+          <view class="city" :aria-role="regions.length > 1 ? 'button' : 'text'" @tap="sheet = regions.length > 1">
+            <view class="pin" />{{ region || '选择地区' }}<view v-if="regions.length > 1" class="caret" />
+          </view>
+          <text v-if="catalog && !error">{{ rows.length }} {{ group === 's' ? '项服务' : '位人员' }}</text>
+        </view>
+        <view class="saved-tabs">
+          <view v-for="kind in ['s', 'p']" :key="kind" class="tab" :class="{ on: group === kind }"
+            aria-role="button" :aria-selected="group === kind" @tap="group = kind">
+            <image v-if="group === kind" class="curve" src="/static/care/c-curve.svg" aria-hidden="true" />
+            <text>{{ kind === 's' ? '服务项目' : '服务人员' }}</text>
+          </view>
+        </view>
+      </view>
       <view v-if="secondAppearance" class="tabs">
         <view class="services" :class="{ selected: group === 's' }" @tap="group = 's'">服务项目</view>
         <view class="people" :class="{ selected: group === 'p' }" @tap="group = 'p'">服务人员</view>
       </view>
     </view>
-    <view v-if="!secondAppearance" class="bc-options bc-spaced">
+    <view v-if="!secondAppearance && !thirdAppearance" class="bc-options bc-spaced">
       <view class="bc-chip services" :class="{ 'bc-on': group === 's' }" @tap="group = 's'">服务项目</view>
       <view class="bc-chip people" :class="{ 'bc-on': group === 'p' }" @tap="group = 'p'">服务人员</view>
     </view>
-    <view v-else class="location"><custom-region dark /><text>按当前地区查看可约情况</text></view>
+    <view v-else-if="secondAppearance" class="location"><custom-region dark /><text>按当前地区查看可约情况</text></view>
     <custom-page-status v-if="error" kind="error" theme-class="care-state" title="收藏加载失败"
       primary="重新加载" @primary="refreshCatalog" />
     <custom-page-status v-else-if="!catalog" kind="loading" theme-class="care-state" title="正在读取收藏…" />
+    <saved-third v-else-if="thirdAppearance && rows.length" :group="group" :rows="rows"
+      @visit="visit" @remove="valid && toggleSave($event)" />
     <view v-else-if="rows.length">
       <view class="bc-card bc-between row" v-for="r in rows" :key="r.key" hover-class="bc-press" @tap="visit(r)">
         <image v-if="r.photo && !failed[r.key]" class="bc-icon" mode="aspectFill" :src="r.photo" @error="failed[r.key] = true" />
@@ -71,8 +90,11 @@ function visit(row) {
     </view>
     <custom-page-status v-else theme-class="care-state" kind="empty" title="暂无收藏"
       description="在项目详情或人员主页点星标即可收藏"
-      :primary="secondAppearance ? (group === 'p' ? '去选人员' : '去选服务') : ''" @primary="browse" />
-    <custom-region v-if="regions.length > 1" :second="secondAppearance" panel />
+      :primary="secondAppearance || thirdAppearance ? (group === 'p' ? '去选人员' : '去选服务') : ''" @primary="browse" />
+    <custom-region-third v-if="thirdAppearance && regions.length > 1" :choosing="sheet"
+      :region="region" :regions="regions" :provinces="cityProvinces"
+      @cancel="sheet = false" @confirm="sheet && selectRegion($event)" />
+    <custom-region v-else-if="regions.length > 1" :second="secondAppearance" panel />
   </view>
 </template>
 <style scoped>
@@ -88,4 +110,30 @@ function visit(row) {
 .care-second .remove { display:flex; min-height:44px; align-items:center; color:var(--care-link); flex:none; background:none; font-size:24rpx; padding:0; }
 .price { margin-top:6rpx; color:var(--care-price); font-weight:600; font-size:32rpx; }
 .price text { font-weight:400; font-size:22rpx; }
+.saved-third {
+  padding-bottom:calc(28rpx + env(safe-area-inset-bottom));
+  --care-background:#f4f5f9;
+  --care-text:#272d32;
+  --care-tint:#e8f8f6;
+  --care-status-ink:#272d32;
+  --care-status-muted:#636d77;
+  --care-status-action:#ed742b;
+}
+.saved-third .care-header { background:linear-gradient(white 40%,#f4f5f9); }
+.area-third,.city { display:flex; align-items:center; gap:14rpx; }
+.area-third { justify-content:space-between; padding:0 32rpx; background:linear-gradient(#e0f7f9,#f4f5f9); color:#566870; font-size:max(12px,25rpx); }
+.area-third text { flex:none; }
+.city { min-height:44px; overflow-wrap:anywhere; font-size:max(14px,28rpx); color:var(--care-text); }
+.pin { flex:none; width:.68em; height:.68em; border:.09em solid; border-radius:60% 60% 60% 15%; transform:rotate(-45deg); display:flex; align-items:center; justify-content:center; }
+.pin::after { content:''; width:.25em; height:.25em; background:currentColor; border-radius:50%; }
+.caret { border:8rpx solid transparent; border-top-color:currentColor; margin-top:8rpx; }
+.saved-tabs { display:flex; margin:0 24rpx; border-radius:18rpx 18rpx 0 0; overflow:hidden; background:linear-gradient(102deg,#65c6b6,#53bfc6); }
+.tab { flex:1; position:relative; text-align:center; font-size:max(14px,29rpx); color:white; line-height:max(44px,90rpx); }
+.on { color:#147875; font-weight:600; }
+.curve { position:absolute; inset:0; width:100%; height:100%; }
+.tab text { position:relative; }
+.on:first-child::before,.on:last-child::before { content:''; position:absolute; top:0; bottom:0; width:50%; background:white; }
+.on:first-child::before { left:0; }
+.on:last-child::before { right:0; }
+.on::after { content:''; position:absolute; width:36rpx; height:5rpx; background:#52bfc0; border-radius:5rpx; left:50%; bottom:8rpx; transform:translateX(-50%); }
 </style>
