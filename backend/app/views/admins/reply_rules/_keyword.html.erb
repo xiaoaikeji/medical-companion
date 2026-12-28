@@ -6,7 +6,7 @@
       </span>
       <span class="badge bg-primary-lt" data-keyword-position><%= index + 1 if index.is_a?(Integer) %></span>
     </div>
-    <div class="col">
+    <div class="col min-w-0">
       <%= label_tag "keyword-#{index}-words", "关键词", class: "form-label" %>
       <%= text_field_tag "reply_rules[keywords][][words]", rule["words"], id: "keyword-#{index}-words", class: "form-control", maxlength: 500, size: nil, placeholder: "签到,活动" %>
     </div>

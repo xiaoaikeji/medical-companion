@@ -14,7 +14,7 @@
   <div class="alert alert-danger" data-reply-error hidden role="alert"></div>
   <div class="row g-3 align-items-start">
     <div class="col-12 col-lg-8"><section class="card">
-      <div class="card-header"><h2 class="card-title"><%= @app.display_name %></h2></div><div class="card-body">
+      <div class="card-header flex-wrap gap-2"><h2 class="card-title text-break"><%= @app.display_name %></h2><span class="text-secondary small text-break"><%= @app.appid %></span></div><div class="card-body">
         <label class="form-label required" for="reply-name">内容名称</label><div class="mb-3"><input id="reply-name" class="form-control" maxlength="60" value="<%= @reply['name'] %>" placeholder="例如 活动说明" required data-reply-field="name" data-required-message="请填写回复内容名称"></div>
         <%= render "admins/shared/notification_send_interval", value: @reply["send_interval"], hint: "同一粉丝在间隔内只收到一次这组回复。留空或填 0 表示不限。" %>
         <% if params[:id] %>
@@ -32,7 +32,10 @@
         <% end %>
         <%= render "admins/shared/notification_message_items" %>
         <div class="btn-list justify-content-end"><button type="button" class="btn" data-reply-add="text"><%= render "layouts/admins/icon", name: :plus %>新增文字</button><button type="button" class="btn" data-reply-add="miniprogrampage"><%= render "layouts/admins/icon", name: :plus %>新增小程序卡片</button></div>
-      </div><div class="<%= admin_form_actions_class("card-footer") %>"><%= render "admins/shared/submit_button", label: "保存", icon: :save, type: "button", data: { reply_save: true } %></div>
+      </div><div class="<%= admin_form_actions_class("card-footer bg-transparent") %>">
+        <% unless params[:inline] == '1' %><%= admin_action_link "取消", admins_reply_contents_path(app_id: @app.id), icon: :close %><% end %>
+        <%= render "admins/shared/submit_button", label: "保存", icon: :save, type: "button", data: { reply_save: true } %>
+      </div>
     </section></div>
     <div class="col-12 col-lg-4"><section class="card"><div class="card-header"><h2 class="card-title">回复预览</h2></div><div class="card-body bg-body-tertiary" data-reply-preview aria-live="polite"></div></section></div>
   </div>

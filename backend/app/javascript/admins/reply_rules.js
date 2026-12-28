@@ -4,6 +4,20 @@ document.addEventListener("DOMContentLoaded", () => {
   const rows = root.querySelector("[data-keyword-rows]");
   const template = root.querySelector("[data-keyword-template]");
 
+  function compactSelectedReplies(scope) {
+    scope.querySelectorAll('select[name="reply_rules[follow_first]"], select[name="reply_rules[follow_again]"], select[name="reply_rules[keywords][][reply_id]"]').forEach(select => {
+      const widget = select.tomselect;
+      if (!widget) return;
+      const compact = () => widget.control.querySelectorAll("[data-ts-item]").forEach(item => {
+        // The opened list retains the complete label for keyboard/touch users.
+        item.classList.add("text-truncate", "min-w-0", "mw-100");
+      });
+      compact();
+      widget.on("item_add", compact);
+      widget.on("change", compact);
+    });
+  }
+
   function updatePositions() {
     const rules = [...rows.children];
     rules.forEach((row, index) => {
@@ -31,6 +45,7 @@ document.addEventListener("DOMContentLoaded", () => {
     rows.append(fragment);
     rows.dataset.nextIndex = index + 1;
     window.initializeAdminSelects(row);
+    compactSelectedReplies(row);
     updatePositions();
     row.querySelector("input").focus();
   };
@@ -51,5 +66,6 @@ document.addEventListener("DOMContentLoaded", () => {
     row.remove();
     updatePositions();
   });
+  compactSelectedReplies(root);
   updatePositions();
 });
