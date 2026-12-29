@@ -145,6 +145,9 @@ class TakerOperationsTest < ActionDispatch::IntegrationTest
     item = @row.taker_skills.find_by!(skill: @cert)
     review("reject", reason: " ")
     assert_response :unprocessable_content
+    assert_select "#reject[data-action-dialog][data-reopen] [data-dialog-error]", text: "请填写驳回原因"
+    assert_select "#reject textarea[data-clear-on-cancel=true]"
+    assert_select "#approve[data-action-dialog]:not([data-reopen])"
     review("reject", reason: "需补背面")
     assert_equal 2, item.reload.status
     assert_equal "需补背面", item.history.last["reason"]
@@ -156,6 +159,8 @@ class TakerOperationsTest < ActionDispatch::IntegrationTest
     token = skill_token(@cert)
     review("approve", verified: "0", token: token)
     assert_response :unprocessable_content
+    assert_select "#approve[data-action-dialog][data-reopen] [data-dialog-error]"
+    assert_select "#reject[data-reopen]", count: 0
     review("approve", token: token)
     assert_equal "审核通过", item.reload.result
     assert_no_difference("Log.count") { review("reject", token: token, reason: "晚到的审批") }
@@ -249,6 +254,21 @@ class TakerOperationsTest < ActionDispatch::IntegrationTest
     @cert.update!(enabled: false)
     assert_no_difference("Log.count") { review("approve", token: review_token) }
     assert_equal 0, @row.taker_skills.sole.status
+  end
+
+  test "opening an item from review history preserves the tab and list context" do
+    submit(@cert, proofs: [ photo ], expires_at: @future)
+    context = { q: "杨", page: 2 }
+    get admins_taker_path(@row, context)
+    item = context.merge(skill_id: @cert.id, via: "history")
+    assert_select "#review-history a[href=?]", qualification_admins_taker_path(@row, item)
+    get qualification_admins_taker_path(@row, item)
+    back = admins_taker_path(@row, context.merge(anchor: "review-history"))
+    assert_select "a[href=?]", back
+    assert_select "#approve-form[action=?]", review_skill_admins_taker_path(@row, item)
+    post review_skill_admins_taker_path(@row, item),
+      params: { qualification: { token: css_select("#approve-form input[name='qualification[token]']").first["value"], decision: "approve", verified: "1" } }
+    assert_redirected_to back
   end
 
   test "nested qualification pages preserve the original user filters and pagination" do

@@ -44,6 +44,7 @@ module TakerOperations
   def review_skill
     load_qualification
     input = params.expect(qualification: %i[token decision verified reason])
+    @review_decision = input[:decision].presence_in(%w[approve reject])
     @reason = input[:reason]
     @operation.review!(input)
     redirect_to admins_taker_path(@taker, @context), notice: "已保存本项审核结果，入驻状态不变。", status: :see_other
@@ -75,6 +76,10 @@ module TakerOperations
 
     @operation = TakerQualification.new(current_admin, @taker, @item)
     @item_context = @context.merge(skill_id: @skill.id)
+    if params[:via] == "history" && @item.persisted?
+      @item_context[:via] = "history"
+      @context = @context.merge(anchor: "review-history")
+    end
   end
 
   def load_handlers
@@ -87,7 +92,11 @@ module TakerOperations
       redirect_to admins_taker_path(@taker, @context), alert: error.message, status: :see_other
     else
       message = error.is_a?(ActiveRecord::ActiveRecordError) ? "本项未保存，请核对后重试。" : error.message
-      flash.now[:alert] = params.dig(:qualification, :proofs).present? ? "#{message}。请重新选择证明图片。" : message
+      if @review_decision && @item.reviewable?
+        @review_error = message
+      else
+        flash.now[:alert] = params.dig(:qualification, :proofs).present? ? "#{message}。请重新选择证明图片。" : message
+      end
       load_handlers
       @token = params.dig(:qualification, :token)
       render :qualification, status: :unprocessable_content

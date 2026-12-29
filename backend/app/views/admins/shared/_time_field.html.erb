@@ -1,4 +1,4 @@
-<%# locals: (id:, name:, label:, value: nil, required: false, allow_end: false) %>
+<%# locals: (id:, name:, label:, value: nil, required: false, allow_end: false, placeholder: "例如 09:00") %>
 <% unless content_for?(:admin_time_field_loaded) %>
   <% content_for :admin_time_field_loaded, "true" %>
   <% content_for :head do %><%= javascript_include_tag "admins/time_field", defer: true %><% end %>
@@ -6,7 +6,7 @@
 <div class="dropdown input-icon" data-admin-time-field>
   <%= tag.input type: "text", id: id, name: name, class: "form-control", value: value,
         required: required, inputmode: "numeric", maxlength: 5, pattern: "([01][0-9]|2[0-3]):[0-5][0-9]#{'|24:00' if allow_end}",
-        autocomplete: "off", placeholder: "例如 09:00", title: "请按 24 小时制填写，例如 09:00",
+        autocomplete: "off", placeholder: placeholder, title: "请按 24 小时制填写，例如 09:00",
         aria: { label: label, expanded: false, haspopup: "dialog", controls: "#{id}_picker" },
         data: { bs_toggle: "dropdown", bs_auto_close: "outside" } %>
   <div class="dropdown-menu dropdown-menu-end w-100 min-w-0 p-2" id="<%= id %>_picker" role="dialog" aria-label="选择<%= label %>">

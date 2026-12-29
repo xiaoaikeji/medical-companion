@@ -21,14 +21,18 @@
       <% extra = actions - [primary] %>
       <div class="list-group-item px-0" data-match="<%= reasons.empty? ? "matched" : "limited" %>">
         <div class="row g-2 align-items-center">
-          <div class="col-12 col-md-3 text-break">
-            <span class="fw-medium"><%= service.name %></span>
+          <div class="col-12 col-md-3 d-flex align-items-start gap-1">
+            <div class="fw-medium min-w-0"><%= render "admins/shared/list_text", text: service.name, multiline: true %></div>
             <%= render "admins/shared/field_help", label: "查看#{service.name}要求", text: project_requirements(service) %>
           </div>
           <% badge, explanation = project_match(reasons) %>
           <div class="col-auto col-md-2"><%= badge %></div>
           <div class="col col-md-4 text-break text-secondary">
-            <%= explanation.presence || tag.span("—", class: "d-none d-md-inline") %>
+            <% if explanation.present? %>
+              <%= render "admins/shared/list_text", text: explanation, multiline: true %>
+            <% else %>
+              <span class="d-none d-md-inline">—</span>
+            <% end %>
           </div>
           <div class="col-12 col-md-3 d-flex gap-2 align-items-center flex-wrap">
             <% if primary %>
@@ -62,9 +66,9 @@
           <%= f.hidden_field :token, value: @project_change.token(action, service, @review), id: nil %>
           <p class="text-secondary"><%= danger ? "请逐笔核对未完成的预约。受限服务不能开始或继续，系统不会自动改派。" : "仍须满足技能资质、平台限制和本人意愿。不会替本人开启接单。" %></p>
           <%= f.label :reason, "操作原因", for: "#{dialog}-reason", class: "form-label required" %>
-          <%= f.text_area :reason, id: "#{dialog}-reason", value: (failed ? @project_input[:reason] : nil),
+          <%= f.text_area :reason, id: "#{dialog}-reason", value: (failed ? @project_input[:reason] : nil), data: { clear_on_cancel: failed },
                 required: true, rows: 2, class: "form-control", placeholder: "请勿填写联系方式、证件号码或附件地址" %>
-          <% if failed %><div class="text-danger mt-1" role="alert"><%= @project_error %></div><% end %>
+          <% if failed %><div class="text-danger mt-1" role="alert" data-dialog-error><%= @project_error %></div><% end %>
         <% end %>
       <% end %>
     <% end %>

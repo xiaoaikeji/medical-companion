@@ -38,7 +38,7 @@
           </div>
           <div class="col-5">
             <%= render "admins/shared/time_field", id: f.field_id(:expiry_time), name: f.field_name(:expiry_time),
-                  label: "到期时刻", value: @expiry_time, required: @item.needs_expiry? %>
+                  label: "到期时刻", placeholder: "时:分", value: @expiry_time, required: @item.needs_expiry? %>
           </div>
         </div>
         <div class="form-label mt-3">认定方式</div>

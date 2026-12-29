@@ -4,10 +4,12 @@
 </div>
 <% { "approve" => "审核通过", "reject" => "驳回" }.each do |decision, label| %>
   <% approve = decision == "approve" %>
+  <% failed = @review_decision == decision && @review_error.present? %>
   <% body = capture do %>
     <%= form_with scope: :qualification, url: review_skill_admins_taker_path(@taker, @item_context), id: "#{decision}-form", data: { admin_form: true } do |f| %>
       <%= f.hidden_field :token, value: @token, id: nil %>
       <%= f.hidden_field :decision, value: decision, id: nil %>
+      <% if failed %><div class="text-danger mb-2" role="alert" data-dialog-error><%= @review_error %></div><% end %>
       <% if approve %>
         <label class="d-flex align-items-center justify-content-center gap-2 mb-0">
           <%= f.check_box :verified, class: "form-check-input mt-0 flex-shrink-0", required: true %>
@@ -15,7 +17,7 @@
         </label>
       <% else %>
         <%= f.label :reason, "驳回原因", class: "form-label required" %>
-        <%= f.text_area :reason, value: @reason, rows: 3, class: "form-control", required: true, placeholder: "说明补交内容，请勿填写证件号码" %>
+        <%= f.text_area :reason, value: (failed ? @reason : nil), data: { clear_on_cancel: failed }, rows: 3, class: "form-control", required: true, placeholder: "说明补交内容，请勿填写证件号码" %>
       <% end %>
     <% end %>
   <% end %>
@@ -25,6 +27,6 @@
        approve ? "只通过此项，不改变入驻状态或接单资格。" : "仅驳回本项，可以补交后重新审核。"
      end %>
   <%= render "admins/shared/confirmation_modal", modal_id: decision, title: (@item.renewing? ? "续证#{label}" : label), context: "#{@taker.name} · #{@skill.name}",
-        form_id: "#{decision}-form", form_body: body, description: effect, color: approve ? "primary" : "danger",
+        form_id: "#{decision}-form", form_body: body, action_dialog: true, reopen: failed, description: effect, color: approve ? "primary" : "danger",
         confirm_label: approve ? "确认通过" : "确认驳回", confirm_icon: approve ? :check : :close %>
 <% end %>

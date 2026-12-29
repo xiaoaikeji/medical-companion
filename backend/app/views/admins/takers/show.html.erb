@@ -171,12 +171,12 @@
         <div class="list-group list-group-flush">
           <% history_items.each do |item| %>
             <div class="list-group-item d-flex flex-wrap align-items-center justify-content-between gap-2">
-              <div class="flex-fill min-w-0">
+              <div class="col-12 col-sm min-w-0">
                 <%= render "admins/shared/list_text", text: item.skill.name, multiline: true %>
                 <div class="small text-secondary mt-1"><%= item.history.size %> 条办理记录</div>
               </div>
               <%= qualification_badge(item) %>
-              <%= admin_action_link "查看记录", qualification_admins_taker_path(row, @context.merge(skill_id: item.skill_id)), icon: :eye, classes: "btn-sm" %>
+              <%= admin_action_link "查看记录", qualification_admins_taker_path(row, @context.merge(skill_id: item.skill_id, via: "history")), icon: :eye, classes: "btn-sm" %>
             </div>
           <% end %>
         </div>

@@ -31,8 +31,8 @@
                 <%= qualification_badge(item) %>
                 <% if item.renewal_result %><span class="text-secondary"><%= item.renewal_result %></span><% end %>
               </div>
-              <div class="col text-secondary small"><%= item.expires_at ? "到期 #{admin_list_time(item.expires_at)}" : "未设到期时间" %></div>
-              <div class="col-auto">
+              <div class="<%= class_names("col text-secondary small", "col-12 order-last col-sm order-sm-0" => item.expires_at.present?) %>"><%= item.expires_at ? "到期 #{admin_list_time(item.expires_at)}" : "未设到期时间" %></div>
+              <div class="col-auto ms-auto">
                 <% label = item.reviewable? ? "审核" : "查看" %>
                 <%= admin_action_link label, qualification_admins_taker_path(@taker, @context.merge(skill_id: item.skill_id)),
                       icon: :eye, classes: "btn-sm btn-outline-primary" %>
