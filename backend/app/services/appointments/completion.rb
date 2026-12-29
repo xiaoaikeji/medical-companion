@@ -95,20 +95,11 @@ module Appointments
     end
 
     def self.feedback(session, id, version:, photo: nil)
-      participant(session, id, version) do |flow, identity|
-        order = flow.order
-        raise Patients::Denied unless order.status.in?(%w[pending_completion completed]) && !order.patient.deleted_at &&
-          order.fulfillment["completion_submitted_at"] && FeedbackPhoto.authorized?(identity, order) == true
-        data = if photo
-          FeedbackPhoto.read(order, photo)
-        else
-          encrypted = order.fulfillment["feedback"]
-          body = FeedbackPhoto.cipher.decrypt_and_verify(encrypted, purpose: "#{FeedbackPhoto.scope(order)}/text") if encrypted
-          { feedback: body, photos: order.fulfillment["feedback_photo_ids"] }
-        end
-        flow.audit!("feedback_read")
-        data
+      raise Patients::Denied if session.is_a?(MiniProgramRole::StaffSession) || !version.is_a?(Integer) || version.negative?
+      result = Patient.active.select(:id, :deleted_at).scoping do
+        participant(session, id, version) { |flow, identity| FeedbackPhoto.read(flow, identity, photo: photo) }
       end
+      result || raise(Patients::Denied)
     end
 
     # Case writers call this inside the same transaction after saving the
@@ -178,7 +169,7 @@ module Appointments
           agreement["scope"] == @data["scope"] && agreement["expected_end"] == ledger.expected_end.iso8601(6))
         raise Catalog::Error, "提前做完请先取得下单人同意，确实无法继续请登记中断"
       end
-      @data["feedback"] = FeedbackPhoto.cipher.encrypt_and_sign(text, purpose: "#{FeedbackPhoto.scope(order)}/text") if text
+      @data["feedback"] = FeedbackPhoto.seal_text(order, text) if text
       @data["feedback_photo_ids"] = blobs.map { |blob| order.feedback_photos_attachments.create!(blob: blob).id }
       now = Time.current.floor(6)
       @data.merge!("completion_submitted_at" => now.iso8601(6), "reminder" => "pending", "feedback_required" => required)

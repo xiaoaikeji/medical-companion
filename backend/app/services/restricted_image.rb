@@ -7,6 +7,12 @@ class RestrictedImage < MediaUpload
     @scope = scope
   end
 
+  # Keep the cipher inside its restricted purpose. An uploader needs only
+  # the ability to seal bytes, never access to the decryption object.
+  def self.pack(type, bytes, purpose)
+    cipher.encrypt_and_sign([ type, Base64.strict_encode64(bytes) ], purpose: purpose)
+  end
+
   def self.unpack(attachment, purpose)
     type, data = cipher.decrypt_and_verify(attachment.blob.download, purpose: purpose)
     raise Invalid unless IMAGES.value?(type) && data.present?
@@ -20,7 +26,7 @@ class RestrictedImage < MediaUpload
 
   def store_blob!(io)
     io.rewind
-    packed = self.class.cipher.encrypt_and_sign([ content_type, Base64.strict_encode64(io.read) ], purpose: @scope)
+    packed = self.class.pack(content_type, io.read, @scope)
     blob = ActiveStorage::Blob.create!(filename: "proof.bin", byte_size: packed.bytesize,
       checksum: Digest::MD5.base64digest(packed), content_type: "application/octet-stream", metadata: { analyzed: true })
     blob.upload(StringIO.new(packed), identify: false)

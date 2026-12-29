@@ -8,18 +8,57 @@ module Appointments
       "feedback/#{order.id}/#{order.patient_id}/#{order.fulfillment.fetch('attempt_no')}/#{order.details.fetch('arrangement_revision', 0)}"
     end
 
-    def self.cipher
-      key = Rails.application.key_generator.generate_key("appointment feedback v1", 32)
-      ActiveSupport::MessageEncryptor.new(key, cipher: "aes-256-gcm", serializer: :json)
-    end
-
-    def self.read(order, id)
-      raise Patients::Denied unless order.fulfillment.fetch("feedback_photo_ids").include?(id)
-      unpack(order.feedback_photos_attachments.find(id), scope(order))
+    def self.seal_text(order, text)
+      cipher.encrypt_and_sign(text, purpose: "#{scope(order)}/text")
     end
 
     # No patient-issued medical feedback grants are connected yet. A verified
     # payer, even one who created the patient profile, is insufficient.
     def self.authorized?(identity, order) = false
+
+    # Only Completion constructs the flow, under the buyer's session and
+    # order locks. A raw order and attachment pair is never an access grant.
+    def self.read(flow, identity, photo: nil)
+      raise Patients::Denied unless flow.instance_of?(Completion) && identity.is_a?(UserApp) && Order.current_transaction.open?
+      order = flow.order
+      raise Patients::Denied unless identity.user_id == order.user_id && !order.patient.deleted_at &&
+        FeedbackSubmission.check!(order).submitted
+      ids = order.fulfillment.fetch("feedback_photo_ids")
+      raise Patients::Denied unless photo.nil? || (photo.is_a?(Integer) && ids.include?(photo))
+      raise Patients::Denied unless authorized?(identity, order).equal?(true)
+
+      result = photo.nil? ? read_text(order, ids) : read_image(order, photo)
+      log = flow.audit!("feedback_read")
+      raise Patients::Denied unless log.is_a?(Log) && log.persisted? && log.status == "success" && log.source == "user" &&
+        log.action == "appointment.feedback_read" && log.actor_type == "User" && log.actor_id == order.user_id &&
+        log.target_type == "Order" && log.target_id == order.id
+      result
+    rescue FeedbackSubmission::Inconsistent, ActiveSupport::MessageEncryptor::InvalidMessage, MediaUpload::Invalid,
+        ActiveStorage::Error, KeyError, ArgumentError, TypeError, ActiveRecord::RecordNotFound,
+        ActiveRecord::RecordNotSaved, ActiveRecord::RecordInvalid, IOError, SystemCallError
+      raise Patients::Denied, cause: nil
+    end
+
+    def self.read_text(order, ids)
+      encrypted = order.fulfillment["feedback"]
+      if encrypted
+        body = cipher.decrypt_and_verify(encrypted, purpose: "#{scope(order)}/text")
+        raise Patients::Denied unless body.is_a?(String) && body.match?(/[^\p{Space}\p{Cf}\p{Cc}]/)
+      end
+      { feedback: body, photos: ids.dup }
+    end
+
+    def self.read_image(order, id)
+      type, bytes = unpack(order.feedback_photos_attachments.find(id), scope(order))
+      raise Patients::Denied unless bytes.is_a?(String) && bytes.bytesize.between?(1, PURPOSES.fetch(:content_image).fetch(:limit)) &&
+        Marcel::MimeType.for(StringIO.new(bytes)) == type
+      [ type, bytes ]
+    end
+
+    def self.cipher
+      key = Rails.application.key_generator.generate_key("appointment feedback v1", 32)
+      ActiveSupport::MessageEncryptor.new(key, cipher: "aes-256-gcm", serializer: :json)
+    end
+    private_class_method :cipher, :unpack, :read_text, :read_image
   end
 end
