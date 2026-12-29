@@ -33,6 +33,10 @@ namespace :api do
     get "appointments/:number/supplements/:segment_number/refund_estimate", to: "appointment_estimates#show", format: false
     get "appointments/:number/benefit_requests", to: "appointment_benefits#benefit_requests", format: false
     get "appointments/:number/pass_returns", to: "appointment_benefits#pass_returns", format: false
+    post "appointments/:number/benefit_requests/preview", to: "appointment_benefit_actions#preview_benefits", format: false
+    post "appointments/:number/benefit_requests", to: "appointment_benefit_actions#request_benefits", format: false
+    post "appointments/:number/pass_returns/preview", to: "appointment_benefit_actions#preview_pass", format: false
+    post "appointments/:number/pass_returns", to: "appointment_benefit_actions#request_pass", format: false
     get "appointments/:number/materials", to: "appointment_progress#materials", format: false
     post "appointments/:number/cancellation", to: "appointment_cancellations#create", format: false
     get "appointments/:number/completion", to: "appointment_progress#completion", format: false
