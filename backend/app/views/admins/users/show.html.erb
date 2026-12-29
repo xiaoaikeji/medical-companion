@@ -63,9 +63,7 @@
   <section class="card mb-3">
     <%= render layout: "admins/shared/form_section", locals: { first: true, title: "技能资质（#{@skill_results.size} 项）",
           collapse_id: ("user-skill-results" if @skill_results.size > 3) } do %>
-      <div class="col-12 d-flex gap-2 flex-wrap align-items-center">
-        <% @skill_results.each do |result| %><span class="badge bg-secondary-lt text-wrap text-break"><%= result %></span><% end %>
-      </div>
+      <%= render "skill_results", results: @skill_results %>
     <% end %>
   </section>
 <% end %>

@@ -129,13 +129,19 @@ class TakerOperationsTest < ActionDispatch::IntegrationTest
     review("approve", token: token)
     assert_response :forbidden
     get admins_user_path(@user)
-    assert_includes response.body, "急救员证 · 待审核"
+    assert_select "[role=group][aria-label='资质'] li", count: 1 do
+      assert_select "[data-list-text]", text: "急救员证"
+      assert_select ".badge", text: "待审核"
+    end
     [ "证明图片", "proof_id", "review_skill", @row.name, "人员管理" ].each { |word| refute_includes response.body, word }
     sign_in @actor
     review("reject", token: token, reason: "补右侧页")
     sign_in @support
     get admins_user_path(@user)
-    assert_includes response.body, "急救员证 · 已驳回"
+    assert_select "[role=group][aria-label='资质'] li", count: 1 do
+      assert_select "[data-list-text]", text: "急救员证"
+      assert_select ".badge", text: "已驳回"
+    end
     refute_includes response.body, "补右侧页"
     sign_in @actor
     revoke
@@ -216,7 +222,7 @@ class TakerOperationsTest < ActionDispatch::IntegrationTest
     submit(@cert, proofs: [ photo ], expires_at: @future)
     review("approve")
     item = @row.taker_skills.sole
-    assert_includes @row.taker_skills.review_results.first, "审核通过"
+    assert_equal "审核通过", @row.taker_skills.review_results.first.result
     get admins_taker_path(@row)
     token = css_select("#personnel-admit input[name='personnel_review[token]']").first["value"]
     item.proofs_attachments.delete_all
@@ -224,7 +230,7 @@ class TakerOperationsTest < ActionDispatch::IntegrationTest
       post decide_admins_taker_path(@row), params: { personnel_review: { token: token, decision: "admit", verified: "1" } }
     end
     assert_equal 0, @row.reload.status
-    assert_includes @row.taker_skills.review_results.first, "待补核"
+    assert_equal "待补核", @row.taker_skills.review_results.first.result
     get admins_taker_path(@row)
     assert_select "#personnel-admit", count: 0
     assert_includes response.body, "待补核"

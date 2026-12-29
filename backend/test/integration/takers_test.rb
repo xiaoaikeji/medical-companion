@@ -118,8 +118,35 @@ class TakersTest < ActionDispatch::IntegrationTest
     assert_select ".page-header .flex-nowrap > .btn:not(.btn-sm)", count: 2
     assert_select ".card-header .d-flex.gap-2 > a.btn:not(.btn-sm)", count: 2
     assert_select ".card-header [aria-controls='user-skill-results'][aria-expanded=false]", count: 1
-    assert_select "#user-skill-results.collapse:not(.show) .badge", count: 4
+    assert_select "#user-skill-results.collapse:not(.show)" do
+      assert_select "[role=group][aria-label='技能'] li [data-list-text]", count: 4
+      assert_select ".badge", text: "待审核", count: 1
+      assert_select "[role=group][aria-label='资质']", count: 0
+    end
     assert_select "#benefits .row-cols-2 .col .btn", minimum: 1
+  end
+
+  test "short mixed skill results keep each status and renewal with the correct name" do
+    skill = Skill.create!(name: "门诊 · 陪同", kind: 1, enabled: true)
+    cert = Skill.create!(name: "培训合格证", kind: 2, enabled: true)
+    @row.taker_skills.create!(skill: cert, status: 1, details: { reviewed: true, renewal: { status: "pending", reason: "内部复核说明" } })
+    @row.taker_skills.create!(skill: skill, status: 1, details: { reviewed: true })
+    @row.taker_skills.create!(skill: Skill.create!(name: "取药", kind: 1, enabled: true), status: 2)
+
+    get admins_user_path(@user)
+    assert_response :ok
+    assert_select "[aria-controls='user-skill-results']", count: 0
+    assert_select "[role=group][aria-label='技能']" do
+      assert_select "li:first-child [data-list-text]", text: "门诊 · 陪同"
+      assert_select "li:first-child .badge.bg-success-lt", text: "审核通过"
+      assert_select "li:last-child .badge.bg-danger-lt", text: "已驳回"
+    end
+    assert_select "[role=group][aria-label='资质'] li", count: 1 do
+      assert_select "[data-list-text]", text: "培训合格证"
+      assert_select ".badge.bg-success-lt", text: "审核通过"
+      assert_select ".badge.bg-warning-lt", text: "续证待审核"
+    end
+    refute_includes response.body, "内部复核说明"
   end
 
   test "only the live linked account reveals a result to support, with no profile endpoint or sensitive fields" do
