@@ -168,6 +168,10 @@ async function resolveRole(target, previous) {
   }
 }
 
+export function currentBuyerRole() {
+  return isRole(activeRole, 'user') ? activeRole : null
+}
+
 export async function readSessionRole() {
   if (arguments.length) throw changedRole()
   return resolveRole(null)
@@ -220,7 +224,8 @@ export async function asBuyer(role, action, ...args) {
 export async function requestForUser(path, options, owner) {
   const version = unverifiedRenewals.value
   const generation = roleGeneration
-  const buyerPath = /^(?:patients|appointments|people)(?:[/?]|$)|^services\/(?:favorites(?:\?|$)|\d+\/favorite(?:\?|$))/.test(path)
+  const buyerPath = /^(?:patients|appointments|people)(?:[/?]|$)|^services\/(?:favorites(?:\?|$)|\d+\/(?:favorite|view)(?:\?|$))/.test(path)
+    || /^pass_offers\/[1-9]\d*\/cover(?:\/preview)?$/.test(path)
     || /^staff\/application(?:\/|$)/.test(path)
     || /^(?:membership\/benefits(?:\?|$)|(?:coupons|pass_cards)\/[1-9]\d*$)/.test(path)
     || /^(?:membership_purchases|pass_purchases)\/[1-9]\d*\/payment\/query$/.test(path)

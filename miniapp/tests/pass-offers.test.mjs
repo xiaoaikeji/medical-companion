@@ -114,3 +114,77 @@ test('quote is bound to the current account, offer and selection until it return
     assert.equal(a.calls.filter(c => c.url.endsWith('/quote')).length, 1)
   }
 })
+
+const buyer = { status: 1, role: 'user', role_version: 'a'.repeat(64), can_enter: true }
+const preview = { ...quote, points: 39000, offset_cents: 39000, due_cents: 0, confirmation: 'b'.repeat(64) }
+const covered = { id: 62, number: '270101205634', offer_id: 41, card_id: 104, version: 1,
+  status: 'covered', due_cents: 0, paid_cents: 0, covered_at: '2027-01-01T01:02:00.125Z' }
+const key = 'new_pass_12'
+async function purchase(replies) {
+  const rt = accountRuntime('pass-offers', 'previewPassCover,confirmPassCover', [ok(buyer), ...replies])
+  rt.profile.value = { user_no: 'a' }
+  const role = await rt.readSessionRole()
+  return { ...rt, role, preview: () => rt.previewPassCover(role, target, selection, key) }
+}
+
+test('zero due requires an explicit unmodified current preview before requesting the covered card once', async () => {
+  const delay = delayed(ok({ ...covered, internal: 'private' }))
+  const s = await purchase([ok(preview), delay.handler])
+  const offerReview = await s.preview()
+  const { confirmation, ...safe } = preview
+  assert.deepEqual(plain(offerReview), safe)
+  const data = { area_id: 5, version: 0, use_points: true, coupon_id: 13, key }
+  assert.deepEqual(plain(s.calls[1].data), data)
+  assert.match(s.calls[1].url, /\/pass_offers\/41\/cover\/preview$/)
+  assert.equal(s.calls[1].header['X-Role-Version'], buyer.role_version)
+  for (const wrong of [0, 'true', false, null]) await assert.rejects(s.confirmPassCover(s.role, offerReview, wrong))
+  await assert.rejects(s.confirmPassCover(s.role, plain(offerReview), true))
+  const first = s.confirmPassCover(s.role, offerReview, true)
+  await delay.started
+  await assert.rejects(s.confirmPassCover(s.role, offerReview, true))
+  delay.release()
+  assert.deepEqual(plain(await first), covered)
+  assert.match(s.calls[2].url, /\/pass_offers\/41\/cover$/)
+  assert.deepEqual(plain(s.calls[2].data), { ...data, confirmation, confirmed: true })
+  assert.equal(s.calls[2].header['X-Role-Version'], buyer.role_version)
+  assert.equal(s.calls.length, 3)
+  assert.equal(s.writes.length, 0)
+})
+
+test('a paid quote, inconsistent benefits, unverified key or cash-like receipt cannot be treated as coverage', async () => {
+  const s = await purchase([])
+  for (const k of ['', 'bad key', 'x'.repeat(65), 18]) await assert.rejects(s.previewPassCover(s.role, target, selection, k))
+  assert.equal(s.calls.length, 1)
+  for (const row of [quote, { ...quote, confirmation: preview.confirmation }, { ...preview, points: 0 },
+    { ...preview, confirmation: null }, { ...preview, confirmation: 'c'.repeat(63) }, { ...preview, area_id: 9 }]) {
+    await assert.rejects((await purchase([ok(row)])).preview())
+  }
+  for (const fields of [{ card_id: 0 }, { paid_cents: 1 }, { status: 'paid' }, { due_cents: null },
+    { covered_at: '2027-02-30T00:00:00.000Z' }, { number: 123 }, { offer_id: 43 }]) {
+    const rt = await purchase([ok(preview), ok({ ...covered, ...fields })])
+    const shown = await rt.preview()
+    await assert.rejects(rt.confirmPassCover(rt.role, shown, true))
+    await assert.rejects(rt.confirmPassCover(rt.role, shown, true))
+    assert.equal(rt.calls.length, 3)
+  }
+})
+
+test('new identity, changed display, lost response and 401 never silently submit or repeat an issue', async () => {
+  for (const change of ['identity', 'content', 'role', 'app']) {
+    const s = await purchase([ok(preview), ok({ ...buyer, role: 'staff', role_version: 'f'.repeat(64) })])
+    const shown = await s.preview()
+    if (change === 'identity') s.profile.value = { user_no: 'other' }
+    if (change === 'content') shown.offer.groups[0].units++
+    if (change === 'role') await s.switchSessionRole(s.role, 'staff')
+    if (change === 'app') s.app.value = 'other'
+    await assert.rejects(s.confirmPassCover(s.role, shown, true))
+    assert.equal(s.calls.length, change === 'role' ? 3 : 2)
+  }
+  for (const response of [new Error('offline'), expired]) {
+    const s = await purchase([ok(preview), response])
+    const shown = await s.preview()
+    await assert.rejects(s.confirmPassCover(s.role, shown, true))
+    await assert.rejects(s.confirmPassCover(s.role, shown, true))
+    assert.equal(s.calls.filter(call => call.url.endsWith('/cover')).length, 1)
+  }
+})

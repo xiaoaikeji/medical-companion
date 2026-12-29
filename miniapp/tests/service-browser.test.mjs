@@ -43,8 +43,9 @@ function mount(view, options = {}, appearance = 'A') {
     pending.push({ ...task, ...params })
     return task.promise
   }
-  const choices = []
+  const choices = [], views = []
   const context = {
+    views, createDetailView: () => (...args) => () => views.push(args),
     choices, chooseServiceArea: (source, id) => choices.push([source, id]),
     latestRequest, formatMinutes, money, ref, shallowRef: ref, computed: get => ({ get value() { return get() } }),
     watch, nextTick: () => Promise.resolve(), readService: read, readServices: read,
@@ -852,5 +853,22 @@ test('首页和服务页均按原始地区快照选择，同名区县看路径�
     p.openAreas()
     p.selectArea(37)
     assert.deepEqual(chosen, [[p.serviceAreas.value, 37]])
+  }
+})
+
+test('only a signed-in rendered detail can acknowledge a view, not a stale load or guest read', async () => {
+  for (const scenario of ['shown', 'guest', 'unloaded', 'failed']) {
+    const p = mount('detail', { id: '8' })
+    p.signedIn.value = scenario !== 'guest'
+    await p.sync()
+    const request = p.pending.at(-1)
+    if (scenario === 'failed') request.reject({ code: 'service_unavailable' })
+    else request.resolve({ item: item(8), maxDays: 7 })
+    if (scenario === 'unloaded') p.unload()
+    await tick()
+    assert.deepEqual(plainDetailViews(p), scenario === 'shown' ? [['services', 8, request.areaId]] : [])
+  }
+  function plainDetailViews(p) {
+    return p.views.map(args => Array.from(args))
   }
 })

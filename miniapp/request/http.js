@@ -1,3 +1,4 @@
+import { photoParts } from './photo-parts.js'
 import { API_ORIGIN, buildApiUrl } from '../config/api.js'
 
 export { API_ORIGIN }
@@ -35,8 +36,20 @@ export function responseData(appId, response, expectedStatus) {
   throw error
 }
 
-export async function requestApp(appId, path, { method = 'GET', data, upload, token, roleVersion, expectedStatus, onConflict } = {}) {
+export async function requestApp(appId, path, { method = 'GET', data, upload, token, roleVersion, expectedStatus, onConflict, beforeUpload } = {}) {
   if (!appId || !API_ORIGIN) throw new Error('请先配置当前小程序的后台地址')
+  let multipart
+  if (upload && Object.prototype.hasOwnProperty.call(upload, 'filePaths')) {
+    if (!token || method !== 'POST' || typeof beforeUpload !== 'function') throw new Error('请重新确认上传')
+    const current = () => {
+      beforeUpload()
+      if (appId !== wechatAppId()) throw new Error('应用已切换，请重新进入')
+    }
+    const parts = await photoParts(path, upload, data, current)
+    current()
+    if (parts.body) multipart = parts
+    else upload = parts
+  }
   let response
   try {
     const options = { url: buildApiUrl(appId, path), timeout: 15000, header: token ? { Authorization: 'Bearer ' + token } : {} }
@@ -44,7 +57,10 @@ export async function requestApp(appId, path, { method = 'GET', data, upload, to
       if (!token || typeof roleVersion !== 'string' || !/^[a-f0-9]{64}$/.test(roleVersion)) throw new Error('身份已变化')
       options.header['X-Role-Version'] = roleVersion
     }
-    if (upload) {
+    if (multipart) {
+      options.header['content-type'] = multipart.contentType
+      response = await uni.request({ ...options, method, data: multipart.body })
+    } else if (upload) {
       // WeChat uploads multipart files via POST. Rails reads the intended resource method from the form.
       const formData = method === 'POST' ? { ...data } : { ...data, _method: method }
       response = await uni.uploadFile({ ...options, filePath: upload.filePath, name: upload.name, formData })

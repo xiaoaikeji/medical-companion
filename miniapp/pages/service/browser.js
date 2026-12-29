@@ -1,5 +1,6 @@
 import { computed, nextTick, ref, shallowRef, watch } from 'vue'
 import { onHide, onLoad, onShow, onUnload } from '@dcloudio/uni-app'
+import { createDetailView } from '@/request/detail-views.js'
 import { readService, readServices } from '@/request/services.js'
 import { configurationStatus } from '@/store/app-configuration.js'
 import { firstAppearance, secondAppearance, thirdAppearance } from '@/store/appearance.js'
@@ -32,6 +33,7 @@ function displayItem(item) {
 export function useServiceBrowser(view) {
   const home = view === 'home'
   const detail = view === 'detail'
+  const prepareView = detail && createDetailView()
   const visible = ref(false)
   const prices = computed(() => view === 'list' && thirdAppearance.value)
   const ready = computed(() => visible.value && (firstAppearance.value || secondAppearance.value || thirdAppearance.value) && configurationStatus.value === 'ready')
@@ -144,6 +146,7 @@ export function useServiceBrowser(view) {
     const areaId = area.value.id
     busy.value = true
     failure.value = null
+    const acknowledge = detail && signedIn.value && prepareView('services', id, areaId)
     const checking = !focus.value && entry
     serviceTask = request(() => readPage(areaId, checking), result => {
       busy.value = false
@@ -165,6 +168,13 @@ export function useServiceBrowser(view) {
         item.value = {
           ...displayItem(result.item),
           includes: lines(result.item.included), process: lines(result.item.steps),
+        }
+        if (acknowledge && result.item.id === id) {
+          const displayed = item.value
+          nextTick().then(() => {
+            if (ready.value && signedIn.value && !status.value && area.value?.id === areaId &&
+                item.value === displayed) return acknowledge()
+          }).catch(() => {}) // View analytics never block the detail.
         }
         return
       }

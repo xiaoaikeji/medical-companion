@@ -121,3 +121,12 @@ test('projects staff pages preserving order without ids and rejects bad paginati
   assert.equal(projectStaffPage({ items: invitedItems, next_before_id: 30 }, true, 30), null)
   assert.equal(projectStaffPage({ items: [invitation(1, { patient: '张三' })], next_before_id: null }, true), null)
 })
+
+test('a booking note belongs only to the current assignment detail', () => {
+  const row = assignmentDetail(2, { remark: '到院后联系' })
+  assert.equal(projectAssignment(row, true).remark, row.remark)
+  assert.equal('remark' in projectAssignment(row), false)
+  for (const remark of [null, '', '长'.repeat(301), {}]) {
+    assert.equal(projectAssignment({ ...row, remark }, true), null)
+  }
+})

@@ -110,6 +110,8 @@ export function projectAssignment(row, detail = false) {
   if (!isText(row.contact.name) || !isText(row.contact.phone)) return null
   if (!isNullableText(row.address) || !isNullableTimestamp(row.started_at)) return null
   if (typeof row.feedback_required !== 'boolean') return null
+  const remark = hasOwn(row, 'remark')
+  if (remark && (!isText(row.remark) || Array.from(row.remark).length > 300)) return null
   const arrival = projectArrival(row.arrival)
   if (arrival === undefined) return null
   return {
@@ -118,6 +120,7 @@ export function projectAssignment(row, detail = false) {
     patient: row.patient,
     contact: { name: row.contact.name, phone: row.contact.phone },
     address: row.address,
+    ...(remark ? { remark: row.remark } : {}),
     arrival,
     started_at: row.started_at,
     feedback_required: row.feedback_required,

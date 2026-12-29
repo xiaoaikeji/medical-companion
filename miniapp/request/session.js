@@ -128,12 +128,26 @@ export function createSessionClient({ saved, save, send, loginCode, changed, onU
     const { method = 'GET' } = options
     const start = generation
     if (!current) throw sessionError('请先登录')
+    if (options.upload && Object.prototype.hasOwnProperty.call(options.upload, 'filePaths')) {
+      const { filePaths } = options.upload
+      if (!Array.isArray(filePaths)) throw sessionError('请重新选择图片')
+      options = { ...options, data: { ...options.data }, upload: { ...options.upload, filePaths: filePaths.slice() } }
+    }
     const token = await signIn()
     assertCurrent(start)
     async function sendCurrent(token) {
       // Check after local renewal and again before replaying a GET after 401.
       if (sameUser && !sameUser()) throw sessionError('登录状态已更新，请重试')
-      const result = await sendForAccount(path, { ...options, method, token }, start)
+      const requestOptions = { ...options, method, token }
+      if (options.upload?.filePaths) {
+        // Local file reads yield. Recheck the original login and role at the
+        // actual send point, including when a session was renewed meanwhile.
+        requestOptions.beforeUpload = () => {
+          assertCurrent(start)
+          if (current?.token !== token || (sameUser && !sameUser())) throw sessionError('请重新核对身份后上传')
+        }
+      }
+      const result = await sendForAccount(path, requestOptions, start)
       assertCurrent(start)
       if (current.token !== token) throw sessionError('登录状态已更新，请重试')
       if (path === 'me' && result?.user_no && !current.user_no) {

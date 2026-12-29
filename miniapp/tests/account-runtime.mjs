@@ -47,12 +47,13 @@ export function accountRuntime(resource, names, replies, saved = credential('a')
   }
   const api = evaluate('config/api', { process: { env: { VITE_PEIZHEN_API_ORIGIN: 'https://' + resource + '.invalid' } } },
     'API_ORIGIN, buildApiUrl')
-  const http = evaluate('request/http', { ...api, uni }, 'wechatAppId, requestApp')
+  const parts = evaluate('request/photo-parts', { uni }, 'photoParts')
+  const http = evaluate('request/http', { ...api, ...parts, uni }, 'wechatAppId, requestApp')
   const common = { ...api, ...http, uni, ref, configurationStatus, onAppDisabled() {},
     pauseApp: () => { configurationStatus.value = 'disabled' } }
   const auth = evaluate('store/session', { ...common, createSessionClient, deviceContext: () => ({}),
     createEntryQueue: () => ({ activate() {}, pruneSessions() {}, leave() {} }),
-  }, 'signedIn, profile, isSessionAppCurrent, requestForUser, signOut, readProfile, unverifiedRenewals, demoMode, readSessionRole, switchSessionRole, asBuyer, requestForStaff, requestCancellationCheck')
+  }, 'signedIn, profile, isSessionAppCurrent, requestForUser, signOut, readProfile, unverifiedRenewals, demoMode, currentBuyerRole, readSessionRole, switchSessionRole, asBuyer, requestForStaff, requestCancellationCheck')
   app.value = pageApp
   const context = demo === undefined ? { ...common, ...auth } : { ...common, ...auth, demoMode: demo }
   const page = evaluate('request/account-page', context, 'readAccountPage, readAccountItem, postAppointmentAction, nonEmptyText, positiveInt, nonNegativeInt, parseTimestamp')
