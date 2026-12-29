@@ -17,6 +17,8 @@ namespace :api do
     resources :coupons, only: :index, format: false
     resources :membership_purchases, only: :index, format: false
     resources :appointments, only: %i[index show], param: :number, format: false
+    get "appointments/:number/review", to: "appointment_feedback#review", as: :appointment_review, format: false
+    get "appointments/:number/complaints", to: "appointment_feedback#complaints", as: :appointment_complaints, format: false
     get "appointments/:number/supplements", to: "appointment_supplements#index", as: :appointment_supplements, format: false
     get "appointments/:number/supplements/:segment_number", to: "appointment_supplements#show",
       as: :appointment_supplement, format: false
