@@ -16,6 +16,8 @@ namespace :api do
     resource :points, only: :show, controller: :points, format: false
     resources :coupons, only: :index, format: false
     resources :membership_purchases, only: :index, format: false
+    post "membership_purchases/quote", to: "membership_fees#quote", format: false
+    post "membership_purchases", to: "membership_fees#create", format: false
     get "membership_purchases/:id/refunds", to: "purchase_refunds#fees", format: false
     resources :appointments, only: %i[index show], param: :number, format: false
     post "appointments/options", to: "appointment_intakes#options", format: false
@@ -29,6 +31,10 @@ namespace :api do
     get "appointments/:number/supplements", to: "appointment_supplements#index", as: :appointment_supplements, format: false
     get "appointments/:number/supplements/:segment_number", to: "appointment_supplements#show",
       as: :appointment_supplement, format: false
+    post "appointments/:number/payment/checkout", to: "appointment_payments#checkout", format: false
+    post "appointments/:number/payment/query", to: "appointment_payments#query", format: false
+    post "appointments/:number/supplements/:segment_number/payment/checkout", to: "appointment_payments#checkout", format: false
+    post "appointments/:number/supplements/:segment_number/payment/query", to: "appointment_payments#query", format: false
     get "appointments/:number/refunds", to: "appointment_refunds#index", as: :appointment_refunds, format: false
     get "appointments/:number/supplements/:segment_number/refunds", to: "appointment_refunds#index",
       as: :appointment_supplement_refunds, format: false
