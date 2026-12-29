@@ -78,7 +78,7 @@ module Api
           appointment_fields!(body, "feedback")
           text = body["feedback"]
           raise InvalidAppointmentInput unless text.nil? || (text.is_a?(String) && !text.include?("\0"))
-          Completion.submit!(session, id, **args, feedback: text, photos: files)
+          Completion.submit_report!(session, id, **args, feedback: text, photos: files)
         end
       end
 

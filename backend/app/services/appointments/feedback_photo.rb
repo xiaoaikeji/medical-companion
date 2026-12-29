@@ -21,22 +21,27 @@ module Appointments
     def self.read(flow, identity, photo: nil)
       raise Patients::Denied unless flow.instance_of?(Completion) && identity.is_a?(UserApp) && Order.current_transaction.open?
       order = flow.order
-      raise Patients::Denied unless identity.user_id == order.user_id && !order.patient.deleted_at &&
+      raise Patients::Denied unless identity.user_id == order.user_id &&
         FeedbackSubmission.check!(order).submitted
       ids = order.fulfillment.fetch("feedback_photo_ids")
       raise Patients::Denied unless photo.nil? || (photo.is_a?(Integer) && ids.include?(photo))
       raise Patients::Denied unless authorized?(identity, order).equal?(true)
 
       result = photo.nil? ? read_text(order, ids) : read_image(order, photo)
-      log = flow.audit!("feedback_read")
-      raise Patients::Denied unless log.is_a?(Log) && log.persisted? && log.status == "success" && log.source == "user" &&
-        log.action == "appointment.feedback_read" && log.actor_type == "User" && log.actor_id == order.user_id &&
-        log.target_type == "Order" && log.target_id == order.id
+      audit_read!(flow, "feedback_read")
       result
     rescue FeedbackSubmission::Inconsistent, ActiveSupport::MessageEncryptor::InvalidMessage, MediaUpload::Invalid,
         ActiveStorage::Error, KeyError, ArgumentError, TypeError, ActiveRecord::RecordNotFound,
         ActiveRecord::RecordNotSaved, ActiveRecord::RecordInvalid, IOError, SystemCallError
       raise Patients::Denied, cause: nil
+    end
+
+    def self.audit_read!(flow, event)
+      order = flow.order
+      log = flow.audit!(event)
+      raise Patients::Denied unless log.is_a?(Log) && log.persisted? && log.status == "success" && log.source == "user" &&
+        log.action == "appointment.#{event}" && log.actor_type == "User" && log.actor_id == order.user_id &&
+        log.target_type == "Order" && log.target_id == order.id
     end
 
     def self.read_text(order, ids)
@@ -59,6 +64,6 @@ module Appointments
       key = Rails.application.key_generator.generate_key("appointment feedback v1", 32)
       ActiveSupport::MessageEncryptor.new(key, cipher: "aes-256-gcm", serializer: :json)
     end
-    private_class_method :cipher, :unpack, :read_text, :read_image
+    private_class_method :audit_read!, :cipher, :unpack, :read_text, :read_image
   end
 end

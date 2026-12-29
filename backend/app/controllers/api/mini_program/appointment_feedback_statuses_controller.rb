@@ -5,10 +5,11 @@ module Api
 
       Inconsistent = ::Appointments::FeedbackSubmission::Inconsistent
 
-      # This reports the submission step only. There is currently no trusted
-      # patient grant for the contents, even for a self-labelled profile.
+      # Legacy clients ask about medical access. A buyer service report is
+      # a separate purpose, advertised only to clients asking for it.
       def show
-        if request.query_parameters.any? || !request.raw_post.to_s.empty? || request.request_parameters.any?
+        report = request.query_string == "scope=service_report"
+        if (!report && request.query_string.present?) || !request.raw_post.to_s.empty? || request.request_parameters.any?
           return render_error(:bad_request, "invalid_query", "服务反馈进度查询参数无效")
         end
         number = request.path_parameters[:number]
@@ -19,7 +20,7 @@ module Api
           raise Patients::Denied unless buyer.id == @user.id && orders.exists?
 
           Patient.active.select(:id).scoping do
-            ::Appointments::PaymentReceiver.locked(orders) { |order| submission(order) }
+            ::Appointments::PaymentReceiver.locked(orders) { |order| submission(order, report) }
           end
         end
         render json: result
@@ -32,11 +33,18 @@ module Api
 
       private
 
-      def submission(order)
+      def submission(order, report)
         raise Inconsistent unless order.lock_version.between?(0, AccountPagination::MAX_SAFE_INTEGER)
         fact = ::Appointments::FeedbackSubmission.check!(order)
+        access = if !fact.submitted
+          "not_applicable"
+        elsif report && ::Appointments::ServiceReport.current?(order)
+          "service_report"
+        else
+          "unverified"
+        end
         { number: order.order_no, version: order.lock_version, required: fact.required,
-          status: fact.submitted ? "submitted" : "skipped", access: fact.submitted ? "unverified" : "not_applicable" }
+          status: fact.submitted ? "submitted" : "skipped", access: access }
       end
     end
   end

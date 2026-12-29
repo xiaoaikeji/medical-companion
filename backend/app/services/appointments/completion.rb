@@ -7,6 +7,7 @@ module Appointments
     STAFF = { "appointment.interrupted" => "登记服务中断", "appointment.partial" => "核定部分履约",
       "appointment.not_started" => "更正误触开始", "appointment.extra_decided" => "核定分段金额" }.freeze
     ACTIONS = STAFF.merge("appointment.early_agreed" => "同意提前结束", "appointment.submitted" => "提交服务完成",
+      "appointment.service_report_read" => "查看本单工作报告", "appointment.service_report_photo_read" => "查看本单工作报告附图",
       "appointment.feedback_read" => "查看获授权反馈", "appointment.completion_paused" => "暂停确认完成",
       "appointment.completion_resumed" => "恢复确认倒计时", "appointment.confirmed" => "下单人确认完成",
       "appointment.auto_completed" => "到期自动完成", "appointment.effects" => "复核完单权益").freeze
@@ -62,20 +63,33 @@ module Appointments
     end
 
     def self.submit!(session, id, attempt:, version:, feedback: nil, photos: [])
+      submit_completion!(session, id, FeedbackPhoto, attempt: attempt, version: version, feedback: feedback, photos: photos)
+    end
+
+    # The staff endpoint accepts only work performed, handover notes, next
+    # steps and dedicated service pictures. No client-supplied access flag.
+    def self.submit_report!(session, id, attempt:, version:, feedback: nil, photos: [])
+      raise Patients::Denied unless session.is_a?(MiniProgramRole::StaffSession)
+      submit_completion!(session, id, ServiceReport, attempt: attempt, version: version, feedback: feedback, photos: photos)
+    end
+
+    def self.submit_completion!(session, id, media, attempt:, version:, feedback:, photos:)
       raise Patients::Denied unless attempt.present? && photos.is_a?(Array)
       blobs = []
       if photos.any?
         uploads = participant(session, id, version, attempt: attempt) do |flow|
           flow.active!
-          photos.map { |file| FeedbackPhoto.new(file, flow.order) }
+          photos.map { |file| media.new(file, flow.order) }
         end
         uploads.each { |upload| blobs << upload.create_blob! }
       end
-      participant(session, id, version, attempt: attempt) { |flow| flow.submit!(feedback, blobs) }
+      participant(session, id, version, attempt: attempt) { |flow| flow.submit!(feedback, blobs, media) }
     rescue StandardError
       blobs&.each { |blob| blob.purge unless blob.attachments.exists? }
       raise
     end
+
+    private_class_method :submit_completion!
 
     def self.interrupt!(session, id, attempt:, version:, reason:)
       raise Patients::Denied unless attempt.present?
@@ -94,10 +108,22 @@ module Appointments
       participant(session, id, nil, read: true) { |flow| flow.summary }
     end
 
+    # PaymentReceiver locks the active profile for this buyer. Limit that
+    # lookup to its id, without loading the profile or any document fields.
     def self.feedback(session, id, version:, photo: nil)
       raise Patients::Denied if session.is_a?(MiniProgramRole::StaffSession) || !version.is_a?(Integer) || version.negative?
-      result = Patient.active.select(:id, :deleted_at).scoping do
+      result = Patient.active.select(:id).scoping do
         participant(session, id, version) { |flow, identity| FeedbackPhoto.read(flow, identity, photo: photo) }
+      end
+      result || raise(Patients::Denied)
+    end
+
+    def self.service_report(session, id, version:, position: nil)
+      raise Patients::Denied unless session.is_a?(MiniProgramRole::BuyerSession) && version.is_a?(Integer) && version >= 0
+      result = Patient.active.select(:id).scoping do
+        participant(session, id, version) do |flow, identity|
+          ServiceReport.for_buyer(flow, identity, position: position)
+        end
       end
       result || raise(Patients::Denied)
     end
@@ -154,7 +180,7 @@ module Appointments
       record!("early_agreed")
     end
 
-    def submit!(feedback, blobs)
+    def submit!(feedback, blobs, media)
       active!
       raise Catalog::Error, "交接安排待客服核实" if order.assignment.dig("handover", "status") == "manual"
       raise Catalog::Error, "请核实反馈内容" unless feedback.nil? || feedback.is_a?(String)
@@ -169,10 +195,11 @@ module Appointments
           agreement["scope"] == @data["scope"] && agreement["expected_end"] == ledger.expected_end.iso8601(6))
         raise Catalog::Error, "提前做完请先取得下单人同意，确实无法继续请登记中断"
       end
-      @data["feedback"] = FeedbackPhoto.seal_text(order, text) if text
+      @data["feedback"] = media.seal_text(order, text) if text
       @data["feedback_photo_ids"] = blobs.map { |blob| order.feedback_photos_attachments.create!(blob: blob).id }
       now = Time.current.floor(6)
       @data.merge!("completion_submitted_at" => now.iso8601(6), "reminder" => "pending", "feedback_required" => required)
+      ServiceReport.mark!(self) if media == ServiceReport && (text || blobs.any?)
       @clock.start!(now)
       stop!(now, "submitted")
     end

@@ -171,6 +171,8 @@ namespace :api do
     get "staff/application/options", to: "staff_applications#options", format: false
     get "staff/application/agreement", to: "staff_applications#agreement", format: false
     post "staff/application", to: "staff_applications#create", format: false
+    post "appointments/:number/feedback/read", to: "appointment_service_reports#read", format: false
+    post "appointments/:number/feedback/photos/read", to: "appointment_service_reports#photo", format: false
     get "appointments/:number/feedback/status", to: "appointment_feedback_statuses#show", format: false
     post "pass_offers/:id/purchase/preview", to: "pass_reservations#preview", format: false
     post "pass_offers/:id/purchase", to: "pass_reservations#create", format: false
