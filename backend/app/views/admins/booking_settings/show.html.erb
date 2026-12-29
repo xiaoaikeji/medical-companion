@@ -21,12 +21,11 @@
         </div>
         <% if @form.errors.any? %><div class="form-hint">当前生效：<%= @effective_default&.full_path || "未设置" %></div><% end %>
       <% end %>
-      <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :max_days, label: "最远可约", help: "今天另算，最远天数从明天起计。", help_trigger: "hover focus click" } do %>
+      <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :max_days, label: "最远可约", help: "今天另算，最远天数从明天起计。留空会暂停新预约，不影响已约订单。", help_trigger: "hover focus click" } do %>
         <div class="input-group flex-nowrap">
-          <%= form.number_field :max_days, min: 1, max: 99999, class: "form-control", placeholder: "未设置", aria: { describedby: "booking-max-days-hint" } %>
+          <%= form.number_field :max_days, min: 1, max: 99999, class: "form-control", placeholder: "留空会暂停新预约" %>
           <span class="input-group-text col-3 col-sm-2 px-1 justify-content-center">天</span>
         </div>
-        <div class="form-hint" id="booking-max-days-hint">留空会暂停新预约，不影响已约订单。</div>
       <% end %>
       <%= render layout: "admins/shared/settings_row", locals: { label: "下单时验证手机号",
             help: "只核对下单账号是否已验证手机号。每单仍要填写联系人电话，可以和账号手机号不同。", help_trigger: "hover focus click" } do %>
@@ -85,14 +84,16 @@
       <% end %>
       <% lead_input_error = @form.errors[:base].any? { |message| message.start_with?("请填写预约开始前的分钟数") } %>
       <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :booking_leads, label: "预约开始前提醒时间",
-            help: "仅用于新确认或改期的预约，已错过的时间不补发。是否发送在订单提醒中另行设置。",
+            help: "多个时间用逗号分隔，不能重复或填 0。仅用于新确认或改期的预约，错过不补发。发送开关在「#{user_access.global_admin? ? "微信模板绑定" : "订单提醒"}」中设置。",
             help_trigger: "hover focus click" } do %>
         <div class="input-group flex-nowrap">
           <%= form.text_field :booking_leads, class: class_names("form-control", "is-invalid": lead_input_error), placeholder: "原设置待核实",
-                aria: { invalid: (true if lead_input_error), describedby: "booking-leads-hint" } %>
+                aria: { invalid: (true if lead_input_error), describedby: ("booking-leads-hint" if lead_input_error) } %>
           <span class="input-group-text col-3 col-sm-2 px-1 justify-content-center">分钟</span>
         </div>
-        <div class="<%= lead_input_error ? "invalid-feedback d-block" : "form-hint" %>" id="booking-leads-hint">多个时间用逗号分隔，如 1440，60。不能重复或填 0。</div>
+        <% if lead_input_error %>
+          <div class="invalid-feedback d-block" id="booking-leads-hint">多个时间用逗号分隔，如 1440，60。不能重复或填 0。</div>
+        <% end %>
       <% end %>
     <% end %>
     <%= render layout: "admins/booking_settings/section", locals: { title: "档案、行程与展示" } do %>
