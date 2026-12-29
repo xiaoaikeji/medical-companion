@@ -22,10 +22,17 @@ class TakersTest < ActionDispatch::IntegrationTest
   test "the same personnel fields show when a display name is required and keep compact rows readable" do
     get new_admins_taker_path
     assert_select "#taker_nickname[placeholder='留空自动生成']:not([required])"
-    fields = css_select("form.card [name^='taker[']").map { |field| field["name"] }
+    form = "form[data-admin-form].d-flex.flex-column.gap-3"
+    titles = %w[基本信息 服务地区 个人资料]
+    assert_equal titles, css_select("#{form} > section.card > .card-header .card-title").map(&:text)
+    assert_select "#{form} > div.card [data-admin-submit]", count: 1
+    fields = css_select("#{form} [name^='taker[']").map { |field| field["name"] }
+    assert_includes fields, "taker[name]"
     get edit_admins_taker_path(@row)
     assert_select "#taker_nickname[required][placeholder='填写展示名称']"
-    assert_equal fields, css_select("form.card [name^='taker[']").map { |field| field["name"] }
+    assert_equal titles, css_select("#{form} > section.card > .card-header .card-title").map(&:text)
+    assert_select "#{form} > div.card [data-admin-submit]", count: 1
+    assert_equal fields, css_select("#{form} [name^='taker[']").map { |field| field["name"] }
     get admins_takers_path
     assert_select ".list-name-wide a", text: @row.name
     assert_select ".marketing-summary.flex-wrap", text: "139****6237"

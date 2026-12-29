@@ -5,9 +5,9 @@
   <%= admin_action_link "返回档案", admins_taker_path(@taker, @context), icon: :arrow_left %>
 <% end %>
 <div class="row g-3">
-  <div class="<%= @item.persisted? ? "col-12 col-xl-8" : "col-12" %>">
+  <div class="<%= class_names("col-12 d-flex flex-column gap-3", "col-xl-8" => @item.persisted?) %>">
     <section class="card">
-      <div class="card-header d-flex flex-wrap align-items-center gap-3">
+      <div class="card-body d-flex flex-wrap align-items-center gap-3">
         <div class="d-flex align-items-center gap-2">
           <span class="avatar avatar-lg bg-primary-lt rounded-circle flex-shrink-0" aria-hidden="true"><%= @taker.name.each_grapheme_cluster.first %></span>
           <div class="text-break">
@@ -27,25 +27,25 @@
           </div>
         <% end %>
       </div>
-      <% if @item.persisted? %>
-        <% unless @skill.enabled? %>
-          <div class="card-body py-3 text-danger">目录已停用，保留原记录，本项不再有效。</div>
-        <% end %>
-        <%= render "proofs", title: "当前记录", ids: @item.proof_ids, expiry: @item.expires_at, result: @item.result %>
-        <% if @item.renewal["status"].in?(%w[pending rejected]) %>
-          <%= render "proofs", title: "本次续证", ids: @item.renewal_ids, expiry: Time.zone.parse(@item.renewal["expires_at"].to_s), result: @item.renewal_result %>
-          <div class="card-body py-3 text-warning">新证通过并生效前，原证只在原有效期内可用。</div>
-        <% end %>
-        <% if @item.history.last&.dig("reason").present? %>
-          <div class="card-body py-3 text-danger text-break" id="current-qualification-reason">驳回原因　<%= @item.history.last["reason"] %></div>
-        <% end %>
-      <% end %>
-      <% if @item.reviewable? %>
-        <%= render "review" %>
-      <% elsif @item.submittable? %>
-        <%= render "submission" %>
+      <% if @item.persisted? && !@skill.enabled? %>
+        <div class="card-body py-3 text-danger">目录已停用，保留原记录，本项不再有效。</div>
       <% end %>
     </section>
+    <% if @item.persisted? %>
+      <% renewal = @item.renewal["status"].in?(%w[pending rejected]) %>
+      <% reason = @item.history.last&.dig("reason") %>
+      <%= render "proofs", title: "当前记录", ids: @item.proof_ids, expiry: @item.expires_at, result: @item.result,
+            reason: (reason unless renewal) %>
+      <% if renewal %>
+        <%= render "proofs", title: "本次续证", ids: @item.renewal_ids, expiry: Time.zone.parse(@item.renewal["expires_at"].to_s),
+              result: @item.renewal_result, renewal: true, reason: reason %>
+      <% end %>
+    <% end %>
+    <% if @item.reviewable? %>
+      <%= render "review" %>
+    <% elsif @item.submittable? %>
+      <%= render "submission" %>
+    <% end %>
   </div>
   <% if @item.persisted? %>
     <aside class="col-12 col-xl-4"><%= render "qualification_history" %></aside>

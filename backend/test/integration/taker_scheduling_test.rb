@@ -187,6 +187,10 @@ class TakerSchedulingTest < ActionDispatch::IntegrationTest
     assert_no_difference("Log.count") { batch(ticket, shifts.merge("1" => { mode: "rest" })) }
     assert_nil @taker.reload.schedule.dig("weekly", "1")
     get admins_taker_path(@taker)
+    panels = "#schedule-pane > .gap-3 > section.card"
+    assert_equal [ "每周排班", "近 30 天调班" ], css_select("#{panels} .card-title").map(&:text)
+    assert_select "#{panels}:first-of-type a", text: "查看月历", count: 1
+    assert_select "#{panels}:last-of-type", text: /暂无调班/
     assert_includes response.body, "周三至周四"
     assert_select "button[title=?]", @service.name
     assert_no_difference("Log.count") { batch(form("4"), shifts) }

@@ -138,6 +138,9 @@ class BookingSettingsFlowTest < ActionDispatch::IntegrationTest
 
   test "only appointment settings edits global defaults and openings, clerk only sees effective values" do
     state = form(@writer)
+    titles = %w[地区与预约 履约时限 材料与预约提醒 档案、行程与展示]
+    assert_equal titles, css_select("form#booking-settings-form.settings-sheet.gap-3 > section.card > .card-header h2").map(&:text)
+    assert_select "#booking-settings-form > div.card > .card-body [data-admin-submit]", count: 1
     assert_select "#booking-settings-form [data-admin-submit]", count: 1
     assert_select "#booking-settings-form #booking_settings_hospital_enabled_1[checked]", count: 1
     assert_select "#booking-settings-form .input-group > #booking_settings_default_area_id + button[type=button][data-clear-directory]", text: /清空/
@@ -157,6 +160,8 @@ class BookingSettingsFlowTest < ActionDispatch::IntegrationTest
     sign_in @desk
     get admins_booking_settings_path
     assert_response :ok
+    assert_equal titles, css_select("#booking-settings-readonly.settings-sheet.gap-3 > section.card > .card-header h2").map(&:text)
+    assert_select "#booking-settings-readonly > section.card:first-of-type", text: /默认地区.*杭州市/m
     assert_select "#booking-settings-readonly", text: /杭州市.*已开启/m
     assert_select "#booking-settings-form, #booking-settings-readonly [data-admin-submit], #booking-settings-readonly a", count: 0
     get admins_booking_area_options_path(q: "杭州市")

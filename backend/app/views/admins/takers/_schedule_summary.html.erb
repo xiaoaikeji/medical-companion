@@ -2,38 +2,43 @@
 <% today = Date.current %>
 <% exceptions = @taker.schedule.fetch("dates", {}).select { |day, _| day.between?(today.iso8601, (today + 29).iso8601) } %>
 <% names = @review.projects.to_h { |service| [service.id, service.name] } %>
-<section class="card mt-3">
-  <div class="card-header gap-2 flex-wrap">
-    <h2 class="card-title mb-0">人员排班</h2>
-    <%= admin_action_link "查看月历", schedule_admins_taker_path(@taker, @context), icon: :calendar, classes: "btn-sm ms-auto" %>
-  <% if Appointments::Leave.permitted?(user_access) %>
-    <%= link_to admins_leaves_path(taker_id: @taker.id), target: "_blank", rel: "noopener", class: "btn btn-sm" do %>
-      <%= render "layouts/admins/icon", name: :calendar %>请假申请
-    <% end %>
-  <% end %>
-  </div>
-  <div class="card-body">
-    <% adjustments = exceptions.sort.map { |day, slots| [day.last(5).tr("-", "/"), day, slots] } %>
-    <% { "每周排班" => weekly_summary(weekly), "近 30 天调班" => adjustments }.each do |title, rows| %>
-      <h3 class="subheader mb-2 <%= "border-top pt-3 mt-3" if title == "近 30 天调班" %>"><%= title %></h3>
-      <% if rows.empty? %><span class="text-secondary"><%= title == "每周排班" ? "未排班" : "暂无调班" %></span><% end %>
-      <% rows.each do |label, key, slots| %>
-        <div class="row g-1 mb-2">
-          <div class="col-5"><%= link_to label, schedule_admins_taker_path(@taker, @context.merge(day: key)) %></div>
-          <div class="col-7">
-            <% if slots.empty? %><span class="text-secondary">休息</span><% end %>
-            <% slots.each do |slot| %>
-              <div class="d-flex align-items-center gap-1 flex-wrap">
-                <span class="text-nowrap"><%= slot["start"] %>–<%= slot["end"] %></span>
-                <% if slot["service_ids"] %>
-                  <button type="button" class="badge bg-blue-lt border-0" data-bs-toggle="tooltip" data-bs-trigger="hover focus click"
-                          title="<%= slot["service_ids"].map { |id| names.fetch(id, "已失效项目 ##{id}") }.join("、") %>">限项目</button>
-                <% end %>
-              </div>
+<% adjustments = exceptions.sort.map { |day, slots| [day.last(5).tr("-", "/"), day, slots] } %>
+<div class="d-flex flex-column gap-3">
+  <% { "每周排班" => weekly_summary(weekly), "近 30 天调班" => adjustments }.each do |title, rows| %>
+    <section class="card">
+      <div class="card-header gap-2 flex-wrap">
+        <h2 class="card-title mb-0"><%= title %></h2>
+        <% if title == "每周排班" %>
+          <div class="d-flex flex-wrap gap-2 ms-sm-auto">
+            <%= admin_action_link "查看月历", schedule_admins_taker_path(@taker, @context), icon: :calendar, classes: "btn-sm" %>
+            <% if Appointments::Leave.permitted?(user_access) %>
+              <%= link_to admins_leaves_path(taker_id: @taker.id), target: "_blank", rel: "noopener", class: "btn btn-sm" do %>
+                <%= render "layouts/admins/icon", name: :calendar %>请假申请
+              <% end %>
             <% end %>
           </div>
-        </div>
-      <% end %>
-    <% end %>
-  </div>
-</section>
+        <% end %>
+      </div>
+      <div class="card-body d-flex flex-column gap-2">
+        <% if rows.empty? %><span class="text-secondary"><%= title == "每周排班" ? "未排班" : "暂无调班" %></span><% end %>
+        <% rows.each do |label, key, slots| %>
+          <div class="row gx-1">
+            <div class="col-5"><%= link_to label, schedule_admins_taker_path(@taker, @context.merge(day: key)) %></div>
+            <div class="col-7">
+              <% if slots.empty? %><span class="text-secondary">休息</span><% end %>
+              <% slots.each do |slot| %>
+                <div class="d-flex align-items-center gap-1 flex-wrap">
+                  <span class="text-nowrap"><%= slot["start"] %>–<%= slot["end"] %></span>
+                  <% if slot["service_ids"] %>
+                    <button type="button" class="badge bg-blue-lt border-0" data-bs-toggle="tooltip" data-bs-trigger="hover focus click"
+                            title="<%= slot["service_ids"].map { |id| names.fetch(id, "已失效项目 ##{id}") }.join("、") %>">限项目</button>
+                  <% end %>
+                </div>
+              <% end %>
+            </div>
+          </div>
+        <% end %>
+      </div>
+    </section>
+  <% end %>
+</div>

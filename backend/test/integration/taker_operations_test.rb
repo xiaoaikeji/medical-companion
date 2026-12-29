@@ -23,11 +23,17 @@ class TakerOperationsTest < ActionDispatch::IntegrationTest
   test "exact lookup, confirmation and both app origins, with no phone inference or overwriting" do
     other = User.create!(platform: "wechat", nickname: "小蓉")
     other.verify_mobile!(@row.phone)
+    get account_admins_taker_path(@row)
+    titles = "main .gap-3 > section.card > .card-header .card-title"
+    assert_equal %w[核对档案 查找微信用户], css_select(titles).map(&:text)
+    assert_select "#binding_form_number.min-w-0 + button.flex-shrink-0"
     lookup(@row.phone)
     assert_select "#bind-form", count: 0
     lookup(@user.user_no)
     assert_select "#binding_form_number[readonly]"
-    assert_select "a", text: "重新查找"
+    assert_equal %w[核对档案 查找微信用户 核对账号], css_select(titles).map(&:text)
+    assert_select "#binding_form_number.min-w-0 + a.flex-shrink-0", text: "重新查找"
+    assert_select "main .gap-3 > div.card [data-bs-target='#bind-account']", count: 1
     assert_select "#bind-account[data-action-dialog] #bind-form #binding_form_verified[required]:not([checked])"
     [ @row.phone, other.nickname, other.user_no ].each { |s| refute_includes response.body, s }
     form = { account_id: @user.id, token: css_select("#binding_form_token").first["value"], verified: "1" }
@@ -152,6 +158,9 @@ class TakerOperationsTest < ActionDispatch::IntegrationTest
     assert_equal 2, item.reload.status
     assert_equal "需补背面", item.history.last["reason"]
     refute_includes Log.where(category: "personnel").pluck(:details).to_json, "需补背面"
+    get qualification_admins_taker_path(@row, skill_id: @cert.id)
+    assert_select "section.card #current-qualification-reason", text: /需补背面/
+    assert_select "form.gap-3 > section.card .card-title", text: "补交材料"
     old_path = proof_path(item)
     submit(@cert, proofs: [ photo, photo ], expires_at: @future)
     get old_path
@@ -168,6 +177,11 @@ class TakerOperationsTest < ActionDispatch::IntegrationTest
     later = 5.months.from_now.strftime("%Y-%m-%dT15:00")
     submit(@cert, proofs: [ photo ], expires_at: later)
     assert_equal "续证待审核", item.reload.renewal_result
+    get qualification_admins_taker_path(@row, skill_id: @cert.id)
+    column = "main .col-xl-8.gap-3"
+    assert_equal [ @row.name, "当前记录", "本次续证" ], css_select("#{column} > section.card .card-title").map(&:text)
+    assert_select "#{column} > div.card [data-bs-target='#approve']", count: 1
+    assert_select "main aside > section.card .card-title", text: "办理记录"
     assert_equal old, [ item.proof_ids, item.expires_at ]
     assert item.effective_at?(item.expires_at - 1.second)
     refute item.effective_at?(item.expires_at)
@@ -351,6 +365,9 @@ class TakerOperationsTest < ActionDispatch::IntegrationTest
 
   test "the time field uses the themed picker and round-trips exact minutes including midnight" do
     get qualification_admins_taker_path(@row, skill_id: @cert.id)
+    assert_select "form.gap-3 > section.card .card-title", text: "登记材料"
+    assert_select "form.gap-3 > section.card [data-proof-upload]", count: 1
+    assert_select "form.gap-3 > div.card [data-admin-submit]", count: 1
     assert_select "#qualification_expiry_time[type=text][data-bs-toggle=dropdown][required]"
     assert_select "#qualification_expiry_time_picker.dropdown-menu.w-100.min-w-0"
     assert_select "#qualification_expiry_time_picker [data-time-column]", count: 2
