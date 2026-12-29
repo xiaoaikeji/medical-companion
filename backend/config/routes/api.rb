@@ -15,6 +15,9 @@ namespace :api do
     resource :me, only: %i[show update], controller: :profiles
     resource :points, only: :show, controller: :points, format: false
     resources :coupons, only: :index, format: false
+    resources :coupon_offers, only: :index, format: false do
+      post :claim, on: :member
+    end
     resources :membership_purchases, only: :index, format: false
     post "membership_purchases/quote", to: "membership_fees#quote", format: false
     post "membership_purchases", to: "membership_fees#create", format: false
@@ -70,6 +73,8 @@ namespace :api do
     post "pass_purchases/:id/refunds/preview", to: "purchase_refund_actions#pass_preview", format: false
     post "pass_purchases/:id/refunds", to: "purchase_refund_actions#pass_request", format: false
     resources :pass_cards, only: :index, format: false
+    resources :pass_offers, only: :index, format: false
+    post "pass_offers/:id/quote", to: "pass_offers#quote", format: false
     resource :membership, only: %i[show create] do
       get :quote
     end
