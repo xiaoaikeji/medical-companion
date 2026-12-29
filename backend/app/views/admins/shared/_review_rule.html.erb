@@ -1,0 +1,14 @@
+<%# locals: (form:, field:, label:, help:, value:, unit:, error:, hint: nil) %>
+<%= render layout: "admins/shared/settings_row", locals: { form: form, field: field, label: label, required: true, help: help } do %>
+  <% unit_id = form.field_id(field, :unit) %>
+  <% hint_id = form.field_id(field, :hint) if error || hint %>
+  <div class="input-group flex-nowrap">
+    <%= form.text_field field, value: value, required: true, size: nil, inputmode: "numeric", autocomplete: "off",
+          class: class_names("form-control", "is-invalid": error.present?),
+          aria: { invalid: (true if error), describedby: [unit_id, hint_id].compact.join(" ") } %>
+    <span id="<%= unit_id %>" class="input-group-text col-4 col-sm-2 justify-content-center px-1"><%= unit %></span>
+  </div>
+  <% if hint_id %>
+    <div id="<%= hint_id %>" class="<%= error ? "invalid-feedback d-block" : "form-hint" %>"><%= error || hint %></div>
+  <% end %>
+<% end %>

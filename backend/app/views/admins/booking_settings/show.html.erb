@@ -4,7 +4,7 @@
   <%= render "admins/shared/enhanced_select_assets" %>
   <% content_for :head do %><%= javascript_include_tag "admins/directory", defer: true %><% end %>
   <%= form_with model: @form, scope: :booking_settings, url: admins_booking_settings_path, method: :patch,
-        id: "booking-settings-form", class: "card settings-sheet", data: { admin_form: true,
+        id: "booking-settings-form", class: "card settings-sheet", data: { admin_form: true, unsaved: response.status >= 400,
         disable_confirmation: ("close-directory" if @effective_hospital), disable_field: "booking_settings[hospital_enabled]", disable_value: "0" } do |form| %>
     <%= hidden_field_tag :confirm_close, "0" %>
     <% @form.tokens.each do |kind, token| %><%= hidden_field_tag "setting_token[#{kind}]", token %><% end %>

@@ -18,6 +18,33 @@ class BookingSettingsFlowTest < ActionDispatch::IntegrationTest
     })
   end
 
+  test "invalid review and complaint settings identify only the rejected field and keep other drafts" do
+    sign_in @writer
+    [
+      [ admins_review_settings_path, :review_rules, Appointments::ReviewRules ],
+      [ admins_complaint_settings_path, :complaint_rules, Appointments::ComplaintRules ]
+    ].each do |path, scope, rules|
+      values = rules::DEFAULTS.transform_values(&:to_s).merge(revision: rules.version(nil))
+      rules::DEFAULTS.each_key do |field|
+        invalid = field == "low_stars" ? "6" : "0"
+        patch path, params: { scope => values.merge(field => invalid) }
+        assert_response :unprocessable_content
+        assert_select "form[data-settings-error-focus][data-unsaved=true] input.is-invalid", count: 1
+        id = "#{scope}_#{field}"
+        assert_select "##{id}[aria-invalid=true][value=?]", invalid
+        assert_select "##{id}_hint.invalid-feedback", text: (field == "low_stars" ? "差评提醒请填写 1 至 5 星" : "请填写正整数")
+        (rules::DEFAULTS.keys - [ field ]).each do |other|
+          assert_select "##{scope}_#{other}[value=?]", values[other]
+        end
+      end
+      patch path, params: { scope => values.merge(revision: "stale") }
+      assert_response :unprocessable_content
+      assert_select ".alert", text: /设置已更新/
+      assert_select "input.is-invalid", count: 0
+    end
+    assert_nil Setting.find_by(key: "reviews")
+  end
+
   test "a signed reminder field must be submitted, while older forms omit both value and token" do
     state = form(@writer)
     assert_equal "1440，60", state[:values].delete("booking_leads")

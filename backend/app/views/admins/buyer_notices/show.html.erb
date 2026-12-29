@@ -5,7 +5,7 @@
 <% if @manage %>
   <%= render "admins/shared/enhanced_select_assets" %>
   <%= form_with scope: :buyer_rule, url: admins_buyer_notices_path(@context || {}), method: :patch,
-        class: "card settings-sheet", id: "buyer-notices-form", data: { admin_form: true } do |form| %>
+        class: "card settings-sheet", id: "buyer-notices-form", data: { admin_form: true, unsaved: response.status >= 400 } do |form| %>
     <%= render layout: "admins/shared/configuration_card", locals: { settings: true } do %>
       <% if @error %><div class="alert alert-danger" tabindex="-1" role="alert"><%= @error %></div><% end %>
       <%= render "fields", form: form %>
