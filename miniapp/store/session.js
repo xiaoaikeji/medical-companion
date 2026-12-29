@@ -19,6 +19,15 @@ export const profile = ref(demoMode && signedIn.value ? { user_no: saved.user_no
 export const sessionEndReason = ref('')
 // 旧凭证无编号时，续登前后 signedIn 都为 true，依赖原身份的页面仍需收回旧资料。
 export const unverifiedRenewals = ref(0)
+// The only role authority lives on the server. Keep a page's immutable
+// snapshot in memory. Never upgrade an old draft to the newest role token.
+let activeRole = null
+let roleOwner = ''
+let roleRequest = null
+let roleGeneration = 0
+let roleRequired = false
+let buyerScope = null
+
 let profileVersion = 0
 let handlingAppDisabled = false
 const entries = demoMode ? null : createEntryQueue({ storage: uni, sessionKey: storageKey, submit: postVisit })
@@ -45,6 +54,10 @@ const client = createSessionClient({
   // Let createSessionClient validate request freshness before pausing the app or retiring the session.
   send: (path, options) => requestApp(appId, path, options),
   changed: (active, detail) => {
+    if (roleRequired || !active) {
+      invalidateRole()
+      if (!active) roleRequired = false
+    }
     sessionEndReason.value = active ? '' : detail || ''
     signedIn.value = active
     if (active) {
@@ -99,12 +112,118 @@ export function isSessionAppCurrent() {
   return !!appId && wechatAppId() === appId
 }
 
-export function requestForUser(path, options, owner) {
+function invalidateRole() {
+  roleGeneration++
+  activeRole = null
+  roleOwner = ''
+  roleRequest = null
+}
+
+function changedRole() {
+  const error = new Error('身份已变化，请重新进入')
+  error.code = 'role_changed'
+  return error
+}
+
+function roleAccount(owner) {
+  return !demoMode && isSessionAppCurrent() && configurationStatus.value === 'ready' && signedIn.value &&
+    !!owner && owner === profile.value?.user_no && owner === client.userNo
+}
+
+function isRole(role, name) {
+  return !!role && role === activeRole && role.role === name && !roleRequest && roleAccount(roleOwner)
+}
+
+function projection(data) {
+  if (!data || typeof data !== 'object' || Array.isArray(data) ||
+      !['role', 'role_version', 'can_enter', 'status'].every(k => Object.prototype.hasOwnProperty.call(data, k))) throw changedRole()
+  const { role, role_version, can_enter, status } = data
+  if (!['user', 'staff'].includes(role) || typeof role_version !== 'string' || !/^[a-f0-9]{64}$/.test(role_version) ||
+      (status !== null && (!Number.isInteger(status) || Object.is(status, -0) || status < 0 || status > 4)) ||
+      can_enter !== (status === 1 || status === 4) || (role === 'staff' && !can_enter)) throw changedRole()
+  return Object.freeze({ role, role_version, can_enter, status })
+}
+
+async function resolveRole(target, previous) {
+  const owner = profile.value?.user_no
+  if (!roleAccount(owner) || roleRequest) throw changedRole()
+  if (target && (!isRole(previous, target === 'staff' ? 'user' : 'staff') ||
+      (target === 'staff' && !previous.can_enter))) throw changedRole()
+  invalidateRole()
+  const operation = {}
+  roleRequired = true
+  roleRequest = operation
+  const current = () => roleRequest === operation && roleAccount(owner)
+  try {
+    const request = { expectedStatus: 200 }
+    if (target) Object.assign(request, { method: 'POST', data: { role_version: previous.role_version } })
+    const row = await client.request(target ? 'session/role/' + target : 'session/role', request, current)
+    const next = projection(row)
+    if (!current() || (target && (next.role !== target || next.role_version === previous.role_version))) throw changedRole()
+    roleOwner = owner
+    activeRole = next
+    return next
+  } finally {
+    if (roleRequest === operation) roleRequest = null
+  }
+}
+
+export async function readSessionRole() {
+  if (arguments.length) throw changedRole()
+  return resolveRole(null)
+}
+
+export async function switchSessionRole(role, target) {
+  if (arguments.length !== 2 || !['user', 'staff'].includes(target)) throw changedRole()
+  return resolveRole(target, role)
+}
+
+async function scopedRequest(role, name, path, options) {
+  if (!isRole(role, name)) throw changedRole()
+  const current = () => isRole(role, name)
+  try {
+    const result = await client.request(path, { ...options, roleVersion: role.role_version }, current)
+    if (!current()) throw changedRole()
+    return result
+  } catch (error) {
+    if (!current()) throw changedRole()
+    if (['role_changed', 'role_unavailable', 'staff_unavailable'].includes(error?.code)) invalidateRole()
+    throw error
+  }
+}
+
+export async function requestForStaff(role, path, options = {}) {
+  if (typeof path !== 'string' || !/^staff\/[a-z0-9_]+(?:\/[a-z0-9_]+)*(?:\?[a-z0-9_=&]+)?$/.test(path)) throw changedRole()
+  return scopedRequest(role, 'staff', path, options)
+}
+
+// Existing buyer actions issue their request before their first await.
+// Scope just that call stack, never unrelated work during the network wait.
+export async function asBuyer(role, action, ...args) {
+  if (!isRole(role, 'user') || typeof action !== 'function' || buyerScope) throw changedRole()
+  let result
+  buyerScope = role
+  try { result = action(...args) }
+  finally { buyerScope = null }
+  const value = await result
+  if (!isRole(role, 'user')) throw changedRole()
+  return value
+}
+
+export async function requestForUser(path, options, owner) {
   const version = unverifiedRenewals.value
-  // A draft can outlive a login. Check the credential again after local renewal, just before sending.
-  return client.request(path, options, () => version === unverifiedRenewals.value &&
+  const generation = roleGeneration
+  const buyerPath = /^(?:patients|appointments|people)(?:[/?]|$)|^services\/(?:favorites(?:\?|$)|\d+\/favorite(?:\?|$))/.test(path)
+  if (buyerPath && roleRequired) {
+    if (owner !== undefined && owner !== roleOwner) throw changedRole()
+    return scopedRequest(buyerScope, 'user', path, options)
+  }
+  const current = () => version === unverifiedRenewals.value && (!buyerPath || generation === roleGeneration) &&
     (owner === undefined || (owner === client.userNo && owner === profile.value?.user_no &&
-      isSessionAppCurrent() && configurationStatus.value === 'ready')))
+      isSessionAppCurrent() && configurationStatus.value === 'ready'))
+  const result = await client.request(path, options, current)
+  if (buyerPath && generation !== roleGeneration) throw changedRole()
+  return result
 }
 
 export async function signIn() {

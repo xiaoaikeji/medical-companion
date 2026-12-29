@@ -52,11 +52,12 @@ export function accountRuntime(resource, names, replies, saved = credential('a')
     pauseApp: () => { configurationStatus.value = 'disabled' } }
   const auth = evaluate('store/session', { ...common, createSessionClient, deviceContext: () => ({}),
     createEntryQueue: () => ({ activate() {}, pruneSessions() {}, leave() {} }),
-  }, 'signedIn, profile, isSessionAppCurrent, requestForUser, signOut, readProfile, unverifiedRenewals, demoMode')
+  }, 'signedIn, profile, isSessionAppCurrent, requestForUser, signOut, readProfile, unverifiedRenewals, demoMode, readSessionRole, switchSessionRole, asBuyer, requestForStaff')
   app.value = pageApp
   const context = demo === undefined ? { ...common, ...auth } : { ...common, ...auth, demoMode: demo }
   const page = evaluate('request/account-page', context, 'readAccountPage, readAccountItem, postAppointmentAction, nonEmptyText, positiveInt, nonNegativeInt, parseTimestamp')
   const cashier = resource === 'appointment-payments' ? evaluate('utils/wechat-pay', { uni }, 'requestWechatPayment') : {}
-  const methods = evaluate('request/' + resource, { ...context, ...page, ...cashier }, names)
+  const staff = resource === 'staff-orders' ? evaluate('request/staff-projection', {}, 'projectInvitation, projectStaffPage, projectAssignment') : {}
+  const methods = evaluate('request/' + resource, { ...context, ...page, ...cashier, ...staff }, names)
   return { ...auth, ...methods, app, configurationStatus, calls, writes, uni }
 }

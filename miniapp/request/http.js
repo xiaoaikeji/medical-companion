@@ -35,14 +35,19 @@ export function responseData(appId, response, expectedStatus) {
   throw error
 }
 
-export async function requestApp(appId, path, { method = 'GET', data, upload, token, expectedStatus, onConflict } = {}) {
+export async function requestApp(appId, path, { method = 'GET', data, upload, token, roleVersion, expectedStatus, onConflict } = {}) {
   if (!appId || !API_ORIGIN) throw new Error('请先配置当前小程序的后台地址')
   let response
   try {
     const options = { url: buildApiUrl(appId, path), timeout: 15000, header: token ? { Authorization: 'Bearer ' + token } : {} }
+    if (roleVersion !== undefined) {
+      if (!token || typeof roleVersion !== 'string' || !/^[a-f0-9]{64}$/.test(roleVersion)) throw new Error('身份已变化')
+      options.header['X-Role-Version'] = roleVersion
+    }
     if (upload) {
       // WeChat uploads multipart files via POST. Rails reads the intended resource method from the form.
-      response = await uni.uploadFile({ ...options, ...upload, formData: { ...data, _method: method } })
+      const formData = method === 'POST' ? { ...data } : { ...data, _method: method }
+      response = await uni.uploadFile({ ...options, filePath: upload.filePath, name: upload.name, formData })
       if (typeof response.data === 'string') {
         try { response.data = JSON.parse(response.data) } catch { /* Preserve non-JSON errors for responseData. */ }
       }
