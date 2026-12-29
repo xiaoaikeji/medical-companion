@@ -122,6 +122,31 @@ class AdminListFiltersTest < ActionDispatch::IntegrationTest
     assert_select ".list-search-actions a[href=?]", admins_services_path, text: "重置筛选"
   end
 
+  test "service list updates keep the same filtered rows and fill unused space only when empty" do
+    parent = Category.create!(kind: "service", name: "到院陪诊")
+    child = Category.create!(kind: "service", name: "口腔复诊", parent: parent)
+    item = Service.create!(name: "口腔复诊陪同", category: child, price: 16800, duration: 120,
+      location_type: "hospital", enabled: true, sort: 1, rules: { "no_skill_required" => true, "requires_presence" => true })
+    filters = { state: "selling", category_id: parent.id, q: "口腔" }
+
+    [ false, true ].each do |xhr|
+      get admins_services_path, params: filters, xhr: xhr
+      assert_response :success
+      assert_select "main.page-body .container-xl.flex-fill", count: xhr ? 0 : 1
+      assert_select "#service-directory .card.flex-fill", count: 0
+      assert_select "#service-directory tbody tr", count: 1
+      assert_select "#service-directory a[href=?]", admins_service_path(item, filters), text: item.name
+      assert_select "nav[aria-label=二级分类] .active", text: "全部"
+
+      get admins_services_path, params: filters.merge(state: "closed"), xhr: xhr
+      assert_response :success
+      assert_select "#service-directory.flex-fill .card.flex-fill .empty.flex-fill[role=status]", text: /暂无符合条件的服务/
+      assert_select "#service-directory thead, #service-directory .pagination", count: 0
+      assert_select "#service-directory .list-search input[name=q][value=口腔]"
+      assert_select "#service-directory .list-search-actions a[href=?]", admins_services_path, text: "重置筛选"
+    end
+  end
+
   test "service categories switch to search only above twenty choices at the same level" do
     names = %w[就医陪诊 专科陪诊 检查陪同 住院陪护 异地就医 院内代办 儿童就诊 长者就诊 术后随访 康复陪同 体检陪同 出院协助 居家照护 日间手术 产检陪同 取送服务 复诊随访 远程协助 急诊陪护 入院协助 病案复印]
     parent = Category.create!(kind: "service", name: "门诊服务")

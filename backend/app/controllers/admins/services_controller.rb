@@ -20,6 +20,7 @@ module Admins
       else rows
       end
       @pagy, @items = pagy(rows)
+      render layout: false if request.xhr?
     end
 
     def show

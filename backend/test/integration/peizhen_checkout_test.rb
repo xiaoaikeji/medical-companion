@@ -877,6 +877,44 @@ class PeizhenCheckoutTest < ActionDispatch::IntegrationTest
     assert_response :forbidden
   end
 
+  test "service forms share section cards and keep separate disclosures on errors" do
+    [ new_admins_service_path, edit_admins_service_path(@regular) ].each do |url|
+      get url
+      assert_response :success
+      editing = url == edit_admins_service_path(@regular)
+      assert_select "form[data-admin-form].gap-3" do
+        assert_equal %w[服务信息 预约条件 服务佣金 积分规则 介绍与须知],
+          css_select("section.card > .card-header h2").map { |heading| heading.text.strip }
+        assert_select "section.card > .card-header.border-top", count: 0
+        assert_select "button[aria-controls=service-content][aria-expanded=false]"
+        assert_select "#service-content.collapse:not(.show) #service_intro"
+        assert_select "button[aria-controls=service-points]", count: 1
+        assert_select "#service-points.collapse #service_reward"
+        assert_select ".row > .col-md-3 #service_sort"
+        assert_select ".row > .col-md-3 #service_position"
+        assert_select ".row > .col-md-6 #service_note"
+        assert_select ".row > .col-md #service_commission_mode"
+        assert_select ".row > .col-md #service_overtime_rate"
+        assert_select ".row > [data-commission-input][hidden]", count: 2
+      end
+
+      attrs = { name: "复诊全程陪同", intro: "陪同取号与复诊", notice: "请带好上次病历", reward: "2",
+        price: "0", category_id: @category.id, lock_version: @regular.lock_version, state: "selling",
+        commission_revision: css_select("#service_commission_revision").sole["value"], commission_mode: "inherit" }
+      assert_no_difference "Service.count" do
+        if editing
+          patch admins_service_path(@regular), params: { service: attrs }
+        else
+          post admins_services_path, params: { service: attrs }
+        end
+      end
+      assert_response :unprocessable_content
+      assert_select "#service-content.show #service_intro", text: attrs[:intro]
+      assert_select "#service-content.show #service_notice", text: attrs[:notice]
+      assert_select "#service-points.show #service_reward[value='2']"
+    end
+  end
+
   test "service form keeps recommendation in the body and supports extra groups" do
     [ new_admins_service_path, edit_admins_service_path(@regular) ].each do |url|
       get url

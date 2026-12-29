@@ -177,7 +177,9 @@ window.initializeAdminSelects = (root = document) => {
     if (submitOnChange) widget.on("change", () => select.form?.requestSubmit());
     if (select.hasAttribute("data-filter-links")) {
       widget.on("change", (path) => {
-        if (path && new URL(path, location.href).origin === location.origin) location.assign(path);
+        if (!path || new URL(path, location.href).origin !== location.origin) return;
+        const change = new CustomEvent("admin:filter", { bubbles: true, cancelable: true, detail: { path } });
+        if (select.dispatchEvent(change)) location.assign(path);
       });
     }
     const control = widget.focus_node;
