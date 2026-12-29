@@ -30,6 +30,7 @@ document.addEventListener("DOMContentLoaded", () => {
     panel.append(tail);
     if (!opening) panel.inert = true;
     tail.append(...(opening ? current.slice(previous.length) : previous.slice(current.length)));
+    group.classList.add("border-bottom-0");
     group.after(panel);
     const collapse = new window.tabler.Collapse(panel, { toggle: false });
     panel.addEventListener(opening ? "shown.bs.collapse" : "hidden.bs.collapse", () => {
