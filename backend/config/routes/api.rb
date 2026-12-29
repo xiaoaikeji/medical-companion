@@ -26,6 +26,8 @@ namespace :api do
     get "appointments/:number/refunds", to: "appointment_refunds#index", as: :appointment_refunds, format: false
     get "appointments/:number/supplements/:segment_number/refunds", to: "appointment_refunds#index",
       as: :appointment_supplement_refunds, format: false
+    get "appointments/:number/refund_estimate", to: "appointment_estimates#show", format: false
+    get "appointments/:number/supplements/:segment_number/refund_estimate", to: "appointment_estimates#show", format: false
     get "appointments/:number/benefit_requests", to: "appointment_benefits#benefit_requests", format: false
     get "appointments/:number/pass_returns", to: "appointment_benefits#pass_returns", format: false
     get "appointments/:number/materials", to: "appointment_progress#materials", format: false
