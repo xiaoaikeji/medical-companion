@@ -17,9 +17,9 @@
         <output class="d-block mt-2" data-map-coordinate aria-label="经纬度"></output>
       </div>
       <div class="modal-footer">
-        <button type="button" class="btn me-auto" data-map-clear data-bs-dismiss="modal" disabled><%= render "layouts/admins/icon", name: :trash %>清除选点</button>
-        <button type="button" class="btn" data-bs-dismiss="modal"><%= render "layouts/admins/icon", name: :close %>取消</button>
-        <button type="button" class="btn btn-primary" data-map-confirm data-bs-dismiss="modal" disabled><%= render "layouts/admins/icon", name: :check %>确认选点</button>
+        <button type="button" class="btn me-auto px-2 px-sm-3" data-map-clear data-bs-dismiss="modal" disabled><%= render "layouts/admins/icon", name: :trash, icon_class: "d-none d-sm-inline-block" %>清除选点</button>
+        <button type="button" class="btn px-2 px-sm-3" data-bs-dismiss="modal"><%= render "layouts/admins/icon", name: :close, icon_class: "d-none d-sm-inline-block" %>取消</button>
+        <button type="button" class="btn btn-primary px-2 px-sm-3" data-map-confirm data-bs-dismiss="modal" disabled><%= render "layouts/admins/icon", name: :check, icon_class: "d-none d-sm-inline-block" %>确认选点</button>
       </div>
     </div>
   </div>
