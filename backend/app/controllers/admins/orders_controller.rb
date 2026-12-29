@@ -27,7 +27,7 @@ module Admins
       rows = OrderList.filter(rows, status: @filters[:status], material: @filters[:material])
       rows = rows.where(created_at: days.begin.in_time_zone..) if days.begin
       rows = rows.where(created_at: ...days.end.tomorrow.in_time_zone) if days.end
-      @pagy, @orders = pagy(rows.order(id: :desc))
+      @pagy, @orders = paged_list(rows.order(id: :desc))
       @review_links = reviews.where(order_id: @orders.map(&:id)).group(:order_id).minimum(:id) if reviews
       @segments = @scope.for_parents(@orders.map(&:id)).order(:id).group_by(&:parent_order_id)
       @buyers = buyers_for(@orders.map(&:user_id)).index_by(&:id)

@@ -284,6 +284,10 @@ class OrdersFlowTest < ActionDispatch::IntegrationTest
     assert_response :ok
     link = Nokogiri::HTML(response.body).at_css("tbody a.btn-info")
     assert link
+    get admins_orders_path(filters.merge(page: 999))
+    assert_response :ok
+    assert_select "tbody a.btn-info[href=?]", link["href"], count: 1
+    assert_select ".empty", count: 0
     get link["href"]
     assert_select "a[href=?]", admins_orders_path(filters), text: /返回预约订单/
     @second.update!(status: "cancelled", payment_status: "closed")
