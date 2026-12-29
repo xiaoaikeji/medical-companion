@@ -61,3 +61,43 @@ export async function readAccountPage(path, label, beforeId, project) {
   if (data.next_before_id !== null && (items.length !== PAGE_SIZE || data.next_before_id !== previous)) invalid()
   return { items, next_before_id: data.next_before_id }
 }
+
+const appointmentWrites = new Set()
+const appointmentActions = new Set([
+  'change/request', 'change/receipt', 'change/response',
+  'coordination/receipt', 'coordination/response',
+  'completion/early_agreement', 'completion/confirm',
+  'complaints', 'complaints/withdraw',
+])
+
+// A draft belongs to the buyer who read the order. Never send the local owner
+// or replay a write after renewal. An ambiguous result must be read back first.
+export async function postAppointmentAction(target, action, data, project) {
+  const { owner, number, version } = target ?? {}
+  function verifyBuyer() {
+    checkContext('预约办理')
+    if (!nonEmptyText(owner) || owner !== profile.value?.user_no) throw new Error('请重新核对账号和原预约')
+  }
+
+  verifyBuyer()
+  if (!isRecord(target) || typeof number !== 'string' || !/^\d{12}$/.test(number) ||
+      !nonNegativeInt(version) || !appointmentActions.has(action)) throw new Error('请重新核对原预约')
+  if (appointmentWrites.has(number)) throw new Error('原预约正在处理，请稍候')
+  appointmentWrites.add(number)
+  try {
+    const result = await requestForUser('appointments/' + number + '/' + action, {
+      method: 'POST', data: { ...data, version }, expectedStatus: 200,
+    }, owner)
+    verifyBuyer()
+    const confirmed = isRecord(result) && Object.prototype.hasOwnProperty.call(result, 'number') &&
+      Object.prototype.hasOwnProperty.call(result, 'version') && result.number === number &&
+      nonNegativeInt(result.version) && result.version >= version && project(result, version)
+    if (!confirmed) throw new Error('办理结果未确认，请先刷新原预约')
+    return confirmed
+  } catch (error) {
+    if (error?.statusCode || error?.stage || error?.code) throw error
+    throw new Error('办理结果未确认，请先刷新原预约')
+  } finally {
+    appointmentWrites.delete(number)
+  }
+}
