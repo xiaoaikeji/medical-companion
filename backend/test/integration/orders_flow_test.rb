@@ -155,6 +155,9 @@ class OrdersFlowTest < ActionDispatch::IntegrationTest
     row = intake.record!(**input, ticket: quote.ticket)
     get admins_order_path(row, owner: @buyer.id, patient: @patient.id)
     assert_response :ok
+    assert_select "#order-fees > #amount.gap-3 > section.card", count: 2
+    assert_select "#amount > .card:first-child > .card-header", text: "订单金额"
+    assert_select "#amount > .card:last-child > .card-header", text: "结算明细"
     assert_select "#amount", text: /结算方式.*次卡抵扣.*使用次卡.*门诊关怀卡.*使用次数.*1 次/m
     assert_select "#amount .badge.bg-warning-lt", text: "待核销"
     assert_select "#amount [aria-label='查看核销状态说明'][data-bs-trigger='hover focus click'][title*='正式开始服务']"
@@ -183,6 +186,7 @@ class OrdersFlowTest < ActionDispatch::IntegrationTest
     assert_select "#coordination", text: /协调原因.*原时段无人可接/m
     assert_no_match(/协调期间不收款/, css_select("#coordination").first.text)
     assert_select "#amount", text: /应付金额.*待确定/m
+    assert_select "#amount > section.card", count: 1
 
     intake = Appointments::Intake.new(@a)
     input = { key: "covered", values: @values.merge(at: @at + 1.hour) }

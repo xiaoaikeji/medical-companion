@@ -124,31 +124,36 @@
 <%= render "coordination", order: order if @history %>
 <% end %>
 <% fees = capture do %>
-<section class="card" id="amount">
-  <div class="card-header"><h2 class="card-title">订单金额</h2></div>
-  <div class="card-body">
-    <%= render "admins/shared/field_rows", spacious: true, columns: 3, fields: {
-          "项目售价" => order_amount(item["price"]), "应付金额" => order_amount(order.amount_due), "支付状态" => order_badge(order.payment_label_key, Order::PAYMENT_LABELS),
-          "实付金额" => financial_amount(order.reported_paid, fallback: "待核实"), "已退金额" => order_amount(order.refunded), "退款状态" => appointment_refund_label(order) },
-          hints: { "应付金额" => "协调时保留申请时的项目售价，下单人确认费用后再确定应付金额。",
-                   "支付状态" => ("本单无需现金付款。权益结清后才会进入服务安排，次卡在正式开始服务时核销。" if order.priced? && order.payable.zero?) } %>
-    <% if order.payment["issue"] %>
-      <div class="alert alert-warning mt-3 mb-0" role="alert">
-        <% if order.payment_status == "closed" %>本单已关闭。<% elsif order.payment_status == "paid" %>本单已支付，原收款记录已保留。<% end %>
-        <%= Appointments::PaymentReceiver::ISSUES.fetch(order.payment["issue"]) %>。请核实原交易，避免重复收款。
-      </div>
-    <% end %>
-    <% if order.checkout || order.status == "pending_payment" %>
-      <div class="border-top mt-3 pt-3">
+<div id="amount" class="d-flex flex-column gap-3">
+  <section class="card">
+    <div class="card-header"><h2 class="card-title">订单金额</h2></div>
+    <div class="card-body">
+      <%= render "admins/shared/field_rows", spacious: true, columns: 3, fields: {
+            "项目售价" => order_amount(item["price"]), "应付金额" => order_amount(order.amount_due), "支付状态" => order_badge(order.payment_label_key, Order::PAYMENT_LABELS),
+            "实付金额" => financial_amount(order.reported_paid, fallback: "待核实"), "已退金额" => order_amount(order.refunded), "退款状态" => appointment_refund_label(order) },
+            hints: { "应付金额" => "协调时保留申请时的项目售价，下单人确认费用后再确定应付金额。",
+                     "支付状态" => ("本单无需现金付款。权益结清后才会进入服务安排，次卡在正式开始服务时核销。" if order.priced? && order.payable.zero?) } %>
+      <% if order.payment["issue"] %>
+        <div class="alert alert-warning mt-3 mb-0" role="alert">
+          <% if order.payment_status == "closed" %>本单已关闭。<% elsif order.payment_status == "paid" %>本单已支付，原收款记录已保留。<% end %>
+          <%= Appointments::PaymentReceiver::ISSUES.fetch(order.payment["issue"]) %>。请核实原交易，避免重复收款。
+        </div>
+      <% end %>
+    </div>
+  </section>
+  <% if order.checkout || order.status == "pending_payment" %>
+    <section class="card">
+      <div class="card-header"><h2 class="card-title">结算明细</h2></div>
+      <div class="card-body">
         <%= render "admins/shared/field_rows", spacious: true, columns: 3, fields: checkout_fields(order),
               hints: { "核销状态" => "待核销表示已为本单保留次数，其他预约暂时不能用。正式开始服务时才核销，之前取消会释放次数。",
                        "计价状态" => "本单还没有确认最终费用，付款时限从开放付款起算。",
                        "付款截止" => "从开放付款开始计时。超时后先查付款结果，确认未付并关单才能释放占用。",
                        "人员时段" => "指定人员且时间已定时按付款规则保留，平台安排从发出邀请起保留。邀请撤回或超时后释放。" } %>
       </div>
-    <% end %>
-  </div>
-</section>
+    </section>
+  <% end %>
+</div>
 <% end %>
 <% extras = capture do %>
 <%= render "overtime", order: order, ledger: @ledger if @ledger.rows.any? || order.details["overtime_events"] %>

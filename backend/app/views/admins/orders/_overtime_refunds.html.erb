@@ -49,9 +49,9 @@
        else "暂缓结算，待核实"
        end
      end %>
-  <div class="border-top mt-3 pt-3" id="extra-refund-<%= number %>">
-    <div class="d-flex align-items-center flex-wrap gap-2 mb-3">
-      <h4 class="mb-0">加时退款</h4>
+  <section class="card" id="extra-refund-<%= number %>">
+    <div class="card-header flex-wrap gap-2">
+      <h3 class="card-title mb-0">第 <%= index + 1 %> 段 · 加时退款</h3>
       <% color = { "succeeded" => "green", "failed" => "red", "rejected" => "secondary", "processing" => "blue" }.fetch(item["status"], "yellow") %>
       <span class="badge bg-<%= color %>-lt"><%= progress %></span>
       <% if item["issue"] %><span class="text-danger">待核账</span><% end %>
@@ -59,15 +59,15 @@
         <%= link_to admins_refund_records_path(q: number), target: "_blank", rel: "noopener" do %>退款记录<% end %>
       <% end %>
       <% if operation %>
-        <button type="button" class="btn btn-sm ms-sm-auto" data-bs-toggle="modal" data-bs-target="#<%= dialog %>">
+        <button type="button" class="btn ms-sm-auto" data-bs-toggle="modal" data-bs-target="#<%= dialog %>">
           <%= render "layouts/admins/icon", name: :history %><%= label %>
         </button>
       <% end %>
       <% if pending && checked %>
-        <div class="ms-sm-auto d-flex gap-2">
+        <div class="ms-sm-auto d-flex flex-wrap gap-2">
           <% [["reject", "驳回", :close], ["approve", "审核加时退款", :check]].each do |decision, label, icon| %>
             <% next if unused && decision == "reject" %>
-            <% style = class_names("btn btn-sm", "btn-primary" => decision == "approve") %>
+            <% style = class_names("btn", "btn-primary" => decision == "approve") %>
             <% if current && @extra_decision == decision %>
               <button type="button" class="<%= style %>" data-bs-toggle="modal" data-bs-target="#extra-review">
                 <%= render "layouts/admins/icon", name: icon %><%= label %>
@@ -82,12 +82,14 @@
         </div>
       <% end %>
     </div>
-    <% warnings = [ Appointments::RefundReceipt::ISSUES[item["issue"]], item["failure_reason"], *item["follow_up"]&.values ].compact
-       warnings << Appointments::CancellationRefund::REASONS[issue] if pending && !checked %>
-    <% if warnings.any? %><div class="alert alert-warning mb-3" role="alert"><%= warnings.join("。") %></div><% end %>
-    <%= render "admins/shared/field_rows", fields: fields.compact, columns: 3, full: ["申请理由", "办理理由"],
-          hints: { "本笔占用" => "预留给本次申请的金额，核准后仍需另行出款。" } %>
-  </div>
+    <div class="card-body">
+      <% warnings = [ Appointments::RefundReceipt::ISSUES[item["issue"]], item["failure_reason"], *item["follow_up"]&.values ].compact
+         warnings << Appointments::CancellationRefund::REASONS[issue] if pending && !checked %>
+      <% if warnings.any? %><div class="alert alert-warning mb-3" role="alert"><%= warnings.join("。") %></div><% end %>
+      <%= render "admins/shared/field_rows", fields: fields.compact, columns: 3, full: ["申请理由", "办理理由"],
+            hints: { "本笔占用" => "预留给本次申请的金额，核准后仍需另行出款。" } %>
+    </div>
+  </section>
   <% if operation %>
     <%= render layout: "admins/shared/action_dialog", locals: { modal_id: dialog, icon: :history,
           title: retrying ? "重新申请加时退款" : "复查本段佣金差异", submit_label: retrying ? "提交新申请" : label,
