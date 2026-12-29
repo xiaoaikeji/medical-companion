@@ -46,7 +46,7 @@
     </section>
   <% end %>
   <div class="card"<% if @forecast %> id="commission-forecast"<% end %>>
-    <%= render "admins/shared/forecast", form: form, responsive: true %>
+    <%= render "admins/shared/forecast", form: form, responsive: true, overview: true %>
     <div class="<%= admin_form_actions_class(@forecast ? "card-footer bg-transparent" : "card-body") %>">
       <button type="submit" name="forecast_preview" value="1" formaction="<%= admins_commission_settings_path(anchor: "commission-forecast") %>"
               class="btn px-2 px-sm-3" formnovalidate><%= render "layouts/admins/icon", name: :eye %>收益预览</button>

@@ -8,3 +8,7 @@
     grid-template-columns: 14rem minmax(0, var(--settings-control-width));
   }
 }
+
+#commission-forecast .table-responsive {
+  max-height: min(32rem, 55vh);
+}
