@@ -48,6 +48,11 @@ module Notifications
           save_result(message, result.merge("status" => "failed", "stage" => "disabled", "error_message" => "此事件通知已关闭"))
           next
         end
+        if (StaffSubscriptions::EVENTS.include?(@row.event) || @row.payload.dig("target", "staff_notice")) &&
+            @row.payload.dig("target", "channel_type") != StaffSubscriptions::CHANNEL
+          save_result(message, result.merge("status" => "failed", "stage" => "disabled", "error_message" => "人员提醒渠道不符"))
+          next
+        end
         # A buyer event cannot become a generic text, group or customer
         # service message by dropping the original template and its proof.
         if @row.payload.dig("target", "order_notice") || Appointments::BuyerNotice::EVENTS.key?(@row.event)
@@ -80,7 +85,7 @@ module Notifications
         rescue HttpConnection::Unavailable
           save_result(message, @row.result_for(message["id"]).merge("provider_state" => "unknown", "stage" => "awaiting_verification",
             "error_message" => "请求结果待核实，请先核对渠道，系统不会自动补发"))
-        rescue Appointments::BuyerNotice::Skip, Appointments::DispatchGroupNotice::Skip => error
+        rescue Appointments::BuyerNotice::Skip, Appointments::DispatchGroupNotice::Skip, StaffSubscriptions::Unavailable => error
           save_result(message, @row.result_for(message["id"]).merge("status" => "failed", "stage" => "disabled", "error_message" => error.message))
         rescue Error => error
           failure = @row.result_for(message["id"]).merge("status" => "failed", "stage" => "validation_failed", "error_message" => error.message)
@@ -100,6 +105,7 @@ module Notifications
 
     def channel
       @channel ||= case @row.payload.dig("target", "channel_type")
+      when StaffSubscriptions::CHANNEL then Channels::StaffSubscription.new
       when "wecom_group" then Channels::WecomGroup.new(@row.payload["target"])
       when "wechat_official_account" then Channels::OfficialAccount.new(@row.payload["target"])
       else raise Error, "不支持的通知渠道"
@@ -110,7 +116,13 @@ module Notifications
       @buyer_retry&.record(result)
       rows = @row.results.reject { |r| r["message_id"] == message["id"] }
       rows << result.merge("message_id" => message["id"])
-      @row.update!(response_data: @row.response_data.merge("messages" => rows))
+      @row.transaction do
+        @row.update!(response_data: @row.response_data.merge("messages" => rows))
+        if @row.payload.dig("target", "channel_type") == StaffSubscriptions::CHANNEL &&
+            (result["stage"] == "disabled" || result["evidence"] == "unused")
+          Appointments::StaffNotice.release!(@row)
+        end
+      end
     end
 
     def finish

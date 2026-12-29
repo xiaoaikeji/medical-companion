@@ -106,6 +106,9 @@ module Appointments
 
         target = verified_target(order, recipient)
         next BuyerNotice.new(order, event).queue if !target && recipient.first == :buyer
+        if !target && event.action == "appointment.invited" && recipient.first == :taker
+          next StaffNotice.new(order, event, key, recipient.last).queue
+        end
         next :pending unless target
         Notifications.dispatch(event: key, subject: order, target: target,
           messages: [ { id: "assignment", type: "text", content: { text: text } } ],
@@ -113,7 +116,7 @@ module Appointments
       end
     end
 
-    def self.contact_notice(order, event)
+    def self.contact_recipient(order, event)
       last = order.latest_contact_change
       return unless event.source == "user" && event.status == "success" && event.actor_type == "User" &&
         event.actor_id == order.user_id && Materials.open?(order) && !order.fulfillment["started_at"] &&
@@ -124,9 +127,15 @@ module Appointments
         Patient.active.lock("FOR SHARE NOWAIT").exists?(id: order.patient_id, user_id: order.user_id) &&
         ContactChange.recipient(order) == last["taker_user_id"]
 
-      recipient = [ :taker, last["taker_user_id"] ]
+      last["taker_user_id"]
+    end
+
+    def self.contact_notice(order, event)
+      worker = contact_recipient(order, event)
+      return unless worker
+      recipient = [ :taker, worker ]
       target = verified_target(order, recipient)
-      return :pending unless target
+      return StaffNotice.new(order, event, event.action, worker).queue unless target
       Notifications.dispatch(event: event.action, subject: order, target: target,
         messages: [ { id: "contact", type: "text", content: { text: "本单联系方式或备注有更新，请回到原预约查看" } } ],
         idempotency_key: [ event.id, *recipient ].join("."))

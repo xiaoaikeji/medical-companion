@@ -7,7 +7,7 @@ class Notification < ApplicationRecord
   validates :status, inclusion: { in: STATES.keys }
   validate do
     messages = payload["messages"] if payload.is_a?(Hash)
-    unless payload.is_a?(Hash) && payload["target"].is_a?(Hash) && payload["target"]["channel_type"].in?(%w[wecom_group wechat_official_account]) && messages.is_a?(Array) && messages.any? &&
+    unless payload.is_a?(Hash) && payload["target"].is_a?(Hash) && payload["target"]["channel_type"].in?(%w[wecom_group wechat_official_account wechat_staff_subscription]) && messages.is_a?(Array) && messages.any? &&
         messages.all? { |m| m.is_a?(Hash) && m["id"].is_a?(String) && m["id"].present? && m["content"].is_a?(Hash) && supported_message?(m) } &&
         messages.map { |m| m["id"] }.uniq.size == messages.size
       errors.add(:payload, "目标和消息快照无效")
@@ -15,6 +15,11 @@ class Notification < ApplicationRecord
   end
 
   def supported_message?(message)
+    if payload.dig("target", "channel_type") == Notifications::StaffSubscriptions::CHANNEL
+      return Notifications::StaffSubscriptions::EVENTS.include?(event) && payload["messages"].one? &&
+        payload.dig("target", "staff_notice").is_a?(Hash) && message.values_at("type", "id") == %w[staff_template staff] &&
+        message.dig("content", "template_id").present? && message.dig("content", "data").is_a?(Hash)
+    end
     types = payload.dig("target", "channel_type") == "wecom_group" ? %w[text] : %w[text miniprogrampage template]
     return false unless types.include?(message["type"])
     content = message["content"]
@@ -63,7 +68,7 @@ class Notification < ApplicationRecord
   end
 
   def retryable_ids
-    return [] if subject_type == "WechatNotificationEvent"
+    return [] if subject_type == "WechatNotificationEvent" || Notifications::StaffSubscriptions::EVENTS.include?(event)
 
     results.select { |r| r["status"] == "failed" && r["stage"] != "disabled" }.map { |r| r["message_id"] }
   end
