@@ -135,7 +135,8 @@ class TakerDecisionsTest < ActionDispatch::IntegrationTest
       assert_equal previous, @row.reload.status
       assert_equal "disabled", @user.reload.status
       assert_equal audit, @row.audit
-      assert_equal prior, @row.attributes.except("updated_at", "status", "audit")
+      expected = prior.merge("staff_epoch" => prior.fetch("staff_epoch") + 1)
+      assert_equal expected, @row.attributes.except("updated_at", "status", "audit")
       assert_equal 1, @item.reload.status
       assert_no_difference("Log.count") { submit(restore) }
       @user.update!(status: "active")

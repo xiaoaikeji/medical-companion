@@ -38,7 +38,7 @@ module Api
           return render_error(:bad_request, "invalid_patient_form", "请核对档案字段")
         end
 
-        session = Patients::Session.new(app: @app, token: session_token)
+        session = buyer_session
         result = Patients::Registry.new(session).create!(form, same_name: names, replace_self: previous)
         render json: result.slice(:id, :version), status: :created
       rescue Patients::Registry::Confirmation => error
@@ -60,7 +60,7 @@ module Api
           return render_error(:bad_request, "invalid_patient_form", "请核对档案字段和版本")
         end
 
-        session = Patients::Session.new(app: @app, token: session_token)
+        session = buyer_session
         result = Patients::Registry.new(session).update!(params[:id], version: version, values: form,
           replace_self: previous, partial_profile: true)
         render json: result.slice(:id, :version)

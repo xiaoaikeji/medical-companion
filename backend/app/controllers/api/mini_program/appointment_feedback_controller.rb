@@ -37,7 +37,7 @@ module Api
         id = Order.appointments.where(user_id: @user.id, order_no: number).pick(:id)
         return head :not_found unless id
 
-        session = Patients::Session.new(app: @app, token: session_token)
+        session = buyer_session
         render json: yield(session, id, number)
       rescue Patients::Denied
         with_current_user { head :not_found }

@@ -29,7 +29,7 @@ module Api
         # Only resolve the public number here. Both histories authenticate the
         # owner again under the ordered binding, buyer and original order locks.
         id = Order.appointments.where(user_id: @user.id, order_no: number).pick(:id) || raise(Patients::Denied)
-        session = Patients::Session.new(app: @app, token: session_token)
+        session = buyer_session
         seen = Set.new
         items = flow.history(session, id).map do |entry|
           # BR/PR numbers include the internal order id. Never expose them.

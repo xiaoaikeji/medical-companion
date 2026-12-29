@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_29_155800) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_29_160500) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -97,6 +97,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_155800) do
     t.datetime "updated_at", null: false
     t.string "verified_digest"
     t.string "wechat_original_id"
+    t.bigint "staff_epoch", default: 0, null: false
     t.index ["open_platform_account_id"], name: "index_apps_on_open_platform_account_id"
     t.index ["provider", "appid"], name: "index_apps_on_provider_and_appid", unique: true
     t.index ["wechat_original_id"], name: "index_apps_on_wechat_original_id", unique: true, where: "(wechat_original_id IS NOT NULL)"
@@ -804,6 +805,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_155800) do
     t.datetime "deleted_at"
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.bigint "staff_epoch", default: 0, null: false
     t.index ["area_id", "status"], name: "taker_area"
     t.index ["user_id"], name: "live_taker", unique: true, where: "((user_id IS NOT NULL) AND (deleted_at IS NULL))"
     t.check_constraint "jsonb_typeof(profile) = 'object'::text AND jsonb_typeof(audit) = 'object'::text AND jsonb_typeof(COALESCE(profile -> 'area_ids'::text, '[]'::jsonb)) = 'array'::text", name: "taker_profile"
@@ -823,12 +825,14 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_155800) do
     t.string "unionid", limit: 150
     t.datetime "updated_at", null: false
     t.bigint "user_id", null: false
+    t.jsonb "role_sessions", default: {}, null: false
     t.index ["provider", "appid", "openid"], name: "index_user_apps_on_provider_and_appid_and_openid", unique: true
     t.index ["provider", "unionid"], name: "index_user_apps_on_provider_and_unionid"
     t.index ["user_id", "provider", "appid"], name: "index_user_apps_on_user_id_and_provider_and_appid", unique: true
     t.index ["user_id"], name: "index_user_apps_on_user_id"
     t.check_constraint "(status::text = ANY (ARRAY['active'::character varying::text, 'disabled'::character varying::text])) AND sign_in_count >= 0", name: "valid_user_app"
     t.check_constraint "jsonb_typeof(first_entry) = 'object'::text", name: "user_app_first_entry_object"
+    t.check_constraint "jsonb_typeof(role_sessions) = 'object'::text", name: "user_app_role_sessions_object"
     t.check_constraint "jsonb_typeof(sessions) = 'object'::text", name: "user_app_sessions_object"
   end
 

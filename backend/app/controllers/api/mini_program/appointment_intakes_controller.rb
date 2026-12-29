@@ -15,7 +15,7 @@ module Api
 
       def intake(stage)
         intake_input!(stage)
-        session = Patients::Session.new(app: @app, token: session_token)
+        session = buyer_session
         @intake = Intake.new(session)
         encoded, status = session.transaction do |buyer, identity|
           raise Patients::Denied unless buyer.id == @user.id && identity.id == @identity.id

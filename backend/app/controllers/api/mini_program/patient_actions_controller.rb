@@ -67,7 +67,7 @@ module Api
         raise InvalidInput unless body.is_a?(Hash) && integer?(body["version"])
         id = Directory.id(request.path_parameters[:id])
         return unavailable unless integer?(id, 1)
-        session = Patients::Session.new(app: @app, token: session_token)
+        session = buyer_session
         encoded = session.transaction do |owner, identity|
           raise Patients::Denied unless owner.id == @user.id && identity.id == @identity.id
           ActiveSupport::JSON.encode(yield(Patients::Registry.new(session), id, body))

@@ -1,6 +1,5 @@
 module Appointments
-  # A verified login alone is not proof of the currently selected worker
-  # identity. The mini-program identity switch has not been connected yet.
+  # The worker proof is scoped to the locked session and the assigned person.
   class InvitationAccess
     def self.with_invitation(session, id, attempt, write: false)
       raise Patients::Denied unless session.is_a?(Patients::Session)
@@ -62,7 +61,7 @@ module Appointments
       raise Patients::Denied
     end
 
-    def self.current_worker?(_identity, _person) = false
+    def self.current_worker?(identity, person) = MiniProgramRole.current_worker?(identity, person)
 
     def self.estimate(order)
       terms = order.checkout["commission"]

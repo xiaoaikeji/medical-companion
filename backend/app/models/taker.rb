@@ -13,6 +13,7 @@ class Taker < ApplicationRecord
     length: { maximum: 30, message: "联系电话最多 30 个字符" }
   validates :status, inclusion: { in: STATUSES.keys }
   validate :check_range
+  before_update :revoke_staff_sessions
   before_destroy { throw :abort }
 
   def self.manage?(admin, access)
@@ -64,6 +65,13 @@ class Taker < ApplicationRecord
   end
 
   private
+
+  # Going on rest does not end the worker's authority over existing jobs.
+  def revoke_staff_sessions
+    if will_save_change_to_user_id? || will_save_change_to_deleted_at? || (will_save_change_to_status? && !status.in?([ 1, 4 ]))
+      self.staff_epoch += 1
+    end
+  end
 
   def check_range
     unless area

@@ -43,7 +43,7 @@ module Api
       def preview(number, segment, cents)
         originals = Order.appointments.where(user_id: @user.id, order_no: number)
         parent = originals.select(:id, :app_id, :patient_id, :service_id, :area_id, :hospital_id).take!
-        session = Patients::Session.new(app: @app, token: session_token)
+        session = buyer_session
 
         # The previews re-authorize the binding and buyer and lock the payment.
         # Keep those locks until the public numbers have been checked again.

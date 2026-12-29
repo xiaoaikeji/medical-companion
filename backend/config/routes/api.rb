@@ -12,6 +12,9 @@ namespace :api do
 
   scope "apps/wechat/:appid", module: :mini_program, as: :mini_program do
     resource :session, only: %i[create destroy]
+    get "session/role", to: "session_roles#show", format: false
+    post "session/role/staff", to: "session_roles#staff", format: false
+    post "session/role/user", to: "session_roles#user", format: false
     resource :me, only: %i[show update], controller: :profiles
     get "income", to: "income#show", format: false
     get "income/entries", to: "income#entries", format: false
@@ -119,6 +122,17 @@ namespace :api do
     resources :patients, only: %i[index create show], format: false
     patch "patients/:id", to: "patients#update", format: false
     get "staff/profile", to: "staff#profile", format: false
+    get "staff/invitations", to: "staff_orders#invitations", format: false
+    get "staff/invitations/:number/:attempt_no", to: "staff_orders#invitation", format: false
+    post "staff/invitations/:number/:attempt_no/response", to: "staff_orders#answer", format: false
+    get "staff/appointments", to: "staff_orders#appointments", format: false
+    get "staff/appointments/:number/:attempt_no", to: "staff_orders#appointment", format: false
+    post "appointments/:number/start_code", to: "appointment_start_codes#create", format: false
+    post "staff/appointments/:number/:attempt_no/arrival", to: "staff_fulfillments#arrival", format: false
+    post "staff/appointments/:number/:attempt_no/contact", to: "staff_fulfillments#contact", format: false
+    post "staff/appointments/:number/:attempt_no/absence", to: "staff_fulfillments#absence", format: false
+    post "staff/appointments/:number/:attempt_no/start", to: "staff_fulfillments#start", format: false
+    post "staff/appointments/:number/:attempt_no/completion", to: "staff_fulfillments#completion", format: false
     get "staff/schedule", to: "staff#schedule", format: false
     %w[people services].each do |collection|
       scope defaults: { collection: collection }, format: false do

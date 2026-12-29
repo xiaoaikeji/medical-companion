@@ -7,6 +7,13 @@ module Api
       before_action :check_app_access
       before_action :require_session
 
+      rescue_from MiniProgramRole::Changed do
+        render_error(:conflict, "role_changed", "身份已变化，请重新进入")
+      end
+      rescue_from MiniProgramRole::Unavailable do
+        render_error(:conflict, "role_unavailable", "暂时无法核实当前身份")
+      end
+
       rescue_from MiniProgramSession::Expired do
         render_error(:unauthorized, "session_expired", "请重新登录")
       end
@@ -65,11 +72,20 @@ module Api
         MiniProgramSession.new(@app, session_token)
       end
 
+      def role_version = request.headers["X-Role-Version"]
+
+      def buyer_session(type = MiniProgramRole::BuyerSession, &block)
+        type.new(app: @app, token: session_token, role_version: role_version, &block)
+      end
+
       def require_session(lock: false)
         @identity = session_credential.identity(lock: lock)
         raise MiniProgramSession::Expired unless @identity
         @user = @identity.user
         MiniProgramLogin.check_account!(@identity, @user)
+        if controller_name.in?(%w[patients patient_actions favorites people people_catalog]) || controller_name.start_with?("appointment")
+          MiniProgramRole.check_buyer!(@identity, session_token, role_version)
+        end
       end
 
       # The session or application may have changed while an external call or upload was in flight.

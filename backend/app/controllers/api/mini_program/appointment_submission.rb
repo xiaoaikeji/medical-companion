@@ -36,7 +36,7 @@ module Api
         return head :not_found unless appointment_number?(number)
 
         scope = Order.appointments.where(user_id: @user.id, order_no: number)
-        session = Patients::Session.new(app: @app, token: session_token)
+        session = buyer_session
         encoded = Order.uncached { yield session, scope, body, number }
         render json: encoded
       rescue InvalidAppointmentInput

@@ -49,7 +49,7 @@ module Api
 
         orders = Order.appointments.where(user_id: @user.id, order_no: number)
         id = orders.pick(:id) || raise(Patients::Denied)
-        session = Patients::Session.new(app: @app, token: session_token)
+        session = buyer_session
         data = Order.uncached { Order.transaction { yield session, orders, id } }
         raise InvalidProgress unless data[:version].is_a?(Integer) && data[:version].between?(0, AccountPagination::MAX_SAFE_INTEGER)
 

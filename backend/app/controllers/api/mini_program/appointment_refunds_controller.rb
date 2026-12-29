@@ -32,7 +32,7 @@ module Api
       def history(number, segment)
         originals = Order.appointments.where(user_id: @user.id, order_no: number)
         parent_id = originals.pick(:id) || raise(Patients::Denied)
-        session = Patients::Session.new(app: @app, token: session_token)
+        session = buyer_session
         if segment
           scope = Order.for_parents(parent_id).where(user_id: @user.id, order_no: segment)
           id = scope.pick(:id) || raise(Patients::Denied)

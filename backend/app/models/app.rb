@@ -40,11 +40,16 @@ class App < ApplicationRecord
   validates :provider, inclusion: { in: PROVIDERS.keys }
   validates :appid, format: { with: /\A[a-zA-Z0-9_-]{1,100}\z/ }, uniqueness: { scope: :provider }
   validates :status, inclusion: { in: STATUSES.keys }
+  before_update :revoke_staff_sessions, if: -> { will_save_change_to_status?(to: "disabled") }
 
   def accessible? = status != "disabled"
   def display_name = nickname.presence || appid
 
   private
+
+  def revoke_staff_sessions
+    self.staff_epoch += 1
+  end
 
   def protect_history
     lock! if persisted?

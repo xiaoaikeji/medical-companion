@@ -11,8 +11,8 @@ module Api
       # Payment opens several short transactions. Check the caller's version
       # inside its first locked session, before it can reserve a payment number.
       # Later transactions must allow Payment's own changes to the version.
-      class VersionedSession < Patients::Session
-        def initialize(app:, token:, &check)
+      class VersionedSession < MiniProgramRole::BuyerSession
+        def initialize(app:, token:, role_version:, &check)
           super
           @check = check
         end
@@ -47,7 +47,7 @@ module Api
           scope = segment ? supplements(parent, segment) : originals.where(id: parent.id)
           id = scope.pick(:id) || raise(Patients::Denied)
           scope = scope.where(id: id)
-          guarded = VersionedSession.new(app: @app, token: session_token) do |buyer, identity|
+          guarded = buyer_session(VersionedSession) do |buyer, identity|
             with_target(scope, parent, buyer, identity) do |order|
               raise InvalidAppointmentResult unless order.lock_version == body.fetch("version")
               raise InvalidAppointmentResult unless checkout || order.payment_no

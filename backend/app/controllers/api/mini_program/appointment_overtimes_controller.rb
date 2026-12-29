@@ -26,7 +26,7 @@ module Api
         number = request.path_parameters[:number]
         return head :not_found unless appointment_number?(number)
         @input = input!(stage)
-        session = Patients::Session.new(app: @app, token: session_token)
+        session = buyer_session
         @flow = ::Appointments::Overtime.new(session)
         encoded = session.transaction do |buyer, identity|
           raise Patients::Denied unless buyer.id == @user.id && identity.id == @identity.id
