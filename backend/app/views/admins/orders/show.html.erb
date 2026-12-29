@@ -1,9 +1,8 @@
 <% content_for :title, "预约订单详情" %>
 <%= render layout: "admins/shared/list_page_header", locals: { title: "预约订单详情", icon: :calendar } do %>
-  <% if @desk_path %>
-    <%= admin_action_link "返回共享待办", @desk_path, icon: :arrow_left %>
-  <% else %>
-    <%= admin_action_link "返回预约订单", admins_orders_path(@context), icon: :arrow_left %>
+  <% destination = @desk_path ? "共享待办" : "预约订单" %>
+  <%= link_to @desk_path || admins_orders_path(@context), class: "btn text-nowrap", aria: { label: "返回#{destination}" } do %>
+    <%= render "layouts/admins/icon", name: :arrow_left %>返回<span class="d-none d-sm-inline"><%= destination %></span>
   <% end %>
 <% end %>
 <% content_for :head do %><%= javascript_include_tag "admins/appointment_sections", defer: true %><% end %>
@@ -173,7 +172,10 @@
     <% if @reviews.any? %>
       <%= render partial: "review", collection: @reviews, locals: { order: order } %>
     <% else %>
-      <section class="card"><div class="card-body text-secondary text-center py-4">暂无评价</div></section>
+      <% content_for :fill_content, "true" %>
+      <section class="card h-100">
+        <%= render "admins/shared/list_empty", icon: :calendar, title: "暂无评价" %>
+      </section>
     <% end %>
   <% end %>
 <% end %>
@@ -195,8 +197,8 @@
     </div>
   </div>
 <% end %>
-<div data-order-sections>
+<div data-order-sections class="<%= "d-grid flex-fill" if @reviews&.empty? %>">
   <% sections.each do |id, _, body| %>
-    <section id="<%= id %>" data-order-pane role="tabpanel" aria-labelledby="order-tab-<%= id %>"><%= body %></section>
+    <section id="<%= id %>" data-order-pane class="min-w-0" role="tabpanel" aria-labelledby="order-tab-<%= id %>"><%= body %></section>
   <% end %>
 </div>

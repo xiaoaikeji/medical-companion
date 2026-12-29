@@ -19,8 +19,8 @@
       <%= render "admins/shared/field_help", label: "查看办理说明", text: "首次回应和反馈都从提交时计时。反馈进展后还要跟进。结案不代办退款或佣金复核。" %>
       <div class="ms-sm-auto d-flex flex-wrap gap-2">
         <% task.steps.each do |step, label| %>
-          <button type="button" class="btn btn-sm <%= 'btn-primary' if step == task.steps.keys.first %>" data-bs-toggle="modal" data-bs-target="#case-<%= no %>-<%= step %>">
-            <%= render "layouts/admins/icon", name: { "close" => :check, "reply" => :send, "progress" => :edit }.fetch(step) %><%= label %>
+          <button type="button" class="btn px-2 px-sm-3 <%= 'btn-primary' if step == task.steps.keys.first %>" data-bs-toggle="modal" data-bs-target="#case-<%= no %>-<%= step %>">
+            <%= render "layouts/admins/icon", name: { "close" => :check, "reply" => :send, "progress" => :edit }.fetch(step), icon_class: "d-none d-sm-inline-block" %><%= label %>
           </button>
         <% end %>
       </div>
