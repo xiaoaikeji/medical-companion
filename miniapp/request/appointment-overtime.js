@@ -1,28 +1,11 @@
-import { nonEmptyText, nonNegativeInt, positiveInt, parseTimestamp, postAppointmentAction, readAccountItem } from './account-page.js'
+import { nonEmptyText, nonNegativeInt, postAppointmentAction, readAccountItem } from './account-page.js'
+import { quantity, validTime, planKeys, readPlan } from './overtime-plan.js'
 import { profile, unverifiedRenewals } from '../store/session.js'
 
 const proofs = new WeakMap()
 const orderNumber = value => typeof value === 'string' && /^\d{12}$/.test(value)
-const quantity = value => positiveInt(value) && value <= 2147483647
-const validTime = value => parseTimestamp(value) !== null
-const planKeys = ['minutes', 'unit_minutes', 'unit_cents', 'units', 'payable', 'start_at', 'end_at']
-
 function check(value) {
   if (!value) throw new Error('请重新查看原预约和加时安排')
-}
-
-function readPlan(raw) {
-  check(raw && typeof raw === 'object' && !Array.isArray(raw))
-  const plan = {}
-  for (const key of planKeys) {
-    check(Object.prototype.hasOwnProperty.call(raw, key))
-    plan[key] = raw[key]
-  }
-  const { minutes, unit_minutes, unit_cents, units, payable, start_at, end_at } = plan
-  check([minutes, unit_minutes, unit_cents, units, payable].every(quantity) &&
-    minutes === unit_minutes * units && payable === unit_cents * units &&
-    validTime(start_at) && validTime(end_at) && parseTimestamp(end_at) - parseTimestamp(start_at) === minutes * 60000)
-  return Object.freeze(plan)
 }
 
 function remember(owner, row, stage) {

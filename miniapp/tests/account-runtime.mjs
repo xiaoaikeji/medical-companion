@@ -58,6 +58,8 @@ export function accountRuntime(resource, names, replies, saved = credential('a')
   const page = evaluate('request/account-page', context, 'readAccountPage, readAccountItem, postAppointmentAction, nonEmptyText, positiveInt, nonNegativeInt, parseTimestamp')
   const cashier = resource === 'appointment-payments' ? evaluate('utils/wechat-pay', { uni }, 'requestWechatPayment') : {}
   const staff = resource === 'staff-orders' ? evaluate('request/staff-projection', {}, 'projectInvitation, projectStaffPage, projectAssignment') : {}
-  const methods = evaluate('request/' + resource, { ...context, ...page, ...cashier, ...staff }, names)
+  const plan = ['appointment-overtime', 'staff-overtime'].includes(resource)
+    ? evaluate('request/overtime-plan', { ...page }, 'quantity, validTime, planKeys, readPlan') : {}
+  const methods = evaluate('request/' + resource, { ...context, ...page, ...cashier, ...staff, ...plan }, names)
   return { ...auth, ...methods, app, configurationStatus, calls, writes, uni }
 }
