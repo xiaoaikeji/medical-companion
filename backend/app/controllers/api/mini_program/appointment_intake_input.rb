@@ -1,11 +1,10 @@
 module Api
   module MiniProgram
     module AppointmentIntakeInput
-      include AppointmentSubmission
+      include AppointmentCheckoutFields
 
       VALUES = %w[service_id service_version patient_id patient_version area_id hospital_id hospital_name address at
         selected_skill_ids requested_taker_id contact emergency_contact accept_coordination].freeze
-      SELECTION = %w[choice use_points coupon_id card_id bucket].freeze
 
       private
 
@@ -35,9 +34,7 @@ module Api
         if @values[:accept_coordination]
           raise InvalidAppointmentInput unless body["selection"].nil?
         else
-          require_fields!(body["selection"], SELECTION)
-          @selection = body["selection"].symbolize_keys
-          raise InvalidAppointmentInput unless valid_selection?(@selection)
+          @selection = checkout_selection!(body["selection"])
         end
       rescue JSON::ParserError, ArgumentError
         raise InvalidAppointmentInput
@@ -65,27 +62,12 @@ module Api
         values.deep_symbolize_keys
       end
 
-      def valid_selection?(choice)
-        return false unless %i[coupon_id card_id].all? { |field| choice[field].nil? || appointment_integer?(choice[field], 1) }
-        return false unless choice[:bucket].nil? || text_field?(choice[:bucket])
-        ::Appointments::Pricing.select(**choice)
-        true
-      rescue ::Appointments::Pricing::Changed
-        false
-      end
-
       def contact!(contact)
         require_fields!(contact, %w[name phone])
         raise InvalidAppointmentInput unless contact.values.all? { |value| text_field?(value) }
       end
 
-      def require_fields!(object, fields)
-        raise InvalidAppointmentInput unless object.is_a?(Hash) && object.keys.sort == fields.sort
-      end
-
-      def text_field?(value) = value.is_a?(String) && value.strip.present? && !value.include?("\0")
       def request_key?(value) = value.is_a?(String) && /\A[a-zA-Z0-9_-]{1,64}\z/.match?(value)
-      def confirmation?(value) = value.is_a?(String) && /\A[0-9a-f]{64}\z/.match?(value)
     end
   end
 end
