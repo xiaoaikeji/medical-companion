@@ -7,11 +7,13 @@ module Admins
 
     def index
       @filters = params.permit(:q, :provider, :app_type, :status).to_h.compact_blank
-      provider = @filters["provider"].presence_in(App::PROVIDERS.keys) || "wechat"
-      @types = provider == "wechat" ? App::TYPES : App::TYPES.slice("mini_program")
-      type = @filters["app_type"].presence_in(@types.keys) || @types.keys.first
+      provider = @filters["provider"].presence_in(App::PROVIDERS.keys + [ "all" ]) || "wechat"
+      @types = provider == "douyin" ? App::TYPES.slice("mini_program") : App::TYPES
+      type = @filters["app_type"].presence_in(@types.keys + [ "all" ]) || (provider == "all" ? "all" : @types.keys.first)
       @filters.merge!("provider" => provider, "app_type" => type)
-      scope = App.where(@filters.slice("provider", "app_type", "status"))
+      scope = App.where(@filters.slice("status"))
+      scope = scope.where(provider: provider) unless provider == "all"
+      scope = scope.where(app_type: type) unless type == "all"
       if @filters["q"]
         scope = scope.where("nickname ILIKE :q OR appid ILIKE :q", q: "%#{App.sanitize_sql_like(@filters["q"])}%")
       end
@@ -40,7 +42,9 @@ module Admins
 
     def new
       context = helpers.application_list_context
-      @app = App.new(provider: context["provider"] || "wechat", app_type: context["app_type"] || "mini_program")
+      provider = context["provider"].presence_in(App::PROVIDERS.keys) || "wechat"
+      type = context["app_type"].presence_in(App::TYPES.keys) unless provider == "douyin"
+      @app = App.new(provider: provider, app_type: type || "mini_program")
       load_form_credentials
     end
 

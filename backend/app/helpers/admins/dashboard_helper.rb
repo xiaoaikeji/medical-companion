@@ -41,17 +41,60 @@ module Admins::DashboardHelper
     admin_action_link label, url, icon: :eye, classes: "btn-sm btn-info"
   end
 
-  def dashboard_metrics
-    return [] unless user_access.statistics?
+  def home_icon(name, classes = nil)
+    render "layouts/admins/icon", name: name, icon_class: classes
+  end
 
-    items = [
-      [ "用户总数", @users, admins_users_path, :users ],
-      [ "今日新增用户", @new_users.last, admins_users_path, :chart ]
-    ]
-    if user_access.global_admin?
-      items << [ "已启用应用", @apps, admins_apps_path(status: "active"), :device_mobile ]
-      items << [ "失败通知", @messages, admins_notifications_path, :alert ]
+  def home_help(label, text)
+    render "admins/shared/field_help", label: "查看#{label}统计口径", text: text
+  end
+
+  def home_all(path, label)
+    link_to path, aria: { label: "查看全部#{label}" },
+      class: "link-primary small fw-medium d-inline-flex align-items-center gap-1 text-nowrap text-decoration-none" do
+      safe_join([ "查看全部", home_icon(:arrow, "icon-sm") ])
     end
-    items
+  end
+
+  def home_orders(focus)
+    admins_orders_path(from: "dashboard", focus: focus)
+  end
+
+  def home_order_label(order)
+    key = order.has_attribute?(:fulfillment_key) ? order.fulfillment_key : order.status
+    Admins::OrdersHelper::FULFILLMENT_LABELS.fetch(key)
+  end
+
+  def home_kinds(keys)
+    keys.select { |key| @kinds.key?(key) }
+  end
+
+  def home_count(keys = @kinds.keys)
+    @tasks.slice(*keys).values.sum
+  end
+
+  def home_complaint_late
+    count = @tasks["overdue"]
+    return unless count.positive?
+
+    link_to admins_tasks_path(desk: "complaint", delay: "overdue"),
+      class: "link-danger d-inline-flex align-items-center gap-1 fw-semibold text-decoration-none" do
+      safe_join([ home_icon(:clock, "icon-sm d-none d-sm-inline-block"), "其中 #{count} 件已超时", home_icon(:chevron_right, "icon-sm") ])
+    end
+  end
+
+  def priority_description(row, group)
+    if group == "missed"
+      reason = if row.response_late && row.feedback_late
+        "回应及反馈超时"
+      else
+        row.response_late ? "首次回应超时" : "反馈超时"
+      end
+      [ reason, "截止 #{Time.zone.parse(row.missed_at).strftime("%m-%d %H:%M")}" ]
+    else
+      label = { "checkin" => "提交", "late" => "签到", "absence" => "上报" }.fetch(row.task_status)
+      [ Admins::FulfillmentTasks::ARRIVAL.fetch(row.task_status),
+        "预约 #{row.scheduled_at.strftime("%m-%d %H:%M")} · #{label}于 #{Time.zone.parse(row.opened_at).strftime("%H:%M")}" ]
+    end
   end
 end

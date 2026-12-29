@@ -1,0 +1,6 @@
+<%= link_to admins_tasks_path(desk: key), class: "d-flex align-items-center gap-2 py-2 text-body text-decoration-none",
+      data: { task: key } do %>
+  <span><%= key == "notice" ? "订单重要提醒" : @kinds.fetch(key) %></span>
+  <span class="<%= class_names("text-nowrap", "ms-auto" => local_assigns[:spread]) %>"><strong><%= @tasks[key] %></strong> <span class="text-secondary small">件</span></span>
+  <%= home_icon(:chevron_right, "icon-sm text-secondary") %>
+<% end %>

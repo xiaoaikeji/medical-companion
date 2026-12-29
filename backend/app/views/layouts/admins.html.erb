@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width,initial-scale=1">
     <%= csrf_meta_tags %>
     <%= csp_meta_tag %>
-    <link rel="icon" href="/icon.png?v=2" type="image/png">
-    <link rel="icon" href="/icon.svg?v=2" type="image/svg+xml" data-theme-favicon>
-    <link rel="apple-touch-icon" href="/icon.png?v=2">
+    <link rel="icon" href="/icon.png?v=3" type="image/png">
+    <link rel="icon" href="/icon.svg?v=3" type="image/svg+xml" data-theme-favicon>
+    <link rel="apple-touch-icon" href="/icon.png?v=3">
     <%= javascript_include_tag "admins/demo_mode", defer: true if StarterDemo.enabled? %>
     <%= yield :head %>
     <%= javascript_include_tag "admins/theme_settings", data: { values: admin_appearance.values, native_defaults: AppearanceSettings::TABLER_DEFAULTS } %>
@@ -29,9 +29,10 @@
       <%= render "layouts/admins/sidebar" %>
       <%= render "layouts/admins/header" %>
       <div class="page-wrapper">
-        <main id="content" class="page-body">
-          <div class="<%= class_names("container-xl", "px-3" => !current_page?(admins_root_path),
-                "d-flex flex-column flex-fill" => content_for?(:fill_content)) %>"><%= render "admins/shared/flash" %><%= yield %></div>
+        <% home = controller_path == "admins/dashboard" && action_name == "index" %>
+        <main id="content" class="<%= class_names("page-body", "my-3" => home) %>">
+          <div class="<%= class_names(home ? "container-fluid" : "container-xl", "px-3",
+                "d-flex flex-column flex-fill" => home || content_for?(:fill_content)) %>"><%= render "admins/shared/flash" %><%= yield %></div>
         </main>
       </div>
     </div>

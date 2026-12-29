@@ -131,7 +131,7 @@ class PeizhenUserAccessTest < ActionDispatch::IntegrationTest
     refute_includes response.body, @c.nickname
   end
 
-  test "P05 customer service dashboard omits queries and data, operator and limited super count unique users" do
+  test "P05 customer service avoids user queries and only global admins see platform metrics" do
     statements = []
     listener = ->(*args) { statements << args.last[:sql] }
     ActiveSupport::Notifications.subscribed(listener, "sql.active_record") { get admins_root_path }
@@ -145,9 +145,9 @@ class PeizhenUserAccessTest < ActionDispatch::IntegrationTest
     [ @operator, @limited ].each do |admin|
       sign_in admin
       get admins_root_path
-      assert_select ".card-link .h1", text: "4", count: 2
-      data = JSON.parse(css_select("[data-admin-chart]").first["data-admin-chart"])
-      assert_equal [ 0, 0, 0, 0, 0, 0, 4 ], data.dig("series", 0, "data")
+      assert_select "[data-dashboard=operations]"
+      assert_select "[data-admin-chart], [aria-label=平台概况]", count: 0
+      refute_includes response.body, "新增用户"
       get admins_payment_records_path
       assert_response :ok
       get edit_admins_system_settings_storage_path
@@ -162,8 +162,8 @@ class PeizhenUserAccessTest < ActionDispatch::IntegrationTest
       global = admin == @owner
       sign_in admin
       get admins_root_path
-      assert_select "a[href=?]", admins_operation_log_path(own)
-      assert_select "a[href=?]", admins_operation_log_path(other), count: global ? 1 : 0
+      assert_select "a[href=?]", admins_operation_log_path(own), count: 0
+      assert_select "a[href=?]", admins_operation_log_path(other), count: 0
       get admins_operation_logs_path(actor_id: @owner.id)
       assert_select "select[name=actor_id]", count: global ? 1 : 0
       assert_select "tbody td", text: "##{own.id}"

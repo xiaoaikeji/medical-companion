@@ -2,6 +2,7 @@
 <% content_for :head do %><%= stylesheet_link_tag "appointment_directory" %><% end %>
 <% content_for :fill_content, "true" if @orders&.empty? %>
 <% rows = [
+  ({ label: "查看范围", key: :focus, options: Admins::DashboardOrders::FOCUS.slice(@filters[:focus]), selected: @filters[:focus] } if @filters[:focus]),
   { label: "履约状态", key: :status, options: Admins::OrdersHelper::FULFILLMENT_LABELS, selected: @filters[:status] },
   { label: "材料进度", key: :material, options: Admins::OrderList::MATERIALS, selected: @filters[:material],
     option_hints: { "materials" => "包括待核清单、待补材料和待逐项授权，含补交超时的订单" } },

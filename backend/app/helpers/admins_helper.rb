@@ -48,10 +48,16 @@ module AdminsHelper
   end
 
   def shortcut_navigation
-    items = [
-      [ "首页", admins_root_path, :home, controller_path == "admins/dashboard" ],
-      [ "用户列表", admins_users_path, :users, controller_path.in?(%w[admins/users admins/patients]) ]
-    ]
+    dashboard = controller_path == "admins/dashboard"
+    items = [ [ "首页", admins_root_path, :home, dashboard && (action_name == "index" || user_access.global_admin?) ] ]
+    if user_access.coordinate_orders? && !user_access.global_admin?
+      items << [ "共享待办", admins_tasks_path, :bell, dashboard && action_name == "tasks" ]
+    end
+    items << [ "预约订单", admins_orders_path, :calendar, controller_path == "admins/orders" ] if user_access.read_orders?
+    items << [ "用户列表", admins_users_path, :users, controller_path.in?(%w[admins/users admins/patients]) ]
+    if !user_access.global_admin? && Taker.manage?(current_admin, user_access)
+      items << [ "服务人员", admins_takers_path, :user, controller_path == "admins/takers" ]
+    end
     if current_admin.view_financial_records?
       items << [ "收款记录", admins_payment_records_path, :wallet, controller_path == "admins/financial_records" && request.path_parameters[:kind] == "payments" ]
     end

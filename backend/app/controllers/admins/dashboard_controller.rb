@@ -1,20 +1,37 @@
 module Admins
   class DashboardController < BaseController
     def index
-      @tasks = SharedTasks.new(user_access).summary if user_access.coordinate_orders?
-      @logs = Log.operations_visible_to(current_admin, access: user_access, include_memberships: user_access.statistics?).order(id: :desc).limit(6)
-      return unless user_access.statistics?
+      return unless user_access.coordinate_orders?
 
-      users = user_access.users
-      @users = users.count
-      @days = (6.days.ago.to_date..Date.current).to_a
-      counts = users.where(created_at: @days.first.in_time_zone..)
-        .group("DATE(created_at AT TIME ZONE 'Asia/Shanghai')").count
-      @new_users = @days.map { |day| counts.fetch(day, 0) }
-      return unless user_access.global_admin?
-
-      @apps = App.where(status: "active").count
-      @messages = Notification.where(status: "failed").count
+      now = Time.current
+      @day = now.to_date
+      @role = if user_access.global_admin? && user_access.statistics?
+        :chief
+      elsif current_admin.role == "customer_service"
+        :support
+      else
+        :operations
+      end
+      @kinds = SharedTasks.kinds(user_access)
+      tasks = SharedTasks.new(user_access, now)
+      orders = DashboardOrders.new(user_access, now, tasks)
+      @tasks = tasks.summary.slice(*@kinds.keys, "overdue")
+      if @role == :support
+        @priorities = orders.priorities
+        @priority_count = orders.priority_count
+      else
+        @progress = orders.progress
+        if @role == :chief
+          @trend = orders.trend
+          @apps = App.where(status: "active").count
+          @messages = Notification.where(status: "failed").count
+        else
+          @arrangements = orders.arrangements
+        end
+      end
+    rescue ActiveRecord::QueryCanceled, ActiveRecord::ConnectionTimeoutError, ActiveRecord::ConnectionNotEstablished => error
+      Rails.logger.warn("工作台暂时无法加载 (#{error.class})")
+      @unavailable = true
     end
 
     def tasks

@@ -1,0 +1,35 @@
+<% categories = home_kinds(%w[notice low appeal aftercare compensation collections refunds membership remedies])
+   groups = [["订单重要提醒", :bell, %w[notice]], ["评价跟进", :edit, %w[low appeal]], ["售后与补偿", :stethoscope, %w[aftercare compensation]],
+             ["收款与退款", :wallet, %w[collections refunds]], ["会员与权益", :gift, %w[membership remedies]]]
+   groups = groups.select { |_, _, keys| home_count(keys).positive? } %>
+<section class="card" aria-label="其他待办">
+  <div class="card-body px-3 px-sm-4 py-3">
+    <div class="d-flex gap-2 flex-wrap align-items-center">
+      <h2 class="card-title mb-0">其他待办</h2>
+      <span class="text-secondary"><%= groups.empty? ? "暂无待办" : "#{home_count(categories)} 件" %></span>
+      <div class="ms-auto"><%= render "zero_switch", keys: categories %></div>
+    </div>
+    <% if groups.any? %>
+      <div class="row mt-0 gy-3">
+        <% groups.each_with_index do |(label, icon, keys), i| %>
+          <div class="<%= class_names("col-12 col-sm-6 min-w-0 position-relative", groups.size > 4 ? "col-xl" : "col-lg", "ps-xl-4" => i.positive?) %>">
+            <% if i.positive? %><span class="d-none d-xl-block position-absolute top-0 bottom-0 start-0 border-start"></span><% end %>
+            <% if icon == :bell %>
+              <%= link_to admins_tasks_path(desk: "notice"), class: "d-block text-decoration-none text-body", data: { task: "notice" } do %>
+                <span class="h4 mb-2 d-flex align-items-center gap-2"><%= home_icon(icon, "text-primary") %><%= label %><%= home_icon(:chevron_right, "icon-sm text-secondary") %></span>
+                <strong class="h1 text-primary me-2"><%= @tasks["notice"] %></strong><span class="text-secondary small">件</span>
+                <span class="d-block small text-secondary mt-1">发送失败或结果待核实</span>
+              <% end %>
+            <% else %>
+              <h3 class="h4 d-flex align-items-center gap-2 mb-1"><%= home_icon(icon, "text-primary") %><%= label %></h3>
+              <% home_kinds(keys).each do |key| %>
+                <%= render "task_link", key: key, spread: true if @tasks[key].positive? %>
+              <% end %>
+            <% end %>
+          </div>
+        <% end %>
+      </div>
+    <% end %>
+    <%= render "zeros", keys: categories %>
+  </div>
+</section>
