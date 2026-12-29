@@ -31,6 +31,10 @@ namespace :api do
       as: :appointment_supplement_refunds, format: false
     get "appointments/:number/refund_estimate", to: "appointment_estimates#show", format: false
     get "appointments/:number/supplements/:segment_number/refund_estimate", to: "appointment_estimates#show", format: false
+    post "appointments/:number/refunds/preview", to: "appointment_refund_actions#preview", format: false
+    post "appointments/:number/refunds", to: "appointment_refund_actions#create", format: false
+    post "appointments/:number/supplements/:segment_number/refunds/preview", to: "appointment_refund_actions#preview", format: false
+    post "appointments/:number/supplements/:segment_number/refunds", to: "appointment_refund_actions#create", format: false
     get "appointments/:number/benefit_requests", to: "appointment_benefits#benefit_requests", format: false
     get "appointments/:number/pass_returns", to: "appointment_benefits#pass_returns", format: false
     post "appointments/:number/benefit_requests/preview", to: "appointment_benefit_actions#preview_benefits", format: false
@@ -63,6 +67,8 @@ namespace :api do
     resources :hospitals, only: :index
     resources :patients, only: %i[index create show], format: false
     patch "patients/:id", to: "patients#update", format: false
+    get "staff/profile", to: "staff#profile", format: false
+    get "staff/schedule", to: "staff#schedule", format: false
     resources :services, only: %i[index show], format: false
     get "services/:id/cover/:key", to: "services#cover", as: :service_cover,
       constraints: { id: /[1-9]\d*/, key: /[a-f0-9]{64}/ }, format: false
