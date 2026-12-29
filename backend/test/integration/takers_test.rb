@@ -29,13 +29,29 @@ class TakersTest < ActionDispatch::IntegrationTest
     fields = css_select("#{form} [name^='taker[']").map { |field| field["name"] }
     assert_includes fields, "taker[name]"
     get edit_admins_taker_path(@row)
-    assert_select "#taker_nickname[required][placeholder='填写展示名称']"
+    assert_select "#taker_nickname[required][placeholder='填写对外昵称']"
     assert_equal titles, css_select("#{form} > section.card > .card-header .card-title").map(&:text)
     assert_select "#{form} > div.card [data-admin-submit]", count: 1
     assert_equal fields, css_select("#{form} [name^='taker[']").map { |field| field["name"] }
     get admins_takers_path
     assert_select ".list-name-wide a", text: @row.name
     assert_select ".marketing-summary.flex-wrap", text: "139****6237"
+    assert_select "th", text: "对外昵称"
+    assert_select "td[data-label='对外昵称']", text: /小雅/
+  end
+
+  test "personnel status stays in the header and notes span the row on both forms" do
+    { new_admins_taker_path => "待审核", edit_admins_taker_path(@row) => "休息中" }.each do |path, status|
+      get path
+      assert_select "form[data-admin-form] > section.card:first-of-type" do
+        assert_select ".card-header .badge", text: status, count: 1
+        assert_select ".card-header button[aria-label='查看人员状态说明'][type=button]"
+        assert_select ".card-body .badge", count: 0
+        assert_select "label[for=taker_nickname]", text: "对外昵称"
+        assert_select ".card-body .row > .col-md-6", count: 4
+        assert_select ".card-body .row > .col-12:not(.col-md-6) > textarea#taker_note"
+      end
+    end
   end
 
   test "offline recruitment protects identity, status and review fields, deduplicating forms only" do

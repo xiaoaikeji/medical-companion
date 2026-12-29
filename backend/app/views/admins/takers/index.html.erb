@@ -18,7 +18,7 @@
     <%= admin_list_search admins_takers_path, label: "搜索服务人员", date_search: true do |f| %>
       <% @filters.slice(:status, :binding, :basis, :from_area).each do |key, value| %><%= f.hidden_field key, value: value %><% end %>
       <% @origin.fetch(:back, {}).each do |key, value| %><%= hidden_field_tag "back[#{key}]", value %><% end %>
-      <div class="list-keyword"><%= f.search_field :q, value: @filters[:q], size: nil, class: "form-control", placeholder: "姓名 / 展示名 / 电话", aria: { label: "姓名、展示名称或联系电话" } %></div>
+      <div class="list-keyword"><%= f.search_field :q, value: @filters[:q], size: nil, class: "form-control", placeholder: "姓名 / 昵称 / 电话", aria: { label: "姓名、对外昵称或联系电话" } %></div>
       <div class="list-area min-w-0">
         <% hint = @filters[:basis] ? "主地区" : "服务范围覆盖的地区" %>
         <%= render "admins/shared/area_select", id: "area_id", name: "area_id", label: hint, placeholder: hint, area: @location %>
@@ -36,7 +36,7 @@
       <thead><tr>
         <th class="list-column-id px-2">ID</th>
         <th class="px-2 col-xl-1">姓名</th>
-        <th class="px-2">展示名称</th>
+        <th class="px-2">对外昵称</th>
         <th class="px-2 list-column-phone">联系电话</th>
         <th class="px-2">主地区</th>
         <th class="px-2">服务范围</th>
@@ -51,7 +51,7 @@
           <tr>
             <%= admin_list_id(row.id) %>
             <td class="px-2 list-name-wide"><%= render "admins/shared/list_text", text: row.name, fit: true, url: detail %></td>
-            <td class="px-2" data-label="展示名称"><div class="flex-fill min-w-0"><%= render "admins/shared/list_text", text: row.nickname, fit: true %></div></td>
+            <td class="px-2" data-label="对外昵称"><div class="flex-fill min-w-0"><%= render "admins/shared/list_text", text: row.nickname, fit: true %></div></td>
             <td class="px-2 marketing-summary text-nowrap flex-wrap" data-label="联系电话"><%= taker_phone(row) %></td>
             <td class="px-2" data-label="主地区"><div class="flex-fill min-w-0"><%= render "admins/shared/list_text", text: row.area.fullname, fit: true %></div></td>
             <td class="px-2" data-label="服务范围"><div class="flex-fill min-w-0"><%= render "admins/shared/list_text", text: row.range_label(@areas), fit: true %></div></td>

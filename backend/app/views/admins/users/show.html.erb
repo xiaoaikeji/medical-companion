@@ -51,7 +51,7 @@
     <div class="card-body">
       <% if @taker %>
         <%= render "admins/shared/field_rows", spacious: true, columns: 3, fields: {
-              "展示名称" => @taker.nickname, "入驻审核" => @taker.review_result, "人员状态" => taker_badge(@taker) } %>
+              "对外昵称" => @taker.nickname, "入驻审核" => @taker.review_result, "人员状态" => taker_badge(@taker) } %>
       <% else %>
         <span>入驻审核 · <%= @review_result %></span>
       <% end %>
