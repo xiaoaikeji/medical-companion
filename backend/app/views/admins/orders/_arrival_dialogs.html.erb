@@ -4,7 +4,7 @@
               "requested" => "已核实下单人主动申请取消" }
    url = fulfillment_admins_order_path(order, @context) %>
 <% actions.each do |key, (label, icon, prompt)| %>
-  <%= render layout: "admins/shared/action_dialog", locals: { modal_id: "arrival-#{key}", title: label, url: url, icon: icon,
+  <%= render layout: "admins/shared/action_dialog", locals: { scrollable: true, modal_id: "arrival-#{key}", title: label, url: url, icon: icon,
         danger: key.in?(%w[absent cancel]), submit_label: label,
         fields: { "订单编号" => order.order_no, "预约时间" => admin_list_time(order.scheduled_at), "承接人员" => @invited_name } } do %>
     <%= hidden_field_tag :operation, key %>

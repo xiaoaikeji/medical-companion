@@ -113,7 +113,8 @@ window.addEventListener("pageshow", (event) => {
 
 document.addEventListener("shown.bs.modal", (event) => {
   if (event.target.matches("[data-plugin-dialog]")) {
-    event.target.querySelector("input[type=text]")?.focus();
+    // Tom Select's generated search field opens the menu on focus.
+    event.target.querySelector("input[type=text][name]:enabled")?.focus();
   }
 });
 

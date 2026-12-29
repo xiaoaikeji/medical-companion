@@ -301,6 +301,8 @@ class AppointmentChangesTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "a[href=?]", admins_orders_path(context)
     assert_select "#offer-change select[data-enhanced-select]"
+    assert_select "#change form .col-sm label.required", count: 2
+    assert_select "#offer-change .modal-dialog-scrollable"
     form = { operation: "propose", version: row.reload.lock_version, ticket: css_select("#offer-change option").last["value"] }
     post change_arrangement_admins_order_path(row, context), params: form
     assert_redirected_to admins_order_path(row, context.merge(anchor: "change"))

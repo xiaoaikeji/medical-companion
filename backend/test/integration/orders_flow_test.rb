@@ -321,6 +321,8 @@ class OrdersFlowTest < ActionDispatch::IntegrationTest
     get admins_order_path(@waiting, filters.merge(plan_date: @at.to_date.iso8601, plan_time: "11:00"))
     assert_response :ok
     assert_select "#offer-coordination .modal-title", text: "提出协调方案"
+    assert_select "#coordination form .col-sm label.required", count: 2
+    assert_select "#offer-coordination .modal-dialog-scrollable"
     assert_select "script[src*='enhanced_select']", count: 1
     assert_select "link[href*='tom-select.bootstrap5']", count: 1
     assert_select "#offer-coordination select[name=ticket][data-enhanced-select=search][data-inline-dropdown][required][placeholder='请选择服务人员']"

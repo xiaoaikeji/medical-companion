@@ -55,12 +55,12 @@
             <% @context.except(:back).each do |key, value| %><%= hidden_field_tag key, value %><% end %>
             <% @context[:back]&.each do |key, value| %><%= hidden_field_tag "back[#{key}]", value %><% end %>
             <% if @candidates == [] %><%= hidden_field_tag :candidates, 1 %><% end %>
-            <div class="col-12 col-sm-5 col-lg-3">
-              <%= label_tag :change_date, "服务日期", class: "form-label" %>
+            <div class="col-12 col-sm">
+              <%= label_tag :change_date, "服务日期", class: "form-label required" %>
               <%= render "admins/shared/date_field", id: "change_date", name: "change_date", label: "服务日期", value: @time_change.to_date.iso8601, required: true, clearable: false %>
             </div>
-            <div class="col-12 col-sm-4 col-lg-3">
-              <%= label_tag :change_time, "开始时间", class: "form-label" %>
+            <div class="col-12 col-sm">
+              <%= label_tag :change_time, "开始时间", class: "form-label required" %>
               <%= render "admins/shared/time_field", id: "change_time", name: "change_time", label: "开始时间", value: @time_change.strftime("%H:%M"), required: true %>
             </div>
             <div class="col-auto"><button class="btn btn-primary" type="submit"><%= render "layouts/admins/icon", name: :search %>查询人选</button></div>
@@ -123,18 +123,18 @@
 </section>
 <% if @options.present? %>
   <%= render "admins/shared/enhanced_select_assets" %>
-  <%= render layout: "admins/shared/action_dialog", locals: { modal_id: "offer-change", title: "提出变更方案", url: url,
+  <%= render layout: "admins/shared/action_dialog", locals: { scrollable: true, modal_id: "offer-change", title: "提出变更方案", url: url,
         submit_label: "保存方案", icon: :check, fields: fields.merge("方案时间" => admin_list_time(@time_change), "费用变化" => order_amount(0)) } do |f| %>
     <%= hidden_field_tag :version, order.lock_version %>
     <%= hidden_field_tag :operation, "propose" %>
-    <p>保存后须下单人确认，旧方案失效。暂不占用新时段。</p>
     <%= f.label :ticket, "可接人员", for: "change-ticket", class: "form-label required" %>
     <%= f.select :ticket, @options.map { |choice| [choice.label, choice.ticket] }, { include_blank: true },
           id: "change-ticket", class: "form-select", required: true, placeholder: "请选择服务人员", data: { enhanced_select: "search", inline_dropdown: true } %>
+    <p class="mt-3 mb-0">保存后须下单人确认，旧方案失效。暂不占用新时段。</p>
   <% end %>
 <% end %>
 <% actions.each do |key, (label, description, icon)| %>
-  <%= render layout: "admins/shared/action_dialog", locals: { modal_id: "change-#{key}", title: label, url: url,
+  <%= render layout: "admins/shared/action_dialog", locals: { scrollable: true, modal_id: "change-#{key}", title: label, url: url,
         submit_label: (key == "refund" ? "确认取消并转核实" : label), icon: icon, danger: key == "refund", fields: fields } do %>
     <%= hidden_field_tag :operation, key %>
     <%= hidden_field_tag :version, order.lock_version %>

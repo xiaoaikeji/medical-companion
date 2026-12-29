@@ -172,7 +172,7 @@ class AppointmentFulfillmentTest < ActionDispatch::IntegrationTest
     end
     old = row.reload.lock_version
     get admins_order_path(row)
-    assert_select "#arrival-approve"
+    assert_select "#arrival-approve .modal-dialog-scrollable"
     post arrival_evidence_admins_order_path(row), params: { version: old, evidence: "location" }
     assert_response :success
     assert_includes response.headers["Cache-Control"], "no-store"
