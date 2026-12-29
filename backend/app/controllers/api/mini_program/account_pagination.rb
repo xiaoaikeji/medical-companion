@@ -6,7 +6,15 @@ module Api
 
       private
 
-      def render_account_page(scope, label, owner_key: :user_id)
+      def render_account_page(scope, label, owner_key: :user_id, &serialize)
+        render_account_rows(label, serialize) do |before_id, limit|
+          records = scope.where(owner_key => @user.id).order(id: :desc)
+          records = records.where("id < ?", before_id) if before_id
+          records.limit(limit).to_a
+        end
+      end
+
+      def render_account_rows(label, serialize)
         query = request.query_parameters
         raw = query["before_id"]
         before_id = Directory.id(raw) if raw.is_a?(String)
@@ -16,11 +24,9 @@ module Api
         end
 
         result = with_current_user do
-          records = scope.where(owner_key => @user.id).order(id: :desc)
-          records = records.where("id < ?", before_id) if before_id
-          rows = records.limit(PAGE_SIZE + 1).to_a
+          rows = yield before_id, PAGE_SIZE + 1
           page = rows.first(PAGE_SIZE)
-          items = yield page
+          items = serialize.call(page)
           { items: items, next_before_id: (page.last.id if rows.size > PAGE_SIZE) }
         end
         render json: result
