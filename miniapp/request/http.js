@@ -35,7 +35,7 @@ export function responseData(appId, response, expectedStatus) {
   throw error
 }
 
-export async function requestApp(appId, path, { method = 'GET', data, upload, token, expectedStatus } = {}) {
+export async function requestApp(appId, path, { method = 'GET', data, upload, token, expectedStatus, onConflict } = {}) {
   if (!appId || !API_ORIGIN) throw new Error('请先配置当前小程序的后台地址')
   let response
   try {
@@ -59,6 +59,8 @@ export async function requestApp(appId, path, { method = 'GET', data, upload, to
   } catch {
     throw new Error('网络连接失败，请重试')
   }
+  // Only the calling operation can project a conflict. Never attach the raw body to an error.
+  if (response.statusCode === 409 && onConflict) onConflict(response.data)
   return responseData(appId, response, expectedStatus)
 }
 
