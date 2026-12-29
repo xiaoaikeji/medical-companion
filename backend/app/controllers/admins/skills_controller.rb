@@ -8,13 +8,16 @@ module Admins
       rows = rows.where("name ILIKE ?", "%#{Skill.sanitize_sql_like(@filters[:q])}%") if @filters[:q]
       rows = rows.where(kind: @filters[:kind]) if @filters[:kind]
       rows = rows.where(enabled: @filters[:state] == "active") if @filters[:state]
-      @pagy, @items = pagy(rows)
+      @pagy, @items = directory_page(rows, @context[:page])
+      @context[:page] = @pagy.page if @context[:page]
       @registered = @manage ? TakerSkill.where(skill_id: @items.map(&:id), taker_id: Taker.live.select(:id)).distinct.pluck(:skill_id) : []
       @counts = ServiceSkill.where(skill_id: @items.map(&:id)).group(:skill_id).distinct.count(:service_id)
     end
 
     def show
-      @pagy, @services = pagy(Service.where(id: @skill.service_skills.select(:service_id)).order(:id), page: Directory.id(params[:related]) || 1)
+      rows = Service.where(id: @skill.service_skills.select(:service_id)).order(:id)
+      @pagy, @services = directory_page(rows, @context[:related])
+      @context[:related] = @pagy.page if @context[:related]
     end
 
     def new
@@ -60,6 +63,13 @@ module Admins
 
     private
 
+    def directory_page(rows, page)
+      pager, records = pagy(rows, page: page || 1)
+      return [ pager, records ] if pager.page <= pager.last
+
+      pagy(rows, page: pager.last, count: pager.count)
+    end
+
     def load_scope
       rights = Catalog.access(current_admin, "service", user_access)
       @manage = rights.include?(:manage)
@@ -68,7 +78,15 @@ module Admins
       @filters = { q: user_list_query&.first(80), kind: Directory.id(params[:kind]).presence_in(Skill::KINDS.keys),
         state: params[:state].presence_in(%w[active disabled]) }.compact
       @context = @filters.merge(list_page_params)
-      @skill = Skill.find(params[:id]) if params[:id]
+      return unless params[:id]
+
+      @skill = Skill.find(params[:id])
+      @context[:related] = Directory.id(params[:related]) if params[:related].present?
+      if (service_id = Directory.id(params[:service_id]))
+        @context[:service_id] = service_id
+        origin = params.permit(service_list: %i[q state category_id page])[:service_list]
+        @context[:service_list] = origin if origin.present?
+      end
     end
   end
 end

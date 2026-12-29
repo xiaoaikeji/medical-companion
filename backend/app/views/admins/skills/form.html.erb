@@ -1,5 +1,7 @@
 <% row = @skill; title = row.persisted? ? "编辑技能资质" : "新增技能资质" %>
 <% content_for :title, title %>
+<% from_detail = @context[:service_id] || @context[:related] %>
+<% back = from_detail ? admins_skill_path(row, @context) : admins_skills_path(@context) %>
 <%= render "admins/shared/enhanced_select_assets" %>
 <% if row.persisted? %>
   <% count = row.service_skills.distinct.count(:service_id) %>
@@ -7,20 +9,20 @@
 <% end %>
 <%= render layout: "admins/shared/list_page_header", locals: { title: title, icon: :settings, impact: impact } do %>
   <% if count&.positive? %><%= link_to "#{count} 个关联服务", admins_skill_path(row, @context), class: "text-nowrap" %><% end %>
-  <%= admin_action_link "返回列表", admins_skills_path(@context), icon: :arrow_left %>
+  <%= admin_action_link (from_detail ? "返回详情" : "返回列表"), back, icon: :arrow_left %>
 <% end %>
 <%= form_with model: row, url: (row.persisted? ? admins_skill_path(row, @context) : admins_skills_path(@context)), class: "card", data: { admin_form: true } do |f| %>
   <%= f.hidden_field :revision, value: @input ? @input[:revision] : row.revision %>
   <%= render layout: "admins/shared/form_section", locals: { title: "基本信息", first: true } do %>
-    <%= render "admins/services/field", f: f, field: :name, label: "名称", value: row.name, required: true %>
-    <%= render "admins/services/field", f: f, field: :kind, label: "类型", value: row.kind, options: (row.persisted? ? Skill::KINDS.slice(row.kind) : Skill::KINDS).invert, required: true, help: "创建后类型固定。服务编辑页会按类型分开显示。" %>
-    <%= render "admins/services/field", f: f, field: :sort, label: "排序", value: row.sort, required: true, help: "数值小的排在前面。" %>
+    <%= render "admins/services/field", f: f, field: :name, label: "名称", value: row.name, required: true, feedback: true %>
+    <%= render "admins/services/field", f: f, field: :kind, label: "类型", value: row.kind, options: Skill::KINDS.invert, fixed: row.persisted?, required: true, feedback: true, help: "创建后类型固定。服务编辑页会按类型分开显示。" %>
+    <%= render "admins/services/field", f: f, field: :sort, label: "排序", value: row.sort, required: true, feedback: true, help: "数值小的排在前面。" %>
     <div class="col-12 col-md-6">
       <div class="form-label">状态</div>
       <%= render "admins/shared/segments", form: f, field: :enabled, label: "状态", choices: { "1" => "启用", "0" => "停用" },
             value: (@input ? @input[:enabled] == "1" : row.enabled?) ? "1" : "0" %>
     </div>
-    <%= render "admins/services/field", f: f, field: :note, label: "内部备注", value: row.note, full: true %>
+    <%= render "admins/services/field", f: f, field: :note, label: "内部备注", value: row.note, full: true, feedback: true %>
   <% end %>
   <%= render layout: "admins/shared/form_section", locals: { title: "认定要求" } do %>
     <% Skill::CHECKS.each do |key, label| %>
@@ -33,7 +35,7 @@
     <% end %>
   <% end %>
   <div class="<%= admin_form_actions_class("card-footer bg-transparent") %>">
-    <%= admin_action_link "取消", admins_skills_path(@context), icon: :close %>
+    <%= admin_action_link "取消", back, icon: :close %>
     <%= render "admins/shared/submit_button", label: "保存", icon: :save %>
   </div>
 <% end %>

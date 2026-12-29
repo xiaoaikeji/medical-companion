@@ -46,7 +46,7 @@
           <span class="text-secondary">第 <%= index + 1 %> 组</span>
           <% group.each do |id| %>
             <% skill = by_id.fetch(id) %>
-            <%= link_to skill.name + (skill.enabled? ? "" : "（已停用）"), admins_skill_path(id, service_id: s.id), class: "badge text-wrap bg-#{skill.enabled? ? 'blue' : 'secondary'}-lt" %>
+            <%= link_to skill.name + (skill.enabled? ? "" : "（已停用）"), admins_skill_path(id, service_id: s.id, service_list: @context.presence), class: "badge text-wrap bg-#{skill.enabled? ? 'blue' : 'secondary'}-lt" %>
           <% end %>
         </div>
       <% end %>

@@ -11,6 +11,63 @@ class SkillDirectoryTest < ActionDispatch::IntegrationTest
     App.create!(provider: "wechat", status: "active", appid: "care", appsecret: SecureRandom.hex)
   end
 
+  test "skill results fill empty space and recover from removed pages" do
+    get admins_skills_path
+    assert_select "main .container-xl.flex-fill section.card.flex-fill .empty-title", text: "暂无技能或资质"
+    assert_select "form.list-search input[name=q]"
+    assert_select "table, .pagination", count: 0
+    skills = 21.times.map { |i| Skill.create!(kind: 1, name: "院内引导#{i}", sort: i) }
+    get admins_skills_path(kind: 1, state: "active", q: "院内", page: 99)
+    assert_select ".pagination [aria-current=page]", text: "2"
+    assert_select "td.list-name-wide a.text-truncate-2", text: skills.last.name
+    assert_select "section.card.flex-fill", count: 0
+    assert_select "a[href=?]", edit_admins_skill_path(skills.last, kind: 1, state: "active", q: "院内", page: 2)
+    get admins_skills_path(q: "未开通")
+    assert_select "section.card.flex-fill .empty-title", text: "暂无符合条件的技能或资质"
+    get admins_skill_path(skills.first)
+    assert_select "section.card.flex-fill .empty-title", text: "暂无关联服务"
+  end
+
+  test "skill form keeps the stored type and identifies invalid fields without discarding changes" do
+    row = Skill.create!(kind: 2, name: "急救员证", sort: 3)
+    get new_admins_skill_path(kind: 2)
+    assert_select "select#skill_kind option[value='2'][selected]"
+    get edit_admins_skill_path(row)
+    assert_select "input#skill_kind[disabled][value=资质]"
+    assert_select "input[name='skill[kind]'][type=hidden][value='2']"
+    post admins_skills_path, params: { skill: @fields.merge(note: "保留草稿") }
+    assert_response :unprocessable_content
+    assert_select ".alert", text: /名称在同一类型中已存在/
+    assert_select "#name-error", text: /同一类型/
+    assert_select "#skill_note[value=保留草稿]"
+    patch admins_skill_path(row), params: { skill: @fields.merge(revision: row.revision, sort: 2_147_483_648, note: "等待核对") }
+    assert_response :unprocessable_content
+    assert_select ".alert", text: /排序必须是 -2147483648 至 2147483647 之间的整数/
+    assert_select "#sort-error", text: /必须是/
+    assert_select "#skill_sort[value='2147483648']"
+    assert_select "#skill_note[value=等待核对]"
+    assert_equal 3, row.reload.sort
+  end
+
+  test "skill detail retains the service list origin and separates both page numbers" do
+    row = Skill.create!(kind: 1, name: "住院陪护")
+    category = Category.create!(name: "院内陪护", kind: "service")
+    service = Service.create!(name: "住院期间陪护", category: category, price: 100, enabled: false, duration: 60, location_type: "home")
+    ServiceSkill.replace!(service, [ [ row.id ] ])
+    filters = { q: "住院", category_id: category.id, page: 2, state: "paused" }
+    source = { service_id: service.id, service_list: filters }
+    get admins_service_path(service, filters)
+    assert_select "a[href=?]", admins_skill_path(row, source), text: row.name
+    get admins_skill_path(row, source)
+    assert_select "a[href=?]", admins_service_path(service, filters), text: "返回服务详情"
+    assert_select "a[href=?]", edit_admins_skill_path(row, source), text: "编辑"
+    get edit_admins_skill_path(row, source)
+    assert_select "a[href=?]", admins_skill_path(row, source), text: "取消"
+    get admins_skill_path(row, kind: 1, page: 2, related: 98)
+    assert_select ".list-group-item a[href=?]", admins_service_path(service, kind: 1, page: 2, skill_id: row.id, related: 1)
+    assert_select "a[href=?]", admins_skills_path(kind: 1, page: 2), text: "返回列表"
+  end
+
   test "directory permissions filters stale forms and change history" do
     get new_admins_skill_path
     assert_response :success
