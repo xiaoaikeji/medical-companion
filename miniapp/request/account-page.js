@@ -68,8 +68,15 @@ const appointmentActions = new Set([
   'coordination/receipt', 'coordination/response',
   'completion/early_agreement', 'completion/confirm',
   'complaints', 'complaints/withdraw', 'cancellation', 'review',
+  'refunds/preview', 'refunds',
   'benefit_requests/preview', 'benefit_requests', 'pass_returns/preview', 'pass_returns',
 ])
+
+function allowedAppointmentAction(action, number) {
+  if (appointmentActions.has(action)) return true
+  const match = typeof action === 'string' && /^supplements\/([0-9]{12})\/refunds(?:\/preview)?$/.exec(action)
+  return !!match && match[1] !== number
+}
 
 // A draft belongs to the buyer who read the order. Never send the local owner
 // or replay a write after renewal. An ambiguous result must be read back first.
@@ -82,7 +89,7 @@ export async function postAppointmentAction(target, action, data, project) {
 
   verifyBuyer()
   if (!isRecord(target) || typeof number !== 'string' || !/^\d{12}$/.test(number) ||
-      !nonNegativeInt(version) || !appointmentActions.has(action)) throw new Error('请重新核对原预约')
+      !nonNegativeInt(version) || !allowedAppointmentAction(action, number)) throw new Error('请重新核对原预约')
   if (appointmentWrites.has(number)) throw new Error('原预约正在处理，请稍候')
   appointmentWrites.add(number)
   try {

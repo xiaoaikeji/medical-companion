@@ -170,3 +170,115 @@ test('blocks guest preview wrong app and late responses after account app or sig
   await assert.rejects(() => outReq, /已退出登录/)
   assert.deepEqual(plain(signingOut.writes), writesAfterSignOut)
 })
+
+const target = { owner: 'a', number: ORDER_NO, version: 2 }
+const confirm = 'af'.repeat(32)
+const reason = '请核对本笔费用'
+const base = baseEstimate({ requested_cents: 900, suggested_cents: 800, basis: 'limit', confirmation: confirm })
+const supplement = baseEstimate({ segment_number: SEGMENT_NO, version: 8, requested_cents: 1, suggested_cents: 800,
+  basis: 'unused', confirmation: 'ad'.repeat(32) })
+
+function receipt(q) {
+  return { number: ORDER_NO, segment_number: q.segment_number, version: q.version + 1, requested_cents: q.requested_cents,
+    amount_cents: q.amount_cents, status: 'requested', requested_at: '2026-12-29T01:05:00.000Z' }
+}
+
+function forActions(...replies) {
+  const rt = accountRuntime('appointment-estimates', [
+    'previewAppointmentRefund', 'previewAppointmentSupplementRefund', 'readAppointmentRefundEstimate',
+    'requestAppointmentRefund', 'requestAppointmentSupplementRefund',
+  ], replies)
+  rt.profile.value = { user_no: 'a' }
+  return rt
+}
+
+test('keeps the requested amount separate from the reservation and only submits on confirmation', async () => {
+  const rt = forActions(ok({ ...base, ticket: 'private' }), ok({ ...receipt(base), refund_no: 'internal', approved_cents: 7 }))
+  const q = await rt.previewAppointmentRefund(target, 900)
+  assert.deepEqual(plain(q), base)
+  assert.equal(Object.isFrozen(q), true)
+  assert.equal(rt.calls.length, 1)
+  assert.equal(rt.calls[0].method, 'POST')
+  assert.ok(rt.calls[0].url.endsWith('/appointments/' + ORDER_NO + '/refunds/preview'))
+  assert.deepEqual(plain(rt.calls[0].data), { version: 2, requested_cents: 900 })
+  assert.deepEqual(plain(await rt.requestAppointmentRefund(target, q, '  ' + reason + ' ')), receipt(base))
+  assert.ok(rt.calls[1].url.endsWith('/appointments/' + ORDER_NO + '/refunds'))
+  assert.deepEqual(plain(rt.calls[1].data), { version: 2, requested_cents: 900, confirmation: confirm, reason })
+  assert.equal(rt.writes.length, 0)
+})
+
+test('an unused supplement occupies the full balance on its own payment version', async () => {
+  const rt = forActions(ok(supplement), ok(receipt(supplement)))
+  const t = { ...target, version: 8 }
+  const q = await rt.previewAppointmentSupplementRefund(t, SEGMENT_NO, 1)
+  assert.deepEqual(plain(q), supplement)
+  assert.deepEqual(plain(await rt.requestAppointmentSupplementRefund(t, SEGMENT_NO, q, reason)), receipt(supplement))
+  const suffix = '/appointments/' + ORDER_NO + '/supplements/' + SEGMENT_NO + '/refunds'
+  assert.ok(rt.calls[0].url.endsWith(suffix + '/preview'))
+  assert.ok(rt.calls[1].url.endsWith(suffix))
+  assert.deepEqual(plain(rt.calls[1].data), { version: 8, requested_cents: 1, confirmation: q.confirmation, reason })
+})
+
+test('an unspecified amount stays null and GET estimates cannot authorize a submission', async () => {
+  const quote = baseEstimate({ confirmation: confirm })
+  const rt = forActions(ok(quote), ok(quote), ok(receipt(quote)))
+  const old = await rt.readAppointmentRefundEstimate(ORDER_NO)
+  assert.equal('confirmation' in old, false)
+  await assert.rejects(() => rt.requestAppointmentRefund(target, old, reason))
+  const q = await rt.previewAppointmentRefund(target)
+  assert.deepEqual(plain(await rt.requestAppointmentRefund(target, q, reason)), receipt(quote))
+  assert.deepEqual(plain(rt.calls[1].data), { version: 2, requested_cents: null })
+  assert.deepEqual(plain(rt.calls[2].data), { version: 2, requested_cents: null, confirmation: confirm, reason })
+})
+
+test('rejects another payment, invalid request, unsafe text or stale preview before sending', async () => {
+  const rt = forActions()
+  for (const value of [null, ORDER_NO, 'invalid', SEGMENT_NO + '/refunds']) {
+    await assert.rejects(() => rt.previewAppointmentSupplementRefund(target, value))
+    await assert.rejects(() => rt.requestAppointmentSupplementRefund(target, value, base, reason))
+  }
+  for (const amount of [0, '500', -1, 0.1, Number.MAX_SAFE_INTEGER + 1]) {
+    await assert.rejects(() => rt.previewAppointmentRefund(target, amount))
+  }
+  for (const bad of [{ number: SEGMENT_NO }, { amount_cents: 1 }, { segment_number: SEGMENT_NO }, { version: 1 },
+    { confirmation: 'b'.repeat(63) }, { confirmation: 'Z'.repeat(64) }, { ticket: 'private' }]) {
+    await assert.rejects(() => rt.requestAppointmentRefund(target, { ...base, ...bad }, reason))
+  }
+  for (const note of ['   ', '1-2-3 45 67', '字'.repeat(301), {}, null]) {
+    await assert.rejects(() => rt.requestAppointmentRefund(target, base, note))
+  }
+  await assert.rejects(() => rt.requestAppointmentRefund(target, base, reason, 50))
+  await assert.rejects(() => rt.previewAppointmentRefund({ ...target, owner: 'b' }))
+  await assert.rejects(() => rt.requestAppointmentSupplementRefund(target, SEGMENT_NO, supplement, reason))
+  assert.equal(rt.calls.length, 0)
+})
+
+test('rejects a wrong amount, missing key, previous version or payment confirmation in an application receipt', async () => {
+  const badQuotes = [{ version: 4 }, { amount_cents: 900 }, { reserved_cents: 1 }, { segment_number: SEGMENT_NO },
+    { confirmation: null }, { confirmation: confirm.toUpperCase() }, { requested_cents: null }]
+  const badReceipts = [{ number: SEGMENT_NO }, { segment_number: undefined }, { version: 2 }, { status: 'succeeded' },
+    { requested_cents: 800 }, { amount_cents: 900 }, { requested_at: '2026-02-31T01:05:00.000Z' }]
+  const rt = forActions(...badQuotes.map(x => ok({ ...base, ...x })), ...badReceipts.map(x => ok({ ...receipt(base), ...x })))
+  for (const _ of badQuotes) await assert.rejects(() => rt.previewAppointmentRefund(target, 900))
+  for (const _ of badReceipts) await assert.rejects(() => rt.requestAppointmentRefund(target, base, reason))
+  assert.equal(rt.calls.length, badQuotes.length + badReceipts.length)
+  assert.equal(rt.writes.length, 0)
+})
+
+test('keeps one write per original order and discards stale responses without resending', async () => {
+  const gate = delayed(ok(receipt(base)))
+  const rt = forActions(gate.handler)
+  const pending = rt.requestAppointmentRefund(target, base, reason)
+  await gate.started
+  await assert.rejects(() => rt.requestAppointmentSupplementRefund({ ...target, version: 8 }, SEGMENT_NO, supplement, reason))
+  rt.profile.value = { user_no: 'b' }
+  gate.release()
+  await assert.rejects(() => pending)
+  assert.equal(rt.calls.length, 1)
+  for (const reply of [new Error('offline'), { statusCode: 409, data: { code: 'refund_unavailable' } }]) {
+    const failed = forActions(reply)
+    await assert.rejects(() => failed.requestAppointmentRefund(target, base, reason))
+    assert.equal(failed.calls.length, 1)
+    assert.equal(failed.writes.length, 0)
+  }
+})
