@@ -68,8 +68,9 @@ document.addEventListener("DOMContentLoaded", () => {
     const chips = box.querySelector(".tags-list");
     chips.parentElement.classList.replace("d-flex", "d-none");
     status.append(count, other);
-    query.after(status);
     const list = box.querySelector("[data-options]");
+    // Match the confirmed sample: the match count belongs inside the fixed result pane.
+    list.prepend(status);
     list.parentElement.classList.add("border-0");
     function describeCount() {
       const term = query.value.trim().toLowerCase();

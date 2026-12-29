@@ -24,7 +24,4 @@
   .service-condition-dialog [data-options] {
     block-size: var(--result-room);
   }
-  .service-condition-dialog [data-picker]:has([data-match-info]:not([hidden])) [data-options] {
-    block-size: calc(var(--result-room) - 1.5rem);
-  }
 }
