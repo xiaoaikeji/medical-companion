@@ -54,7 +54,8 @@ module Appointments
           correction: (order.fulfillment.dig("checkin_review", "note") if order.fulfillment["state"] == "rejected"),
           service: order.item["name"], start_at: order.scheduled_at,
           area: order.location["area"], hospital: order.location["hospital"], patient: order.snapshot.dig("patient", "name"),
-          contact: order.details.fetch("contact").slice("name", "phone"),
+          contact: order.current_contact.slice("name", "phone"),
+          remark: order.latest_contact_change&.fetch("remark")&.presence,
           address: (order.details["address"] if order.location["type"] == "home") }.compact
       end
     rescue ActiveRecord::RecordNotFound, ActiveRecord::LockWaitTimeout

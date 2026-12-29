@@ -107,6 +107,8 @@ namespace :api do
     post "pass_gifts/status", to: "pass_gifts#receipt", format: false
     resources :pass_offers, only: :index, format: false
     post "pass_offers/:id/quote", to: "pass_offers#quote", format: false
+    post "pass_offers/:id/cover/preview", to: "pass_covers#preview", format: false
+    post "pass_offers/:id/cover", to: "pass_covers#create", format: false
     get "membership/benefits", to: "membership_benefits#index", format: false
     resource :membership, only: %i[show create] do
       get :quote
@@ -155,6 +157,15 @@ namespace :api do
     get "staff/schedule/edit", to: "staff_schedule_edits#show", format: false
     post "staff/schedule/preview", to: "staff_schedule_edits#preview", format: false
     post "staff/schedule/confirm", to: "staff_schedule_edits#confirm", format: false
+    get "appointments/:number/complaints/:no/materials", to: "appointment_complaints#materials", format: false
+    post "appointments/:number/complaints/:no/materials/read", to: "appointment_complaints#read", format: false
+    post "appointments/:number/review/photos", to: "appointment_review_photos#create", format: false
+    get "staff/completed_orders/:number/review/photos", to: "staff_review_photos#show", format: false
+    post "staff/completed_orders/:number/review/photos", to: "staff_review_photos#create", format: false
+    post "staff/reviews/:number/appeal/photos", to: "staff_review_photos#appeal", format: false
+    get "appointments/:number/contact", to: "appointment_contacts#show", format: false
+    post "appointments/:number/contact", to: "appointment_contacts#create", format: false
+    post "appointments/:number/review/photos/read", to: "appointment_review_photo_reads#create", format: false
     get "staff/profile", to: "staff#profile", format: false
     get "staff/invitations", to: "staff_orders#invitations", format: false
     get "staff/invitations/:number/:attempt_no", to: "staff_orders#invitation", format: false
@@ -177,6 +188,7 @@ namespace :api do
     get "staff/schedule", to: "staff#schedule", format: false
     %w[people services].each do |collection|
       scope defaults: { collection: collection }, format: false do
+        post "#{collection}/:id/view", to: "catalog_views#create"
         get "#{collection}/favorites", to: "favorites#index"
         get "#{collection}/:id/favorite", to: "favorites#show"
         post "#{collection}/:id/favorite", to: "favorites#update"

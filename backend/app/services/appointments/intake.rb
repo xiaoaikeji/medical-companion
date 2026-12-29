@@ -2,6 +2,8 @@ module Appointments
   # The authenticated account and persisted calendars are the only sources of
   # identity and availability. No controller accepts a price or staffing verdict.
   class Intake
+    include ContactFields
+
     FIELDS = %i[service_id service_version patient_id patient_version area_id hospital_id hospital_name address at
       selected_skill_ids requested_taker_id contact emergency_contact accept_coordination].freeze
     class Invalid < StandardError; end
@@ -207,28 +209,6 @@ module Appointments
         raise Invalid, "请选择实际服务院区"
       end
       data
-    end
-
-    def contact(value)
-      raise Invalid, "请核对本单联系人" unless value.is_a?(Hash) && value.keys.to_set == %i[name phone].to_set
-
-      phone = plain_text(value[:phone], 30)
-      raise Invalid, "请核对本单电话" unless phone.match?(/\A\+?\d[\d ()-]*\d\z/) && phone.count("0-9").between?(5, 15)
-      { "name" => plain_text(value[:name], 100), "phone" => phone }
-    end
-
-    def plain_text(value, limit)
-      raise Invalid unless value.is_a?(String) && value.strip.size.between?(1, limit)
-      value.strip
-    end
-
-    def reject_document_copies!(patient, payload)
-      body = payload.to_json.downcase
-      raise Invalid if body.match?(/(?<!\d)\d{17}[\dx](?!\d)/)
-      Patient::DOCUMENTS.each_value do |field|
-        number = patient.public_send(field)
-        raise Invalid, "订单不能保存证件号码" if number && body.include?(number.downcase)
-      end
     end
   end
 end

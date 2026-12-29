@@ -84,7 +84,7 @@ module Api
         @user = @identity.user
         MiniProgramLogin.check_account!(@identity, @user)
         if controller_name.start_with?("appointment") ||
-            controller_name.in?(%w[patients patient_actions favorites people people_catalog staff_applications purchase_payments membership_benefits]) ||
+            controller_name.in?(%w[patients patient_actions favorites people people_catalog catalog_views staff_applications purchase_payments membership_benefits]) ||
             (action_name == "show" && controller_name.in?(%w[coupons pass_cards]))
           MiniProgramRole.check_buyer!(@identity, session_token, role_version)
         end

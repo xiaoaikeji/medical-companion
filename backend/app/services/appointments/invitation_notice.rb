@@ -40,12 +40,13 @@ module Appointments
       end
       return unless event.category == "appointment" && event.target_type == "Order"
       progress = BuyerProgress::ACTIONS.key?(event.action) || event.action == CoordinationNotice::EVENT
-      return unless progress || EVENTS.key?(event.action) || Change::ACTIONS.key?(event.action)
+      return unless progress || EVENTS.key?(event.action) || Change::ACTIONS.key?(event.action) || event.action == ContactChange::EVENT
       return if reminder && event.action != "appointment.invited"
       key = reminder ? REMINDER : event.action
 
       Order.transaction do
         order = Order.lock.find(event.target_id)
+        next contact_notice(order, event) if event.action == ContactChange::EVENT
         next BuyerNotice.new(order, event).queue if progress
         next change_notice(order, event) if Change::ACTIONS.key?(event.action)
         attempt = event.details["attempt_no"]
@@ -111,6 +112,26 @@ module Appointments
           idempotency_key: [ (notice ? event.id : request || attempt || event.id), *recipient ].join("."))
       end
     end
+
+    def self.contact_notice(order, event)
+      last = order.latest_contact_change
+      return unless event.source == "user" && event.status == "success" && event.actor_type == "User" &&
+        event.actor_id == order.user_id && Materials.open?(order) && !order.fulfillment["started_at"] &&
+        last && last["user_id"] == order.user_id && last["taker_user_id"] &&
+        event.details == last.slice("version", "attempt_no", "taker_id") &&
+        last["attempt_no"] == order.assignment["attempt_no"] && last["taker_id"] == order.taker_id &&
+        User.lock("FOR SHARE NOWAIT").exists?(id: order.user_id, status: "active") &&
+        Patient.active.lock("FOR SHARE NOWAIT").exists?(id: order.patient_id, user_id: order.user_id) &&
+        ContactChange.recipient(order) == last["taker_user_id"]
+
+      recipient = [ :taker, last["taker_user_id"] ]
+      target = verified_target(order, recipient)
+      return :pending unless target
+      Notifications.dispatch(event: event.action, subject: order, target: target,
+        messages: [ { id: "contact", type: "text", content: { text: "本单联系方式或备注有更新，请回到原预约查看" } } ],
+        idempotency_key: [ event.id, *recipient ].join("."))
+    end
+    private_class_method :contact_notice
 
     def self.leave_notice(event)
       Taker.transaction do

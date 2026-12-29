@@ -31,6 +31,7 @@ class Order < ApplicationRecord
   validates :payment_status, inclusion: { in: PAYMENTS.keys }
   validates :refund_status, inclusion: { in: REFUNDS.keys }
   validate :check_origin
+  validate :preserve_contacts, if: :will_save_change_to_details?
   validate :preserve_benefit_reviews, on: :update, if: :will_save_change_to_details?
   validate :preserve_checkout, on: :update
   validate :preserve_payment, on: :update
@@ -58,6 +59,22 @@ class Order < ApplicationRecord
   def fulfillment = details.fetch("fulfillment", {})
   def assignment = details.fetch("assignment", {})
   def coordination = assignment["coordination"] || {}
+
+  # The submitted contact is part of the immutable order origin. Subsequent
+  # changes apply only to this appointment, including after reassignment.
+  def latest_contact_change
+    history = details.fetch("contact_history", [])
+    raise KeyError unless history.is_a?(Array)
+    return if history.empty?
+
+    last = history.last
+    raise KeyError unless last.is_a?(Hash) && last["user_id"] == user_id && last["version"].is_a?(Integer) &&
+      last["version"].between?(1, lock_version) && last["contact"].is_a?(Hash) && last["remark"].is_a?(String)
+    last
+  end
+
+  def current_contact = (latest_contact_change || details).fetch("contact")
+  def current_remark = (latest_contact_change || details).fetch("remark", "")
 
   def invited?(attempt)
     status == "pending_confirmation" && taker_id.present? && assignment["status"] == "invited" &&
@@ -316,6 +333,24 @@ class Order < ApplicationRecord
     if will_save_change_to_checkout? || will_save_change_to_expires_at? || will_save_change_to_payable? || will_save_change_to_priced?
       errors.add(:base, "请保留已确认的价格、权益及付款截止时间")
     end
+  end
+
+  def preserve_contacts
+    previous = new_record? ? {} : details_in_database
+    unless new_record? || details.slice("remark") == previous.slice("remark")
+      errors.add(:base, "请保留下单时的备注")
+    end
+    return if details.slice("contact_history") == previous.slice("contact_history")
+
+    history = details["contact_history"]
+    prior = previous.fetch("contact_history", [])
+    return if persisted? && !supplement? && prior.is_a?(Array) && history.is_a?(Array) && history.length == prior.length + 1 &&
+      history.take(prior.length) == prior && history.last.is_a?(Hash) &&
+      history.last["version"] == lock_version + 1 && history.last["user_id"] == user_id &&
+      history.last["contact"].is_a?(Hash) && history.last["contact"].keys.sort == %w[name phone] &&
+      history.last["remark"].is_a?(String) && history.last["at"].present?
+
+    errors.add(:base, "请保留本单联系人变更记录")
   end
 
   def check_origin

@@ -283,6 +283,68 @@ class MiniProgramPeopleCatalogTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "explicit successful displays count once per buyer target and event across apps" do
+    event = "view_" + "a" * 24
+    visits = Log.where(actor_type: "User", actor_id: @buyer.id, action: %w[service.view taker.view])
+    service = "services/#{@service.id}/view"
+    read(@profile)
+    assert_empty visits
+    other = auth(@buyer, @apps.last)
+    [ [ @auth, @apps.first ], [ @auth, @apps.first ], [ other, @apps.last ] ].each do |headers, app|
+      post path(service, app), params: @query.merge(event_id: event), headers: headers, as: :json
+      assert_response :ok
+      assert_equal({ "recorded" => true }, response.parsed_body)
+    end
+    assert_equal 1, visits.count
+    post path("#{@profile}/view"), params: @query.merge(event_id: event), headers: @auth, as: :json
+    assert_response :ok
+    post path(service), params: @query.merge(event_id: event + "b"), headers: @auth, as: :json
+    assert_response :ok
+    assert_equal [ [ "Service", @service.id, "service.view", event ], [ "Taker", @taker.id, "taker.view", event ],
+      [ "Service", @service.id, "service.view", event + "b" ] ], visits.order(:id).pluck(:target_type, :target_id, :action, :correlation_id)
+    assert visits.reload.all? { |row| row.details.empty? && !row.user_agent && !row.ip_address }
+    assert_empty Favorite.where(user_id: @buyer.id)
+  end
+
+  test "views require user identity current area visible target and a strict body" do
+    url = path("#{@profile}/view")
+    data = @query.merge(event_id: "view_" + "b" * 24)
+    assert_no_difference -> { Log.where(action: %w[service.view taker.view]).count } do
+      post url, params: data, as: :json
+      assert_response :unauthorized
+      post url, params: data, headers: @auth.merge("X-Role-Version" => "0" * 64), as: :json
+      assert_response :conflict
+      [ @query, data.merge(area_id: 0), data.merge(event_id: "姓名"), data.merge(note: "无关"),
+        data.merge(area_id: @area.id.to_s), data.merge(event_id: data[:event_id] + "\n") ].each do |body|
+        post url, params: body, headers: @auth, as: :json
+        assert_response :bad_request
+      end
+      post url + "?x=1", params: data, headers: @auth, as: :json
+      assert_response :bad_request
+      post url, params: data.merge(area_id: 987654321), headers: @auth, as: :json
+      assert_response :unprocessable_content
+      @taker.update!(status: 3)
+      post url, params: data, headers: @auth, as: :json
+      assert_response :not_found
+    end
+  end
+
+  test "logging failure rolls back the view without interrupting the catalog" do
+    event = "view_" + "z" * 24
+    original = Log.method(:record!)
+    Log.define_singleton_method(:record!) do |**args|
+      row = original.call(**args)
+      raise "unavailable" if args[:action] == "taker.view"
+      row
+    end
+    post path("#{@profile}/view"), params: @query.merge(event_id: event), headers: @auth, as: :json
+    assert_response :service_unavailable
+    assert_not Log.exists?(correlation_id: event)
+    assert_equal @taker.id, read(@profile)["id"]
+  ensure
+    Log.define_singleton_method(:record!, original)
+  end
+
   private
 
   def approve_text(id)

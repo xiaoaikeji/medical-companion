@@ -137,12 +137,16 @@ module Api
         address = data[:address]
         raise InvalidAppointmentResult unless staff_text?(data[:patient]) && data[:patient] == row.snapshot.dig("patient", "name") &&
           contact.is_a?(Hash) && contact.keys.sort == %w[name phone] && contact.values.all? { |v| staff_text?(v) } &&
-          contact == row.details.fetch("contact").slice("name", "phone") &&
+          contact == row.current_contact.slice("name", "phone") &&
+          data[:remark] == row.latest_contact_change&.fetch("remark")&.presence &&
+          (data[:remark].nil? || (staff_text?(data[:remark]) && data[:remark].size <= 300)) &&
           address == (row.details["address"] if row.location["type"] == "home")
         required = row.snapshot.fetch("feedback_required") { row.service.rules.fetch("feedback_required", false) }
         raise InvalidAppointmentResult unless [ true, false ].include?(required)
-        { patient: data[:patient], contact: contact, address: address, arrival: arrival!(row),
+        result = { patient: data[:patient], contact: contact, address: address, arrival: arrival!(row),
           started_at: staff_time(row.fulfillment["started_at"]), feedback_required: required }
+        result[:remark] = data[:remark] if data[:remark]
+        result
       end
 
       def arrival!(row)
