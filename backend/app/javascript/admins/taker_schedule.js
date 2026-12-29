@@ -120,8 +120,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const mode = () => form.elements["shift[mode]"].value;
   const info = find("[data-mode-info]");
   const error = find("[data-schedule-error]");
-  const saveLabel = find("[data-save-label]");
-  const saveText = saveLabel.textContent;
+  const saveCount = find("[data-save-count]");
   const copy = find("#schedule-copy");
   const dateInput = find("#schedule-dates");
   let current = data.focus, loading = true;
@@ -148,7 +147,7 @@ document.addEventListener("DOMContentLoaded", () => {
       return cell;
     });
     find("[data-days-list]").replaceChildren(...buttons);
-    saveLabel.textContent = saveText + (changes.size ? "（" + changes.size + " 天）" : "");
+    saveCount.textContent = changes.size ? "（" + changes.size + " 天）" : "";
     find("[data-save-actions] [data-admin-submit]").disabled = !changes.size || !copy.hidden;
     find("[data-copy]").hidden = mode() === "restore";
   }
@@ -309,7 +308,8 @@ document.addEventListener("DOMContentLoaded", () => {
   function warn(on) {
     (find("[data-review-actions]") || find("[data-save-actions]")).classList.toggle("d-none", on);
     find("[data-discard-days]").hidden = !on;
-    if (on) find("[data-continue]").focus();
+    const focus = on ? find("[data-continue]") : find("[data-edit-schedule]") || find("[data-save-actions] [data-bs-dismiss]");
+    focus.focus({ preventScroll: true });
   }
   modal.addEventListener("hide.bs.modal", event => {
     if (changes.size) { event.preventDefault(); warn(true); }

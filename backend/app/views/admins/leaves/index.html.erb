@@ -13,7 +13,7 @@
     <%= admin_list_search admins_leaves_path, label: "搜索请假申请" do |f| %>
       <% @filters.slice(:taker_id, :progress).each do |key, value| %><%= f.hidden_field key, value: value %><% end %>
       <div class="list-keyword"><%= f.search_field :q, value: @filters[:q], class: "form-control", size: nil, maxlength: 100,
-            placeholder: "请假编号 / 展示名", aria: { label: "请假编号或人员展示名称" } %></div>
+            placeholder: "请假编号 / 对外昵称", aria: { label: "请假编号或对外昵称" } %></div>
       <%= render "admins/shared/list_search_actions", reset_url: (admins_leaves_path(@filters.slice(:taker_id)) if filtered) %>
     <% end %>
   </div>

@@ -62,8 +62,11 @@
               </div>
             <% end %>
             <div class="<%= admin_form_actions_class("w-100") %> <%= "d-none" if @review %>" data-save-actions>
-              <button type="button" class="btn" data-bs-dismiss="modal"><%= render "layouts/admins/icon", name: :close %>取消</button>
-              <%= render "admins/shared/submit_button", label: tag.span(dates ? "保存日期调整" : "保存每周排班", data: { save_label: true }), icon: :save %>
+              <button type="button" class="btn px-2 px-sm-3" data-bs-dismiss="modal"><%= render "layouts/admins/icon", name: :close %>取消</button>
+              <% save_label = capture do %>
+                <span>保存<span class="d-none d-sm-inline"><%= dates ? "日期调整" : "每周排班" %></span><span data-save-count></span></span>
+              <% end %>
+              <%= render "admins/shared/submit_button", label: save_label, icon: :save, button_class: "btn btn-primary px-2 px-sm-3" %>
             </div>
             <div class="text-center w-100" data-discard-days hidden>
               <p role="alert">排班修改还未保存，确定放弃吗？</p>

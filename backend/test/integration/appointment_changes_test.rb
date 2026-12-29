@@ -325,12 +325,22 @@ class AppointmentChangesTest < ActionDispatch::IntegrationTest
     assert_equal "proposed", row.reload.details.dig("change", "state")
   end
 
+  test "leave without overlapping orders keeps actions together and fills only the empty list" do
+    as_worker { @no = Leave.file!(@session, key: "clear", start_at: @at, end_at: @at + 1.hour, reason: "家人复诊") }
+    get admins_leave_path("#{@taker.id}-#{@no}")
+    assert_response :ok
+    assert_select ".card-header .d-flex button.btn:not(.btn-sm)[data-bs-toggle=modal]", count: 2
+    assert_select "section.card.flex-fill .empty-title", text: "请假时段没有重叠预约"
+    assert_select "button[aria-controls=leave-history][aria-expanded=false]"
+    assert_select "#leave-history.collapse .timeline-event", count: 1
+  end
+
   test "leave detail is scoped, stale review cannot undo a withdrawal, and notes stay out of logs" do
     row = issued
     as_worker { @no = Leave.file!(@session, key: "pending", start_at: @at, end_at: @at + 1.hour, reason: "陪家人去看病") }
     id = "#{@taker.id}-#{@no}"
     get admins_leaves_path(progress: "orders", q: @no, page: 999)
-    assert_select "input[type=search][name=q][value=?]", @no
+    assert_select "input[type=search][name=q][value=?][placeholder=?]", @no, "请假编号 / 对外昵称"
     assert_select "a[href=?]", admins_leave_path(id, progress: "orders", q: @no)
     get admins_leaves_path(q: @taker.nickname, taker_id: @taker.id)
     assert_select "tbody tr", count: 1
@@ -345,6 +355,8 @@ class AppointmentChangesTest < ActionDispatch::IntegrationTest
     get admins_leave_path(id)
     assert_response :success
     assert_includes response.body, "陪家人去看病"
+    assert_select "section.card.flex-fill, [data-bs-target='#leave-approved']", count: 0
+    assert_select "[data-bs-target='#leave-rejected']"
     form = { version: leave["version"], order_id: row.id, operation: "withdraw", order_version: row.lock_version, review_note: "已联系本人" }
     post admins_review_leave_path(id), params: form
     assert_redirected_to admins_leave_path(id)
