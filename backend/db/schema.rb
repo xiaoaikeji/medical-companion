@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_26_120300) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_29_155800) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -166,6 +166,17 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_120300) do
     t.index ["replacement_for_id"], name: "index_coupons_on_replacement_for_id", unique: true
     t.index ["user_id"], name: "index_coupons_on_user_id"
     t.check_constraint "expires_at > starts_at AND (state::text = ANY (ARRAY['available'::character varying, 'held'::character varying, 'used'::character varying, 'expired'::character varying, 'replaced'::character varying]::text[]))", name: "coupon_period"
+  end
+
+  create_table "favorites", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.bigint "service_id"
+    t.bigint "taker_id"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["user_id", "service_id"], name: "index_favorites_on_user_id_and_service_id", unique: true, where: "(service_id IS NOT NULL)"
+    t.index ["user_id", "taker_id"], name: "index_favorites_on_user_id_and_taker_id", unique: true, where: "(taker_id IS NOT NULL)"
+    t.check_constraint "num_nonnulls(service_id, taker_id) = 1", name: "favorite_one_target"
   end
 
   create_table "funds", force: :cascade do |t|
@@ -913,6 +924,9 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_26_120300) do
   add_foreign_key "coupons", "coupons", column: "replacement_for_id"
   add_foreign_key "coupons", "marketing_offers"
   add_foreign_key "coupons", "users"
+  add_foreign_key "favorites", "services"
+  add_foreign_key "favorites", "takers"
+  add_foreign_key "favorites", "users"
   add_foreign_key "funds", "funds", column: "original_fund_id"
   add_foreign_key "funds", "orders"
   add_foreign_key "funds", "users"

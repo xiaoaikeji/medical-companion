@@ -35,6 +35,14 @@ module Directory
     # The configured target may be outside the first page or the homepage categories.
     def available?(id) = services.exists?(id: id)
 
+    # Buyer directories share the new-sale rules, without loading any attachments.
+    def offerings = services.except(:preload)
+
+    def self.selection(service)
+      { id: service.id, name: service.name, price_cents: service.price, duration_minutes: service.duration,
+        location_type: service.location_type, advance_minutes: service.rules.fetch("advance_booking", 0), version: service.lock_version }
+    end
+
     def detail(id)
       row = services.find_by(id: id)
       return unless row

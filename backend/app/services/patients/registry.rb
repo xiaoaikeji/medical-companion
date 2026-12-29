@@ -1,6 +1,7 @@
 module Patients
   class Registry
     class Stale < Conflict; end
+    class UnverifiedDependencies < Denied; end
 
     class Confirmation < Conflict
       attr_reader :choices
@@ -58,11 +59,11 @@ module Patients
     def archive!(id, version:, reason:)
       edit(id, version) do |owner, row|
         raise Conflict, "请选择删除原因" unless %w[unused duplicate mistake].include?(reason)
-        raise Denied, "暂时无法核对订单和套餐" unless @orders
+        raise UnverifiedDependencies, "暂时无法核对订单和套餐" unless @orders
         orders, plans = @orders.lock_dependencies!(patient: row)
         raise Conflict, "请先处理未完成订单" if orders == true
         raise Conflict, "请先处理绑定的有效套餐" if plans == true
-        raise Denied, "暂时无法核对订单和绑定权益" unless orders == false && plans == false
+        raise UnverifiedDependencies, "暂时无法核对订单和绑定权益" unless orders == false && plans == false
 
         row.deleted_at = Time.current
         save!(owner, row, "archive", reason)
@@ -72,6 +73,8 @@ module Patients
     def restore!(id, version:, reason:, replace_self: nil)
       edit(id, version, archived: true) do |owner, row|
         raise Conflict, "请选择恢复原因" unless %w[needed mistake].include?(reason)
+
+        raise Conflict, "本人标记已变化，请刷新后再操作" if replace_self && row.relationship != "本人"
 
         row.deleted_at = nil
         validate!(row)

@@ -70,6 +70,9 @@ namespace :api do
     post "appointments/:number/pass_returns/preview", to: "appointment_benefit_actions#preview_pass", format: false
     post "appointments/:number/pass_returns", to: "appointment_benefit_actions#request_pass", format: false
     get "appointments/:number/materials", to: "appointment_progress#materials", format: false
+    get "appointments/:number/materials/review", to: "appointment_materials#review", format: false
+    post "appointments/:number/materials/supply", to: "appointment_materials#supply", format: false
+    post "appointments/:number/materials/consent", to: "appointment_materials#consent", format: false
     post "appointments/:number/cancellation", to: "appointment_cancellations#create", format: false
     get "appointments/:number/completion", to: "appointment_progress#completion", format: false
     post "appointments/:number/completion/early_agreement", to: "appointment_completions#early_agreement", format: false
@@ -88,7 +91,15 @@ namespace :api do
     get "pass_purchases/:id/refunds", to: "purchase_refunds#passes", format: false
     post "pass_purchases/:id/refunds/preview", to: "purchase_refund_actions#pass_preview", format: false
     post "pass_purchases/:id/refunds", to: "purchase_refund_actions#pass_request", format: false
+    post "pass_purchases/:purchase_id/gift/status", to: "pass_gifts#progress", format: false
     resources :pass_cards, only: :index, format: false
+    post "pass_cards/:id/gift/preview", to: "pass_gifts#preview", format: false
+    post "pass_cards/:id/gift", to: "pass_gifts#create", format: false
+    post "pass_cards/:id/gift/status", to: "pass_gifts#progress", format: false
+    post "pass_cards/:id/gift/withdraw", to: "pass_gifts#withdraw", format: false
+    post "pass_gifts/preview", to: "pass_gifts#inspect_gift", format: false
+    post "pass_gifts/receive", to: "pass_gifts#receive", format: false
+    post "pass_gifts/status", to: "pass_gifts#receipt", format: false
     resources :pass_offers, only: :index, format: false
     post "pass_offers/:id/quote", to: "pass_offers#quote", format: false
     resource :membership, only: %i[show create] do
@@ -100,10 +111,23 @@ namespace :api do
     resources :areas, only: :index
     patch "area_selection", to: "areas#select_area", as: :area_selection
     resources :hospitals, only: :index
+    get "patients/archived", to: "patient_actions#archived", format: false
+    post "patients/:id/archive", to: "patient_actions#archive", format: false
+    post "patients/:id/restore", to: "patient_actions#restore", format: false
+    get "patients/:id/documents", to: "patient_actions#documents", format: false
+    post "patients/:id/documents", to: "patient_actions#save_document", format: false
     resources :patients, only: %i[index create show], format: false
     patch "patients/:id", to: "patients#update", format: false
     get "staff/profile", to: "staff#profile", format: false
     get "staff/schedule", to: "staff#schedule", format: false
+    %w[people services].each do |collection|
+      scope defaults: { collection: collection }, format: false do
+        get "#{collection}/favorites", to: "favorites#index"
+        get "#{collection}/:id/favorite", to: "favorites#show"
+        post "#{collection}/:id/favorite", to: "favorites#update"
+      end
+    end
+    resources :people, only: %i[index show], controller: :people_catalog, format: false
     resources :services, only: %i[index show], format: false
     get "services/:id/cover/:key", to: "services#cover", as: :service_cover,
       constraints: { id: /[1-9]\d*/, key: /[a-f0-9]{64}/ }, format: false
