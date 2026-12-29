@@ -68,13 +68,13 @@ const appointmentActions = new Set([
   'coordination/receipt', 'coordination/response',
   'completion/early_agreement', 'completion/confirm',
   'complaints', 'complaints/withdraw', 'cancellation', 'review',
-  'refunds/preview', 'refunds',
+  'refunds/preview', 'refunds', 'payment/checkout', 'payment/query',
   'benefit_requests/preview', 'benefit_requests', 'pass_returns/preview', 'pass_returns',
 ])
 
 function allowedAppointmentAction(action, number) {
   if (appointmentActions.has(action)) return true
-  const match = typeof action === 'string' && /^supplements\/([0-9]{12})\/refunds(?:\/preview)?$/.exec(action)
+  const match = typeof action === 'string' && /^supplements\/([0-9]{12})\/(?:refunds(?:\/preview)?|payment\/(?:checkout|query))$/.exec(action)
   return !!match && match[1] !== number
 }
 

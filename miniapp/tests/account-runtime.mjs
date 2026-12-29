@@ -56,6 +56,7 @@ export function accountRuntime(resource, names, replies, saved = credential('a')
   app.value = pageApp
   const context = demo === undefined ? { ...common, ...auth } : { ...common, ...auth, demoMode: demo }
   const page = evaluate('request/account-page', context, 'readAccountPage, readAccountItem, postAppointmentAction, nonEmptyText, positiveInt, nonNegativeInt, parseTimestamp')
-  const methods = evaluate('request/' + resource, { ...context, ...page }, names)
-  return { ...auth, ...methods, app, configurationStatus, calls, writes }
+  const cashier = resource === 'appointment-payments' ? evaluate('utils/wechat-pay', { uni }, 'requestWechatPayment') : {}
+  const methods = evaluate('request/' + resource, { ...context, ...page, ...cashier }, names)
+  return { ...auth, ...methods, app, configurationStatus, calls, writes, uni }
 }
