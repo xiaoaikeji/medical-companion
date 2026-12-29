@@ -1,13 +1,23 @@
-<% fields = { "医院及院区全名" => record.name, "所在地区" => record.area.full_path, "院区地址" => record.address,
-    "地图位置" => [record.longitude, record.latitude].compact.map { |n| n.to_s("F") }.join(", ").presence || "未选点",
-    "状态" => record.archived? ? "已归档" : (record.enabled? ? "已启用" : "已停用"), "用户列表" => record.unavailable_reason(@directory_open) || "用户可选" } %>
-<div class="card">
-  <div class="card-body">
-    <dl class="row mb-0">
-    <% fields.merge("排序" => record.sort, "修改时间" => admin_list_time(record.updated_at), "内部备注" => record.note).each do |label, value| %>
-      <dt class="col-md-3 text-secondary"><%= label %></dt><dd class="col-md-9 text-break"><%= value.presence || "—" %></dd>
-    <% end %>
-    </dl>
-  </div>
-  <div class="card-footer text-center"><%= link_to back, class: "btn" do %><%= render "layouts/admins/icon", name: :arrow_left %>返回列表<% end %></div>
-</div>
+<%# locals: (record:) %>
+<% status, tone = if record.archived?
+    ["已归档", "secondary"]
+  elsif record.enabled?
+    ["已启用", "success"]
+  else
+    ["已停用", "warning"]
+  end %>
+<% badge = tag.span(status, class: "badge bg-#{tone}-lt") %>
+<section class="card mb-3">
+  <%= render layout: "admins/shared/form_section", locals: { title: record.name, first: true, actions: badge } do %>
+    <% position = [record.longitude, record.latitude].compact.map { |n| n.to_s("F") }.join(", ").presence || "未选点" %>
+    <%= render "admins/shared/field_rows", spacious: true, full: ["院区地址"],
+          fields: { "所在地区" => record.area.full_path, "地图位置" => position, "院区地址" => record.address } %>
+  <% end %>
+</section>
+<section class="card">
+  <%= render layout: "admins/shared/form_section", locals: { title: "开放设置", first: true } do %>
+    <%= render "admins/shared/field_rows", columns: 3, spacious: true, full: ["内部备注"],
+          fields: { "用户列表" => record.unavailable_reason(@directory_open) || "用户可选", "排序" => record.sort,
+                    "修改时间" => admin_list_time(record.updated_at), "内部备注" => record.note } %>
+  <% end %>
+</section>

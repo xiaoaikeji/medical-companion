@@ -2,16 +2,21 @@
 <% return_path = @area_list ? admins_areas_path(@context) : admins_hospitals_path(@context) %>
 <%= render "admins/shared/enhanced_select_assets" %>
 <% content_for :head do %><%= javascript_include_tag "admins/directory", defer: true %><% end %>
-<%= form_with model: record, url: endpoint, id: "entry-form", class: "card", html: { novalidate: true },
+<%= form_with model: record, url: endpoint, id: "entry-form", class: "d-flex flex-column gap-3", html: { novalidate: true },
     data: { admin_form: true, disable_confirmation: ("disable-entry" if active), disable_field: "#{kind}[enabled]" } do |form| %>
   <%= hidden_field_tag :revision, @revision if record.persisted? %>
-  <% if @area_list %>
-    <div class="card-header"><h2 class="card-title mb-0">开放设置</h2></div>
+  <%= render "admins/shared/form_errors", record: record, focusable: true %>
+  <% unless @area_list %>
+    <section class="card">
+      <%= render layout: "admins/shared/form_section", locals: { title: "院区信息", first: true } do %>
+        <%= yield form %>
+      <% end %>
+    </section>
   <% end %>
-  <% column = @area_list ? "col-12 col-lg-4" : "col-sm-6" %>
-  <div class="card-body"><%= render "admins/shared/form_errors", record: record, focusable: true %>
-    <div class="row g-3">
-      <%= yield form %>
+  <section class="card">
+    <% column = @area_list ? "col-12 col-lg-4" : "col-md-6" %>
+    <%= render layout: "admins/shared/form_section", locals: { title: "开放设置", first: true } do %>
+      <%= yield form if @area_list %>
       <div class="<%= column %>">
         <div class="d-flex align-items-center flex-wrap gap-1 mb-2">
           <%= form.label :sort, "排序", class: "form-label required mb-0" %>
@@ -39,11 +44,11 @@
         </div>
         <%= form.text_area :note, rows: 3, class: "form-control", placeholder: "例如：节假日前复核" %>
       </div>
-    </div>
-  </div>
-  <div class="card-footer bg-transparent"><div class="<%= admin_form_actions_class %>">
-    <%= link_to return_path, class: "btn" do %><%= render "layouts/admins/icon", name: :close %>取消<% end %>
-    <%= render "admins/shared/submit_button", label: "保存", icon: :save %>
-  </div></div>
+    <% end %>
+    <div class="card-footer bg-transparent"><div class="<%= admin_form_actions_class %>">
+      <%= link_to return_path, class: "btn" do %><%= render "layouts/admins/icon", name: :close %>取消<% end %>
+      <%= render "admins/shared/submit_button", label: "保存", icon: :save %>
+    </div></div>
+  </section>
 <% end %>
 <%= render "admins/directory/disable", record: record, modal_id: "disable-entry", form_id: "entry-form", confirm_label: "确认并保存" if active %>

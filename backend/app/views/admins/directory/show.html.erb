@@ -25,6 +25,9 @@
   <% end %>
 <% else %>
   <% content_for :title, "院区详情" %>
-  <%= render "admins/shared/list_page_header", title: "院区详情", icon: :map_pin %>
-  <%= render "admins/directory/detail", record: @record, back: @back %>
+  <%= render layout: "admins/shared/list_page_header", locals: { title: "院区详情", icon: :map_pin } do %>
+    <%= admin_action_link "返回列表", @back, icon: :arrow_left %>
+    <% if manage_directory? && !@record.archived? %><%= admin_action_link "编辑", edit_admins_hospital_path(@record, @context), icon: :edit, classes: "btn-primary" %><% end %>
+  <% end %>
+  <%= render "admins/directory/detail", record: @record %>
 <% end %>
