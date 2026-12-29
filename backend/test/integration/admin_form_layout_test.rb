@@ -41,10 +41,14 @@ class AdminFormLayoutTest < ActionDispatch::IntegrationTest
       [ new_admins_offer_path(kind), edit_admins_offer_path(kind, row) ].each do |path|
         get path
         assert_response :ok
-        assert_select "form.card > .card-header #offer_enabled", count: 0
-        assert_select "form.card > .card-body #offer_enabled[role=radiogroup] input[type=radio]", count: 2
+        assert_select "form[data-admin-form]", count: 1 do
+          assert_select "> section.card", minimum: 2
+          assert_select "> .card .card-footer button[type=submit]", minimum: 1
+        end
+        assert_select "form > section.card > .card-header #offer_enabled", count: 0
+        assert_select "form > section.card > .card-body #offer_enabled[role=radiogroup] input[type=radio]", count: 2
         assert_select "#offer_enabled input[checked]", count: 1
-        assert_select "form.card > .card-header h2", text: "使用规则"
+        assert_select "form > section.card > .card-header h2", text: "使用规则"
         toggle = kind == "plan" ? "#offer_gift" : "#offer_points"
         assert_select ".card-header #{toggle}", count: 0
         if kind == "plan"
@@ -58,9 +62,9 @@ class AdminFormLayoutTest < ActionDispatch::IntegrationTest
             assert_select "#offer_points input[checked]", count: 1
           end
         end
-        assert_select "form.card .col-12.col-md-6 #offer_name"
-        assert_select "form.card .col-12.col-md-6 .input-group #offer_stock"
-        assert_select "form.card .col-12.col-md-6 .input-group #offer_per_user"
+        assert_select "form > section.card .col-12.col-md-6 #offer_name"
+        assert_select "form > section.card .col-12.col-md-6 .input-group #offer_stock"
+        assert_select "form > section.card .col-12.col-md-6 .input-group #offer_per_user"
         assert_select ".card-header button[name=add_group]", count: kind == "plan" ? 1 : 0
         assert_select ".card-footer a.btn", text: "取消"
         assert_select ".card-footer button[type=submit]", text: "保存"
