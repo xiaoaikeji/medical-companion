@@ -28,13 +28,17 @@
     <% fields.merge!(ServiceCommission.summary(s)) if @manage %>
     <%= render "admins/shared/field_rows", columns: 3, fields: fields, spacious: true %>
   <% end %>
-  <%= render layout: "admins/shared/form_section", locals: { title: "预约资料",
+</section>
+<section class="card mb-3">
+  <%= render layout: "admins/shared/form_section", locals: { first: true, title: "预约资料",
         help: "这里是项目预设。代办可先下单再补充，实际需要哪些资料按本单核实。查看证件还需下单人逐项授权给当前接单人。" } do %>
     <%= render "admins/shared/field_rows", fields: {
           "预设证件" => Patient::LABELS.values_at(*Array(r["required_documents"])).join("、").presence || "无需证件",
           "紧急联系人" => r["emergency_contact_required"] ? "预约时必填" : "选填" } %>
   <% end %>
-  <%= render layout: "admins/shared/form_section", locals: { title: "技能与资质", help: "每组满足一项即可，所有组都要满足。专项授权单独核验。" } do %>
+</section>
+<section class="card mb-3">
+  <%= render layout: "admins/shared/form_section", locals: { first: true, title: "技能与资质", help: "每组满足一项即可，所有组都要满足。专项授权单独核验。" } do %>
     <% if r["no_skill_required"] %>
       <div class="col-12">无需额外技能</div>
     <% elsif s.requirements.empty? %>
@@ -53,8 +57,8 @@
     <% end %>
     <% if r["manual_approval_required"] %><div class="col-12">接单需专项授权，不能替代技能与资质</div><% end %>
   <% end %>
-  <%= render "benefits", service: s %>
 </section>
+<%= render "benefits", service: s %>
 <section class="card">
   <%= form_with url: admins_service_path(s, anchor: "estimate-result"), method: :get, scope: :estimate do |f| %>
     <% @context.merge(params.permit(:skill_id, :kind, :related).to_h.symbolize_keys).each do |key,value| %><%= hidden_field_tag key, value %><% end %>
@@ -113,30 +117,41 @@
         <div class="alert alert-success mb-0"><%= @redemption_only ? "已停售，仅核对已购套餐" : "平台售价 #{financial_amount(@quote["price"])}" %>，加时另计 <%= financial_amount(@quote["extra_cents"]) %>。人员排班待核实。</div>
       <% end %>
     </div>
-    <% if !@estimate_error && @paths.present? %>
-      <div class="card-header border-top"><h2 class="card-title">实付对比 · <%= @buyer.display_name %></h2>
+  <% end %>
+</section>
+<% if @estimate && !@estimate_error %>
+  <% if @paths.present? %>
+    <section class="card mt-3">
+      <div class="card-header flex-wrap gap-2"><h2 class="card-title">实付对比 · <%= @buyer.display_name %></h2>
         <% if @balance %><div class="card-actions text-secondary">可用积分 <%= @balance %> 分</div><% end %>
       </div>
       <div class="table-responsive">
-        <table class="table card-table table-vcenter mb-0">
+        <table class="table card-table table-vcenter table-mobile-md mb-0">
           <thead><tr><th>方案</th><th>优惠（元）</th><th>使用积分</th><th>抵扣（元）</th><th>实付（元）</th><th>说明</th></tr></thead>
           <tbody>
             <% @paths.each_with_index do |row,i| %>
-              <tr>
-                <td><%= row["title"] %></td>
-                <td><%= financial_amount(row["discount"], unit: false) %></td><td><%= row["points"] || "—" %></td>
-                <td><%= financial_amount(row["offset"], unit: false) %></td>
-                <td class="fw-bold"><%= financial_amount(row["payable"], unit: false) %></td>
-                <td><% if i.zero? && row["payable"] %><span class="badge bg-success-lt me-2">实付最低</span><% end %><%= row["error"] || row["note"] %>
-                  <% if row["expires"] %><span class="text-secondary"><%= admin_list_time(row["expires"]) %> 到期</span><% end %></td>
+              <tr class="flex-row flex-wrap">
+                <td data-label="方案" class="col-7 col-md-auto order-first text-break"><%= render "admins/shared/list_text", text: row["title"], multiline: true %></td>
+                <td data-label="优惠（元）" class="col-4 col-md-auto text-break"><%= financial_amount(row["discount"], unit: false) %></td>
+                <td data-label="使用积分" class="col-4 col-md-auto text-break"><%= row["points"] || "—" %></td>
+                <td data-label="抵扣（元）" class="col-4 col-md-auto text-break"><%= financial_amount(row["offset"], unit: false) %></td>
+                <td data-label="实付（元）" class="col-5 col-md-auto order-first fw-bold text-break"><%= financial_amount(row["payable"], unit: false) %></td>
+                <% lowest = i.zero? && row["payable"]
+                   note = row["error"] || row["note"] %>
+                <td data-label="说明" class="<%= class_names("col-12 col-md-auto text-break", "d-none d-md-table-cell" => !lowest && note.blank? && !row["expires"]) %>">
+                  <% if lowest %><span class="badge bg-success-lt me-2">实付最低</span><% end %><%= note %>
+                  <% if row["expires"] %><span class="text-secondary"><%= admin_list_time(row["expires"]) %> 到期</span><% end %>
+                </td>
               </tr>
             <% end %>
           </tbody>
         </table>
       </div>
-    <% end %>
-    <% if !@estimate_error && (@cards.present? || (@cards && @redemption_only)) %>
-      <%= render layout: "admins/shared/form_section", locals: { title: "已购套餐", help: "每次使用一组中的一次，不再抵扣会员优惠、优惠券或积分。这里只试算，不占次数。" } do %>
+    </section>
+  <% end %>
+  <% if @cards.present? || (@cards && @redemption_only) %>
+    <section class="card mt-3">
+      <%= render layout: "admins/shared/form_section", locals: { title: "已购套餐", first: true, help: "每次使用一组中的一次，不再抵扣会员优惠、优惠券或积分。这里只试算，不占次数。" } do %>
         <% if @cards.empty? %><div class="col-12">该用户未持有适用套餐</div><% end %>
         <% @cards.each do |card| %>
           <div class="col-12 d-flex gap-2 align-items-center flex-wrap">
@@ -146,6 +161,6 @@
           </div>
         <% end %>
       <% end %>
-    <% end %>
+    </section>
   <% end %>
-</section>
+<% end %>

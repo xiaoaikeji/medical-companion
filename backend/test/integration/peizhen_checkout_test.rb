@@ -947,8 +947,16 @@ class PeizhenCheckoutTest < ActionDispatch::IntegrationTest
     assert_select ".admin-detail-field dt", text: "所属分类"
     assert_select ".admin-detail-field dd", text: @regular.code
     assert_select "#estimate-result .alert-success"
-    assert_select "h2", text: /实付对比.*一禾/
-    assert_select "td", text: /visit-coupon/
+    assert_select "main .container-xl > section.card > .card-header.border-top", count: 0
+    %w[预约资料 技能与资质 适用权益].each do |heading|
+      assert_select "main .container-xl > section.card.mb-3 > .card-header h2", text: heading
+    end
+    assert_select "main .container-xl > section.card.mt-3 > .card-header h2", text: /实付对比.*一禾/
+    assert_select "form[action=?] .card-header h2", "#{url}#estimate-result", text: "预约与价格试算"
+    assert_select "table.table-mobile-md tr.flex-wrap", minimum: 1 do
+      assert_select "td[data-label='方案'] [data-list-text]", text: /visit-coupon/
+      assert_select "td[data-label='实付（元）'].fw-bold", minimum: 1
+    end
     assert_select ".divide-y", text: /会员.*银卡.*优惠券.*visit-coupon.*套餐.*门诊陪诊双次卡/m
 
     get url, params: { estimate: input.merge(date: "2026-02-30") }

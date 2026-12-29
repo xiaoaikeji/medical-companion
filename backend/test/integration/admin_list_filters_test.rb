@@ -23,6 +23,7 @@ class AdminListFiltersTest < ActionDispatch::IntegrationTest
     paths.each do |path|
       get path
       assert_response :success
+      assert_select "main.page-body > .container-xl.px-3", count: 1
       assert_select "form.list-search .list-search-actions a", count: 0
       filters = {}
       filters[:q] = "test" unless path == admins_system_logs_path

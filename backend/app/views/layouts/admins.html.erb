@@ -30,7 +30,8 @@
       <%= render "layouts/admins/header" %>
       <div class="page-wrapper">
         <main id="content" class="page-body">
-          <div class="<%= class_names("container-xl", "d-flex flex-column flex-fill" => content_for?(:fill_content)) %>"><%= render "admins/shared/flash" %><%= yield %></div>
+          <div class="<%= class_names("container-xl", "px-3" => !current_page?(admins_root_path),
+                "d-flex flex-column flex-fill" => content_for?(:fill_content)) %>"><%= render "admins/shared/flash" %><%= yield %></div>
         </main>
       </div>
     </div>
