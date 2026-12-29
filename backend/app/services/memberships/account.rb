@@ -25,6 +25,7 @@ module Memberships
           end
           rules = Rules.current(lock: true)
           account = User.lock.find(user.id)
+          raise Denied if account.status == "cancelled"
           if admin && !Memberships.allowed?(admin, Admins::UserAccess.new(admin), action, account)
             raise Denied
           end

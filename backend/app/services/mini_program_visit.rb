@@ -16,8 +16,10 @@ class MiniProgramVisit
     end
     device["first_ip"] = ip if ip
     user = identity.user
+    return false if user.status == "cancelled"
     if (device.keys - user.login_profile.keys).any?
       user.with_lock do
+        return false if user.status == "cancelled"
         missing = device.except(*user.login_profile.keys)
         user.update!(login_profile: user.login_profile.merge(missing)) if missing.any?
       end
@@ -26,9 +28,10 @@ class MiniProgramVisit
     entry = entry_values(context)
     return true if entry.empty?
     identity.with_lock(requires_new: true) do
+      return false if identity.user_id != user.id || User.exists?(id: user.id, status: "cancelled")
       id = context[:entry_id]
       # The row lock serializes retries from the same binding, including a lost acknowledgement.
-      next if id && Log.exists?(action: "mini_program.entry", target_type: "UserApp", target_id: identity.id, correlation_id: id)
+      next if id && Log.exists?(action: "mini_program.entry", actor_type: "User", actor_id: user.id, target_type: "UserApp", target_id: identity.id, correlation_id: id)
       identity.update!(first_entry: entry) if identity.first_entry.empty?
       Log.record!(source: "user", category: "mini_program", action: "mini_program.entry", actor: user, target: identity, details: entry, correlation_id: id)
     end

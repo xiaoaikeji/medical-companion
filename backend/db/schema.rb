@@ -10,9 +10,38 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_29_160500) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_29_170600) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
+
+  create_table "account_closures", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.bigint "user_app_id", null: false
+    t.string "number", limit: 12, null: false
+    t.jsonb "coupon_ids", default: [], null: false
+    t.integer "points", null: false
+    t.datetime "created_at", null: false
+    t.index ["number"], name: "index_account_closures_on_number", unique: true
+    t.index ["user_app_id"], name: "index_account_closures_on_user_app_id"
+    t.index ["user_id"], name: "index_account_closures_on_user_id", unique: true
+    t.check_constraint "number::text ~ '^[0-9]{12}$'::text AND points >= 0 AND jsonb_typeof(coupon_ids) = 'array'::text", name: "closure_receipt"
+  end
+
+  create_table "account_handovers", force: :cascade do |t|
+    t.bigint "user_app_id", null: false
+    t.bigint "from_user_id", null: false
+    t.bigint "to_user_id", null: false
+    t.string "reason", null: false
+    t.string "confirmation_digest", limit: 64, null: false
+    t.datetime "created_at", null: false
+    t.index ["confirmation_digest"], name: "index_account_handovers_on_confirmation_digest", unique: true
+    t.index ["from_user_id", "user_app_id"], name: "index_account_handovers_on_from_user_id_and_user_app_id", unique: true
+    t.index ["from_user_id"], name: "index_account_handovers_on_from_user_id"
+    t.index ["to_user_id", "user_app_id"], name: "index_account_handovers_on_to_user_id_and_user_app_id", unique: true
+    t.index ["to_user_id"], name: "index_account_handovers_on_to_user_id"
+    t.index ["user_app_id"], name: "index_account_handovers_on_user_app_id"
+    t.check_constraint "from_user_id <> to_user_id AND reason::text = 'reregistration'::text AND confirmation_digest::text ~ '^[0-9a-f]{64}$'::text", name: "distinct_account_owners"
+  end
 
   create_table "active_storage_attachments", force: :cascade do |t|
     t.bigint "blob_id", null: false
@@ -166,7 +195,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_160500) do
     t.index ["marketing_offer_id"], name: "index_coupons_on_marketing_offer_id"
     t.index ["replacement_for_id"], name: "index_coupons_on_replacement_for_id", unique: true
     t.index ["user_id"], name: "index_coupons_on_user_id"
-    t.check_constraint "expires_at > starts_at AND (state::text = ANY (ARRAY['available'::character varying, 'held'::character varying, 'used'::character varying, 'expired'::character varying, 'replaced'::character varying]::text[]))", name: "coupon_period"
+    t.check_constraint "expires_at > starts_at AND (state::text = ANY (ARRAY['available'::character varying, 'held'::character varying, 'used'::character varying, 'expired'::character varying, 'replaced'::character varying, 'closed'::character varying]::text[]))", name: "coupon_period"
   end
 
   create_table "favorites", force: :cascade do |t|
@@ -651,7 +680,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_160500) do
     t.index ["user_id", "id"], name: "index_point_operations_on_user_id_and_id", unique: true
     t.index ["user_id"], name: "index_point_operations_on_user_id"
     t.check_constraint "amount > 0 AND btrim(remark) <> ''::text", name: "positive_point_request"
-    t.check_constraint "kind::text = ANY (ARRAY['grant'::character varying::text, 'manual_add'::character varying::text, 'manual_sub'::character varying::text, 'hold'::character varying::text, 'release'::character varying::text, 'spend'::character varying::text, 'return'::character varying::text, 'revoke'::character varying::text, 'expire'::character varying::text])", name: "known_point_event"
+    t.check_constraint "kind::text = ANY (ARRAY['grant'::character varying, 'manual_add'::character varying, 'manual_sub'::character varying, 'hold'::character varying, 'release'::character varying, 'spend'::character varying, 'return'::character varying, 'revoke'::character varying, 'expire'::character varying, 'waive'::character varying]::text[])", name: "known_point_event"
   end
 
   create_table "points", force: :cascade do |t|
@@ -673,7 +702,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_160500) do
     t.index ["source_id"], name: "index_points_on_source_id"
     t.index ["user_id", "id"], name: "index_points_on_user_id_and_id", unique: true
     t.index ["user_id"], name: "index_points_on_user_id"
-    t.check_constraint "(kind::text = ANY (ARRAY['manual_add'::character varying::text, 'grant'::character varying::text])) AND points > 0 AND source_id IS NULL OR kind::text = 'return'::text AND points > 0 AND source_id IS NOT NULL OR (kind::text = ANY (ARRAY['expire'::character varying::text, 'manual_sub'::character varying::text, 'revoke'::character varying::text, 'spend'::character varying::text])) AND points < 0 AND source_id IS NOT NULL AND expires_at IS NULL", name: "point_direction_and_source"
+    t.check_constraint "(kind::text = ANY (ARRAY['manual_add'::character varying, 'grant'::character varying]::text[])) AND points > 0 AND source_id IS NULL OR kind::text = 'return'::text AND points > 0 AND source_id IS NOT NULL OR (kind::text = ANY (ARRAY['expire'::character varying, 'manual_sub'::character varying, 'revoke'::character varying, 'spend'::character varying, 'waive'::character varying]::text[])) AND points < 0 AND source_id IS NOT NULL AND expires_at IS NULL", name: "point_direction_and_source"
     t.check_constraint "balance >= 0 OR (kind::text = ANY (ARRAY['revoke'::character varying::text, 'grant'::character varying::text, 'manual_add'::character varying::text, 'return'::character varying::text]))", name: "point_debt_limit"
   end
 
@@ -854,7 +883,7 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_160500) do
     t.bigint "frozen_balance", default: 0, null: false
     t.index ["id"], name: "users_pending_ip_location", where: "((login_profile ? 'first_ip'::text) AND (NOT (login_profile ? 'region'::text)))"
     t.index ["user_no"], name: "index_users_on_user_no", unique: true
-    t.check_constraint "(platform::text = ANY (ARRAY['wechat'::character varying::text, 'douyin'::character varying::text])) AND (status::text = ANY (ARRAY['active'::character varying::text, 'disabled'::character varying::text])) AND user_no::text ~ '^[1-9][0-9]{7}$'::text", name: "valid_terminal_user"
+    t.check_constraint "(platform::text = ANY (ARRAY['wechat'::character varying, 'douyin'::character varying]::text[])) AND (status::text = ANY (ARRAY['active'::character varying, 'disabled'::character varying, 'cancelled'::character varying]::text[])) AND user_no::text ~ '^[1-9][0-9]{7}$'::text", name: "valid_terminal_user"
     t.check_constraint "balance >= 0 AND frozen_balance >= 0", name: "nonnegative_wallet"
     t.check_constraint "jsonb_typeof(login_profile) = 'object'::text", name: "user_login_profile_object"
   end
@@ -917,6 +946,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_160500) do
     t.check_constraint "amount > fee AND fee >= 0 AND withdrawal_no::text ~ '^[0-9]{20}$'::text", name: "withdrawal_terms"
   end
 
+  add_foreign_key "account_closures", "user_apps"
+  add_foreign_key "account_closures", "users"
+  add_foreign_key "account_handovers", "user_apps"
+  add_foreign_key "account_handovers", "users", column: "from_user_id"
+  add_foreign_key "account_handovers", "users", column: "to_user_id"
   add_foreign_key "active_storage_attachments", "active_storage_blobs", column: "blob_id"
   add_foreign_key "active_storage_variant_records", "active_storage_blobs", column: "blob_id"
   add_foreign_key "app_authorizations", "admins", column: "initiator_id"

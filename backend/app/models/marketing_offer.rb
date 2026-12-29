@@ -17,7 +17,10 @@ class MarketingOffer < ApplicationRecord
   def check_capacity!(user)
     raise Marketing::Error, "已停用" unless enabled?
     raise Marketing::Error, "库存不足" if stock && allocations.count >= stock
-    raise Marketing::Error, "已达每人上限" if per_user && allocations.where(user: user).count >= per_user
+    return unless per_user
+
+    owners = kind == "plan" ? [ user.id, *AccountHandover.ancestors_of(user.id) ] : [ user.id ]
+    raise Marketing::Error, "已达每人上限" if allocations.where(user_id: owners).count >= per_user
   end
 
   def snapshot

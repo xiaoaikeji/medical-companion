@@ -11,6 +11,7 @@ namespace :api do
   get "avatars/:signed_id", to: "user_avatars#show", as: :user_avatar, format: false
 
   scope "apps/wechat/:appid", module: :mini_program, as: :mini_program do
+    post "account/reregistration", to: "reregistrations#create", format: false
     resource :session, only: %i[create destroy]
     get "session/role", to: "session_roles#show", format: false
     post "session/role/staff", to: "session_roles#staff", format: false
@@ -20,6 +21,8 @@ namespace :api do
     get "account/cancellation/check", to: "account_cancellations#check", format: false
     post "account/cancellation/preview", to: "cancellation_previews#preview", format: false
     post "account/cancellation/benefits/confirm", to: "cancellation_previews#confirm", format: false
+    post "account/cancellation/intent", to: "account_closures#intent", format: false
+    post "account/cancellation/confirm", to: "account_closures#create", format: false
     get "income", to: "income#show", format: false
     get "income/entries", to: "income#entries", format: false
     get "withdrawals", to: "income#withdrawals", format: false

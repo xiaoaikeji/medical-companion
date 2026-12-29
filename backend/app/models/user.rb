@@ -22,12 +22,17 @@ class User < ApplicationRecord
   end
   protect_business_reference("已有积分历史") { |user| PointOperation.exists?(user_id: user.id) }
 
+  protect_business_reference("已有注销或账号交接记录") do |user|
+    User.where(id: user.id).where("status = 'cancelled' OR login_profile ? 'cancellation_request'").exists? ||
+      AccountClosure.exists?(user_id: user.id) || AccountHandover.exists?(to_user_id: user.id)
+  end
   before_destroy :protect_business_history, prepend: true
   has_many :user_apps, dependent: :restrict_with_error
   has_one_attached :avatar
   attr_readonly :platform, :user_no
   validates :platform, inclusion: { in: App::PROVIDERS.keys }
   before_validation :generate_user_number, on: :create
+  validate :protect_terminal_account
   before_update :invalidate_previous_sessions, if: -> { will_save_change_to_status?(from: "disabled", to: "active") }
 
   def display_name
@@ -59,7 +64,8 @@ class User < ApplicationRecord
   def business_history? = business_reference_reason.present?
 
   def notification_deliverable?(event, generation: 0)
-    event != "phone_authorized" || Notifications::GroupNotice.deliverable?(event, generation: generation)
+    !User.exists?(id: id, status: "cancelled") &&
+      (event != "phone_authorized" || Notifications::GroupNotice.deliverable?(event, generation: generation))
   end
 
   def verify_mobile!(number)
@@ -75,6 +81,15 @@ class User < ApplicationRecord
   end
 
   private
+
+  # Closure uses a conditional, locked write in its dedicated transaction.
+  # A stale admin or background record must not reopen or refill that account.
+  def protect_terminal_account
+    if (will_save_change_to_status? && status == "cancelled") ||
+        (persisted? && has_changes_to_save? && User.where(id: id).lock("FOR NO KEY UPDATE").pick(:status) == "cancelled")
+      errors.add(:base, "已注销账号不能直接修改")
+    end
+  end
 
   def empty_wallet
     errors.add(:base, "新账号余额应为零") unless balance == 0 && frozen_balance == 0

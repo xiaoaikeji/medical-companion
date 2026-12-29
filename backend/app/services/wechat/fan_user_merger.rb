@@ -34,7 +34,7 @@ module Wechat
     end
 
     def mergeable_pure_fan?(fan_user, target:, allowed_appids:, unionid: nil)
-      return false if fan_user.nil? || target.nil? || fan_user.id == target.id || target.platform != "wechat"
+      return false if fan_user.nil? || target.nil? || fan_user.id == target.id || target.platform != "wechat" || target.status == "cancelled"
       return false unless pure_fan_user?(fan_user, allowed_appids: allowed_appids, unionid: unionid)
 
       (fan_user.user_apps.pluck(:appid) & target.user_apps.pluck(:appid)).empty?

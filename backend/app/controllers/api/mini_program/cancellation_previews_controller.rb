@@ -44,7 +44,12 @@ module Api
         raise InvalidInput unless request.media_type == "application/json" && request.query_string.empty?
         body = JSON.parse(request.raw_post, allow_duplicate_key: false)
         return nil if !compare && body == {}
-        raise InvalidInput unless compare && body.is_a?(Hash) && body.keys.sort == %w[confirmation coupon_ids points]
+        raise InvalidInput unless compare
+        selection!(body)
+      end
+
+      def selection!(body)
+        raise InvalidInput unless body.is_a?(Hash) && body.keys.sort == %w[confirmation coupon_ids points]
 
         token, ids, points = body.values_at("confirmation", "coupon_ids", "points")
         raise InvalidInput unless token.is_a?(String) && token.match?(/\A[0-9a-f]{64}\z/) &&

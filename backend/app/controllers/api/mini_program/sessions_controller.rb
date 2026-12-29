@@ -14,6 +14,11 @@ module Api
         render_error(:service_unavailable, "identity_unavailable", "暂时无法核实账号关联，请稍后重试")
       end
 
+      rescue_from AccountHandover::Registration::Required do |error|
+        render json: { code: "registration_required", message: "原账号已注销，请本人确认重新注册",
+          confirmation: error.confirmation }, status: :conflict
+      end
+
       def create
         render json: MiniProgramLogin.new(@app).call(params[:code], context: visit_context, ip: IpLocation.from_request(request)), status: :created
       end

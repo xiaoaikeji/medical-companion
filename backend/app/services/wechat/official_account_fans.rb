@@ -161,7 +161,8 @@ module Wechat
           if !identity
             candidates = (unionid && peers) ? Wechat::UserIdentity.find_shared_users(@app, peers, unionid) : []
             if candidates.size == 1 && !bindings.exists?(user_id: candidates.first.id)
-              user = candidates.first
+              user = candidates.first.lock!
+              raise Error, "已注销账号需先核对归属" if user.status == "cancelled"
             else
               if candidates.any?
                 Rails.logger.warn("公众号粉丝匹配存在冲突，保留独立用户 app_id=#{@app.id} candidates=#{candidates.map(&:id).inspect}")

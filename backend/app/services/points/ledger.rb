@@ -106,6 +106,22 @@ module Points
       end
     end
 
+    # Only the locked, terminal transaction can have a new receipt while
+    # the account is still active. Debit each original batch without editing it.
+    def waive_on_closure!(receipt)
+      raise Denied unless receipt.is_a?(AccountClosure) && receipt.persisted? &&
+        receipt.user_id == @user_id && User.connection.transaction_open?
+
+      receipt.reload
+      write("waive", "closure:#{receipt.number}", source: "account_closure", number: receipt.number,
+        amount: receipt.points, remark: "本人确认注销并放弃全部可用积分") do
+        raise Denied unless @user.status == "active" && @book.held.zero? && @book.available == receipt.points
+        parts = @book.allocate(receipt.points)
+        record
+        debit(parts)
+      end
+    end
+
     def expire!
       locked { clear_due! }
     end
@@ -139,6 +155,7 @@ module Points
           @operation = @settings = nil
           @actor = actor && Points.authorize!(actor, action, User.find(@user_id))
           @user = User.lock.find(@user_id)
+          raise Denied if @user.status == "cancelled"
           if actor && !Points.allowed?(@actor, Admins::UserAccess.new(@actor), action, @user)
             raise Denied
           end

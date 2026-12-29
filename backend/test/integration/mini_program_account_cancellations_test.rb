@@ -361,6 +361,32 @@ class MiniProgramAccountCancellationsTest < ActionDispatch::IntegrationTest
     refute_includes codes(read), "refund_review"
   end
 
+  test "formal closure cannot bypass unpaid commissions, frozen withdrawals or a balance below minimum" do
+    completed_order
+    path = staff_path("account/cancellation/intent", @program)
+    post path, headers: @headers, params: {}, as: :json
+    assert_response :ok
+    assert_includes codes(response.parsed_body.fetch("check")), "commission_pending"
+    assert_nil response.parsed_body["confirmation"]
+    assert_equal :paid, Appointments::CommissionSettlement.call(@row.id)
+    enable_withdrawals(limit: 5)
+    apply_withdrawal(23999)
+    before = [ @worker.reload.attributes, @row.reload.attributes, Fund.count, Withdrawal.count ]
+    post path, headers: @headers, params: {}, as: :json
+    assert_response :ok
+    view = response.parsed_body
+    assert_nil view["confirmation"]
+    assert_equal "support", view["next_step"]
+    assert_equal %w[frozen low_balance withdrawal_pending], codes(view["check"]).sort
+    assert_equal [ 1, 23999 ], view["check"]["funds"].values_at("available_cents", "frozen_cents")
+    post staff_path("account/cancellation/confirm", @program), headers: @headers, as: :json, params: {
+      confirmation: "a" * 64, confirm_both_roles: true, waive_free_benefits: false, code: SecureRandom.hex, coupon_ids: [], points: 0
+    }
+    assert_response :conflict
+    assert_equal before, [ @worker.reload.attributes, @row.reload.attributes, Fund.count, Withdrawal.count ]
+    refute AccountClosure.exists?(user: @worker)
+  end
+
   private
 
   def record_request(status, time: 1.minute.ago)

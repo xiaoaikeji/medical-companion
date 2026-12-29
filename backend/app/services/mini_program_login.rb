@@ -10,6 +10,7 @@ class MiniProgramLogin
   end
 
   def call(code, context: {}, ip: nil)
+    started = Time.current.floor(6)
     original_group = Wechat::UserIdentity.sharing_group(@app)
     confirmed = @provider.identity(@app, code)
     openid = confirmed.openid
@@ -34,11 +35,21 @@ class MiniProgramLogin
           candidates = peers ? Wechat::UserIdentity.find_shared_users(@app, peers, unionid) : []
           raise IdentityConflict if candidates.size > 1
           user = candidates.first
-          raise IdentityConflict if user && bindings.exists?(user_id: user.id)
+          raise IdentityConflict if user && (user.status == "cancelled" || bindings.exists?(user_id: user.id))
           new_account = user.nil?
           identity = bindings.create!(app: @app, user: user || User.create!(platform: @app.provider), openid: openid)
         end
         user = identity.user.lock!
+        if user.status == "cancelled"
+          raise IdentityConflict unless original_group == Wechat::UserIdentity.sharing_group(@app, lock: "FOR SHARE")
+          AccountHandover::Registration.new(@app, confirmed, identity, user, original_group).challenge!
+        end
+        # A login started on the former account must never authorize its successor.
+        handover = AccountHandover.where(user_app_id: identity.id).order(id: :desc).first
+        if handover
+          raise IdentityConflict if handover.created_at >= started || handover.to_user_id != user.id ||
+            (identity.unionid.present? && unionid.present? && identity.unionid != unionid)
+        end
         self.class.check_account!(identity, user)
         now = Time.current
         effective_unionid = unionid || identity.unionid

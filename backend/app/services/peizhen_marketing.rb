@@ -19,7 +19,16 @@ module PeizhenMarketing
       status: "completed", payment_status: "covered")
   end
 
-  def newcomer?(user, offer, number) = number == "welcome.#{offer.id}.#{user.id}"
+  def newcomer?(user, offer, number)
+    return false unless number == "welcome.#{offer.id}.#{user.id}"
+
+    previous = AccountHandover.ancestors_of(user.id)
+    # Issuance channels share the same original offer. Replacements are
+    # excluded by allocations and never create another newcomer allowance.
+    !offer.allocations.exists?(user_id: previous) &&
+      !MarketingEvent.exists?(user_id: previous, kind: "coupon", action: "issue",
+        number: previous.map { |id| "welcome.#{offer.id}.#{id}" })
+  end
 
   def commission(service, policy)
     terms = policy.slice("rate_bps", "overtime_bps", "settle_days").merge(service.rules.fetch("commission", {}))

@@ -8,7 +8,7 @@ module Points
         FROM point_operations WHERE user_id IN (:ids)
       ), usage AS (
         SELECT source_id AS id, -points AS spent, 0 AS held
-        FROM points WHERE user_id IN (:ids) AND kind IN ('manual_sub','spend','expire')
+        FROM points WHERE user_id IN (:ids) AND kind IN ('manual_sub','spend','expire','waive')
         UNION ALL
         SELECT part.key::bigint, CASE WHEN kind = 'revoke' THEN part.value::bigint ELSE 0 END,
                CASE WHEN kind = 'hold' THEN part.value::bigint ELSE 0 END

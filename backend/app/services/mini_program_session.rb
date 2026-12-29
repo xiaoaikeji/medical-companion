@@ -6,7 +6,9 @@ class MiniProgramSession
   FORMAT = /\A([1-9]\d{0,18})\.[A-Za-z0-9_-]{43}\z/
 
   def self.issue!(identity)
+    owner = identity.user_id
     identity.with_lock do
+      raise Expired if owner != identity.user_id || User.lock("FOR SHARE").where(id: owner).pick(:status) == "cancelled"
       now = Time.current
       token = "#{identity.id}.#{SecureRandom.urlsafe_base64(32)}"
       expires_at = (now + TTL).change(usec: 0)
@@ -50,6 +52,7 @@ class MiniProgramSession
 
     user = binding.user
     user.lock! if lock
+    return if user.status == "cancelled"
     binding if binding.sessions.fetch(self.class.session_digest(@token, user), 0) > Time.current.to_i
   end
 
