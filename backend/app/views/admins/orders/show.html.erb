@@ -11,30 +11,38 @@
    cases = user_access.coordinate_orders? ? Appointments::ComplaintCase.all(order) : []
    tasks = appointment_pending_tasks(order, cases) %>
 <section class="card mb-3" aria-label="预约订单概览">
-  <div class="card-header flex-wrap gap-2">
-    <h2 class="card-title mb-0 text-break"><%= item["name"] %></h2>
+  <div class="card-header flex-wrap gap-2 py-3">
+    <h2 class="card-title text-break mb-0"><%= item["name"] %></h2>
     <%= fulfillment_badge(order) %>
-    <span class="text-secondary text-break ms-md-auto">订单编号 <%= order.order_no %></span>
+    <span class="ms-sm-auto text-secondary text-nowrap">订单编号 <%= order.order_no %></span>
   </div>
   <div class="card-body">
-    <div class="row g-3">
-      <div class="col-12 col-md-3 min-w-0">
-        <div class="small text-secondary mb-1">预约时间</div>
-        <div class="fw-medium"><%= admin_list_time(order.scheduled_at, fallback: "待确定") %></div>
+    <dl class="row g-3 mb-0">
+      <div class="col-12 col-sm-6 col-xl-3 min-w-0 text-break">
+        <dt class="text-secondary fw-normal">预约时间</dt>
+        <dd class="fw-medium mt-1 mb-0"><%= admin_list_time(order.scheduled_at, fallback: "待确定") %></dd>
       </div>
-      <div class="col-6 col-md-3 min-w-0">
-        <div class="small text-secondary mb-1">下单用户</div>
-        <div class="fw-medium text-break"><%= @buyer.display_name %></div>
+      <div class="col-6 col-xl-3 min-w-0 text-break">
+        <dt class="text-secondary fw-normal">下单用户</dt>
+        <dd class="fw-medium mt-1 mb-0"><%= @buyer.display_name %></dd>
       </div>
-      <div class="col-6 col-md-3 min-w-0">
-        <div class="small text-secondary mb-1">当前派单 <%= render "admins/shared/field_help", label: "查看当前派单说明", text: "指定人员不等于对方已接单。由平台安排时，匹配到人也不会自动派单。" %></div>
-        <div class="fw-medium text-break"><%= [@invited_name.presence, order_staff(order)].compact.join(" · ") %></div>
+      <div class="col-6 col-xl-3 min-w-0 text-break">
+        <dt class="text-secondary fw-normal">当前派单</dt>
+        <dd class="fw-medium mt-1 mb-0"><%= [ (@invited_name if order.assignment["status"] == "accepted"), order_staff(order) ].compact_blank.join(" · ") %></dd>
       </div>
-      <div class="col-6 col-md-3 min-w-0">
-        <div class="small text-secondary mb-1">原单实付</div>
-        <div class="d-flex flex-wrap align-items-center gap-1 fw-medium"><%= financial_amount(order.reported_paid, fallback: "待核实") %><%= order_badge(order.payment_label_key, Order::PAYMENT_LABELS) %></div>
+      <div class="col-12 col-sm-6 col-xl-3 min-w-0 text-break">
+        <dt class="text-secondary fw-normal">原单实付</dt>
+        <dd class="fw-medium mt-1 mb-0 d-flex align-items-center gap-2 flex-wrap">
+          <span><%= financial_amount(order.reported_paid, fallback: "待核实") %></span>
+          <%= order_badge(order.payment_label_key, Order::PAYMENT_LABELS) %>
+        </dd>
       </div>
-    </div>
+    </dl>
+    <% if order.payment["issue"] %>
+      <div class="text-danger mt-3"><%= Appointments::PaymentReceiver::ISSUES.fetch(order.payment["issue"]) %>。
+        <a href="#amount">核对收款记录</a>
+      </div>
+    <% end %>
   </div>
 </section>
 <% if tasks.any? %>
