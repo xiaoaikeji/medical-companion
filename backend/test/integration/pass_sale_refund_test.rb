@@ -10,6 +10,13 @@ class PassSaleRefundTest < ActionDispatch::IntegrationTest
   Request = PassSales::Request
   Review = PassSales::Review
 
+  test "configured refund sends one approved pass sale refund then only queries the original" do
+    purchase
+    request_card("revoke_groups", 9000, { "pickup" => 2 })
+    approve
+    verify_configured_refund
+  end
+
   setup do
     @sent = 0
     @reference = "500000000000000000011"

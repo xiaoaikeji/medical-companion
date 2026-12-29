@@ -1,9 +1,10 @@
 module Appointments
   # Explicit, single-record server handoff. There is no bulk sender or browser
-  # action that initiates a transfer. The caller supplies the channel transport.
+  # action that initiates a transfer. Reuse the original configured channel.
   class RefundExecution
-    def initialize(id, refund_no:, http:)
+    def initialize(id, refund_no:, http: PurchasePaymentChannel.transport!)
       raise ArgumentError unless http && refund_no.is_a?(String) && Payments::NUMBER.match?(refund_no)
+      PurchasePaymentChannel.verify_transport!(http)
       @id, @number = Directory.id(id), refund_no
       @payments = Payments.new(receiver: self, http: http)
     end

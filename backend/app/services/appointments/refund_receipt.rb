@@ -60,6 +60,9 @@ module Appointments
 
     def context(execution)
       raise Payments::InvalidResult unless @item["attempted"] || execution == @number
+      # A partial/legacy dispatch record cannot be interpreted as permission
+      # to send again, even when a query cannot find the prior submission.
+      check_unattempted! unless @item["attempted"]
       { "refund_no" => @number, "refund_cents" => @item["amount_cents"], "attempted" => @item["attempted"],
         "submitted_at" => @item["submitted_at"], "refund_id" => @item["channel_refund_no"],
         "payer_refund_cents" => @item["payer_refund_cents"] }.compact
@@ -74,7 +77,21 @@ module Appointments
       mark_attempt!
     end
 
+    private def check_unattempted!
+      prior = @item.values_at("attempted_at", "submitted_at", "channel_refund_no", "channel_state", "refunded_at", "verified_at", "payer_refund_cents")
+      unless @item["issue"].in?([ nil, "blocked" ]) && prior.all?(&:nil?)
+        # Keep the conflicting trace intact. A retry must not downgrade it
+        # to an ordinary pre-dispatch block and become sendable.
+        raise Payments::DeliveryError, "请先核实原退款执行记录"
+      end
+      unless @item["status"] == "approved" && @item["amount_cents"].is_a?(Integer) && @item["amount_cents"].positive? &&
+          @order.payment["issue"].nil? && @order.paid == @order.payment["paid_cents"]
+        raise Catalog::Error, "请先核实原收款及核准金额"
+      end
+    end
+
     private def mark_attempt!
+      check_unattempted!
       @item.merge!("status" => "processing", "attempted" => true, "attempted_at" => Time.current.iso8601(6), "issue" => "unknown")
       persist!("refund_sent")
     end

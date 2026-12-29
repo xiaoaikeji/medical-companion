@@ -20,6 +20,11 @@ class AppointmentRefundExecutionTest < ActionDispatch::IntegrationTest
   Review = Appointments::RefundReview
   Execution = Appointments::RefundExecution
 
+  test "configured refund sends one approved appointment refund execution then only queries the original" do
+    prepare
+    verify_configured_refund
+  end
+
   setup do
     install_wechat_stubs
     prepare_appointments

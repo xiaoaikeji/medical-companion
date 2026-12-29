@@ -2,8 +2,7 @@ module Appointments
   # Single server-side handoff. A supplement is never selected through the
   # cancellation or base-service runner, even with a valid refund number.
   class OvertimeRefundExecution < RefundExecution
-    def initialize(id, segment:, refund_no:, http:)
-      raise Payments::Unavailable unless Rails.env.test? || (Rails.env.development? && http != HttpConnection)
+    def initialize(id, segment:, refund_no:, http: PurchasePaymentChannel.transport!)
       @parent_id = Directory.id(id)
       super(segment, refund_no: refund_no, http: http)
     end

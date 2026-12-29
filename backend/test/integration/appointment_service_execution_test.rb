@@ -12,6 +12,12 @@ class AppointmentServiceExecutionTest < ActionDispatch::IntegrationTest
   Flow = Appointments::Completion
   Refund = Appointments::ServiceRefund
 
+  test "configured refund sends one approved appointment service execution then only queries the original" do
+    service
+    approve(9000)
+    verify_configured_refund
+  end
+
   setup do
     Setting.create!(key: "commission", settings: { rate_bps: 8000, settle_days: 3 })
     @sent = 0

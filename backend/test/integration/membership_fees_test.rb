@@ -11,6 +11,71 @@ class MembershipFeesTest < ActionDispatch::IntegrationTest
   Review = MembershipFees::Review
   Purchase = MembershipFees::Purchase
 
+  test "configured refund requires the original merchant before committing the dispatch" do
+    buy
+    apply("retain", 900)
+    approve
+    configured_runner
+    profile = Setting.find_by!(key: "wechat_pay_profile:#{@row.payment.fetch('config_ref')}")
+    profile.destroy! # Only this generated test merchant profile is absent.
+    assert_raises(WechatPaySettings::Invalid) { @runner.run! }
+    assert_equal 0, @sent
+    assert_nil channel_item["attempted"]
+    assert_equal "blocked", channel_item["issue"]
+    assert_equal 0, @row.refunded
+  end
+
+  test "configured refund keeps the approved v2 fee and original client certificate" do
+    buy(version: "v2")
+    apply("retain", 900)
+    approve
+    configured_runner
+    success
+    assert_equal 900, @row.reload.refunded
+    assert_equal 1, @sent
+  end
+
+  test "configured refund sends one approved membership fees then only queries the original" do
+    buy
+    apply("retain", 900)
+    approve
+    verify_configured_refund
+  end
+
+  test "configured refund refuses contradictory dispatch history and an unverified payment" do
+    buy
+    apply("retain", 900)
+    approve
+    configured_runner
+    original = @row.reload.refund.deep_dup
+    @row.refund_items.first["submitted_at"] = Time.current.iso8601(6)
+    @row.save!
+    before = @row.reload.refund.deep_dup
+    2.times { assert_raises(Payments::DeliveryError) { @runner.run! } }
+    assert_equal before, @row.reload.refund
+    assert_nil channel_item["attempted"]
+    assert_equal 0, @sent
+    assert_equal 0, @row.refunded
+    @row.update!(refund: original, payment: @row.payment.merge("issue" => "invalid"))
+    assert_raises(Catalog::Error) { @runner.run! }
+    assert_nil channel_item["attempted"]
+    assert_equal 0, @sent
+    assert_equal 0, @row.refunded
+  end
+
+  test "configured refund never sends under an uncommitted approval, even with known credentials" do
+    buy
+    apply("retain", 900)
+    approve
+    configured_runner
+    ApplicationRecord.transaction(requires_new: true) do
+      assert_raises(Payments::DeliveryError) { @runner.run! }
+    end
+    assert_nil channel_item["attempted"]
+    assert_equal 0, @sent
+    assert_equal 0, @row.refunded
+  end
+
   setup do
     @sent = 0
     @reference = "500000000000000000011"

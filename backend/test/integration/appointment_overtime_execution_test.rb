@@ -13,6 +13,12 @@ class AppointmentOvertimeExecutionTest < ActionDispatch::IntegrationTest
   Execution = Appointments::OvertimeRefundExecution
   Flow = Appointments::Completion
 
+  test "configured refund sends one approved appointment overtime execution then only queries the original" do
+    split
+    approve(@first)
+    verify_configured_refund(@parent.id, segment: @first.id)
+  end
+
   setup do
     Setting.create!(key: "commission", settings: { rate_bps: 8000, overtime_bps: 10000, settle_days: 3 })
     @sent = 0
