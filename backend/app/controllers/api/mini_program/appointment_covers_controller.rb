@@ -10,9 +10,9 @@ module Api
           session.transaction do |buyer, identity|
             raise Patients::Denied unless buyer.id == @user.id && identity.id == @identity.id
             ::Appointments::PaymentReceiver.locked(Order.appointments.where(id: id, user_id: buyer.id)) do |order|
-              raise Patients::Denied unless order.app_id == @app.id
+              vault = AppointmentCoverTicket.new(order, identity)
               raise InvalidAppointmentResult unless order.lock_version == body.fetch("version")
-              ticket = AppointmentCoverTicket.new(order, identity).take!
+              ticket = vault.take!
               result = ::Appointments::Payment.new(session).cover!(id, ticket: ticket)
               receipt!(order.reload, result, body.fetch("version"))
             end

@@ -34,6 +34,11 @@ namespace :api do
     get "appointments/:number/complaints", to: "appointment_feedback#complaints", as: :appointment_complaints, format: false
     post "appointments/:number/complaints", to: "appointment_complaints#create", format: false
     post "appointments/:number/complaints/withdraw", to: "appointment_complaints#withdraw", format: false
+    get "appointments/:number/overtime", to: "appointment_overtimes#show", format: false
+    post "appointments/:number/overtime/preview", to: "appointment_overtimes#preview", format: false
+    post "appointments/:number/overtime/proposal", to: "appointment_overtimes#proposal", format: false
+    post "appointments/:number/overtime/response", to: "appointment_overtimes#response_to_offer", format: false
+    post "appointments/:number/overtime/purchase", to: "appointment_overtimes#purchase", format: false
     get "appointments/:number/supplements", to: "appointment_supplements#index", as: :appointment_supplements, format: false
     get "appointments/:number/supplements/:segment_number", to: "appointment_supplements#show",
       as: :appointment_supplement, format: false
@@ -66,6 +71,9 @@ namespace :api do
     post "appointments/:number/change/response", to: "appointment_changes#answer", format: false
     post "appointments/:number/coordination/receipt", to: "appointment_coordinations#receipt", format: false
     post "appointments/:number/coordination/response", to: "appointment_coordinations#answer", format: false
+    post "appointments/:number/coordination/checkout/options", to: "appointment_coordinated_checkouts#options", format: false
+    post "appointments/:number/coordination/checkout/preview", to: "appointment_coordinated_checkouts#preview", format: false
+    post "appointments/:number/coordination/checkout/confirm", to: "appointment_coordinated_checkouts#confirm", format: false
     resources :point_batches, only: :index, format: false
     resources :point_operations, only: :index, format: false
     resources :pass_purchases, only: :index, format: false

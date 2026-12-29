@@ -8,8 +8,10 @@ module Api
 
       def initialize(order, identity)
         @order, @identity = order, identity
-        raise Patients::Denied unless order.user_id == identity.user_id && order.app_id == identity.app.id &&
-          order.details.is_a?(Hash) && order.source.is_a?(Hash) && order.source["appid"] == identity.appid
+        raise Patients::Denied unless order.user_id == identity.user_id && order.details.is_a?(Hash) &&
+          order.source.is_a?(Hash) && order.source["appid"] == order.app.appid
+        @coordinated = order.coordination["state"] == "checkout"
+        raise Patients::Denied unless @coordinated || order.app_id == identity.app.id
         raise Invalid unless !order.supplement? && order.status == "pending_settlement" && order.payment_status == "unpaid" &&
           order.amount_due == 0 && order.paid.zero? && !order.paid_at && !order.payment_no && order.payment == {} &&
           !order.expires_at && order.refund_status == "none" && order.cancellation.blank? && order.checkout.is_a?(Hash) &&
@@ -30,6 +32,7 @@ module Api
         sealed = @order.details[FIELD]
         raise Invalid unless sealed.is_a?(String) && sealed.present?
         ticket = cipher.decrypt_and_verify(sealed, purpose: purpose)
+        raise Patients::Denied if @coordinated && ticket.nil?
         verify!(ticket)
         @order.update!(details: @order.details.except(FIELD))
         ticket
@@ -45,9 +48,16 @@ module Api
       end
 
       def purpose
-        [ @order.user_id, @order.app_id, @identity.appid, @identity.id, @order.id, @order.order_no,
+        fields = [ @order.user_id, @order.app_id, @identity.appid, @identity.id, @order.id, @order.order_no,
           @order.patient_id, @order.service_id, @order.request_digest, @order.checkout.fetch("fingerprint"),
-          @order.status, @order.payment_status ].to_json
+          @order.status, @order.payment_status ]
+        # Keep the original direct-order purpose byte for byte. A coordinated
+        # order also binds the agreed plan and the app that confirmed its price.
+        if @coordinated
+          fields.concat([ "coordination", @identity.app.id, @order.source.fetch("appid"),
+            *@order.coordination.fetch_values("confirmed_at", "start_at", "taker_id", "taker_user_id") ])
+        end
+        fields.to_json
       end
 
       def cipher

@@ -66,6 +66,8 @@ const appointmentWrites = new Set()
 const appointmentActions = new Set([
   'change/request', 'change/receipt', 'change/response',
   'coordination/receipt', 'coordination/response',
+  'coordination/checkout/options', 'coordination/checkout/preview', 'coordination/checkout/confirm',
+  'overtime/preview', 'overtime/proposal', 'overtime/response', 'overtime/purchase',
   'completion/early_agreement', 'completion/confirm',
   'complaints', 'complaints/withdraw', 'cancellation', 'review',
   'refunds/preview', 'refunds', 'payment/checkout', 'payment/query', 'payment/cover',
