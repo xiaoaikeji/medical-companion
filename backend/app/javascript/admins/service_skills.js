@@ -13,7 +13,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const one = (values, noun) => values.length > 3 ? values.length + " 项" + noun + "任选一项" :
       values.join("、") + (values.length > 1 ? "任选一项" : "");
     const pair = both(row) && !either(row);
-    const rule = pair ? "两栏都要满足" : skills.length + certs.length > 1 ? "任选一项" : "必须满足";
+    const rule = pair ? "两类都要满足" : skills.length + certs.length > 1 ? "任选一项" : "必须满足";
     const expression = pair ? one(skills, "技能") + "，并持有" + one(certs, "资质") :
       both(row) ? (skills.length + certs.length > 3 ? "从 " + skills.length + " 项技能和 " + certs.length + " 项资质中任选一项" : one(skills.concat(certs))) :
       skills.length ? one(skills, "技能") : one(certs, "资质");
@@ -23,7 +23,10 @@ document.addEventListener("DOMContentLoaded", () => {
   dialog.classList.add("service-condition-dialog");
   const panel = dialog.querySelector(".modal-dialog");
   panel.classList.replace("modal-xl", "modal-lg");
-  panel.classList.add("modal-fullscreen-sm-down");
+  panel.classList.add("modal-fullscreen-md-down");
+  dialog.querySelector(".modal-body").classList.add("p-3", "p-sm-4");
+  const note = make("span", "ms-2 small text-secondary d-none d-sm-inline", "保存整页后生效");
+  dialog.querySelector(".modal-title").after(note);
 
   // Reading a clipped name must not move the checkbox underneath the pointer.
   for (const host of [root, dialog]) {
@@ -130,7 +133,8 @@ document.addEventListener("DOMContentLoaded", () => {
     describe, prepare,
     update(row) {
       row.querySelector("[data-skill-either]").hidden = !both(row);
-      row.querySelector("[data-skill-single]").hidden = selects(row).filter(s => s.selectedOptions.length).length !== 1;
+      row.querySelector("[data-skill-single]").hidden = both(row);
+      row.querySelector("[data-expression]").textContent = describe(row, 0)[2];
     },
     validate(row, others) {
       if (!selects(row).some(s => s.value)) return "请至少选择一项技能或资质";
@@ -150,7 +154,7 @@ document.addEventListener("DOMContentLoaded", () => {
   none.onchange = () => {
     if (!editor.rows().length) return editor.render();
     need.checked = true;
-    editor.confirmRemoval("移除全部条件组，改为无需额外技能", () => {
+    editor.confirmRemoval("移除全部条件组，改为无需额外技能或资质", () => {
       none.checked = true;
       editor.clear();
     });

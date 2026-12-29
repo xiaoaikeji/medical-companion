@@ -2,12 +2,13 @@
 <% project, policy = editor.project, editor.policy
    mode = @input&.dig(:commission_mode) || project.fetch("mode", project.key?("rate_bps") ? "rate" : "inherit")
    revision = @input&.dig(:commission_revision) || editor.revision
-   rate, extra = ServiceCommission.describe(policy) %>
+   rate, extra = ServiceCommission.describe(policy)
+   input_column = f.object.persisted? ? "col-12 col-md-6" : "col-12 col-md-6 col-lg-4" %>
 <%= f.hidden_field :commission_revision, value: revision %>
-<%= render layout: "admins/shared/form_section", locals: { title: "服务佣金", first: true,
+<%= render layout: "admins/shared/form_section", locals: { title: "服务佣金", first: f.object.persisted?,
       help: "基础佣金按优惠前售价或固定金额计算。加时按每笔实际履行的补款计算。修改后只影响新订单。",
       actions: admin_action_link("佣金设置", admins_commission_settings_path, icon: :settings) } do %>
-  <div class="col-12 col-md-6">
+  <div class="<%= f.object.persisted? ? 'col-12 col-md-6' : 'col-12 col-lg-4' %>">
     <div class="form-label d-flex gap-1 align-items-center">
       基础佣金
       <%= render "admins/shared/field_help", label: "查看基础佣金说明",
@@ -17,11 +18,11 @@
   </div>
   <% { "rate" => [ :commission_rate, "基础佣金比例（%）", "rate_bps" ],
        "fixed" => [ :commission_fixed, "固定佣金（元）", "fixed_cents" ] }.each do |option, (field, title, key)| %>
-    <div class="col-12 col-md-6" data-commission-input="<%= option %>" <%= "hidden" unless option == mode %>>
+    <div class="<%= input_column %>" data-commission-input="<%= option %>" <%= "hidden" unless option == mode %>>
       <%= render "field", f: f, field: field, label: title, value: Yuan.format(project[key], unit: false), full: true %>
     </div>
   <% end %>
-  <div class="col-12 col-md-6">
+  <div class="<%= input_column %>">
     <%= render "field", f: f, field: :overtime_rate, label: "加时佣金比例（%）", full: true,
           hint: policy.key?("overtime_bps") ? "沿用平台（#{extra}）" : "平台尚未设置",
           help: "留空沿用平台，填 0 表示加时不计佣金。", value: Yuan.format(project["overtime_bps"], unit: false) %>
