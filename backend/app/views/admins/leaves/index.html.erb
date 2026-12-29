@@ -20,26 +20,22 @@
   <% if @rows.empty? %>
     <%= render "admins/shared/list_empty", icon: :calendar, title: filtered ? "没有符合条件的请假申请" : "暂无请假申请" %>
   <% else %>
-    <table class="table table-vcenter card-table table-hover table-mobile-lg mb-0">
+    <table class="table table-vcenter card-table table-hover table-mobile-xl mb-0">
       <thead><tr>
-        <% %w[请假编号 服务人员 请假开始 请假结束 审核状态 关联订单 操作].each do |title| %><th><%= title %></th><% end %>
+        <% [ "人员 ID", "请假编号", "服务人员", "审核状态", "关联订单", "请假开始", "请假结束", "操作" ].each do |title| %><th><%= title %></th><% end %>
       </tr></thead>
       <tbody>
         <% @rows.each do |person| %>
           <% data = person.application; start_at, end_at = Appointments::Leave.times(data)
              pending = data["items"].count { |i| !i["result"] } %>
           <tr>
+            <td data-label="人员 ID" class="text-nowrap">#<%= person.id %></td>
             <td data-label="请假编号" class="text-nowrap"><%= data["no"] %></td>
-            <td data-label="服务人员">
-              <div class="d-flex align-items-center gap-1">
-                <div class="min-w-0"><%= render "admins/shared/list_text", text: person.nickname, multiline: true %></div>
-                <span class="text-nowrap text-secondary">· #<%= person.id %></span>
-              </div>
-            </td>
-            <td data-label="请假开始" class="text-nowrap"><%= admin_list_time(start_at) %></td>
-            <td data-label="请假结束" class="text-nowrap"><%= admin_list_time(end_at) %></td>
+            <td data-label="服务人员"><%= render "admins/shared/list_text", text: person.nickname, multiline: true %></td>
             <td data-label="审核状态" class="text-nowrap"><%= Appointments::Leave::STATES[Appointments::Leave.status(data)] %></td>
             <td data-label="关联订单" class="<%= class_names("text-nowrap", "text-warning" => pending.positive?) %>"><%= pending.positive? ? "#{pending} 单待办" : (data["items"].empty? ? "无重叠" : "已核对") %></td>
+            <td data-label="请假开始" class="text-nowrap"><%= admin_list_time(start_at) %></td>
+            <td data-label="请假结束" class="text-nowrap"><%= admin_list_time(end_at) %></td>
             <td><%= admin_action_link "详情", admins_leave_path("#{person.id}-#{data["no"]}", @context), classes: "btn-sm btn-info", icon: :eye %></td>
           </tr>
         <% end %>

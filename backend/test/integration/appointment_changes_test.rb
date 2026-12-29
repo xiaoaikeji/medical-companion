@@ -335,6 +335,27 @@ class AppointmentChangesTest < ActionDispatch::IntegrationTest
     assert_select "#leave-history.collapse .timeline-event", count: 1
   end
 
+  test "leave list puts the person ID first and dates after the review columns for repeated requests" do
+    ranges = [ [ @at, @at + 1.hour ], [ @at + 2.hours, @at + 3.hours ] ]
+    numbers = as_worker do
+      ranges.map.with_index { |(from, to), index| Leave.file!(@session, key: "list-#{index}", start_at: from, end_at: to, reason: "家事") }
+    end
+    get admins_leaves_path(taker_id: @taker.id)
+    assert_response :ok
+    assert_select "table.table-mobile-xl", count: 1
+    columns = [ "人员 ID", "请假编号", "服务人员", "审核状态", "关联订单", "请假开始", "请假结束" ]
+    assert_equal columns + [ "操作" ], css_select("thead th").map { |cell| cell.text.strip }
+    rows = css_select("tbody tr").index_by { |row| row.css("td")[1].text.strip }
+    assert_equal numbers.sort, rows.keys.sort
+    numbers.zip(ranges).each do |number, range|
+      cells = rows.fetch(number).css("td")
+      assert_equal columns + [ nil ], cells.map { |cell| cell["data-label"] }
+      assert_equal [ "##{@taker.id}", number, @taker.nickname, "待审核", "无重叠", *range.map { |time| time.strftime("%Y-%m-%d %H:%M") } ],
+        cells.first(7).map { |cell| cell.text.strip }
+      assert_equal admins_leave_path("#{@taker.id}-#{number}", taker_id: @taker.id), cells.last.at_css("a")["href"]
+    end
+  end
+
   test "leave detail is scoped, stale review cannot undo a withdrawal, and notes stay out of logs" do
     row = issued
     as_worker { @no = Leave.file!(@session, key: "pending", start_at: @at, end_at: @at + 1.hour, reason: "陪家人去看病") }
