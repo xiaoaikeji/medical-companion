@@ -2,7 +2,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { accountRuntime, ok, plain, delayed, credential, expired } from './account-runtime.mjs'
 
-const names = ['readAppointmentOptions', 'previewAppointment', 'submitAppointment']
+const names = ['readAppointmentOptions', 'previewAppointment', 'submitAppointment', 'readCoordinationOptions', 'previewCoordinationCheckout', 'confirmCoordinationCheckout']
 const at = '2027-01-08T00:30:00.000Z'
 const proof = 'd'.repeat(64)
 const none = { choice: 'none', use_points: false, coupon_id: null, card_id: null, bucket: null }
@@ -185,4 +185,73 @@ test('rejects guest, demo, switched and disabled contexts, discards replies afte
   const preview = await rt.previewAppointment(draft(), none)
   await assert.rejects(() => rt.submitAppointment(draft(), preview))
   assert.equal(rt.calls.filter(call => call.url.endsWith('/appointments')).length, 1)
+})
+
+const existing = { number: receipt.number, version: 3 }
+const agreed = { ...existing, owner: 'a' }
+const coordinated = { ...existing, selection: none, quote: base, confirmation: proof }
+const pending = { ...receipt, version: 4 }
+
+test('coordinated checkout keeps the order, dormant choices and exact amount without booking again', async () => {
+  const options = { ...existing, cash: [{ selection: none, quote: base, error: null },
+    { selection: coupon, quote: null, error: '该券已过期' }], cards: [{ selection: card, quote: covered, error: null }] }
+  const rt = start([ok({ ...options, private: 42 }), ok(coordinated), ok({ ...pending, private: 7 })])
+  assert.deepEqual(plain(await rt.readCoordinationOptions(agreed)), options)
+  const preview = await rt.previewCoordinationCheckout(agreed, none)
+  assert.deepEqual(plain(preview), coordinated)
+  assert.ok(Object.isFrozen(preview) && Object.isFrozen(preview.selection) && Object.isFrozen(preview.quote))
+  assert.deepEqual(plain(await rt.confirmCoordinationCheckout(agreed, preview)), pending)
+  assert.deepEqual(rt.calls.map(c => c.url.split('/appointments/')[1]),
+    ['options', 'preview', 'confirm'].map(s => existing.number + '/coordination/checkout/' + s))
+  assert.deepEqual(plain(rt.calls.map(c => c.data)), [{ version: 3 }, { version: 3, selection: none },
+    { version: 3, selection: none, confirmation: proof }])
+  assert.equal(rt.writes.length, 0)
+})
+
+test('coordinated zero balance needs separate explicit settlement', async () => {
+  const held = { ...pending, status: 'pending_settlement', payment_status: 'settling', amount_due: 0, expires_at: null }
+  const rt = start([ok({ ...coordinated, selection: card, quote: covered }), ok(held)])
+  const preview = await rt.previewCoordinationCheckout(agreed, card)
+  assert.deepEqual(plain(await rt.confirmCoordinationCheckout(agreed, preview)), held)
+  assert.equal(rt.calls.length, 2)
+})
+
+test('coordinated choices and confirmation must belong to that buyer, version, order and renewal', async () => {
+  const rt = start([ok(coordinated)])
+  await assert.rejects(rt.previewCoordinationCheckout(agreed, null))
+  await assert.rejects(rt.previewCoordinationCheckout(agreed, { ...none, amount_due: 0 }))
+  await assert.rejects(rt.previewCoordinationCheckout({ ...agreed, owner: 'b' }, none))
+  const preview = await rt.previewCoordinationCheckout(agreed, none)
+  for (const changes of [{ version: 4 }, { owner: 'b' }, { number: '261229000124' }]) {
+    await assert.rejects(rt.confirmCoordinationCheckout({ ...agreed, ...changes }, preview))
+  }
+  await assert.rejects(rt.confirmCoordinationCheckout(agreed, plain(preview)))
+  await assert.rejects(rt.submitAppointment(draft(), preview))
+  rt.unverifiedRenewals.value++
+  await assert.rejects(rt.confirmCoordinationCheckout(agreed, preview))
+  assert.equal(rt.calls.length, 1)
+})
+
+test('rejects mismatched coordinated selections, receipt states, amounts and versions', async () => {
+  for (const change of [{ version: 4 }, { selection: coupon, quote: reduced }, { quote: { ...base, payable_cents: 1 } },
+    { confirmation: '' }, { number: '261229000124' }]) {
+    await assert.rejects(start([ok({ ...coordinated, ...change })]).previewCoordinationCheckout(agreed, none))
+  }
+  for (const change of [{ version: 3 }, { status: 'scheduled' }, { payment_status: 'paid' }, { scheduled_at: null },
+    { number: '261229000124' }, { amount_due: 1 }, { expires_at: null }]) {
+    const rt = start([ok(coordinated), ok({ ...pending, ...change })])
+    const preview = await rt.previewCoordinationCheckout(agreed, none)
+    await assert.rejects(rt.confirmCoordinationCheckout(agreed, preview))
+  }
+})
+
+test('uncertain coordinated checkout and expired sessions never auto-submit the same proof again', async () => {
+  for (const response of [expired, new Error('offline'), { statusCode: 409, data: { code: 'coordination_checkout_unavailable' } }]) {
+    const rt = start([ok(coordinated), response, ok({ ...credential('a'), token: 'renewed' })])
+    const preview = await rt.previewCoordinationCheckout(agreed, none)
+    await assert.rejects(rt.confirmCoordinationCheckout(agreed, preview))
+    await assert.rejects(rt.confirmCoordinationCheckout(agreed, preview))
+    assert.equal(rt.calls.filter(c => c.url.endsWith('/checkout/confirm')).length, 1)
+    assert.equal(rt.calls.length, response === expired ? 3 : 2)
+  }
 })

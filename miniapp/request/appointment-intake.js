@@ -1,4 +1,4 @@
-import { nonEmptyText, positiveInt, nonNegativeInt, parseTimestamp } from './account-page.js'
+import { nonEmptyText, positiveInt, nonNegativeInt, parseTimestamp, postAppointmentAction } from './account-page.js'
 import { demoMode, isSessionAppCurrent, profile, requestForUser, signedIn, unverifiedRenewals } from '../store/session.js'
 import { configurationStatus } from '../store/app-configuration.js'
 
@@ -226,4 +226,48 @@ export async function submitAppointment(input, preview) {
   requireValid(proof.input === JSON.stringify(draft))
   draft.body.confirmation = preview.confirmation
   return send(draft, 'appointments', result => receipt(result, preview))
+}
+
+// Coordination has its own confirmation step on an existing order. A booking
+// preview cannot be reused here, even if both quotes are identical.
+const coordinatedPreviews = new WeakMap()
+
+export async function readCoordinationOptions(target) {
+  requireValid(arguments.length === 1)
+  return postAppointmentAction(target, 'coordination/checkout/options', {}, (result, version) => {
+    const row = fields(result, ['number', 'version', 'cash', 'cards'])
+    requireValid(row.version === version)
+    row.cash = checkedList(row.cash, item => option(item, false))
+    row.cards = checkedList(row.cards, item => option(item, true))
+    return row
+  })
+}
+
+export async function previewCoordinationCheckout(target, selection) {
+  requireValid(arguments.length === 2)
+  const selected = choice(selection, true)
+  const owner = target?.owner
+  return postAppointmentAction(target, 'coordination/checkout/preview', { selection: selected }, (result, version) => {
+    const row = fields(result, ['number', 'version', 'selection', 'quote', 'confirmation'])
+    const offered = choice(row.selection)
+    requireValid(row.version === version && confirmation(row.confirmation) && selectionKeys.every(key => offered[key] === selected[key]))
+    row.selection = Object.freeze(offered)
+    row.quote = price(row.quote, offered)
+    coordinatedPreviews.set(row, { owner, renewal: unverifiedRenewals.value })
+    return Object.freeze(row)
+  })
+}
+
+export async function confirmCoordinationCheckout(target, preview) {
+  const proof = coordinatedPreviews.get(preview)
+  requireValid(arguments.length === 2 && proof && proof.owner === target?.owner && proof.renewal === unverifiedRenewals.value &&
+    preview.number === target.number && preview.version === target.version)
+  coordinatedPreviews.delete(preview)
+  const data = { selection: preview.selection, confirmation: preview.confirmation }
+  return postAppointmentAction(target, 'coordination/checkout/confirm', data, (result, version) => {
+    const row = receipt(result, preview)
+    requireValid(row.version > version && row.scheduled_at !== null && (row.amount_due === 0 ?
+      row.status === 'pending_settlement' : row.status === 'pending_payment' && row.payment_status === 'unpaid'))
+    return row
+  })
 }
