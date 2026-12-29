@@ -28,6 +28,8 @@ namespace :api do
       as: :appointment_supplement_refunds, format: false
     get "appointments/:number/benefit_requests", to: "appointment_benefits#benefit_requests", format: false
     get "appointments/:number/pass_returns", to: "appointment_benefits#pass_returns", format: false
+    get "appointments/:number/materials", to: "appointment_progress#materials", format: false
+    get "appointments/:number/completion", to: "appointment_progress#completion", format: false
     resources :point_batches, only: :index, format: false
     resources :point_operations, only: :index, format: false
     resources :pass_purchases, only: :index, format: false
