@@ -9,11 +9,10 @@ module Wechat
     def send_message(token, body, template: false)
       path = template ? "/cgi-bin/message/template/send" : "/cgi-bin/message/custom/send"
       response = HttpConnection.request(@connection, :post, path, query: { access_token: token }, body: body)
-      data = HttpConnection.json(response)
-      code = Integer(data["errcode"].to_s, exception: false)
-      raise HttpConnection::Unavailable, "微信未确认发送结果" unless code
+      data = NotificationReceipt.parse(response)
+      code = data.fetch("errcode")
       raise Rejected, code if [ 40001, 40014, 42001 ].include?(code)
-      { "errcode" => code, "msgid" => Integer(data["msgid"].to_s, 10, exception: false) }.compact
+      data
     end
   end
 end

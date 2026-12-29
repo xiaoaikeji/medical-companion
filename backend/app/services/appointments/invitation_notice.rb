@@ -26,7 +26,7 @@ module Appointments
     end
 
     def self.reminder_at(event, deadline)
-      lead = Setting.find_by(key: "notifications")&.settings&.dig("events", REMINDER, "lead_minutes")
+      lead = Notifications.lead_minutes(REMINDER)
       return unless lead.is_a?(Integer) && lead.positive? && lead < event.details["accept_minutes"]
       deadline - lead.minutes
     end

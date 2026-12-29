@@ -150,8 +150,10 @@ module Appointments
       @account = @route.account
       raise Skip, "原小程序未指定可用的订单通知公众号" unless @account && @route.version.present? && !@route.changed_after?(@event)
       @binding = Notifications::AccountConfiguration.new(@account).data.dig("template_bindings", @key)
-      unless @binding.is_a?(Hash) && @binding["revision"].present? && Time.zone.iso8601(@binding.fetch("bound_at")) <= @event.created_at &&
-          self.class.valid_mapping?(@binding.fetch("mapping"))
+      unless @binding.is_a?(Hash) && %w[template_id title revision bound_at content_digest].all? { |key| @binding[key].is_a?(String) && @binding[key].present? } &&
+          @binding["fields"].is_a?(Hash) && self.class.valid_mapping?(@binding["mapping"]) &&
+          @binding["mapping"].keys.sort == @binding["fields"].keys.sort &&
+          Time.zone.iso8601(@binding.fetch("bound_at")) <= @event.created_at
         raise Skip, "未绑定有效的订单提醒模板"
       end
       verify_identity!
@@ -217,8 +219,10 @@ module Appointments
     # A failed preflight has not attempted a send. Only the actual send can
     # produce an unknown receipt. Never hold the order lock across either call.
     def check_channel!(token)
-      template = Wechat::OfficialAccountMessageClient.new.templates(token).find { |item| item["template_id"] == @binding["template_id"] }
-      unless template && template["title"] == @binding["title"] && Digest::SHA256.hexdigest(template["content"]) == @binding["content_digest"]
+      matches = Wechat::OfficialAccountMessageClient.new.templates(token).select { |item| item["template_id"] == @binding["template_id"] }
+      template = matches.first if matches.one?
+      unless template && template["title"] == @binding["title"] && Digest::SHA256.hexdigest(template["content"]) == @binding["content_digest"] &&
+          Notifications::TemplateMessages.fields(template["content"]) == @binding["fields"]
         raise Skip, "公众号模板已失效或已变更"
       end
       profile = Wechat::OfficialAccountFanClient.new.profile(token, @recipient.openid)

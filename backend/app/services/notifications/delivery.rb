@@ -48,7 +48,9 @@ module Notifications
           save_result(message, result.merge("status" => "failed", "stage" => "disabled", "error_message" => "此事件通知已关闭"))
           next
         end
-        if @row.payload.dig("target", "order_notice") || (message["type"] == "template" && Appointments::BuyerNotice::EVENTS.key?(@row.event))
+        # A buyer event cannot become a generic text, group or customer
+        # service message by dropping the original template and its proof.
+        if @row.payload.dig("target", "order_notice") || Appointments::BuyerNotice::EVENTS.key?(@row.event)
           begin
             Appointments::BuyerNotice.check!(@row)
             Appointments::BuyerNoticeRetry.check_sender!(@row)

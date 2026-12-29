@@ -209,7 +209,7 @@ module Appointments
     end
 
     def self.reminder_minutes
-      Setting.find_by(key: "notifications")&.settings&.dig("events", REMINDER, "lead_minutes")
+      Notifications.lead_minutes(REMINDER)
     end
 
     def self.log!(order, action, fields = {}, actor = nil)

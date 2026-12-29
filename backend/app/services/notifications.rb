@@ -12,6 +12,14 @@ module Notifications
     def feedback = { error: message, field: @field, message_index: @message_index }.compact
   end
 
+  # Older notification settings can be boolean. An absent reminder lead
+  # must not cancel the initial invitation or the overdue material check.
+  def self.lead_minutes(event)
+    events = Setting.find_by(key: "notifications")&.settings&.fetch("events", nil)
+    item = events[event] if events.is_a?(Hash)
+    item["lead_minutes"] if item.is_a?(Hash)
+  end
+
   def self.rejection_message(channel, code)
     code = Integer(code.to_s, 10, exception: false)
     provider = channel == "wecom_group" ? "企业微信" : "微信"
