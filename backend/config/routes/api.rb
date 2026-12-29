@@ -20,6 +20,8 @@ namespace :api do
     resources :appointments, only: %i[index show], param: :number, format: false
     get "appointments/:number/review", to: "appointment_feedback#review", as: :appointment_review, format: false
     get "appointments/:number/complaints", to: "appointment_feedback#complaints", as: :appointment_complaints, format: false
+    post "appointments/:number/complaints", to: "appointment_complaints#create", format: false
+    post "appointments/:number/complaints/withdraw", to: "appointment_complaints#withdraw", format: false
     get "appointments/:number/supplements", to: "appointment_supplements#index", as: :appointment_supplements, format: false
     get "appointments/:number/supplements/:segment_number", to: "appointment_supplements#show",
       as: :appointment_supplement, format: false
@@ -32,6 +34,13 @@ namespace :api do
     get "appointments/:number/pass_returns", to: "appointment_benefits#pass_returns", format: false
     get "appointments/:number/materials", to: "appointment_progress#materials", format: false
     get "appointments/:number/completion", to: "appointment_progress#completion", format: false
+    post "appointments/:number/completion/early_agreement", to: "appointment_completions#early_agreement", format: false
+    post "appointments/:number/completion/confirm", to: "appointment_completions#confirm", format: false
+    post "appointments/:number/change/request", to: "appointment_changes#create", format: false
+    post "appointments/:number/change/receipt", to: "appointment_changes#receipt", format: false
+    post "appointments/:number/change/response", to: "appointment_changes#answer", format: false
+    post "appointments/:number/coordination/receipt", to: "appointment_coordinations#receipt", format: false
+    post "appointments/:number/coordination/response", to: "appointment_coordinations#answer", format: false
     resources :point_batches, only: :index, format: false
     resources :point_operations, only: :index, format: false
     resources :pass_purchases, only: :index, format: false
