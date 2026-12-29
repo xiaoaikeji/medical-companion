@@ -5,7 +5,7 @@
   <% if WechatNotificationEvent.exists? %><%= link_to admins_wechat_notifications_path, class: "btn" do %><%= render "layouts/admins/icon", name: :history %>微信历史记录<% end %><% end %>
 <% end %>
 <div class="card mb-3"><div class="list-group list-group-flush">
-  <%= render "admins/shared/list_filter_row", label: "记录", key: :view, include_all: false,
+  <%= render "admins/shared/list_filter_row", label: "记录类型", key: :view, include_all: false,
         options: { nil => "发送任务", "group_skips" => "群通知登记跳过", "interval_skips" => "公众号间隔跳过" }, selected: params[:view],
         filter_url: ->(filters) { admins_notifications_path(filters.compact) } %>
 </div></div>

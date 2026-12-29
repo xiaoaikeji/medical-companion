@@ -489,3 +489,7 @@
     &:has([data-record-toggle][aria-expanded="false"]) > td[data-label]:is(.order-progress, .order-payment, .order-amount) { display: block; }
   }
 }
+
+@media (max-width: 767.98px) {
+  .notification-skips:not(:has(.list-id-wide, .list-id-long, .list-id-bigint)) .list-column-id { width: 3.625rem; }
+}
