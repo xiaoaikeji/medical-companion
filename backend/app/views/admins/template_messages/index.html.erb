@@ -5,16 +5,16 @@
    available = buyer_events.any? || (@app && (@templates.present? || bindings.any?)) %>
 <% no_events = events.empty? %>
 <% content_for :fill_content, "true" if no_events || !available %>
-<%= render layout: "admins/shared/list_page_header", locals: { title: "微信模板绑定", icon: :templates } do %>
+<%= render layout: "admins/shared/list_page_header", locals: { title: "微信模板绑定", icon: :templates, single_row_actions: true } do %>
   <% if @app && @app != @accounts.first %>
-    <%= admin_action_link "重置筛选", admins_template_messages_path, icon: :rotate, classes: "btn-sm px-2" %>
+    <%= admin_action_link "重置筛选", admins_template_messages_path, icon: :rotate, classes: "min-w-0" %>
   <% end %>
   <% if buyer_events.any? %>
-    <button type="button" class="btn btn-sm px-2" data-bs-toggle="modal" data-bs-target="#notice-settings">
+    <button type="button" class="btn text-nowrap min-w-0" data-bs-toggle="modal" data-bs-target="#notice-settings">
       <%= render "layouts/admins/icon", name: :settings %>重试设置
     </button>
   <% end %>
-  <%= admin_action_link "回复内容", admins_reply_contents_path(app_id: @app&.id), icon: :templates, classes: "btn-sm px-2" %>
+  <%= admin_action_link "回复内容", admins_reply_contents_path(app_id: @app&.id), icon: :templates, classes: "min-w-0" %>
 <% end %>
 <%= render 'admins/shared/enhanced_select_assets' if available || buyer_events.any? %>
 <% if buyer_events.any? %>
