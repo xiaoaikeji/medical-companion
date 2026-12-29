@@ -339,6 +339,12 @@ class AppointmentRefundExecutionTest < ActionDispatch::IntegrationTest
       get admins_order_path(@row, context)
       assert_select "#refund-follow-up", text: /原退款已终止/
       assert_select "#refund-history", text: /退款失败/
+      assert_select "#cancellation.gap-3 > section.card", count: 3
+      assert_select "#cancellation > #refund-approval.card > .card-header", text: /退款核准记录/
+      assert_select "#cancellation > .card > details#refund-history.card-body > summary", text: /退款办理记录/
+      assert_select "#refund-follow-up .modal-dialog-scrollable"
+      assert_select "#cancellation > .card > .card-body dt", text: "结果核实时间", count: 1
+      assert_select "#cancellation > .card > .card-header > .d-flex.flex-wrap.gap-2 > [data-bs-target='#refund-follow-up']"
       assert_select "#cancellation a", text: /查看退款记录/, count: 0
     end
     get admins_refund_records_path

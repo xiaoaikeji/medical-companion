@@ -5,28 +5,30 @@
    returned = order.refund_items.select { |r| r["status"] == "succeeded" }.pluck("payer_refund_cents")
    reserved = order.refund_items.select { |r| Appointments::RefundBalance::OPEN.include?(r["status"]) }.pluck("amount_cents")
    uncertain = order.refund_items.any? { |row| row.is_a?(Hash) && row["status"].in?(%w[unknown processing]) } %>
-<section class="card mb-3" id="service-refunds">
-  <div class="card-header gap-2 flex-wrap">
-    <h2 class="card-title mb-0">服务售后</h2>
-    <%= render "admins/shared/field_help", label: "查看可退上限说明",
-          text: "每笔上限从原实付扣除累计已退和其他申请占用。本笔占用只预留额度，审核后才确定退款金额。" %>
-    <% if current_admin.view_financial_records? %>
-      <%= link_to admins_refund_records_path(q: order.payment_no), class: "btn btn-sm ms-auto", target: "_blank", rel: "noopener" do %>
-        <%= render "layouts/admins/icon", name: :eye %>退款记录
+<div class="d-flex flex-column gap-3 mb-3" id="service-refunds">
+  <section class="card">
+    <div class="card-header gap-2 flex-wrap">
+      <h2 class="card-title mb-0">服务售后</h2>
+      <%= render "admins/shared/field_help", label: "查看可退上限说明",
+            text: "每笔上限从原实付扣除累计已退和其他申请占用。本笔占用只预留额度，审核后才确定退款金额。" %>
+      <% if current_admin.view_financial_records? %>
+        <%= link_to admins_refund_records_path(q: order.payment_no), class: "btn ms-sm-auto", target: "_blank", rel: "noopener" do %>
+          <%= render "layouts/admins/icon", name: :eye %>退款记录
+        <% end %>
       <% end %>
-    <% end %>
-  </div>
-  <div class="card-body">
-    <% if !checked && requests.none? { |item| item["issue"] || item["follow_up"].present? } %>
-      <div class="text-warning mb-3"><%= Appointments::CancellationRefund::REASONS[issue] %></div>
-    <% elsif uncertain && requests.any? { |item| item["status"] == "requested" } %>
-      <div class="text-warning mb-3">前笔退款结果待核实，已保留占用。</div>
-    <% end %>
-    <%= render "admins/shared/field_rows", fields: {
-      "原实付" => order_amount(order.paid), "累计已退" => order_amount(order.refunded),
-      "在途占用" => (reserved.all?(Integer) ? order_amount(reserved.sum) : "待核实"),
-      "累计实退现金" => (returned.all?(Integer) ? order_amount(returned.sum) : "待核实") } %>
-  </div>
+    </div>
+    <div class="card-body">
+      <% if !checked && requests.none? { |item| item["issue"] || item["follow_up"].present? } %>
+        <div class="text-warning mb-3"><%= Appointments::CancellationRefund::REASONS[issue] %></div>
+      <% elsif uncertain && requests.any? { |item| item["status"] == "requested" } %>
+        <div class="text-warning mb-3">前笔退款结果待核实，已保留占用。</div>
+      <% end %>
+      <%= render "admins/shared/field_rows", fields: {
+        "原实付" => order_amount(order.paid), "累计已退" => order_amount(order.refunded),
+        "在途占用" => (reserved.all?(Integer) ? order_amount(reserved.sum) : "待核实"),
+        "累计实退现金" => (returned.all?(Integer) ? order_amount(returned.sum) : "待核实") } %>
+    </div>
+  </section>
   <% requests.reverse_each do |item| %>
     <% cash = item.dig("suggestion", "basis", "cash") || {}
        pending = item["status"] == "requested"
@@ -73,20 +75,20 @@
          end
        end
     %>
-    <div class="card-body border-top" id="service-refund-<%= item["refund_no"] %>">
-      <div class="d-flex align-items-center flex-wrap gap-2 mb-3">
-        <strong><%= item["previous_refund_no"] ? "关联原申请重提" : "下单人申请退款" %></strong>
+    <section class="card" id="service-refund-<%= item["refund_no"] %>">
+      <div class="card-header flex-wrap gap-2">
+        <h3 class="card-title mb-0"><%= item["previous_refund_no"] ? "关联原申请重提" : "下单人申请退款" %></h3>
         <span class="badge bg-<%= tone %>-lt"><%= progress %></span>
         <span class="text-secondary"><%= admin_list_time(Time.zone.iso8601(item["requested_at"])) %></span>
         <% if operation %>
-          <button type="button" class="btn btn-sm ms-sm-auto" data-bs-toggle="modal" data-bs-target="#<%= dialog %>">
+          <button type="button" class="btn ms-sm-auto" data-bs-toggle="modal" data-bs-target="#<%= dialog %>">
             <%= render "layouts/admins/icon", name: :history %><%= operation == "service_reapply" ? "重新申请退款" : "复查未完成项" %>
           </button>
         <% end %>
         <% if pending %>
-          <div class="ms-sm-auto d-flex gap-2">
+          <div class="ms-sm-auto d-flex flex-wrap gap-2">
             <% [["reject", "驳回", :close], ["approve", "审核退款", :check]].each do |decision, label, icon| %>
-              <% style = class_names("btn btn-sm", "btn-primary" => decision == "approve") %>
+              <% style = class_names("btn", "btn-primary" => decision == "approve") %>
               <% if @service_quote && @review_number == item["refund_no"] && @review_decision == decision %>
                 <button type="button" class="<%= style %>" data-bs-toggle="modal" data-bs-target="#service-review">
                   <%= render "layouts/admins/icon", name: icon %><%= label %>
@@ -101,17 +103,19 @@
           </div>
         <% end %>
       </div>
-      <% if item["issue"] || item["failure_reason"] || item["follow_up"].present? %>
-        <div class="alert alert-warning mb-3" role="alert">
-          <%= [ Appointments::RefundReceipt::ISSUES[item["issue"]], item["failure_reason"], *item["follow_up"]&.values ].compact.join("。") %>
-        </div>
-      <% end %>
-      <%= render "admins/shared/field_rows", columns: 3, fields: fields.compact, full: ["申请理由", "办理理由", "核准方案", "已办结果"],
-            hints: { "试算建议" => "保留原申请。未填金额时先按上限占用，有中断核退依据时另列试算金额。" } %>
-    </div>
+      <div class="card-body">
+        <% if item["issue"] || item["failure_reason"] || item["follow_up"].present? %>
+          <div class="alert alert-warning mb-3" role="alert">
+            <%= [ Appointments::RefundReceipt::ISSUES[item["issue"]], item["failure_reason"], *item["follow_up"]&.values ].compact.join("。") %>
+          </div>
+        <% end %>
+        <%= render "admins/shared/field_rows", columns: 3, fields: fields.compact, full: ["申请理由", "办理理由", "核准方案", "已办结果"],
+              hints: { "试算建议" => "保留原申请。未填金额时先按上限占用，有中断核退依据时另列试算金额。" } %>
+      </div>
+    </section>
     <% if operation %>
       <% retrying = operation == "service_reapply" %>
-      <%= render layout: "admins/shared/action_dialog", locals: { modal_id: dialog, icon: :history,
+      <%= render layout: "admins/shared/action_dialog", locals: { modal_id: dialog, icon: :history, scrollable: true,
             title: retrying ? "重新申请服务退款" : "复查退款未完成项", submit_label: retrying ? "提交新申请" : "复查未完成项",
             url: refund_follow_up_admins_order_path(order, @context), fields: { "订单编号" => order.order_no,
               "原退款单号" => item["refund_no"], "原核准金额" => order_amount(item["amount_cents"]) } } do %>
@@ -127,5 +131,5 @@
       <% end %>
     <% end %>
   <% end %>
-</section>
+</div>
 <%= render "service_review", order: order, quote: @service_quote if @service_quote %>
