@@ -22,14 +22,14 @@ module Api
 
       def show
         empty_request!
-        respond_for_owner do |user|
+        respond_for_owner do |user, service|
           ledger = ledger_for(user)
           available = ledger.spendable
           due = ::Appointments::Income.recoveries(user.id).sum { |row| ::Appointments::RecoveryBook.new(row).pending }
           raise Unavailable unless available == [ user.balance - due, 0 ].max
           result = uncredited(user).merge(balance: user.balance, frozen: user.frozen_balance, available: available, recovery_due: due)
           raise Unavailable unless result.values.all? { |n| amount?(n) }
-          eligible = !!verifier && channels.any? && available >= settings["min_cents"] && available > settings["fee_cents"] &&
+          eligible = channels(service).any? && available >= settings["min_cents"] && available > settings["fee_cents"] &&
             applied(user) < settings["daily_limit"]
           result.merge(can_apply: eligible)
         end
@@ -71,12 +71,11 @@ module Api
 
       def rules
         empty_request!
-        respond_for_owner do |user|
+        respond_for_owner do |user, service|
           available = ledger_for(user).spendable
           terms = settings.slice("min_cents", "fee_cents", "daily_limit")
           raise Unavailable unless terms.values.all? { |v| amount?(v) } && amount?(available)
-          terms.merge(available: available, applied: applied(user),
-            channels: verifier ? channels : {})
+          terms.merge(available: available, applied: applied(user), channels: channels(service))
         end
       end
 
@@ -85,7 +84,6 @@ module Api
         raise InvalidRequest unless values["key"].is_a?(String) && values["key"].match?(/\A[a-zA-Z0-9_-]{1,128}\z/) &&
           amount?(values["amount"], 1) && Withdrawals::Rules::CHANNELS.key?(values["channel"])
         validate_account!(values["account"])
-        return disabled unless verifier
 
         respond_for_owner do |_user, service|
           draft = service.preview(**values.symbolize_keys)
@@ -102,7 +100,6 @@ module Api
         values = input!("ticket", "account")
         validate_account!(values["account"])
         raise InvalidRequest unless values["ticket"].is_a?(String) && values["ticket"].bytesize.between?(1, 32_768)
-        return disabled unless verifier
 
         respond_for_owner do |user, service|
           receipt = service.request!(ticket: values.fetch("ticket"), account: values.fetch("account"))
@@ -118,13 +115,6 @@ module Api
         super
       end
 
-      def verifier
-        # Only a server-configured provider can confirm ownership. A login or
-        # submitted name alone never grants the right to withdraw.
-        provider = Rails.application.config.x.withdrawal_owner_verifier
-        provider if provider.respond_to?(:verified?)
-      end
-
       def disabled
         render_error(:unprocessable_content, "withdrawal_unavailable", "暂时无法核实本人收款账户")
       end
@@ -137,8 +127,10 @@ module Api
         Withdrawal.where(user: user, created_at: Time.current.in_time_zone("Asia/Shanghai").all_day).count
       end
 
-      def channels
-        settings.fetch("channels").filter_map { |key, value| [ key, value.fetch("required") ] if value["enabled"] }.to_h
+      def channels(service)
+        settings.fetch("channels").filter_map do |key, value|
+          [ key, value.fetch("required") ] if value["enabled"] && service.supports?(key)
+        end.to_h
       end
 
       def empty_request!
@@ -164,7 +156,7 @@ module Api
         session = Patients::Session.new(app: @app, token: session_token)
         encoded = session.transaction do |user, identity|
           raise Patients::Denied unless user.id == @user.id && identity.id == @identity.id
-          service = Withdrawals::Wallet.new(session, verification: verifier)
+          service = Withdrawals::Wallet.new(session)
           ActiveSupport::JSON.encode(yield(user, service))
         end
         raise Unavailable unless encoded

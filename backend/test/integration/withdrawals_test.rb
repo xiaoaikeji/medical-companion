@@ -60,7 +60,7 @@ class WithdrawalsTest < ActionDispatch::IntegrationTest
   test "closed channels, invalid proof, current session, amount, stale inputs and fee boundaries" do
     assert_raises(Catalog::Error) { preview }
     enable_withdrawals
-    assert_raises(Patients::Denied) { preview(service: Withdrawals::Wallet.new(@session)) }
+    assert_masked preview(service: Withdrawals::Wallet.new(@session))
     assert_raises(Patients::Denied) { preview(service: Withdrawals::Wallet.new(@session, verification: OwnerCheck.new(@other, bank_account))) }
     assert_raises(Catalog::Error) { preview(account: bank_account.except("name")) }
     [ 0, 999, 1000.5, "1000", 24001 ].each { |n| assert_raises(Catalog::Error) { preview(amount: n) } }
@@ -158,8 +158,11 @@ class WithdrawalsTest < ActionDispatch::IntegrationTest
     account = { "name" => "测试收款人", "account" => "test-destination-4499" }
     service = Withdrawals::Wallet.new(@session, verification: OwnerCheck.new(@worker, account, channel: "wechat"))
     args = { amount: 2000, key: "wx-key", channel: "wechat", account: account }
+    manual = Withdrawals::Wallet.new(@session)
+    assert_raises(Withdrawals::Wallet::VerificationUnavailable) { manual.preview(**args) }
     assert_raises(Catalog::Error) { service.preview(**args.merge(account: account.except("name"))) }
     ticket = service.preview(**args).fetch("ticket")
+    assert_raises(Withdrawals::Wallet::VerificationUnavailable) { manual.request!(ticket: ticket, account: account) }
     answer = service.request!(ticket: ticket, account: account)
     assert_equal [ "wechat", "•••• 4499", 2000 ], answer.values_at(:channel, :account, :net)
     conflict = service.preview(**args.merge(amount: 3000))

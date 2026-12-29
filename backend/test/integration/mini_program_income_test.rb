@@ -28,15 +28,126 @@ class MiniProgramIncomeTest < ActionDispatch::IntegrationTest
     Rails.application.config.x.withdrawal_owner_verifier = @previous_verifier
   end
 
-  test "only settled income can be spent, unavailable verification never defaults to accepting the caller" do
+  test "unbound bank details require settled income, the original owner's preview and manual review" do
     assert_equal [ 24000, 0, 0, 0, 0, false ], read("income").values_at("pending", "paused", "balance", "frozen", "available", "can_apply")
+    write("withdrawals/preview", draft, :conflict)
     settle
-    assert_equal [ 0, 24000, 24000, false ], read("income").values_at("pending", "balance", "available", "can_apply")
-    assert_equal({}, read("withdrawals/rules")["channels"])
-    write("withdrawals/preview", draft, :unprocessable_content)
-    write("withdrawals", { ticket: "invalid", account: bank_account }, :unprocessable_content)
+    assert_equal [ 0, 24000, 24000, true ], read("income").values_at("pending", "balance", "available", "can_apply")
+    assert_equal({ "bank" => %w[account name] }, read("withdrawals/rules")["channels"])
+    write("withdrawals/preview", draft.merge(account: bank_account.except("name")), :conflict)
+    write("withdrawals/preview", draft.merge(user_id: @other.id), :bad_request)
+    write("withdrawals/preview", draft.merge(account: bank_account.merge("verified" => "yes")), :bad_request)
+    write("withdrawals", { ticket: "invalid", account: bank_account }, :not_found)
+    quote = write("withdrawals/preview", draft)
+    assert_equal [ "•••• 1234", 20000, 200, 19800 ], quote.values_at("account", "amount", "fee", "net")
+    submit = { ticket: quote.fetch("ticket"), account: bank_account }
+    other = authorized(@other, @apps.last)
+    write("withdrawals", submit, :not_found, other)
+    changed = bank_account.merge("account" => "6222000000001234")
+    write("withdrawals", submit.merge(account: changed), :conflict)
+    changed_quote = write("withdrawals/preview", draft.merge(account: changed))
     assert_equal 0, Withdrawal.count
     assert_equal [ 24000, 0 ], balances
+
+    receipt = write("withdrawals", submit)
+    assert_equal [ 0, "bank", "•••• 1234" ], receipt.values_at("status", "channel", "account")
+    assert_equal receipt, write("withdrawals", submit)
+    write("withdrawals", { ticket: changed_quote.fetch("ticket"), account: changed }, :conflict)
+    @withdrawal = Withdrawal.sole
+    assert_equal bank_account, @withdrawal.verified_destination
+    assert_nil @withdrawal.reviewer_id
+    assert_equal [ 4000, 20000 ], balances
+    assert_equal [ 1, 2 ], Fund.order(:id).pluck(:kind)
+    @taker.update_columns(user_id: @other.id)
+    write("#{detail}/cancel", { version: receipt["version"] }, :not_found, other)
+    transfer("approve")
+    assert_equal 1, read(detail)["status"]
+    assert_equal [ 4000, 20000 ], balances
+    %w[start paid].each { |decision| transfer(decision) }
+    assert_equal 2, read(detail)["status"]
+    assert_equal [ 4000, 0 ], balances
+    assert_equal [ 0, 0 ], @other.reload.values_at(:balance, :frozen_balance)
+    assert_equal [ @worker.id ], Fund.distinct.pluck(:user_id)
+  end
+
+  test "the Rails unset option accepts a card alone when configured and never opens WeChat" do
+    settle
+    form = Withdrawals::Rules.current
+    form.bank_fields = [ "account" ]
+    form.wechat = "1"
+    form.save!(@operator)
+    Rails.application.config.x.withdrawal_owner_verifier = ActiveSupport::OrderedOptions.new
+    assert_equal({ "bank" => [ "account" ] }, read("withdrawals/rules")["channels"])
+    card = bank_account.slice("account")
+    quote = write("withdrawals/preview", draft.merge(account: card))
+    submit = { ticket: quote.fetch("ticket"), account: card }
+    assert_equal 0, write("withdrawals", submit)["status"]
+    @withdrawal = Withdrawal.sole
+    assert_equal card, @withdrawal.verified_destination
+    transfer("reject")
+    assert_equal [ 24000, 0 ], balances
+    assert_equal [ 3, 0, nil ], read(detail).values_at("status", "fee", "net")
+    assert_equal 1, read("withdrawals/rules")["applied"]
+
+    quote = write("withdrawals/preview", draft.merge(key: "second", account: card))
+    form = Withdrawals::Rules.current
+    form.bank = "0"
+    form.save!(@operator)
+    assert_equal false, read("income")["can_apply"]
+    assert_equal({}, read("withdrawals/rules")["channels"])
+    write("withdrawals", { ticket: quote.fetch("ticket"), account: card }, :conflict)
+    write("withdrawals/preview", draft, :conflict)
+    wx = draft.merge(channel: "wechat", key: "wx", account: { "account" => "test-destination-4499" })
+    write("withdrawals/preview", wx, :unprocessable_content)
+    Rails.application.config.x.withdrawal_owner_verifier = OwnerCheck.new(@worker, wx[:account], channel: "wechat")
+    wx_quote = write("withdrawals/preview", wx)
+    Rails.application.config.x.withdrawal_owner_verifier = nil
+    write("withdrawals", { ticket: wx_quote.fetch("ticket"), account: wx[:account] }, :unprocessable_content)
+    assert_equal 1, Withdrawal.count
+    assert_equal [ 24000, 0 ], balances
+  end
+
+  test "a configured bank check must still accept on both preview and submission" do
+    settle
+    submit = { ticket: write("withdrawals/preview", draft).fetch("ticket"), account: bank_account }
+    assert_no_difference [ "Withdrawal.count", "Fund.count" ] do
+      [ false, nil, "yes" ].each do |result|
+        provider = Object.new
+        provider.define_singleton_method(:verified?) { |**| result }
+        Rails.application.config.x.withdrawal_owner_verifier = provider
+        write("withdrawals/preview", draft, :not_found)
+        write("withdrawals", submit, :not_found)
+      end
+      [ Object.new, ActiveSupport::OrderedOptions.new.merge(verified?: true) ].each do |invalid|
+        Rails.application.config.x.withdrawal_owner_verifier = invalid
+        assert_equal({}, read("withdrawals/rules")["channels"])
+        write("withdrawals/preview", draft, :unprocessable_content)
+        write("withdrawals", submit, :unprocessable_content)
+      end
+      assert_equal [ 24000, 0 ], balances
+    end
+  end
+
+  test "each bank request preserves its own card and withdrawals still count against the daily limit" do
+    settle
+    enable_withdrawals(fee: 200, limit: 2)
+    cards = [ bank_account, bank_account.merge("account" => "6222000000001234") ]
+    rows = cards.map.with_index do |card, index|
+      preview = write("withdrawals/preview", draft.merge(key: "card-#{index}", amount: 10000, account: card))
+      receipt = write("withdrawals", { ticket: preview["ticket"], account: card })
+      Withdrawal.find_by!(withdrawal_no: receipt.fetch("number"))
+    end
+    assert_equal cards, rows.map { |row| row.reload.verified_destination }
+    assert_equal [ 4000, 20000 ], balances
+    @withdrawal = rows.first
+    cancel = { version: @withdrawal.lock_version }
+    assert_equal 6, write("#{detail}/cancel", cancel)["status"]
+    assert_equal 6, write("#{detail}/cancel", cancel)["status"]
+    assert_equal [ 14000, 10000 ], balances
+    assert_equal [ 2, 1 ], rows.map { |row| row.funds.count }
+    assert_equal false, read("income")["can_apply"]
+    write("withdrawals/preview", draft.merge(key: "third", amount: 1000), :conflict)
+    assert_equal 2, read("withdrawals/rules")["applied"]
   end
 
   test "failed account verification cannot disclose a destination, create a withdrawal or freeze funds" do

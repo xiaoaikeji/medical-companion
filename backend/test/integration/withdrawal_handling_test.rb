@@ -108,6 +108,57 @@ class WithdrawalHandlingTest < ActionDispatch::IntegrationTest
     assert_equal 6, @withdrawal.reload.status
   end
 
+  test "manual bank approval needs a checked review of this precise sealed destination" do
+    sign_in @operator
+    get admins_withdrawals_path(record: @withdrawal.id, handle: 0)
+    assert_select "#withdrawal-handling", text: /人工核实申请人、收款人和本单卡号/
+    assert_select "#transfer_review_checked[required]:not([checked])"
+    assert_private response.body
+    review = instruction("approve")
+    assert_raises(Catalog::Error) { submit_transfer(review.merge(checked: "0")) }
+    assert_raises(Catalog::Error) { submit_transfer(review.merge(stamp: instruction("approve", actor: @peer)[:stamp])) }
+    # Simulate even a validly re-sealed substitution outside the normal model
+    # protections, without advancing the version on the reviewer's ticket.
+    @withdrawal.seal!(bank_account.merge("account" => "6222000000001234"))
+    assert_not @withdrawal.save
+    @withdrawal.update_columns(details: @withdrawal.details)
+    assert_raises(Catalog::Error) { submit_transfer(review) }
+    assert @withdrawal.reload.pending?
+    assert_equal [ 4000, 20000 ], balances
+    assert_not Log.exists?(action: "withdrawal.approve")
+  end
+
+  test "a disabled owner or original app identity cannot receive approval or start a bank transfer" do
+    review = instruction("approve")
+    identity = UserApp.find(@withdrawal.details.fetch("identity_id"))
+    identity.update!(status: "disabled")
+    assert_raises(Catalog::Error) { service.verify!(ticket) }
+    assert_raises(Catalog::Error) { submit_transfer(review) }
+    identity.update!(status: "active")
+    @worker.update!(status: "disabled")
+    assert_raises(Catalog::Error) { service.verify!(ticket) }
+    assert_raises(Catalog::Error) { submit_transfer(review) }
+    assert @withdrawal.reload.pending?
+    @worker.update!(status: "active")
+    submit_transfer(instruction("approve"))
+    identity.update!(status: "disabled")
+    assert_raises(Catalog::Error) { submit_transfer(instruction("start")) }
+    assert @withdrawal.reload.payable?
+    assert_equal [ 4000, 20000 ], balances
+    assert_equal [ 1, 2 ], Fund.order(:id).pluck(:kind)
+  end
+
+  test "disabling the original bank applicant after claim blocks a stale result and retains the hold" do
+    start_transfer
+    payment = instruction("paid")
+    @worker.update!(status: "disabled")
+    assert_raises(Catalog::Error) { service.verify!(ticket) }
+    assert_raises(Catalog::Error) { submit_transfer(payment) }
+    assert @withdrawal.reload.processing?
+    assert_equal [ 4000, 20000 ], balances
+    assert_empty @withdrawal.transfer_proofs
+  end
+
   test "evidence is mandatory, scoped to one payment, unique and encrypted" do
     start_transfer
     input = instruction("paid")

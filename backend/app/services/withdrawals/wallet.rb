@@ -1,12 +1,21 @@
 module Withdrawals
-  # The provider is server-owned. A login, account name or client flag
-  # cannot establish ownership of an external receiving account.
+  # A session identifies the balance owner. Bank details are supplied per
+  # application and still require human review before approval.
   class Wallet
     class VerificationUnavailable < StandardError; end
 
-    def initialize(session, verification: nil)
+    def initialize(session, verification: Rails.application.config.x.withdrawal_owner_verifier)
       raise Patients::Denied unless session.is_a?(Patients::Session)
-      @session, @verification = session, verification
+      @session = session
+      # An unset config.x key creates empty OrderedOptions, which also
+      # responds to verified? through method_missing.
+      @verification = verification unless verification.instance_of?(ActiveSupport::OrderedOptions) && verification.empty?
+    end
+
+    def supports?(channel)
+      return channel == "bank" if @verification.nil?
+
+      !@verification.is_a?(ActiveSupport::OrderedOptions) && @verification.respond_to?(:verified?)
     end
 
     def preview(key:, amount:, channel:, account:)
@@ -24,6 +33,7 @@ module Withdrawals
       locked do |user, identity, wallet|
         draft = unpack(ticket)
         raise Patients::Denied unless draft["user"] == user.id
+        raise VerificationUnavailable unless supports?(draft["channel"])
         raise Catalog::Error, "收款资料已变化，请重新确认" unless draft["account"] == account
         if (old = Withdrawal.lock.find_by(user_id: user.id, request_key: draft["key"]))
           unless old.amount == draft["amount"] && old.fee == draft["fee"] && old.channel == draft["channel"] && old.matches?(account)
@@ -92,14 +102,13 @@ module Withdrawals
     # Keep provider failures (which may contain private bank details) out
     # of HTTP responses and abort the transaction before any reservation.
     def verified_owner?(identity, channel, account)
-      return false unless @verification
-
       @verification.verified?(identity: identity, channel: channel, account: account.deep_dup).equal?(true)
     rescue StandardError
       raise VerificationUnavailable, "收款账户核验暂不可用", cause: nil
     end
 
     def quote(user, identity, wallet, amount, channel, account)
+      raise VerificationUnavailable unless supports?(channel)
       record = Setting.lock("FOR SHARE").find_by(key: "withdrawal")
       rules = Rules.read(record)
       method = rules["channels"][channel]
@@ -109,7 +118,7 @@ module Withdrawals
           account.values.all? { |v| v.is_a?(String) && v.valid_encoding? && v.present? && v == v.strip && v.bytesize <= 1024 && !v.match?(/[[:cntrl:]]/) }
         raise Catalog::Error, "请核实本人收款资料和必填项"
       end
-      unless verified_owner?(identity, channel, account)
+      if @verification && !verified_owner?(identity, channel, account)
         raise Patients::Denied, "无法核实本人收款账户"
       end
       now = Time.current.in_time_zone("Asia/Shanghai")

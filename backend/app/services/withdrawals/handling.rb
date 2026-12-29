@@ -16,9 +16,10 @@ module Withdrawals
         status, version = authorize!(ticket)
         raise Patients::Denied unless [ 0, 5 ].include?(status)
         current!(status, version)
+        check_bank_applicant!
         account = @row.verified_destination
         event = audit!("verify")
-        stamp = Withdrawal.cipher.encrypt_and_sign([ ticket, event.id ], purpose: "withdrawal verification")
+        stamp = Withdrawal.cipher.encrypt_and_sign([ ticket, event.id ], purpose: verification_purpose)
         { account: account, stamp: stamp }
       end
     end
@@ -56,7 +57,13 @@ module Withdrawals
       Admins::UserAccess.with_order_handler(@admin) do |_, actor|
         @actor, @access = actor, Admins::UserAccess.new(actor)
         raise Patients::Denied unless @access.read_withdrawals?
-        owner = @access.withdrawals.find(@id).user_id
+        source = @access.withdrawals.find(@id)
+        owner = source.user_id
+        @bank_identity = if source.channel == "bank"
+          # Match the session lock order. Never resolve through a taker's current binding.
+          UserApp.for_app(source.app).lock("FOR SHARE").find_by(
+            id: source.details["identity_id"], user_id: owner, status: "active")
+        end
         @user = Appointments::Income.lock_accounts(owner, owner, order_ids: []).fetch(owner)
         @row = @access.withdrawals.where(user_id: owner).lock.find(@id)
         @wallet = Appointments::Income.new(nil, @user)
@@ -91,6 +98,7 @@ module Withdrawals
       fingerprint = request_digest
       return :replayed if @row.details[key] == fingerprint
       current!(status, version)
+      check_bank_applicant! if @decision.in?(%w[approve start paid])
       account = @row.verified_destination
       verify_stamp! if @decision.in?(%w[approve paid])
       check_terms! if @decision.in?(%w[approve start])
@@ -117,11 +125,18 @@ module Withdrawals
       :recorded
     end
 
+    def check_bank_applicant!
+      return unless @row.channel == "bank"
+      unless @user.status == "active" && @bank_identity && @bank_identity.id == @row.details["identity_id"]
+        raise Catalog::Error, "请核实原申请账号和身份"
+      end
+    end
+
     def check_terms!
       rules = @row.details.fetch("rules")
       day = @row.created_at.in_time_zone("Asia/Shanghai").all_day
       count = Withdrawal.where(user: @user, created_at: day, id: ..@row.id).count
-      identity = UserApp.for_app(@row.app).find_by(id: @row.details["identity_id"], user_id: @row.user_id)
+      identity = @bank_identity || UserApp.for_app(@row.app).find_by(id: @row.details["identity_id"], user_id: @row.user_id)
       valid = @user.status == "active" && identity && rules["fee_cents"] == @row.fee &&
         rules["min_cents"].is_a?(Integer) && @row.amount >= rules["min_cents"] &&
         rules["daily_limit"].is_a?(Integer) && count.between?(1, rules["daily_limit"]) &&
@@ -129,9 +144,16 @@ module Withdrawals
       raise Catalog::Error, "请核实原申请账号、当日申请次数、手续费及冻结款" unless valid
     end
 
+    def verification_purpose
+      return "withdrawal verification" unless @row.channel == "bank"
+
+      # The reviewer must have seen this exact sealed destination.
+      "withdrawal verification:#{Digest::SHA256.hexdigest(@row.details.dig('account', 'encrypted_ref'))}"
+    end
+
     def verify_stamp!
       stamp = @input[:stamp]
-      data = Withdrawal.cipher.decrypt_and_verify(stamp, purpose: "withdrawal verification") if stamp.is_a?(String)
+      data = Withdrawal.cipher.decrypt_and_verify(stamp, purpose: verification_purpose) if stamp.is_a?(String)
       return if data.is_a?(Array) && data.first == @input[:ticket] &&
         Log.exists?(id: data.last, actor_id: @actor.id, actor_type: "Admin", target_type: "Withdrawal", target_id: @row.id,
           category: "withdrawal", status: "success", action: "withdrawal.verify")

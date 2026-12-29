@@ -26,10 +26,13 @@
     <%= f.hidden_field :decision, value: "start" %>
     <p class="mt-3 mb-0">标记后仍冻结 <%= financial_amount(row.amount) %>，仅你能查看收款信息、核实并登记结果。系统不会转账。</p>
   <% else %>
+    <% if row.pending? && row.channel == "bank" %>
+      <p class="mt-3 mb-0">银行卡由申请人本次填写。请人工核实申请人、收款人和本单卡号，确认是本人收款后再通过。无法核实请驳回并说明原因。</p>
+    <% end %>
     <div class="my-3">
       <button type="button" data-verify-account="<%= verify_account_admins_withdrawal_path(row) %>"
               class="d-inline-flex align-items-center gap-1 link-primary text-decoration-none bg-transparent border-0 p-0 rounded-1 focus-ring">
-        <%= render "layouts/admins/icon", name: :eye, icon_class: "icon-sm" %>查看本人收款信息
+        <%= render "layouts/admins/icon", name: :eye, icon_class: "icon-sm" %><%= row.channel == "bank" ? "查看本单收款信息" : "查看本人收款信息" %>
       </button>
       <%= f.hidden_field :stamp, value: "", autocomplete: "off" %>
       <div class="text-break mt-2" data-account-output role="status"></div>

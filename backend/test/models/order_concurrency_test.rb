@@ -564,6 +564,67 @@ class OrderConcurrencyTest < ActiveSupport::TestCase
     clear_desk
   end
 
+  test "manual bank applications share one balance and serialize with review, withdrawal and loss of access" do
+    arrival_setup
+    policy = Setting.create!(key: "commission", settings: { rate_bps: 8000, settle_days: 0 })
+    rules = Setting.create!(key: "withdrawal", settings: { daily_limit: 3, channels: { bank: { enabled: true } } })
+    operator = create_authorized_admin!(username: "bank_review", role: "operator")
+    row = booked
+    travel_to @at
+    confirmed(row)
+    as_worker { verify(row, read_code(row)) }
+    travel 5.hours
+    as_worker { Appointments::Completion.submit!(@session, row.id, **current(row.reload)) }
+    Appointments::Completion.confirm!(@a, row.id, version: row.reload.lock_version)
+    assert_equal :paid, Appointments::CommissionSettlement.call(row.id)
+    amount = @worker.reload.balance
+    wallet = Withdrawals::Wallet.new(@session)
+    other = Withdrawals::Wallet.new(appointment_session(@apps.first, @worker))
+    request = lambda do |account, key, service|
+      quote = service.preview(key: key, channel: "bank", amount: amount, account: account)
+      -> { service.request!(ticket: quote.fetch("ticket"), account: account) }
+    end
+    review = lambda do |receipt|
+      application = Withdrawal.find_by!(withdrawal_no: receipt.fetch(:number))
+      ticket = Withdrawals::Handling.ticket(application, operator)
+      handling = Withdrawals::Handling.new(operator, application.id)
+      stamp = handling.verify!(ticket).fetch(:stamp)
+      -> { handling.call(ticket: ticket, stamp: stamp, decision: "approve", checked: "1") }
+    end
+    card = { "account" => "6222999988881234" }
+    submit = request.call(card, "retry", wallet)
+    receipt = nil
+    race(-> { receipt = submit.call }) { assert_equal receipt, submit.call }
+    approve = review.call(receipt)
+    race(-> { other.cancel!(receipt[:number]) }) { assert_raises(Catalog::Error, &approve) }
+    assert_equal [ amount, 0 ], @worker.reload.values_at(:balance, :frozen_balance)
+
+    submit = request.call(card, "original", wallet)
+    competing = request.call({ "account" => "6222000000001234" }, "second", other)
+    race(-> { receipt = submit.call }) { assert_raises(Catalog::Error, &competing) }
+    approve = review.call(receipt)
+    race(approve) { assert_raises(Catalog::Error) { other.cancel!(receipt[:number]) } }
+    application = Withdrawal.find_by!(withdrawal_no: receipt[:number])
+    ticket = Withdrawals::Handling.ticket(application, operator)
+    race(-> { @worker.update!(status: "disabled") }) do
+      assert_raises(Catalog::Error) { Withdrawals::Handling.new(operator, application.id).call(ticket: ticket, decision: "start", checked: "1") }
+    end
+    assert_equal [ 6, 1 ], Withdrawal.where(user: @worker).order(:id).pluck(:status)
+    assert_equal card, application.reload.verified_destination
+    assert_equal [ 0, amount ], @worker.reload.values_at(:balance, :frozen_balance)
+    assert_equal [ 1, 2, 3, 2 ], Fund.where(user: @worker).order(:id).pluck(:kind)
+  ensure
+    Fund.where(user: @worker).delete_all
+    applications = Withdrawal.where(user: @worker)
+    Log.where(target_type: "Withdrawal", target_id: applications.select(:id)).delete_all
+    applications.delete_all
+    rules&.delete
+    policy&.delete
+    Setting.where(key: "admin_user_access:#{operator.id}").delete_all if operator
+    operator&.delete
+    clear_desk
+  end
+
   test "worker completion competes with interruption and the due task competes with manual confirmation" do
     arrival_setup
     flow = Appointments::Completion
