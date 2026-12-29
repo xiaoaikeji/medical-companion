@@ -7,7 +7,7 @@ module Withdrawals
     DEFAULTS = { "min_cents" => 1000, "daily_limit" => 1, "fee_cents" => 0 }.freeze
     ACTION = "withdrawal.settings"
     MAX = 2**63 - 1
-    attr_accessor :revision, :minimum, :limit, :fee, :wechat, :bank, :wechat_fields, :bank_fields
+    attr_accessor :revision, :minimum, :limit, :fee, :compensation, :wechat, :bank, :wechat_fields, :bank_fields
 
     def self.fields(code) = code == "wechat" ? FIELDS.except("bank") : FIELDS
 
@@ -33,8 +33,13 @@ module Withdrawals
     def self.current
       record = Setting.find_by(key: "withdrawal")
       data = read(record)
+      reference = record&.settings&.fetch("compensation_cents", nil)
+      unless reference.nil? || (reference.is_a?(Integer) && reference.between?(0, MAX))
+        raise Catalog::Error, "请核实补偿参考金额"
+      end
       form = new(minimum: Yuan.format(data["min_cents"], unit: false), limit: data["daily_limit"],
         fee: Yuan.format(data["fee_cents"], unit: false), revision: version(record))
+      form.compensation = Yuan.format(reference, unit: false) unless reference.nil?
       data["channels"].each do |code, channel|
         form.public_send("#{code}=", channel["enabled"] ? "1" : "0")
         form.public_send("#{code}_fields=", channel["required"])
@@ -56,6 +61,13 @@ module Withdrawals
         record ||= Setting.new(key: "withdrawal")
         values = record.settings.deep_dup
         values.merge!("min_cents" => cents(minimum), "daily_limit" => count, "fee_cents" => cents(fee))
+        unless compensation.nil?
+          if compensation == ""
+            values.delete("compensation_cents")
+          else
+            values["compensation_cents"] = reference_cents
+          end
+        end
         channels = values["channels"] ||= {}
         CHANNELS.each_key do |code|
           enabled = public_send(code)
@@ -65,9 +77,11 @@ module Withdrawals
           end
           (channels[code] ||= {}).merge!("enabled" => enabled == "1", "required" => ([ "account" ] | required))
         end
+        next if record.persisted? && record.settings == values
+        before.merge!(record.settings.slice("compensation_cents"))
         record.update!(settings: values)
         Log.record!(action: ACTION, category: "settings", actor: actor, target: record,
-          details: { before: before, after: self.class.read(record) })
+          details: { before: before, after: self.class.read(record).merge(values.slice("compensation_cents")) })
       end
     rescue ActiveRecord::RecordNotUnique, ActiveRecord::RecordInvalid
       raise Catalog::Error, "提现设置已更新，请刷新后核对"
@@ -78,6 +92,13 @@ module Withdrawals
     def count
       return limit.to_i if limit.to_s.match?(/\A\d{1,19}\z/) && limit.to_i <= MAX
       raise Catalog::Error, "每日申请次数请填写非负整数"
+    end
+
+    def reference_cents
+      cents(compensation)
+    rescue Catalog::Error
+      errors.add(:compensation, "请填非负金额，最多两位小数。留空可清除。")
+      raise
     end
 
     def cents(value)

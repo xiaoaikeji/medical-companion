@@ -41,8 +41,11 @@ module Appointments
             .where("details @> ?::jsonb", @facts.slice("attempt_no", "taker_id", "reason").to_json).exists?
         raise Patients::Denied
       end
-      if departed && (!departed.between?(accepted, requested) || (arrival&.dig("arrived_at") && departed > time(arrival, "arrived_at")))
-        raise Catalog::Error, "出发时间须在本人接单后、到场和取消前"
+      # Compare the declared departure at second precision. Original timestamps
+      # stay intact for review, including the ordering of system events above.
+      if departed && (!departed.to_i.between?(accepted.to_i, requested.to_i) ||
+          (arrival&.dig("arrived_at") && departed.to_i > time(arrival, "arrived_at").to_i))
+        raise Catalog::Error, "出发时间不能早于本人接单，也不能晚于到场或取消申请。同一秒内可提交凭证核实。"
       end
     rescue ArgumentError, TypeError, KeyError, NoMethodError
       raise Patients::Denied

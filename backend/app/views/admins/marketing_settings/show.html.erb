@@ -23,8 +23,10 @@
         <% end %>
       <% end %>
       <% if @coupon && Points.enabled? %>
-        <%= render layout: "admins/shared/settings_row", locals: { form: f, field: :points, label: "默认允许积分同用", help: "只预填新活动。关闭后使用该券时不可再抵积分。" } do %>
-          <label class="form-check form-switch mb-0"><%= f.check_box :points, checked: [true, "1"].include?(@settings.fetch("points", true)), class: "form-check-input", role: "switch" %></label>
+        <% label = "新券与#{Points.label}同用" %>
+        <%= render layout: "admins/shared/settings_row", locals: { label: label, help: "只用于预填新活动。选择不可同用后，用券时不能再抵扣#{Points.label}。" } do %>
+          <%= render "admins/shared/segments", form: f, field: :points, label: label,
+                choices: { "1" => "允许同用", "0" => "不可同用" }, value: [true, "1"].include?(@settings.fetch("points", true)) ? "1" : "0" %>
         <% end %>
       <% elsif !@coupon %>
         <%= render layout: "admins/shared/settings_row", locals: { form: f, field: :gift_hours, label: "转赠领取时限", help: "从发起转赠开始计时。卡的激活期限更早时以激活期限为准，不延长已发起的转赠。" } do %>

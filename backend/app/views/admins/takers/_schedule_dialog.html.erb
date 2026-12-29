@@ -15,7 +15,8 @@
               scope: :shift, data: { admin_form: true, schedule: @editor }, html: { novalidate: true } do |f| %>
           <%= f.hidden_field :day, value: @day %><%= f.hidden_field :token, value: @token %>
           <%= f.hidden_field :changes %><%= f.hidden_field :focus %>
-          <div class="modal-body">
+          <%= render "schedule_review", review: @review if @review %>
+          <div class="modal-body" data-schedule-draft <%= "hidden" if @review %>>
             <% if dates %>
               <div class="d-flex gap-2 mb-3">
                 <div class="flex-fill min-w-0">
@@ -53,7 +54,14 @@
             <div class="text-danger mt-2" role="alert" data-schedule-error><%= @error %></div>
           </div>
           <div class="modal-footer">
-            <div class="<%= admin_form_actions_class("w-100") %>" data-save-actions>
+            <% if @review %>
+              <div class="<%= admin_form_actions_class("w-100") %>" data-review-actions>
+                <%= f.hidden_field :confirmation, value: @review.proof, disabled: true %>
+                <button type="button" class="btn" data-edit-schedule><%= render "layouts/admins/icon", name: :edit %>返回修改</button>
+                <%= render "admins/shared/submit_button", label: "确认调班", icon: :save, data: { confirm_schedule: true } %>
+              </div>
+            <% end %>
+            <div class="<%= admin_form_actions_class("w-100") %> <%= "d-none" if @review %>" data-save-actions>
               <button type="button" class="btn" data-bs-dismiss="modal"><%= render "layouts/admins/icon", name: :close %>取消</button>
               <%= render "admins/shared/submit_button", label: tag.span(dates ? "保存日期调整" : "保存每周排班", data: { save_label: true }), icon: :save %>
             </div>

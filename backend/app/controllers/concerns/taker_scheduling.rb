@@ -11,7 +11,7 @@ module TakerScheduling
   end
 
   def update_schedule
-    input = params.expect(shift: [ :day, :token, :changes, :focus, :mode, slots: [ [ :start, :end, :scope, service_ids: [] ] ] ])
+    input = params.expect(shift: [ :day, :token, :changes, :focus, :mode, :confirmation, slots: [ [ :start, :end, :scope, service_ids: [] ] ] ])
     @day, @token = input.values_at(:day, :token)
     @changes = if input.key?(:changes)
       parse_changes(input[:changes])
@@ -19,10 +19,15 @@ module TakerScheduling
       { @day => { "mode" => input[:mode], "slots" => input[:slots].to_h.values } }
     end
     @focus = input[:focus] if @changes.key?(input[:focus])
-    changed = TakerScheduleChange.new(current_admin, @taker).apply_batch!(key: @day, token: @token, changes: @changes)
+    changed = TakerScheduleChange.new(current_admin, @taker).apply_batch!(
+      key: @day, token: @token, changes: @changes, confirmation: input[:confirmation])
     month = TakerSchedule.date(@focus) || TakerSchedule.date(@day) || TakerSchedule.date(params[:month]) || Date.current
     redirect_to schedule_admins_taker_path(@taker, @context.merge(month: month.beginning_of_month.iso8601)),
       notice: changed ? "排班已更新，不改变已有预约。" : "排班没有变化。", status: :see_other
+  rescue TakerScheduleChange::Review => review
+    @review = review
+    load_schedule
+    render :schedule, status: :unprocessable_content
   rescue TakerSchedule::Invalid => e
     raise ActionController::BadRequest unless TakerSchedule.date(@day) || @day.to_s.match?(/\A[1-7]\z/)
 
@@ -95,7 +100,7 @@ module TakerScheduling
       [ day.iso8601, { adjusted: @data.fetch("dates", {}).key?(day.iso8601), periods: periods } ]
     end
     load_overtime_slots if user_access.read_orders?
-    return unless params[:day] || @error
+    return unless params[:day] || @error || @review
 
     @editor = { anchor: @day, focus: @focus || @day, changes: @changes || {}, weekly: @data.fetch("weekly", {}) }
     @editor[:dates] = @data.fetch("dates", {}) if @date

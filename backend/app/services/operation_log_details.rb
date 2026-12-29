@@ -130,6 +130,10 @@ class OperationLogDetails
         end
         fields[name] = "最低 #{Yuan.format(rule['min_cents'])} · 每日 #{rule['daily_limit']} 次 · 手续费 #{Yuan.format(rule['fee_cents'])} · #{channels.compact.join('、')}"
       end
+      amounts = %w[before after].map { |side| log.details[side]["compensation_cents"] if log.details[side].is_a?(Hash) }
+      if amounts.first != amounts.last && amounts.compact.all? { |value| value.is_a?(Integer) && value >= 0 }
+        fields["补偿参考金额"] = amounts.map { |value| value.nil? ? "未设置" : Yuan.format(value) }.join(" → ")
+      end
       return Projection.new(fields, false)
     end
     if log.category == "appointment" && Appointments::PassReturn::ACTIONS.key?(log.action)
@@ -404,8 +408,10 @@ class OperationLogDetails
         ids = [ before, after ].compact.flatten.flat_map { |slot| slot.fetch("service_ids", []) }
         names = Service.where(id: ids).pluck(:id, :name).to_h
         display = ->(slots) { !slots && day.size > 1 ? "沿用每周排班" : TakerSchedule.describe(slots, names) }
-        return Projection.new({ "调整日期" => TakerSchedule.label(day),
-          "变更前" => display.call(before), "变更后" => display.call(after) }, false)
+        changes = { "调整日期" => TakerSchedule.label(day), "变更前" => display.call(before), "变更后" => display.call(after) }
+        affected = log.details["affected"]
+        changes["受影响预约"] = "#{affected.size} 笔" if affected.is_a?(Array) && affected.any?
+        return Projection.new(changes, false)
       end
       if TakerChange::PROJECT_ACTIONS.key?(log.action)
         states = log.action.in?(%w[taker.grant taker.revoke]) ? %w[未授权 已授权] : %w[未限制 已限制]
@@ -514,7 +520,8 @@ class OperationLogDetails
       end
       rows << [ "补贴原因", log.details["reason"] ] if log.details["subsidy"] && log.details["reason"].present?
       if log.action == "points.configure" && log.details["after"].is_a?(Hash)
-        { "redeem" => "服务抵扣", "cap" => "上限（%）", "per_yuan" => "每元所需积分", "reward" => "实付每元赠分" }.each do |key, label|
+        { "redeem" => "服务抵扣", "cap" => "上限（%）", "per_yuan" => "每元所需积分", "reward" => "实付每元赠分",
+          "expired_point_days" => "过期积分补用期（天）" }.each do |key, label|
           values = %w[before after].map { |side| log.details.dig(side, key) }
           rows << [ label, values.map { |v| key == "redeem" ? (v ? "开启" : "关闭") : v }.join(" → ") ] if values.first != values.last
         end

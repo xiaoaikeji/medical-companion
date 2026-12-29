@@ -18,11 +18,11 @@
     <%= render "field", f: f, field: :duration, label: "预计时长（分钟）", value: s.duration, help: "开始销售前必填。代办的预计时间仅用于排班。" %>
     <%= render "field", f: f, field: :location_type, label: "服务地点", value: s.location_type, options: Service::LOCATIONS.invert, required: true %>
     <%= render "field", f: f, field: :sort, label: "展示顺序", value: s.sort %>
-    <div class="col-12 col-md-6 d-flex gap-3 align-items-end flex-wrap">
-      <div class="flex-fill min-w-0">
-        <%= render "field", f: f, field: :position, label: "首页位置", value: d.dig("homepage", "position"), options: [["不在首页展示",""],["首页服务区","首页"]], full: true %>
-      </div>
-      <%= admin_status_switch f, field: :recommend, label: "推荐服务", checked: @input ? @input[:recommend] == "1" : s.recommend? %>
+    <%= render "field", f: f, field: :position, label: "首页位置", value: d.dig("homepage", "position"), options: [["不在首页展示",""],["首页服务区","首页"]] %>
+    <div class="col-12 col-md-6">
+      <div class="form-label">推荐服务</div>
+      <%= render "admins/shared/segments", form: f, field: :recommend, label: "推荐服务", choices: { "1" => "推荐", "0" => "不推荐" },
+            value: (@input ? @input[:recommend] == "1" : s.recommend?) ? "1" : "0" %>
     </div>
     <div class="col-12 col-md-6">
       <div class="form-label required d-flex gap-1 align-items-center">
@@ -33,7 +33,7 @@
       <%= render "admins/shared/segments", form: f, field: :state, label: "服务状态", choices: states,
             value: s.deleted_at ? "paused" : (@input&.dig(:state) || s.state) %>
     </div>
-    <%= render "field", f: f, field: :note, label: "内部备注", value: s.note %>
+    <%= render "field", f: f, field: :note, label: "内部备注", value: s.note, full: true %>
     <%= render "admins/shared/archive_reason", form: f, archived: s.deleted_at_in_database.present? if s.persisted? %>
     <% if s.new_record? && PeizhenCatalog.unresolved.any? %>
       <%= render "field", f: f, field: :legacy_code, label: "关联旧会员项目", options: [["全新服务，自动编号",""]] + PeizhenCatalog.unresolved, help: "仅在确认是同一服务后选择原编号。保存后无法更改。" %>

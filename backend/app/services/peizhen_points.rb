@@ -28,14 +28,17 @@ module PeizhenPoints
     rights
   end
 
+  def self.expired_point_days(record = Setting.find_by(key: "marketing"))
+    days = (record&.settings || {}).fetch("expired_point_days", 7)
+    raise Points::Mismatch, "请核实退分补用期限" unless days.is_a?(Integer) && days.positive?
+    days
+  end
+
   def self.return_expiry(now, responsibility, previous)
     raise Points::Pending, "请先核实退款责任" unless responsibility.in?(%i[user platform])
     return [ Time.iso8601(previous), false ] if responsibility == :user && previous
 
-    days = Setting.find_by(key: "marketing")&.settings&.fetch("expired_point_days", 7) || 7
-    raise Points::Mismatch, "请核实退分补用期限" unless days.is_a?(Integer) && days.positive?
-
-    [ now + days.days, responsibility == :user ]
+    [ now + expired_point_days.days, responsibility == :user ]
   end
 
   def self.reward(net_cents, rate)

@@ -20,15 +20,20 @@
         等级状态
         <%= render "admins/shared/field_help", label: "查看等级状态说明", text: "停用后，用户不能再获得这个等级。已获得的用户保留原有权益。" %>
       </div>
-      <%= admin_status_switch fields, checked: [true, "1"].include?(item["enabled"]) %>
+      <%= render "admins/shared/segments", form: fields, field: :enabled, label: "等级状态",
+            choices: { "1" => "启用", "0" => "停用" }, value: [true, "1"].include?(item["enabled"]) ? "1" : "0" %>
     </div>
   <% end %>
   <%= render layout: "admins/shared/form_section", locals: { title: "升级规则" } do %>
     <div class="col-12 col-md-6">
-      <div class="d-flex align-items-center gap-1 mb-2">
-        <%= admin_status_switch fields, field: :auto, label: "允许自动升级", checked: [true, "1"].include?(item["auto"]) %>
+      <div class="d-flex align-items-center gap-1 form-label">
+        自动升级
         <%= render "admins/shared/field_help", label: "查看允许自动升级说明",
               text: "等级启用后，达到#{@rules.basis == 'count' ? '次数' : '消费'}门槛的用户可免费升级。关闭后，已有会员保留等级。" %>
+      </div>
+      <div class="mb-3">
+        <%= render "admins/shared/segments", form: fields, field: :auto, label: "自动升级",
+              choices: { "1" => "允许自动升级", "0" => "关闭自动升级" }, value: [true, "1"].include?(item["auto"]) ? "1" : "0" %>
       </div>
       <% thresholds = @rules.basis == "count" ? { count: "次数门槛", amount: "消费门槛" } : { amount: "消费门槛", count: "次数门槛" } %>
       <div class="row g-3">
@@ -36,10 +41,14 @@
       </div>
     </div>
     <div class="col-12 col-md-6">
-      <div class="d-flex align-items-center gap-1 mb-2">
-        <%= admin_status_switch fields, field: :paid, label: "允许付费升级", checked: [true, "1"].include?(item["paid"]) %>
+      <div class="d-flex align-items-center gap-1 form-label">
+        付费升级
         <%= render "admins/shared/field_help", label: "查看允许付费升级说明",
               text: "等级启用后，较低等级的用户可以付费升级。实际应付金额按营销设置中的#{@rules.mode == 'full' ? '全额购买' : '补差价'}规则计算。" %>
+      </div>
+      <div class="mb-3">
+        <%= render "admins/shared/segments", form: fields, field: :paid, label: "付费升级",
+              choices: { "1" => "允许付费升级", "0" => "关闭付费升级" }, value: [true, "1"].include?(item["paid"]) ? "1" : "0" %>
       </div>
       <%= render "fields", form: fields, labels: { price: "购买价格" }, full: true %>
     </div>

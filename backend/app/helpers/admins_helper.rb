@@ -34,13 +34,6 @@ module AdminsHelper
     button_tag content, type: modal ? "button" : "submit", name: nil, class: classes, data: data
   end
 
-  def admin_status_switch(form, field: :enabled, label: "启用", values: %w[1 0], **options)
-    tag.label(class: "form-check form-switch py-2 mb-0") do
-      safe_join([ form.check_box(field, options.merge(class: "form-check-input", role: "switch"), *values),
-        tag.span(label, class: "form-check-label") ])
-    end
-  end
-
   def admin_category_filter(label, categories, selected)
     # The picker adds an ID to each path. Only disambiguate identical paths in a filter.
     paths = categories.to_h { |title, id| [ id, title.delete_suffix(" · ##{id}") ] }

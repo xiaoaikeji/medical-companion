@@ -64,7 +64,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
     find("[data-days-list]").replaceChildren(...buttons);
     saveLabel.textContent = saveText + (changes.size ? "（" + changes.size + " 天）" : "");
-    find("[data-admin-submit]").disabled = !changes.size || !copy.hidden;
+    find("[data-save-actions] [data-admin-submit]").disabled = !changes.size || !copy.hidden;
     find("[data-copy]").hidden = mode() === "restore";
   }
 
@@ -194,7 +194,21 @@ document.addEventListener("DOMContentLoaded", () => {
     updateMode();
     remember(editor.rows());
   }));
+  find("[data-edit-schedule]")?.addEventListener("click", () => {
+    find("[data-schedule-review]").remove();
+    find("[data-review-actions]").remove();
+    find("[data-schedule-draft]").hidden = false;
+    find("[data-save-actions]").classList.remove("d-none");
+    find("[data-edit-day][aria-pressed=true]").focus();
+  });
   form.addEventListener("submit", event => {
+    if (find("[data-review-actions]")) {
+      if (event.submitter !== find("[data-confirm-schedule]")) {
+        event.preventDefault();
+        return;
+      }
+      find("#shift_confirmation").disabled = false;
+    }
     if (!changes.size || !copy.hidden || dateInput?.value) {
       event.preventDefault();
       error.textContent = dateInput?.value ? "请先加入所选日期，或清空日期输入框。" : "请先完成排班修改。";
@@ -208,7 +222,7 @@ document.addEventListener("DOMContentLoaded", () => {
   });
   const modal = form.closest(".modal");
   function warn(on) {
-    find("[data-save-actions]").classList.toggle("d-none", on);
+    (find("[data-review-actions]") || find("[data-save-actions]")).classList.toggle("d-none", on);
     find("[data-discard-days]").hidden = !on;
     if (on) find("[data-continue]").focus();
   }

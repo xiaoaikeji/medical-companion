@@ -196,6 +196,47 @@ class WithdrawalsTest < ActionDispatch::IntegrationTest
     assert Withdrawal.sole.pending?
   end
 
+  test "cash reference is optional, versioned, audited and excluded from withdrawal terms" do
+    sign_in @operator
+    get admins_withdrawal_settings_path
+    assert_response :success
+    assert_select "#withdrawal_compensation[placeholder='未设置']"
+    assert_not Setting.exists?(key: "withdrawal")
+    args = { minimum: "10", limit: "1", fee: "0", bank: "0", wechat: "0",
+      revision: css_select("#withdrawal_revision").sole["value"] }
+    %w[-1 0.001 1e2 92233720368547758.08].each do |bad|
+      patch admins_withdrawal_settings_path, params: { withdrawal: args.merge(compensation: bad) }
+      assert_response :unprocessable_content
+      assert_equal bad, css_select("#withdrawal_compensation[aria-invalid=true]").sole["value"]
+      assert_select "#compensation-error", text: /最多两位小数/
+      assert_not Setting.exists?(key: "withdrawal")
+    end
+    patch admins_withdrawal_settings_path, params: { withdrawal: args.merge(compensation: "25.08") }
+    assert_response :see_other
+    setting = Setting.find_by!(key: "withdrawal")
+    assert_equal 2508, setting.settings["compensation_cents"]
+    assert_not Withdrawals::Rules.read(setting).key?("compensation_cents")
+    log = Log.where(action: Withdrawals::Rules::ACTION).sole
+    get admins_operation_log_path(log)
+    assert_response :success
+    assert_includes response.body, "未设置 → 25.08 元"
+    patch admins_withdrawal_settings_path, params: { withdrawal: args.merge(compensation: "") }
+    assert_response :unprocessable_content
+    get admins_withdrawal_settings_path
+    assert_equal "25.08", css_select("#withdrawal_compensation").sole["value"]
+    args[:revision] = css_select("#withdrawal_revision").sole["value"]
+    patch admins_withdrawal_settings_path, params: { withdrawal: args.merge(compensation: "0") }
+    assert_response :see_other
+    assert_equal 0, setting.reload.settings["compensation_cents"]
+    follow_redirect!
+    assert_equal "0", css_select("#withdrawal_compensation").sole["value"]
+    args[:revision] = css_select("#withdrawal_revision").sole["value"]
+    patch admins_withdrawal_settings_path, params: { withdrawal: args.merge(compensation: "") }
+    assert_response :see_other
+    assert_not setting.reload.settings.key?("compensation_cents")
+    assert_equal 3, Log.where(action: Withdrawals::Rules::ACTION).count
+  end
+
   test "settings preserve compensation, reject stale edits, audit independently and remain restricted" do
     setting = Setting.create!(key: "withdrawal", settings: { compensation_cents: 3000, other: "kept" })
     sign_in @operator

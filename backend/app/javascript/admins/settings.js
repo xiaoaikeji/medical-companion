@@ -17,12 +17,12 @@ if (settingsForm) {
     });
   }
 
-  const basis = settingsForm.querySelector("[data-current-basis]");
-  if (basis) {
-    const impact = settingsForm.querySelector("[data-basis-impact]");
-    const refresh = () => { impact.hidden = basis.value === basis.dataset.currentBasis; };
-    basis.addEventListener("change", refresh);
-    window.addEventListener("pageshow", refresh);
+  const impact = settingsForm.querySelector("[data-basis-impact]");
+  if (impact) {
+    const basis = settingsForm.elements.namedItem("membership[basis]");
+    const refresh = () => { impact.hidden = !basis.value || basis.value === impact.dataset.currentBasis; };
+    settingsForm.addEventListener("change", refresh);
+    window.addEventListener("pageshow", () => setTimeout(refresh, 0));
     refresh();
   }
 

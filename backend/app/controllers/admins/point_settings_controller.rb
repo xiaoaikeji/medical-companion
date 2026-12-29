@@ -6,10 +6,11 @@ module Admins
 
     def show
       @form = Points::Settings.current
+      @form.expired_point_days = PeizhenPoints.expired_point_days if Points.policy == PeizhenPoints
     end
 
     def update
-      @form = Points::Settings.new(params.expect(point_settings: %i[valid_days revision reason redeem per_yuan cap reward]))
+      @form = Points::Settings.new(params.expect(point_settings: %i[valid_days expired_point_days revision reason redeem per_yuan cap reward]))
       @form.save!(current_admin, confirmation: params[:subsidy_confirmation])
       redirect_to admins_point_settings_path, notice: "设置已保存", status: :see_other
     rescue PeizhenForecast::Review => error

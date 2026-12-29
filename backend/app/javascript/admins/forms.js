@@ -3,9 +3,8 @@ window.adminForms = {
   needsDisableConfirmation(form) {
     if (!form.dataset.disableConfirmation || form.dataset.confirmed === "true") return false;
 
-    // A switch posts Rails' hidden off value and, when checked, a later on value.
-    const values = new FormData(form).getAll(form.dataset.disableField || "administrator[enabled]");
-    return values[values.length - 1] === (form.dataset.disableValue || "false");
+    const field = form.dataset.disableField || "administrator[enabled]";
+    return new FormData(form).get(field) === (form.dataset.disableValue || "false");
   },
 
   setBusy(form, busy) {

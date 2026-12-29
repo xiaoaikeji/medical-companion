@@ -23,8 +23,10 @@
         <%= admin_field_errors(administrator, :role) %>
       </div>
       <div class="col-md-6">
-        <%= form.label :enabled, "账号状态", class: "form-label" %>
-        <%= admin_status_switch form, values: %w[true false], aria: { describedby: ("enabled-error" if administrator.errors[:enabled].any?) } %>
+        <div class="form-label">账号状态</div>
+        <%= render "admins/shared/segments", form: form, field: :enabled, label: "账号状态",
+              choices: { "true" => "启用", "false" => "停用" }, value: administrator.enabled?,
+              describedby: ("enabled-error" if administrator.errors[:enabled].any?) %>
         <%= admin_field_errors(administrator, :enabled) %>
       </div>
       <% password_hint = if administrator.persisted?

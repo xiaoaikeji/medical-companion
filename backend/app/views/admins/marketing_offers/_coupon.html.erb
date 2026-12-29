@@ -57,11 +57,10 @@
     </div>
   </fieldset>
   <% if Points.enabled? %>
-    <div class="col-12 d-flex align-items-center gap-1">
-      <label class="form-check form-switch mb-0">
-        <%= f.check_box :points, checked: @form["points"] == "1", class: "form-check-input", role: "switch" %>
-        <span class="form-check-label">允许同时抵扣<%= Points.label %></span>
-      </label>
+    <div class="col-12 col-md-6">
+      <div class="form-label">与<%= Points.label %>同用</div>
+      <%= render "admins/shared/segments", form: f, field: :points, label: "与#{Points.label}同用",
+            choices: { "1" => "允许同用", "0" => "不可同用" }, value: @form["points"] == "1" ? "1" : "0" %>
     </div>
   <% end %>
 <% end %>

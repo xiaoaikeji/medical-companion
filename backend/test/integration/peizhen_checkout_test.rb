@@ -434,10 +434,13 @@ class PeizhenCheckoutTest < ActionDispatch::IntegrationTest
     path = admins_marketing_settings_path("coupon")
     Setting.create!(key: "marketing", settings: { "expired_point_days" => 12 })
     get path
+    assert_select "#defaults_points_1[checked] + label", text: "允许同用"
+    assert_select "#defaults_points_0 + label", text: "不可同用"
     assert_select "#defaults_reissue_days[value='7']"
     args = { version: "0", days: "30", reissue_days: "14" }
-    patch path, params: { defaults: args.merge(reissue_days: "0") }
+    patch path, params: { defaults: args.merge(reissue_days: "0", points: "0") }
     assert_response :unprocessable_content
+    assert_select "#defaults_points_0[checked]"
     patch path, params: { defaults: args }
     assert_response :see_other
     patch path, params: { defaults: args.merge(reissue_days: "99") }
@@ -879,7 +882,7 @@ class PeizhenCheckoutTest < ActionDispatch::IntegrationTest
       get url
       assert_response :success
       assert_select ".card-header #service_recommend", count: 0
-      assert_select ".card-body #service_recommend[role=switch]"
+      assert_select ".card-body #service_recommend[role=radiogroup] input[type=radio]", count: 2
       assert_select "[data-skill-rows] select[multiple]", count: 2
       assert_select "[data-extra-group][hidden] [data-add-skill]", text: /新增条件组/
     end

@@ -8,7 +8,7 @@ class OrganizationProfileTest < ActionDispatch::IntegrationTest
     get edit_admins_system_settings_organization_path
     assert_response :success
     assert_select "input[name='organization[address]']"
-    assert_select "#organization_show_phone_on_homepage:not([checked])"
+    assert_select "#organization_show_phone_on_homepage_0[checked] + label", text: "隐藏"
 
     record = Setting.create!(key: "organization", settings: { "unrelated_key" => "internal-only-value" })
     app = App.create!(provider: "wechat", app_type: "mini_program", appid: "wxorganizationdemo", nickname: "示例服务小程序", status: "active")

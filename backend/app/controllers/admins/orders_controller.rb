@@ -542,9 +542,10 @@ module Admins
         Appointments::Change.propose!(current_admin, row.id, version: version, ticket: params[:ticket])
         message = "方案已保存，待下单人确认。原预约暂不变更。"
       else
-        Appointments::Change.resolve!(current_admin, row.id, version: version, operation: params[:operation],
+        updated = Appointments::Change.resolve!(current_admin, row.id, version: version, operation: params[:operation],
           note: params[:review_note], origin: params[:responsibility])
-        message = "已登记处理结果"
+        repeated = params[:operation] == "handover" && updated == version
+        message = repeated ? "这条交接意见已登记，未重复记录" : "已登记处理结果"
       end
       redirect_to admins_order_path(row, @base.merge(list_page_params, anchor: "change")), notice: message, status: :see_other
     rescue Patients::Denied

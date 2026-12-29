@@ -20,10 +20,9 @@
     <%= render layout: "admins/shared/settings_row", locals: { form: f, field: :mobile, label: "电话" } do %>
       <%= f.telephone_field :mobile, class: "form-control", placeholder: "例如 010-00000000" %>
     <% end %>
-    <%= render layout: "admins/shared/settings_row", locals: { form: f, field: :show_phone_on_homepage, label: "首页显示联系电话" } do %>
-      <div class="form-check form-switch mb-0">
-        <%= f.check_box :show_phone_on_homepage, class: "form-check-input", role: "switch" %>
-      </div>
+    <%= render layout: "admins/shared/settings_row", locals: { label: "首页联系电话" } do %>
+      <%= render "admins/shared/segments", form: f, field: :show_phone_on_homepage, label: "首页联系电话",
+            choices: { "1" => "显示", "0" => "隐藏" }, value: @profile.show_phone_on_homepage ? "1" : "0" %>
     <% end %>
     <%= render layout: "admins/shared/settings_row", locals: { form: f, field: :address, label: "地址", multiline: true,
           help: "只改地址并保存会清除原定位。可在保存前重新选点，或稍后选点恢复导航。" } do %>

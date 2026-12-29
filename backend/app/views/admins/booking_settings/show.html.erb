@@ -1,4 +1,3 @@
-<% content_for :head do %><%= javascript_include_tag "admins/rule_inputs", defer: true %><% end %>
 <% content_for :title, "预约设置" %>
 <%= render "admins/shared/list_page_header", title: "预约设置", icon: :settings %>
 <% if @form %>
@@ -9,7 +8,7 @@
         disable_confirmation: ("close-directory" if @effective_hospital), disable_field: "booking_settings[hospital_enabled]", disable_value: "0" } do |form| %>
     <%= hidden_field_tag :confirm_close, "0" %>
     <% @form.tokens.each do |kind, token| %><%= hidden_field_tag "setting_token[#{kind}]", token %><% end %>
-    <%= render layout: "admins/shared/configuration_card", locals: { title: "地区与预约", summary: true, record: @form, focusable: true, settings: true } do %>
+    <%= render layout: "admins/shared/configuration_card", locals: { title: "地区与预约", record: @form, focusable: true, settings: true } do %>
       <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :default_area_id, label: "默认地区",
             help: "各小程序共用。没有有效的上次手选时才用默认地区；只可设置已开放入口。", help_trigger: "hover focus click" } do %>
         <div class="input-group flex-nowrap">
@@ -23,14 +22,14 @@
       <% end %>
       <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :max_days, label: "最远可约", help: "今天另算，从明天起计。未设置时暂停新预约，修改不影响已约订单。", help_trigger: "hover focus click" } do %>
         <div class="input-group flex-nowrap">
-          <%= form.number_field :max_days, min: 1, max: 99999, class: "form-control", placeholder: "尚未开放预约" %>
+          <%= form.number_field :max_days, min: 1, max: 99999, class: "form-control", placeholder: "留空将暂停新预约" %>
           <span class="input-group-text col-3 col-sm-2 px-1 justify-content-center">天</span>
         </div>
       <% end %>
-      <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :verify_mobile, label: "下单时要求验证手机号",
+      <%= render layout: "admins/shared/settings_row", locals: { label: "下单时验证手机号",
             help: "只核对下单账号是否已验证手机号。每单仍要填写联系人电话，可以和账号手机号不同。", help_trigger: "hover focus click" } do %>
-        <%= render "admins/shared/segments", form: form, field: :verify_mobile, label: "下单时要求验证手机号",
-              choices: { "1" => "开启", "0" => "关闭" }, value: @form.verify_mobile %>
+        <%= render "admins/shared/segments", form: form, field: :verify_mobile, label: "下单时验证手机号",
+              choices: { "1" => "必须验证", "0" => "无需验证" }, value: @form.verify_mobile %>
         <% if @form.verify_mobile.blank? %><div class="form-hint">尚未设置，提交预约前请明确选择。</div><% end %>
       <% end %>
       <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :reply_minutes, label: "协调答复时限",
@@ -102,9 +101,9 @@
           </div>
         <% end %>
       <% end %>
-      <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :hospital_enabled, label: "小程序医院列表",
+      <%= render layout: "admins/shared/settings_row", locals: { label: "小程序医院列表",
             help: "关闭后各小程序不再展示可选院区，后台仍能维护；院区资料及各自状态不变。", help_trigger: "hover focus click" } do %>
-      <%= render "admins/shared/segments", form: form, field: :hospital_enabled, label: "小程序医院列表", choices: { "1" => "显示", "0" => "隐藏" }, value: @form.hospital_enabled? ? "1" : "0" %>
+        <%= render "admins/shared/segments", form: form, field: :hospital_enabled, label: "小程序医院列表", choices: { "1" => "显示", "0" => "隐藏" }, value: @form.hospital_enabled? ? "1" : "0" %>
         <% if @form.errors.any? %><div class="form-hint">当前生效：<%= @effective_hospital ? "已开启" : "已关闭" %></div><% end %>
       <% end %>
     <% end %>
@@ -121,8 +120,8 @@
       <%= render layout: "admins/shared/settings_row", locals: { label: "最远可约" } do %>
         <%= @booking.settings["max_days"] ? "今天起再加 #{@booking.settings['max_days']} 天" : "未开放预约" %>
       <% end %>
-      <%= render layout: "admins/shared/settings_row", locals: { label: "下单时要求验证手机号" } do %>
-        <%= { true => "开启", false => "关闭" }.fetch(@booking.settings["verify_mobile"], "未设置") %>
+      <%= render layout: "admins/shared/settings_row", locals: { label: "下单时验证手机号" } do %>
+        <%= { true => "必须验证", false => "无需验证" }.fetch(@booking.settings["verify_mobile"], "未设置") %>
       <% end %>
       <%= render layout: "admins/shared/settings_row", locals: { label: "协调答复时限" } do %>
         <%= @booking.settings["reply_minutes"] ? "#{@booking.settings['reply_minutes']} 分钟" : "未设置，由客服跟进" %>
