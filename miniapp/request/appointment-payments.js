@@ -95,3 +95,23 @@ export function payAppointmentSupplement(target, segmentNumber) {
 export function queryAppointmentSupplementPayment(target, segmentNumber) {
   return run(target, segmentNumber ?? '', false)
 }
+
+// Only after the buyer has explicitly confirmed a pending zero-cash order.
+// Neither a booking receipt nor the absence of a price implies settlement.
+export async function coverAppointment(target) {
+  if (arguments.length !== 1 || !businessNumber(target?.number) || !nonNegativeInt(target.amount_due) ||
+      target.amount_due !== 0 || target.status !== 'pending_settlement' || target.payment_status !== 'settling' ||
+      target.segment_number != null || target.parent_number != null || processing.has(target.number)) {
+    throw new Error('请核对待结清的原预约')
+  }
+  return postAppointmentAction(target, 'payment/cover', {}, (row, before) => {
+    const { number, segment_number, version, status, payment_status, amount_due, paid, paid_at, expires_at,
+      review, extension_review } = row
+    if (segment_number !== null || version <= before || status !== 'pending_confirmation' ||
+        payment_status !== 'covered' || !nonNegativeInt(amount_due) || amount_due !== 0 ||
+        !nonNegativeInt(paid) || paid !== 0 || paid_at !== null || expires_at !== null ||
+        review !== false || extension_review !== false) return null
+    return { number, segment_number, version, status, payment_status, amount_due, paid, paid_at, expires_at,
+      review, extension_review }
+  })
+}

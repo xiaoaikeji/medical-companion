@@ -19,10 +19,13 @@ namespace :api do
     post "membership_purchases/quote", to: "membership_fees#quote", format: false
     post "membership_purchases", to: "membership_fees#create", format: false
     get "membership_purchases/:id/refunds", to: "purchase_refunds#fees", format: false
+    post "membership_purchases/:id/refunds/preview", to: "purchase_refund_actions#fee_preview", format: false
+    post "membership_purchases/:id/refunds", to: "purchase_refund_actions#fee_request", format: false
     resources :appointments, only: %i[index show], param: :number, format: false
     post "appointments/options", to: "appointment_intakes#options", format: false
     post "appointments/preview", to: "appointment_intakes#preview", format: false
     post "appointments", to: "appointment_intakes#create", format: false
+    post "appointments/:number/payment/cover", to: "appointment_covers#create", format: false
     get "appointments/:number/review", to: "appointment_feedback#review", as: :appointment_review, format: false
     post "appointments/:number/review", to: "appointment_reviews#create", format: false
     get "appointments/:number/complaints", to: "appointment_feedback#complaints", as: :appointment_complaints, format: false
@@ -64,6 +67,8 @@ namespace :api do
     resources :point_operations, only: :index, format: false
     resources :pass_purchases, only: :index, format: false
     get "pass_purchases/:id/refunds", to: "purchase_refunds#passes", format: false
+    post "pass_purchases/:id/refunds/preview", to: "purchase_refund_actions#pass_preview", format: false
+    post "pass_purchases/:id/refunds", to: "purchase_refund_actions#pass_request", format: false
     resources :pass_cards, only: :index, format: false
     resource :membership, only: %i[show create] do
       get :quote

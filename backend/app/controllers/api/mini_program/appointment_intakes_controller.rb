@@ -222,6 +222,7 @@ module Api
         raise InvalidAppointmentResult unless saved.is_a?(Order) && saved.persisted?
         row = Order.appointments.where(user_id: @user.id, app_id: @app.id, idempotency_key: @key).find(saved.id)
         verify_order!(row, quote, fingerprint)
+        AppointmentCoverTicket.new(row, @identity).store!(ticket) if row.status == "pending_settlement"
         receipt!(row)
       end
 
