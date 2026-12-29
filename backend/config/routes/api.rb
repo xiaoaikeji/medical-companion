@@ -16,6 +16,7 @@ namespace :api do
     resource :points, only: :show, controller: :points, format: false
     resources :coupons, only: :index, format: false
     resources :membership_purchases, only: :index, format: false
+    get "membership_purchases/:id/refunds", to: "purchase_refunds#fees", format: false
     resources :appointments, only: %i[index show], param: :number, format: false
     get "appointments/:number/review", to: "appointment_feedback#review", as: :appointment_review, format: false
     get "appointments/:number/complaints", to: "appointment_feedback#complaints", as: :appointment_complaints, format: false
@@ -30,6 +31,7 @@ namespace :api do
     resources :point_batches, only: :index, format: false
     resources :point_operations, only: :index, format: false
     resources :pass_purchases, only: :index, format: false
+    get "pass_purchases/:id/refunds", to: "purchase_refunds#passes", format: false
     resources :pass_cards, only: :index, format: false
     resource :membership, only: %i[show create] do
       get :quote
