@@ -138,6 +138,8 @@ namespace :api do
     get "staff/compensations", to: "staff_compensations#index", format: false
     get "staff/compensations/:number", to: "staff_compensations#show", format: false
     post "staff/compensations/:number", to: "staff_compensations#create", format: false
+    get "staff/appointments/:number/:attempt_no/materials", to: "staff_materials#show", format: false
+    post "staff/appointments/:number/:attempt_no/materials/read", to: "staff_materials#read", format: false
     get "staff/profile", to: "staff#profile", format: false
     get "staff/invitations", to: "staff_orders#invitations", format: false
     get "staff/invitations/:number/:attempt_no", to: "staff_orders#invitation", format: false
@@ -150,6 +152,13 @@ namespace :api do
     post "staff/appointments/:number/:attempt_no/absence", to: "staff_fulfillments#absence", format: false
     post "staff/appointments/:number/:attempt_no/start", to: "staff_fulfillments#start", format: false
     post "staff/appointments/:number/:attempt_no/completion", to: "staff_fulfillments#completion", format: false
+    post "staff/appointments/:number/:attempt_no/interrupt", to: "staff_fulfillments#interrupt", format: false
+    get "staff/appointments/:number/:attempt_no/overtime", to: "staff_overtimes#show", format: false
+    post "staff/appointments/:number/:attempt_no/overtime/preview", to: "staff_overtimes#preview", format: false
+    post "staff/appointments/:number/:attempt_no/overtime/proposal", to: "staff_overtimes#proposal", format: false
+    post "staff/appointments/:number/:attempt_no/overtime/response", to: "staff_overtimes#response_to_offer", format: false
+    post "staff/appointments/:number/:attempt_no/supplements/:segment_number/enter", to: "staff_overtimes#enter", format: false
+    post "staff/appointments/:number/:attempt_no/supplements/:segment_number/finish", to: "staff_overtimes#finish", format: false
     get "staff/schedule", to: "staff#schedule", format: false
     %w[people services].each do |collection|
       scope defaults: { collection: collection }, format: false do

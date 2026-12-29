@@ -82,6 +82,14 @@ module Api
         end
       end
 
+      def interrupt
+        perform_step(:interrupt) do |session, id, args, body|
+          appointment_fields!(body, "reason")
+          raise InvalidAppointmentInput unless staff_text?(body["reason"])
+          Completion.interrupt!(session, id, **args, reason: body["reason"])
+        end
+      end
+
       private
 
       def process_action(...)
@@ -184,6 +192,12 @@ module Api
         when :completion
           row.status == "pending_completion" && data["state"] == "submitted" && data["ended_at"].present? &&
             data["completion_submitted_at"].present?
+        when :interrupt
+          stop = data.fetch("termination")
+          row.status == "pending_completion" && data["state"] == "interrupted" && data["ended_at"].present? &&
+            stop.values_at("actor_type", "actor_id", "at", "reason") == [ "User", @user.id, data["ended_at"], body["reason"].strip ] &&
+            Array(data["completion_blocks"]).include?("interruption") && !data["completion_due_at"] && !data["completion_submitted_at"] &&
+            !row.completed_at && !row.details["overtime_offer"] && !Order.for_parents(row.id).exists?(status: "in_service")
         end
         raise InvalidAppointmentResult unless valid
         { number: @number, attempt_no: @attempt, version: row.lock_version, status: row.status, state: data["state"] }
