@@ -76,6 +76,13 @@ module Admins
       @notices = BuyerNoticeTasks.new(access)
     end
 
+    # The dashboard links to original orders, never receipts or membership IDs.
+    # Reuse the same live visit predicates and complaint clock as the task list.
+    def priority_rows
+      @original.where(task_kind: "arrival", task_status: %w[late checkin absence])
+        .or(@original.where(task_kind: "complaint").where("response_late OR feedback_late"))
+    end
+
     def summary
       totals = KINDS.keys.index_with(0).merge("overdue" => 0)
       cases({}).group(:task_kind, :response_late, :feedback_late).count.each do |(kind, response, feedback), count|

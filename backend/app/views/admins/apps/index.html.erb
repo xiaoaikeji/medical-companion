@@ -9,7 +9,7 @@
 <section class="card mb-3 flex-shrink-0" aria-label="应用筛选条件">
   <div class="list-group list-group-flush">
     <% { provider: ["平台", App::PROVIDERS], app_type: ["应用类型", @types], status: ["运行状态", App::STATUSES] }.each do |key, (label, options)| %>
-      <%= render "admins/shared/list_filter_row", label: label, key: key, options: options, include_all: key == :status, selected: @filters[key], filter_url: ->(changes) { admins_apps_path(@filters.merge(changes).compact) } %>
+      <%= render "admins/shared/list_filter_row", label: label, key: key, options: options, all_value: ("all" unless key == :status), selected: @filters[key], filter_url: ->(changes) { admins_apps_path(@filters.merge(changes).compact) } %>
     <% end %>
   </div>
 </section>
