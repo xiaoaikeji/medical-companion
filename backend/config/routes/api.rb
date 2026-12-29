@@ -18,6 +18,9 @@ namespace :api do
     resources :membership_purchases, only: :index, format: false
     get "membership_purchases/:id/refunds", to: "purchase_refunds#fees", format: false
     resources :appointments, only: %i[index show], param: :number, format: false
+    post "appointments/options", to: "appointment_intakes#options", format: false
+    post "appointments/preview", to: "appointment_intakes#preview", format: false
+    post "appointments", to: "appointment_intakes#create", format: false
     get "appointments/:number/review", to: "appointment_feedback#review", as: :appointment_review, format: false
     post "appointments/:number/review", to: "appointment_reviews#create", format: false
     get "appointments/:number/complaints", to: "appointment_feedback#complaints", as: :appointment_complaints, format: false
@@ -72,5 +75,6 @@ namespace :api do
     resources :services, only: %i[index show], format: false
     get "services/:id/cover/:key", to: "services#cover", as: :service_cover,
       constraints: { id: /[1-9]\d*/, key: /[a-f0-9]{64}/ }, format: false
+    get "people/:id/availability", to: "people#availability", format: false
   end
 end
