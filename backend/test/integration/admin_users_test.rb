@@ -27,6 +27,27 @@ class AdminUsersTest < ActionDispatch::IntegrationTest
     OfficialAccountFan.create!(user_app: followed, subscribed: true, observed_at: Time.current)
   end
 
+  test "expired user and activity pages return a valid page without losing context" do
+    get admins_users_path(page: 93, q: @user.nickname, status: "active")
+    assert_response :ok
+    assert_select "[data-user-list] tbody tr", count: 1
+    assert_select "[data-user-list] a[href=?]", admins_user_path(@user, status: "active", q: @user.nickname)
+    assert_select "input[name=q][placeholder=?]", "昵称/手机/编号"
+
+    Log.record!(source: "user", category: "mini_program", action: "mini_program.entry", actor: @user, target: @a_identity)
+    get admins_user_path(@user, page: 2, history_page: 99)
+    assert_response :ok
+    assert_select "a[href=?]", admins_user_patients_path(@user, back: { page: 2 })
+    assert_select "main .list-group-item", text: /进入门店小程序/
+    assert_select "main", text: /暂无用户动态/, count: 0
+  end
+
+  test "official account rows keep their follow status on compact screens" do
+    get admins_users_path(app_id: @official.id)
+    assert_select "td.user-follow-status.d-none.d-sm-table-cell", text: "已关注"
+    assert_select "td .d-sm-none", text: "已关注"
+  end
+
   test "one row per account, distinct official account users, and combined search and app filters" do
     other_app = App.create!(provider: "douyin", appid: @a.appid)
     other = User.create!(platform: "douyin", mobile: "10000000002")

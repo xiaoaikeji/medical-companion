@@ -23,7 +23,7 @@
 <section class="card mb-3">
   <div class="card-header justify-content-between gap-2">
     <%= render "admins/shared/user_identity", user: @user, detail: true %>
-    <%= user_status_badge(@user.status) %>
+    <div class="flex-shrink-0"><%= user_status_badge(@user.status) %></div>
   </div>
   <div class="card-body">
     <%= render "admins/shared/field_rows", columns: 3, fields: {

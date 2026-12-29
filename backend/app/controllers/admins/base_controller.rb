@@ -76,6 +76,14 @@ module Admins
       values
     end
 
+    # Old links may refer to a page that vanished after a filter or access change.
+    def paged_list(rows, page: list_page_params[:page], page_key: "page")
+      pager, items = pagy(rows, page: page || 1, page_key: page_key)
+      return [ pager, items ] if pager.page <= pager.last
+
+      pagy(rows, page: pager.last, page_key: page_key, count: pager.count)
+    end
+
     def list_page_params
       page = params[:page]
       page.is_a?(String) && page.match?(/\A[1-9]\d{0,8}\z/) ? { page: page } : {}

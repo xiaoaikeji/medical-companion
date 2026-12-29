@@ -8,7 +8,7 @@ module Admins
       @total = rows.count
       rows = rows.where(id_number: nil) if @filters[:document] == "id"
       rows = rows.where(insurance_number: nil) if @filters[:document] == "insurance"
-      @pagy, page = pagy(rows.order(id: :desc))
+      @pagy, page = paged_list(rows.order(id: :desc))
       @patients = page.for_admin
       @context = @filters.merge(page: (@pagy.page if @pagy.page > 1), back: @back).compact_blank
     end

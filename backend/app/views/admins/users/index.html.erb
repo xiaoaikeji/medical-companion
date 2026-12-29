@@ -46,11 +46,11 @@
     <%= admin_list_search admins_users_path, label: "搜索用户" do |form| %>
       <% @filters.except(:q).each do |key, value| %><%= hidden_field_tag key, value %><% end %>
       <div class="list-keyword">
-        <%= form.search_field :q, value: @filters[:q], size: nil, class: "form-control text-truncate", placeholder: (user_access.mobile? ? "昵称 / 手机号 / 用户编号" : "昵称 / 用户编号"), aria: { label: (user_access.mobile? ? "昵称、手机号或用户编号" : "昵称或用户编号") } %>
+        <%= form.search_field :q, value: @filters[:q], size: nil, class: "form-control text-truncate", placeholder: (user_access.mobile? ? "昵称/手机/编号" : "昵称 / 用户编号"), aria: { label: (user_access.mobile? ? "昵称、手机号或用户编号" : "昵称或用户编号") } %>
       </div>
       <%= render "admins/shared/list_search_actions", reset_url: (admins_users_path if @filters.any?) %>
       <% if user_access.sync_fans? && @official_account_selected && @fan_sync&.state == "success" %>
-        <span class="text-secondary align-self-center">上次同步 <%= admin_list_time(@fan_sync.updated_at) %> · 已关注 <%= number_with_delimiter(@fan_sync.fan_count) %> 人</span>
+        <span class="text-secondary align-self-center small">上次同步 <%= admin_list_time(@fan_sync.updated_at) %> <span class="text-nowrap">· 已关注 <%= number_with_delimiter(@fan_sync.fan_count) %> 人</span></span>
       <% end %>
     <% end %>
   </div>
@@ -63,7 +63,7 @@
       <thead><tr>
         <th scope="col" class="list-column-id px-2">ID</th>
         <th scope="col" class="px-2">用户</th>
-        <th scope="col" class="user-follow-status px-2">关注状态</th>
+        <th scope="col" class="user-follow-status px-2 d-none d-sm-table-cell">关注状态</th>
         <th scope="col" class="user-channel px-2">关注渠道</th>
         <th scope="col" class="user-mini-program px-2">登录小程序</th>
         <th scope="col" class="list-column-status px-2">账号状态</th>
@@ -77,8 +77,8 @@
           <% fan = @fans_by_user[user.id] %>
           <tr>
             <%= admin_list_id(user.id) %>
-            <td class="px-2"><%= render "admins/shared/user_identity", user: user, url: detail %></td>
-            <td class="user-follow-status px-2"><%= fan ? official_account_follow_badge(fan) : "—" %></td>
+            <td class="px-2"><%= render "admins/shared/user_identity", user: user, url: detail, fan: fan %></td>
+            <td class="user-follow-status px-2 d-none d-sm-table-cell"><%= fan ? official_account_follow_badge(fan) : "—" %></td>
             <td class="user-channel px-2"><%= render "admins/shared/list_text", text: fan&.channel(@channels).presence || "—" %></td>
             <td class="user-mini-program px-2"><%= @joined_mini_program_user_ids.include?(user.id) ? "是" : "否" %></td>
             <td class="px-2"><%= user_status_badge(user.status) %></td>

@@ -8,7 +8,7 @@ module Admins
       rows = rows.where("name ILIKE ?", "%#{Skill.sanitize_sql_like(@filters[:q])}%") if @filters[:q]
       rows = rows.where(kind: @filters[:kind]) if @filters[:kind]
       rows = rows.where(enabled: @filters[:state] == "active") if @filters[:state]
-      @pagy, @items = directory_page(rows, @context[:page])
+      @pagy, @items = paged_list(rows, page: @context[:page])
       @context[:page] = @pagy.page if @context[:page]
       @registered = @manage ? TakerSkill.where(skill_id: @items.map(&:id), taker_id: Taker.live.select(:id)).distinct.pluck(:skill_id) : []
       @counts = ServiceSkill.where(skill_id: @items.map(&:id)).group(:skill_id).distinct.count(:service_id)
@@ -16,7 +16,7 @@ module Admins
 
     def show
       rows = Service.where(id: @skill.service_skills.select(:service_id)).order(:id)
-      @pagy, @services = directory_page(rows, @context[:related])
+      @pagy, @services = paged_list(rows, page: @context[:related])
       @context[:related] = @pagy.page if @context[:related]
     end
 
@@ -62,13 +62,6 @@ module Admins
     end
 
     private
-
-    def directory_page(rows, page)
-      pager, records = pagy(rows, page: page || 1)
-      return [ pager, records ] if pager.page <= pager.last
-
-      pagy(rows, page: pager.last, count: pager.count)
-    end
 
     def load_scope
       rights = Catalog.access(current_admin, "service", user_access)
