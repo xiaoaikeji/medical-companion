@@ -59,13 +59,22 @@
     <% end %>
   <% end %>
   <section class="card mb-3" id="personnel-tasks" aria-labelledby="personnel-tasks-title">
-    <div class="card-header gap-2"><h2 class="card-title mb-0" id="personnel-tasks-title">待处理事项</h2><span class="badge bg-warning-lt"><%= tasks.size %></span></div>
-    <div class="list-group list-group-flush"><% task_rows.call(tasks.first(3)) %></div>
+    <div class="card-header gap-2">
+      <h2 class="card-title mb-0" id="personnel-tasks-title">待处理事项</h2>
+      <span class="badge bg-warning-lt"><%= tasks.size %></span>
+      <% if tasks.size > 3 %>
+        <button type="button" class="btn btn-sm ms-auto" data-bs-toggle="collapse" data-bs-target="#more-personnel-tasks"
+                aria-controls="more-personnel-tasks" aria-expanded="false">
+          <span data-collapse-label="collapsed"><%= render "layouts/admins/icon", name: :chevron_down %>展开</span>
+          <span data-collapse-label="expanded"><%= render "layouts/admins/icon", name: :chevron_up %>收起</span>
+        </button>
+      <% end %>
+    </div>
+    <div class="list-group list-group-flush border-0"><% task_rows.call(tasks.first(3)) %></div>
     <% if tasks.size > 3 %>
-      <details class="border-top">
-        <summary class="px-3 py-2 text-primary fw-medium cursor-pointer">查看其余 <%= tasks.size - 3 %> 项</summary>
+      <div class="collapse" id="more-personnel-tasks">
         <div class="list-group list-group-flush border-top"><% task_rows.call(tasks.drop(3)) %></div>
-      </details>
+      </div>
     <% end %>
   </section>
 <% end %>

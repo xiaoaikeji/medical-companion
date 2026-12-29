@@ -17,6 +17,27 @@ class TakerDecisionsTest < ActionDispatch::IntegrationTest
     sign_in @operator
   end
 
+  test "pending tasks expand from the header only when more than three are available" do
+    %w[老年陪护 门诊分诊引导].each do |name|
+      @row.taker_skills.create!(skill: Skill.create!(name: name, kind: 1, enabled: true), status: 0)
+    end
+    get admins_taker_path(@row)
+    assert_response :ok
+    assert_select "#personnel-tasks [data-pending-task]", count: 3
+    assert_select "#personnel-tasks [data-bs-toggle=collapse], #more-personnel-tasks", count: 0
+
+    other = Skill.create!(name: "普通话沟通", kind: 1, enabled: true)
+    @row.taker_skills.create!(skill: other, status: 0)
+    get admins_taker_path(@row)
+    assert_response :ok
+    assert_select "#personnel-tasks .card-header button[aria-controls=more-personnel-tasks][aria-expanded=false]"
+    assert_select "#personnel-tasks .card-header .badge", text: "4"
+    assert_select "#personnel-tasks details, #personnel-tasks summary", count: 0
+    assert_select "#personnel-tasks > .list-group > [data-pending-task]", count: 3
+    assert_select "#more-personnel-tasks.collapse [data-pending-task]", count: 1
+    assert_select "#personnel-tasks a[href=?]", qualification_admins_taker_path(@row, skill_id: other.id), text: "审核"
+  end
+
   test "admission is independent of the binding and of other pending or expired certificates" do
     @row.update!(user: nil)
     @row.taker_skills.create!(skill: Skill.create!(name: "急救员证", kind: 2, enabled: true), status: 0)
