@@ -44,7 +44,14 @@ function syncListText(text) {
   button.textContent = "全文";
   button.setAttribute("aria-label", "查看全文");
   text.after(button);
-  const tip = window.tabler?.Tooltip.getOrCreateInstance(button, { title: () => text.textContent, trigger: "manual" });
+  // Keep the linked title tappable even when the disclosure wraps below it.
+  const tip = window.tabler?.Tooltip.getOrCreateInstance(button, {
+    title: () => text.textContent, trigger: "manual", placement: "bottom", fallbackPlacements: ["top"],
+    offset: ({ placement }) => {
+      const above = placement === "top" ? button.getBoundingClientRect().top - text.getBoundingClientRect().top : 0;
+      return [0, 6 + Math.max(0, above)];
+    }
+  });
   button.addEventListener("click", () => {
     window.tabler?.Tooltip.getInstance(text)?.hide();
     tip?.toggle();

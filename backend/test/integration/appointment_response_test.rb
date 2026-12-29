@@ -309,7 +309,9 @@ class AppointmentResponseTest < ActionDispatch::IntegrationTest
     sign_in create_authorized_admin!(username: "responseops", role: "operator")
     get admins_taker_path(@taker)
     assert_response :ok
+    assert_select "section[aria-label='人员身份与关键指标'] .row-cols-auto", text: /公开评价/
     assert_select "#responses", text: /拒接率/
+    assert_select "#public-rating", text: /下单人公开评分/
     get admins_order_path(row, owner: @buyer.id, patient: @same.id)
     assert_response :not_found
     sign_in @desk
