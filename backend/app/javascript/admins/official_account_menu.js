@@ -137,6 +137,7 @@ document.addEventListener("DOMContentLoaded", () => {
         controlInput: select.id === "menu-appid" ? undefined : null,
         dropdownParent: "body"
       });
+      window.positionAdminSelect(enhanced);
       if (select.required) enhanced.focus_node.setAttribute("aria-required", "true");
     }
   }
@@ -428,12 +429,19 @@ document.addEventListener("DOMContentLoaded", () => {
       if (ticket !== articleRequest) return;
       rows.replaceChildren(
         ...res.items.map((item) =>
-          button(item.label, false, () => {
-            Object.assign(current(), item);
-            changed();
-            modal("article-picker").hide();
-            draw();
-          })
+          (() => {
+            const selected = current()?.article_id === item.article_id;
+            const choice = button(item.label, selected, () => {
+              Object.assign(current(), item);
+              changed();
+              modal("article-picker").hide();
+              draw();
+            });
+            // Keep the full article title available to pointer, touch and keyboard.
+            choice.className = "list-group-item list-group-item-action text-start text-wrap text-break w-100" + (selected ? " active" : "");
+            if (selected) choice.setAttribute("aria-current", "true");
+            return choice;
+          })()
         )
       );
       if (!res.items.length) rows.textContent = "暂无已发表内容";

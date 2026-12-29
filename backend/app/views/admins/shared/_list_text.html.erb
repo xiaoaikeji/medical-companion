@@ -1,4 +1,4 @@
-<% attributes = { class: class_names(local_assigns[:multiline] ? "text-truncate-2 text-break lh-sm" : "d-block text-truncate", "w-0 min-w-100" => local_assigns[:fit]), title: text, data: { list_text: true, bs_toggle: "tooltip", bs_placement: "top" } } %>
+<% attributes = { class: class_names(local_assigns[:multiline] ? "text-truncate-2 text-break lh-sm" : "d-block text-truncate", "w-0 min-w-100" => local_assigns[:fit]), title: text, data: { list_text: true, bs_toggle: "tooltip", bs_placement: "top", bs_trigger: (local_assigns[:url] ? "hover focus" : "hover focus click") } } %>
 <% if local_assigns[:url] %>
   <%= link_to text, url, attributes.merge(local_assigns.slice(:target, :rel)) %>
 <% else %>

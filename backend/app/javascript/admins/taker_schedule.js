@@ -11,6 +11,91 @@ document.addEventListener("DOMContentLoaded", () => {
     // When the list is hidden, the shorter scrolling modal clips the time dropdown.
     row.closest(".modal-dialog")?.classList.toggle("modal-dialog-scrollable", limited(row));
   };
+  // Time pickers inside the slot editor must remain visible above its footer.
+  // Keep Tabler's menu and direction; use only the actual scrolling ancestor.
+  const scheduleTimes = new WeakSet();
+  function revealScheduleTime(field) {
+    if (scheduleTimes.has(field)) return;
+    scheduleTimes.add(field);
+    const input = field.querySelector("input");
+    const menu = field.querySelector(".dropdown-menu");
+    const columns = [...field.querySelectorAll("[data-time-column]")];
+    let frame, activeModal;
+    input.setAttribute("aria-controls", menu.id);
+    const clipping = () => {
+      const body = field.closest(".modal-body");
+      const scroller = getComputedStyle(body).overflowY === "auto" ? body : field.closest(".modal");
+      const rect = scroller.getBoundingClientRect();
+      const viewport = window.visualViewport;
+      const top = Math.max(rect.top, viewport?.offsetTop || 0);
+      const bottom = Math.min(rect.bottom, viewport ? viewport.offsetTop + viewport.height : window.innerHeight);
+      return { scroller, top, bottom };
+    };
+    function fit() {
+      cancelAnimationFrame(frame);
+      if (!activeModal?.classList.contains("show") || !menu.classList.contains("show")) return;
+      const { top, bottom } = clipping();
+      columns.forEach(column => column.style.removeProperty("max-height"));
+      const rowsHeight = Math.max(...columns.map(column => column.offsetHeight));
+      const chromeHeight = menu.offsetHeight - rowsHeight + input.offsetHeight + 4;
+      const remaining = Math.max(40, bottom - top - chromeHeight);
+      if (remaining < rowsHeight) columns.forEach(column => { column.style.maxHeight = remaining + "px"; });
+      const dropdown = window.tabler.Dropdown.getInstance(input);
+      dropdown?.update();
+      frame = requestAnimationFrame(() => {
+        const { scroller, top, bottom } = clipping();
+        const rect = menu.getBoundingClientRect();
+        if (rect.bottom > bottom - 2) scroller.scrollTop += Math.ceil(rect.bottom - bottom + 2);
+        else if (rect.top < top + 2) scroller.scrollTop -= Math.ceil(top - rect.top + 2);
+        dropdown?.update();
+      });
+    }
+    // Tabler handles modal/dropdown keydown in ancestor capture handlers.
+    // While this picker is open, keep its two existing option lists local.
+    function timeMenuKeys(event) {
+      if (!field.contains(event.target) || !menu.classList.contains("show")) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        window.tabler.Dropdown.getInstance(input)?.hide();
+        input.focus({ preventScroll: true });
+        return;
+      }
+      const column = event.target.closest("[data-time-column]");
+      if (!column || !["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
+      const available = [...column.querySelectorAll("button:not(:disabled)")];
+      const index = available.indexOf(event.target);
+      if (index < 0) return;
+      const next = event.key === "Home" ? 0 : event.key === "End" ? available.length - 1 :
+        Math.max(0, Math.min(available.length - 1, index + (event.key === "ArrowDown" ? 1 : -1)));
+      event.preventDefault();
+      event.stopPropagation();
+      const button = available[next];
+      column.querySelectorAll("button").forEach(option => { option.tabIndex = option === button ? 0 : -1; });
+      button.focus({ preventScroll: true });
+      const row = button.getBoundingClientRect(), view = column.getBoundingClientRect();
+      if (row.bottom > view.bottom) column.scrollTop += row.bottom - view.bottom;
+      else if (row.top < view.top) column.scrollTop -= view.top - row.top;
+    }
+    input.addEventListener("shown.bs.dropdown", () => {
+      activeModal = field.closest(".modal");
+      activeModal.addEventListener("hidden.bs.modal", cleanup, { once: true });
+      window.addEventListener("keydown", timeMenuKeys, true);
+      fit();
+      window.addEventListener("resize", fit);
+      window.visualViewport?.addEventListener("resize", fit);
+    });
+    function cleanup() {
+      cancelAnimationFrame(frame);
+      activeModal?.removeEventListener("hidden.bs.modal", cleanup);
+      activeModal = null;
+      window.removeEventListener("keydown", timeMenuKeys, true);
+      window.removeEventListener("resize", fit);
+      window.visualViewport?.removeEventListener("resize", fit);
+      columns.forEach(column => column.style.removeProperty("max-height"));
+    }
+    input.addEventListener("hidden.bs.dropdown", cleanup);
+  }
   const valid = time => /^([01]\d|2[0-3]):[0-5]\d$/.test(time);
   const form = root.closest("form");
   const find = selector => form.querySelector(selector);
@@ -238,6 +323,7 @@ document.addEventListener("DOMContentLoaded", () => {
     prepare(row) {
       window.initializeAdminSelects(row);
       window.initializeAdminTimes(row);
+      row.querySelectorAll("[data-admin-time-field]").forEach(revealScheduleTime);
       picker(catalog(row)).reset();
     },
     update,

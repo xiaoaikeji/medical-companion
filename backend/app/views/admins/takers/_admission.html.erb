@@ -1,8 +1,7 @@
-<%= render layout: "admins/shared/form_section", locals: { title: "入驻审核与人员状态", first: true } do %>
-  <% fields = { "人员状态" => taker_badge(@taker), "入驻审核" => @taker.review_result,
+<%= render layout: "admins/shared/form_section", locals: { title: "入驻审核", first: true } do %>
+  <% fields = { "审核结果" => @taker.review_result,
         "申请时间" => admin_list_time(@taker.applied_at, fallback: nil),
-        "上次审核人" => @reviewer&.display_name, "上次审核" => admission_time,
-        "有效能力" => "#{@review.effective_ids.size} / #{@items.size} 项" }.compact %>
+        "上次审核人" => @reviewer&.display_name, "上次审核" => admission_time }.compact %>
   <% if @taker.status == 3 %>
     <% fields["停用前状态"] = Taker::STATUSES[@review.previous] || "待核实" %>
   <% end %>

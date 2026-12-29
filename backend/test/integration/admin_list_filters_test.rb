@@ -57,7 +57,9 @@ class AdminListFiltersTest < ActionDispatch::IntegrationTest
     assert_select ".list-search select", count: 0
     get admins_operation_logs_path, params: { status: "success" }
     assert_select "form.list-search", count: 0
-    assert_select "form.row .col-xl-3 .list-date"
+    assert_select "form.row .col-xl-auto.operation-log-date .list-date", count: 1 do
+      assert_select "input[name=date_range]", count: 1
+    end
     assert_select "form.row a[href=?]", admins_operation_logs_path, text: "重置筛选"
   end
 

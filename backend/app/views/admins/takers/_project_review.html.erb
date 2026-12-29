@@ -3,7 +3,6 @@
   <span class="text-secondary">当前没有未归档的服务项目。</span>
 <% else %>
   <% eligible = matches.count { |_, reasons| reasons.empty? } %>
-  <% content_for :head do %><%= javascript_include_tag "admins/taker_projects", defer: true %><% end %>
   <div class="nav nav-pills gap-1 mb-3" role="group" aria-label="按项目匹配结果筛选">
     <% [["all", "全部", matches.size], ["matched", "已匹配", eligible], ["limited", "未匹配", matches.size - eligible]].each do |key, text, count| %>
       <button type="button" class="<%= class_names("nav-link px-2", active: key == "all") %>" data-project-filter="<%= key %>"

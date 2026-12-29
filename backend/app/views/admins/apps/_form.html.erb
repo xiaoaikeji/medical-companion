@@ -16,33 +16,33 @@
   <div class="card-body">
     <%= render "admins/shared/form_errors", record: @app %>
     <div class="row g-3">
-      <div class="col-md-6 col-xl-4">
+      <div class="col-md-6">
         <%= f.label :provider, "平台", class: "form-label required" %>
         <%= f.select :provider, App::PROVIDERS.invert, {}, disabled: @app.persisted?, required: true, class: admin_field_class(@app, :provider, "form-select"), data: { enhanced_select: "single" }, aria: { describedby: ("provider-error" if @app.errors[:provider].any?) } %>
         <%= admin_field_errors(@app, :provider) %>
       </div>
-      <div class="col-md-6 col-xl-4">
+      <div class="col-md-6">
         <%= f.label :app_type, "应用类型", class: "form-label required" %>
         <%= f.select :app_type, App::TYPES.invert, {}, disabled: @app.persisted?, class: admin_field_class(@app, :app_type, "form-select"), data: { enhanced_select: "single" }, aria: { describedby: ("app_type-error" if @app.errors[:app_type].any?) } %>
         <%= admin_field_errors(@app, :app_type) %>
       </div>
-      <div class="col-md-6 col-xl-4">
+      <div class="col-md-6">
         <%= f.label :appid, "AppID", class: "form-label required" %>
         <%= f.text_field :appid, required: true, readonly: @app.persisted?, class: admin_field_class(@app, :appid), aria: { describedby: ("appid-error" if @app.errors[:appid].any?) } %>
         <%= admin_field_errors(@app, :appid) %>
       </div>
-      <div class="col-md-6 col-xl-4">
+      <div class="col-md-6">
         <%= f.label :nickname, "名称", class: "form-label" %>
         <%= f.text_field :nickname, class: admin_field_class(@app, :nickname) %>
       </div>
-      <div class="col-md-6 col-xl-4">
+      <div class="col-md-6">
         <%= f.label :status, "运行状态", class: "form-label required" %>
         <%= f.select :status, App::STATUSES.invert, {}, required: true, class: admin_field_class(@app, :status, "form-select"), data: { enhanced_select: "single" }, aria: { describedby: ("status-error" if @app.errors[:status].any?) } %>
         <%= admin_field_errors(@app, :status) %>
       </div>
       <% if @app.persisted? && @app.code_capable? %>
         <% sender = Appointments::NoticeAccount.new(@app) %>
-        <div class="col-md-6 col-xl-4">
+        <div class="col-md-6">
           <div class="form-label d-flex align-items-center gap-1">
             <%= label_tag "app_order_notice_account_id", "订单通知公众号" %>
             <%= render "admins/shared/field_help", label: "查看订单通知公众号说明", text: "只提醒从这个小程序下单且已关注的本人。请先核对用户共享和公众号凭据，再为已启用的事件绑定微信模板。未设置不发送。" %>
@@ -56,7 +56,7 @@
   </div>
   <div class="card-header border-top"><h2 class="card-title">接入凭据</h2></div>
   <div class="card-body"><div class="row g-3">
-      <div class="col-12 col-xl-8">
+      <div class="col-12 col-md-6">
         <%= render "admins/shared/configuration_field", form: f, field: :appsecret, label: "AppSecret", record: @app, field_data: @credential_fields.fetch(:appsecret), disabled: @credential_unavailable %>
         <% if @credential_revision %><%= f.hidden_field :revision, value: @credential_revision %><% end %>
       </div>

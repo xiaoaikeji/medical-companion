@@ -25,11 +25,15 @@ document.addEventListener("DOMContentLoaded", () => {
       create: false, hideSelected: true, hidePlaceholder: true, copyClassesToDropdown: false,
       placeholder: main.value ? "搜索下级地区，可多选" : "请先选择主地区"
     });
+    window.positionAdminSelect(selection);
     selection.on("change", describe);
     describe();
   }
 
   initialize();
+  // Blurring a wrapping Tom Select can move the button before the click,
+  // especially on touch devices. Preserve its native keyboard activation.
+  clear.addEventListener("mousedown", event => { event.preventDefault(); event.stopPropagation(); });
   clear.addEventListener("click", () => selection.clear());
   main.addEventListener("change", () => {
     if (parent.value === main.value) return;

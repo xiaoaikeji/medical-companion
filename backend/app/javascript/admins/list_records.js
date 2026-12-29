@@ -18,6 +18,76 @@ window.addEventListener("resize", () => {
   }
 });
 
+// A touch on a linked name must still open its original detail page. Offer a
+// separate disclosure only when that particular link is actually clipped.
+const touchText = window.matchMedia("(any-pointer: coarse)");
+const listTexts = Array.from(document.querySelectorAll("[data-list-text]"));
+function syncListText(text) {
+  const clipped = text.clientWidth > 0 && !listTextFits(text);
+  if (!text.matches("a")) {
+    text.tabIndex = clipped ? 0 : -1;
+    return;
+  }
+  let button = text.nextElementSibling;
+  if (!button?.matches("[data-list-text-more]")) button = null;
+  if (!clipped || !touchText.matches) {
+    if (button) {
+      window.tabler?.Tooltip.getInstance(button)?.dispose();
+      button.remove();
+    }
+    return;
+  }
+  if (button) return;
+  button = document.createElement("button");
+  button.type = "button";
+  button.className = "list-text-more small link-secondary text-decoration-underline border-0 bg-transparent px-1";
+  button.dataset.listTextMore = "";
+  button.textContent = "全文";
+  button.setAttribute("aria-label", "查看全文");
+  text.after(button);
+  const tip = window.tabler?.Tooltip.getOrCreateInstance(button, { title: () => text.textContent, trigger: "manual" });
+  button.addEventListener("click", () => {
+    window.tabler?.Tooltip.getInstance(text)?.hide();
+    tip?.toggle();
+  });
+}
+
+if (listTexts.length) {
+  const resize = new ResizeObserver(entries => entries.forEach(({ target }) => syncListText(target)));
+  listTexts.forEach(text => resize.observe(text));
+  touchText.addEventListener("change", () => listTexts.forEach(syncListText));
+}
+
+const listHint = "[data-list-text], [data-list-text-more], [data-list-progress] > summary";
+function dismissListHints(except) {
+  for (const shown of document.querySelectorAll(`[aria-describedby]:is(${listHint})`)) {
+    if (shown !== except) window.tabler?.Tooltip.getInstance(shown)?.hide();
+  }
+}
+
+document.addEventListener("click", event => dismissListHints(event.target.closest(listHint)));
+document.addEventListener("keydown", event => {
+  if (event.key !== "Escape") return;
+  const details = event.target.closest("[data-list-progress][open]");
+  const hint = document.querySelector(`[aria-describedby]:is(${listHint})`);
+  if (!hint && !details) return;
+  if (details) {
+    details.open = false;
+    details.querySelector("summary").focus();
+  }
+  dismissListHints(null);
+  event.stopPropagation();
+}, true);
+
+document.addEventListener("toggle", event => {
+  if (event.target.matches?.("[data-list-progress][open]")) {
+    window.tabler?.Tooltip.getInstance(event.target.querySelector("summary"))?.hide();
+  }
+}, true);
+document.addEventListener("show.bs.tooltip", event => {
+  if (event.target.matches("[data-list-progress][open] > summary")) event.preventDefault();
+});
+
 function hideUnavailableAvatar(image) {
   if (image instanceof HTMLImageElement && image.hasAttribute("data-user-avatar")) image.hidden = true;
 }

@@ -183,7 +183,7 @@ class AppointmentResponseTest < ActionDispatch::IntegrationTest
       assert_select 'nav[aria-label="材料进度"] a.active', text: "补交超时"
       assert_select 'td[data-label="办理进度"]', text: "待补材料（补交超时）"
       assert_select "td.order-progress .badge", count: 0
-      assert_select "td.marketing-status", text: "人员已接单"
+      assert_select "td.marketing-status", text: "已接单"
       get admins_orders_path(status: "accepted", material: "overdue")
       assert_select "tbody tr", count: 1
       get admins_orders_path(material: "missing")
@@ -250,18 +250,18 @@ class AppointmentResponseTest < ActionDispatch::IntegrationTest
       filters = origin.merge(app_id: @apps.first.id, payment_status: "covered", date_range: Date.current.iso8601)
       get admins_orders_path(filters.merge(status: "accepted"))
       assert_select "tbody tr", count: 1, text: /#{pending.order_no}/
-      assert_select "td.marketing-status", text: "人员已接单"
+      assert_select "td.marketing-status", text: "已接单"
       assert_select 'td[data-label="办理进度"]', text: "待逐项授权"
       combination = filters.merge(status: "accepted", material: "consent")
       assert_select "nav a[href=?]", admins_orders_path(combination), text: "待逐项授权"
       get admins_orders_path(combination)
-      assert_select "nav a.active", text: "人员已接单"
+      assert_select "nav a.active", text: "已接单"
       assert_select "nav a.active", text: "待逐项授权"
       assert_select "a[href=?]", admins_orders_path(origin), text: /重置筛选/
       get css_select("tbody a.btn-info").sole["href"]
-      assert_select "section.card:first-of-type .card-header .badge", text: "人员已接单"
+      assert_select "section.card:first-of-type .card-header .badge", text: "已接单"
       get admins_order_path(pending, origin.merge(status: "scheduled"))
-      assert_select "section.card:first-of-type .card-header .badge", text: "人员已接单"
+      assert_select "section.card:first-of-type .card-header .badge", text: "已接单"
       get admins_order_path(pending, combination)
       assert_select "a[href=?]", admins_orders_path(combination), text: /返回预约订单/
       get admins_orders_path(filters.merge(status: "scheduled", material: "ready"))
@@ -285,7 +285,7 @@ class AppointmentResponseTest < ActionDispatch::IntegrationTest
     as_worker { respond(row) }
     context = { owner: @buyer.id, patient: @patient.id, status: "materials", page: 2, app_id: @apps.first.id }
     get admins_orders_path(context.except(:page))
-    assert_select "tbody tr", text: /人员已接单.*待核清单/m
+    assert_select "tbody tr", text: /已接单.*待核清单/m
     get admins_order_path(row, context)
     assert_select "#confirm-materials input[type=radio]", count: 6
     assert_select "#withdraw-invitation", count: 0

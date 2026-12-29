@@ -12,7 +12,7 @@
   <%= f.select :scope, scopes, { include_blank: "请选择", selected: @form["scope"] }, class: "form-select", data: { enhanced_select: "single" }, required: true %>
 </div>
 <% if @catalog&.tree %>
-  <div class="col-12" data-scope="category" <%= "hidden" unless @form["scope"] == "category" %>>
+  <div class="col-12 col-md-6" data-scope="category" <%= "hidden" unless @form["scope"] == "category" %>>
     <%= f.label :category_id, "适用分类", class: "form-label required" %>
     <%= f.select :category_id, @catalog.tree.options, { include_blank: "请选择分类", selected: @form["category_id"] },
           class: "form-select", required: true, data: { enhanced_select: @catalog.tree.rows.size >= 50 ? "search" : "single" } %>
@@ -30,9 +30,10 @@
       <input type="search" data-item-query class="form-control mb-2" aria-label="搜索套餐" placeholder="套餐名称或编号">
       <div data-options>
         <% @plans.each do |plan| %>
-          <label data-item="<%= "#{plan.name} #{plan.id}" %>" data-choice-name="<%= plan.name %>" class="form-check py-2 border-bottom ps-5 mb-0">
-            <%= check_box_tag "offer[plans][]", plan.id, Array(@form["plans"]).map(&:to_s).include?(plan.id.to_s), id: nil, class: "form-check-input" %>
-            <span class="form-check-label text-break"><%= plan.name %> · #<%= plan.id %></span>
+          <label data-item="<%= "#{plan.name} #{plan.id}" %>" data-choice-name="<%= plan.name %>" class="form-check d-flex align-items-center gap-2 w-100 py-2 px-2 border-bottom mb-0">
+            <%= check_box_tag "offer[plans][]", plan.id, Array(@form["plans"]).map(&:to_s).include?(plan.id.to_s), id: nil, class: "form-check-input flex-shrink-0 mt-0 ms-0" %>
+            <span class="form-check-label flex-fill min-w-0"><%= render "admins/shared/list_text", text: plan.name %></span>
+            <span class="text-secondary text-nowrap flex-shrink-0">#<%= plan.id %></span>
           </label>
         <% end %>
         <p data-empty class="text-secondary text-center mb-0 py-4">没有匹配的套餐</p>

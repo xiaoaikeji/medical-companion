@@ -4,6 +4,7 @@ document.addEventListener("DOMContentLoaded", () => {
   const range = history.querySelector("[data-job-history-range]");
   const failures = history.querySelector("#job-history-failures");
   const reset = history.querySelector("[data-job-history-reset]");
+  const detail = history.querySelector("[data-job-history-detail]");
   const initialFailures = [...failures.childNodes];
   let selected;
 
@@ -24,6 +25,12 @@ document.addEventListener("DOMContentLoaded", () => {
       message.textContent = slot.dataset.jobState === "missing" ? "这一小时没有执行记录。" : "这一小时没有失败记录。";
       failures.replaceChildren(message);
     }
+    failures.scrollTop = 0;
+    // In stacked mobile layouts the failures would otherwise be several screenfuls below the selected slot.
+    if (window.matchMedia("(max-width: 1199.98px)").matches) {
+      range.focus({ preventScroll: true });
+      detail.scrollIntoView({ block: "start", behavior: "instant" });
+    }
   });
 
   reset.addEventListener("click", () => {
@@ -32,6 +39,7 @@ document.addEventListener("DOMContentLoaded", () => {
     selected = null;
     range.textContent = "最近失败";
     failures.replaceChildren(...initialFailures);
+    failures.scrollTop = 0;
     reset.classList.add("d-none");
   });
 });

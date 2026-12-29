@@ -2,11 +2,11 @@
   <%= render "admins/shared/list_empty", icon: :puzzle, title: "暂无插件" %>
 <% else %>
   <table class="table table-auto table-vcenter card-table table-hover plugin-table d-block d-lg-table mb-0">
-    <thead><tr><th scope="col">插件</th><th scope="col">AppID</th><th scope="col">状态</th><th scope="col">版本</th><% if manage %><th scope="col" class="w-1 px-2">操作</th><% end %></tr></thead>
+    <thead><tr><th scope="col" class="w-25">插件</th><th scope="col" class="w-25">AppID</th><th scope="col" class="w-1 text-nowrap">状态</th><th scope="col" class="w-25">版本</th><% if manage %><th scope="col" class="w-1 px-2">操作</th><% end %></tr></thead>
     <tbody><% plugins.each_with_index do |plugin, index| %>
-      <tr class="d-grid grid-cols-2 d-lg-table-row"><td data-label="插件"><div class="d-flex align-items-center gap-2">
-        <% if plugin["headimgurl"].to_s.start_with?("https://") %><%= image_tag plugin["headimgurl"], alt: "", class: "avatar avatar-sm", loading: "lazy", referrerpolicy: "no-referrer" %><% end %>
-        <%= render "admins/shared/list_text", text: plugin["nickname"].presence || "—" %>
+      <tr class="d-grid grid-cols-2 d-lg-table-row"><td data-label="插件"><div class="d-flex align-items-center gap-2 min-w-0">
+        <% if plugin["headimgurl"].to_s.start_with?("https://") %><%= image_tag plugin["headimgurl"], alt: "", class: "avatar avatar-sm flex-shrink-0", loading: "lazy", referrerpolicy: "no-referrer" %><% end %>
+        <div class="flex-fill min-w-0"><%= render "admins/shared/list_text", text: plugin["nickname"].presence || "—", multiline: true, fit: true %></div>
       </div></td>
       <td class="text-break" data-label="AppID"><%= plugin.fetch("appid") %></td>
       <% status = plugin["status"].to_s.to_i %>
@@ -15,7 +15,7 @@
         <%= plugin_version(plugin) || "—" %>
         <% if manage && plugin["pending_update"] %><span class="badge bg-warning-lt">待核实</span><% end %>
       </td>
-      <% if manage %><td class="grid-cols-fill px-2"><div class="d-flex gap-1 align-items-center">
+      <% if manage %><td class="grid-cols-fill px-2"><div class="d-flex flex-wrap flex-lg-nowrap gap-1 align-items-center">
         <% if plugin["pending_update"] %>
           <button type="button" class="btn btn-sm btn-outline-warning text-nowrap" data-bs-toggle="modal" data-bs-target="#verify-plugin-<%= index %>"><%= render "layouts/admins/icon", name: :check %>核实版本</button>
         <% elsif Wechat::AppPlugins.update_allowed?(plugin) %>

@@ -7,7 +7,7 @@
   <div class="row g-3 align-items-start">
     <div class="col-12 col-lg-4">
       <section class="card official-menu-phone" aria-label="公众号菜单预览">
-        <div class="card-header"><%= render "layouts/admins/icon", name: :device_mobile %><div class="ms-2 overflow-hidden"><h2 class="card-title text-truncate"><%= @app.display_name %></h2><small class="text-secondary"><%= @app.appid %></small></div></div>
+        <div class="card-header"><%= render "layouts/admins/icon", name: :device_mobile %><div class="ms-2 min-w-0"><h2 class="card-title text-break"><%= @app.display_name %></h2><small class="text-secondary text-break"><%= @app.appid %></small></div></div>
         <div class="card-body bg-body-tertiary d-flex flex-column justify-content-end gap-2" id="menu-screen">
           <div class="text-break" id="menu-preview-result" aria-live="polite"></div>
           <div class="list-group" id="menu-children"></div>
@@ -93,9 +93,9 @@
     <form id="menu-<%= id %>-form" class="d-none"></form>
     <%= render "admins/shared/confirmation_modal", modal_id: "menu-#{id}-confirm", title: title, description: description, context: "#{@app.display_name} · #{@app.appid}", confirm_label: label, confirm_icon: confirm_icon, color: color, form_id: "menu-#{id}-form" %>
   <% end %>
-  <div class="modal modal-blur fade" id="menu-article-picker" tabindex="-1" aria-labelledby="menu-article-title"><div class="modal-dialog modal-dialog-centered modal-dialog-scrollable"><div class="modal-content">
+  <div class="modal modal-blur fade" id="menu-article-picker" tabindex="-1" aria-labelledby="menu-article-title"><div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable modal-fullscreen-sm-down"><div class="modal-content">
     <div class="modal-header"><h2 class="modal-title" id="menu-article-title">选择已发表内容</h2><button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="关闭"></button></div>
-    <div class="modal-body" id="menu-article-rows" aria-live="polite"></div><div class="modal-footer"><button type="button" class="btn" id="menu-article-prev"><%= render "layouts/admins/icon", name: :chevron_left %>上一页</button><button type="button" class="btn" id="menu-article-next"><%= render "layouts/admins/icon", name: :chevron_right %>下一页</button></div>
+    <div class="modal-body"><div class="list-group list-group-flush" id="menu-article-rows" aria-live="polite"></div></div><div class="modal-footer justify-content-center gap-2"><button type="button" class="btn" id="menu-article-prev"><%= render "layouts/admins/icon", name: :chevron_left %>上一页</button><button type="button" class="btn" id="menu-article-next"><%= render "layouts/admins/icon", name: :chevron_right %>下一页</button><button type="button" class="btn" data-bs-dismiss="modal"><%= render "layouts/admins/icon", name: :close %>取消</button></div>
   </div></div></div>
   <template id="menu-retry-icon"><%= render "layouts/admins/icon", name: :rotate %></template>
 <% end %>

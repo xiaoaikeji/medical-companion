@@ -1,12 +1,12 @@
 <table class="table table-sm table-fixed table-vcenter card-table table-hover admin-list-table marketing-table membership-transactions mb-0" aria-label="关联交易">
   <thead><tr>
-    <th class="list-column-id px-2">ID</th>
-    <th class="px-2">交易类型</th>
-    <th class="px-2">交易单号</th>
-    <th class="px-2">金额</th>
-    <th class="px-2">状态</th>
-    <th class="col-xl-2 px-2">记录时间</th>
-    <th class="list-column-action px-2">操作</th>
+    <th scope="col" class="list-column-id px-2">ID</th>
+    <th scope="col" class="px-2">交易类型</th>
+    <th scope="col" class="px-2">交易单号</th>
+    <th scope="col" class="px-2">金额</th>
+    <th scope="col" class="px-2">状态</th>
+    <th scope="col" class="col-xl-2 px-2">记录时间</th>
+    <th scope="col" class="list-column-action px-2">操作</th>
   </tr></thead>
   <tbody>
     <% @transactions.each do |row| %>

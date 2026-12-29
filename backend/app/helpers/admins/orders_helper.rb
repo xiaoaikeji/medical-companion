@@ -1,4 +1,16 @@
 module Admins::OrdersHelper
+  # Presentation only: preserve the original filter keys and domain states.
+  FULFILLMENT_LABELS = Admins::OrderList::STATES.merge(
+    "coordinating" => "待协调", "dispatch" => "待派单", "invited" => "待接单",
+    "expired" => "接单超时", "accepted" => "已接单", "pending_completion" => "待确认完单"
+  ).freeze
+  COMPLETION_LABELS = Admins::OrderList::COMPLETIONS.merge("commission" => "佣金待核对").freeze
+  COMPENSATION_LABELS = {
+    "pending" => Admins::OrderList::CANCELLATIONS.fetch("compensation"),
+    "approved" => Admins::OrderList::CANCELLATIONS.fetch("compensated"),
+    "rejected" => Admins::OrderList::CANCELLATIONS.fetch("declined")
+  }.freeze
+  COORDINATION_LABELS = Appointments::Coordination::STATES.merge("agreed" => "待核价").freeze
   REDEMPTIONS = { "held" => "待核销", "confirmed" => "已核销", "closed" => "已释放",
     "returned" => "已退次", nil => "待核实" }.freeze
 
@@ -7,7 +19,8 @@ module Admins::OrdersHelper
     when "paid", "covered", "completed", "confirmed" then "success"
     when "pending_payment", "pending_settlement", "pending_confirmation", "coordinating", "pending_completion", "paying", "processing" then "warning"
     when "awaiting_time" then "orange"
-    when "held", "settling", "review", "dispatch", "invited", "expired" then "warning"
+    when "held", "settling", "review", "dispatch", "invited" then "warning"
+    when "expired" then labels == FULFILLMENT_LABELS ? "danger" : "warning"
     when "accepted", "ready" then "success"
     when "unconfirmed", "missing", "consent", "waiting" then "warning"
     when nil then "danger"
@@ -37,7 +50,7 @@ module Admins::OrdersHelper
       return Time.zone.iso8601(data["completion_due_at"]) <= Time.current ? "到期待复核" : "确认倒计时"
     end
     return "权益待复核" if order.details.dig("benefits", "state") == "pending"
-    return "待核佣金" if order.details.dig("commission", "status").in?(%w[paused review])
+    return "佣金待核对" if order.details.dig("commission", "status").in?(%w[paused review])
     return "下单人已确认" if data["completion_method"] == "confirmed"
     "到期自动完成" if data["completion_method"] == "auto_completed"
   end
@@ -374,6 +387,48 @@ module Admins::OrdersHelper
     "—"
   end
 
+  # Keep the existing progress projection; only compact its authorized
+  # display items. Open complaints are shown at their actual handling stage.
+  def order_progress_items(order, cases, rows)
+    items = []
+    opened = cases.select(&:open?)
+    if opened.any?
+      late = opened.any? { |task| task.overdue?(:response) || task.overdue?(:feedback) }
+      label = if late
+        "投诉超时"
+      elsif opened.any? { |task| task.item["status"] == "pending" }
+        "投诉待回应"
+      else
+        "投诉处理中"
+      end
+      items << { label: label, tone: late ? "text-danger" : "text-primary" }
+    end
+    progress = order_list_progress(order)
+    if progress != "—" || order.material_overdue
+      label = progress
+      label += "（补交超时）" if order.material_overdue
+      item = { label: label, tone: ("text-danger" if order.material_overdue) }
+      # Do not put time-critical materials behind an optional summary.
+      order.material_overdue ? items.unshift(item) : items << item
+    end
+    if user_access.coordinate_orders?
+      controls = order.details.fetch("review_controls", {}).values
+      if controls.any? { |c| c.dig("follow_up", "status").in?(%w[pending processing]) }
+        items << { label: "差评待跟进", tone: "text-primary" }
+      end
+      if controls.any? { |c| c.fetch("appeals", {}).values.any? { |a| a["status"].in?(%w[pending processing]) } }
+        items << { label: "申诉待办理", tone: "text-primary" }
+      end
+      if order.compensation
+        items << { label: COMPENSATION_LABELS.fetch(order.compensation["status"]) { "补偿#{Appointments::Compensation::STATES[order.compensation['status']]}" }, tone: "text-primary" }
+      end
+    end
+    if (extra = extra_progress(order, rows))
+      items << { label: extra, tone: "text-primary" }
+    end
+    items
+  end
+
   def segment_status(row)
     return "待核账" if row.payment_review?
     return "部分履行，已完单" if row.status == "completed" && row.details["partial"]
@@ -417,7 +472,7 @@ module Admins::OrdersHelper
     deadline = Appointments::Coordination.deadline(order)
     return "已到期待复核" if deadline && deadline <= Time.current
 
-    Appointments::Coordination::STATES.fetch(order.coordination.fetch("state", "waiting"))
+    COORDINATION_LABELS.fetch(order.coordination.fetch("state", "waiting"))
   end
 
   def order_source(order)
@@ -485,7 +540,7 @@ module Admins::OrdersHelper
   end
 
   def fulfillment_badge(order)
-    order_badge(order.fulfillment_key, Admins::OrderList::STATES)
+    order_badge(order.fulfillment_key, FULFILLMENT_LABELS)
   end
 
   def material_choice(data, type)

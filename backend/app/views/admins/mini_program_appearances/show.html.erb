@@ -3,6 +3,7 @@
 <%= render "admins/shared/list_page_header", title: "小程序外观", icon: :brush %>
 
 <% if @app %>
+  <% content_for :head do %><%= javascript_include_tag "admins/page_links", defer: true %><% end %>
   <section class="card mb-3" aria-label="选择小程序">
     <div class="list-group list-group-flush">
       <%= render "admins/shared/list_filter_row", label: "小程序", key: :app_id, options: mini_program_scope_options(@apps),
@@ -11,10 +12,10 @@
         filter_url: ->(changes) { admins_mini_program_appearance_path(changes) } %>
     </div>
   </section>
-  <%= form_with url: admins_app_page_presentation_path(@app), method: :patch, class: "card", data: { admin_form: true } do %>
+  <%= form_with url: admins_app_page_presentation_path(@app), method: :patch, class: "card", data: { admin_form: true, mini_program_presentation_form: true } do %>
     <div class="card-body contains-inline">
       <%= hidden_field_tag "presentation[lock_version]", @presentation_version || @app.lock_version %>
-      <%= render "admins/shared/form_errors", record: @presentation %>
+      <%= render "admins/shared/form_errors", record: @presentation, focusable: true %>
       <div class="mini-program-editor d-grid gap-4">
         <fieldset>
           <legend class="card-title mb-3">当前外观</legend>

@@ -26,7 +26,7 @@
           help: "从到账时算起，填 0 表示永久有效。修改后只影响新发的#{Points.label}。" } do %>
       <div class="input-group">
         <%= form.text_field :valid_days, size: nil, inputmode: "numeric", required: true, maxlength: 5,
-              class: admin_field_class(@form, :valid_days),
+              class: admin_field_class(@form, :valid_days), autofocus: @form.errors[:valid_days].any?,
               aria: { invalid: @form.errors[:valid_days].any?, describedby: ("valid_days-error" if @form.errors[:valid_days].any?) }, placeholder: "0 表示永久" %>
         <span class="input-group-text">天</span>
       </div>
@@ -38,7 +38,7 @@
             help: "退回的积分已过期时，从实际退分起计算补用天数。因用户原因分次退回同一批积分，沿用首次截止时间。平台责任按本次退分计算。" } do %>
         <div class="input-group">
           <%= form.text_field :expired_point_days, size: nil, inputmode: "numeric", required: true, maxlength: 5,
-                class: admin_field_class(@form, :expired_point_days), autofocus: @form.errors[:expired_point_days].any?,
+                class: admin_field_class(@form, :expired_point_days), autofocus: @form.errors[:expired_point_days].any? && @form.errors[:valid_days].empty?,
                 aria: { invalid: @form.errors[:expired_point_days].any?, describedby: ("expired_point_days-error" if @form.errors[:expired_point_days].any?) } %>
           <span class="input-group-text">天</span>
         </div>

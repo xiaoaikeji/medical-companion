@@ -21,7 +21,7 @@ class AppointmentDispatchTest < ActionDispatch::IntegrationTest
     order = covered
     context = { owner: @buyer.id, patient: @patient.id, app_id: @apps.last.id, page: 2, status: "dispatch" }
     get admins_orders_path(context.except(:page))
-    assert_select "tbody tr", count: 1, text: /待平台派单/
+    assert_select "tbody tr", count: 1, text: /待派单/
     get admins_order_path(order, context.merge(candidates: 1))
     assert_response :ok
     assert_select "#dispatch", text: /暂无评价/
@@ -36,7 +36,7 @@ class AppointmentDispatchTest < ActionDispatch::IntegrationTest
     post invitation_admins_order_path(order, context), params: payload
     assert_redirected_to admins_order_path(order, context.merge(anchor: "dispatch"))
     follow_redirect!
-    assert_select "#dispatch", text: /待人员接单/
+    assert_select "#dispatch .card-header .badge", text: "待接单"
     assert_select "dd", text: "已保留，待接单"
     assert_select "head script[src*='tom-select.base']", count: 1
     assert_select "#dispatch dd", text: /#{@taker.nickname} · ##{@taker.id}/ do
@@ -60,7 +60,7 @@ class AppointmentDispatchTest < ActionDispatch::IntegrationTest
     assert_equal 1, Log.where(action: "appointment.invited").count
     assert_equal :invited, Appointments::Calendar.for(taker_ids: [ @taker.id ]).sole[:state]
     get admins_orders_path(status: "invited")
-    assert_select "tbody tr", count: 1, text: /待人员接单/
+    assert_select "tbody tr", count: 1, text: /待接单/
     post invitation_admins_order_path(order, context), params: { operation: "withdraw", version: order.lock_version,
       attempt: first, reason: "mistake" }
     follow_redirect!
@@ -148,14 +148,14 @@ class AppointmentDispatchTest < ActionDispatch::IntegrationTest
       first = order.assignment["attempt_no"]
       assert_not order.active_invitation?(first)
       get admins_order_path(order)
-      assert_select "#dispatch", text: /接单已超时/
+      assert_select "#dispatch .card-header .badge.bg-danger-lt", text: "接单超时"
       assert_select "#withdraw-invitation, [data-bs-target='#withdraw-invitation'], [aria-label='查看通知说明']", count: 0
       assert_raises(Catalog::Error) { withdraw(order) }
       assert_empty Appointments::Calendar.for(taker_ids: [ @taker.id ])
       get admins_orders_path(status: "invited")
       assert_select "tbody tr", count: 0
       get admins_orders_path(status: "expired")
-      assert_select "td.marketing-status", text: "接单已超时"
+      assert_select "td.marketing-status", text: "接单超时"
       get admins_orders_path(status: "pending_confirmation")
       assert_select "tbody tr", count: 0
       2.times { AppointmentDispatchWorker.new.perform(order.id, first) }

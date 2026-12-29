@@ -15,5 +15,8 @@
       <div class="col-12"><%= render "background_field", form: f %></div>
     </div>
   </div>
-  <div class="<%= admin_form_actions_class("card-footer") %>"><%= render "admins/shared/submit_button", label: "保存并设置扫码目标", icon: :save %></div>
+  <div class="<%= admin_form_actions_class("card-footer") %>">
+    <%= admin_action_link "取消", admins_posters_path, icon: :close %>
+    <%= render "admins/shared/submit_button", label: "保存并设置扫码目标", icon: :save %>
+  </div>
 <% end %>

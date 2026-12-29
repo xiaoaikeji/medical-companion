@@ -15,15 +15,21 @@
       </div>
     <% end %>
   </div>
-  <div class="mt-3" data-skill-either hidden>
+  <div class="mt-3 pt-2 border-top" data-skill-either hidden>
     <span class="form-label">满足方式</span>
-    <div class="nav nav-segmented" role="radiogroup" aria-label="满足方式">
-      <% ["两栏各满足一项", "两栏合计任选一项"].each_with_index do |text, i| %>
+    <div class="d-flex flex-wrap gap-3" role="radiogroup" aria-label="满足方式">
+      <% ["两类各满足一项", "任意一项即可"].each_with_index do |text, i| %>
         <% id = "relation-#{index}-#{i}" %>
-        <%= radio_button_tag "service[requirements][#{index}][either]", i, (row["either"] == "1") == (i == 1), id: id, class: "nav-link-input visually-hidden d-block" %>
-        <%= label_tag id, text, class: "nav-link" %>
+        <div class="form-check mb-0">
+          <%= radio_button_tag "service[requirements][#{index}][either]", i, (row["either"] == "1") == (i == 1), id: id, class: "form-check-input" %>
+          <%= label_tag id, text, class: "form-check-label" %>
+        </div>
       <% end %>
     </div>
   </div>
-  <div class="bg-body-tertiary rounded p-3 mt-3" aria-live="polite" data-expression></div>
+  <div class="mt-3 pt-2 border-top" data-skill-single>
+    <div class="form-label">满足方式</div>
+    <p class="form-hint mb-0">同类中满足任意一项即可。</p>
+  </div>
+  <div class="visually-hidden" aria-live="polite" data-expression></div>
 </div>

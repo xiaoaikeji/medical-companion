@@ -12,8 +12,15 @@
           <%= hidden_field_tag :confirm_review, "1", disabled: true %>
         <% end %>
         <header class="modal-header py-2 gap-2 px-3 px-lg-4">
-          <h2 class="modal-title" id="<%= modal_id %>-title"><%= heading %></h2>
-          <span class="badge bg-secondary-lt d-none d-sm-inline-flex"><%= status %></span>
+          <% if local_assigns[:show_mobile_status] %>
+            <div class="d-flex flex-column flex-sm-row align-items-start align-items-sm-center gap-1 gap-sm-2 min-w-0">
+              <h2 class="modal-title" id="<%= modal_id %>-title"><%= heading %></h2>
+              <span class="badge bg-secondary-lt text-wrap text-start"><%= status %></span>
+            </div>
+          <% else %>
+            <h2 class="modal-title" id="<%= modal_id %>-title"><%= heading %></h2>
+            <span class="badge bg-secondary-lt d-none d-sm-inline-flex"><%= status %></span>
+          <% end %>
           <span class="spinner-border spinner-border-sm ms-auto text-primary invisible" role="status" data-loading>
             <span class="visually-hidden">正在试算</span>
           </span>
