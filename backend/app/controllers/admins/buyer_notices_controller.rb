@@ -22,6 +22,10 @@ module Admins
       Directory::Change.new(actor: current_admin, revision: nil).settings(edits, system: @return_path.present?)
       message = edits.empty? ? "设置没有变化" : "提醒设置已保存"
       return render_field if @field
+      if @return_path && request.xhr?
+        flash[:notice] = message
+        return render json: { redirect: @return_path }
+      end
       redirect_to @return_path || admins_buyer_notices_path, notice: message, status: :see_other
     rescue Directory::Change::Conflict => error
       failed(error.message)
@@ -58,6 +62,9 @@ module Admins
 
     def failed(message)
       return render_field(message) if @field
+      if @return_path && request.xhr?
+        return render json: { error: message, invalid: message.include?("间隔的分钟数") }, status: :unprocessable_content
+      end
       @error = message
       render :show, status: :unprocessable_content
     end

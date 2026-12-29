@@ -85,6 +85,38 @@ class NotificationTemplateMessagesTest < ActionDispatch::IntegrationTest
     assert_empty @sent
   end
 
+  test "retry dialog stays on the selected template account after a failed edit and only saves its own rule" do
+    get admins_template_messages_path(app_id: @b.id)
+    path = css_select("#notice-settings form").sole["action"]
+    token = css_select("#notice-settings input[name='buyer_token[notice_retry_minutes]']").sole["value"]
+    save = ->(value) do
+      patch path, xhr: true, params: { buyer_rule: { notice_retry_minutes: value }, buyer_token: { notice_retry_minutes: token } }
+    end
+    assert_no_difference [ "Notification.count", "Log.directory_changes.count" ] do
+      save.call("5，0")
+      assert_response :unprocessable_content
+      assert_equal "application/json", response.media_type
+      assert response.parsed_body.fetch("invalid")
+      assert_match(/间隔的分钟数/, response.parsed_body.fetch("error"))
+      assert_not response.parsed_body.key?("redirect")
+    end
+
+    assert_difference "Log.directory_changes.count", 1 do
+      save.call("5，15")
+      assert_response :success
+      assert_equal admins_template_messages_path(app_id: @b.id), response.parsed_body.fetch("redirect")
+      save.call("30")
+      assert_response :unprocessable_content
+      assert_not response.parsed_body.fetch("invalid")
+      assert_equal [ 5, 15 ], Setting.find_by!(key: "notifications").settings["retry_minutes"]
+      sign_in create_authorized_admin!(username: "retry_operator", role: "operator")
+      save.call("1")
+      assert_response :forbidden
+    end
+    assert_equal 1, @reads
+    assert_empty @sent
+  end
+
   test "stale tabs, borrowed tokens, mixed payloads and lost access cannot overwrite a row" do
     path = admins_buyer_notices_path(from_templates: 1, app_id: @a.id)
     key = "notice_accepted"
