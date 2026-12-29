@@ -90,6 +90,69 @@ class AdminListFiltersTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "service categories follow the selected branch and keep only the deepest filter in links" do
+    visit = Category.create!(kind: "service", name: "就医陪诊")
+    care = Category.create!(kind: "service", name: "居家照护")
+    child = Category.create!(kind: "service", name: "复诊陪同", parent: visit)
+    other = Category.create!(kind: "service", name: child.name, parent: care)
+    leaf = Category.create!(kind: "service", name: "专科复诊", parent: child)
+    filters = { state: "selling", q: "复诊" }
+
+    get admins_services_path, params: filters
+    assert_response :success
+    assert_select "nav[aria-label=服务分类] a", count: 3
+    assert_select "nav[aria-label=服务分类] a.active", text: "全部"
+    assert_select "nav[aria-label=二级分类]", count: 0
+
+    get admins_services_path, params: filters.merge(category_id: visit.id)
+    assert_select "nav[aria-label=二级分类] a.active", text: "全部"
+    assert_select "nav[aria-label=二级分类] a[href=?]", admins_services_path(filters.merge(category_id: child.id)), text: child.name
+    assert_select "nav[aria-label=二级分类] a[href=?]", admins_services_path(filters.merge(category_id: other.id)), count: 0
+    assert_select "nav[aria-label=三级分类]", count: 0
+
+    get admins_services_path, params: filters.merge(category_id: leaf.id, page: 1)
+    assert_response :success
+    [ visit, child, leaf ].each do |row|
+      assert_select "nav.nav-pills a.active[aria-current=page][href=?]", admins_services_path(filters.merge(category_id: row.id)), text: row.name
+    end
+    assert_select "nav[aria-label=服务分类] a[href=?]", admins_services_path(filters), text: "全部"
+    assert_select "nav[aria-label=三级分类] a[href=?]", admins_services_path(filters.merge(category_id: child.id)), text: "全部"
+    assert_select "nav[aria-label=四级分类]", count: 0
+    assert_select "form.list-search input[name=category_id][value=?]", leaf.id.to_s, count: 1
+    assert_select ".list-search-actions a[href=?]", admins_services_path, text: "重置筛选"
+  end
+
+  test "service categories switch to search only above twenty choices at the same level" do
+    names = %w[就医陪诊 专科陪诊 检查陪同 住院陪护 异地就医 院内代办 儿童就诊 长者就诊 术后随访 康复陪同 体检陪同 出院协助 居家照护 日间手术 产检陪同 取送服务 复诊随访 远程协助 急诊陪护 入院协助 病案复印]
+    parent = Category.create!(kind: "service", name: "门诊服务")
+    filters = { state: "selling", q: "门诊" }
+    names.first(20).each.with_index(1) do |name, count|
+      child = Category.create!(kind: "service", name: name, parent: parent)
+      next unless [ 15, 16, 20 ].include?(count)
+
+      get admins_services_path, params: filters.merge(category_id: child.id)
+      assert_response :success
+      assert_select "nav[aria-label=服务分类] a", count: 2
+      assert_select "nav[aria-label=二级分类] a", count: count + 1
+      assert_select "nav[aria-label=二级分类] a.active", text: name
+      assert_select "select[aria-label=二级分类]", count: 0
+    end
+
+    leaf = Category.create!(kind: "service", name: names.last, parent: parent)
+    names.first(20).each { |name| Category.create!(kind: "service", name: name) }
+    get admins_services_path, params: filters.merge(category_id: leaf.id)
+    assert_response :success
+    selects = css_select("select[data-filter-links][data-enhanced-select=search]")
+    assert_equal 2, selects.map { |node| node["id"] }.uniq.size
+    assert_select "select[aria-label=服务分类] option[selected]", text: parent.name
+    assert_select "select[aria-label=二级分类]" do
+      assert_select "option", count: 22
+      assert_select "option[selected]", text: leaf.name
+      assert_select "option[value=?]", admins_services_path(filters.merge(category_id: parent.id)), text: "全部"
+    end
+    assert_select "nav[aria-label=服务状态] a.active", text: "正常销售"
+  end
+
   test "fifteen plan categories use links and a sixteenth keeps context in searchable choices" do
     names = %w[门诊陪诊 检查陪同 复诊随访 住院陪护 异地就医 院内代办 代取报告 代取药品 儿童就诊 长者就诊 术后随访 康复陪同 体检陪同 出院协助]
     category = names.map { |name| Category.create!(kind: "plan", name: name) }.last
