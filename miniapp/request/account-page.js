@@ -68,6 +68,7 @@ const appointmentActions = new Set([
   'coordination/receipt', 'coordination/response',
   'completion/early_agreement', 'completion/confirm',
   'complaints', 'complaints/withdraw', 'cancellation', 'review',
+  'benefit_requests/preview', 'benefit_requests', 'pass_returns/preview', 'pass_returns',
 ])
 
 // A draft belongs to the buyer who read the order. Never send the local owner
