@@ -23,9 +23,8 @@ export function parseTimestamp(value) {
   return ms
 }
 
-// The cursor belongs to this account. Never carry a response across a session or app change.
-export async function readAccountPage(path, label, beforeId, project) {
-  if (beforeId !== null && !positiveInt(beforeId)) throw new Error(label + '列表已变化，请重新加载')
+// Never carry a response across a session or app change.
+async function readForOwner(path, label, beforeId = null) {
   checkContext(label)
   const owner = profile.value?.user_no
   const options = { expectedStatus: 200 }
@@ -33,7 +32,19 @@ export async function readAccountPage(path, label, beforeId, project) {
   const data = await requestForUser(path, options)
   checkContext(label)
   if (owner && owner !== profile.value?.user_no) throw new Error('账号已切换，请重新读取' + label)
+  return data
+}
 
+export async function readAccountItem(path, label, project) {
+  const data = await readForOwner(path, label)
+  const item = isRecord(data) && project(data)
+  if (!item) throw new Error(label + '未获确认，请重新加载')
+  return item
+}
+
+export async function readAccountPage(path, label, beforeId, project) {
+  if (beforeId !== null && !positiveInt(beforeId)) throw new Error(label + '列表已变化，请重新加载')
+  const data = await readForOwner(path, label, beforeId)
   function invalid() {
     throw new Error(label + '未获确认，请重新加载')
   }

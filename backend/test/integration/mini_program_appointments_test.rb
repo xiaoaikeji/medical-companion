@@ -1,0 +1,176 @@
+require "test_helper"
+require "active_record/testing/query_assertions"
+require_relative "../support/appointment_setup"
+require_relative "../support/appointment_benefits"
+
+class MiniProgramAppointmentsTest < ActionDispatch::IntegrationTest
+  include ActiveRecord::Assertions::QueryAssertions
+  include AppointmentSetup
+  include AppointmentBenefits
+
+  setup do
+    prepare_appointments
+    @path = api_mini_program_appointments_path(@apps.first.appid)
+    @order = record
+    @primary = auth
+    @secondary = auth(@buyer, @apps.last)
+    @foreign_token = auth(@other)
+  end
+
+  test "reads own list and detail across apps, isolates other users, and leaks no medical or contact info" do
+    assert_no_queries_match(/\A\s*(?:INSERT|UPDATE|DELETE)\b/i) do
+      get @path, headers: @primary
+      assert_response :ok
+      assert_includes response.headers["Cache-Control"], "no-store"
+      %w[patient phone hospital address user_id app_id lock_version order_no].each do |leaked|
+        refute_includes response.body, leaked
+      end
+
+      body = response.parsed_body
+      assert_equal %w[items next_before_id], body.keys.sort
+      assert_nil body["next_before_id"]
+      assert_equal [ {
+        "id" => @order.id,
+        "number" => @order.order_no,
+        "service_name" => @order.item.fetch("name"),
+        "status" => @order.status,
+        "payment_status" => @order.payment_label_key,
+        "refund_status" => @order.refund_status,
+        "amount_due" => 18800,
+        "scheduled_at" => @at.utc.iso8601(3),
+        "created_at" => @order.created_at.utc.iso8601(3)
+      } ], body["items"]
+
+      get detail_path(@order), headers: @primary
+      assert_response :ok
+      assert_includes response.headers["Cache-Control"], "no-store"
+      %w[patient phone hospital address user_id app_id lock_version order_no].each do |leaked|
+        refute_includes response.body, leaked
+      end
+      assert_equal body["items"].first.merge(
+        "version" => @order.lock_version,
+        "paid" => 0,
+        "refunded" => 0,
+        "completed_at" => nil
+      ), response.parsed_body
+
+      get api_mini_program_appointments_path(@apps.last.appid), headers: @secondary
+      assert_response :ok
+      assert_equal [ @order.id ], response.parsed_body["items"].pluck("id")
+
+      get api_mini_program_appointment_path(@apps.last.appid, @order.order_no), headers: @secondary
+      assert_response :ok
+      assert_equal @order.order_no, response.parsed_body["number"]
+
+      get @path, headers: @foreign_token
+      assert_response :ok
+      assert_equal({ "items" => [], "next_before_id" => nil }, response.parsed_body)
+
+      get detail_path(@order), headers: @foreign_token
+      assert_response :not_found
+
+      get api_mini_program_appointment_path(@apps.first.appid, "000000000000"), headers: @primary
+      assert_response :not_found
+    end
+  end
+
+  test "preserves zero vs null amounts, payment review hiding paid, cursor pagination, and query/body rejection" do
+    intake = Appointments::Intake.new(@b)
+    input = { key: "card", values: @values.merge(at: @at + 1.hour) }
+    quote = intake.preview(**input, choice: "card", card_id: pass_card.id, bucket: "office")
+    zero_order = intake.record!(**input, ticket: quote.ticket)
+    waiting = record(@b, "waiting", at: @at + 3.hours, accept_coordination: true)
+
+    get detail_path(zero_order), headers: @primary
+    assert_response :ok
+    assert_equal [ 0, 0, "settling" ], response.parsed_body.values_at("amount_due", "paid", "payment_status")
+
+    get detail_path(waiting), headers: @primary
+    assert_response :ok
+    assert_nil response.parsed_body["amount_due"]
+
+    Order.where(id: @order.id).update_all(payment: { "issue" => "conflict" })
+    get detail_path(@order), headers: @primary
+    assert_response :ok
+    assert_equal [ "review", nil ], response.parsed_body.values_at("payment_status", "paid")
+    refute_includes response.body, "conflict"
+
+    get @path, params: { before_id: waiting.id.to_s }, headers: @primary
+    assert_response :ok
+    assert_equal [ zero_order.id, @order.id ], response.parsed_body["items"].pluck("id")
+
+    get @path, params: { user_id: @other.id }, headers: @primary
+    assert_response :bad_request
+    assert_equal "invalid_query", response.parsed_body["code"]
+
+    get detail_path(@order), params: { user_id: @other.id }, headers: @primary
+    assert_response :bad_request
+    assert_equal "invalid_query", response.parsed_body["code"]
+
+    get detail_path(@order), headers: @primary, env: { "RAW_POST_DATA" => '{"user_id":1}' }
+    assert_response :bad_request
+    assert_equal "invalid_query", response.parsed_body["code"]
+  end
+
+  test "returns 409 appointment_mismatch on corrupted snapshot without leaking details" do
+    Order.where(id: @order.id).update_all(snapshot: @order.snapshot.merge("item" => { "secret" => "private" }))
+
+    assert_no_queries_match(/\A\s*(?:INSERT|UPDATE|DELETE)\b/i) do
+      get @path, headers: @primary
+      assert_response :conflict
+      assert_equal "appointment_mismatch", response.parsed_body["code"]
+      assert_not response.parsed_body.key?("items")
+      refute_includes response.body, "private"
+
+      get detail_path(@order), headers: @primary
+      assert_response :conflict
+      assert_equal "appointment_mismatch", response.parsed_body["code"]
+      refute_includes response.body, "private"
+    end
+  end
+
+  test "missing, expired, wrong app, revoked, disabled account and paused application never return orders" do
+    token = auth(@buyer, @apps.first)
+
+    get @path
+    assert_response :unauthorized
+    get detail_path(@order)
+    assert_response :unauthorized
+
+    get @path, headers: auth(@buyer, @apps.last)
+    assert_response :unauthorized
+
+    travel 31.days do
+      get detail_path(@order), headers: token
+      assert_response :unauthorized
+      assert_equal "session_expired", response.parsed_body["code"]
+    end
+
+    raw_token = token["Authorization"].delete_prefix("Bearer ")
+    MiniProgramSession.new(@apps.first, raw_token).revoke!
+    get @path, headers: token
+    assert_response :unauthorized
+
+    fresh = auth(@buyer, @apps.first)
+    @buyer.update!(status: "disabled")
+    get detail_path(@order), headers: fresh
+    assert_response :forbidden
+    assert_equal "account_disabled", response.parsed_body["code"]
+
+    @apps.first.update!(status: "disabled")
+    get @path, headers: fresh
+    assert_response :forbidden
+    assert_equal "disabled", response.parsed_body["status"]
+  end
+
+  private
+
+  def auth(user = @buyer, app = @apps.first)
+    identity = UserApp.for_app(app).find_by!(user: user)
+    { "Authorization" => "Bearer #{MiniProgramSession.issue!(identity).fetch(:token)}" }
+  end
+
+  def detail_path(order = @order)
+    api_mini_program_appointment_path(@apps.first.appid, order.order_no)
+  end
+end
