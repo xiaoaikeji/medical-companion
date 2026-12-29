@@ -16,6 +16,7 @@ namespace :api do
     resource :points, only: :show, controller: :points, format: false
     resources :coupons, only: :index, format: false
     resources :membership_purchases, only: :index, format: false
+    resources :point_batches, only: :index, format: false
     resources :point_operations, only: :index, format: false
     resources :pass_purchases, only: :index, format: false
     resources :pass_cards, only: :index, format: false
