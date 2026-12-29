@@ -28,7 +28,7 @@
       <% if user_access.mobile? && (mobile = @candidate.verified_mobile).present? %>
         <% fields["验证手机"] = mobile.length > 7 ? "#{mobile.first(3)}****#{mobile.last(4)}" : "****" %>
       <% end %>
-      <%= render "admins/shared/field_rows", columns: 3, fields: fields %>
+      <%= render "admins/shared/field_rows", columns: fields.size, fields: fields %>
       <% if @token %><div class="col-12 text-warning">只能首次绑定。绑定后入驻状态不变，仍须另行核实接单资格。</div><% end %>
     <% end %>
   <% end %>
@@ -50,6 +50,6 @@
     <% end %>
   <% end %>
   <%= render "admins/shared/confirmation_modal", modal_id: "bind-account", title: "确认绑定本人账号",
-        context: "#{@taker.name} · #{@candidate.display_name}（#{@candidate.user_no}）", form_id: "bind-form", form_body: body,
+        context: "#{@taker.name} · #{@candidate.display_name}（#{@candidate.user_no}）", form_id: "bind-form", form_body: body, action_dialog: true,
         description: "各小程序共用此关联。绑定后不能在档案中换绑或解绑。", color: "primary", confirm_label: "确认绑定", confirm_icon: :check %>
 <% end %>

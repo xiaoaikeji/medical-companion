@@ -28,7 +28,7 @@ class TakerOperationsTest < ActionDispatch::IntegrationTest
     lookup(@user.user_no)
     assert_select "#binding_form_number[readonly]"
     assert_select "a", text: "重新查找"
-    assert_select "#bind-form"
+    assert_select "#bind-account[data-action-dialog] #bind-form #binding_form_verified[required]:not([checked])"
     [ @row.phone, other.nickname, other.user_no ].each { |s| refute_includes response.body, s }
     form = { account_id: @user.id, token: css_select("#binding_form_token").first["value"], verified: "1" }
     bind(form.merge(verified: "0"))

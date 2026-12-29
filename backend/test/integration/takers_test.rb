@@ -19,6 +19,18 @@ class TakersTest < ActionDispatch::IntegrationTest
       area_ids: [ "", @district.id.to_s ], note: "联络安排", years: "3", tags: "福州话、闽南语", intro: "熟悉门诊" }
   end
 
+  test "the same personnel fields show when a display name is required and keep compact rows readable" do
+    get new_admins_taker_path
+    assert_select "#taker_nickname[placeholder='留空自动生成']:not([required])"
+    fields = css_select("form.card [name^='taker[']").map { |field| field["name"] }
+    get edit_admins_taker_path(@row)
+    assert_select "#taker_nickname[required][placeholder='填写展示名称']"
+    assert_equal fields, css_select("form.card [name^='taker[']").map { |field| field["name"] }
+    get admins_takers_path
+    assert_select ".list-name-wide a", text: @row.name
+    assert_select ".marketing-summary.flex-wrap", text: "139****6237"
+  end
+
   test "offline recruitment protects identity, status and review fields, deduplicating forms only" do
     get new_admins_taker_path
     assert_response :success

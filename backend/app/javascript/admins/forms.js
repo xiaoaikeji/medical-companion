@@ -121,6 +121,9 @@ document.addEventListener("shown.bs.modal", (event) => {
 document.addEventListener("hidden.bs.modal", (event) => {
   const form = event.target.matches("[data-action-dialog]") && event.target.querySelector("form");
   if (!form || form.hasAttribute("aria-busy")) return;
+  // A rejected reason is part of the server-rendered draft, not its initial blank state.
+  for (const field of form.querySelectorAll("textarea[data-clear-on-cancel=true]")) field.defaultValue = "";
+  for (const error of form.querySelectorAll("[data-dialog-error]")) error.remove();
   form.reset();
   for (const select of form.querySelectorAll("select")) {
     const original = Array.from(select.options).find(o => o.defaultSelected)?.value || select.options[0]?.value;

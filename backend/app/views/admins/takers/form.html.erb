@@ -19,12 +19,12 @@
     </div>
     <div class="col-12 col-md-6">
       <%= taker_label f, :phone, required: true, help: "仅供联系。同一号码可以用于多份档案，不能用来确认账号归属。" %>
-      <%= f.telephone_field :phone, size: nil, class: admin_field_class(row, :phone), required: true, maxlength: 30, placeholder: "填写联系手机" %>
+      <%= f.telephone_field :phone, size: nil, class: admin_field_class(row, :phone), required: true, maxlength: 30, placeholder: "填写联系电话" %>
       <%= admin_field_errors(row, :phone) %>
     </div>
     <div class="col-12 col-md-6">
       <%= taker_label f, :nickname, required: row.persisted?, help: "用于对外展示。建档时留空会生成不包含真实姓名的展示名。" %>
-      <%= f.text_field :nickname, size: nil, class: admin_field_class(row, :nickname), required: row.persisted?, maxlength: 100, placeholder: "留空自动生成" %>
+      <%= f.text_field :nickname, size: nil, class: admin_field_class(row, :nickname), required: row.persisted?, maxlength: 100, placeholder: (row.persisted? ? "填写展示名称" : "留空自动生成") %>
       <%= admin_field_errors(row, :nickname) %>
     </div>
     <div class="col-12 col-md-6">

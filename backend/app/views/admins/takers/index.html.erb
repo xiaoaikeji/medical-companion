@@ -50,9 +50,9 @@
           <% detail = admins_taker_path(row, @context) %>
           <tr>
             <%= admin_list_id(row.id) %>
-            <td class="px-2"><%= render "admins/shared/list_text", text: row.name, fit: true, url: detail %></td>
+            <td class="px-2 list-name-wide"><%= render "admins/shared/list_text", text: row.name, fit: true, url: detail %></td>
             <td class="px-2" data-label="展示名称"><div class="flex-fill min-w-0"><%= render "admins/shared/list_text", text: row.nickname, fit: true %></div></td>
-            <td class="px-2 marketing-summary text-nowrap" data-label="联系电话"><%= taker_phone(row) %></td>
+            <td class="px-2 marketing-summary text-nowrap flex-wrap" data-label="联系电话"><%= taker_phone(row) %></td>
             <td class="px-2" data-label="主地区"><div class="flex-fill min-w-0"><%= render "admins/shared/list_text", text: row.area.fullname, fit: true %></div></td>
             <td class="px-2" data-label="服务范围"><div class="flex-fill min-w-0"><%= render "admins/shared/list_text", text: row.range_label(@areas), fit: true %></div></td>
             <td class="px-2 text-nowrap" data-label="账号绑定"><%= row.user_id ? "已绑定" : "未绑定" %></td>
