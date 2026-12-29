@@ -4,9 +4,7 @@
 <% search_placeholder = @refunds ? "业务号/支付号/退款号" : "业务号/支付号/交易号" %>
 <% empty = @date_errors.empty? && @records.empty? %>
 <% content_for :title, title %>
-<% if @records.present? %>
-  <% content_for :head do %><%= javascript_include_tag "admins/receipt", defer: true %><% end %>
-<% end %>
+<% content_for :head do %><%= javascript_include_tag "admins/receipt", defer: true %><% end %>
 <% content_for :fill_content, "true" if empty %>
 <%= render "admins/shared/list_page_header", title: title, icon: :wallet %>
 
@@ -92,8 +90,8 @@
               </td>
               <td class="d-none d-lg-table-cell px-2"><%= render "admins/shared/list_text", text: row[:refund_no] %></td>
               <td class="d-none d-xl-table-cell px-2"><%= render "admins/shared/list_text", text: row[:refund_kind] %></td>
-              <td class="d-none d-md-table-cell financial-amount text-truncate px-2" title="<%= amount %>"><%= amount %></td>
-              <td class="financial-amount px-2" data-label="实退"><%= financial_amount(row[:cash_cents]) %></td>
+              <td class="d-none d-md-table-cell financial-amount px-2"><%= financial_list_amount(amount) %></td>
+              <td class="financial-amount px-2" data-label="实退"><%= financial_list_amount(financial_amount(row[:cash_cents])) %></td>
               <td class="d-none d-xl-table-cell px-2"><%= state %></td>
               <td class="d-none d-lg-table-cell text-nowrap px-2"><%= time %></td>
             <% else %>
@@ -103,8 +101,8 @@
               <td class="receipt-duration px-2" data-label="加时">
                 <%= row.has_attribute?(:original_number) && row[:original_number] ? "#{row[:extra_minutes]} 分钟" : "—" %>
               </td>
-              <td class="receipt-due financial-amount px-2"><%= financial_amount(row[:amount_cents]) %></td>
-              <td class="financial-amount px-2" data-label="实付"><%= financial_amount(row[:cash_cents]) %></td>
+              <td class="receipt-due financial-amount px-2"><%= financial_list_amount(financial_amount(row[:amount_cents])) %></td>
+              <td class="financial-amount px-2" data-label="实付"><%= financial_list_amount(financial_amount(row[:cash_cents])) %></td>
               <td class="receipt-issue px-2">
                 <% if row.has_attribute?(:payment_issue) && row[:payment_issue] %>
                   <span class="badge bg-warning-lt">待核账</span>
@@ -115,7 +113,7 @@
               <td class="receipt-time px-2" data-label="付款时间"><%= time %></td>
             <% end %>
             <td class="px-2">
-              <button class="btn btn-sm btn-info text-nowrap" data-bs-toggle="modal" data-bs-target="#record-<%= @refunds ? row[:refund_no] : (row.has_attribute?(:sale_kind) && row[:sale_kind].in?(%w[pass fee]) ? "#{row[:sale_kind]}-#{row.id}" : row.id) %>">
+              <button type="button" class="btn btn-sm btn-info text-nowrap" aria-haspopup="dialog" aria-label="查看<%= title %>：<%= @refunds ? row[:refund_no] : row[:order_no] %>" data-bs-toggle="modal" data-bs-target="#record-<%= @refunds ? row[:refund_no] : (row.has_attribute?(:sale_kind) && row[:sale_kind].in?(%w[pass fee]) ? "#{row[:sale_kind]}-#{row.id}" : row.id) %>">
                 <%= render "layouts/admins/icon", name: :eye %>查看
               </button>
             </td>
