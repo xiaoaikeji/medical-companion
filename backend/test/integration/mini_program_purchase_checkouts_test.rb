@@ -260,7 +260,348 @@ class MiniProgramPurchaseCheckoutsTest < ActionDispatch::IntegrationTest
     assert_equal 1, PassCard.count
   end
 
+  test "configured merchant collects the fee once through the production transport" do
+    channel
+    publish
+    production_channel do
+      assert_same HttpConnection, PurchasePaymentChannel.transport!
+      assert_raises(Payments::Unavailable) { MembershipFees::Checkout.new(nil, http: Object.new) }
+      original("fee")
+      verify_cashier("paying", "RSA")
+      settle("active")
+      assert_equal 1, MembershipEvent.where(action: "settle").count
+    end
+  end
+
+  test "configured merchant collects the pass once through the production transport" do
+    channel("v2")
+    production_channel do
+      assert_same HttpConnection, PurchasePaymentChannel.transport!
+      assert_raises(Payments::Unavailable) { PassSales::Checkout.new(nil, http: Object.new) }
+      original("pass")
+      verify_cashier("reserved", "HMAC-SHA256")
+      settle("paid")
+      assert_equal @buyer, PassCard.sole.holder
+    end
+  end
+
+  test "an inactive buyer cannot receive a free upgrade during late fee reconciliation" do
+    channel
+    publish
+    original("fee")
+    cashier
+    @buyer.update!(status: "disabled")
+    travel 2.seconds
+    original = MembershipFees::Account.instance_method(:promote!)
+    begin
+      MembershipFees::Account.define_method(:promote!) { |_| raise "原账号失效后禁止触发自动升级" }
+      notify(@row.reload, data(@row))
+      assert_response :success
+      assert_equal "reconcile", @row.reload.state
+      assert_equal @row.payable, @row.paid
+    ensure
+      MembershipFees::Account.define_method(:promote!, original)
+    end
+  end
+
+  test "production with no merchant or no receiver never occupies the last unit" do
+    publish
+    proof = fee_quote
+    request = confirmation(selection)
+    production_channel { assert_channel_closed(proof, request) }
+    channel
+    prior = Rails.application.config.x.payments.receiver
+    begin
+      Rails.application.config.x.payments.receiver = nil
+      production_channel { assert_channel_closed(proof, request) }
+    ensure
+      Rails.application.config.x.payments.receiver = prior
+    end
+    assert_equal 0, @attempts
+  end
+
+  test "expiration closes only proven unsubmitted purchases and releases each hold once" do
+    channel
+    publish
+    original("fee")
+    original("pass")
+    assert_empty PurchasePaymentSweep.run
+    assert_equal "held", @coupon.reload.state
+    travel 25.minutes
+    AppointmentPaymentWorker.new.perform
+    assert_equal "closed", MembershipRecord.fees.sole.state
+    assert_equal "closed", @row.reload.state
+    assert_equal "available", @coupon.reload.state
+    assert_empty Points::Book.read(@buyer).holds
+    assert_empty PassCard.all
+    assert_equal 0, @attempts
+    no_writes { assert_empty PurchasePaymentSweep.run }
+  end
+
+  %w[fee pass].each do |kind|
+    test "#{kind} collects only the original account's charge even after deactivation" do
+      channel
+      publish
+      original(kind)
+      cashier
+      travel 2.seconds
+      packet = data(@row.reload)
+      @buyer.update!(status: "disabled")
+      cashier(status: :forbidden)
+      stub_query(@row) { packet }
+      assert_empty PurchasePaymentSweep.run
+      assert_original_receipt(kind, packet)
+      assert_equal "disabled", @buyer.reload.status
+    end
+
+    test "#{kind} cannot follow an identity onto a new account" do
+      channel
+      publish
+      original(kind)
+      cashier
+      travel 2.seconds
+      packet = data(@row.reload)
+      # Simulate the binding moving after payment. No login history or
+      # purchase history is copied to the successor.
+      successor = User.create!(platform: @buyer.platform)
+      UserApp.where(id: @identity.id).update_all(user_id: successor.id, sessions: {}, role_sessions: {})
+      @auth = login(@identity.reload)
+      cashier(status: :not_found)
+      cashier("query", status: :not_found)
+      stub_query(@row) { packet }
+      assert_empty PurchasePaymentSweep.run
+      assert_original_receipt(kind, packet)
+      assert_empty PassCard.where(holder: successor)
+      assert_empty MembershipRecord.where(user: successor)
+      assert_empty PointOperation.where(user: successor)
+      cashier("query", status: :not_found)
+    end
+
+    test "#{kind} does not return a cashier if its buyer switches to staff while prepaying" do
+      Taker.create!(user: @buyer, area: @area, name: "吴欣", nickname: "欣欣", phone: "00000", status: 4)
+      @auth = login(@identity)
+      channel do
+        token = @auth.fetch("Authorization").delete_prefix("Bearer ")
+        @identity.reload.with_lock do
+          MiniProgramRole.new(@identity, token, lock: true).switch!("staff", @auth.fetch("X-Role-Version"))
+        end
+      end
+      publish
+      original(kind)
+      cashier(status: :conflict)
+      refute_includes response.body, "payment_params"
+      assert_equal 1, @attempts
+      assert_nil @row.reload.payment["prepay_id"]
+      assert_unsettled(kind)
+      travel 2.seconds
+      packet = data(@row)
+      stub_query(@row) { packet }
+      assert_empty PurchasePaymentSweep.run
+      assert_equal(kind == "fee" ? "active" : "paid", @row.reload.state)
+      assert_equal @row.payable, @row.paid
+    end
+
+    test "#{kind} with a number but no committed attempt can expire without a channel request" do
+      channel
+      publish
+      original(kind)
+      previous = Payments.instance_method(:checkout)
+      begin
+        Payments.define_method(:checkout) { |*, **| raise Payments::Unavailable }
+        cashier(status: :conflict)
+      ensure
+        Payments.define_method(:checkout, previous)
+      end
+      assert_predicate @row.reload.payment_no, :present?
+      assert_equal false, @row.payment["prepay_attempted"]
+      assert_empty PurchasePaymentSweep.run
+      assert_unsettled(kind)
+      travel 25.minutes
+      assert_empty PurchasePaymentSweep.run
+      assert_equal "closed", @row.reload.state
+      assert_equal 0, @attempts
+      assert_empty Points::Book.read(@buyer).holds
+      assert_equal "available", @coupon.reload.state if kind == "pass"
+    end
+
+    test "#{kind} settles after local ledger failure only once with the same receipt" do
+      channel
+      publish
+      original(kind)
+      cashier
+      travel 2.seconds
+      packet = data(@row.reload)
+      model = kind == "fee" ? MembershipEvent : MarketingEvent
+      fail_commit = ->(record) { raise Payments::DeliveryError if record.action == "settle" }
+      model.set_callback(:create, :before, fail_commit)
+      begin
+        notify(@row, packet)
+        assert_response :service_unavailable
+        assert_unsettled(kind)
+        assert_nil @row.payment["transaction_no"]
+      ensure
+        model.skip_callback(:create, :before, fail_commit)
+      end
+      notify(@row, packet)
+      assert_response :success
+      assert_equal @row.reload.payable, @row.paid
+      assert_equal @buyer, @row.user
+    end
+
+    test "#{kind} remains payable on the original account after a normal logout" do
+      channel
+      publish
+      original(kind)
+      cashier
+      travel 2.seconds
+      packet = data(@row.reload)
+      MiniProgramSession.new(@mini_program, @auth.fetch("Authorization").delete_prefix("Bearer ")).revoke!
+      cashier("query", status: :unauthorized)
+      stub_query(@row) { packet }
+      assert_empty PurchasePaymentSweep.run
+      assert_equal(kind == "fee" ? "active" : "paid", @row.reload.state)
+      assert_equal @row.payable, @row.paid
+      assert_equal @buyer, @row.user
+    end
+
+    test "#{kind} keeps the first disputed payment if a later success revises the payment time" do
+      channel
+      publish
+      original(kind)
+      cashier
+      travel 25.minutes
+      packet = data(@row.reload)
+      notify(@row, packet)
+      assert_response :success
+      original = @row.reload.payment.deep_dup
+      assert_equal "time", original["issue"]
+      notify(@row, packet)
+      assert_response :success
+      notify(@row, data(@row, time: (@row.created_at + 2.seconds).floor))
+      assert_response :bad_request
+      stub_query(@row) { data(@row, state: "CLOSED") }
+      assert_raises(Payments::InvalidResult) { Payments.new.query(@row.payment_no) }
+      assert_empty PurchasePaymentSweep.run
+      assert_equal original, @row.reload.payment
+      assert_nil @row.paid
+      assert_unsettled(kind)
+    end
+
+    test "#{kind} confirms an on-time charge after expiry even if the buyer has switched to staff" do
+      channel
+      publish
+      Taker.create!(user: @buyer, area: @area, name: "吴欣", nickname: "欣欣", phone: "00000", status: 4)
+      @auth = login(@identity)
+      original(kind)
+      cashier
+      @auth = switch(@auth, "staff")
+      cashier(status: :conflict)
+      travel 2.seconds
+      packet = data(@row.reload)
+      stub_query(@row) { packet }
+      travel 25.minutes
+      assert_empty PurchasePaymentSweep.run
+      assert_equal(kind == "fee" ? "active" : "paid", @row.reload.state)
+      assert_equal @row.payable, @row.paid
+      assert_equal @buyer, @row.user
+      notify(@row, packet)
+      assert_response :success
+      assert_empty PurchasePaymentSweep.run
+      assert_equal 1, @attempts
+    end
+
+    test "#{kind} does not release unresolved attempts and requires a close confirmation" do
+      channel { raise Payments::Unavailable }
+      publish
+      original(kind)
+      cashier(status: :conflict)
+      assert_equal "unknown", @row.reload.payment["prepay_outcome"]
+      state = "USERPAYING"
+      calls = []
+      stub_query(@row) { calls << state; data(@row, state: state) }
+      stub_close(@row) { calls << "close"; state = "CLOSED"; nil }
+      travel 25.minutes
+      assert_empty PurchasePaymentSweep.run
+      assert_equal [ "USERPAYING" ], calls
+      assert_unsettled(kind)
+      state = "NOTPAY"
+      assert_empty PurchasePaymentSweep.run
+      assert_equal %w[USERPAYING NOTPAY close CLOSED], calls
+      assert_equal "closed", @row.reload.state
+      assert_equal "available", @coupon.reload.state if kind == "pass"
+      assert_empty Points::Book.read(@buyer).holds
+      assert_empty PurchasePaymentSweep.run
+      assert_equal 4, calls.length
+    end
+
+    test "#{kind} lacks authority to release an attempt with missing dispatch evidence" do
+      channel
+      publish
+      original(kind)
+      cashier
+      @row.reload.update!(payment: @row.payment.except("prepay_attempted"))
+      travel 25.minutes
+      assert_raises(Payments::InvalidResult) { PurchasePaymentSweep.new(@row).check! }
+      assert_unsettled(kind)
+    end
+  end
+
   private
+
+  def original(kind)
+    if kind == "fee"
+      submit("membership_purchases", fee_quote.slice("confirmation"))
+      @row = MembershipRecord.fees.sole
+    else
+      input = selection
+      submit(purchase_path, confirmation(input))
+      @row = PassPurchase.sole
+    end
+  end
+
+  def assert_original_receipt(kind, packet)
+    assert_equal @buyer, @row.reload.user
+    if kind == "fee"
+      assert_equal @row.payable, @row.paid
+      assert_equal true, @row.payment["verified"]
+      assert_equal "reconcile", @row.state
+      assert_equal "basic", Memberships::Account.read(@buyer).current["level"]
+    else
+      payment = @row.payment.deep_dup
+      assert_equal [ @transaction, @row.payable, "state" ], payment.values_at("transaction_no", "paid_cents", "issue")
+      assert_empty PurchasePaymentSweep.run
+      assert_unsettled(kind)
+      assert_equal payment, @row.reload.payment
+    end
+    notify(@row, packet)
+    assert_response :success
+    assert_equal 1, @attempts
+  end
+
+  def assert_unsettled(kind)
+    assert_nil @row.reload.paid
+    if kind == "fee"
+      assert_equal "paying", @row.state
+      assert_equal "basic", Memberships::Account.read(@buyer).current["level"]
+    else
+      assert_equal "reserved", @row.state
+      assert_equal "held", @coupon.reload.state
+      assert_equal 1, Points::Book.read(@buyer).holds.size
+      assert_empty PassCard.all
+    end
+  end
+
+  # Keep the actual HTTP builder and signed local WeChat fixtures. Only the
+  # environment selector changes, and external sockets are never required.
+  def production_channel
+    assert_operator Faraday.default_adapter, :<=, Faraday::Adapter::Test
+    saved = Rails.method(:env)
+    production = ActiveSupport::EnvironmentInquirer.new("production")
+    Rails.define_singleton_method(:env) { production }
+    yield
+  ensure
+    Rails.define_singleton_method(:env, saved) if saved
+  end
 
   def publish
     level = { "code" => "silver", "name" => "银卡", "enabled" => true, "rank" => 1,

@@ -25,7 +25,7 @@ module Api
               MiniProgramRole.new(identity, session_token, lock: true).verify!("user", role_version)
               PeizhenCheckout.verify!(buyer, identity.app)
               @buyer, @identity = buyer, identity
-              LocalPurchaseChannel.for!(identity) if commit
+              PurchasePaymentChannel.for!(identity) if commit
               encoded = ActiveSupport::JSON.encode(commit ? reserve! : preview!)
               raise ActiveRecord::Rollback unless commit
             end
@@ -39,8 +39,8 @@ module Api
         render_error(:unprocessable_content, "area_unavailable", "地区未开放，请重新选择")
       rescue Patients::Denied
         with_current_user { head :not_found }
-      rescue LocalPurchaseChannel::Unavailable
-        render_error(:conflict, "purchase_payment_unavailable", "当前未开放购卡支付，请稍后再试")
+      rescue PurchasePaymentChannel::Unavailable
+        render_error(:conflict, "purchase_payment_unavailable", "暂时无法支付购卡款，请稍后再试")
       rescue Unavailable, Catalog::Error, Marketing::Error, Points::Error, Memberships::Error, ActiveRecord::RecordNotFound,
           ActiveRecord::RecordNotUnique, ActiveRecord::RecordInvalid, ActiveRecord::StaleObjectError, ActiveRecord::Deadlocked,
           ActiveRecord::LockWaitTimeout, ActiveRecord::SerializationFailure, KeyError, ArgumentError, TypeError, RangeError, JSON::GeneratorError

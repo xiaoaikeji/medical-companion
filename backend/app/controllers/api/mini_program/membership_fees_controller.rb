@@ -30,7 +30,7 @@ module Api
 
           quote = cipher.decrypt_and_verify(token, purpose: purpose) || raise(Unavailable)
           validate_offer!(quote, quote.fetch("target"))
-          LocalPurchaseChannel.for!(@identity) if quote.fetch("due").positive?
+          PurchasePaymentChannel.for!(@identity) if quote.fetch("due").positive?
           purchase = MembershipFees::Purchase.confirm!(session, ticket: quote.fetch("ticket"))
           receipt!(purchase, quote.except("ticket"))
         end
@@ -52,8 +52,8 @@ module Api
           ActiveSupport::JSON.encode(yield(session, value))
         end
         render json: encoded
-      rescue LocalPurchaseChannel::Unavailable
-        render_error(:conflict, "purchase_payment_unavailable", "当前未开放会费支付，请稍后再试")
+      rescue PurchasePaymentChannel::Unavailable
+        render_error(:conflict, "purchase_payment_unavailable", "暂时无法支付会费，请稍后再试")
       rescue InvalidInput
         render_error(:bad_request, "invalid_membership_purchase", "请核对会员购买内容")
       rescue Patients::Denied

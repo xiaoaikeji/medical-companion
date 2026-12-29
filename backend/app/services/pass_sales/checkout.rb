@@ -1,7 +1,8 @@
 module PassSales
   class Checkout
     def initialize(session, http:)
-      raise Payments::Unavailable unless Rails.env.test? || (Rails.env.development? && http != HttpConnection)
+      PurchasePaymentChannel.verify_transport!(http)
+      raise Patients::Denied if Rails.env.production? && !session.is_a?(MiniProgramRole::BuyerSession)
       raise Patients::Denied unless session.is_a?(Patients::Session) && http
       @session = session
       @channel = Payments.new(receiver: self, http: http)

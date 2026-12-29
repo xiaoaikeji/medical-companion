@@ -1,6 +1,6 @@
 module Api
   module MiniProgram
-    # Only the injected local transport is accepted by the original cashiers.
+    # The original cashiers own prepayment, receipt verification and settlement.
     # Their shared query path remains available for historical orders.
     class PurchaseCheckoutsController < PurchasePaymentsController
       wrap_parameters false
@@ -38,7 +38,7 @@ module Api
         session = buyer_session(CheckedSession) { |buyer, identity| verify_purchase!(buyer, identity) }
         # Do not span channel I/O with a transaction. The original checkout
         # commits its attempt before I/O and owns recovery from uncertainty.
-        transport = session.transaction { |_, identity| LocalPurchaseChannel.for!(identity) }
+        transport = session.transaction { |_, identity| PurchasePaymentChannel.for!(identity, payment: @row.payment) }
         result = cashier.new(session, http: transport).checkout!(id, client_ip: request.remote_ip)
         encoded = session.transaction { ActiveSupport::JSON.encode(receipt!(result)) }
         render json: encoded
@@ -46,7 +46,7 @@ module Api
         render_error(:bad_request, "invalid_purchase_payment", "请核对原购买单号")
       rescue Patients::Denied, ActiveRecord::RecordNotFound, Marketing::Denied, Memberships::Denied
         with_current_user { head :not_found }
-      rescue Unavailable, PassReservation::Unavailable, LocalPurchaseChannel::Unavailable, Payments::Error,
+      rescue Unavailable, PassReservation::Unavailable, PurchasePaymentChannel::Unavailable, Payments::Error,
           Memberships::Error, Points::Error, Marketing::Error, Catalog::Error, IntegrationSettings::ConfigurationError,
           WechatPaySettings::Invalid, HttpConnection::Unavailable, ActiveRecord::RecordNotUnique,
           ActiveRecord::RecordInvalid, ActiveRecord::Deadlocked, ActiveRecord::StaleObjectError,

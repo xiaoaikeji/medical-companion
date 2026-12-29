@@ -7,7 +7,10 @@ module MembershipFees
       if receiver&.refund_number
         Receipt.flag(number, receiver.refund_number, "mismatch")
       else
-        Account.locked(MembershipRecord.fees.where(payment_no: number)) { |row| row.update!(payment: row.payment.merge("issue" => "invalid")) }
+        Account.locked(MembershipRecord.fees.where(payment_no: number)) do |row|
+          next if row.payment["transaction_no"] && row.payment["issue"].in?(%w[cash time late])
+          row.update!(payment: row.payment.merge("issue" => "invalid"))
+        end
       end
       raise
     end
@@ -43,6 +46,15 @@ module MembershipFees
       @settlement == [ row.id, row.payment_no, outcome, cents ]
     end
 
+    def close_unsubmitted!
+      raise Payments::InvalidResult unless @order.state.in?(%w[created paying]) && @order.expires_at <= Time.current &&
+        PurchasePaymentSweep.unsubmitted?(@order)
+      @settlement = [ @order.id, @order.payment_no, "closed", 0 ]
+      @account.settle!(number: @order.number, outcome: "closed", cents: 0, receiver: self)
+    ensure
+      @settlement = nil
+    end
+
     def apply!(result)
       return super if result[:kind] == :refund
       raise Payments::InvalidResult unless result[:kind] == :payment && @payment["prepay_attempted"]
@@ -63,14 +75,26 @@ module MembershipFees
         raise Payments::InvalidResult unless paid ? @order.paid_at == stamp && @order.paid == amount : @order.state == "closed"
         return true
       end
-      raise Payments::InvalidResult if !paid && @payment["transaction_no"]
+      # A later close or a revised success cannot replace an earlier
+      # disputed charge or convert its timestamp into a valid payment.
+      if @payment["transaction_no"]
+        prior = @payment.values_at("transaction_no", "paid_cents", "paid_at")
+        raise Payments::InvalidResult unless paid && prior == [ result[:transaction_id], amount, stamp.iso8601(6) ]
+        return true
+      end
+      raise Payments::InvalidResult if !paid && @payment["issue"]
       if paid
         data = receipt(result)
         unless amount == @order.cents && stamp.between?(@order.created_at, [ Time.current, @order.expires_at ].min)
           @order.update!(payment: data.merge("issue" => amount == @order.cents ? "time" : "cash"))
           return true
         end
-        @account.promote!("fee:#{@order.id}:settled")
+        # Reconciliation after deactivation or transfer must not even run
+        # a free promotion on behalf of an unavailable original account.
+        if @account.user.status == "active" && UserApp.for_app(@order.app).lock("FOR SHARE NOWAIT").find_by(
+            id: @payment["identity_id"], user_id: @order.user_id, openid: @payment["payer_id"], status: "active")
+          @account.promote!("fee:#{@order.id}:settled")
+        end
       end
       outcome = paid ? "paid" : "closed"
       @settlement = [ @order.id, @order.payment_no, outcome, amount ]

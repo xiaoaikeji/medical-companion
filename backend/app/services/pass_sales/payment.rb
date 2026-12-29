@@ -29,7 +29,7 @@ module PassSales
         Receipt.flag(number, receiver.refund_number, "mismatch")
       else
         locked(PassPurchase.where(payment_no: number)) do |row|
-          next if row.payment["transaction_no"] && row.payment["issue"].in?(%w[cash time late])
+          next if row.payment["transaction_no"] && row.payment["issue"].in?(%w[cash time late state])
           row.update!(payment: row.payment.merge("issue" => "invalid"))
         end
       end
@@ -57,7 +57,7 @@ module PassSales
         "merchant_id" => @payment.fetch("mch_id"), "openid" => @payment.fetch("payer_id"),
         "transaction_id" => @payment["transaction_no"], "starts_at" => @order.created_at.iso8601(6),
         "expires_at" => @order.snapshot.fetch("payment_deadline"), "closed" => @order.state == "closed",
-        "closing" => !@checkout || @payment["issue"])
+        "closing" => !@checkout || @payment["closing"] || @payment["issue"])
     end
 
     def save_checkout!(attributes)
@@ -72,6 +72,15 @@ module PassSales
 
     def settling?(order, outcome, cents, paid_at)
       @settlement == [ order.id, order.payment_no, outcome, cents, paid_at ]
+    end
+
+    def close_unsubmitted!
+      raise Payments::InvalidResult unless @order.state == "reserved" && PurchasePaymentSweep.unsubmitted?(@order) &&
+        Time.iso8601(@order.snapshot.fetch("payment_deadline")) <= Time.current
+      @settlement = [ @order.id, @order.payment_no, "closed", 0, nil ]
+      Marketing::Passes.settle!(purchase: @order, outcome: "closed", cents: 0, receiver: self)
+    ensure
+      @settlement = nil
     end
 
     def apply!(result)
@@ -101,10 +110,19 @@ module PassSales
         verify_recorded_receipt!(result)
         return true
       end
+      raise Payments::InvalidResult if !paid && @payment["issue"]
       if paid
         data = receipt(result)
         unless amount == @order.snapshot.fetch("due") && stamp.between?(@order.created_at, [ Time.current, Time.iso8601(@order.snapshot.fetch("payment_deadline")) ].min)
           @order.update!(payment: data.merge("issue" => amount == @order.snapshot["due"] ? "time" : "cash"))
+          return true
+        end
+        # A payer may have since registered under a different account.
+        # Record the verified charge on this order without transferring its
+        # card or proceeding with benefits under a different binding.
+        unless @order.user.status == "active" && UserApp.for_app(@order.app).lock("FOR SHARE NOWAIT").find_by(
+            id: @payment["identity_id"], user_id: @order.user_id, openid: @payment["payer_id"], status: "active")
+          @order.update!(payment: data.merge("issue" => "state"))
           return true
         end
       end

@@ -1,7 +1,8 @@
 module MembershipFees
   class Checkout
     def initialize(session, http:)
-      raise Payments::Unavailable unless http && (Rails.env.test? || (Rails.env.development? && http != HttpConnection))
+      PurchasePaymentChannel.verify_transport!(http)
+      raise Patients::Denied if Rails.env.production? && !session.is_a?(MiniProgramRole::BuyerSession)
       @session, @http = session, http
       @channel = Payments.new(receiver: self, http: http)
     end
@@ -40,6 +41,7 @@ module MembershipFees
         next unless row.state.in?(%w[created paying])
         if close || row.expires_at <= Time.current
           unless row.payment["prepay_attempted"]
+            raise Payments::InvalidResult unless PurchasePaymentSweep.unsubmitted?(row)
             account.settle!(number: row.number, cents: 0, outcome: "closed")
             next
           end
