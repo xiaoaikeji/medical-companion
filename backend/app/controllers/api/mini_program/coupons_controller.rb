@@ -2,6 +2,7 @@ module Api
   module MiniProgram
     class CouponsController < BaseController
       include AccountPagination
+      include BenefitScope
       wrap_parameters false
 
       SCOPES = %w[all items category plans].freeze
@@ -21,7 +22,42 @@ module Api
         render_error(:conflict, "coupon_unavailable", "优惠券信息异常，请稍后重试")
       end
 
+      def show
+        return head :not_found unless Marketing.coupons == PeizhenMarketing
+        read_scope do
+          id = scope_id!(request.path_parameters[:id])
+          row = Coupon.select(:id, :state, :starts_at, :expires_at, :snapshot)
+            .lock("FOR SHARE NOWAIT").find_by!(id: id, user_id: @user.id)
+          coupon_scope(row)
+        end
+      end
+
       private
+
+      def coupon_scope(row)
+        terms = row.snapshot
+        result = serialize(row, Time.current)
+        # Plans are frozen as IDs at issue, whereas service coupons retain
+        # the expanded service names. Never substitute a current offer.
+        if terms["scope"] == "plans"
+          ids = terms["plans"]
+          raise InvalidScope unless ids.is_a?(Array) && ids.any? && ids.uniq == ids && ids.all? { |id| scope_count?(id) }
+          return result.merge(scope_names: [], plan_ids: ids)
+        end
+
+        if terms["scope"] == "category"
+          raise InvalidScope unless terms["kind"] == "service" && scope_count?(terms["category_id"])
+        end
+        codes, names = terms.values_at("items", "names")
+        raise InvalidScope unless codes.is_a?(Array) && codes.any? && codes.uniq == codes && names.is_a?(Hash)
+        selected = codes.map do |code|
+          raise InvalidScope unless scope_name?(code) && scope_name?(names[code])
+          names[code]
+        end
+        result.merge(scope_names: selected, plan_ids: [])
+      rescue InvalidCoupon
+        raise InvalidScope
+      end
 
       def serialize(row, now)
         snap = row.snapshot

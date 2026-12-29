@@ -97,7 +97,9 @@ class MiniProgramSessionRolesTest < ActionDispatch::IntegrationTest
     buyer_page("staff/application", original)
     staff = switch(STAFF, original)
     [ staff, original, nil ].each do |snapshot|
-      buyer_page("staff/application", snapshot, status: :conflict)
+      %w[staff/application membership/benefits?area_id=1 coupons/1 pass_cards/1].each do |path|
+        buyer_page(path, snapshot, status: :conflict)
+      end
       %w[staff/application/resubmit staff/application/skill membership_purchases/1/payment/query pass_purchases/1/payment/query].each do |path|
         post route(path), params: {}, as: :json, headers: auth(@token, snapshot)
         assert_response :conflict

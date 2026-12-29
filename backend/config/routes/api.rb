@@ -16,6 +16,8 @@ namespace :api do
     post "session/role/staff", to: "session_roles#staff", format: false
     post "session/role/user", to: "session_roles#user", format: false
     resource :me, only: %i[show update], controller: :profiles
+    get "account/cancellation/progress", to: "account_cancellations#progress", format: false
+    get "account/cancellation/check", to: "account_cancellations#check", format: false
     get "income", to: "income#show", format: false
     get "income/entries", to: "income#entries", format: false
     get "withdrawals", to: "income#withdrawals", format: false
@@ -25,7 +27,7 @@ namespace :api do
     get "withdrawals/:number", to: "income#withdrawal", format: false
     post "withdrawals/:number/cancel", to: "income#cancel", format: false
     resource :points, only: :show, controller: :points, format: false
-    resources :coupons, only: :index, format: false
+    resources :coupons, only: %i[index show], format: false
     resources :coupon_offers, only: :index, format: false do
       post :claim, on: :member
     end
@@ -95,7 +97,7 @@ namespace :api do
     post "pass_purchases/:id/refunds/preview", to: "purchase_refund_actions#pass_preview", format: false
     post "pass_purchases/:id/refunds", to: "purchase_refund_actions#pass_request", format: false
     post "pass_purchases/:purchase_id/gift/status", to: "pass_gifts#progress", format: false
-    resources :pass_cards, only: :index, format: false
+    resources :pass_cards, only: %i[index show], format: false
     post "pass_cards/:id/gift/preview", to: "pass_gifts#preview", format: false
     post "pass_cards/:id/gift", to: "pass_gifts#create", format: false
     post "pass_cards/:id/gift/status", to: "pass_gifts#progress", format: false
@@ -105,6 +107,7 @@ namespace :api do
     post "pass_gifts/status", to: "pass_gifts#receipt", format: false
     resources :pass_offers, only: :index, format: false
     post "pass_offers/:id/quote", to: "pass_offers#quote", format: false
+    get "membership/benefits", to: "membership_benefits#index", format: false
     resource :membership, only: %i[show create] do
       get :quote
     end
@@ -145,6 +148,13 @@ namespace :api do
     get "staff/application", to: "staff_applications#show", format: false
     post "staff/application/resubmit", to: "staff_applications#resubmit", format: false
     post "staff/application/skill", to: "staff_applications#skill", format: false
+    get "staff/maintenance", to: "staff_maintenance#show", format: false
+    post "staff/maintenance/skills", to: "staff_maintenance#skill", format: false
+    get "staff/projects", to: "staff_maintenance#projects", format: false
+    post "staff/projects/:id/preference", to: "staff_maintenance#preference", format: false
+    get "staff/schedule/edit", to: "staff_schedule_edits#show", format: false
+    post "staff/schedule/preview", to: "staff_schedule_edits#preview", format: false
+    post "staff/schedule/confirm", to: "staff_schedule_edits#confirm", format: false
     get "staff/profile", to: "staff#profile", format: false
     get "staff/invitations", to: "staff_orders#invitations", format: false
     get "staff/invitations/:number/:attempt_no", to: "staff_orders#invitation", format: false
