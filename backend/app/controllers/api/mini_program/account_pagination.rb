@@ -6,7 +6,7 @@ module Api
 
       private
 
-      def render_account_page(scope, label)
+      def render_account_page(scope, label, owner_key: :user_id)
         query = request.query_parameters
         raw = query["before_id"]
         before_id = Directory.id(raw) if raw.is_a?(String)
@@ -16,7 +16,7 @@ module Api
         end
 
         result = with_current_user do
-          records = scope.where(user_id: @user.id).order(id: :desc)
+          records = scope.where(owner_key => @user.id).order(id: :desc)
           records = records.where("id < ?", before_id) if before_id
           rows = records.limit(PAGE_SIZE + 1).to_a
           page = rows.first(PAGE_SIZE)
