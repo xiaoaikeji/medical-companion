@@ -327,6 +327,15 @@ class AppointmentChangesTest < ActionDispatch::IntegrationTest
     row = issued
     as_worker { @no = Leave.file!(@session, key: "pending", start_at: @at, end_at: @at + 1.hour, reason: "陪家人去看病") }
     id = "#{@taker.id}-#{@no}"
+    get admins_leaves_path(progress: "orders", q: @no, page: 999)
+    assert_select "input[type=search][name=q][value=?]", @no
+    assert_select "a[href=?]", admins_leave_path(id, progress: "orders", q: @no)
+    get admins_leaves_path(q: @taker.nickname, taker_id: @taker.id)
+    assert_select "tbody tr", count: 1
+    get admins_leaves_path(q: "%", taker_id: @taker.id)
+    assert_select "section.card.flex-fill .empty.flex-fill"
+    assert_select "a[href=?]", admins_leaves_path(taker_id: @taker.id), text: "重置筛选"
+    assert_select "table, .pagination", count: 0
     get admins_leaves_path(progress: "orders")
     assert_response :success
     assert_select "a[href=?]", admins_leave_path(id, progress: "orders")

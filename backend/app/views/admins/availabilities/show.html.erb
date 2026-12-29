@@ -10,23 +10,23 @@
     <%= render layout: "admins/shared/form_section", locals: { title: @people ? "查询条件" : @person.nickname, first: true,
           help: "各小程序共用排班。开始到结束须连续有班，每段都要允许本项目，资质也要全程有效。" } do %>
       <% if @people %>
-        <div class="col-12 col-md-6">
+        <div class="col-12 col-md-6 flex-grow-1">
           <%= f.label :person_id, "服务人员", class: "form-label required" %>
           <%= f.select :person_id, @people.map { |name, id| ["#{name} · ##{id}", id] },
                 { selected: @person&.id, include_blank: true }, required: true, class: "form-select", placeholder: "选择服务人员", data: { enhanced_select: "search" } %>
         </div>
       <% end %>
-      <div class="col-12 col-md-6">
+      <div class="col-12 col-md-6 flex-grow-1">
         <%= f.label :service_id, "服务项目", class: "form-label required" %>
         <%= f.select :service_id, @services.map { |s| ["#{s.name} · #{s.duration || '未设'} 分钟#{'（' + Service::STATES[s.state] + '）' unless s.state == 'selling'}", s.id] },
               { selected: @service&.id, include_blank: true }, required: true, class: "form-select", placeholder: "选择服务项目", data: { enhanced_select: "search", submit_on_change: true } %>
       </div>
-      <div class="col-12 col-md-6">
+      <div class="col-12 col-md-6 flex-grow-1">
         <%= f.label :day, "预约日期", class: "form-label required" %>
         <%= render "admins/shared/date_field", name: "day", id: "day", label: "预约日期", value: @day, required: true, clearable: false %>
       </div>
       <% if @service %>
-        <div class="col-12 col-md-6">
+        <div class="col-12 col-md-6 flex-grow-1">
           <% if @hospital %>
             <%= f.label :campus, "到院地点", class: "form-label required" %>
             <%= f.select :campus, @campuses.map { |h| ["#{h.name} · #{h.area.full_path}#{'（停用）' unless h.enabled?}", h.id] },
@@ -39,7 +39,7 @@
         </div>
       <% end %>
       <% if @skills&.any? %>
-        <div class="col-12 col-md-6">
+        <div class="col-12 col-md-6 flex-grow-1">
           <div class="form-label d-flex align-items-center gap-1">
             用户指定能力
             <%= render "admins/shared/field_help", label: "查看指定能力说明", text: "仅在用户明确要求时选择。所选能力必须全部具备，并在服务全程有效。" %>
@@ -90,7 +90,7 @@
       <% if available %>
         <div class="row g-2">
           <% start_periods(@result.ranges).each do |period, ranges| %>
-            <div class="col-12 col-sm-6 col-lg-4">
+            <div class="col-12 col-sm-6 col-lg-4 flex-grow-1">
               <div class="bg-success-lt rounded p-3 h-100">
                 <div class="fw-medium mb-1"><%= period %></div>
                 <% ranges.each do |range| %><div class="h2 mb-0 font-monospace"><%= range %></div><% end %>

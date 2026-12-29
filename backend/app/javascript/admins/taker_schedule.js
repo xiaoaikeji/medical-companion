@@ -134,7 +134,7 @@ document.addEventListener("DOMContentLoaded", () => {
       button.dataset.editDay = day;
       button.setAttribute("aria-pressed", String(day === current));
       const name = dates ? day.slice(5).replace("-", "/") + " " + label(day) : label(day);
-      const text = make("span", "fw-medium", name);
+      const text = make("span", dates ? "fw-medium small" : "fw-medium", name);
       if (changes.has(day)) {
         text.append(make("span", "ms-1", "•"));
         button.title = "有未保存的修改";

@@ -7,12 +7,16 @@ module Admins
       rows = Taker.joins("CROSS JOIN LATERAL jsonb_array_elements(takers.profile#>'{schedule,leaves}') AS request")
         .where("request ? 'items'").select("takers.id, takers.nickname, request AS application")
       rows = rows.where(id: @filters[:taker_id]) if @filters[:taker_id]
+      if @filters[:q]
+        term = "%#{Taker.sanitize_sql_like(@filters[:q])}%"
+        rows = rows.where("takers.nickname ILIKE :term OR request->>'no' LIKE :term", term: term)
+      end
       if @filters[:progress] == "orders"
         rows = rows.where("EXISTS (SELECT FROM jsonb_array_elements(request->'items') item WHERE item->>'result' IS NULL)")
       elsif @filters[:progress] == "pending"
         rows = rows.where("request->>'status' = 'pending' AND (request->>'end_at')::timestamptz > ?", Time.current)
       end
-      @pagy, @rows = pagy(rows.order(Arel.sql("request#>>'{history,0,at}' DESC, takers.id DESC")))
+      @pagy, @rows = paged_list(rows.order(Arel.sql("request#>>'{history,0,at}' DESC, takers.id DESC, request->>'no' DESC")))
       @context = @filters.merge(page: (@pagy.page if @pagy.page > 1)).compact
     end
 
@@ -54,7 +58,8 @@ module Admins
         @desk_path = admins_tasks_path(@filters.merge(list_page_params))
         return
       end
-      @filters = { progress: params[:progress].presence_in(%w[pending orders]), taker_id: Directory.id(params[:taker_id]) }.compact
+      @filters = { progress: params[:progress].presence_in(%w[pending orders]), taker_id: Directory.id(params[:taker_id]),
+        q: params.permit(:q)[:q]&.strip&.first(100).presence }.compact
     end
 
     def load_leave

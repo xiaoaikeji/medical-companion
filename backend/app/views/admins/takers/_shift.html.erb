@@ -11,11 +11,11 @@
     <% end %>
     <div class="col-12">
       <div class="form-hint mb-2">跨日请拆成两段，例如当天 22:00–24:00、次日 00:00–02:00。</div>
-      <div class="nav nav-segmented" role="radiogroup" aria-label="项目范围">
+      <div class="nav nav-segmented w-100" role="radiogroup" aria-label="项目范围">
         <% { "all" => "全部可接项目", "only" => "仅指定项目" }.each do |choice, label| %>
           <% id = "scope-#{index}-#{choice}" %>
           <%= radio_button_tag "#{prefix}[scope]", choice, limited == (choice == "only"), id: id, class: "nav-link-input visually-hidden d-block" %>
-          <%= label_tag id, label, class: "nav-link" %>
+          <%= label_tag id, label, class: "nav-link col px-1" %>
         <% end %>
       </div>
     </div>

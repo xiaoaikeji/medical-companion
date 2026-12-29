@@ -50,7 +50,7 @@
       <div id="leave-order-<%= row.id %>" class="list-group-item d-flex align-items-center gap-3 flex-wrap py-3">
         <div class="flex-fill text-break">
           <div class="fw-medium"><%= row.item["name"] %> · <%= row.order_no %></div>
-          <div class="text-secondary mt-1">原预约　<%= admin_list_time(Time.zone.iso8601(item["at"])) %> · <%= flow::KINDS[item["kind"]] %></div>
+          <div class="text-secondary mt-1">原预约　<%= admin_list_time(Time.zone.iso8601(item["at"])) %> <span class="text-nowrap">· <%= flow::KINDS[item["kind"]] %></span></div>
           <% if item["result"] %>
             <div class="mt-1"><%= flow::OPERATIONS[item["result"]] %>　<%= item["opinion"] %></div>
           <% elsif options.empty? %>
@@ -68,7 +68,7 @@
       </div>
       <% if options.any? %>
         <%= render layout: "admins/shared/action_dialog", locals: { modal_id: "item-#{row.id}", title: "核对请假关联订单",
-              url: @url, submit_label: "确认办理", icon: :check, fields: { "订单编号" => row.order_no, "服务人员" => fields["服务人员"],
+              url: @url, scrollable: true, submit_label: "确认办理", icon: :check, fields: { "订单编号" => row.order_no, "服务人员" => fields["服务人员"],
               "原预约时间" => admin_list_time(Time.zone.iso8601(item["at"])), "请假原因" => @leave["reason"] } } do %>
           <%= hidden_field_tag :version, @leave["version"] %>
           <%= hidden_field_tag :order_id, row.id %>
@@ -114,7 +114,7 @@
 </section>
 <% actions.each do |key, label, description, icon| %>
   <%= render layout: "admins/shared/action_dialog", locals: { modal_id: "leave-#{key}", title: label,
-        url: @url, submit_label: label, icon: icon, fields: fields } do %>
+        url: @url, scrollable: true, submit_label: label, icon: icon, fields: fields } do %>
     <%= hidden_field_tag :operation, key %>
     <%= hidden_field_tag :version, @leave["version"] %>
     <p><%= description %></p>

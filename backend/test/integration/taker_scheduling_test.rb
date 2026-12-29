@@ -251,6 +251,7 @@ class TakerSchedulingTest < ActionDispatch::IntegrationTest
     get admins_availability_path(args)
     assert_select "input[name='skills[]'][type=checkbox]"
     assert_select "#available-starts .badge", text: "当天可约"
+    assert_select "#available-starts .row > .flex-grow-1 .font-monospace"
     assert_preview_help
     refute_includes response.body, "排班无法连续覆盖"
     ServiceSkill.replace!(@service, [ [ a.id, b.id ] ])
