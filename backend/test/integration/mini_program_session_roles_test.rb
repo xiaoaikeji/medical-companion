@@ -92,6 +92,24 @@ class MiniProgramSessionRolesTest < ActionDispatch::IntegrationTest
     assert_raises(MiniProgramRole::Changed) { staff_session(fresh).transaction { flunk } }
   end
 
+  test "application and purchase checks require the original user role even when the worker is the same person" do
+    original = read_role
+    buyer_page("staff/application", original)
+    staff = switch(STAFF, original)
+    [ staff, original, nil ].each do |snapshot|
+      buyer_page("staff/application", snapshot, status: :conflict)
+      %w[staff/application/resubmit staff/application/skill membership_purchases/1/payment/query pass_purchases/1/payment/query].each do |path|
+        post route(path), params: {}, as: :json, headers: auth(@token, snapshot)
+        assert_response :conflict
+        assert_equal "role_changed", response.parsed_body["code"]
+      end
+    end
+    current = switch(USER, staff)
+    buyer_page("staff/application", original, status: :conflict)
+    buyer_page("staff/application", current)
+    buyer_page("staff/application", token: @device)
+  end
+
   test "a worker cannot use buyer materials, saved documents, directories or favorites until switching back" do
     original = read_role
     staff = switch(STAFF, original)

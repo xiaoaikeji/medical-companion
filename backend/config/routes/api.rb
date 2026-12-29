@@ -140,6 +140,11 @@ namespace :api do
     post "staff/compensations/:number", to: "staff_compensations#create", format: false
     get "staff/appointments/:number/:attempt_no/materials", to: "staff_materials#show", format: false
     post "staff/appointments/:number/:attempt_no/materials/read", to: "staff_materials#read", format: false
+    post "membership_purchases/:id/payment/query", to: "purchase_payments#fees", format: false
+    post "pass_purchases/:id/payment/query", to: "purchase_payments#passes", format: false
+    get "staff/application", to: "staff_applications#show", format: false
+    post "staff/application/resubmit", to: "staff_applications#resubmit", format: false
+    post "staff/application/skill", to: "staff_applications#skill", format: false
     get "staff/profile", to: "staff#profile", format: false
     get "staff/invitations", to: "staff_orders#invitations", format: false
     get "staff/invitations/:number/:attempt_no", to: "staff_orders#invitation", format: false

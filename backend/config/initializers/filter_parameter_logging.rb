@@ -11,7 +11,7 @@ Rails.application.config.filter_parameters += [
   /\A(?:app|map|notification_settings|storage_settings|wechat_pay|credentials)(?:\z|\[|%5b)/i,
   /\A(?:contact|organization|refund|group_notice)(?:\z|\[|%5b)/i,
   # SQL bind logging sees these JSON columns as a whole, including legacy values.
-  /\A(?:settings|details|payload|response_data|error_message|payment_data|refund_data)\z/i,
+  /\A(?:settings|details|audit|note|role_version|payload|response_data|error_message|payment_data|refund_data)\z/i,
   /\A(?:name|remark|gender|age)\z/i,
   /\A(?:taker|qualification|binding_form|area|hospital|directory_reason|booking_settings|setting_token)(?:\z|\[|%5b)/i,
   /\Alevel(?:\z|\[|%5b)/i, :membership, :gift, :review, :confirmation, :adjustment, :point_settings, :passw, :email, :secret, :token, :_key, :crypt, :salt, :certificate, :otp, :ssn, :cvv, :cvc,

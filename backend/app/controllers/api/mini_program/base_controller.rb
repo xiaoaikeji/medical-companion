@@ -83,7 +83,8 @@ module Api
         raise MiniProgramSession::Expired unless @identity
         @user = @identity.user
         MiniProgramLogin.check_account!(@identity, @user)
-        if controller_name.in?(%w[patients patient_actions favorites people people_catalog]) || controller_name.start_with?("appointment")
+        if controller_name.start_with?("appointment") ||
+            controller_name.in?(%w[patients patient_actions favorites people people_catalog staff_applications purchase_payments])
           MiniProgramRole.check_buyer!(@identity, session_token, role_version)
         end
       end
