@@ -15,6 +15,7 @@ namespace :api do
     resource :me, only: %i[show update], controller: :profiles
     resource :points, only: :show, controller: :points, format: false
     resources :coupons, only: :index, format: false
+    resources :membership_purchases, only: :index, format: false
     resource :membership, only: %i[show create] do
       get :quote
     end
