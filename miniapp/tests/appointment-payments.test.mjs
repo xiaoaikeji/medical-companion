@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { accountRuntime, credential, delayed, expired, ok, plain } from './account-runtime.mjs'
 
-const names = 'payAppointment, payAppointmentSupplement, queryAppointmentPayment, queryAppointmentSupplementPayment'
+const names = 'coverAppointment, payAppointment, payAppointmentSupplement, queryAppointmentPayment, queryAppointmentSupplementPayment'
 const order = { owner: 'a', number: '261229000041', amount_due: 5200, version: 7 }
 const segment = '261229000092'
 const params = { timeStamp: '1780000000', nonceStr: 'a'.repeat(32), package: 'prepay_id=example_1-2',
@@ -148,4 +148,52 @@ test('changed account, context, renewal or displayed price discards late prepara
   b.uni.requestPayment = options => { b.profile.value = { user_no: 'b' }; options.success() }
   await assert.rejects(b.payAppointment(order))
   assert.equal(b.calls.length, 1)
+})
+
+const zero = { ...order, amount_due: 0, status: 'pending_settlement', payment_status: 'settling' }
+const covered = { ...paid, status: 'pending_confirmation', payment_status: 'covered',
+  paid: 0, amount_due: 0, paid_at: null, expires_at: null }
+
+test('zero-cash settlement is a separate owner action without a cashier, ticket or payment query', async () => {
+  const rt = start([ok({ ...covered, internal: 'not for display' })])
+  assert.deepEqual(plain(await rt.coverAppointment(zero)), covered)
+  assert.equal(rt.calls.length, 1)
+  assert.equal(rt.calls[0].method, 'POST')
+  assert.ok(rt.calls[0].url.endsWith('/appointments/' + order.number + '/payment/cover'))
+  assert.deepEqual(plain(rt.calls[0].data), { version: order.version })
+  assert.equal(rt.opens.length, 0)
+  assert.equal(rt.writes.length, 0)
+})
+
+test('no settlement on cash, unknown, wrong owner, wrong step, supplement or stale state', async () => {
+  const rt = start([])
+  for (const change of [{ amount_due: 1 }, { amount_due: null }, { owner: 'b' }, { status: 'coordinating' },
+    { payment_status: 'covered' }, { parent_number: segment }, { segment_number: segment }, { version: -1 }]) {
+    await assert.rejects(rt.coverAppointment({ ...zero, ...change }))
+  }
+  await assert.rejects(rt.coverAppointment(zero, 'ticket'))
+  assert.equal(rt.calls.length, 0)
+  for (const change of [{ version: 7 }, { number: segment }, { segment_number: segment }, { paid: 1 },
+    { paid_at: paid.paid_at }, { expires_at: ready.expires_at }, { payment_status: 'paid' }, { amount_due: null },
+    { extension_review: true }, { review: true }, { status: 'completed' }]) {
+    await assert.rejects(start([ok({ ...covered, ...change })]).coverAppointment(zero))
+  }
+})
+
+test('concurrent, stale or ambiguous zero-cash confirmations cannot trigger automatic submission or a cashier', async () => {
+  const late = delayed(ok(covered))
+  const rt = start([late.handler])
+  const task = rt.coverAppointment(zero)
+  await late.started
+  await assert.rejects(rt.coverAppointment(zero))
+  rt.profile.value = { user_no: 'b' }
+  late.release()
+  await assert.rejects(task)
+  assert.equal(rt.calls.length, 1)
+  for (const failure of [new Error('offline'), { statusCode: 409, data: { code: 'appointment_payment_unavailable' } }]) {
+    const app = start([failure])
+    await assert.rejects(app.coverAppointment(zero))
+    assert.equal(app.calls.length, 1)
+    assert.equal(app.opens.length, 0)
+  }
 })
