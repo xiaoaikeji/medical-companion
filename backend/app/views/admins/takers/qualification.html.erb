@@ -2,7 +2,9 @@
 <% content_for :title, title %>
 <% content_for :head do %><%= javascript_include_tag "admins/taker_proofs", defer: true %><% end %>
 <%= render layout: "admins/shared/list_page_header", locals: { title: title, icon: :user } do %>
-  <%= admin_action_link "返回档案", admins_taker_path(@taker, @context), icon: :arrow_left %>
+  <%= link_to admins_taker_path(@taker, @context), class: "btn text-nowrap px-1 px-sm-3", aria: { label: "返回档案" } do %>
+    <%= render "layouts/admins/icon", name: :arrow_left %>返回<span class="d-none d-sm-inline">档案</span>
+  <% end %>
 <% end %>
 <div class="row g-3">
   <div class="<%= class_names("col-12 d-flex flex-column gap-3", "col-xl-8" => @item.persisted?) %>">

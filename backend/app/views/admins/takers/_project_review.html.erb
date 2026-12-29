@@ -1,7 +1,12 @@
 <% matches = @review.projects.map { |service| [service, @review.restrictions(service)] } %>
+<% issues = @review.eligibility.identity_issues %>
+<% if issues.any? %>
+  <div class="card-body flex-grow-0 text-warning"><%= issues.join("、") %>，暂不能接新单。</div>
+<% end %>
 <% if matches.empty? %>
-  <span class="text-secondary">当前没有未归档的服务项目。</span>
+  <%= render "admins/shared/list_empty", icon: :settings, title: "暂无可核对的服务项目" %>
 <% else %>
+<div class="card-body">
   <% eligible = matches.count { |_, reasons| reasons.empty? } %>
   <div class="nav nav-pills gap-1 mb-3" role="group" aria-label="按项目匹配结果筛选">
     <% [["all", "全部", matches.size], ["matched", "已匹配", eligible], ["limited", "未匹配", matches.size - eligible]].each do |key, text, count| %>
@@ -73,4 +78,6 @@
       <% end %>
     <% end %>
   </div>
+</div>
+<%= render "record_pages", label: "服务项目" %>
 <% end %>

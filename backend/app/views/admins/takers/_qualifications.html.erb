@@ -1,6 +1,11 @@
+<%# locals: (items:) %>
 <%= render "admins/shared/enhanced_select_assets" %>
-<%= render layout: "admins/shared/form_section", locals: { title: "技能与资质", first: local_assigns[:first_section] || false, help: "可先登记，再绑定账号。每项单独认定，结果会影响可接项目，不改变入驻状态。" } do %>
-  <% if @choices.any? %>
+<div class="card-header gap-1">
+  <h2 class="card-title mb-0">技能与资质</h2>
+  <%= render "admins/shared/field_help", label: "查看技能与资质说明", text: "可先登记，再绑定账号。每项单独认定，结果会影响可接项目，不改变入驻状态。" %>
+</div>
+<% if @choices.any? %>
+  <div class="card-body flex-grow-0">
     <%= form_with url: qualification_admins_taker_path(@taker), method: :get, class: "col-12 col-lg-8 col-xxl-6" do |f| %>
       <% URI.decode_www_form(@context.to_query).each do |key, value| %>
         <%= hidden_field_tag key, value, id: nil %>
@@ -14,33 +19,31 @@
         <div class="col-auto"><%= render "admins/shared/submit_button", label: "登记", icon: :plus %></div>
       </div>
     <% end %>
-  <% end %>
-  <% if @items.empty? %>
-    <div class="col-12 text-secondary">暂无登记记录</div>
-  <% else %>
-    <div class="col-12">
-      <div class="list-group list-group-flush">
-        <% @items.each do |item| %>
-          <div class="list-group-item px-0">
-            <div class="row align-items-center g-2">
-              <div class="col-12 col-md-4 d-flex align-items-center gap-2">
-                <span class="text-secondary text-nowrap"><%= Skill::KINDS[item.skill.kind] %></span>
-                <div class="fw-medium flex-fill min-w-0"><%= render "admins/shared/list_text", text: item.skill.name, multiline: true %></div>
-              </div>
-              <div class="col-auto col-md-3 d-flex flex-wrap gap-2">
-                <%= qualification_badge(item) %>
-                <% if item.renewal_result %><span class="text-secondary"><%= item.renewal_result %></span><% end %>
-              </div>
-              <div class="<%= class_names("col text-secondary small", "col-12 order-last col-sm order-sm-0" => item.expires_at.present?) %>"><%= item.expires_at ? "到期 #{admin_list_time(item.expires_at)}" : "未设到期时间" %></div>
-              <div class="col-auto ms-auto">
-                <% label = item.reviewable? ? "审核" : "查看" %>
-                <%= admin_action_link label, qualification_admins_taker_path(@taker, @context.merge(skill_id: item.skill_id)),
-                      icon: :eye, classes: "btn-sm btn-outline-primary" %>
-              </div>
-            </div>
+  </div>
+<% end %>
+<% if items.empty? %>
+  <%= render "admins/shared/list_empty", icon: :settings, title: "暂无技能与资质登记记录" %>
+<% else %>
+  <div class="list-group list-group-flush">
+    <% items.each do |item| %>
+      <div class="list-group-item" data-skill-id="<%= item.skill_id %>">
+        <div class="row align-items-center g-2">
+          <div class="col-12 col-md-4 d-flex align-items-center gap-2">
+            <span class="text-secondary text-nowrap"><%= Skill::KINDS[item.skill.kind] %></span>
+            <div class="fw-medium flex-fill min-w-0"><%= render "admins/shared/list_text", text: item.skill.name, multiline: true %></div>
           </div>
-        <% end %>
+          <div class="col-auto col-md-3 d-flex flex-wrap gap-1">
+            <%= qualification_badges(item) %>
+          </div>
+          <div class="<%= class_names("col text-secondary small", "col-12 order-last col-sm order-sm-0" => item.expires_at.present?) %>"><%= item.expires_at ? "到期 #{admin_list_time(item.expires_at)}" : "未设到期时间" %></div>
+          <div class="col-auto ms-auto">
+            <% label = item.reviewable? ? "审核" : "查看" %>
+            <%= admin_action_link label, qualification_admins_taker_path(@taker, @context.merge(skill_id: item.skill_id)),
+                  icon: :eye, classes: "btn-sm btn-outline-primary" %>
+          </div>
+        </div>
       </div>
-    </div>
-  <% end %>
+    <% end %>
+  </div>
+  <%= render "record_pages", label: "技能与资质" %>
 <% end %>

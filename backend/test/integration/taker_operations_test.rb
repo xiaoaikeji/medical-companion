@@ -185,9 +185,14 @@ class TakerOperationsTest < ActionDispatch::IntegrationTest
     later = 5.months.from_now.strftime("%Y-%m-%dT15:00")
     submit(@cert, proofs: [ photo ], expires_at: later)
     assert_equal "续证待审核", item.reload.renewal_result
+    get admins_taker_path(@row)
+    %w[qualifications review-history].each do |id|
+      assert_equal %w[审核通过 续证待审核], css_select("##{id} [data-skill-id='#{@cert.id}'] .badge").map(&:text)
+    end
     get qualification_admins_taker_path(@row, skill_id: @cert.id)
     column = "main .col-xl-8.gap-3"
     assert_equal [ @row.name, "当前记录", "本次续证" ], css_select("#{column} > section.card .card-title").map(&:text)
+    assert_select ".page-header a[aria-label='返回档案']"
     assert_select "#{column} > div.card [data-bs-target='#approve']", count: 1
     assert_select "main aside > section.card .card-title", text: "办理记录"
     assert_equal old, [ item.proof_ids, item.expires_at ]
@@ -278,12 +283,29 @@ class TakerOperationsTest < ActionDispatch::IntegrationTest
     assert_equal 0, @row.taker_skills.sole.status
   end
 
+  test "blank records fill their tab without stretching the overview or removing registration" do
+    get admins_taker_path(@row)
+    assert_select ".tab-content.d-grid.flex-fill" do
+      assert_select "#qualifications.flex-fill #skill_id"
+      assert_select "#qualifications .empty-title", text: "暂无技能与资质登记记录"
+      assert_select "#review-history .card.h-100 .empty-title", text: "暂无单项办理记录"
+      assert_select "#overview .card.h-100", count: 0
+      assert_select "[data-taker-pages]", count: 0
+    end
+    submit(@skill)
+    get admins_taker_path(@row)
+    assert_select "#qualifications .empty, #review-history .empty, #qualifications.flex-fill", count: 0
+    assert_select "#review-history .card-header a.btn:not(.btn-sm)[href='#admission']"
+    assert_select "[data-skill-id=?]", @skill.id.to_s, count: 2
+  end
+
   test "opening an item from review history preserves the tab and list context" do
     submit(@cert, proofs: [ photo ], expires_at: @future)
     context = { q: "杨", page: 2 }
     get admins_taker_path(@row, context)
     item = context.merge(skill_id: @cert.id, via: "history")
     assert_select "#review-history a[href=?]", qualification_admins_taker_path(@row, item)
+    assert_select "#qualifications [data-taker-pages], #review-history [data-taker-pages]", count: 2
     get qualification_admins_taker_path(@row, item)
     back = admins_taker_path(@row, context.merge(anchor: "review-history"))
     assert_select "a[href=?]", back
