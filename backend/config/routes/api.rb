@@ -121,6 +121,23 @@ namespace :api do
     post "patients/:id/documents", to: "patient_actions#save_document", format: false
     resources :patients, only: %i[index create show], format: false
     patch "patients/:id", to: "patients#update", format: false
+    get "staff/leaves", to: "staff_leaves#index", format: false
+    post "staff/leaves/preview", to: "staff_leaves#preview", format: false
+    post "staff/leaves", to: "staff_leaves#create", format: false
+    post "staff/leaves/:no/withdraw", to: "staff_leaves#withdraw", format: false
+    get "staff/availability", to: "staff_leaves#availability", format: false
+    post "staff/availability", to: "staff_leaves#change_availability", format: false
+    post "staff/appointments/:number/:attempt_no/exit", to: "staff_leaves#request_exit", format: false
+    get "staff/appointments/:number/:attempt_no/exit_result", to: "staff_leaves#exit_result", format: false
+    get "staff/completed_orders", to: "staff_reviews#completed", format: false
+    get "staff/completed_orders/:number/review", to: "staff_reviews#internal", format: false
+    post "staff/completed_orders/:number/review", to: "staff_reviews#submit", format: false
+    get "staff/reviews", to: "staff_reviews#index", format: false
+    get "staff/reviews/:number", to: "staff_reviews#show", format: false
+    post "staff/reviews/:number/appeal", to: "staff_reviews#appeal", format: false
+    get "staff/compensations", to: "staff_compensations#index", format: false
+    get "staff/compensations/:number", to: "staff_compensations#show", format: false
+    post "staff/compensations/:number", to: "staff_compensations#create", format: false
     get "staff/profile", to: "staff#profile", format: false
     get "staff/invitations", to: "staff_orders#invitations", format: false
     get "staff/invitations/:number/:attempt_no", to: "staff_orders#invitation", format: false
