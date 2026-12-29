@@ -1,7 +1,7 @@
 // A submission is one request. Keep the parts in memory and never stage
 // an individual picture under a public URL or an account-independent key.
 const MAX_BYTES = 10 * 1024 * 1024
-const routes = /^(?:appointments\/\d{12}\/(?:complaints|review\/photos)|staff\/(?:completed_orders\/\d{12}\/review|reviews\/\d{12}\/appeal)\/photos)$/
+const routes = /^(?:appointments\/\d{12}\/(?:complaints|review\/photos)|staff\/application|staff\/(?:completed_orders\/\d{12}\/review|reviews\/\d{12}\/appeal)\/photos)$/
 
 function rejectPhoto(message = '请重新选择图片') {
   const error = new Error(message)

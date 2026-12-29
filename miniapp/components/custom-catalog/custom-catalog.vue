@@ -69,7 +69,7 @@ function failedCover(item) {
         <view class="description">
           <view class="name">{{ item.name }}<text v-if="home" class="duration">{{ item.duration }}</text></view>
           <view v-if="item.reason || item.summary" class="summary" :class="{ reason: item.reason }">{{ item.reason || item.summary }}</view>
-          <view class="price">¥{{ secondPrice(item) }}<text v-if="!home && item.unit">/{{ item.unit }}</text><text v-if="!home" class="unit">{{ item.duration }}</text></view>
+          <view class="price">¥{{ secondPrice(item) }}<text v-if="!home && item.unit" class="price-text">/{{ item.unit }}</text><text v-if="!home" class="price-text unit">{{ item.duration }}</text></view>
         </view>
         <view class="reserve">
           <!-- #ifdef PEIZHEN_PREVIEW -->
@@ -176,7 +176,7 @@ function failedCover(item) {
 .compact .reserve { position:static; flex:none; width:106rpx; line-height:70rpx; font-size:23rpx; }
 .compact .summary { white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
 .compact .price { font-size:32rpx; line-height:42rpx; }
-.compact .price text { font-size:22rpx; }
+.compact .price .price-text { font-size:22rpx; }
 .compact .unit { font-size:22rpx; color:var(--care-muted); margin-left:8rpx; font-weight:400; white-space:nowrap; }
 .compact .name { line-height:1.35; overflow-wrap:anywhere; }
 .compact .summary.reason { white-space:normal; }

@@ -102,3 +102,21 @@ test('in-flight quote and confirmation exclude repeated taps, stale replies and 
     assert.equal(app.calls.filter(c => c.url.endsWith('/membership_purchases')).length, 1)
   }
 })
+
+test('bind a fee quote and confirmation to the initiating role even after a round trip', async () => {
+  const user = { status: 1, role: 'user', can_enter: true, role_version: 'a'.repeat(64) }
+  const staff = { ...user, role: 'staff', role_version: 'b'.repeat(64) }
+  const returned = { ...user, role_version: 'c'.repeat(64) }
+  const rt = start([ok(user), ok(quote), ok(staff), ok(returned), ok(quote),
+    { statusCode: 409, data: { code: 'purchase_payment_unavailable' } }])
+  const role = await rt.readSessionRole()
+  const shown = await rt.asBuyer(role, get, rt)
+  const current = await rt.switchSessionRole(await rt.switchSessionRole(role, 'staff'), 'user')
+  await assert.rejects(rt.asBuyer(current, rt.confirmMembershipFee, shown))
+  const fresh = await rt.asBuyer(current, get, rt)
+  await assert.rejects(rt.asBuyer(current, rt.confirmMembershipFee, fresh), { code: 'purchase_payment_unavailable' })
+  await assert.rejects(rt.asBuyer(current, rt.confirmMembershipFee, fresh))
+  assert.equal(rt.calls[1].header['X-Role-Version'], user.role_version)
+  assert.equal(rt.calls[5].header['X-Role-Version'], returned.role_version)
+  assert.equal(rt.calls.length, 6)
+})

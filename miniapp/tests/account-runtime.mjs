@@ -57,7 +57,13 @@ export function accountRuntime(resource, names, replies, saved = credential('a')
   app.value = pageApp
   const context = demo === undefined ? { ...common, ...auth } : { ...common, ...auth, demoMode: demo }
   const page = evaluate('request/account-page', context, 'readAccountPage, readAccountItem, postAppointmentAction, nonEmptyText, positiveInt, nonNegativeInt, parseTimestamp')
-  const cashier = resource === 'appointment-payments' ? evaluate('utils/wechat-pay', { uni }, 'requestWechatPayment') : {}
+  const cashier = ['appointment-payments', 'purchase-checkout'].includes(resource) ? {
+    ...evaluate('utils/wechat-pay', { uni }, 'requestWechatPayment'),
+    ...evaluate('request/cashier-params', page, 'cashierParams'),
+  } : {}
+  if (resource === 'purchase-checkout') {
+    Object.assign(cashier, evaluate('request/purchase-payments', { ...context, ...page }, 'queryMembershipPayment, queryPassPayment'))
+  }
   const staff = resource === 'staff-orders' ? evaluate('request/staff-projection', {}, 'projectInvitation, projectStaffPage, projectAssignment') : {}
   const plan = ['appointment-overtime', 'staff-overtime'].includes(resource)
     ? evaluate('request/overtime-plan', { ...page }, 'quantity, validTime, planKeys, readPlan') : {}

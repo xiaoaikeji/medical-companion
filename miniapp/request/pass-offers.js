@@ -64,17 +64,26 @@ export async function quotePassOffer(target, selection) {
   return checkedQuote(target, selection)
 }
 
-// A zero-due quote alone never issues a card. Keep the confirmation and
-// request key out of the display model and bind them to this login.
+// Each quote is scoped to the selected action. A reservation cannot issue a
+// covered card, and neither confirmation is part of the display model.
 const previews = new WeakMap()
 
 export async function previewPassCover(role, target, selection, key) {
-  check(arguments.length === 4 && role && role === currentBuyerRole() && typeof key === 'string' &&
-    /^[a-zA-Z0-9_-]{1,64}$/.test(key))
-  return asBuyer(role, () => checkedQuote(target, selection, { role, key }))
+  check(arguments.length === 4)
+  return preview(role, target, selection, key, 'cover')
 }
 
-async function checkedQuote(target, selection, cover) {
+export async function previewPassPurchase(role, target, selection, key) {
+  check(arguments.length === 4)
+  return preview(role, target, selection, key, 'purchase')
+}
+
+function preview(role, target, selection, key, action) {
+  check(role && role === currentBuyerRole() && typeof key === 'string' && /^[a-zA-Z0-9_-]{1,64}$/.test(key))
+  return asBuyer(role, () => checkedQuote(target, selection, { role, key, action }))
+}
+
+async function checkedQuote(target, selection, intent) {
   check(record(target) && record(selection) &&
     Object.keys(selection).every(key => ['use_points', 'coupon_id'].includes(key)))
   const { owner, area_id } = target
@@ -97,8 +106,8 @@ async function checkedQuote(target, selection, cover) {
   check(!pending.has(offer.id))
   pending.add(offer.id)
   try {
-    if (cover) data.key = cover.key
-    const endpoint = cover ? '/cover/preview' : '/quote'
+    if (intent) data.key = intent.key
+    const endpoint = intent ? '/' + intent.action + '/preview' : '/quote'
     const row = await requestForUser('pass_offers/' + offer.id + endpoint, {
       method: 'POST', data, expectedStatus: 200,
     }, owner)
@@ -111,14 +120,15 @@ async function checkedQuote(target, selection, cover) {
       (couponId !== null || discount_cents === 0) && (use_points || points === 0) &&
       (points === 0) === (offset_cents === 0) && offer.price_cents - discount_cents - offset_cents === due_cents)
     const quote = { area_id, offer: current, coupon_id: couponId, discount_cents, points, offset_cents, due_cents }
-    if (cover) {
-      check(due_cents === 0 && typeof row.confirmation === 'string' && /^[a-f0-9]{64}$/.test(row.confirmation))
+    if (intent) {
+      check(intent.action === 'cover' ? due_cents === 0 : positiveInt(due_cents))
+      check(intent.role === currentBuyerRole() && typeof row.confirmation === 'string' && /^[a-f0-9]{64}$/.test(row.confirmation))
       const snapshot = JSON.stringify(quote)
       const verifyPreview = () => {
         verify()
-        check(cover.role === currentBuyerRole() && JSON.stringify(quote) === snapshot)
+        check(intent.role === currentBuyerRole() && JSON.stringify(quote) === snapshot)
       }
-      previews.set(quote, { verifyPreview, owner, data: { ...data, confirmation: row.confirmation } })
+      previews.set(quote, { action: intent.action, verifyPreview, owner, data: { ...data, confirmation: row.confirmation } })
     }
     return quote
   } finally {
@@ -127,8 +137,18 @@ async function checkedQuote(target, selection, cover) {
 }
 
 export async function confirmPassCover(role, quote, confirmed) {
+  check(arguments.length === 3 && confirmed === true)
+  return confirm(role, quote, 'cover')
+}
+
+export async function confirmPassPurchase(role, quote, confirmed) {
+  check(arguments.length === 3 && confirmed === true)
+  return confirm(role, quote, 'purchase')
+}
+
+async function confirm(role, quote, action) {
   const original = previews.get(quote)
-  check(arguments.length === 3 && confirmed === true && role && role === currentBuyerRole() && original)
+  check(role && role === currentBuyerRole() && original?.action === action)
   original.verifyPreview()
   const offerId = quote.offer.id
   check(!pending.has(offerId))
@@ -137,11 +157,18 @@ export async function confirmPassCover(role, quote, confirmed) {
   // purchase before another attempt instead of replaying on a new login.
   previews.delete(quote)
   try {
-    const row = await asBuyer(role, requestForUser, 'pass_offers/' + offerId + '/cover', {
+    const row = await asBuyer(role, requestForUser, 'pass_offers/' + offerId + '/' + action, {
       method: 'POST', expectedStatus: 200, data: { ...original.data, confirmed: true },
     }, original.owner)
     original.verifyPreview()
     check(record(row))
+    if (action === 'purchase') {
+      const { id, number, state, due, expires_at } = row
+      const expires = parseTimestamp(expires_at)
+      check(Object.keys(row).length === 5 && positiveInt(id) && typeof number === 'string' && /^\d{12}$/.test(number) &&
+        state === 'reserved' && positiveInt(due) && due === quote.due_cents && expires !== null && expires > Date.now())
+      return { id, number, state, due, expires_at }
+    }
     const { id, number, offer_id, card_id, version, status, due_cents, paid_cents, covered_at } = row
     check(positiveInt(id) && positiveInt(card_id) && offer_id === offerId && nonNegativeInt(version) &&
       typeof number === 'string' && /^\d{12}$/.test(number) && status === 'covered' &&

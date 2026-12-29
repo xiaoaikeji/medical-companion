@@ -33,14 +33,14 @@ watch(() => props.groups, () => { missing.value = {} })
     <view class="banner">
       <image src="/static/care/guide.png" class="guide" mode="aspectFit" />
       <view class="byline">{{ byline }}</view>
-      <view class="slogan">“陪诊服务<view>价格清单”</view></view>
+      <view class="slogan">“陪诊服务<view class="slogan-sub">价格清单”</view></view>
     </view>
     <view class="directory">
       <view v-if="active" class="categories">
         <view v-for="group in groups" :key="group.id" class="category" :class="{ active: active.id === group.id }"
           aria-role="tab" :aria-selected="active.id === group.id" hover-class="pressed" @tap="emit('group', group.id)">
           <image v-if="active.id === group.id" class="curve" src="/static/care/c-curve.svg" />
-          <text>{{ group.name }}</text>
+          <text class="category-label">{{ group.name }}</text>
         </view>
       </view>
       <view class="city-row" :aria-role="switchable ? 'button' : 'text'" @tap="switchable && emit('choose')">
@@ -48,13 +48,13 @@ watch(() => props.groups, () => { missing.value = {} })
         <text class="switch" v-if="switchable">切换城市 ›</text>
       </view>
     </view>
-    <view v-if="status" class="empty">{{ status.title }}<button v-if="status.action" @tap="emit('retry')">{{ status.action }}</button></view>
+    <view v-if="status" class="empty">{{ status.title }}<button v-if="status.action" class="empty-action" @tap="emit('retry')">{{ status.action }}</button></view>
     <!-- #ifdef PEIZHEN_PREVIEW -->
-    <view v-else-if="failed" class="empty">暂时无法读取服务价格<button @tap="emit('retry')">重新加载</button></view>
+    <view v-else-if="failed" class="empty">暂时无法读取服务价格<button class="empty-action" @tap="emit('retry')">重新加载</button></view>
     <view v-else-if="!region" class="empty">
       {{ switchable ? '按实际服务地点选择城市' : '暂未开放预约，已有订单仍可查看' }}
-      <button v-if="switchable" @tap="emit('choose')">选择城市</button>
-      <button v-else @tap="emit('orders')">查看订单</button>
+      <button v-if="switchable" class="empty-action" @tap="emit('choose')">选择城市</button>
+      <button v-else class="empty-action" @tap="emit('orders')">查看订单</button>
     </view>
     <view v-else-if="loading" class="empty">正在加载价格…</view>
     <view v-else-if="!active" class="empty">当前地区暂无服务</view>
@@ -95,7 +95,7 @@ watch(() => props.groups, () => { missing.value = {} })
         <view v-if="group.items.length" class="pick-group">{{ group.name }}</view>
         <view v-for="item in group.items" :key="item.id" class="pick-item" @tap="emit('service', item.id)">
           <view>{{ item.name }}<view v-if="item.reason" class="timing warn">{{ item.reason }}</view></view>
-          <text>{{ item.price }} 元/{{ item.unit }} ›</text>
+          <text class="pick-price">{{ item.price }} 元/{{ item.unit }} ›</text>
         </view>
       </view>
     </custom-panel>
@@ -110,12 +110,12 @@ watch(() => props.groups, () => { missing.value = {} })
 .guide { position:absolute; top:21rpx; right:6rpx; height:350rpx; width:322rpx; }
 .byline { font-size:25rpx; font-weight:600; letter-spacing:5rpx; margin-bottom:20rpx; }
 .slogan { font-weight:900; font-size:59rpx; line-height:1.17; letter-spacing:-2rpx; transform:skewX(-9deg); color:#171712; }
-.slogan view { padding-left:80rpx; }
+.slogan .slogan-sub { padding-left:80rpx; }
 .directory,.items,.empty { background:white; border-radius:22rpx; overflow:hidden; }
 .directory { padding-bottom:24rpx; }
 .categories { background:linear-gradient(105deg,#ea4c93,#ea4751); display:flex; }
 .category { flex:1; min-height:44px; height:86rpx; font-size:max(13px,28rpx); color:white; position:relative; display:flex; align-items:center; justify-content:center; }
-.category text { position:relative; }
+.category .category-label { position:relative; }
 /* #ifndef PEIZHEN_PREVIEW */
 .categories { overflow-x:auto; }
 .category { min-width:max-content; padding:0 10rpx; }
@@ -147,12 +147,12 @@ watch(() => props.groups, () => { missing.value = {} })
 .plus { font-size:31rpx; font-weight:650; color:#ca5c23; margin-bottom:12rpx; }
 .spacer { height:144rpx; }
 .bar { position:fixed; left:0; right:0; padding:35rpx 42rpx 13rpx; bottom:calc(max(49px,108rpx) + env(safe-area-inset-bottom)); background:white; border-radius:34rpx 34rpx 0 0; box-shadow:0 -4rpx 28rpx #4037110c; z-index:4; }
-.pick,.empty button { border:0; line-height:max(44px,96rpx); font-size:35rpx; border-radius:60rpx; color:white; background:#ed752d; }
+.pick,.empty .empty-action { border:0; line-height:max(44px,96rpx); font-size:35rpx; border-radius:60rpx; color:white; background:#ed752d; }
 .pressed { opacity:.72; }
-.pick::after,.empty button::after { border:0; }
-.empty button { width:60%; font-size:30rpx; margin-top:28rpx; }
+.pick::after,.empty .empty-action::after { border:0; }
+.empty .empty-action { width:60%; font-size:30rpx; margin-top:28rpx; }
 .pick-item { min-height:104rpx; font-size:30rpx; justify-content:space-between; border-bottom:1px solid #eef1f1; }
 .pick-group { font-size:26rpx; color:#956044; padding:15rpx 16rpx; background:#fff9e4; border-radius:12rpx; }
-.pick-item text { flex:none; color:#ac501f; }
+.pick-item .pick-price { flex:none; color:#ac501f; }
 @media(max-width:340px) { .items { padding:5rpx 24rpx; } .entry { gap:16rpx; } }
 </style>

@@ -121,7 +121,7 @@ const covered = { id: 62, number: '270101205634', offer_id: 41, card_id: 104, ve
   status: 'covered', due_cents: 0, paid_cents: 0, covered_at: '2027-01-01T01:02:00.125Z' }
 const key = 'new_pass_12'
 async function purchase(replies) {
-  const rt = accountRuntime('pass-offers', 'previewPassCover,confirmPassCover', [ok(buyer), ...replies])
+  const rt = accountRuntime('pass-offers', 'previewPassCover,confirmPassCover,previewPassPurchase,confirmPassPurchase', [ok(buyer), ...replies])
   rt.profile.value = { user_no: 'a' }
   const role = await rt.readSessionRole()
   return { ...rt, role, preview: () => rt.previewPassCover(role, target, selection, key) }
@@ -186,5 +186,47 @@ test('new identity, changed display, lost response and 401 never silently submit
     await assert.rejects(s.confirmPassCover(s.role, shown, true))
     await assert.rejects(s.confirmPassCover(s.role, shown, true))
     assert.equal(s.calls.filter(call => call.url.endsWith('/cover')).length, 1)
+  }
+})
+
+const positive = { ...quote, confirmation: 'f'.repeat(64) }
+const reservation = { id: 42, number: '270101205635', state: 'reserved', due: quote.due_cents,
+  expires_at: new Date(Date.now() + 900000).toISOString() }
+
+test('reserve only the buyer-reviewed positive amount, without a cashier or a card', async () => {
+  const rt = await purchase([ok(positive), ok(reservation), ok(preview), ok(covered)])
+  const shown = await rt.previewPassPurchase(rt.role, target, selection, key)
+  assert.deepEqual(plain(shown), quote)
+  const params = { area_id: 5, version: 0, use_points: true, coupon_id: 13, key }
+  assert.match(rt.calls[1].url, /\/pass_offers\/41\/purchase\/preview$/)
+  assert.deepEqual(plain(rt.calls[1].data), params)
+  await assert.rejects(rt.confirmPassCover(rt.role, shown, true))
+  await assert.rejects(rt.confirmPassPurchase(rt.role, plain(shown), true))
+  await assert.rejects(rt.confirmPassPurchase(rt.role, shown, 'true'))
+  assert.deepEqual(plain(await rt.confirmPassPurchase(rt.role, shown, true)), reservation)
+  assert.match(rt.calls[2].url, /\/pass_offers\/41\/purchase$/)
+  assert.deepEqual(plain(rt.calls[2].data), { ...params, confirmed: true, confirmation: positive.confirmation })
+  await assert.rejects(rt.confirmPassPurchase(rt.role, shown, true))
+  assert.equal(rt.calls.length, 3)
+  const free = await rt.preview()
+  await assert.rejects(rt.confirmPassPurchase(rt.role, free, true))
+  assert.deepEqual(plain(await rt.confirmPassCover(rt.role, free, true)), covered)
+  for (const call of rt.calls.slice(1)) assert.equal(call.header['X-Role-Version'], buyer.role_version)
+})
+
+test('mismatches, already expired reservation, wrong action and no channel never generate a new reservation', async () => {
+  for (const malformed of [preview, quote, { ...positive, confirmation: 'x'.repeat(64) }, { ...positive, area_id: 9 }]) {
+    const rt = await purchase([ok(malformed)])
+    await assert.rejects(rt.previewPassPurchase(rt.role, target, selection, key))
+  }
+  for (const answer of [ok(covered), { statusCode: 409, data: { code: 'purchase_payment_unavailable' } }, expired,
+    ...[{ number: 'bad' }, { id: -1 }, { due: 0 }, { due: reservation.due - 1 }, { state: 'paid' },
+      { expires_at: '2020-01-02T01:02:03.456Z' }, { expires_at: null }, { payment_params: {} }]
+      .map(change => ok({ ...reservation, ...change }))]) {
+    const rt = await purchase([ok(positive), answer])
+    const shown = await rt.previewPassPurchase(rt.role, target, selection, key)
+    await assert.rejects(rt.confirmPassPurchase(rt.role, shown, true))
+    await assert.rejects(rt.confirmPassPurchase(rt.role, shown, true))
+    assert.equal(rt.calls.filter(call => call.url.endsWith('/purchase')).length, 1)
   }
 })

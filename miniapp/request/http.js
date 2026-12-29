@@ -75,6 +75,8 @@ export async function requestApp(appId, path, { method = 'GET', data, upload, to
         method = 'POST'
       }
       // #endif
+      // A JSON write must never depend on a transport's default form encoding.
+      if (data !== undefined && method !== 'GET') options.header['content-type'] = 'application/json'
       response = await uni.request({ ...options, method, data })
     }
   } catch {

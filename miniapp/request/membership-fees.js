@@ -1,5 +1,5 @@
 import { nonEmptyText, positiveInt, nonNegativeInt } from './account-page.js'
-import { demoMode, isSessionAppCurrent, profile, requestForUser, signedIn, unverifiedRenewals } from '../store/session.js'
+import { currentBuyerRole, demoMode, isSessionAppCurrent, profile, requestForUser, signedIn, unverifiedRenewals } from '../store/session.js'
 import { configurationStatus } from '../store/app-configuration.js'
 
 // Only the exact offer shown by this flow may be confirmed. Do not expose the
@@ -51,14 +51,14 @@ export async function quoteMembershipFee(owner, target) {
       throw new Error('会员报价未获确认，请重新核对')
     }
     const display = Object.freeze({ ...offer })
-    quotes.set(display, { owner, renewal, confirmation: result.confirmation })
+    quotes.set(display, { owner, renewal, role: currentBuyerRole(), confirmation: result.confirmation })
     return display
   })
 }
 
 export async function confirmMembershipFee(offer) {
   const proof = quotes.get(offer)
-  if (arguments.length !== 1 || !proof) throw new Error('请先重新核对会员报价')
+  if (arguments.length !== 1 || !proof || proof.role !== currentBuyerRole()) throw new Error('请先重新核对会员报价')
   const { owner, renewal, confirmation } = proof
   return post(owner, renewal, 'membership_purchases', { confirmation }, row => {
     if (!fields(row, ['id', 'number', 'title', 'state', 'price', 'credit', 'due']) ||

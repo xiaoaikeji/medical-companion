@@ -196,10 +196,15 @@ async function scopedRequest(role, name, path, options) {
   }
 }
 
-// The account spans both roles. Still bind a read to the exact active page.
-export async function requestCancellationCheck(role, section) {
-  if (!['check', 'progress'].includes(section)) throw changedRole()
-  return scopedRequest(role, role?.role, 'account/cancellation/' + section, { expectedStatus: 200 })
+// Only checks, never a cancellation or a waiver. Bind both roles to the initiating page.
+export async function requestCancellationCheck(role, section, data) {
+  const path = 'account/cancellation/' + section
+  if (arguments.length === 2 && ['check', 'progress'].includes(section)) {
+    return scopedRequest(role, role?.role, path, { expectedStatus: 200 })
+  }
+  if (arguments.length !== 3 || !['preview', 'benefits/confirm'].includes(section) ||
+      !data || typeof data !== 'object' || Array.isArray(data)) throw changedRole()
+  return scopedRequest(role, role?.role, path, { method: 'POST', expectedStatus: 200, data })
 }
 
 export async function requestForStaff(role, path, options = {}) {
@@ -225,10 +230,11 @@ export async function requestForUser(path, options, owner) {
   const version = unverifiedRenewals.value
   const generation = roleGeneration
   const buyerPath = /^(?:patients|appointments|people)(?:[/?]|$)|^services\/(?:favorites(?:\?|$)|\d+\/(?:favorite|view)(?:\?|$))/.test(path)
-    || /^pass_offers\/[1-9]\d*\/cover(?:\/preview)?$/.test(path)
+    || /^pass_offers\/[1-9]\d*\/(?:cover|purchase)(?:\/preview)?$/.test(path)
+    || /^membership_purchases(?:\/quote)?$/.test(path)
     || /^staff\/application(?:\/|$)/.test(path)
     || /^(?:membership\/benefits(?:\?|$)|(?:coupons|pass_cards)\/[1-9]\d*$)/.test(path)
-    || /^(?:membership_purchases|pass_purchases)\/[1-9]\d*\/payment\/query$/.test(path)
+    || /^(?:membership_purchases|pass_purchases)\/[1-9]\d*\/payment\/(?:query|checkout)$/.test(path)
   if (buyerPath && roleRequired) {
     if (owner !== undefined && owner !== roleOwner) throw changedRole()
     return scopedRequest(buyerScope, 'user', path, options)

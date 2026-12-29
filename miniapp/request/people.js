@@ -94,7 +94,12 @@ function review(row) {
   if (!fields(row, ['version', 'name', 'rating', 'content']) || !positiveInt(version) ||
       !positiveInt(rating) || rating > 5 || !optionalText(content)) return null
   if (name !== '匿名用户' && !(nonEmptyText(name) && Array.from(name).length === 3 && name.endsWith('＊＊'))) return null
-  return { id, version, rating, name, content }
+  const item = { id, version, rating, name, content }
+  if (own(row, 'photo_count')) {
+    if (!positiveInt(row.photo_count)) return null
+    item.photo_count = row.photo_count
+  }
+  return item
 }
 
 export async function readPeople(input) {

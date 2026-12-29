@@ -68,11 +68,11 @@ const shortcuts = computed(() => props.entries || [])
       </scroll-view>
       <view class="gift" aria-role="button" hover-class="bc-press" @tap="emit('gift')">
         <image class="box" src="/static/care/gift.png" mode="aspectFit" />
-        <view><view class="gift-title"><text>孝心卡</text> 温暖相伴</view>把就医陪伴送给牵挂的家人</view>
+        <view><view class="gift-title"><text class="gift-brand">孝心卡</text> 温暖相伴</view>把就医陪伴送给牵挂的家人</view>
         <text class="send">查看赠卡</text>
       </view>
       <view class="support">
-        <custom-consultation><view class="contact"><image src="/static/care/guide.png" mode="aspectFill" />客服</view></custom-consultation>
+        <custom-consultation><view class="contact"><image class="contact-icon" src="/static/care/guide.png" mode="aspectFill" />客服</view></custom-consultation>
       </view>
     </view>
     <!-- #endif -->
@@ -81,11 +81,11 @@ const shortcuts = computed(() => props.entries || [])
     <view class="footer">
       <!-- #ifdef PEIZHEN_PREVIEW -->
       <picker class="scenario" aria-label="开发预览，切换地区和服务场景" :range="scenarios" @change="emit('scenario', $event.detail.value)">
-        <view>{{ appName }} · {{ banner ? banner.footer : '切换场景' }}</view>
+        <view class="scenario-text">{{ appName }} · {{ banner ? banner.footer : '切换场景' }}</view>
       </picker>
       <!-- #endif -->
       <!-- #ifndef PEIZHEN_PREVIEW -->
-      <view v-if="appName" class="scenario"><view>{{ appName }}</view></view>
+      <view v-if="appName" class="scenario"><view class="scenario-text">{{ appName }}</view></view>
       <!-- #endif -->
       <view class="links">
         <!-- #ifdef PEIZHEN_PREVIEW -->
@@ -135,14 +135,14 @@ const shortcuts = computed(() => props.entries || [])
 .gift { display:flex; align-items:center; padding:0 80rpx 0 8rpx; gap:16rpx; height:102rpx; margin:14rpx 22rpx 0; background:linear-gradient(110deg,#fff7e7,#fbeadd 65%,#fff3d1); color:#57341f; font-size:21rpx; border-radius:12rpx; }
 .box { width:80rpx; height:86rpx; transform:rotate(-13deg); }
 .gift-title { color:#352820; font-weight:650; font-size:28rpx; }
-.gift-title text { color:#b46222; font-style:italic; font-size:32rpx; }
+.gift-title .gift-brand { color:#b46222; font-style:italic; font-size:32rpx; }
 .send { margin-left:auto; background:#af5824; color:white; border-radius:30rpx; padding:5rpx 12rpx; }
 .support { position:absolute; right:0; bottom:22rpx; }
 .contact { width:82rpx; height:136rpx; border-radius:10rpx 0 0 10rpx; background:#fff5ec; color:#c04a0d; border:1px solid #f2cdad; font-size:24rpx; font-weight:600; display:flex; align-items:center; justify-content:center; flex-direction:column; }
-.contact image { width:60rpx; height:68rpx; }
+.contact .contact-icon { width:60rpx; height:68rpx; }
 /* #endif */
 .footer { text-align:center; padding:74rpx 0 84rpx; color:#75736f; }
 .scenario { font-weight:600; font-size:28rpx; }
-.scenario view, .links { line-height:44px; }
+.scenario .scenario-text, .links { line-height:44px; }
 .links { display:flex; font-size:22rpx; justify-content:center; gap:25rpx; }
 </style>

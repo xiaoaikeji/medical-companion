@@ -35,9 +35,9 @@ const otherFees = computed(() => [props.item.excluded || props.item.feeNotice])
       <image v-else class="visual fallback" mode="aspectFit" src="/static/care/guide.png" />
       <view class="fade" />
       <view class="caption">
-        <text>{{ byline }}</text>
-        <view>服务指南</view>
-        <view class="emphasis">
+        <text class="caption-byline">{{ byline }}</text>
+        <view class="caption-line">服务指南</view>
+        <view class="caption-line emphasis">
           <!-- #ifdef PEIZHEN_PREVIEW -->
           {{ item.perVisit ? '按次服务' : duration ? duration + '服务' : '项目介绍' }}
           <!-- #endif -->
@@ -50,7 +50,7 @@ const otherFees = computed(() => [props.item.excluded || props.item.feeNotice])
     <view class="summary">
       <view class="top">
         <view class="subject">{{ item.name }}</view>
-        <view class="price">{{ item.price }}<text>元{{ item.unit ? '/' + item.unit : '' }}</text></view>
+        <view class="price">{{ item.price }}<text class="price-unit">元{{ item.unit ? '/' + item.unit : '' }}</text></view>
       </view>
       <view class="meta">
         <view>{{ region }}<text v-if="!booking.reason"> · {{ booking.advance }}</text></view>
@@ -71,20 +71,20 @@ const otherFees = computed(() => [props.item.excluded || props.item.feeNotice])
     <view v-for="(tab,index) in ['服务介绍','下单须知']" :key="tab" class="tab" :class="{ active: (index === 1) === terms }"
       aria-role="tab" :aria-selected="(index === 1) === terms" @tap="terms = index === 1">
       <image v-if="(index === 1) === terms" class="curve" src="/static/care/c-curve.svg" />
-      <text>{{ tab }}</text>
+      <text class="tab-label">{{ tab }}</text>
     </view>
   </view>
   <view class="content">
     <!-- #ifdef PEIZHEN_PREVIEW -->
     <view v-if="!booking.reason" class="match" aria-role="button" hover-class="press" @tap="emit('people')">
-      <text>服务人员</text><text class="who">{{ selected || (person ? '原人员不可约，请重选' : '平台安排') }} ›</text>
+      <text class="match-text">服务人员</text><text class="match-text who">{{ selected || (person ? '原人员不可约，请重选' : '平台安排') }} ›</text>
     </view>
     <!-- #endif -->
     <template v-if="!terms">
       <view v-if="item.desc || item.tag || item.includes?.length || item.process?.length" class="copy">
         <view v-if="item.desc" class="desc">{{ item.desc }}</view>
         <view v-if="item.tag || item.includes?.length" class="topic">服务内容<text v-if="item.tag" class="tag">{{ item.tag }}</text></view>
-        <view v-for="(line,i) in item.includes" :key="i" class="point"><text>{{ i + 1 }}、</text>{{ line }}</view>
+        <view v-for="(line,i) in item.includes" :key="i" class="point"><text class="point-index">{{ i + 1 }}、</text>{{ line }}</view>
         <view v-if="item.process?.length" class="headline">服务流程</view>
         <view v-for="(step,i) in item.process" :key="i" class="step"><text class="num">{{ i < 9 ? '0' : '' }}{{ i+1 }}</text><text>{{ step }}</text></view>
       </view>
@@ -152,7 +152,7 @@ const otherFees = computed(() => [props.item.excluded || props.item.feeNotice])
   <!-- #ifdef PEIZHEN_PREVIEW -->
   <view class="space" />
   <view class="bottom">
-    <button class="reserve" :disabled="disabled" hover-class="press" @tap="emit('book')">{{ action }}</button>
+    <button class="reserve" :class="{ 'reserve-disabled': disabled }" :disabled="disabled" hover-class="press" @tap="emit('book')">{{ action }}</button>
   </view>
   <!-- #endif -->
 </template>
@@ -164,15 +164,15 @@ const otherFees = computed(() => [props.item.excluded || props.item.feeNotice])
 .fallback { width:44%; }
 .fade { position:absolute; inset:0; background:linear-gradient(to right,transparent 38%,#defbde 42%,transparent 70%),linear-gradient(0deg,#f4f5f9,transparent 25%); }
 .caption { position:absolute; left:39rpx; top:53rpx; font-size:37rpx; font-weight:900; transform:skewX(-8deg); color:#1e2622; line-height:1.22; text-shadow:2rpx 2rpx white; }
-.caption text { font-size:23rpx; border-radius:12rpx; background:#ffdb57; padding:3rpx 12rpx; text-shadow:none; }
-.caption view { margin-top:7rpx; }
+.caption .caption-byline { font-size:23rpx; border-radius:12rpx; background:#ffdb57; padding:3rpx 12rpx; text-shadow:none; }
+.caption .caption-line { margin-top:7rpx; }
 .caption .emphasis { color:#eb7127; font-size:43rpx; }
 .summary { position:relative; margin-top:-53rpx; background:white; border-radius:50rpx; padding:28rpx 32rpx 32rpx; }
 .top,.meta,.match,.brief,.tabs,.tab,.step,.comparison,.save { display:flex; align-items:center; }
 .top,.meta,.match { justify-content:space-between; gap:16rpx; }
 .subject { min-width:0; font-size:42rpx; font-weight:650; overflow-wrap:anywhere; }
 .price { flex:none; font-size:42rpx; font-weight:650; color:#df6b26; }
-.price text { margin-left:5rpx; font-size:25rpx; }
+.price .price-unit { margin-left:5rpx; font-size:25rpx; }
 .meta { color:#60666b; font-size:max(12px,26rpx); }
 .save { flex:none; min-height:44px; gap:8rpx; color:#6d5c49; }
 .restricted { font-size:26rpx; color:#b75222; padding:4rpx 0 20rpx; }
@@ -180,7 +180,7 @@ const otherFees = computed(() => [props.item.excluded || props.item.feeNotice])
 .mark { display:inline-flex; flex:none; width:27rpx; height:27rpx; justify-content:center; align-items:center; border:2rpx solid #884f21; color:#b7571f; font-weight:bold; border-radius:50%; }
 .tabs { background:#f4f5f9; }
 .tab { position:relative; flex:1; height:max(44px,90rpx); justify-content:center; color:#505257; font-size:30rpx; }
-.tab text { position:relative; }
+.tab .tab-label { position:relative; }
 .active { color:#292b2d; font-weight:650; }
 .curve { position:absolute; inset:0; width:100%; height:100%; }
 .active::before { content:''; position:absolute; top:0; bottom:0; width:50%; background:white; }
@@ -188,13 +188,13 @@ const otherFees = computed(() => [props.item.excluded || props.item.feeNotice])
 .active:last-child::before { right:0; }
 .content { background:#fff; font-size:max(13px,28rpx); line-height:1.75; color:#494e52; }
 .match { min-height:44px; margin:0 56rpx; border-bottom:1px solid #edf1ee; }
-.match text:first-child { flex:none; }
+.match .match-text:first-child { flex:none; }
 .who,.help { color:#137b7f; }
 .copy { padding:30rpx 56rpx 64rpx; }
 .topic { color:#222; font-weight:600; margin:24rpx 0 12rpx; }
 .tag { margin-left:22rpx; font-size:24rpx; color:#b85521; }
 .point { padding:6rpx 0; }
-.point text { color:#252825; font-weight:600; }
+.point .point-index { color:#252825; font-weight:600; }
 .headline { font-size:46rpx; color:#202522; line-height:1.3; font-weight:750; text-align:center; padding:38rpx 0; }
 .step { gap:16rpx; margin-top:13rpx; padding:7rpx 20rpx 7rpx 0; background:#f2fcef; border-radius:40rpx; border:1px solid #8cc889; font-size:max(12px,25rpx); }
 .num { flex:none; margin:-8rpx 0 -8rpx -1px; width:62rpx; line-height:60rpx; background:#509e55; color:white; text-align:center; border-radius:32rpx; font-weight:650; }
@@ -214,7 +214,7 @@ const otherFees = computed(() => [props.item.excluded || props.item.feeNotice])
 .bottom { position:fixed; z-index:4; left:0; bottom:0; right:0; border-radius:36rpx 36rpx 0 0; background:white; box-shadow:0 -4rpx 26rpx #32443a0b; padding:20rpx 52rpx calc(18rpx + env(safe-area-inset-bottom)); }
 .space { height:calc(150rpx + env(safe-area-inset-bottom)); background:white; }
 .reserve { line-height:max(44px,96rpx); font-size:max(16px,34rpx); color:white; background:#ed752d; border-radius:80rpx; }
-.reserve[disabled] { background:#e8ecec; color:#62676a; }
+.reserve.reserve-disabled { background:#e8ecec; color:#62676a; }
 .reserve::after { border:0; }
 .press { opacity:.75; }
 </style>

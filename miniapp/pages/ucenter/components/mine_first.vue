@@ -116,14 +116,14 @@ const emit = defineEmits([
     <picker :range="scenarios" @change="emit('scenario', $event.detail.value)"><view class="tools">开发预览 · 测试场景与外观</view></picker>
     <custom-panel v-if="rolePanel && account && account.allowed" title="切换身份" @close="emit('dismiss')">
       <view class="identity-row current-role" aria-disabled="true">
-        <image :src="careIcons.person" aria-hidden="true" />
+        <image class="identity-icon" :src="careIcons.person" aria-hidden="true" />
         <text class="bc-grow">用户端</text>
-        <image class="tick" :src="careIcons.check" aria-hidden="true" />当前身份
+        <image class="identity-icon tick" :src="careIcons.check" aria-hidden="true" />当前身份
       </view>
       <view class="identity-row tostaff" hover-class="bc-press" aria-role="button" @tap="emit('staff')">
-        <image :src="careIcons.work" aria-hidden="true" />
+        <image class="identity-icon" :src="careIcons.work" aria-hidden="true" />
         <view class="bc-grow">服务人员<view class="role-state">{{ account.identity.badge }}</view></view>
-        <text class="bc-link">进入工作台</text><image class="arrow" :src="careIcons.arrow" aria-hidden="true" />
+        <text class="bc-link">进入工作台</text><image class="identity-icon arrow" :src="careIcons.arrow" aria-hidden="true" />
       </view>
     </custom-panel>
     <!-- #endif -->
@@ -202,7 +202,7 @@ const emit = defineEmits([
 .role-caption { display:flex; flex-wrap:wrap; align-items:center; gap:2px 7px; margin-top:3px; font-size:12px; color:#e1f1e9; }
 .member-link { color:#ffe3af; padding:3px 0; white-space:nowrap; }
 .identity-row { display:flex; gap:8px; align-items:center; padding:14px; border-radius:14px; font-size:13px; }
-.identity-row image { width:22px; height:22px; flex:none; }
+.identity-row .identity-icon { width:22px; height:22px; flex:none; }
 .identity-row .bc-grow { font-size:16px; font-weight:600; }
 .current-role { color:#526b5f; background:#f2f6f4; }
 .current-role .tick { width:17px; height:17px; }

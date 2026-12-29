@@ -56,10 +56,10 @@ function projectSkill(entry) {
 function project(raw) {
   check(record(raw))
   const { status, entry, can_apply, can_enter, can_resubmit } = raw
-  check(can_apply === false && typeof can_resubmit === 'boolean' && can_enter === [1, 4].includes(status))
+  check(can_apply === (entry === 'open') && typeof can_resubmit === 'boolean' && can_enter === [1, 4].includes(status))
   const page = { status, can_enter, can_apply, can_resubmit, entry }
   if (entry !== 'existing') {
-    check(['archived', 'closed', 'agreement_unavailable'].includes(entry) && status === null && !can_resubmit && !raw.revision)
+    check(['archived', 'closed', 'agreement_unavailable', 'catalog_unavailable', 'open'].includes(entry) && status === null && !can_resubmit && !raw.revision)
     return Object.freeze(page)
   }
   check([0, 1, 2, 3, 4].includes(status))

@@ -27,7 +27,7 @@ watch(() => props.cards, () => { missing.value = {} })
       <view class="mast">
         <view class="city" :aria-role="canChoose ? 'button' : 'text'" :aria-label="cityText"
           hover-class="press" @tap="canChoose && emit('choose')">
-          <view class="pin" /><text>{{ cityText }}</text><view v-if="canChoose" class="caret" />
+          <view class="pin" /><text class="city-text">{{ cityText }}</text><view v-if="canChoose" class="caret" />
         </view>
         <text class="wordmark">{{ appName }}</text>
         <view v-if="regions.length" class="prices" aria-role="button" hover-class="press" @tap="emit('prices')"><text class="coin">¥</text>服务价格</view>
@@ -50,23 +50,23 @@ watch(() => props.cards, () => { missing.value = {} })
           <swiper-item>
             <view class="poster family" aria-role="button" hover-class="press" @tap="emit('shared')">
               <image class="family-art" mode="aspectFill" src="/static/care/shared.png" />
-              <view class="family-copy">为家人预约<view>长者陪伴</view></view>
+              <view class="family-copy">为家人预约<view class="family-accent">长者陪伴</view></view>
               <view class="seal">查看</view>
             </view>
           </swiper-item>
         </swiper>
         <view class="quick">
           <view class="entry contact" hover-class="press" aria-role="button" @tap="emit('contact')">
-            <image src="/static/care/c-chat.svg" />在线咨询<text>联系平台</text>
+            <image class="entry-icon" src="/static/care/c-chat.svg" />在线咨询<text class="entry-desc">联系平台</text>
           </view>
           <view class="entry plan" hover-class="press" aria-role="button" @tap="emit('plans')">
-            <image src="/static/care/c-plan.svg" />服务套餐<text>按需选卡</text>
+            <image class="entry-icon" src="/static/care/c-plan.svg" />服务套餐<text class="entry-desc">按需选卡</text>
           </view>
           <view class="entry elder" hover-class="press" aria-role="button" @tap="emit('shared')">
-            <image src="/static/care/c-elder.svg" />长者陪伴<text>上门与探访</text>
+            <image class="entry-icon" src="/static/care/c-elder.svg" />长者陪伴<text class="entry-desc">上门与探访</text>
           </view>
           <view class="entry advisor" hover-class="press" aria-role="button" @tap="emit('people')">
-            <image src="/static/care/c-advisor.svg" />陪诊师<text>按专长选人</text>
+            <image class="entry-icon" src="/static/care/c-advisor.svg" />陪诊师<text class="entry-desc">按专长选人</text>
           </view>
         </view>
       </template>
@@ -78,7 +78,7 @@ watch(() => props.cards, () => { missing.value = {} })
         <view v-for="tab in tabs" :key="tab.id" class="choice" :class="{ active: tab.id === category }"
           aria-role="tab" :aria-selected="tab.id === category" hover-class="press" @tap="emit('select', tab.id)">
           <image v-if="tab.id === category" class="curve" src="/static/care/c-curve.svg" />
-          <text>{{ tab.name }}</text>
+          <text class="choice-label">{{ tab.name }}</text>
         </view>
       </view>
       <view v-if="loading && status" class="empty sub">{{ status.title }}</view>
@@ -110,13 +110,13 @@ watch(() => props.cards, () => { missing.value = {} })
           hover-class="press" @tap="emit('service', item.id)">
           <image v-if="item.photo && missing[item.id] !== item.photo" class="photo" mode="aspectFill" :src="item.photo"
             :key="item.photo" :data-photo="item.photo" @error="missing[item.id] = $event.currentTarget.dataset.photo" />
-          <view v-else class="photo fallback"><image src="/static/care/c-advisor.svg" />暂无图片</view>
+          <view v-else class="photo fallback"><image class="fallback-icon" src="/static/care/c-advisor.svg" />暂无图片</view>
           <view class="info">
             <view class="name">{{ item.name }}</view>
             <view v-if="item.reason || item.summary" class="summary" :class="{ restricted: item.reason }">{{ item.reason || item.summary }}</view>
             <view v-if="item.duration && !item.perVisit" class="duration"><view class="clock" />{{ item.duration }}</view>
             <view class="amount">
-              <view class="price">{{ item.price }}<text>元{{ item.unit ? '/' + item.unit : '' }}</text></view>
+              <view class="price">{{ item.price }}<text class="price-unit">元{{ item.unit ? '/' + item.unit : '' }}</text></view>
               <view class="reserve" :class="{ unavailable: item.reason }">
                 <!-- #ifdef PEIZHEN_PREVIEW -->
                 {{ item.reason ? '查看说明' : '预约' }}
@@ -135,10 +135,10 @@ watch(() => props.cards, () => { missing.value = {} })
       <view class="motto">{{ appName }}<text v-if="banner"> · {{ banner.footer }}</text></view>
       <view v-if="!status || appName" class="links">
         <!-- #ifdef PEIZHEN_PREVIEW -->
-        <text aria-role="button" @tap="emit('orders')">我的订单</text>
-        <text v-if="showRecruitment" aria-role="button" @tap="emit('join')">{{ applied ? '入驻进度' : '申请入驻' }}</text>
+        <text class="link-item" aria-role="button" @tap="emit('orders')">我的订单</text>
+        <text v-if="showRecruitment" class="link-item" aria-role="button" @tap="emit('join')">{{ applied ? '入驻进度' : '申请入驻' }}</text>
         <!-- #endif -->
-        <text aria-role="button" @tap="emit('feedback')">意见反馈</text>
+        <text class="link-item" aria-role="button" @tap="emit('feedback')">意见反馈</text>
       </view>
       <!-- #ifdef PEIZHEN_PREVIEW -->
       <picker :range="scenarios" @change="emit('scenario', $event.detail.value)">
@@ -172,7 +172,7 @@ watch(() => props.cards, () => { missing.value = {} })
 .mast { display:grid; grid-template-columns:1fr 1.15fr 1fr; align-items:center; height:116rpx; }
 .wordmark { font-size:37rpx; letter-spacing:-1rpx; font-weight:850; text-align:center; }
 .city,.prices { display:flex; align-items:center; font-size:27rpx; min-width:0; min-height:44px; color:#1f282e; }
-.city text,.wordmark,.summary { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.city .city-text,.wordmark,.summary { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
 .caret { flex:none; border:7rpx solid transparent; border-bottom:0; border-top:10rpx solid; margin-left:8rpx; }
 .pin { flex:none; width:.68em; height:.68em; position:relative; border:.085em solid; border-radius:60% 60% 60% 15%; transform:rotate(-45deg); margin:-.12em .38em 0 .12em; }
 .pin::after { content:''; position:absolute; inset:22%; border:.08em solid; border-radius:50%; }
@@ -191,16 +191,16 @@ watch(() => props.cards, () => { missing.value = {} })
 .seal { position:absolute; right:29rpx; top:30rpx; height:119rpx; width:119rpx; display:flex; align-items:center; justify-content:center; font-size:39rpx; font-style:italic; font-weight:800; border-radius:50%; background:linear-gradient(145deg,#ff9346,#ef6136); color:#fff9e9; box-shadow:0 6rpx 17rpx #c1541e50,inset 0 3rpx 3rpx #ffe6a0; }
 .family-art { width:39%; height:100%; mask-image:linear-gradient(90deg,#000 67%,transparent); }
 .family-copy { left:34%; width:41%; font-size:40rpx; top:39rpx; }
-.family-copy view { color:#d46031; font-size:46rpx; }
+.family-copy .family-accent { color:#d46031; font-size:46rpx; }
 .quick { display:flex; margin:0 -8rpx; padding:40rpx 0 51rpx; }
 .entry { flex:1; min-width:0; display:flex; flex-direction:column; align-items:center; font-size:27rpx; line-height:38rpx; font-weight:600; text-align:center; }
-.entry image { width:96rpx; height:96rpx; margin-bottom:22rpx; }
-.entry text { color:#60686d; font-size:max(11px,23rpx); font-weight:400; line-height:34rpx; margin-top:5rpx; }
+.entry .entry-icon { width:96rpx; height:96rpx; margin-bottom:22rpx; }
+.entry .entry-desc { color:#60686d; font-size:max(11px,23rpx); font-weight:400; line-height:34rpx; margin-top:5rpx; }
 
 .catalog { padding:0 24rpx; background:linear-gradient(#fff,#f4f6f7 295rpx); }
 .choices { display:flex; background:var(--mist); height:max(44px,84rpx); border-radius:20rpx 20rpx 0 0; overflow:hidden; box-shadow:0 -4rpx 20rpx #2747430d; }
 .choice { flex:1; color:white; display:flex; align-items:center; justify-content:center; font-size:31rpx; font-weight:500; position:relative; }
-.choice text { position:relative; }
+.choice .choice-label { position:relative; }
 /* #ifndef PEIZHEN_PREVIEW */
 .choices { overflow-x:auto; }
 .choice { min-width:max-content; padding:0 10rpx; }
@@ -217,7 +217,7 @@ watch(() => props.cards, () => { missing.value = {} })
 .product + .product { margin-top:26rpx; border-radius:20rpx; }
 .photo { width:204rpx; height:204rpx; flex:none; border-radius:25rpx; background:#eaf5f6; }
 .fallback { font-size:24rpx; color:#567076; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:12rpx; }
-.fallback image { width:68rpx; height:68rpx; opacity:.62; }
+.fallback .fallback-icon { width:68rpx; height:68rpx; opacity:.62; }
 .info { min-width:0; flex:1; display:flex; flex-direction:column; min-height:204rpx; }
 .name { font-size:35rpx; font-weight:650; line-height:49rpx; overflow-wrap:anywhere; }
 .summary { color:#747a7d; font-size:27rpx; line-height:39rpx; margin-top:4rpx; }
@@ -228,7 +228,7 @@ watch(() => props.cards, () => { missing.value = {} })
 .clock::after { transform-origin:bottom; transform:rotate(126deg); }
 .amount { margin-top:auto; display:flex; gap:6rpx; align-items:flex-end; justify-content:space-between; flex-wrap:wrap; }
 .price { color:#e5732f; font-size:44rpx; line-height:1.2; font-weight:500; }
-.price text { font-size:25rpx; margin-left:4rpx; font-weight:500; }
+.price .price-unit { font-size:25rpx; margin-left:4rpx; font-weight:500; }
 .reserve { border-radius:50rpx; min-width:145rpx; text-align:center; font-size:27rpx; font-weight:550; line-height:64rpx; color:#fff; background:linear-gradient(109deg,#43bba9,#39acb2); }
 .unavailable { color:#277c80; background:#e5f8f7; font-size:24rpx; }
 .empty { text-align:center; font-size:37rpx; font-weight:600; color:#61676a; padding:44rpx 30rpx 78rpx; }
@@ -239,8 +239,8 @@ watch(() => props.cards, () => { missing.value = {} })
 .foot { text-align:center; padding:50rpx 26rpx 24rpx; color:#707e84; font-size:max(11px,22rpx); }
 .motto { font-size:26rpx; font-weight:600; color:#73868c; }
 .links,.lab { display:flex; align-items:center; justify-content:center; }
-.links text { padding:0 22rpx; min-height:42px; display:flex; align-items:center; }
-.links text + text::before { content:''; margin-left:-22rpx; margin-right:22rpx; height:20rpx; border-left:1px solid #cfd4d6; }
+.links .link-item { padding:0 22rpx; min-height:42px; display:flex; align-items:center; }
+.links .link-item + .link-item::before { content:''; margin-left:-22rpx; margin-right:22rpx; height:20rpx; border-left:1px solid #cfd4d6; }
 .lab { min-height:40px; }
 .press { opacity:.72; }
 </style>
