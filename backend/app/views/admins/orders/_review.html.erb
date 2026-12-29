@@ -50,7 +50,7 @@
     <% end %>
     <div class="d-flex flex-wrap gap-2 align-items-center">
       <% unless info.changes.include?("评分") %><strong class="h3 text-primary mb-0"><%= review.rating %> 星</strong><% end %>
-      <span><%= public_direction ? "服务人员" : "评价人" %> · <%= fields["实际服务人员"] %></span>
+      <span class="text-break"><%= public_direction ? "服务人员" : "评价人" %> · <%= fields["实际服务人员"] %></span>
       <span class="text-secondary">评价 #<%= review.id %></span>
       <span class="text-secondary ms-sm-auto"><%= stamp %> 提交</span>
     </div>
@@ -116,10 +116,10 @@
   <%= render layout: "admins/shared/action_dialog", locals: { modal_id: modal, title: action, scope: :review_visibility,
         url: review_visibility_admins_order_path(order, @context), submit_label: restore ? "确认恢复" : "确认隐藏",
         icon: restore ? :check : :alert, danger: !restore, scrollable: true } do |f| %>
-    <%= f.hidden_field :id, value: review.id %>
-    <%= f.hidden_field :version, value: review.version %>
-    <%= f.hidden_field :order_version, value: order.lock_version %>
-    <%= f.hidden_field :step, value: restore ? "restore" : "hide" %>
+    <%= f.hidden_field :id, id: nil, value: review.id %>
+    <%= f.hidden_field :version, id: nil, value: review.version %>
+    <%= f.hidden_field :order_version, id: nil, value: order.lock_version %>
+    <%= f.hidden_field :step, id: nil, value: restore ? "restore" : "hide" %>
     <%= render "admins/shared/field_rows", fields: fields.merge("评分" => "#{review.rating} 星") %>
     <p class="mt-3">
       <% if public_direction %>
@@ -128,10 +128,10 @@
         这条评价仍仅供内部核实，不计分。
       <% end %>
     </p>
-    <%= f.label :reason, restore ? "恢复依据" : "隐私问题", class: "form-label required" %>
-    <%= f.text_area :reason, class: "form-control", rows: 3, maxlength: 300, required: true, placeholder: "说明核实情况，不要抄录个人隐私" %>
+    <%= f.label :reason, restore ? "恢复依据" : "隐私问题", for: "#{modal}-reason", class: "form-label required" %>
+    <%= f.text_area :reason, id: "#{modal}-reason", class: "form-control", rows: 3, maxlength: 300, required: true, placeholder: "说明核实情况，不要抄录个人隐私" %>
     <label class="form-check mt-3 mb-0">
-      <%= f.check_box :checked, required: true, class: "form-check-input" %>
+      <%= f.check_box :checked, id: "#{modal}-checked", required: true, class: "form-check-input" %>
       <span class="form-check-label"><%= restore ? "已确认检测通过，隐私问题已解决" : "已核实评价涉及病历、证件或联系方式等隐私" %></span>
     </label>
   <% end %>
