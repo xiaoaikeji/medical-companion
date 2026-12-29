@@ -13,6 +13,21 @@ zh-CN:
         password: 密码
         password_confirmation: 确认密码
         current_password: 当前密码
+      category:
+        name: 分类名称
+        kind: 分类用途
+        parent_id: 上级分类
+        sort_order: 排序
+        state: 分类状态
+        position: 展示位置
+        note: 内部备注
+        description: 简介
+    errors:
+      models:
+        category:
+          attributes:
+            sort_order:
+              in: "必须是 -2147483648 至 2147483647 之间的整数"
   devise:
     failure:
       already_authenticated: 已登录

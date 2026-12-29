@@ -17,6 +17,61 @@ class CatalogTest < ActionDispatch::IntegrationTest
 
   teardown { Catalog.policy, Catalog.source, Memberships.policy = @prior }
 
+  test "category lists fill only the empty state and reset cancelled archive drafts" do
+    get admins_categories_path(kind: "plan")
+    assert_select "main .container-xl.flex-fill section.card.flex-fill .empty-title", text: "暂无套餐分类"
+    assert_select "form.list-search input[name=q]"
+    assert_select "table, .pagination", count: 0
+
+    get admins_categories_path(kind: "service", state: "disabled")
+    assert_select "section.card.flex-fill .empty-title", text: "暂无符合条件的分类"
+    get admins_categories_path(kind: "product", q: "未开设")
+    assert_select "section.card.flex-fill .empty-title", text: "暂无符合条件的分类"
+
+    @child.update!(state: "archived")
+    get admins_categories_path(kind: "product")
+    assert_select "section.card.flex-fill, .empty", count: 0
+    assert_select "tbody td.list-name-wide [data-list-text].text-truncate-2", count: 2
+    assert_select ".modal[data-action-dialog] form input[name='category[archive_reason]'][required]", count: 2
+    assert_select "#category-archive-#{@child.id} input[name='category[state]'][value=disabled]"
+  end
+
+  test "category editor omits the entire branch and keeps the original parent on an invalid move" do
+    grandchild = Category.create!(kind: "product", parent: @child, name: "上门清洁")
+    sibling = Category.create!(kind: "product", parent: @root, name: "收纳")
+    Category.create!(kind: "product", name: "保洁", state: "disabled")
+    parent_ids = -> { css_select("#category_parent_id option").filter_map { |option| option["value"].presence&.to_i } }
+
+    get new_admins_category_path(kind: "product")
+    assert_equal [ @root.id, @child.id, grandchild.id, sibling.id ], parent_ids.call
+    get edit_admins_category_path(@root)
+    assert_empty parent_ids.call
+    get edit_admins_category_path(@child)
+    assert_equal [ @root.id, sibling.id ], parent_ids.call
+
+    patch admins_category_path(@child), params: { category: { parent_id: grandchild.id, lock_version: @child.lock_version, note: "保留修改" } }
+    assert_response :unprocessable_content
+    assert_select ".alert", text: /上级分类.*不能选择自身或下级/
+    assert_select "#category_parent_id option[selected][value=?]", @root.id.to_s
+    assert_select "#category_note[value=?]", "保留修改"
+    assert_equal [ @root.id, sibling.id ], parent_ids.call
+    assert_equal @root.id, @child.reload.parent_id
+  end
+
+  test "category validation reports Chinese names and inclusive sort bounds without losing input" do
+    [ -2_147_483_649, 2_147_483_648 ].each do |value|
+      post admins_categories_path(kind: "plan"), params: { category: { name: " ", sort_order: value, lock_version: "0", note: "核对价格" } }
+      assert_response :unprocessable_content
+      assert_select ".alert", text: /分类名称不能为空.*排序必须是 -2147483648 至 2147483647 之间的整数/
+      assert_select "#sort_order-error", text: "必须是 -2147483648 至 2147483647 之间的整数"
+      assert_select "#category_sort_order[value=?]", value.to_s
+      assert_select "#category_note[value=?]", "核对价格"
+    end
+    [ -2_147_483_648, 2_147_483_647 ].each do |value|
+      assert Category.new(kind: "plan", name: "随访", sort_order: value).valid?
+    end
+  end
+
   test "category scopes, upload, impacts, restore and stale or unauthorized posts" do
     refute @root.update(parent_id: @child.id)
     refute @child.update(parent_id: @other.id)
