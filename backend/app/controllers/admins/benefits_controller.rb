@@ -161,7 +161,7 @@ module Admins
       if @coupon
         @records = Coupon.where(user_id: users)
         @records = @records.where(user_id: @owner.id) if @owner
-        @states = %w[available future held used expired replaced]
+        @states = %w[available future held used expired replaced closed]
       else
         ids = PassCard.where(holder_id: users).select(:pass_purchase_id)
         @records = PassPurchase.where(user_id: users).or(PassPurchase.where(id: ids)).preload(pass_card: :pass_entries)

@@ -8,8 +8,8 @@ module Admins
     def index
       @book = Points::Book.read(@user)
       @recent = @book.operations[flash[:point_operation_id]]
-      @can_adjust = Points.allowed?(current_admin, user_access, :adjust, @user)
-      @can_correct = Points.allowed?(current_admin, user_access, :correct, @user)
+      @can_adjust = @user.status != "cancelled" && Points.allowed?(current_admin, user_access, :adjust, @user)
+      @can_correct = @user.status != "cancelled" && Points.allowed?(current_admin, user_access, :correct, @user)
       # Page only through the verified snapshot, even if a later operation has just committed.
       rows = PointOperation.where(user_id: @user.id, id: ..(@book.operations.keys.last || 0))
       @origins = point_origins
@@ -134,6 +134,7 @@ module Admins
         return render template: "admins/shared/_list_empty", status: :not_found, formats: [ :html ],
           locals: { icon: :wallet, role: "alert", title: "无法访问#{Points.label}账户", description: "用户不存在或不在当前授权范围内，请重新核对。" }
       end
+      return access_denied if @user.status == "cancelled" && action_name != "index"
       action = { "new" => :adjust, "correct" => :correct }.fetch(action_name, :read)
       if action_name.in?(%w[create preview]) && !Points.access(current_admin, user_access).intersect?(%i[adjust correct])
         return access_denied

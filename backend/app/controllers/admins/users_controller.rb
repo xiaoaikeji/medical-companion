@@ -1,6 +1,6 @@
 module Admins
   class UsersController < BaseController
-    STATUSES = { "active" => "正常", "disabled" => "已停用" }.freeze
+    STATUSES = { "active" => "正常", "disabled" => "已停用", "cancelled" => "已注销" }.freeze
     FOLLOW_STATUSES = { "subscribed" => "已关注", "unsubscribed" => "已取消关注" }.freeze
 
     def index

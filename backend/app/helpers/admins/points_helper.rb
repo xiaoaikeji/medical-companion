@@ -75,6 +75,8 @@ module Admins::PointsHelper
       "已退回 #{op.entries.sum(&:points)} #{Points.unit}"
     when "revoke"
       "追回了此前赠送的 #{op.amount} #{Points.unit}"
+    when "waive"
+      "本人注销时放弃 #{op.amount} #{Points.unit}"
     when "manual_sub"
       "从 #{op.entries.size} 笔#{Points.label}中扣减了 #{op.amount} #{Points.unit}"
     when "expire"
@@ -89,6 +91,7 @@ module Admins::PointsHelper
     debits = point_batch_debits[batch.entry.id]
     amounts = {
       "已用" => debits["spend"], "人工扣减" => debits["manual_sub"], "已追回" => debits["revoke"],
+      "注销放弃" => debits["waive"],
       "抵扣欠分" => batch.entry.points - batch.remaining - debits.values.sum,
       "已到期" => debits["expire"] + batch.free - available, "冻结" => batch.held
     }
@@ -143,7 +146,7 @@ module Admins::PointsHelper
         case op.kind
         when "spend", "revoke"
           op.allocation.each { |id, n| totals[id.to_i][op.kind] += n }
-        when "manual_sub", "expire"
+        when "manual_sub", "expire", "waive"
           op.entries.each { |entry| totals[entry.source_id][op.kind] -= entry.points }
         end
       end

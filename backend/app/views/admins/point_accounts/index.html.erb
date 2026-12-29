@@ -31,7 +31,7 @@
             <td class="px-2 text-nowrap" data-label="最近变动"><%= admin_list_time(row["changed"]&.in_time_zone) %></td>
             <td class="px-2 marketing-actions"><div class="d-flex flex-wrap flex-xl-nowrap gap-1">
               <%= admin_action_link "明细", path, icon: :eye, classes: "btn-sm btn-info px-2" %>
-              <% if @can_adjust %><%= admin_action_link "调整", new_admins_user_point_path(user, back: @back), icon: :edit, classes: "btn-sm btn-outline-primary px-2" %><% end %>
+              <% if @can_adjust && user.status != "cancelled" %><%= admin_action_link "调整", new_admins_user_point_path(user, back: @back), icon: :edit, classes: "btn-sm btn-outline-primary px-2" %><% end %>
             </div></td>
             <%= render "admins/shared/record_toggle" %>
           </tr>
