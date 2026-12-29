@@ -81,6 +81,36 @@ module Appointments
       end
     end
 
+    # Read the current checklist without fetching document values, refreshing
+    # the order, recording a view or granting access to any document.
+    def self.owner_progress(session, id)
+      Patient.select(:id, *Patient::REVISIONS.values).scoping do
+        with_owner(session, id) do |order, data, patient|
+          fact = PatientOrders.facts(order)
+          raise Patients::Denied if fact.assignment == "accepted" && !fact.eligible
+
+          required, view, missing, pending, allowed = data.values_at("required_documents", "view_documents", "missing", "pending", "authorized_documents")
+          unless [ required, view, missing, pending, allowed ].all? { |types| Patients::OrderAccess.types?(types) } &&
+              (missing - required).empty? && (view - required).empty? && (allowed - view).empty? && (allowed & missing).empty?
+            raise Catalog::Error, "请核实本单材料清单"
+          end
+          if data["confirmed_at"].blank?
+            raise Patients::Denied unless required.empty? && fact.eligible &&
+              order.snapshot["requires_presence"] == true && order.snapshot["required_documents"] == []
+          end
+          raise Patients::Denied if data["progress"] == "consent" && !fact.eligible || data["progress"] == "waiting" && fact.eligible
+          if allowed.any?
+            raise Patients::Denied unless fact.eligible && data["assignment"] == fact.assignment_key &&
+              allowed.all? { |type| data.dig("revisions", type.to_s) == patient[Patient::REVISIONS.fetch(type)] }
+          end
+          raise Patients::Denied unless pending == view - allowed
+
+          { version: order.lock_version, progress: data["progress"], required: required,
+            missing: missing, pending: pending, due_at: data["due_at"] }
+        end
+      end
+    end
+
     def self.supply!(session, id, version:, patient_version:, type:, value:)
       with_owner(session, id) do |order, data, person|
         raise Patients::Conflict, "本单材料已变化" unless order.lock_version == version && person.lock_version == patient_version
