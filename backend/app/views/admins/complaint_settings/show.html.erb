@@ -8,12 +8,13 @@
   <%= f.hidden_field :revision, value: @revision %>
   <%= render layout: "admins/shared/configuration_card", locals: { title: "投诉办理时限", settings: true,
         title_help: "两项都从下单人提交投诉时开始计算。修改只对新投诉生效。" } do %>
-    <% { "respond_hours" => ["首次回应", "需要经办人实际回应。自动回执不算。"],
+    <% { "respond_hours" => ["首次回应时限", "需要经办人实际回应。自动回执不算。"],
          "resolve_hours" => ["反馈时限", "给出结论，或说明进展和后续安排。反馈进展后仍要跟进。"] }.each do |key, (label, help)| %>
       <%= render layout: "admins/shared/settings_row", locals: { form: f, field: key, label: label, required: true, help: help } do %>
-        <div class="input-group">
-          <%= f.text_field key, value: @hours[key], required: true, size: nil, inputmode: "numeric", autocomplete: "off", class: "form-control" %>
-          <span class="input-group-text">小时</span>
+        <div class="input-group flex-nowrap">
+          <%= f.text_field key, value: @hours[key], required: true, size: nil, inputmode: "numeric", autocomplete: "off", class: "form-control",
+                aria: { describedby: f.field_id(key, :unit) } %>
+          <span id="<%= f.field_id(key, :unit) %>" class="input-group-text col-4 col-sm-2 justify-content-center px-1">小时</span>
         </div>
       <% end %>
     <% end %>
