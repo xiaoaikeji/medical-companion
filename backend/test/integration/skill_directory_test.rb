@@ -25,7 +25,26 @@ class SkillDirectoryTest < ActionDispatch::IntegrationTest
     get admins_skills_path(q: "未开通")
     assert_select "section.card.flex-fill .empty-title", text: "暂无符合条件的技能或资质"
     get admins_skill_path(skills.first)
+    assert_select "main .container-xl > section.card.mb-3", count: 2
+    assert_select "main .container-xl > section.card.flex-fill", count: 1
+    assert_select "section.card.flex-fill > .card-header .card-title", text: "关联服务"
+    assert_select "section.card.flex-fill .card-body", count: 0
     assert_select "section.card.flex-fill .empty-title", text: "暂无关联服务"
+  end
+
+  test "new and edit separate skill fields, requirements and actions in the same form" do
+    row = Skill.create!(kind: 2, name: "急救员证", sort: 3)
+    [ new_admins_skill_path(kind: 2), edit_admins_skill_path(row) ].each do |path|
+      get path
+      assert_response :success
+      assert_select "form[data-admin-form].d-flex.flex-column.gap-3", count: 1 do
+        assert_select "section.card", count: 2
+        assert_select "section.card:first-of-type #skill_name"
+        assert_select "section.card:last-of-type #skill_review_required"
+        assert_select "section.card .card-header.border-top", count: 0
+        assert_select "div.card > .card-body button[type=submit]", count: 1
+      end
+    end
   end
 
   test "skill form keeps the stored type and identifies invalid fields without discarding changes" do
@@ -59,6 +78,9 @@ class SkillDirectoryTest < ActionDispatch::IntegrationTest
     get admins_service_path(service, filters)
     assert_select "a[href=?]", admins_skill_path(row, source), text: row.name
     get admins_skill_path(row, source)
+    assert_select "main .container-xl > section.card.mb-3", count: 2
+    assert_select "main .container-xl > section.card:last-of-type .list-group-item", count: 1
+    assert_select "section.card.flex-fill", count: 0
     assert_select "a[href=?]", admins_service_path(service, filters), text: "返回服务详情"
     assert_select "a[href=?]", edit_admins_skill_path(row, source), text: "编辑"
     get edit_admins_skill_path(row, source)
