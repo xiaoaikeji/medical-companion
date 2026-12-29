@@ -109,6 +109,19 @@ class TakersTest < ActionDispatch::IntegrationTest
     assert_empty @row.reload.area_ids
   end
 
+  test "linked user actions stay together and long skill lists can be expanded" do
+    %w[门诊引导 报告代取 轮椅协助 复诊陪同].each do |name|
+      @row.taker_skills.create!(skill: Skill.create!(name: name, kind: 1, enabled: true), status: 0)
+    end
+    get admins_user_path(@user, page: 2)
+    assert_response :ok
+    assert_select ".page-header .flex-nowrap > .btn:not(.btn-sm)", count: 2
+    assert_select ".card-header .d-flex.gap-2 > a.btn:not(.btn-sm)", count: 2
+    assert_select ".card-header [aria-controls='user-skill-results'][aria-expanded=false]", count: 1
+    assert_select "#user-skill-results.collapse:not(.show) .badge", count: 4
+    assert_select "#benefits .row-cols-2 .col .btn", minimum: 1
+  end
+
   test "only the live linked account reveals a result to support, with no profile endpoint or sensitive fields" do
     get admins_user_path(@user, q: "清风", page: 2)
     assert_select "a[href=?]", admins_taker_path(@row, from_user: @user.id, back: { q: "清风", page: 2 }), text: "查看档案"
@@ -120,6 +133,8 @@ class TakersTest < ActionDispatch::IntegrationTest
     get admins_user_path(@user)
     assert_response :success
     assert_includes response.body, "入驻审核 · 审核通过"
+    assert_select ".card-header a.btn", text: "查可约时段"
+    assert_select "#user-skill-results", count: 0
     [ @row.name, @row.phone, @row.nickname, @row.note, "审核意见原文", "/admins/takers", "人员管理" ].each { |value| refute_includes response.body, value }
     get admins_area_path(@city)
     refute_includes response.body, "主地区为此处"

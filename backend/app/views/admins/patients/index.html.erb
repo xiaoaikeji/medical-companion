@@ -1,7 +1,7 @@
 <% content_for :title, "家庭档案" %>
 <% content_for :fill_content, "true" if @patients.empty? %>
 <%= render layout: "admins/shared/list_page_header", locals: { title: "家庭档案", icon: :users } do %>
-  <%= admin_action_link "返回用户详情", admins_user_path(@user, @back), icon: :arrow_left %>
+  <%= admin_action_link "返回用户详情", admins_user_path(@user, @back), icon: :arrow_left, classes: "px-2 px-sm-3" %>
 <% end %>
 <section class="card mb-3">
   <div class="list-group list-group-flush">

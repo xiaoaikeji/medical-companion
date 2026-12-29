@@ -1,23 +1,27 @@
 <% content_for :title, "用户详情" %>
 <% back = @list_context.merge(history_page: (@history_pagy.page if @history_pagy && @history_pagy.page > 1)).compact %>
-<%= render layout: "admins/shared/list_page_header", locals: { title: "用户详情", icon: :users } do %>
-  <% if user_access.withdrawals.exists?(user_id: @user.id) %>
-    <%= admin_action_link "提现记录", admins_withdrawals_path(payee_id: @user.id, back: back), icon: :wallet %>
+<% actions = []
+   if user_access.withdrawals.exists?(user_id: @user.id)
+     actions << ["提现记录", admins_withdrawals_path(payee_id: @user.id, back: back), :wallet]
+   end
+   if user_access.read_commissions? && user_access.compensation_orders.where("details#>>'{cancellation,taker_user_id}' = ?", @user.id.to_s).exists?
+     actions << ["补偿明细", admins_commissions_path(income: "compensation", payee_id: @user.id, back: back), :wallet]
+   end
+   if user_access.read_commissions? && user_access.commission_orders.where("details->>'commission_payee_id' = ?", @user.id.to_s).exists?
+     actions << ["佣金明细", admins_commissions_path(payee_id: @user.id, back: back), :wallet]
+     if user_access.commission_orders.where("details->>'commission_payee_id' = ?", @user.id.to_s).where(id: Fund.where(kind: [ Fund::RECOVERY, Fund::CORRECTION ]).select(:order_id)).exists?
+       actions << ["追回明细", admins_commissions_path(income: "recovery", payee_id: @user.id, back: back), :wallet]
+     end
+   end
+   if user_access.orders.exists?(user_id: @user.id)
+     actions << ["预约订单", admins_orders_path(owner: @user.id, back: back), :calendar]
+   end
+   actions << ["家庭档案", admins_user_patients_path(@user, back: back), :users]
+   actions << ["返回列表", admins_users_path(@list_context), :arrow_left] %>
+<%= render layout: "admins/shared/list_page_header", locals: { title: "用户详情", icon: :users, single_row_actions: actions.size <= 3 } do %>
+  <% actions.each do |label, url, icon| %>
+    <%= admin_action_link label, url, icon: icon, classes: "min-w-0" %>
   <% end %>
-  <% if user_access.read_commissions? && user_access.compensation_orders.where("details#>>'{cancellation,taker_user_id}' = ?", @user.id.to_s).exists? %>
-    <%= admin_action_link "补偿明细", admins_commissions_path(income: "compensation", payee_id: @user.id, back: back), icon: :wallet %>
-  <% end %>
-  <% if user_access.read_commissions? && user_access.commission_orders.where("details->>'commission_payee_id' = ?", @user.id.to_s).exists? %>
-    <%= admin_action_link "佣金明细", admins_commissions_path(payee_id: @user.id, back: back), icon: :wallet %>
-    <% if user_access.commission_orders.where("details->>'commission_payee_id' = ?", @user.id.to_s).where(id: Fund.where(kind: [ Fund::RECOVERY, Fund::CORRECTION ]).select(:order_id)).exists? %>
-      <%= admin_action_link "追回明细", admins_commissions_path(income: "recovery", payee_id: @user.id, back: back), icon: :wallet %>
-    <% end %>
-  <% end %>
-  <% if user_access.orders.exists?(user_id: @user.id) %>
-    <%= admin_action_link "预约订单", admins_orders_path(owner: @user.id, back: back), icon: :calendar %>
-  <% end %>
-  <%= admin_action_link "家庭档案", admins_user_patients_path(@user, back: back), icon: :users %>
-  <%= link_to admins_users_path(@list_context), class: "btn text-nowrap" do %><%= render "layouts/admins/icon", name: :arrow_left %>返回列表<% end %>
 <% end %>
 
 <section class="card mb-3">
@@ -37,10 +41,12 @@
   <section class="card mb-3">
     <div class="card-header gap-2 flex-wrap">
       <h2 class="card-title mb-0">服务人员</h2>
-      <%= admin_action_link "查可约时段", admins_availability_path(from_user: @user.id, back: back), icon: :clock, classes: "btn-sm ms-auto" %>
-      <% if @taker %>
-        <%= admin_action_link "查看档案", admins_taker_path(@taker, from_user: @user.id, back: back), icon: :eye, classes: "btn-sm btn-outline-primary" %>
-      <% end %>
+      <div class="d-flex flex-wrap gap-2 ms-auto">
+        <%= admin_action_link "查可约时段", admins_availability_path(from_user: @user.id, back: back), icon: :clock, classes: "px-2 px-sm-3" %>
+        <% if @taker %>
+          <%= admin_action_link "查看档案", admins_taker_path(@taker, from_user: @user.id, back: back), icon: :eye, classes: "btn-outline-primary px-2 px-sm-3" %>
+        <% end %>
+      </div>
     </div>
     <div class="card-body">
       <% if @taker %>
@@ -49,13 +55,18 @@
       <% else %>
         <span>入驻审核 · <%= @review_result %></span>
       <% end %>
-      <% if @skill_results.present? %>
-        <div class="d-flex gap-2 flex-wrap mt-3 align-items-center">
-          <span class="text-secondary">技能资质</span>
-          <% @skill_results.each do |result| %><span class="badge bg-secondary-lt text-wrap text-break"><%= result %></span><% end %>
-        </div>
-      <% end %>
     </div>
+  </section>
+<% end %>
+
+<% if @skill_results.present? %>
+  <section class="card mb-3">
+    <%= render layout: "admins/shared/form_section", locals: { first: true, title: "技能资质（#{@skill_results.size} 项）",
+          collapse_id: ("user-skill-results" if @skill_results.size > 3) } do %>
+      <div class="col-12 d-flex gap-2 flex-wrap align-items-center">
+        <% @skill_results.each do |result| %><span class="badge bg-secondary-lt text-wrap text-break"><%= result %></span><% end %>
+      </div>
+    <% end %>
   </section>
 <% end %>
 
