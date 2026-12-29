@@ -6,7 +6,7 @@
 <% back = via_detail ? ["返回详情", admins_taker_path(row, @context)] : @back %>
 <% impact = "更换主地区会清空原服务范围。留空将覆盖新主地区及其全部下级。修改资料不改变账号绑定、入驻结果或单项审核。被驳回后需在详情重新提交。" if row.persisted? %>
 <%= render layout: "admins/shared/list_page_header", locals: { title: title, icon: :user, impact: impact } do %>
-  <%= admin_action_link(*back, icon: :arrow_left) %>
+  <%= admin_action_link(*back, icon: :arrow_left, classes: "px-1 px-sm-3") %>
 <% end %>
 <% endpoint = row.persisted? ? admins_taker_path(row, @context.merge(via: ("detail" if via_detail))) : admins_takers_path(@context) %>
 <%= form_with model: row, url: endpoint, class: "d-flex flex-column gap-3", data: { admin_form: true }, autocomplete: "off" do |f| %>

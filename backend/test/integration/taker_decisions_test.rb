@@ -23,6 +23,9 @@ class TakerDecisionsTest < ActionDispatch::IntegrationTest
     Setting.create!(key: "booking", settings: { "taker_apply" => false })
     context = { status: "0", binding: "unbound", page: "2" }
     data = form_for("admit", context)
+    assert_select ".page-header .flex-nowrap > a.btn:not(.btn-sm)", count: 3
+    assert_select ".page-header a[aria-label='返回列表'] span.d-none.d-sm-inline", text: "列表"
+    assert_select "#admission .card-footer button.btn.px-2.px-xxl-3", count: 2
     submit(data.merge(verified: "0"), context)
     assert_response :unprocessable_content
     assert_select "#personnel-admit[data-reopen]"

@@ -1,22 +1,24 @@
 <% row = @taker; content_for :title, "服务人员详情" %>
 <% content_for :head do %><%= javascript_include_tag "admins/taker_projects", defer: true %><% end %>
 <% public_score = Review.scores([row.id]).fetch(row.id, "暂无评价") %>
-<%= render layout: "admins/shared/list_page_header", locals: { title: "服务人员详情", icon: :user } do %>
-  <%= admin_action_link(*@back, icon: :arrow_left, classes: "px-2 px-sm-3") %>
-  <%= admin_action_link "查可约时段", admins_availability_path(person: row.id, back: @context), icon: :search, classes: "px-2 px-sm-3" %>
-  <%= admin_action_link "编辑", edit_admins_taker_path(row, @context.merge(via: "detail")), icon: :edit, classes: "btn-primary px-2 px-sm-3" %>
+<%= render layout: "admins/shared/list_page_header", locals: { title: "服务人员详情", icon: :user, single_row_actions: true } do %>
+  <%= link_to @back.last, class: "btn text-nowrap min-w-0 px-2 px-sm-3", aria: { label: @back.first } do %>
+    <%= render "layouts/admins/icon", name: :arrow_left %>返回<span class="d-none d-sm-inline"><%= @back.first.delete_prefix("返回") %></span>
+  <% end %>
+  <%= admin_action_link "查可约时段", admins_availability_path(person: row.id, back: @context), icon: :search, classes: "min-w-0 px-2 px-sm-3" %>
+  <%= admin_action_link "编辑", edit_admins_taker_path(row, @context.merge(via: "detail")), icon: :edit, classes: "btn-primary min-w-0 px-2 px-sm-3" %>
 <% end %>
 <% finance_actions = capture do %>
   <% if user_access.read_withdrawals? && user_access.taker_withdrawals(row.id).exists? %>
-    <%= admin_action_link "提现记录", admins_withdrawals_path(taker_id: row.id, back: @context), icon: :wallet, classes: "btn-sm" %>
+    <%= admin_action_link "提现记录", admins_withdrawals_path(taker_id: row.id, back: @context), icon: :wallet, classes: "px-2 px-sm-3" %>
   <% end %>
   <% if user_access.read_commissions? && user_access.compensation_orders.where("details#>>'{cancellation,taker_id}' = ?", row.id.to_s).exists? %>
-    <%= admin_action_link "补偿明细", admins_commissions_path(income: "compensation", taker_id: row.id, back: @context), icon: :wallet, classes: "btn-sm" %>
+    <%= admin_action_link "补偿明细", admins_commissions_path(income: "compensation", taker_id: row.id, back: @context), icon: :wallet, classes: "px-2 px-sm-3" %>
   <% end %>
   <% if user_access.read_commissions? && user_access.commission_orders.where("details#>>'{commission,taker_id}' = ?", row.id.to_s).exists? %>
-    <%= admin_action_link "佣金明细", admins_commissions_path(taker_id: row.id, back: @context), icon: :wallet, classes: "btn-sm" %>
+    <%= admin_action_link "佣金明细", admins_commissions_path(taker_id: row.id, back: @context), icon: :wallet, classes: "px-2 px-sm-3" %>
     <% if user_access.commission_orders.where("details#>>'{commission,taker_id}' = ?", row.id.to_s).where(id: Fund.where(kind: [ Fund::RECOVERY, Fund::CORRECTION ]).select(:order_id)).exists? %>
-      <%= admin_action_link "追回明细", admins_commissions_path(income: "recovery", taker_id: row.id, back: @context), icon: :wallet, classes: "btn-sm" %>
+      <%= admin_action_link "追回明细", admins_commissions_path(income: "recovery", taker_id: row.id, back: @context), icon: :wallet, classes: "px-2 px-sm-3" %>
     <% end %>
   <% end %>
 <% end %>

@@ -5,7 +5,7 @@
 <%= render "admins/shared/enhanced_select_assets" %>
 <%= render layout: "admins/shared/list_page_header", locals: { title: "服务人员", icon: :user } do %>
   <%= admin_action_link "返回地区详情", @area_back, icon: :arrow_left if @area_back %>
-  <%= admin_action_link "新增服务人员", new_admins_taker_path(@context), icon: :plus, classes: "btn-primary" %>
+  <%= admin_action_link "新增服务人员", new_admins_taker_path(@context), icon: :plus, classes: "btn-primary px-2 px-sm-3" %>
 <% end %>
 <%= render "admins/shared/list_filters", id: "taker-filters", label: "服务人员筛选条件",
       rows: [

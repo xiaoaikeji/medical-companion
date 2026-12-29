@@ -33,6 +33,8 @@ class TakerOperationsTest < ActionDispatch::IntegrationTest
     assert_select "#binding_form_number[readonly]"
     assert_equal %w[核对档案 查找微信用户 核对账号], css_select(titles).map(&:text)
     assert_select "#binding_form_number.min-w-0 + a.flex-shrink-0", text: "重新查找"
+    assert_select "#bind-account .modal-dialog-scrollable #bind-account-description", text: /核实本人身份/
+    assert_select "#bind-account .modal-footer .btn:not(.btn-lg)", count: 2
     assert_select "main .gap-3 > div.card [data-bs-target='#bind-account']", count: 1
     assert_select "#bind-account[data-action-dialog] #bind-form #binding_form_verified[required]:not([checked])"
     [ @row.phone, other.nickname, other.user_no ].each { |s| refute_includes response.body, s }

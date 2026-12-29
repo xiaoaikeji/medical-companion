@@ -17,7 +17,7 @@
   <div class="<%= admin_form_actions_class("card-footer bg-transparent") %>">
     <% @review.transitions.each_key do |action| %>
       <% label, icon = Admins::TakersHelper::DECISION_BUTTONS.fetch(action) %>
-      <button type="button" class="btn <%= action.in?(%w[decline suspend]) ? "btn-outline-danger" : "btn-primary" %>"
+      <button type="button" class="btn px-2 px-xxl-3 <%= action.in?(%w[decline suspend]) ? "btn-outline-danger" : "btn-primary" %>"
               data-bs-toggle="modal" data-bs-target="#personnel-<%= action %>">
         <%= render "layouts/admins/icon", name: icon %><%= label %>
       </button>
