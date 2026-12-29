@@ -193,7 +193,8 @@ async function scopedRequest(role, name, path, options) {
 }
 
 export async function requestForStaff(role, path, options = {}) {
-  if (typeof path !== 'string' || !/^staff\/[a-z0-9_]+(?:\/[a-z0-9_]+)*(?:\?[a-z0-9_=&]+)?$/.test(path)) throw changedRole()
+  if (typeof path !== 'string' || /^staff\/application(?:[/?]|$)/.test(path) ||
+    !/^staff\/[a-z0-9_]+(?:\/[a-z0-9_]+)*(?:\?[a-z0-9_=&]+)?$/.test(path)) throw changedRole()
   return scopedRequest(role, 'staff', path, options)
 }
 
@@ -214,6 +215,8 @@ export async function requestForUser(path, options, owner) {
   const version = unverifiedRenewals.value
   const generation = roleGeneration
   const buyerPath = /^(?:patients|appointments|people)(?:[/?]|$)|^services\/(?:favorites(?:\?|$)|\d+\/favorite(?:\?|$))/.test(path)
+    || /^staff\/application(?:\/|$)/.test(path)
+    || /^(?:membership_purchases|pass_purchases)\/[1-9]\d*\/payment\/query$/.test(path)
   if (buyerPath && roleRequired) {
     if (owner !== undefined && owner !== roleOwner) throw changedRole()
     return scopedRequest(buyerScope, 'user', path, options)

@@ -193,3 +193,22 @@ test('contact, absence and final feedback reject mismatched receipts and never r
   assert.equal(rt.calls.length, 5)
   assert.equal(rt.writes.length, 0)
 })
+
+test('applicant actions and purchase checks stay in the user role across a staff round trip', async () => {
+  const paths = ['staff/application', 'staff/application/skill', 'staff/application/resubmit',
+    'membership_purchases/12/payment/query', 'pass_purchases/14/payment/query']
+  const rt = runtime([ok(user), ok(working), ok(again), ...paths.map(() => ok({}))])
+  const first = await rt.readSessionRole()
+  const staff = await rt.switchSessionRole(first, 'staff')
+  for (const path of paths) {
+    await assert.rejects(rt.requestForStaff(staff, path))
+    await assert.rejects(rt.requestForUser(path))
+  }
+  const next = await rt.switchSessionRole(staff, 'user')
+  for (const path of paths) {
+    await assert.rejects(rt.asBuyer(first, rt.requestForUser, path))
+    await rt.asBuyer(next, rt.requestForUser, path)
+    assert.equal(rt.calls.at(-1).header['X-Role-Version'], again.role_version)
+  }
+  assert.equal(rt.calls.length, paths.length + 3)
+})
