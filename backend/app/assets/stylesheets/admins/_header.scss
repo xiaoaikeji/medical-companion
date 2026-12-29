@@ -23,3 +23,7 @@
 html[data-bs-navbar-position="vertical"] .admin-sidebar-role {
   display: none;
 }
+
+// A long display name may not push shortcuts or the account actions offscreen.
+.admin-header-account-name { max-inline-size: 12rem; }
+.admin-account-identity { max-inline-size: min(17rem, calc(100vw - 2rem)); }

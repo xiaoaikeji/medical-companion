@@ -25,7 +25,7 @@ class AppointmentFulfillmentTest < ActionDispatch::IntegrationTest
       else
         row.update!(status: key, completed_at: (Time.current if key == "completed"))
       end
-      label = Admins::OrderList::STATES.fetch(key)
+      label = { "dispatch" => "待派单", "pending_completion" => "待确认完单", "invited" => "待接单", "expired" => "接单超时" }.fetch(key) { Admins::OrderList::STATES.fetch(key) }
       get admins_orders_path(status: key)
       assert_select "td[data-label='履约状态'] .badge", text: label, count: 1
       get admins_order_path(row)
@@ -37,7 +37,7 @@ class AppointmentFulfillmentTest < ActionDispatch::IntegrationTest
     row = booked(accept: false)
     { "invited" => row.invitation_due - 1.second, "expired" => row.invitation_due }.each do |key, now|
       travel_to now, with_usec: true
-      label = Admins::OrderList::STATES.fetch(key)
+      label = { "dispatch" => "待派单", "pending_completion" => "待确认完单", "invited" => "待接单", "expired" => "接单超时" }.fetch(key) { Admins::OrderList::STATES.fetch(key) }
       get admins_orders_path(status: key)
       assert_select "td[data-label='履约状态'] .badge", text: label, count: 1
       get admins_order_path(row, status: "accepted")

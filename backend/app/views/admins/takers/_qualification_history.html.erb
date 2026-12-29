@@ -7,7 +7,7 @@
   <div class="card-body">
     <% if @item.history.empty? %><div class="text-secondary">暂无办理记录</div><% end %>
     <ol class="timeline mb-0">
-      <% @item.history.reverse_each do |event| %>
+      <% @item.history.reverse_each.with_index do |event, index| %>
         <% title, icon, color = qualification_event(event) %>
         <li class="timeline-event">
           <div class="timeline-event-icon rounded-circle bg-<%= color %>-lt" aria-hidden="true">
@@ -25,7 +25,11 @@
               <div class="text-secondary">到期日　<%= admin_list_time(Time.zone.parse(event["expires_at"])) %></div>
             <% end %>
             <% if event["reason"].present? %>
-              <div class="text-danger text-break mt-1">驳回原因　<%= event["reason"] %></div>
+              <% if index.zero? %>
+                <%= link_to "查看本次驳回原因", "#current-qualification-reason", class: "d-inline-block mt-1 text-primary" %>
+              <% else %>
+                <div class="text-danger text-break mt-1">驳回原因　<%= event["reason"] %></div>
+              <% end %>
             <% end %>
           </div>
         </li>

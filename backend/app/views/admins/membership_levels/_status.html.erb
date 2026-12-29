@@ -8,6 +8,6 @@
   <% end %>
 <% end %>
 <% detail = item["enabled"] ? "停用后，用户不能再获得这个等级。已获得的用户仍可享受原有权益。" : "启用后，用户可按该等级的规则升级。已达到自动升级条件的用户会立即升级。" %>
-<%= render "admins/shared/confirmation_modal", modal_id: "level-status-#{id}", form_id: form_id, context: item["name"],
+<%= render "admins/shared/confirmation_modal", modal_id: "level-status-#{id}", form_id: form_id, context: item["name"], compact_actions: local_assigns[:edit_form_id].present?,
       description: detail, title: "#{action}会员等级", color: item["enabled"] ? "warning" : "success",
       confirm_label: "确认#{action}", confirm_icon: item["enabled"] ? :alert : :check %>

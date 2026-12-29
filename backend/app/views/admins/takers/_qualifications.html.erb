@@ -1,5 +1,5 @@
 <%= render "admins/shared/enhanced_select_assets" %>
-<%= render layout: "admins/shared/form_section", locals: { title: "技能与资质", help: "可先登记，再绑定账号。每项单独认定，结果会影响可接项目，不改变入驻状态。" } do %>
+<%= render layout: "admins/shared/form_section", locals: { title: "技能与资质", first: local_assigns[:first_section] || false, help: "可先登记，再绑定账号。每项单独认定，结果会影响可接项目，不改变入驻状态。" } do %>
   <% if @choices.any? %>
     <%= form_with url: qualification_admins_taker_path(@taker), method: :get, class: "col-12 col-lg-8 col-xxl-6" do |f| %>
       <% URI.decode_www_form(@context.to_query).each do |key, value| %>
@@ -25,7 +25,7 @@
             <div class="row align-items-center g-2">
               <div class="col-12 col-md-4 d-flex align-items-center gap-2">
                 <span class="text-secondary text-nowrap"><%= Skill::KINDS[item.skill.kind] %></span>
-                <strong class="text-break"><%= item.skill.name %></strong>
+                <div class="fw-medium flex-fill min-w-0"><%= render "admins/shared/list_text", text: item.skill.name, multiline: true %></div>
               </div>
               <div class="col-auto col-md-3 d-flex flex-wrap gap-2">
                 <%= qualification_badge(item) %>

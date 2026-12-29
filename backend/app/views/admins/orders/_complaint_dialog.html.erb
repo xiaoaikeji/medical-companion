@@ -5,20 +5,31 @@
    title = { "reply" => "首次回应投诉", "progress" => "反馈投诉进展", "close" => "投诉结案" }.fetch(step)
    summary = { "投诉编号" => no, "涉及服务" => scope_label, data["type"] => description } %>
 <%= render layout: "admins/shared/action_dialog", locals: { modal_id: dialog, title: title,
-      url: complaint_review_admins_order_path(order, @context), scope: :complaint_review, icon: :check, fields: summary,
+      url: complaint_review_admins_order_path(order, @context), scope: :complaint_review, icon: :check,
       scrollable: true, reopen: reopen, submit_label: step == "close" ? "确认结案" : "保存回复" } do |f| %>
+  <div class="mb-3 border-bottom pb-3">
+    <%= render "admins/shared/field_rows", fields: summary, full: summary.keys %>
+  </div>
   <% { no: no, step: step, order_version: order.lock_version, version: data["version"] }.each do |key, value| %>
     <%= f.hidden_field key, value: value, id: nil %>
   <% end %>
   <% prompts = { reply: { "reply" => "对外回复", "progress" => "目前进展", "close" => "处理结论" }.fetch(step) }
      prompts[:next_step] = "后续安排" if step == "progress"
-     prompts[:internal_note] = "核实依据（仅内部可见）" %>
-  <% prompts.each do |key, text| %>
-    <div class="mb-3">
-      <%= f.label key, text, for: "#{dialog}-#{key}", class: "form-label required" %>
-      <%= f.text_area key, value: input[key], id: "#{dialog}-#{key}", required: true, autocomplete: "off", rows: 2, maxlength: 300, class: "form-control" %>
-    </div>
-  <% end %>
+     prompts[:internal_note] = "核实依据" %>
+  <div class="row g-3 mb-3">
+    <% prompts.each do |key, text| %>
+      <div class="col-12 <%= "col-md-6" if prompts.size == 2 %>">
+        <%= f.label key, for: "#{dialog}-#{key}", class: "form-label required" do %>
+          <% if key == :internal_note %>
+            <%= text %> <span class="badge bg-secondary-lt">仅内部可见</span>
+          <% else %>
+            <%= text %>
+          <% end %>
+        <% end %>
+        <%= f.text_area key, value: input[key], id: "#{dialog}-#{key}", required: true, autocomplete: "off", rows: prompts.size == 2 ? 3 : 2, maxlength: 300, class: "form-control" %>
+      </div>
+    <% end %>
+  </div>
   <% if choices.any? %>
     <div class="mb-3">
       <div class="d-flex align-items-center gap-1 mb-2">

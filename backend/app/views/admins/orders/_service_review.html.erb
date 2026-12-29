@@ -68,7 +68,7 @@
                 applied: covered ? "仅退权益" : applied, amounts: amounts, reference: reference } %>
   <%= render "admins/shared/enhanced_select_assets" %>
   <%= render layout: "admins/shared/review_dialog", locals: { url: url, quote: quote, initial_step: initial_step,
-        status: status, heading: sale ? "审核购卡售后" : "审核服务退款", data: data, amount_error: amount_error,
+        status: sale ? status : "原单#{status}", show_mobile_status: !sale, heading: sale ? "审核购卡售后" : "审核服务退款", data: data, amount_error: amount_error,
         blocked: blocked, steps: ["金额与责任", sale ? "购买权益" : "权益与佣金", "确认方案"] } do |f, step| %>
     <% if step == 1 %>
       <%= render layout: "admins/shared/review_amount", locals: common.merge(f: f, summary: summary, edits: edits,
@@ -94,7 +94,7 @@
     <% elsif step == 2 %>
       <%= render "admins/orders/service_impacts", f: f, data: data, plan: plan, edits: edits, suggested: suggested %>
     <% else %>
-      <%= render "admins/shared/review_confirmation", common.merge(f: f, project: project, times: times,
+      <%= render "admins/shared/review_confirmation", common.merge(f: f, project: project, times: times, plan_first: !sale,
             detail_title: sale ? "购卡时间与单号" : "服务时间与单号", held: order_amount(request["amount_cents"]),
             mandatory: suggested != plan || data["adjusted_shares"], edit_label: "修改金额与责任",
             choice_label: "责任归属", choice: Appointments::Cancellation::PARTIES[data["party"]], covered_label: "仅退购卡权益",

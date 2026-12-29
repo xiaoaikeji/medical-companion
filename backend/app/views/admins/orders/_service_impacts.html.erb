@@ -1,5 +1,6 @@
 <% points, grant, coupon, level, commission = data.values_at("points", "grant", "coupon", "level", "commission")
    balance = grant&.fetch("available", nil) || points&.fetch("available", nil)
+   card = data["card"]
    issued = grant && grant["issued"].positive?
    selects = { enhanced_select: "single", inline_dropdown: true }
    choices = Appointments::RefundReview::COUPONS
@@ -34,13 +35,13 @@
     <% end %>
     <% sections.compact.each do |key, (icon, title)| %>
       <div class="list-group-item bg-transparent px-0 py-3 py-md-2 d-flex flex-column flex-grow-1 justify-content-center">
-        <div class="row align-items-center gy-2 gx-3 gx-xl-4">
-          <div class="col-12 col-md-6">
-            <div class="row align-items-center gx-2 gy-1">
-              <h3 class="h4 mb-0 col-12 col-xl-3 d-flex align-items-center gap-2">
+        <div class="<%= card ? "row align-items-center gy-2 gx-3 gx-xl-4" : "grid align-items-center row-gap-2 column-gap-3 column-gap-xl-4" %>">
+          <div class="<%= card ? "col-12 col-md-6" : "g-col-12 g-col-md-6" %>">
+            <div class="<%= card ? "row align-items-center gx-2 gy-1" : "grid align-items-center column-gap-2 row-gap-1" %>">
+              <h3 class="<%= card ? "h4 mb-0 col-12 col-xl-3 d-flex align-items-center gap-2" : "h4 mb-0 g-col-12 g-col-xl-3 d-flex align-items-center gap-2" %>">
                 <%= render "layouts/admins/icon", name: icon, icon_class: "text-secondary" %><%= title %>
               </h3>
-              <div class="col-12 col-xl-9 text-break">
+              <div class="<%= card ? "col-12 col-xl-9 text-break" : "g-col-12 g-col-xl-9 text-break" %>">
                 <% if key == :points %>
                   <% if points %>
                     <div>抵扣 <%= points["spent"] %> 分，其他占用 <%= data["held_returns"] %> 分，可返 <%= points["remaining"] %> 分</div>
@@ -50,7 +51,11 @@
                     <div class="text-secondary">已扣 <%= grant["recovered"] %>，到期 <%= grant["expired"] %>，豁免 <%= grant["waived"] %>，在途 <%= grant["reserved"] %></div>
                   <% elsif grant %>消费赠分未发放，收回 0 分。<% end %>
                   <% if balance && plan["expected_points"] %>
-                    <div class="text-secondary">可用 <%= balance %> 分，预计 <%= plan["expected_points"] %> 分<%= "，欠分 #{-plan['expected_balance']} 分" if plan["expected_balance"].to_i.negative? %></div>
+                    <% if card %>
+                      <div class="text-secondary">可用 <%= balance %> 分，预计 <%= plan["expected_points"] %> 分<%= "，欠分 #{-plan['expected_balance']} 分" if plan["expected_balance"].to_i.negative? %></div>
+                    <% else %>
+                      <div class="text-secondary">可用 <%= balance %> 分，预计 <strong class="<%= "text-primary" if plan["expected_points"] != balance %>"><%= plan["expected_points"] %> 分</strong><%= "，欠分 #{-plan['expected_balance']} 分" if plan["expected_balance"].to_i.negative? %></div>
+                    <% end %>
                   <% end %>
                 <% elsif key == :coupon %>
                   <div><%= coupon["name"] %>已抵扣 <%= order_amount(coupon["discount"]) %>，<%= service_coupon_state(coupon) %></div>
@@ -62,7 +67,12 @@
                   <div class="text-secondary d-flex align-items-center gap-1 flex-wrap">
                     <%= level["booked"] ? "会员进度" : "本单未记进度" %>
                     <%= render "admins/shared/field_help", label: "会员进度说明", text: "预计进度已考虑同一账号的其他在途退款，会员等级以核准方案为准。" %>
-                    <%= service_level_progress(level, level["before"][metric]) %> → <%= service_level_progress(level, level["after"][metric]) %>
+                    <% if card %>
+                      <%= service_level_progress(level, level["before"][metric]) %> → <%= service_level_progress(level, level["after"][metric]) %>
+                    <% else %>
+                      <%= service_level_progress(level, level["before"][metric]) %> →
+                      <span class="<%= "text-primary fw-semibold" if level["before"][metric] != level["after"][metric] %>"><%= service_level_progress(level, level["after"][metric]) %></span>
+                    <% end %>
                   </div>
                   <div class="text-secondary">待核 <%= evidence["pending"] %> 笔，部分退款 <%= evidence["partial"] %> 笔<%= "，本单优惠 #{order_amount(level['original_discount'])}" if level["original_discount"] %></div>
                   <% if level["threshold"] %>门槛 <%= service_level_progress(level, level["threshold"]) %><% end %>
@@ -78,17 +88,18 @@
                     <% if commission["reserved"].any? %>在途拟保留 <%= commission["reserved"].map { |n| order_amount(n) }.join("、") %>
                     <% elsif suggested["commission_cents"] %>按履约情况建议保留 <%= order_amount(suggested["commission_cents"]) %>
                     <% elsif commission["paid"] %>保留金额待复核
-                    <% else %>责任或结算依据待核，暂缓结算<% end %>
+                    <% elsif card %>责任或结算依据待核，暂缓结算
+                    <% else %><span class="badge bg-warning-lt mt-1">暂缓结算</span><span class="ms-2">责任或结算依据待核</span><% end %>
                   </div>
                 <% end %>
               </div>
             </div>
           </div>
-          <div class="col-12 col-md-6" role="group" aria-label="<%= title %>">
+          <div class="<%= card ? "col-12 col-md-6" : "g-col-12 g-col-md-6" %>" role="group" aria-label="<%= title %>">
             <% if key == :points %>
-              <div class="row g-2 g-lg-3">
+              <div class="<%= card ? "row g-2 g-lg-3" : "d-flex flex-wrap gap-2 gap-lg-3" %>">
                 <% if points %>
-                  <div class="col">
+                  <div class="<%= card ? "col" : "col min-w-0" %>">
                     <div class="d-flex align-items-center gap-1 mb-1">
                       <%= f.label :return_points, "退回抵扣积分", class: "form-label mb-0" %>
                       <%= render "admins/shared/field_help", label: "退回抵扣积分说明", text: "退回本单支付时用掉的积分，过期部分能否补回取决于责任归属。" %>
@@ -99,14 +110,19 @@
                   </div>
                 <% end %>
                 <% if issued %>
-                  <div class="col">
+                  <div class="<%= card ? "col" : "col min-w-0" %>">
                     <div class="d-flex align-items-center gap-1 mb-1">
                       <%= f.label :revoke_points, "收回赠送积分", class: "form-label mb-0" %>
                       <%= render "admins/shared/field_help", label: "收回赠送积分说明", text: "从完单赠分中收回，少于建议的部分视为本次豁免。" %>
                     </div>
                     <%= f.number_field :revoke_points, value: edits["revoke_points"], min: 0, max: grant["remaining"],
-                          placeholder: "建议 #{suggested['revoke_points']} 分", class: "form-control", inputmode: "numeric" %>
-                    <div class="form-hint">本次豁免 <%= plan["waived_points"] %> 分</div>
+                          placeholder: card ? "建议 #{suggested['revoke_points']} 分" : "留空按建议", class: "form-control", inputmode: "numeric",
+                          aria: ({ describedby: "service-revoke-points-hint" } unless card) %>
+                    <% if card %>
+                      <div class="form-hint">本次豁免 <%= plan["waived_points"] %> 分</div>
+                    <% else %>
+                      <div id="service-revoke-points-hint" class="form-hint">建议收回 <b class="text-body"><%= suggested["revoke_points"] %> 分</b> · 本次豁免 <%= plan["waived_points"] %> 分</div>
+                    <% end %>
                   </div>
                 <% end %>
               </div>
@@ -119,11 +135,11 @@
               <%= f.select :level, service_review_options(level["options"], level["suggested"], edits["level"]),
                     {}, class: "form-select", data: selects %>
             <% elsif commission["cap"] %>
-              <div class="row g-2 g-lg-3 align-items-end">
-                <div class="col">
+              <div class="<%= card ? "row g-2 g-lg-3 align-items-end" : "d-flex flex-wrap gap-2 gap-lg-3 align-items-end" %>">
+                <div class="<%= card ? "col" : "col min-w-0" %>">
                   <%= f.label :commission, "拟保留佣金（元）", class: "form-label mb-1" %>
                   <%= f.text_field :commission, value: edits["commission"], class: "form-control", inputmode: "decimal",
-                        placeholder: suggested["commission_cents"] ? "建议保留 #{order_amount(suggested['commission_cents'])}" : "暂缓结算" %>
+                        placeholder: suggested["commission_cents"] ? "建议保留 #{order_amount(suggested['commission_cents'])}" : (card ? "暂缓结算" : "可留空") %>
                 </div>
                 <% unless commission["paid"] %>
                   <div class="col-auto col-lg-6 d-flex align-items-center gap-1 py-2">
@@ -135,6 +151,11 @@
                   </div>
                 <% end %>
               </div>
+              <% if !card && !commission["paid"] && data["party"] == "unknown" %>
+                <div class="form-hint">责任待核实，请留空。未勾选也不会自动结算。</div>
+              <% elsif !card && !commission["paid"] && !suggested["commission_cents"] %>
+                <div class="form-hint">留空后佣金仍待核对。</div>
+              <% end %>
             <% end %>
           </div>
         </div>

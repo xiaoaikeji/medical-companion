@@ -1,0 +1,43 @@
+/* The summary partial resets inherited white-space. At the original table's
+   roomy breakpoint retain the approved progress line breaks, not character breaks. */
+@container appointment-list (width >= 71rem) {
+  .appointment-table--summary:not(:has(.list-id-wide, .list-id-long, .list-id-bigint)) .order-progress .list-progress {
+    white-space: nowrap;
+  }
+}
+
+/* A full-size record ID needs its own line. Keep it and the original
+   expand button above the two independent status groups on narrow cards. */
+@container appointment-list (width < 43rem) {
+  .appointment-table.appointment-table--summary > tbody > tr:has(.list-id-wide, .list-id-long, .list-id-bigint) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) auto auto;
+  }
+  .appointment-table.appointment-table--summary > tbody > tr:has(.list-id-wide, .list-id-long, .list-id-bigint) > td:first-child {
+    grid-area: 1 / 1 / 2 / 4;
+  }
+  .appointment-table.appointment-table--summary > tbody > tr:has(.list-id-wide, .list-id-long, .list-id-bigint) > .marketing-toggle {
+    grid-area: 1 / 4;
+  }
+  .appointment-table.appointment-table--summary > tbody > tr:has(.list-id-wide, .list-id-long, .list-id-bigint) > .marketing-status {
+    grid-area: 2 / 1 / 3 / 3;
+  }
+  .appointment-table.appointment-table--summary > tbody > tr:has(.list-id-wide, .list-id-long, .list-id-bigint) > .order-payment {
+    grid-area: 2 / 3 / 3 / -1;
+    justify-self: start;
+  }
+  .appointment-table.appointment-table--summary > tbody > tr:has(.list-id-wide, .list-id-long, .list-id-bigint) > .order-service {
+    grid-area: 3 / 1 / 4 / 4;
+  }
+  .appointment-table.appointment-table--summary > tbody > tr:has(.list-id-wide, .list-id-long, .list-id-bigint) > .order-amount {
+    grid-area: 3 / 4;
+  }
+  .appointment-table.appointment-table--summary > tbody > tr:has(.list-id-wide, .list-id-long, .list-id-bigint) > .marketing-summary {
+    grid-area: 4 / 1 / 5 / 4;
+  }
+  .appointment-table.appointment-table--summary > tbody > tr:has(.list-id-wide, .list-id-long, .list-id-bigint) > .marketing-actions {
+    grid-area: 4 / 4;
+  }
+  .appointment-table.appointment-table--summary > tbody > tr:has(.list-id-wide, .list-id-long, .list-id-bigint) > .order-progress {
+    grid-area: 5 / 1 / 6 / -1;
+  }
+}

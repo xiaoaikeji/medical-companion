@@ -263,7 +263,7 @@ class AppointmentCompletionTest < ActionDispatch::IntegrationTest
       review_note: "双方确认现场无法继续", checks: %w[parties service] } }
     assert_redirected_to admins_order_path(@row, context.merge(anchor: "completion"))
     get admins_orders_path(completion: "interrupt")
-    assert_select "td[data-label='履约状态'] .badge", text: "待用户确认完成"
+    assert_select "td[data-label='履约状态'] .badge", text: "待确认完单"
     get admins_order_path(@row, context)
     assert_select "#completion .modal", count: 2
     @desk.update!(enabled: false)

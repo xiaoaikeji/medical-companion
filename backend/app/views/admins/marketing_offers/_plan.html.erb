@@ -1,59 +1,61 @@
 <%# locals: (f:) %>
-<%= render layout: "admins/shared/form_section", locals: { title: "使用规则" } do %>
-  <div class="col-12 col-md-6">
-    <%= f.label :activation, "生效方式", class: "form-label required" %>
-    <%= f.select :activation, [["购买生效", "purchase"], ["首次核销生效", "first"]], { selected: @form["activation"], include_blank: "请选择" },
-          class: "form-select", data: { enhanced_select: "single" }, required: true %>
-  </div>
-  <div class="col-12 col-md-6">
-    <%= f.label :days, "生效后有效天数", class: "form-label required" %>
-    <div class="input-group">
-      <%= f.number_field :days, value: @form["days"], min: 1, required: true, class: "form-control", aria: { describedby: "offer_days_unit" } %>
-      <span class="input-group-text" id="offer_days_unit">天</span>
-    </div>
-  </div>
-  <div class="col-12 col-md-6">
-    <div class="d-flex gap-1 align-items-center mb-2">
-      <%= f.label :activate_days, "首用激活期限", class: "form-label mb-0" %>
-      <%= render "admins/shared/field_help", label: "查看激活期限说明", text: "留空不限制激活期限。从购卡付款完成时起算，须在期限内首次核销。选卡和占次不会激活套餐。" %>
-    </div>
-    <div class="input-group">
-      <%= f.number_field :activate_days, value: @form["activate_days"], min: 1, class: "form-control", placeholder: "留空不限制激活期限", aria: { describedby: "offer_activation_unit" } %>
-      <span class="input-group-text" id="offer_activation_unit">天</span>
-    </div>
-  </div>
-  <% if Marketing.plans == PeizhenMarketing %>
+<section class="card">
+  <%= render layout: "admins/shared/form_section", locals: { title: "使用规则", first: true } do %>
     <div class="col-12 col-md-6">
-      <div class="form-label mb-2 d-flex align-items-center gap-1">退款参考价值
-        <%= render "admins/shared/field_help", label: "查看退款参考价值说明", text: "每次价值一样，按次数分摊。不同组的单次价值不同，请在各组填写单次参考价值，用于分摊购卡实付金额。" %>
+      <%= f.label :activation, "生效方式", class: "form-label required" %>
+      <%= f.select :activation, [["购买生效", "purchase"], ["首次核销生效", "first"]], { selected: @form["activation"], include_blank: "请选择" },
+            class: "form-select", data: { enhanced_select: "single" }, required: true %>
+    </div>
+    <div class="col-12 col-md-6">
+      <%= f.label :days, "生效后有效天数", class: "form-label required" %>
+      <div class="input-group">
+        <%= f.number_field :days, value: @form["days"], min: 1, required: true, class: "form-control", aria: { describedby: "offer_days_unit" } %>
+        <span class="input-group-text" id="offer_days_unit">天</span>
       </div>
-      <%= render "admins/shared/segments", form: f, field: :unequal, label: "退款参考价值", choices: { "0" => "每次等值", "1" => "按组设置" }, value: @form["unequal"].presence || "0" %>
+    </div>
+    <div class="col-12 col-md-6">
+      <div class="d-flex gap-1 align-items-center mb-2">
+        <%= f.label :activate_days, "首用激活期限", class: "form-label mb-0" %>
+        <%= render "admins/shared/field_help", label: "查看激活期限说明", text: "留空不限制激活期限。从购卡付款完成时起算，须在期限内首次核销。选卡和占次不会激活套餐。" %>
+      </div>
+      <div class="input-group">
+        <%= f.number_field :activate_days, value: @form["activate_days"], min: 1, class: "form-control", placeholder: "留空不限制激活期限", aria: { describedby: "offer_activation_unit" } %>
+        <span class="input-group-text" id="offer_activation_unit">天</span>
+      </div>
+    </div>
+    <% if Marketing.plans == PeizhenMarketing %>
+      <div class="col-12 col-md-6">
+        <div class="form-label mb-2 d-flex align-items-center gap-1">退款参考价值
+          <%= render "admins/shared/field_help", label: "查看退款参考价值说明", text: "每次价值一样，按次数分摊。不同组的单次价值不同，请在各组填写单次参考价值，用于分摊购卡实付金额。" %>
+        </div>
+        <%= render "admins/shared/segments", form: f, field: :unequal, label: "退款参考价值", choices: { "0" => "每次等值", "1" => "按组设置" }, value: @form["unequal"].presence || "0" %>
+      </div>
+    <% end %>
+    <div class="col-12 d-flex flex-wrap align-items-center column-gap-4 row-gap-2">
+      <div class="d-flex align-items-center gap-1">
+        <label class="form-check mb-0">
+          <%= f.check_box :gift, checked: @form["gift"] == "1", class: "form-check-input" %>
+          <span class="form-check-label">允许转赠</span>
+        </label>
+        <%= render "admins/shared/field_help", label: "查看转赠说明", text: "只有首次核销生效的卡可以转赠，购买人须在激活前发起转赠。" %>
+      </div>
+      <% if Marketing.plans == PeizhenMarketing && Points.enabled? %>
+        <% { redeem: "购卡允许抵扣积分", reward_enabled: "购卡按实付赠分" }.each do |key, label| %>
+          <label class="form-check mb-0">
+            <%= f.check_box key, checked: [true, "1"].include?(@form[key.to_s]), class: "form-check-input" %>
+            <span class="form-check-label"><%= label %></span>
+          </label>
+        <% end %>
+      <% end %>
     </div>
   <% end %>
-  <div class="col-12 d-flex flex-wrap align-items-center column-gap-4 row-gap-2">
-    <div class="d-flex align-items-center gap-1">
-      <label class="form-check mb-0">
-        <%= f.check_box :gift, checked: @form["gift"] == "1", class: "form-check-input" %>
-        <span class="form-check-label">允许转赠</span>
-      </label>
-      <%= render "admins/shared/field_help", label: "查看转赠说明", text: "只有首次核销生效的卡可以转赠，购买人须在激活前发起转赠。" %>
-    </div>
-    <% if Marketing.plans == PeizhenMarketing && Points.enabled? %>
-      <% { redeem: "购卡允许抵扣积分", reward_enabled: "购卡按实付赠分" }.each do |key, label| %>
-        <label class="form-check mb-0">
-          <%= f.check_box key, checked: [true, "1"].include?(@form[key.to_s]), class: "form-check-input" %>
-          <span class="form-check-label"><%= label %></span>
-        </label>
-      <% end %>
-    <% end %>
-  </div>
-<% end %>
+</section>
 <% content_for :head do %><%= javascript_include_tag "admins/plan_groups", defer: true %><% end %>
-<div data-groups="兑换组">
+<section class="card" data-groups="兑换组">
   <% add = capture do %>
     <button type="submit" class="btn btn-sm" name="add_group" value="1" formnovalidate data-add-group><%= render "layouts/admins/icon", name: :plus %>新增兑换组</button>
   <% end %>
-  <%= render layout: "admins/shared/form_section", locals: { title: "兑换分组", actions: add,
+  <%= render layout: "admins/shared/form_section", locals: { title: "兑换分组", first: true, actions: add,
         help: "常规陪诊和专科陪诊共用 3 次，放一组。代取报告另算 2 次，就点「新增兑换组」。保存方案后生效，已购卡不变。" } do %>
     <div class="col-12">
       <div class="list-group" data-summaries></div>
@@ -66,4 +68,4 @@
       <%= render "admins/shared/group_editor" %>
     </div>
   <% end %>
-</div>
+</section>

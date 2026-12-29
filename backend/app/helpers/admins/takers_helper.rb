@@ -4,6 +4,23 @@ module Admins::TakersHelper
     "reapply" => [ "重新提交", :send ], "suspend" => [ "停用人员", :close ], "restore" => [ "恢复人员", :rotate ]
   }.freeze
 
+  # Only summarize already visible work in the person detail.
+  def taker_pending_tasks
+    tasks = []
+    if @taker.status == 0
+      tasks << ["入驻审核", "待审核", "核对档案、服务范围及有效能力", "#admission", "核对"]
+    elsif @taker.status.in?([1, 4]) && !@taker.user_id
+      tasks << ["账号绑定", "待绑定", "入驻已通过，尚未绑定本人账号", account_admins_taker_path(@taker, @context), "绑定"]
+    end
+    @items.each do |item|
+      next unless item.reviewable?
+      label = item.skill.kind == 1 ? "技能认定" : "资质认定"
+      result = item.renewal_result || item.result
+      tasks << [label, result, item.skill.name, qualification_admins_taker_path(@taker, @context.merge(skill_id: item.skill_id)), "审核"]
+    end
+    tasks
+  end
+
   def personnel_notice
     case @taker.status
     when 0
@@ -98,7 +115,7 @@ module Admins::TakersHelper
   def qualification_status_badge(result)
     tone = case result
     when "审核通过", "免审通过" then "success"
-    when "待审核", "待补核", "续证待审核" then "warning"
+    when "待审核", "待补核", "续证待审核", "待绑定" then "warning"
     when "已驳回", "已到期", "续证已驳回" then "danger"
     else "secondary"
     end

@@ -54,6 +54,7 @@ window.adminCatalog = (() => {
     const empty = root.querySelector("[data-empty]");
     const count = root.querySelector("[data-count]") || make("span", "text-secondary ms-auto");
     const heading = root.querySelector("legend, [data-heading]");
+    const ruleTable = root.hasAttribute("data-rule-table");
     heading.append(count);
     const line = make("div", "d-flex gap-2 align-items-start my-2");
     const picked = make("span", "text-nowrap text-secondary lh-lg");
@@ -65,7 +66,15 @@ window.adminCatalog = (() => {
     label.append(only, "只看已选");
     heading.classList.add("d-flex", "align-items-center", "gap-2", "flex-wrap");
     heading.append(label);
-    line.append(picked, chips);
+    if (ruleTable) {
+      picked.className = "badge bg-primary-lt";
+      picked.dataset.selectionCount = "";
+      heading.insertBefore(picked, count);
+      line.classList.replace("d-flex", "d-none");
+      line.append(chips);
+    } else {
+      line.append(picked, chips);
+    }
     list.before(line);
     const scroll = make("div", "dropdown-menu position-static d-block w-100 p-0 z-0 shadow-none overflow-hidden");
     list.before(scroll);
@@ -98,7 +107,7 @@ window.adminCatalog = (() => {
         const mode = row.querySelector("[data-exception]");
         if (mode) for (const field of all(row, "[data-price]")) field.hidden = mode.value !== "custom";
       }
-      count.textContent = key || cat || only.checked ? "匹配 " + total + " / " + rows.length + " 项" : "共 " + total + " 项";
+      count.textContent = key || cat || only.checked ? "匹配 " + total + " / " + rows.length + " 项" : ruleTable ? "" : "共 " + total + " 项";
       empty.hidden = total > 0;
       reset.textContent = only.checked && !key && !cat ? "返回全部" : "清空筛选";
     }
@@ -119,8 +128,8 @@ window.adminCatalog = (() => {
       const useAll = root.querySelector("input[name='chosen[]']:disabled") != null;
       const choices = useAll ? [] : selected(root);
       label.hidden = useAll;
-      picked.textContent = useAll ? "全部适用，可逐项设置例外" : "已选 " + choices.length + " 项";
-      tags(chips, choices, () => { showOnly(true); only.focus({ preventScroll: true }); });
+      picked.textContent = useAll ? "全部适用，可逐项设置例外" : ruleTable ? "已选 " + choices.length + "/" + rows.length : "已选 " + choices.length + " 项";
+      if (!ruleTable) tags(chips, choices, () => { showOnly(true); only.focus({ preventScroll: true }); });
       filter();
     }
     query.oninput = () => { filter(); viewport.scrollTop = 0; };

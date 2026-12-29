@@ -11,7 +11,7 @@
       <div class="nav-item dropdown">
         <a href="#" class="nav-link d-flex lh-1 p-0 px-2" data-bs-toggle="dropdown" aria-expanded="false" aria-label="打开管理员菜单">
           <span class="avatar avatar-sm bg-primary-lt"><%= current_admin.display_name.first %></span>
-          <div class="d-none d-xxl-block ps-2"><div><%= current_admin.display_name %></div><div class="mt-1 small text-secondary"><%= current_admin.role_name %></div></div>
+          <div class="d-none d-xxl-block ps-2 admin-header-account-name"><div class="text-truncate"><%= current_admin.display_name %></div><div class="mt-1 small text-secondary"><%= current_admin.role_name %></div></div>
         </a>
         <div class="dropdown-menu dropdown-menu-end dropdown-menu-arrow">
           <%= render "layouts/admins/account_actions" %>

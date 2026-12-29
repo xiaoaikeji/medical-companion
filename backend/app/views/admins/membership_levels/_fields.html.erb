@@ -3,7 +3,7 @@
   <% required = key.in?(%i[name rank]) %>
   <% invalid = @invalid_field&.last == key.to_s %>
   <% unit = key == :count ? "次" : ("元" if key.in?(%i[amount price minimum discount])) %>
-  <div class="<%= class_names("col-12", "col-md-6" => !full) %>">
+  <div class="<%= class_names("col-12", "col-md-6" => !full) %>" <%= tag.attributes(data: { upgrade_field: key }) if key.in?(%i[count amount price]) %>>
     <div class="d-flex flex-wrap align-items-center gap-1 mb-2">
       <%= form.label key, label, class: class_names("form-label mb-0", required: required) %>
       <% if key == :rank %>

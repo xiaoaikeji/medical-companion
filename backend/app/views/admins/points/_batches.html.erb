@@ -1,11 +1,11 @@
-<details <%= "open" if @filters[:operation] %>>
+<details data-list-progress <%= "open" if @filters[:operation] %>>
   <% summary = capture do %>
     <%= point_batch_summary(op) %>
     <% if op.source == "admin" && op.reference_id %> · 纠正原操作 #<%= op.reference_id %><% end %>
     <% if corrected_by %> · 已由操作 #<%= corrected_by.id %> 纠正<% end %>
     <% if op.discarded.any? %><span class="text-warning"> · <%= op.discarded.values.sum %> <%= Points.unit %>已失效</span><% end %>
   <% end %>
-  <summary class="text-primary" data-list-text data-bs-toggle="tooltip" title="<%= strip_tags(summary).squish %>"><%= summary %></summary>
+  <summary class="text-primary"><%= summary %></summary>
   <div class="text-secondary mt-1">
     <% actor = point_actor(op) %>
     <% if actor %><div>经办人 <%= actor %></div><% end %>

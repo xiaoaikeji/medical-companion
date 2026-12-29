@@ -1,8 +1,8 @@
-<%# locals: (f:, field:, label:, value: nil, options: nil, help: nil, required: false, area: false, hint: nil, full: false) %>
+<%# locals: (f:, field:, label:, value: nil, options: nil, help: nil, required: false, area: false, hint: nil, full: false, narrow: false) %>
 <% unit = label[/（(元|分钟|%)）$/, 1] %>
 <% label = label.sub(/（(元|分钟|%)）$/, "") %>
 <% selected = @input&.key?(field) ? @input[field] : value %>
-<div class="<%= full ? 'col-12' : 'col-12 col-md-6' %>">
+<div class="<%= class_names("col-12", "col-md-6" => !full && !narrow, "col-md-3" => narrow) %>">
   <div class="d-flex align-items-center gap-1 mb-2">
     <%= f.label field, label, class: class_names("form-label mb-0", required: required) %>
     <% if help %><%= render "admins/shared/field_help", label: "查看#{label}说明", text: help %><% end %>

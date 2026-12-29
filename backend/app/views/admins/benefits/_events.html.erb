@@ -42,13 +42,7 @@
                  original = @return_orders&.dig(number)
                  review = original&.benefit_reviews&.find { |row| row["number"] == receipt && row.dig("applied", "coupon") && original.checkout["coupon_id"] == @record.id } %>
               <td class="px-2" data-label="<%= receipt_label %>">
-                <% if review %>
-                  <%= link_to admins_order_path(original, anchor: "benefit-#{receipt}") do %>
-                    <%= render "admins/shared/list_text", text: receipt %>
-                  <% end %>
-                <% else %>
-                  <%= render "admins/shared/list_text", text: receipt || "—" %>
-                <% end %>
+                <%= render "admins/shared/list_text", text: receipt || "—", url: (admins_order_path(original, anchor: "benefit-#{receipt}") if review) %>
               </td>
             <% end %>
             <% if show_actor %>

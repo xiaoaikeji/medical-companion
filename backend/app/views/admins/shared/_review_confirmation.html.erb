@@ -1,4 +1,6 @@
 <% covered = cash["paid_cents"].zero?
+   plan_first = local_assigns[:plan_first]
+   details = plan_first ? amounts.merge("本笔占用" => held) : amounts.except("可退上限").merge("本笔占用" => held, "可退上限" => amounts["可退上限"])
    action_class = "d-inline-flex align-items-center gap-1 py-2 px-0 fs-5 lh-1 text-nowrap link-primary text-decoration-none bg-transparent border-0 rounded-1 focus-ring" %>
 <div class="row g-0 min-h-100">
   <aside class="col-md-5 p-3 p-lg-4 bg-gray-50 border-end text-break">
@@ -16,12 +18,15 @@
       <hr class="my-3">
       <% unless covered %>
       <dl class="mb-0">
-        <% amounts.except("可退上限").merge("本笔占用" => held, "可退上限" => amounts["可退上限"]).merge(reference).each do |label, value| %>
+        <% details.merge(reference).each do |label, value| %>
           <% limit = label == "可退上限" %>
           <div class="d-flex align-items-center justify-content-between gap-2 mb-2 <%= "border-top pt-3 mb-3" if limit %>">
             <dt class="fw-normal text-nowrap <%= "text-secondary" unless limit %>"><%= label %></dt>
             <dd class="mb-0 <%= "h2 text-primary" if limit %>"><%= value %></dd>
           </div>
+          <% if plan_first && label == "本笔占用" %>
+            <div class="small text-secondary mb-3"><dt class="visually-hidden">占用说明</dt><dd class="mb-0">上限已扣除其他占用，本笔无需再扣。</dd></div>
+          <% end %>
         <% end %>
       </dl>
       <hr class="my-3">
@@ -36,7 +41,7 @@
     </div>
     <div class="d-flex d-md-none justify-content-between mt-1" data-limit><% unless covered %><span class="text-secondary">可退上限</span><b class="text-primary"><%= amounts["可退上限"] %></b><% end %></div>
   </aside>
-  <div class="col-md-7 p-3 p-lg-4">
+  <div class="<%= class_names("col-md-7 p-3 p-lg-4", "order-first order-md-last" => plan_first) %>">
     <div class="d-flex align-items-center gap-2 mb-3 flex-wrap">
       <h3 class="h3 mb-0"><%= covered ? "本次处理方案" : "本次退款方案" %></h3>
       <button type="button" class="<%= action_class %> ms-auto" data-to="1">

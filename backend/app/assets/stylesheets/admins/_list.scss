@@ -459,3 +459,37 @@
 @container appointment-list (width < 22rem) {
   .appointment-table > tbody > tr { @include appointment-three-rows; }
 }
+
+// Only clipped links on touch-capable devices receive this separate control.
+.list-text-more { min-block-size: 24px; min-inline-size: 32px; }
+.list-progress {
+  min-inline-size: 0;
+  white-space: normal;
+  > details > summary { width: fit-content; list-style: none; cursor: pointer; }
+  > details > summary::-webkit-details-marker { display: none; }
+  .list-progress-details { max-block-size: min(12rem, 45vh); overflow: auto; overflow-wrap: anywhere; }
+}
+.list-progress-tip .tooltip-inner { white-space: pre-line; text-align: start; }
+
+// Only the order list that opts into the compact progress contract uses these slots.
+// Other tables and the legacy record remain untouched.
+@container appointment-list (width < 43rem) {
+  .appointment-table--summary > tbody > tr:has([data-record-toggle]) {
+    > td:first-child { grid-area: 1 / 1; }
+    > .marketing-status { grid-area: 1 / 2; justify-self: start; }
+    > .order-payment { grid-area: 1 / 3; }
+    > .marketing-toggle { grid-area: 1 / 4; }
+    > .order-service { grid-area: 2 / 1 / 3 / 4; }
+    > .order-amount { grid-area: 2 / 4; justify-self: end; }
+    > .marketing-summary { grid-area: 3 / 1 / 4 / 4; }
+    > .marketing-actions { grid-area: 3 / 4; }
+    > .order-progress { grid-area: 4 / 1 / 5 / -1; }
+    > .order-progress .list-progress { display: inline-block; vertical-align: top; }
+    > :is(.order-amount, .order-payment)[data-label]::before { display: none; }
+    &:has([data-record-toggle][aria-expanded="false"]) > td[data-label]:is(.order-progress, .order-payment, .order-amount) { display: block; }
+  }
+}
+
+@media (max-width: 767.98px) {
+  .notification-skips:not(:has(.list-id-wide, .list-id-long, .list-id-bigint)) .list-column-id { width: 3.625rem; }
+}

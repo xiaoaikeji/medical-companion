@@ -6,6 +6,98 @@
     <%= admin_action_link "返回预约订单", admins_orders_path(@context), icon: :arrow_left %>
   <% end %>
 <% end %>
+<% content_for :head do %><%= javascript_include_tag "admins/appointment_sections", defer: true %><% end %>
+<% order = @order; item = order.item; location = order.location; requested = order.details.dig("assignment", "requested_taker_id")
+   cases = user_access.coordinate_orders? ? Appointments::ComplaintCase.all(order) : []
+   tasks = appointment_pending_tasks(order, cases) %>
+<section class="card mb-3" aria-label="预约订单概览">
+  <div class="card-header flex-wrap gap-2 py-3">
+    <h2 class="card-title text-break mb-0"><%= item["name"] %></h2>
+    <%= fulfillment_badge(order) %>
+    <span class="ms-sm-auto text-secondary text-nowrap">订单编号 <%= order.order_no %></span>
+  </div>
+  <div class="card-body">
+    <dl class="row g-3 mb-0">
+      <div class="col-12 col-sm-6 col-xl-3 min-w-0 text-break">
+        <dt class="text-secondary fw-normal">预约时间</dt>
+        <dd class="fw-medium mt-1 mb-0"><%= admin_list_time(order.scheduled_at, fallback: "待确定") %></dd>
+      </div>
+      <div class="col-6 col-xl-3 min-w-0 text-break">
+        <dt class="text-secondary fw-normal">下单用户</dt>
+        <dd class="fw-medium mt-1 mb-0"><%= @buyer.display_name %></dd>
+      </div>
+      <div class="col-6 col-xl-3 min-w-0 text-break">
+        <dt class="text-secondary fw-normal">当前派单</dt>
+        <dd class="fw-medium mt-1 mb-0"><%= [ (@invited_name if order.assignment["status"] == "accepted"), order_staff(order) ].compact_blank.join(" · ") %></dd>
+      </div>
+      <div class="col-12 col-sm-6 col-xl-3 min-w-0 text-break">
+        <dt class="text-secondary fw-normal">原单实付</dt>
+        <dd class="fw-medium mt-1 mb-0 d-flex align-items-center gap-2 flex-wrap">
+          <span><%= financial_amount(order.reported_paid, fallback: "待核实") %></span>
+          <%= order_badge(order.payment_label_key, Order::PAYMENT_LABELS) %>
+        </dd>
+      </div>
+    </dl>
+    <% if order.payment["issue"] %>
+      <div class="text-danger mt-3"><%= Appointments::PaymentReceiver::ISSUES.fetch(order.payment["issue"]) %>。
+        <a href="#amount">核对收款记录</a>
+      </div>
+    <% end %>
+  </div>
+</section>
+<% if tasks.any? %>
+  <% task_rows = lambda do |rows| %>
+    <% rows.each do |task| %>
+      <div class="list-group-item" data-pending-task>
+        <div class="row g-2 align-items-center">
+          <div class="col min-w-0 col-md-3 d-flex flex-wrap align-items-center gap-2">
+            <span class="fw-medium"><%= task[:title] %></span>
+            <span class="badge bg-<%= task[:urgent] ? 'danger' : 'warning' %>-lt text-wrap"><%= task[:label] %></span>
+          </div>
+          <div class="col-auto order-md-last">
+            <% action = { "订单投诉" => "查看投诉", "服务退款" => "查看退款" }.fetch(task[:title], "查看详情") %>
+            <%= admin_action_link action, "##{task[:anchor]}", icon: :chevron_right, classes: "btn-sm" %>
+          </div>
+          <div class="col-12 col-md order-md-1 text-secondary min-w-0 text-break"><%= task[:description] %></div>
+        </div>
+      </div>
+    <% end %>
+  <% end %>
+  <section class="card mb-3" id="order-tasks" aria-labelledby="order-tasks-title">
+    <div class="card-header gap-2"><h2 class="card-title mb-0" id="order-tasks-title">待处理事项</h2><span class="badge bg-warning-lt"><%= tasks.size %></span></div>
+    <div class="list-group list-group-flush"><% task_rows.call(tasks.first(3)) %></div>
+    <% if tasks.size > 3 %>
+      <details class="border-top">
+        <summary class="px-3 py-2 text-primary fw-medium cursor-pointer">查看其余 <%= tasks.size - 3 %> 项</summary>
+        <div class="list-group list-group-flush border-top"><% task_rows.call(tasks.drop(3)) %></div>
+      </details>
+    <% end %>
+  </section>
+<% end %>
+
+<% info = capture do %>
+  <section class="card mb-3">
+    <div class="card-header"><h2 class="card-title">服务信息</h2></div>
+    <div class="card-body">
+      <%= render "admins/shared/field_rows", spacious: true, columns: 3, fields: {
+          "医院院区" => (location["type"] == "home" ? "上门服务" : (order.details["hospital_name"] ? "手填 · 待核实" : location["hospital"].presence || "待核实")),
+          "服务地区" => location["area"], "服务方式" => Service::LOCATIONS[location["type"]],
+          "服务时长" => "#{item["duration"]} 分钟", "下单时间" => admin_list_time(order.created_at), "来源应用" => order_source(order),
+          "服务须知" => item["notice"] }, full: ["服务须知"] %>
+    </div>
+  </section>
+<section class="card mb-3">
+  <div class="card-header"><h2 class="card-title">本单人员</h2></div>
+  <div class="card-body">
+    <%= render "admins/shared/field_rows", spacious: true, columns: 3, fields: {
+          "用户编号" => @buyer.user_no, "本单联系人" => order_contact(order.details.fetch("contact")),
+          "服务对象" => "#{order_name(order.snapshot.dig("patient", "name"))} · 档案 ##{order.patient_id}",
+          "预约方式" => (requested ? "指定服务人员 ##{requested}" : "平台安排") },
+          hints: { "服务对象" => "实际接受本次服务的人。这里保留下单时确认的姓名，修改家庭档案不会改动历史订单。" } %>
+  </div>
+</section>
+<% end %>
+<% visits = capture do %>
 <% if @buyer_notice_tasks.present? %>
   <section class="card mb-3" aria-label="下单人公众号提醒">
     <div class="card-header"><h2 class="card-title mb-0">下单人公众号提醒</h2></div>
@@ -21,51 +113,17 @@
     <div class="card-footer text-secondary">请按本单进度联系下单人，确认是否收到提醒。无需重复办理订单。</div>
   </section>
 <% end %>
-<% order = @order; item = order.item; location = order.location; requested = order.details.dig("assignment", "requested_taker_id") %>
-<section class="card mb-3">
-  <div class="card-header gap-2 flex-wrap">
-    <h2 class="card-title mb-0 text-break"><%= item["name"] %></h2>
-    <%= fulfillment_badge(order) %>
-  </div>
-  <div class="card-body">
-    <%= render "admins/shared/field_rows", spacious: true, columns: 3, fields: {
-          "订单编号" => order.order_no, "来源应用" => order_source(order), "下单时间" => admin_list_time(order.created_at),
-          "预约时间" => admin_list_time(order.scheduled_at, fallback: "待确定"), "服务时长" => "#{item["duration"]} 分钟",
-          "服务方式" => Service::LOCATIONS[location["type"]], "服务地区" => location["area"],
-          "医院院区" => (location["type"] == "home" ? "上门服务" : (order.details["hospital_name"] ? "手填 · 待核实" : location["hospital"].presence || "待核实")),
-          "服务须知" => item["notice"] } %>
-  </div>
-</section>
-<% if user_access.coordinate_orders? %>
-  <%= render partial: "complaint", collection: Appointments::ComplaintCase.all(order), locals: { order: order } %>
-<% end %>
-<%= render "cancellation", order: order if order.cancellation.present? && user_access.coordinate_orders? %>
-<%= render "compensation", order: order if user_access.coordinate_orders? && order.compensation %>
-<%= render "pass_returns", order: order if user_access.coordinate_orders? && order.pass_returns.any? %>
-<%= render "benefit_reviews", order: order if user_access.coordinate_orders? && order.benefit_reviews.any? %>
-<%= render "service_refunds", order: order if user_access.coordinate_orders? && order.service_refunds.any? %>
 <%= render "scheduling", order: order if @time_needed %>
 <%= render "dispatch", order: order if @dispatch_events %>
 <% if user_access.coordinate_orders? && (order.assignment["status"] == "accepted" || order.details["unfulfilled"] || order.details["fulfillment_events"]) %>
   <%= render "fulfillment", order: order %>
 <% end %>
 <%= render "completion", order: order if order.fulfillment["started_at"] %>
-<%= render partial: "review", collection: @reviews, locals: { order: order } if @reviews %>
-<%= render "overtime", order: order, ledger: @ledger if @ledger.rows.any? || order.details["overtime_events"] %>
 <%= render "change", order: order if @change_visible %>
 <%= render "materials", order: order if Appointments::Materials.open?(order) && (Appointments::Materials.needed?(order) || order.assignment["status"] == "accepted") %>
 <%= render "coordination", order: order if @history %>
-<section class="card mb-3">
-  <div class="card-header"><h2 class="card-title">本单人员</h2></div>
-  <div class="card-body">
-    <%= render "admins/shared/field_rows", spacious: true, columns: 3, fields: {
-          "下单用户" => @buyer.display_name, "用户编号" => @buyer.user_no, "本单联系人" => order_contact(order.details.fetch("contact")),
-          "服务对象" => "#{order_name(order.snapshot.dig("patient", "name"))} · 档案 ##{order.patient_id}",
-          "预约方式" => (requested ? "指定服务人员 ##{requested}" : "平台安排"), "当前派单" => order_staff(order) },
-          hints: { "服务对象" => "实际接受本次服务的人。这里保留下单时确认的姓名，修改家庭档案不会改动历史订单。",
-                   "当前派单" => "指定人员不等于对方已接单。由平台安排时，匹配到人也不会自动派单。" } %>
-  </div>
-</section>
+<% end %>
+<% fees = capture do %>
 <section class="card" id="amount">
   <div class="card-header"><h2 class="card-title">订单金额</h2></div>
   <div class="card-body">
@@ -91,3 +149,49 @@
     <% end %>
   </div>
 </section>
+<% end %>
+<% extras = capture do %>
+<%= render "overtime", order: order, ledger: @ledger if @ledger.rows.any? || order.details["overtime_events"] %>
+<% end %>
+<% aftercare = capture do %>
+<% if user_access.coordinate_orders? %>
+  <%= render partial: "complaint", collection: cases, locals: { order: order } %>
+<% end %>
+<%= render "cancellation", order: order if order.cancellation.present? && user_access.coordinate_orders? %>
+<%= render "compensation", order: order if user_access.coordinate_orders? && order.compensation %>
+<%= render "pass_returns", order: order if user_access.coordinate_orders? && order.pass_returns.any? %>
+<%= render "benefit_reviews", order: order if user_access.coordinate_orders? && order.benefit_reviews.any? %>
+<%= render "service_refunds", order: order if user_access.coordinate_orders? && order.service_refunds.any? %>
+<% end %>
+<% review_section = capture do %>
+  <% if @reviews %>
+    <% if @reviews.any? %>
+      <%= render partial: "review", collection: @reviews, locals: { order: order } %>
+    <% else %>
+      <section class="card"><div class="card-body text-secondary text-center py-4">暂无评价</div></section>
+    <% end %>
+  <% end %>
+<% end %>
+<% sections = [
+  ["order-info", "订单信息", info], ["order-fulfillment", "履约记录", visits], ["order-fees", "费用明细", fees],
+  ["order-overtime", "加时补款", extras], ["order-aftercare", "售后", aftercare], ["order-reviews", "评价", review_section]
+].select { |_, _, body| body.present? } %>
+<% if sections.size > 1 %>
+  <div class="card mb-3" hidden data-order-tab-card>
+    <div class="nav nav-bordered row row-cols-3 row-cols-md-auto g-0 text-center m-0 justify-content-center justify-content-md-start" role="tablist"
+         data-order-tabs data-initial-pane="<%= appointment_section_hint(order) %>" data-order-id="<%= order.id %>"
+         data-order-feedback="<%= flash[:alert].present? || flash[:notice].present? %>" aria-label="预约订单详情分区">
+      <% sections.each_with_index do |(id, label, _), index| %>
+        <div class="col p-0" role="presentation">
+          <button type="button" id="order-tab-<%= id %>" role="tab" class="<%= class_names("nav-link w-100 text-nowrap px-2 px-md-3 py-3", active: index.zero?) %>"
+            data-bs-toggle="tab" data-bs-target="#<%= id %>" aria-controls="<%= id %>" aria-selected="<%= index.zero? %>" tabindex="<%= index.zero? ? 0 : -1 %>"><%= label %></button>
+        </div>
+      <% end %>
+    </div>
+  </div>
+<% end %>
+<div data-order-sections>
+  <% sections.each do |id, _, body| %>
+    <section id="<%= id %>" data-order-pane role="tabpanel" aria-labelledby="order-tab-<%= id %>"><%= body %></section>
+  <% end %>
+</div>

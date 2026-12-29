@@ -13,9 +13,18 @@
     <% if @coupon %>
       <% hints = { "优惠条件" => "领取时的优惠和范围以当时的活动为准。当时的活动版本为 #{terms['version']}。" } if terms.key?("version") %>
       <% scope = { "plans" => "指定套餐", "category" => "领取时分类内项目", "all" => "全部项目（不含购卡）", "items" => "指定项目" } %>
+      <% range_label = scope[terms["scope"]]
+         names = (terms["items"] || terms["plans"])&.map { |id| terms.dig("names", id.to_s) || id }
+         range_description = if names&.many?
+           safe_join([range_label, tag.details(class: "mt-1") do
+             safe_join([tag.summary("查看领取时的 #{names.length} 项"), tag.div(names.join("、"), class: "mt-1")])
+           end].compact)
+         else
+           [range_label, names&.join("、")].compact.join(" · ")
+         end %>
       <% fields.merge!("归属用户" => benefit_person(@record.user_id), "领用方式" => Admins::BenefitsHelper::SOURCES[@record.source],
         "领取编号" => @claim_number, "领取时间" => admin_list_time(@record.created_at), "开始时间" => admin_list_time(@record.starts_at),
-        "优惠条件" => benefit_quantity(@record), "适用范围" => [scope[terms["scope"]], (terms["items"] || terms["plans"])&.map { |id| terms.dig("names",id.to_s) || id }&.join("、")].compact.join(" · "),
+        "优惠条件" => benefit_quantity(@record), "适用范围" => range_description,
         "关联订单" => (@record.order_number if visible), "原券" => @record.replacement_for_id) %>
       <% fields["#{Points.label}叠加"] = terms["points"] ? "允许" : "不允许" if Points.enabled? %>
     <% else %>

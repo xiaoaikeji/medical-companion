@@ -37,7 +37,7 @@
           <div class="card-body py-3 text-warning">新证通过并生效前，原证只在原有效期内可用。</div>
         <% end %>
         <% if @item.history.last&.dig("reason").present? %>
-          <div class="card-body py-3 text-danger text-break">驳回原因　<%= @item.history.last["reason"] %></div>
+          <div class="card-body py-3 text-danger text-break" id="current-qualification-reason">驳回原因　<%= @item.history.last["reason"] %></div>
         <% end %>
       <% end %>
       <% if @item.reviewable? %>

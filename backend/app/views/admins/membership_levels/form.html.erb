@@ -7,12 +7,13 @@
 <% content_for :head do %><%= javascript_include_tag "admins/membership_level", defer: true %><% end %>
 <% url = @original ? admins_membership_level_path(@original["list_id"], @context) : admins_membership_levels_path(@context) %>
 <% form_id = "membership-level-form" %>
-<%= form_with scope: :level, url: url, id: form_id, method: (@original ? :patch : :post), class: "card",
+<%= form_with scope: :level, url: url, id: form_id, method: (@original ? :patch : :post),
       data: { admin_form: true, disable_confirmation: ("level-status-#{@original['list_id']}" if @original),
               threshold: @rules.basis, disable_field: "level[enabled]", disable_value: (@original["enabled"] ? "0" : "1" if @original) } do |fields| %>
   <%= fields.hidden_field :version, value: @rules.version %>
   <% item = @item %>
   <% invalid = @invalid_field&.last %>
+  <section class="card mb-3">
   <%= render layout: "admins/shared/form_section", locals: { title: "等级信息", first: true } do %>
     <%= render "fields", form: fields, labels: { name: "等级名称", rank: "等级顺序" } %>
     <div class="col-12 col-md-6">
@@ -24,21 +25,17 @@
             choices: { "1" => "启用", "0" => "停用" }, value: [true, "1"].include?(item["enabled"]) ? "1" : "0" %>
     </div>
   <% end %>
-  <%= render layout: "admins/shared/form_section", locals: { title: "升级规则" } do %>
+  </section>
+  <section class="card mb-3">
+  <%= render layout: "admins/shared/form_section", locals: { title: "升级规则", first: true } do %>
     <div class="col-12 col-md-6">
       <div class="d-flex align-items-center gap-1 form-label">
         自动升级
         <%= render "admins/shared/field_help", label: "查看允许自动升级说明",
               text: "等级启用后，达到#{@rules.basis == 'count' ? '次数' : '消费'}门槛的用户可免费升级。关闭后，已有会员保留等级。" %>
       </div>
-      <div class="mb-3">
-        <%= render "admins/shared/segments", form: fields, field: :auto, label: "自动升级",
-              choices: { "1" => "允许自动升级", "0" => "关闭自动升级" }, value: [true, "1"].include?(item["auto"]) ? "1" : "0" %>
-      </div>
-      <% thresholds = @rules.basis == "count" ? { count: "次数门槛", amount: "消费门槛" } : { amount: "消费门槛", count: "次数门槛" } %>
-      <div class="row g-3">
-        <%= render "fields", form: fields, labels: thresholds, full: true %>
-      </div>
+      <%= render "admins/shared/segments", form: fields, field: :auto, label: "自动升级",
+            choices: { "1" => "允许自动升级", "0" => "关闭自动升级" }, value: [true, "1"].include?(item["auto"]) ? "1" : "0" %>
     </div>
     <div class="col-12 col-md-6">
       <div class="d-flex align-items-center gap-1 form-label">
@@ -46,14 +43,24 @@
         <%= render "admins/shared/field_help", label: "查看允许付费升级说明",
               text: "等级启用后，较低等级的用户可以付费升级。实际应付金额按营销设置中的#{@rules.mode == 'full' ? '全额购买' : '补差价'}规则计算。" %>
       </div>
-      <div class="mb-3">
-        <%= render "admins/shared/segments", form: fields, field: :paid, label: "付费升级",
-              choices: { "1" => "允许付费升级", "0" => "关闭付费升级" }, value: [true, "1"].include?(item["paid"]) ? "1" : "0" %>
+      <%= render "admins/shared/segments", form: fields, field: :paid, label: "付费升级",
+            choices: { "1" => "允许付费升级", "0" => "关闭付费升级" }, value: [true, "1"].include?(item["paid"]) ? "1" : "0" %>
+    </div>
+    <% thresholds = @rules.basis == "count" ? { count: "次数门槛", amount: "消费门槛" } : { amount: "消费门槛", count: "次数门槛" } %>
+    <div class="col-12 col-md-6" data-upgrade-thresholds>
+      <div class="row g-3">
+        <%= render "fields", form: fields, labels: thresholds, full: true %>
       </div>
-      <%= render "fields", form: fields, labels: { price: "购买价格" }, full: true %>
+    </div>
+    <div class="col-12 col-md-6" data-upgrade-price>
+      <div class="row g-3">
+        <%= render "fields", form: fields, labels: { price: "购买价格" }, full: true %>
+      </div>
     </div>
   <% end %>
-  <%= render layout: "admins/shared/form_section", locals: { title: "等级权益" } do %>
+  </section>
+  <section class="card">
+  <%= render layout: "admins/shared/form_section", locals: { title: "等级权益", first: true } do %>
     <%= render "fields", form: fields, labels: { minimum: "优惠门槛", discount: "减免金额" } %>
     <% if @catalog %>
       <div class="col-12 col-md-6">
@@ -92,5 +99,6 @@
       <%= render "admins/shared/submit_button", label: "保存", icon: :save %>
     </div>
   </div>
+  </section>
 <% end %>
 <%= render "status", item: @original, edit_form_id: form_id if @original %>

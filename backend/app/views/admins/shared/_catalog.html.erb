@@ -4,10 +4,10 @@
   <% content_for :head do %><%= javascript_include_tag "admins/catalog", defer: true %><% end %>
 <% end %>
 <% unless grouped %><div data-range="<%= options.label %>"><% end %>
-<fieldset data-catalog data-label="<%= options.label %>">
-  <legend class="form-label d-flex gap-1 align-items-center"><%= options.label %>选择
-    <%= render "admins/shared/field_help", label: "查看范围说明", text: "按分类查找包括下级，只保存勾选的具体项目。更换筛选不取消选择，新增项目不会自动加入。" %>
-    <span class="text-secondary ms-auto" data-count></span>
+<fieldset data-catalog data-label="<%= options.label %>" <%= tag.attributes(data: { rule_table: true }) if overrides %>>
+  <legend class="form-label d-flex gap-1 align-items-center"><%= overrides ? "优惠范围" : "#{options.label}选择" %>
+    <%= render "admins/shared/field_help", label: "查看范围说明", text: overrides ? "全部适用时可单独调整各项优惠。按勾选范围设置时，更换分类或搜索不会清空已选项目。" : "按分类查找包括下级，只保存勾选的具体项目。更换筛选不取消选择，新增项目不会自动加入。" %>
+    <span class="<%= overrides ? "text-secondary small" : "text-secondary ms-auto" %>" data-count></span>
   </legend>
   <div class="row g-2 mb-2">
     <% if options.tree %><div class="col-12 <%= "col-md-6" if grouped || overrides %>">
@@ -25,7 +25,7 @@
   <div class="<%= grouped ? "row g-0" : "overflow-auto" %>" data-options>
     <% if overrides %>
       <div class="row g-2 d-none d-md-flex text-secondary py-2">
-        <div class="col-md-3"><%= options.label %>名称及编号</div>
+        <div class="col-md-3"><%= options.label %>项目</div>
         <div class="col-md-2">所属分类</div>
         <div class="col-md-3">优惠规则</div>
         <div class="col-md-2">门槛（元）</div>
@@ -33,19 +33,27 @@
       </div>
     <% end %>
     <% options.items.each do |id, item| %>
-      <% path = options.tree&.path(item.category_id) %>
+      <% path = options.tree&.path(item.category_id); parts = nil %>
       <div class="border-bottom py-2 px-2 <%= "col-12 col-md-6" if grouped %>" data-minutes="<%= @durations&.dig(id) %>" data-choice-name="<%= item.name.split(' · ').first %>" data-item="<%= "#{item.name} #{id}" %>" data-categories="<%= options.tree&.ancestors(item.category_id)&.map(&:id)&.join(' ') %>">
         <div class="row <%= grouped || overrides ? "g-2" : "gx-2 gy-1" %> align-items-center">
           <div class="col-12 <%= overrides ? 'col-md-3' : ('col-md-8' if grouped) %>">
             <label class="form-check d-flex align-items-center gap-2 mb-0 w-100">
               <%= check_box_tag field, id, Array(selected).include?(id), id: nil, class: "form-check-input flex-shrink-0 mt-0" %>
               <span class="flex-fill min-w-0">
-                <%= render "admins/shared/list_text", fit: true, text: item.name %>
+                <% if overrides && (parts = item.name.match(/\A(.+) · (\d+ 分钟 · [\d.,]+ 元)\z/)) %>
+                  <%= render "admins/shared/list_text", fit: true, text: parts[1] %>
+                  <span class="d-block small text-secondary mt-1">
+                    <%= parts[2] %>
+                    <span class="d-md-none"> · 分类 <%= render "admins/shared/list_text", fit: true, text: path.presence || "—" %></span>
+                  </span>
+                <% else %>
+                  <%= render "admins/shared/list_text", fit: true, text: item.name %>
+                <% end %>
               </span>
             </label>
           </div>
           <% if options.tree || overrides %>
-            <div class="col-12 <%= overrides ? 'col-md-2' : (grouped ? 'col-md-4' : 'ps-5') %> text-secondary"><%= render "admins/shared/list_text", fit: true, text: path.presence || "—" %></div>
+            <div class="col-12 <%= overrides ? (parts ? "col-md-2 d-none d-md-block" : "col-md-2") : (grouped ? 'col-md-4' : 'ps-5') %> text-secondary"><%= render "admins/shared/list_text", fit: true, text: path.presence || "—" %></div>
           <% end %>
           <% if overrides %>
             <% rule = overrides[id] %>

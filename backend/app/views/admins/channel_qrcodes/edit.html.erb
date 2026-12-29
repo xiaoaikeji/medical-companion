@@ -4,22 +4,27 @@
 <% end %>
 <%= form_with url: admins_app_channel_qrcode_path(@app, @code, params.permit(:q, :page)), method: :patch, class: 'card', data: { admin_form: true } do %>
   <div class="card-header">
-    <div>
-      <div class="d-flex flex-wrap align-items-center gap-2">
-        <h2 class="card-title"><%= @code.name %></h2>
+    <div class="min-w-0">
+      <div class="d-flex align-items-center gap-1">
+        <h2 class="card-title mb-0">渠道码信息</h2>
         <%= render "admins/shared/field_help", label: "查看渠道码配置说明", text: "修改回复后，原二维码继续可扫。" %>
       </div>
-      <div class="card-subtitle"><%= @app.display_name %></div>
+      <div class="fw-medium text-break mt-2"><%= @code.name %></div>
+      <div class="text-secondary small text-break mt-1"><%= @app.display_name %> · AppID <%= @app.appid %></div>
     </div>
   </div>
   <div class="card-body">
     <div class="row">
-      <div class="col-12 col-lg-7">
+      <div class="col-12 col-lg-7 min-w-0">
         <label class="form-label" for="scan-mode">扫码时发送</label>
         <%= select_tag 'reply_binding[mode]', options_for_select(Notifications::AccountConfiguration::MODES.map { |key, label| [label, key] }, @binding['mode']),
               class: 'form-select', id: 'scan-mode', data: { enhanced_select: "single" } %>
         <%= render 'admins/shared/reply_picker', config: @reply_config, binding: @binding, code_id: @code.id %>
       </div>
     </div>
-  </div><div class="<%= admin_form_actions_class("card-footer") %>"><%= render 'admins/shared/submit_button', label: '保存', icon: :save %></div>
+  </div>
+  <div class="<%= admin_form_actions_class("card-footer") %>">
+    <%= admin_action_link "取消", list_path, icon: :close %>
+    <%= render 'admins/shared/submit_button', label: '保存', icon: :save %>
+  </div>
 <% end %>

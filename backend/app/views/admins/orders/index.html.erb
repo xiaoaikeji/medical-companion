@@ -1,11 +1,12 @@
 <% content_for :title, "预约订单" %>
+<% content_for :head do %><%= stylesheet_link_tag "appointment_directory" %><% end %>
 <% content_for :fill_content, "true" if @orders&.empty? %>
 <% rows = [
-  { label: "履约状态", key: :status, options: Admins::OrderList::STATES, selected: @filters[:status] },
+  { label: "履约状态", key: :status, options: Admins::OrdersHelper::FULFILLMENT_LABELS, selected: @filters[:status] },
   { label: "材料进度", key: :material, options: Admins::OrderList::MATERIALS, selected: @filters[:material],
     option_hints: { "materials" => "包括待核清单、待补材料和待逐项授权，含补交超时的订单" } },
   { label: "到场跟进", key: :arrival, options: Admins::OrderList::ARRIVAL, selected: @filters[:arrival] },
-  { label: "完单跟进", key: :completion, options: Admins::OrderList::COMPLETIONS, selected: @filters[:completion] },
+  { label: "完单跟进", key: :completion, options: Admins::OrdersHelper::COMPLETION_LABELS, selected: @filters[:completion] },
   ({ label: "订单评价", key: :review, options: Admins::OrderList::REVIEWS, selected: @filters[:review] } if user_access.coordinate_orders?),
   ({ label: "投诉跟进", key: :complaint, options: Admins::OrderList::COMPLAINTS, selected: @filters[:complaint] } if user_access.coordinate_orders?),
   { label: "加时补款", key: :extra, options: Admins::OrderList::EXTRAS, selected: @filters[:extra], display: :pills },
@@ -43,7 +44,7 @@ primary, more = rows.partition { |row| row[:key].in?(%i[status material]) || row
       <% @base.except(:q, :date_range, :back).each do |key, value| %><%= f.hidden_field key, value: value %><% end %>
       <% @origin[:back]&.each do |key, value| %><%= hidden_field_tag "back[#{key}]", value %><% end %>
       <div class="list-keyword">
-        <%= f.search_field :q, value: @filters[:q], size: nil, maxlength: 100, class: "form-control", placeholder: "订单 / 补款 / 投诉 / 用户", aria: { label: "订单编号、补款单号、投诉编号、用户昵称或用户编号" } %>
+        <%= f.search_field :q, value: @filters[:q], size: nil, maxlength: 100, class: "form-control", placeholder: "订单/补款/投诉/用户", aria: { label: "订单编号、补款单号、投诉编号、用户昵称或用户编号" } %>
       </div>
       <%= render "admins/shared/list_date_range", id: "order-range", name: :date_range, label: "下单日期", value: @filters[:date_range], error: @date_errors[:date_range] %>
       <%= render "admins/shared/list_search_actions", reset_url: (admins_orders_path(@origin) if @filters.any?) %>
@@ -53,7 +54,7 @@ primary, more = rows.partition { |row| row[:key].in?(%i[status material]) || row
   <% if @orders&.empty? %>
     <%= render "admins/shared/list_empty", icon: :calendar, title: (@filters.any? ? "暂无符合条件的订单" : "暂无预约订单") %>
   <% elsif @orders %>
-    <table class="table table-sm table-auto table-vcenter card-table table-hover admin-list-table appointment-table mb-0">
+    <table class="table table-sm table-auto table-vcenter card-table table-hover admin-list-table appointment-table appointment-table--summary mb-0">
       <thead><tr>
         <th class="list-column-id px-2">ID</th>
         <th class="order-service">服务项目</th>
@@ -86,31 +87,10 @@ primary, more = rows.partition { |row| row[:key].in?(%i[status material]) || row
               <%= fulfillment_badge(order) %>
             </td>
             <td class="order-progress" data-label="办理进度">
-              <% progress = order_list_progress(order)
-                 extra = extra_progress(order, @segments[order.id]) %>
-              <% unless extra && progress == "—" %>
-                <span class="text-nowrap"><%= progress %></span><% if order.material_overdue %><span class="text-danger text-nowrap">（补交超时）</span><% end %>
-              <% end %>
-              <% if cases.any?(&:open?) %>
-                <% late = cases.any? { |c| c.overdue?(:response) || c.overdue?(:feedback) } %>
-                <div class="<%= late ? 'text-danger' : 'text-primary' %>"><%= late ? "投诉超时" : "投诉待跟进" %></div>
-              <% end %>
-              <% if user_access.coordinate_orders? %>
-                <% controls = order.details.fetch("review_controls", {}).values %>
-                <% if controls.any? { |c| c.dig("follow_up", "status").in?(%w[pending processing]) } %>
-                  <div class="text-primary">差评待跟进</div>
-                <% end %>
-                <% if controls.any? { |c| c.fetch("appeals", {}).values.any? { |a| a["status"].in?(%w[pending processing]) } } %>
-                  <div class="text-primary">申诉待办理</div>
-                <% end %>
-              <% end %>
-              <% if order.compensation && user_access.coordinate_orders? %>
-                <div class="text-primary">补偿<%= Appointments::Compensation::STATES[order.compensation["status"]] %></div>
-              <% end %>
-              <% if extra %><div class="text-primary text-nowrap"><%= extra %></div><% end %>
+              <%= render "admins/shared/list_progress", items: order_progress_items(order, cases, @segments[order.id]) %>
             </td>
-            <td data-label="支付状态">
-              <span class="d-inline-flex flex-wrap flex-xxl-nowrap gap-1 align-items-center">
+            <td class="order-payment" data-label="支付状态">
+              <span class="d-inline-flex mw-100 flex-column flex-sm-row flex-wrap flex-xxl-nowrap gap-1 align-items-start align-items-sm-center">
                 <%= order_badge(order.payment_label_key, Order::PAYMENT_LABELS) %>
                 <% if order.service_refund_pending? || order.service_refund_approved? || (order.service_refund_rejected? && order.refund_status == "none") || order.cash_refund_pending? || order.cancellation_request&.dig("status").in?(%w[approved failed]) %>
                   <span class="badge bg-warning-lt"><%= appointment_refund_label(order) %></span>
@@ -119,7 +99,7 @@ primary, more = rows.partition { |row| row[:key].in?(%i[status material]) || row
                 <% end %>
               </span>
             </td>
-            <td class="text-nowrap" data-label="应付金额"><%= order_amount(order.amount_due) %></td>
+            <td class="text-nowrap order-amount" data-label="应付金额"><%= order_amount(order.amount_due) %></td>
             <td class="text-nowrap marketing-summary" data-label="预约时间">
               <%= admin_list_time(order.scheduled_at, fallback: "待确定") %>
             </td>

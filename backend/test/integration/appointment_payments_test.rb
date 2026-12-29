@@ -394,7 +394,7 @@ class AppointmentPaymentsTest < ActionDispatch::IntegrationTest
     order = flow.respond!(@b, order.id, version: proposal.version, decision: :agree)
     sign_in desk
     get admins_orders_path(q: order.order_no)
-    assert_select 'td[data-label="办理进度"]', text: "已选安排，待核价"
+    assert_select 'td[data-label="办理进度"]', text: "待核价"
     @service.update!(price: 22200)
     travel_to(20.minutes.from_now) do
       quote = user.preview(order.id, version: order.lock_version)

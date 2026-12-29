@@ -2,37 +2,66 @@
 <% content_for :head do %><%= javascript_include_tag "admins/app_qrcode", defer: true %><% end %>
 <% tabs = { "overview" => "基本资料", "plugins" => "插件管理" } %>
 <%= render layout: "admins/shared/list_page_header", locals: { title: "应用详情", icon: :device_mobile } do %>
-  <%= link_to edit_admins_app_path(@app, application_context_params), class: "btn btn-outline-primary" do %><%= render "layouts/admins/icon", name: :edit %>编辑<% end %>
-  <%= link_to admins_apps_path(application_list_context), class: "btn" do %><%= render "layouts/admins/icon", name: :arrow_left %>返回列表<% end %>
+  <%= admin_action_link "返回列表", admins_apps_path(application_list_context), icon: :arrow_left, classes: "px-2 px-sm-3" %>
+  <%= admin_action_link "编辑", edit_admins_app_path(@app, application_context_params), icon: :edit, classes: "btn-primary px-2 px-sm-3" %>
 <% end %>
-<section class="card mb-3">
-  <% if @app.code_capable? %><div class="card-header"><nav class="nav nav-tabs card-header-tabs" aria-label="应用详情分区">
-    <% tabs.each do |key, label| %>
-      <%= link_to label, admins_app_path(@app, application_context_params.merge(tab: (key unless key == "overview")).compact), class: class_names("nav-link", active: @tab == key), aria: { current: ("page" if @tab == key) } %>
-    <% end %>
-  </nav></div><% end %>
-  <% if @tab == "overview" %>
-    <div class="card-body"><div class="row g-4 align-items-start">
-      <div class="<%= @app.code_capable? ? "col-12 col-xl-8" : "col-12" %>">
-        <%= render "admins/shared/field_rows", spacious: true, fields: {
-          "应用名称" => @app.display_name, "运行状态" => app_status_badge(@app.status),
-          "应用平台" => @app.platform_label, "ID" => "##{@app.id}",
-          "AppID" => @app.appid, "AppSecret" => @app_secret.status,
-          **(@app.wechat_official_account? ? { "原始 ID" => @app.wechat_original_id, "服务器地址" => api_wechat_official_account_messages_url(appid: @app.appid) } : {}),
-          "创建时间" => admin_list_time(@app.created_at), "更新时间" => admin_list_time(@app.updated_at), "备注" => @app.memo
-        }, full: ["服务器地址", "备注"], columns: 2 %>
-        <% if @app_secret.source %><p class="text-danger mb-0 mt-2">AppSecret · <%= configuration_source(@app_secret.source).first %></p><% end %>
+<section class="card mb-3" aria-label="应用身份和状态">
+  <div class="card-body d-flex flex-wrap justify-content-between align-items-center gap-3">
+    <div class="d-flex align-items-center gap-3 min-w-0">
+      <span class="avatar avatar-lg bg-primary-lt rounded-circle flex-shrink-0" aria-hidden="true"><%= render "layouts/admins/icon", name: :device_mobile %></span>
+      <div class="min-w-0">
+        <div class="d-flex flex-wrap align-items-center gap-2">
+          <h2 class="h2 mb-0 text-break"><%= @app.display_name %></h2><%= app_status_badge(@app.status) %>
+        </div>
+        <div class="small text-secondary mt-1 text-break">ID #<%= @app.id %> · <%= @app.platform_label %></div>
       </div>
-      <% if @app.code_capable? %><div class="col-12 col-xl-4 d-flex justify-content-center justify-content-xl-end"><%= render "qrcode_panel", app: @app %></div><% end %>
-    </div></div>
-  <% else %>
-    <div class="card-body text-break"><strong><%= @app.display_name %></strong> <span class="text-secondary ms-2"><%= @app.appid %></span></div>
-  <% end %>
+    </div>
+    <div class="min-w-0 text-break">
+      <div class="small text-secondary">AppID</div>
+      <div class="fw-medium mt-1"><%= @app.appid %></div>
+    </div>
+  </div>
 </section>
+<% if @app.code_capable? %>
+  <div class="card mb-3">
+    <nav class="nav nav-bordered row row-cols-2 row-cols-md-auto g-0 text-center m-0" aria-label="应用详情分区">
+      <% tabs.each do |key, label| %>
+        <div class="col p-0">
+          <%= link_to label, admins_app_path(@app, application_context_params.merge(tab: (key unless key == "overview")).compact), class: class_names("nav-link w-100 px-3 py-3 text-nowrap", active: @tab == key), aria: { current: ("page" if @tab == key) } %>
+        </div>
+      <% end %>
+    </nav>
+  </div>
+<% end %>
+<% if @tab == "overview" %>
+  <div class="row g-3 mb-3 align-items-start">
+    <div class="<%= @app.code_capable? ? "col-12 col-xl-8" : "col-12" %>">
+      <section class="card">
+        <div class="card-header"><h2 class="card-title">基本资料</h2></div>
+        <div class="card-body">
+          <%= render "admins/shared/field_rows", spacious: true, fields: {
+            "AppSecret" => @app_secret.status,
+            **(@app.wechat_official_account? ? { "原始 ID" => @app.wechat_original_id, "服务器地址" => api_wechat_official_account_messages_url(appid: @app.appid) } : {}),
+            "创建时间" => admin_list_time(@app.created_at), "更新时间" => admin_list_time(@app.updated_at), "备注" => @app.memo
+          }, full: ["AppSecret", "服务器地址", "备注"], columns: 2 %>
+          <% if @app_secret.source %><p class="text-danger mb-0 mt-2">AppSecret · <%= configuration_source(@app_secret.source).first %></p><% end %>
+        </div>
+      </section>
+    </div>
+    <% if @app.code_capable? %>
+      <aside class="col-12 col-xl-4">
+        <div class="card"><div class="card-body d-flex justify-content-center"><%= render "qrcode_panel", app: @app %></div></div>
+      </aside>
+    <% end %>
+  </div>
+<% end %>
 <%= render "official_account_actions", app: @app if @app.wechat_official_account? %>
 <% if @tab == "plugins" %>
   <% if @tab_error %>
-    <div class="alert alert-warning" role="alert"><%= @tab_error %></div>
+    <section class="card"><div class="card-body">
+      <div class="alert alert-warning text-break" role="alert"><%= @tab_error %></div>
+      <%= admin_action_link "重新读取", admins_app_path(@app, application_context_params.merge(tab: "plugins")), icon: :rotate %>
+    </div></section>
   <% else %><%= render "plugins" %><% end %>
 <% end %>
 
