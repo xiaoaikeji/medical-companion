@@ -99,9 +99,12 @@ export function isSessionAppCurrent() {
   return !!appId && wechatAppId() === appId
 }
 
-export function requestForUser(path, options) {
+export function requestForUser(path, options, owner) {
   const version = unverifiedRenewals.value
-  return client.request(path, options, () => version === unverifiedRenewals.value)
+  // A draft can outlive a login. Check the credential again after local renewal, just before sending.
+  return client.request(path, options, () => version === unverifiedRenewals.value &&
+    (owner === undefined || (owner === client.userNo && owner === profile.value?.user_no &&
+      isSessionAppCurrent() && configurationStatus.value === 'ready')))
 }
 
 export async function signIn() {
