@@ -7,13 +7,8 @@
    source = []
    source << "#{points} 分抵扣 #{order_amount(used['offset'])}" if points.positive?
    source << "优惠券抵扣 #{order_amount(used['discount'])}" if coupon_id %>
-<section class="card mb-3" id="benefit-reviews">
-  <div class="card-header gap-2 flex-wrap">
-    <h2 class="card-title mb-0">退分退券</h2>
-    <%= render "admins/shared/field_help", label: "查看权益退回说明", text: "本单实付为零，核准后只处理下单人实际使用的权益，保留原完单记录。" %>
-    <span class="ms-sm-auto"><%= source.join(" · ") %></span>
-  </div>
-  <% order.benefit_reviews.reverse_each do |item| %>
+<div class="d-flex flex-column gap-3 mb-3" id="benefit-reviews">
+  <%= render layout: "admins/orders/return_history", locals: { items: order.benefit_reviews, title: "退分退券历史" } do |item, latest| %>
     <% status = item.fetch("status")
        plan = item.dig("approval", "actions")
        applied = item["applied"] || {}
@@ -38,22 +33,17 @@
        when "pending" then [["retry", "复查未完成项", :history]]
        else []
        end %>
-    <div class="card-body" id="benefit-<%= item['number'] %>">
-      <div class="d-flex align-items-center flex-wrap gap-2 mb-3">
+    <section class="card" id="benefit-<%= item['number'] %>">
+      <div class="card-header flex-wrap gap-2">
+        <h2 class="card-title mb-0"><%= latest ? "退分退券" : "退分退券记录" %></h2>
+        <% if latest %>
+          <%= render "admins/shared/field_help", label: "查看权益退回说明", text: "本单实付为零，核准后只处理下单人实际使用的权益，保留原完单记录。" %>
+        <% end %>
         <span class="badge bg-<%= color %>-lt"><%= Appointments::BenefitRequest::STATES.fetch(status) %></span>
-        <% if operation && can_view_points %>
-          <%= link_to "返分明细", admins_user_points_path(order.user_id, operation: operation["operation_id"]), class: "link-secondary", target: "_blank", rel: "noopener" %>
-        <% end %>
-        <% if can_view_coupon %>
-          <%= link_to "原券记录", admins_benefit_path("coupon", coupon_id, anchor: "events"), class: "link-secondary", target: "_blank", rel: "noopener" %>
-          <% if item["replacement_coupon_id"] %>
-            <%= link_to "补发券", admins_benefit_path("coupon", item["replacement_coupon_id"]), class: "link-secondary", target: "_blank", rel: "noopener" %>
-          <% end %>
-        <% end %>
         <% if controls.any? %>
-          <div class="ms-sm-auto d-flex gap-2">
+          <div class="ms-sm-auto d-flex flex-wrap gap-2">
             <% controls.each do |decision, label, icon| %>
-              <% style = class_names("btn btn-sm", "btn-primary" => decision != "reject") %>
+              <% style = class_names("btn", "btn-primary" => decision != "reject") %>
               <% if @benefit_quote && @benefit_number == item["number"] && @benefit_decision == decision %>
                 <button type="button" class="<%= style %>" data-bs-toggle="modal" data-bs-target="#benefit-review">
                   <%= render "layouts/admins/icon", name: icon %><%= label %>
@@ -68,11 +58,25 @@
           </div>
         <% end %>
       </div>
-      <%= render "admins/shared/field_rows", fields: fields, full: ["申请理由", "审核说明"] %>
-      <% if item["follow_up"].present? %>
-        <div class="text-danger mt-2"><%= item["follow_up"].values.join("，") %>，已办项不会重复退回。</div>
-      <% end %>
-    </div>
+      <div class="card-body">
+        <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
+          <span class="text-secondary"><%= source.join(" · ") %></span>
+          <% if operation && can_view_points %>
+            <%= link_to "返分明细", admins_user_points_path(order.user_id, operation: operation["operation_id"]), class: "link-secondary", target: "_blank", rel: "noopener" %>
+          <% end %>
+          <% if can_view_coupon %>
+            <%= link_to "原券记录", admins_benefit_path("coupon", coupon_id, anchor: "events"), class: "link-secondary", target: "_blank", rel: "noopener" %>
+            <% if item["replacement_coupon_id"] %>
+              <%= link_to "补发券", admins_benefit_path("coupon", item["replacement_coupon_id"]), class: "link-secondary", target: "_blank", rel: "noopener" %>
+            <% end %>
+          <% end %>
+        </div>
+        <%= render "admins/shared/field_rows", fields: fields, columns: 3, full: ["申请理由", "审核说明"] %>
+        <% if item["follow_up"].present? %>
+          <div class="text-danger mt-2"><%= item["follow_up"].values.join("，") %>，已办项不会重复退回。</div>
+        <% end %>
+      </div>
+    </section>
   <% end %>
-</section>
+</div>
 <%= render "benefit_review", order: order, item: order.benefit_reviews.last, quote: @benefit_quote if @benefit_quote %>

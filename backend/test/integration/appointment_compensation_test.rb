@@ -341,6 +341,7 @@ class AppointmentCompensationTest < ActionDispatch::IntegrationTest
     get admins_order_path(@row)
     assert_response :success
     assert_select "#compensation", text: /地铁换乘/
+    assert_select "#compensation .card-header .btn:not(.btn-sm)[data-bs-target='#compensation-decision']"
     assert_select "#compensation-decision input[name='compensation_review[amount]']:not([value])"
     path = compensation_review_admins_order_path(@row, cancellation: "compensation", page: 2)
     data = { version: @row.reload.lock_version, decision: "approved", checked: "1", reason: "双方核对行程" }

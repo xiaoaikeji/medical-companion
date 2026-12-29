@@ -45,6 +45,7 @@ class AppointmentCommissionTest < ActionDispatch::IntegrationTest
     assert_includes response.body, @row.order_no
     get admins_order_path(@row, extra: "restore")
     assert_select "[data-bs-target='#commission-review-#{first.id}']"
+    assert_select "#extra-#{first.id} > #commission-#{first.id}.card > .card-header .btn:not(.btn-sm)[data-bs-target]"
     assert_select "[data-bs-target='#commission-review-#{second.id}']", count: 0
     assert_raises(ActiveRecord::RecordNotFound) do
       Appointments::CommissionReview.call(@desk, @row.id, row_id: -1, version: version, row_version: 1,

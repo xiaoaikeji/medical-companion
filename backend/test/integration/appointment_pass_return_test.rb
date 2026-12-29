@@ -271,6 +271,7 @@ class AppointmentPassReturnTest < ActionDispatch::IntegrationTest
       get admins_order_path(@row, origin.merge(pass_number: @number, pass_decision: "approve"))
       assert_response :success
       assert_select "#pass-review select[data-enhanced-select]", count: 1
+      assert_select "#pass-returns > #return-#{@number}.card > .card-header .btn:not(.btn-sm)", count: 2
       assert_select "#pass-review", text: /按建议 · 普通会员/
       assert_select "#pass-review", text: /#{NOTE}/
       assert_select "#service-review, #benefit-review", count: 0

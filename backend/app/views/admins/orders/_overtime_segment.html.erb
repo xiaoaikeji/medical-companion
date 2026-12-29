@@ -8,7 +8,7 @@
      fields[label] = admin_list_time(Time.zone.iso8601(row.fulfillment[key])) if row.fulfillment[key]
    end
    fields["正式完单"] = admin_list_time(row.completed_at) if row.completed_at
-   fields.merge!(commission_fields(row))
+   fields.merge!(commission_fields(row)) unless row.details["commission"]
    if review && row.overtime_refunds.empty?
      due = review["refund_due"]
      fields["退款进度"] = due.nil? ? "按实际履行协商定额，待办理" : (due > row.refunded ? "待办理 #{order_amount(due - row.refunded)}" : "无待退金额")
@@ -72,11 +72,11 @@
     </div>
     <div class="card-body">
       <%= render "admins/shared/field_rows", fields: fields.compact, columns: 3, spacious: true %>
-      <%= render "commission", order: order, row: row if user_access.coordinate_orders? && row.details["commission"] %>
       <% if warning %><div class="text-danger mt-2"><%= warning %>。请核实原交易。</div><% end %>
       <% if available && unused && later %><div class="text-secondary mt-2">有后续加时，退费前请从最后一段核实。</div><% end %>
     </div>
   </section>
+  <%= render "commission", order: order, row: row, segment: index + 1 if user_access.coordinate_orders? && row.details["commission"] %>
   <% if row.overtime_refunds.any? && user_access.coordinate_orders? %>
     <%= render "overtime_refunds", order: order, row: row, index: index %>
   <% end %>

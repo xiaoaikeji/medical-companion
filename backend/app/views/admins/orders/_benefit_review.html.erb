@@ -82,7 +82,7 @@
             <% if points %><div>可用积分 <%= points["available"] %> → <%= plan["expected_points"] %></div><% end %>
           <% end %>
         </div>
-        <%= button_tag name: "recalculate", value: "1", class: "btn btn-sm ms-auto", formnovalidate: true do %>
+        <%= button_tag name: "recalculate", value: "1", class: "btn ms-auto", formnovalidate: true do %>
           <%= render "layouts/admins/icon", name: :calculator %>重新试算
         <% end %>
       </div>

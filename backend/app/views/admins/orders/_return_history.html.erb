@@ -1,0 +1,12 @@
+<%# locals: (items:, title:) %>
+<%= yield items.last, true %>
+<% if items.many? %>
+  <details>
+    <summary class="text-secondary fw-medium"><%= title %>（<%= items.size - 1 %> 笔）</summary>
+    <div class="d-flex flex-column gap-3 mt-3">
+      <% items[0...-1].reverse_each do |item| %>
+        <%= yield item, false %>
+      <% end %>
+    </div>
+  </details>
+<% end %>
