@@ -17,15 +17,9 @@ module Api
       # A public number only locates the original order. The service rechecks
       # the session and buyer under its own locks. Keep them through encoding.
       def submit_appointment(invalid:, unavailable:)
-        body = appointment_json!
-        number = request.path_parameters[:number]
-        return head :not_found unless appointment_number?(number)
-
-        encoded = Order.uncached do
+        with_appointment_request(invalid: invalid, unavailable: unavailable) do |session, scope, body, number|
           Order.transaction(requires_new: true) do
-            scope = Order.appointments.where(user_id: @user.id, order_no: number)
             id = scope.pick(:id) || raise(Patients::Denied)
-            session = Patients::Session.new(app: @app, token: session_token)
             result = yield session, id, body
             unless result.is_a?(Hash) && appointment_integer?(result[:version]) && scope.exists?(id: id, lock_version: result[:version])
               raise InvalidAppointmentResult
@@ -34,12 +28,22 @@ module Api
             ActiveSupport::JSON.encode(result.merge(number: number))
           end
         end
+      end
+
+      def with_appointment_request(invalid:, unavailable:)
+        body = appointment_json!
+        number = request.path_parameters[:number]
+        return head :not_found unless appointment_number?(number)
+
+        scope = Order.appointments.where(user_id: @user.id, order_no: number)
+        session = Patients::Session.new(app: @app, token: session_token)
+        encoded = Order.uncached { yield session, scope, body, number }
         render json: encoded
       rescue InvalidAppointmentInput
         render_error(:bad_request, invalid, "请核对预约提交内容")
       rescue Patients::Denied, ActiveRecord::RecordNotFound
         with_current_user { head :not_found }
-      rescue InvalidAppointmentResult, Catalog::Error, Payments::DeliveryError, ActiveRecord::StaleObjectError,
+      rescue InvalidAppointmentResult, Catalog::Error, Payments::Error, Marketing::Pending, ActiveRecord::StaleObjectError,
           ActiveRecord::Deadlocked, ActiveRecord::LockWaitTimeout, KeyError, TypeError, ArgumentError, JSON::GeneratorError
         render_error(:conflict, unavailable, "暂时无法办理，请刷新原预约后核对")
       end

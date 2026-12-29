@@ -19,6 +19,7 @@ namespace :api do
     get "membership_purchases/:id/refunds", to: "purchase_refunds#fees", format: false
     resources :appointments, only: %i[index show], param: :number, format: false
     get "appointments/:number/review", to: "appointment_feedback#review", as: :appointment_review, format: false
+    post "appointments/:number/review", to: "appointment_reviews#create", format: false
     get "appointments/:number/complaints", to: "appointment_feedback#complaints", as: :appointment_complaints, format: false
     post "appointments/:number/complaints", to: "appointment_complaints#create", format: false
     post "appointments/:number/complaints/withdraw", to: "appointment_complaints#withdraw", format: false
@@ -33,6 +34,7 @@ namespace :api do
     get "appointments/:number/benefit_requests", to: "appointment_benefits#benefit_requests", format: false
     get "appointments/:number/pass_returns", to: "appointment_benefits#pass_returns", format: false
     get "appointments/:number/materials", to: "appointment_progress#materials", format: false
+    post "appointments/:number/cancellation", to: "appointment_cancellations#create", format: false
     get "appointments/:number/completion", to: "appointment_progress#completion", format: false
     post "appointments/:number/completion/early_agreement", to: "appointment_completions#early_agreement", format: false
     post "appointments/:number/completion/confirm", to: "appointment_completions#confirm", format: false
