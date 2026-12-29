@@ -67,9 +67,8 @@ icons = ICON_PATHS.transform_values do |paths|
   body = paths.map { |path| %(<path d="#{path}" />) }.join
   %(<svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false" class="icon">#{body}</svg>)
 end
-illustration_markup = %w[status.svg status-dark.svg].map do |file|
-  File.read(File.join(ROOT, "public/error-assets", file))
-end.join("\n")
+# Inline the project artwork so the static fallback inherits the active Tabler palette.
+illustration_markup = File.read(File.join(ROOT, "public/error-assets/companion.svg")).rstrip
 brand_markup = File.read(File.join(ROOT, "app/views/layouts/admins/_brand_mark.html.erb")).rstrip
 admin_locale = YAML.safe_load_file(File.join(ROOT, "config/locales/admins.zh-CN.yml"))
 system_name = admin_locale.fetch("zh-CN").fetch("admin_ui").fetch("system_name")
@@ -98,7 +97,7 @@ File.write(File.join(ROOT, "public/error-pages.html"), <<~HTML)
       <meta name="viewport" content="width=device-width, initial-scale=1">
       <meta name="robots" content="noindex, nofollow">
       <title>错误页预览 · #{ERB::Util.h(system_name)}</title>
-      <link rel="icon" href="/icon.svg?v=2" type="image/svg+xml">
+      <link rel="icon" href="/icon.svg?v=3" type="image/svg+xml">
       <link rel="stylesheet" href="/error-assets/tabler.min.css">
       <link rel="stylesheet" href="/error-assets/tabler-themes.min.css">
       <link rel="stylesheet" href="/error-assets/typography.css">
