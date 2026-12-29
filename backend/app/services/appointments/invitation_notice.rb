@@ -238,12 +238,17 @@ module Appointments
       pending = false
       recipients.each do |recipient|
         next if recipient.first == :taker && !User.exists?(id: recipient.last, status: "active")
+        if recipient.first == :taker && event.action == "appointment.change_applied"
+          key = StaffChangeNotice.key(order, event, recipient.last)
+          pending = true if key && StaffNotice.new(order, event, key, recipient.last).queue == :pending
+          next
+        end
         text = if recipient.first == :taker && recipient.last != order.assignment["taker_user_id"]
-          "原服务安排已解除"
+          StaffChangeNotice::TIPS.fetch(StaffChangeNotice::RELEASED)
         elsif event.action == "appointment.change_proposed"
           "有新的预约方案，请回到原单核对并答复"
         else
-          "预约安排有更新，请核对最新办理进度"
+          StaffChangeNotice::TIPS.fetch(StaffChangeNotice::RESCHEDULED)
         end
         target = verified_target(order, recipient)
         unless target

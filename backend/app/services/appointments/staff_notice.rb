@@ -95,7 +95,9 @@ module Appointments
       raise Unavailable unless @config["enabled"] == true && @config["version"].present? &&
         Time.iso8601(@config.fetch("changed_at")) <= @event.created_at
       @due = @event.created_at
-      if @key == ContactChange::EVENT
+      if StaffChangeNotice::TIPS.key?(@key)
+        raise Unavailable unless StaffChangeNotice.key(@order, @event, @user_id) == @key
+      elsif @key == ContactChange::EVENT
         raise Unavailable unless @event.action == @key && InvitationNotice.contact_recipient(@order, @event) == @user_id
       else
         verify_invitation!
@@ -162,6 +164,7 @@ module Appointments
 
     def message(route)
       values = case @key
+      when *StaffChangeNotice::TIPS.keys then { "tip" => StaffChangeNotice::TIPS.fetch(@key) }
       when ContactChange::EVENT then { "tip" => "联系方式或备注有更新，请回原单查看", "occurred_at" => @event.created_at }
       when InvitationNotice::REMINDER then { "tip" => "接单即将截止，请及时答复", "deadline" => @order.invitation_due }
       else { "tip" => "收到新的接单邀请，请及时答复", "deadline" => @order.invitation_due }

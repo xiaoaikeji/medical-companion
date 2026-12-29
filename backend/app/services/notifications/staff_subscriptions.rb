@@ -2,7 +2,8 @@ module Notifications
   # Independent of buyer official-account notifications. The adapter owns
   # platform verification. No login request or client result is a receipt.
   module StaffSubscriptions
-    EVENTS = %w[appointment.invited appointment.invitation_reminder appointment.contact_changed].freeze
+    EVENTS = (%w[appointment.invited appointment.invitation_reminder appointment.contact_changed] +
+      Appointments::StaffChangeNotice::TIPS.keys).freeze
     KINDS = %w[long once].freeze
     CHANNEL = "wechat_staff_subscription"
 

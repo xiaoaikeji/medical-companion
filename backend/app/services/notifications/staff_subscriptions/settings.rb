@@ -65,6 +65,11 @@ module Notifications
           remote.kind == binding["kind"] && remote.revision.is_a?(String) && remote.revision.present? &&
           remote.fields.is_a?(Array) && remote.fields.all?(String) && remote.fields.sort == binding.fetch("mapping").keys.sort
         mapping = binding.fetch("mapping")
+        if Appointments::StaffChangeNotice::TIPS.key?(event)
+          # Former workers receive only a generic release, without a link,
+          # date, new assignee or any original order data.
+          return mapping.size == 1 && mapping.keys.first.match?(/\Athing[1-9]\d*\z/) && mapping.values == [ "tip" ]
+        end
         contact = event == "appointment.contact_changed"
         return false unless mapping.value?("tip") && (contact || mapping.value?("deadline"))
         mapping.all? do |field, value|
