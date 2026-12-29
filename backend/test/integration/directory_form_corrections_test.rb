@@ -12,6 +12,30 @@ class DirectoryFormCorrectionsTest < ActionDispatch::IntegrationTest
     @hospital = Hospital.create!(area: @city, name: "复验医院", address: "演示地址", enabled: true, longitude: 120.12, latitude: 30.28)
   end
 
+  test "campus dialogs reset only the transition reason on list and editor" do
+    [ false, true ].each do |archived|
+      @hospital.update!(deleted_at: Time.current, enabled: false) if archived
+      get admins_hospitals_path
+      assert_select "#archive_hospital_#{@hospital.id}[data-action-dialog] form textarea[name=directory_reason][required]", count: 1
+      get edit_admins_hospital_path(@hospital)
+      assert_select "#archive-campus[data-action-dialog] #transition-form textarea[name=directory_reason][required]", count: 1
+      assert_select "[data-action-dialog] #entry-form", count: 0
+      assert_select "#entry-form", count: archived ? 0 : 1
+    end
+  end
+
+  test "new and edited campuses share fields and responsive columns" do
+    layouts = [ new_admins_hospital_path, edit_admins_hospital_path(@hospital) ].map do |path|
+      get path
+      assert_response :ok
+      assert_select "#hospital_name[placeholder=?]", "填写医院名称和院区"
+      assert_select "#hospital_address[placeholder=?]", "门牌与入口"
+      css_select("#entry-form .row > div").map { |node| node["class"] }
+    end
+    assert_equal %w[col-md-6 col-md-6 col-12 col-sm-6 col-sm-6 col-12], layouts.first
+    assert_equal layouts.first, layouts.last
+  end
+
   test "L11 reopening an out-of-range region page goes to last valid filtered page not empty" do
     areas = (1..21).map { |i| area(100+i, "末页地区 #{i}", parent: @city) }
     context = { q: "末页地区", status: "enabled", location_id: @city.id, page: 2 }

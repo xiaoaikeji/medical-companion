@@ -12,4 +12,4 @@
 <% end %>
 <%= render "admins/shared/confirmation_modal", modal_id: modal_id, title: "确认#{action}院区", context: hospital.name_in_database,
     description: archived ? "恢复后仍为停用，核对资料后再手动启用。" : (editing ? "归档将停用院区。未保存的修改不会一并提交。" : "归档后用户将不能再选择该院区。"),
-    confirm_label: "确认#{action}", color: archived ? "success" : "danger", confirm_icon: archived ? :rotate : :archive, form_id: form_id, form_body: body %>
+    confirm_label: "确认#{action}", color: archived ? "success" : "danger", confirm_icon: archived ? :rotate : :archive, form_id: form_id, form_body: body, action_dialog: true %>

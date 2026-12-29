@@ -17,7 +17,7 @@
   <%= render layout: "admins/directory/editing", locals: { record: @hospital, endpoint: endpoint } do |form| %>
     <div class="col-md-6">
       <%= form.label :name, "医院及院区全名", class: "form-label required" %>
-      <%= form.text_field :name, class: admin_field_class(@hospital, :name, "form-control w-100"), required: true, maxlength: 200, size: 1, placeholder: "例如：示例医院东院区", aria: { describedby: ("name-error" if @hospital.errors[:name].any?) } %>
+      <%= form.text_field :name, class: admin_field_class(@hospital, :name, "form-control w-100"), required: true, maxlength: 200, size: 1, placeholder: "填写医院名称和院区", aria: { describedby: ("name-error" if @hospital.errors[:name].any?) } %>
       <%= admin_field_errors(@hospital, :name) %>
     </div>
     <div class="col-md-6">
@@ -29,7 +29,7 @@
     <div class="col-12">
       <%= form.label :address, "院区地址", class: "form-label required" %>
       <div class="input-group">
-        <%= form.text_field :address, class: admin_field_class(@hospital, :address), required: true, maxlength: 500, size: 1, placeholder: "街道、门牌及入口", aria: { describedby: ("address-error" if @hospital.errors[:address].any?) } %>
+        <%= form.text_field :address, class: admin_field_class(@hospital, :address), required: true, maxlength: 500, size: 1, placeholder: "门牌与入口", aria: { describedby: ("address-error" if @hospital.errors[:address].any?) } %>
         <button type="button" class="btn text-nowrap" data-bs-toggle="modal" data-bs-target="#location-map-picker" aria-controls="location-map-picker"><%= render "layouts/admins/icon", name: :map_pin %>地图选点</button>
       </div>
       <%= admin_field_errors(@hospital, :address) %>
