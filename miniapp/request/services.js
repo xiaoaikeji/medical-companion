@@ -59,13 +59,20 @@ function summary(row, areaId) {
       !positive(row.duration_minutes) || !Number.isSafeInteger(row.advance_minutes) || row.advance_minutes < 0 ||
       !['hospital', 'home'].includes(row.location_type) || typeof row.recommend !== 'boolean' ||
       typeof row.on_homepage !== 'boolean' || !optionalText(row.intro) || !optionalText(row.tags)) invalid()
-  return {
+  const item = {
     id: row.id, name: row.name, categoryId: row.category_id,
     priceCents: row.price_cents, originalPriceCents: row.original_price_cents,
     durationMinutes: row.duration_minutes, advanceMinutes: row.advance_minutes,
     locationType: row.location_type, recommend: row.recommend, onHomepage: row.on_homepage,
     intro: row.intro, tags: row.tags, coverUrl: coverUrl(row, areaId),
   }
+  // Older servers omit the version. Never infer it from the price or default it to zero.
+  if (Object.prototype.hasOwnProperty.call(row, 'version')) {
+    const version = row.version
+    if (!Number.isSafeInteger(version) || version < 0 || Object.is(version, -0)) invalid()
+    item.version = version
+  }
+  return item
 }
 
 // 可选推广内容不影响原目录。旧响应、缺项和无效绑定均回到普通轮播。

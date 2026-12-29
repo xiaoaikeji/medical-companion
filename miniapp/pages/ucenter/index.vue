@@ -10,6 +10,7 @@ import { appearanceClass, customTabBar, homeTabHidden, thirdAppearance } from '@
 
 import MineFirst from './components/mine_first.vue'
 // #ifdef PEIZHEN_PREVIEW
+import MineThird from './components/mine_third.vue'
 import MineSecond from './components/mine_second.vue'
 import {
   avatar as previewAvatar, nickname as previewNickname, saveAccount, chooseAvatar as choosePreviewAvatar,
@@ -331,6 +332,17 @@ function confirmLogout() {
     @card="go('benefits/cards', { card: $event })" @orders="openOrders" @family="go('family/index')"
     @saved="go('ucenter/saved')" @join="go('join/index')" @income="go('staff/income')"
     @shop="go('benefits/cards')" @scenario="changeScenario" />
+  <mine-third v-else-if="showCare && thirdAppearance" class="care-profile" :account="account" :epoch="lab.epoch" :app-name="appName"
+    :cards="cards" :shortcuts="shortcuts" :links="serviceLinks" :scenarios="scenarios"
+    :saving="previewSaving" :binding="previewBinding" :role-panel="rolePanel"
+    @roles="openRolePanel" @dismiss="closeRolePanel" @staff="enterStaff"
+    @login="requestTabLogin(myPage)" @logout="confirmLogout" @edit="go('ucenter/account')"
+    @avatar="owner && choosePreviewAvatar($event)" @phone="verifyPhone"
+    @denied="toast('未授权，原资料已保留')" @failed="toast('未能获取手机号，请重试')"
+    @member="go('benefits/index', { tab: $event })" @cards="go('benefits/cards', { tab: 'mine' })"
+    @card="go('benefits/cards', { card: $event })" @orders="openOrders" @family="go('family/index')"
+    @saved="go('ucenter/saved')" @join="go('join/index')" @income="go('staff/income')"
+    @scenario="changeScenario" />
   <mine-first v-else-if="showCare" class="care-profile" :account="account" :epoch="lab.epoch" :app-name="appName"
     :cards="cards" :shortcuts="shortcuts" :links="serviceLinks" :scenarios="scenarios"
     :saving="previewSaving" :binding="previewBinding" :role-panel="rolePanel"

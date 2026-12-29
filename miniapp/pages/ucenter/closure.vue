@@ -2,7 +2,8 @@
 import { computed, ref, watch } from 'vue'
 import { onShow, onHide } from '@dcloudio/uni-app'
 import ClosureSecond from './components/closure_second.vue'
-import { secondAppearance } from '@/store/appearance.js'
+import ClosureThird from './components/closure_third.vue'
+import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
 import {
   lab, active, allowed, go, user, records, exitPreview, refreshBenefits, synchronizeOrders,
   changeRole, toast, consume,
@@ -213,8 +214,8 @@ async function confirm() {
 </script>
 <template>
   <page-meta :page-style="panel ? 'overflow:hidden' : ''" />
-  <view class="care-page bc" :class="secondAppearance ? 'care-second' : 'care-equity'">
-    <view class="care-header"><custom-page-header :inverse="!secondAppearance" back title="注销账号" /></view>
+  <view class="care-page bc" :class="secondAppearance ? 'care-second' : thirdAppearance ? 'care-third care-equity' : 'care-equity'">
+    <view class="care-header"><custom-page-header :inverse="!secondAppearance && !thirdAppearance" back title="注销账号" /></view>
     <view v-if="!a" class="care-message">{{ busy ? '正在退出测试账号…' : '账号状态已变，请返回后重新进入。' }}</view>
     <view v-else-if="!result" class="care-message">
       当前无法核对注销条件
@@ -224,6 +225,10 @@ async function confirm() {
       :free="free" :selected="!!waiver" :verified="verified" :message="message" :demo="demoMode"
       :events="events" @visit="visitRow" @refresh="refresh(true)"
       @waive="waive" @simulate="handle" @next="next" />
+    <template v-else>
+    <closure-third v-if="thirdAppearance" :groups="groups" :count="result.locks.length"
+      :waiver="result.waiver" :selected="!!waiver && waiver === result.waiver"
+      @visit="visitRow" @refresh="refresh(true)" @waive="waive" />
     <template v-else>
     <view class="bc-hero">
       <view class="bc-head">{{
@@ -253,6 +258,7 @@ async function confirm() {
         }}</text></view
       >
     </view>
+    </template>
     <view class="bc-card">
       <view class="bc-title">本人核验</view>
       <view class="bc-note"
@@ -289,4 +295,6 @@ async function confirm() {
 .keep { margin-top: 12px; }
 .review { line-height: 1.65; margin-bottom: 16px; }
 .loss { margin-top: 10px; font-weight: 600; color: var(--care-link); }
+.care-third .confirm { background:#b6402b; }
+.care-third .keep { color:var(--care-link); }
 </style>

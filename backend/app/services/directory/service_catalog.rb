@@ -74,7 +74,7 @@ module Directory
         price_cents: row.price, original_price_cents: row.original_price, duration_minutes: row.duration,
         advance_minutes: row.rules.fetch("advance_booking", 0), location_type: row.location_type,
         on_homepage: details.is_a?(Hash) && details["homepage"].is_a?(Hash) && details["homepage"]["position"] == "首页",
-        recommend: row.recommend?, intro: text(row, "intro"), tags: text(row, "tags") }
+        recommend: row.recommend?, intro: text(row, "intro"), tags: text(row, "tags"), version: row.lock_version }
     end
 
     def text(row, key)

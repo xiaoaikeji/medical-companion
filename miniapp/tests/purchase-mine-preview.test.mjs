@@ -21,6 +21,7 @@ function mountPurchase({
   owner = account(),
   query = {},
   isSecond = true,
+  isThird = false,
   loggedIn = true,
   fault = '',
   nickname = '',
@@ -42,7 +43,7 @@ function mountPurchase({
     'issuedCard', 'giftedOut', 'feeState', 'saleBanner', 'cardAlert',
     'cardPrimaryText', 'cardPrimaryDisabled', 'issuedSummary', 'cardFooterNote',
     'trialChoice', 'trialPoints', 'trialChoices', 'trialTotal', 'trialPointReason',
-    'trialFeeState', 'panel', 'choice', 'points', 'error',
+    'trialFeeState', 'panel', 'choice', 'points', 'error', 'offerLabel', 'pointsLabel',
     'openOfferPanel', 'selectTrialChoice', 'toggleTrialPoints', 'confirmOfferPanel',
     'openCouponCenter', 'openCardsList', 'openMineCards', 'openIssuedOrMine',
     'openAfterSale', 'openPendingSale', 'submit', 'cancel',
@@ -63,6 +64,7 @@ function mountPurchase({
     m: owner.market,
     demoMode: true,
     secondAppearance: { value: isSecond },
+    thirdAppearance: { value: isThird },
     privatePage: () => valid,
     nickname: { value: nickname || owner.nickname },
     avatar: { value: '' },
@@ -205,6 +207,28 @@ test('purchaseFeeState 严格区分正常未选、券抵、积分抵、券加积
   assert.equal(unknown.payableText, '待核对')
   assert.equal(unknown.offerSummary, '原优惠不可用，请重选')
   assert.doesNotMatch(unknown.payableText, /¥0/)
+})
+
+test('外观 C 购卡只展示实际优惠，积分数量和抵扣金额分开，重进按原单展示', () => {
+  const owner = account()
+  const plan = owner.market.plans.find(p => p.id === 'three')
+  plan.pointsRate = 200
+  const open = query => mountPurchase({ owner, query, isSecond: false, isThird: true })
+  const vm = open({ plan: plan.id })
+  assert.equal(vm.offerLabel.value, '未使用优惠')
+  assert.equal(vm.pointsLabel.value, '暂无可抵积分')
+  benefits.addPoints(owner, 1200, 'demo')
+  assert.equal(vm.offerLabel.value, '积分抵扣')
+  assert.equal(vm.pointsLabel.value, '已使用 1200 分')
+  benefits.claim(owner, 'pass')
+  assert.equal(vm.offerLabel.value, '陪诊3次卡专享券')
+  assert.equal(vm.price.value.credit, 600)
+  vm.submit()
+  const order = benefits.mine(owner)[0]
+  assert.equal(order.amount, 59800 - 1000 - 600)
+  const old = open({ no: order.no })
+  assert.equal(old.price.value.amount, order.amount)
+  assert.equal(old.offerLabel.value, '陪诊3次卡专享券')
 })
 
 test('E07 激活与可赠规则、快照隔离、禁会员价/普通服务券、积分与券冲突提示', () => {

@@ -190,5 +190,24 @@ const emit = defineEmits(['primary', 'secondary'])
 .entry-second .lines,.entry-second .illustration::after { background:#f7d8be; box-shadow:0 9px #f7d8be; }
 .entry-second .illustration::after { box-shadow:none; }
 .entry-second .leaf,.entry-second .leaf::after { background:#f6c592; }
+.page-status.entry-third {
+  --status-ink: #0c6866;
+  --status-action: #0d7e79;
+  --status-tint: #e0f5f2;
+  background: linear-gradient(180deg,#d9f5f2,#f4f5f9 52%);
+  padding:clamp(72rpx,16vh,240rpx) 24rpx calc(44rpx + env(safe-area-inset-bottom));
+}
+.entry-third .status-card { border:0; padding:60rpx 36rpx 48rpx; box-shadow:0 8rpx 28rpx #23395008; }
+.entry-third .status-title { color:#252f37; font-size:18px; }
+.entry-third .status-description { font-size:14px; color:#576777; line-height:1.6; }
+.entry-third .status-actions { gap:12px; max-width:420rpx; }
+.entry-third .status-action { border-radius:44px; font-size:15px; line-height:44px; min-height:44px; }
+.entry-third .status-symbol.error, .entry-third .status-symbol.empty {
+  width:32rpx; height:36rpx; border:3rpx solid; border-radius:6rpx;
+}
+.entry-third .status-symbol.error::after, .entry-third .status-symbol.empty::after {
+  content:''; position:absolute; top:8rpx; left:6rpx; right:6rpx; height:3rpx;
+  background:currentColor; box-shadow:0 8rpx currentColor;
+}
 /* #endif */
 </style>

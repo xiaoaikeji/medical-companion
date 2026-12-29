@@ -1,7 +1,8 @@
 <script setup>
 import StaffOrdersSecond from './components/staff_orders_second.vue'
+import BoardThird from './components/board_third.vue'
 import StaffSecond from './components/staff_second.vue'
-import { secondAppearance } from '@/store/appearance.js'
+import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
 import { computed, ref } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import { go, changeRole, records, consume, businessTime, toast } from '@/store/local.js'
@@ -136,6 +137,13 @@ function toggleRest() {
   }
   changeRest()
 }
+function thirdReception() {
+  if (!thirdAppearance.value || !shown.value || !p.value || ![0, 3].includes(index.value)) return
+  // 点按时可能已经跨过资格期限，不能沿用上次刷新时的接单按钮。
+  time.value = businessTime()
+  if (identity.value.expired) return go('staff/skills')
+  changeRest()
+}
 const overview = computed(() => {
   if (!p.value || index.value !== 0) return null
   const board = workOverview(today.value, todos.value, jobs.value, time.value)
@@ -174,9 +182,9 @@ onShow(() => {
 })
 </script>
 <template>
-  <view v-if="p" class="care-page care-work" :class="{ 'care-second': secondAppearance }">
+  <view v-if="p" class="care-page care-work" :class="{ 'care-second': secondAppearance, 'care-third': thirdAppearance }">
     <view class="care-header"
-      ><custom-page-header :title="titles[index]" :inverse="!secondAppearance" />
+      ><custom-page-header :title="titles[index]" :inverse="!secondAppearance && !thirdAppearance" />
       <view v-if="secondAppearance && !secondPanel" class="staff-strip" role="tablist">
         <view v-for="(s, i) in listTabs" :key="i" :id="'staff-filter-' + i" class="staff-filter"
           :class="{ current: i === filter }" role="tab" :aria-selected="i === filter"
@@ -205,7 +213,11 @@ onShow(() => {
       :notice="notice"
       @visit="openItem" @retry="select(index, filter)" @more="limit += 20" />
     <template v-else-if="index === 0">
-      <view class="bc-hero">
+      <board-third v-if="thirdAppearance" :identity="identity"
+        :invites="invites.length" :today="today.length" :waiting="count"
+        @rest="thirdReception" @skills="p && shown && go('staff/skills')"
+        @invites="select(1)" @today="showToday" @waiting="select(2, 2)" />
+      <view v-else class="bc-hero">
         <view class="bc-between"
           ><view class="bc-head">{{ p.name }}</view
           ><view class="rest" aria-role="button" hover-class="bc-press" @tap="toggleRest"><text>{{ p.rest ? '恢复接单' : '暂停接单' }}</text></view></view
@@ -284,7 +296,11 @@ onShow(() => {
       </view>
     </template>
     <template v-else-if="index === 1 || index === 2">
-      <view v-if="index === 1" class="bc-hero">
+      <view v-if="index === 1 && thirdAppearance && identity.expired" class="bc-hero">
+        <view class="bc-head">{{ identity.state }}</view>
+        <view class="bc-sub">暂不能接新单，请核对资格</view>
+      </view>
+      <view v-else-if="index === 1" class="bc-hero">
         <view class="bc-head">{{ p.rest ? '休息中' : '收到的邀请 · ' + invites.length }}</view>
         <view class="bc-sub">{{
           p.rest ? '恢复接单后才能接受有效邀请' : '仅显示发给你的邀请，到期后由客服重新协调'
@@ -345,7 +361,34 @@ onShow(() => {
       </template>
     </template>
     <template v-else>
-      <view class="bc-hero staff-profile">
+      <view v-if="thirdAppearance" class="bc-hero staff-hero">
+        <view class="bc-between hero-bar">
+          <text>服务人员</text>
+          <view class="hero-switch" aria-role="button" hover-class="bc-press"
+            @tap.stop="p && shown && changeRole(false)">
+            <view class="switch-label"><image :src="careIcons.swap" aria-hidden="true" />切回用户端</view>
+          </view>
+        </view>
+        <view class="bc-between hero-body">
+          <custom-account-avatar :src="avatar" :disabled="saving" @choose="p && shown && chooseAvatar($event)" />
+          <view class="staff-meta">
+            <view class="staff-name">{{ identity.name }}</view>
+            <view v-if="identity.title && identity.title !== '服务人员'" class="staff-title">{{ identity.title }}</view>
+          </view>
+        </view>
+        <view class="bc-between hero-foot">
+          <view class="bc-grow">
+            <view class="hero-state">{{ identity.state }}</view>
+            <view v-if="identity.expired || identity.rest" class="state-hint">
+              {{ identity.expired ? '暂不能接新单' : '仍可处理已接订单' }}
+            </view>
+          </view>
+          <view class="hero-act" aria-role="button" hover-class="bc-press" @tap="thirdReception">
+            <text>{{ identity.action }}</text>
+          </view>
+        </view>
+      </view>
+      <view v-else class="bc-hero staff-profile">
         <view class="bc-between staff-info">
           <custom-account-avatar :src="avatar" :disabled="saving" @choose="p && chooseAvatar($event)" />
           <view class="staff-meta">
@@ -384,6 +427,10 @@ onShow(() => {
     <custom-staff-lab class="dev-staff" />
     <custom-appearance-tab-bar class="staff-tabs" current="" :staff-index="index" @select="select" />
   </view>
+  <view v-else-if="thirdAppearance" class="care-page care-third">
+    <view class="care-header"><custom-page-header back title="工作台" /></view>
+    <custom-page-status compact theme-class="care-state" kind="empty" title="当前无法查看，请返回核对服务人员身份。" />
+  </view>
 </template>
 <style scoped>
 .staff-strip { display:flex; background:#fff; }
@@ -394,6 +441,19 @@ onShow(() => {
 .staff-meta { flex:1; min-width:0; overflow-wrap:anywhere; }
 .staff-name { font-size:17px; font-weight:600; }
 .staff-title { font-size:12px; color:#e1f1e9; margin-top:5px; line-height:1.5; }
+.care-third .staff-hero { padding:4px 16px 8px; }
+.hero-bar { font-size:13px; color:#e2fbf8; }
+.hero-switch,.hero-act { display:flex; align-items:center; min-height:44px; flex:none; }
+.switch-label { display:flex; align-items:center; gap:4px; padding:6px 11px; background:#ffffff22; border-radius:20px; color:white; }
+.switch-label image { width:14px; height:14px; }
+.hero-body { padding:4px 0 14px; gap:12px; }
+.hero-body .staff-name { font-size:18px; }
+.hero-body .staff-name,.hero-body .staff-title { text-wrap:balance; }
+.hero-body .staff-title,.state-hint { font-size:13px; color:#e2fbf8; }
+.hero-foot { border-top:1px solid #ffffff40; padding-top:6px; }
+.hero-state { font-size:14px; font-weight:600; }
+.state-hint { margin-top:3px; }
+.hero-act text { font-size:13px; font-weight:600; color:var(--care-link); background:white; padding:7px 14px; border-radius:20px; }
 .reception { font-size:13px; border-top:1px solid rgba(255,255,255,.2); margin-top:16px; padding-top:5px; }
 .rest { display:flex; align-items:center; justify-content:center; min-height:44px; flex:none; font-size:13px; font-weight:500; }
 .rest text { border:1px solid #ffffff66; padding:6px 12px; border-radius:18px; }
@@ -493,4 +553,11 @@ onShow(() => {
 .order-status { flex:none; font-size:12px; font-weight:600; color:#176b51; background:#e7f6ed; padding:4px 9px; border-radius:14px; }
 .order-status.pending { background:#fff1e6; color:#a4451d; }
 .order-status.done { background:#f2f5f3; color:#52665c; }
+.care-third .more-tasks, .care-third .task-action, .care-third .chosen { color:var(--care-link); }
+.care-third .empty, .care-third .bottom, .care-third .segments { color:var(--care-muted); }
+.care-third .quick, .care-third .consult { color:var(--care-text); min-width:0; }
+.care-third .quick .symbol { background:var(--care-tint); border-radius:50%; }
+.care-third .job .job-action { border-radius:40rpx; min-height:44px; }
+.care-third .filter { flex:1; text-align:center; padding:14px 1px; }
+.care-third .chosen::after { bottom:0; width:36px; left:calc(50% - 18px); }
 </style>

@@ -2,7 +2,8 @@
 import { ref, computed, watch } from 'vue'
 import WithdrawalSecond from './components/withdrawal_second.vue'
 import IncomeSecond from './components/income_second.vue'
-import { secondAppearance } from '@/store/appearance.js'
+import BalanceThird from './components/balance_third.vue'
+import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
 import { relation } from '@/utils/staff.js'
 import { openOrder } from '@/store/staff.js'
 import { onLoad, onShow, onHide } from '@dcloudio/uni-app'
@@ -411,8 +412,8 @@ function process(r, i) {
 </script>
 <template>
   <page-meta :page-style="panel ? 'overflow:hidden' : ''" />
-  <view class="care-page bc" :class="secondAppearance ? ['care-second', tab === 'cash' ? 'cash-b' : 'income-b'] : 'care-equity'">
-    <view class="care-header"><custom-page-header :inverse="!secondAppearance" back :title="tabs[tab]" /></view>
+  <view class="care-page bc" :class="secondAppearance ? ['care-second', tab === 'cash' ? 'cash-b' : 'income-b'] : thirdAppearance ? 'care-third care-equity' : 'care-equity'">
+    <view class="care-header"><custom-page-header :inverse="!secondAppearance && !thirdAppearance" back :title="tabs[tab]" /></view>
     <template v-if="a">
       <income-second v-if="secondIncome" class="wallet-b" :summary="tab === 'summary'" :balance="balance"
         :commissions="w.commission.length" :requests="w.requests.length" :estimates="tab === 'summary' ? estimates : []"
@@ -425,7 +426,10 @@ function process(r, i) {
         @submit="query" @toggle="toggleEntry" @withdraw="ask" @simulate="demoResult"
         @records="open('records')" @cash="open('cash')" />
       <template v-else-if="tab === 'summary'">
-        <view class="bc-hero">
+        <balance-third v-if="thirdAppearance" :staff="staff" :free="staffMoney(balance.free, '')"
+          :waiting="staffMoney(balance.waiting, '')" :paused="staffMoney(balance.paused, '')"
+          :frozen="staffMoney(balance.frozen, '')" />
+        <view v-else class="bc-hero">
           <view class="bc-between"
             ><view>可用余额（元）</view><text class="gold">{{ staff ? '服务人员' : '本人账号' }}</text></view
           >
@@ -664,4 +668,8 @@ function process(r, i) {
 .entry {
   min-height: 48px;
 }
+.care-third .receipt { color:var(--care-text); background:#edf9f8; }
+.care-third .entry-heading { align-items:baseline; gap:6px; }
+.care-third .entry-amount { min-width:0; overflow-wrap:anywhere; flex-wrap:wrap; justify-content:flex-end; }
+.care-third .entry { border-color:var(--care-border); }
 </style>
