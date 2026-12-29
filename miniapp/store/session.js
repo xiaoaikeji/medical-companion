@@ -192,6 +192,12 @@ async function scopedRequest(role, name, path, options) {
   }
 }
 
+// The account spans both roles. Still bind a read to the exact active page.
+export async function requestCancellationCheck(role, section) {
+  if (!['check', 'progress'].includes(section)) throw changedRole()
+  return scopedRequest(role, role?.role, 'account/cancellation/' + section, { expectedStatus: 200 })
+}
+
 export async function requestForStaff(role, path, options = {}) {
   if (typeof path !== 'string' || /^staff\/application(?:[/?]|$)/.test(path) ||
     !/^staff\/[a-z0-9_]+(?:\/[a-z0-9_]+)*(?:\?[a-z0-9_=&]+)?$/.test(path)) throw changedRole()
@@ -216,6 +222,7 @@ export async function requestForUser(path, options, owner) {
   const generation = roleGeneration
   const buyerPath = /^(?:patients|appointments|people)(?:[/?]|$)|^services\/(?:favorites(?:\?|$)|\d+\/favorite(?:\?|$))/.test(path)
     || /^staff\/application(?:\/|$)/.test(path)
+    || /^(?:membership\/benefits(?:\?|$)|(?:coupons|pass_cards)\/[1-9]\d*$)/.test(path)
     || /^(?:membership_purchases|pass_purchases)\/[1-9]\d*\/payment\/query$/.test(path)
   if (buyerPath && roleRequired) {
     if (owner !== undefined && owner !== roleOwner) throw changedRole()

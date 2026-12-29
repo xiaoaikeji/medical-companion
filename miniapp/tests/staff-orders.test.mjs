@@ -196,7 +196,8 @@ test('contact, absence and final feedback reject mismatched receipts and never r
 
 test('applicant actions and purchase checks stay in the user role across a staff round trip', async () => {
   const paths = ['staff/application', 'staff/application/skill', 'staff/application/resubmit',
-    'membership_purchases/12/payment/query', 'pass_purchases/14/payment/query']
+    'membership_purchases/12/payment/query', 'pass_purchases/14/payment/query',
+    'membership/benefits?area_id=23&before_id=45', 'coupons/1', 'pass_cards/1']
   const rt = runtime([ok(user), ok(working), ok(again), ...paths.map(() => ok({}))])
   const first = await rt.readSessionRole()
   const staff = await rt.switchSessionRole(first, 'staff')
