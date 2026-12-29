@@ -5,11 +5,15 @@
 <%= form_with model: record, url: endpoint, id: "entry-form", class: "card", html: { novalidate: true },
     data: { admin_form: true, disable_confirmation: ("disable-entry" if active), disable_field: "#{kind}[enabled]" } do |form| %>
   <%= hidden_field_tag :revision, @revision if record.persisted? %>
+  <% if @area_list %>
+    <div class="card-header"><h2 class="card-title mb-0">开放设置</h2></div>
+  <% end %>
+  <% column = @area_list ? "col-12 col-lg-4" : "col-sm-6" %>
   <div class="card-body"><%= render "admins/shared/form_errors", record: record, focusable: true %>
     <div class="row g-3">
       <%= yield form %>
-      <div class="col-sm-6">
-        <div class="d-flex align-items-center flex-wrap gap-1 mb-1">
+      <div class="<%= column %>">
+        <div class="d-flex align-items-center flex-wrap gap-1 mb-2">
           <%= form.label :sort, "排序", class: "form-label required mb-0" %>
           <% sort_help = @area_list ? "后台已开放优先；小程序热门优先。同组先按排序值、再按 ID 升序。" : "先按排序值、再按 ID 升序。" %>
           <%= render "admins/shared/field_help", text: sort_help, label: "查看排序说明", trigger: "hover focus click" %>
@@ -17,8 +21,8 @@
         <%= form.number_field :sort, class: admin_field_class(record, :sort), min: 0, max: 2147483647, required: true, aria: { describedby: ("sort-error" if record.errors[:sort].any?) } %>
         <%= admin_field_errors(record, :sort) %>
       </div>
-      <div class="col-sm-6">
-        <div class="d-flex align-items-center flex-wrap gap-1 mb-1">
+      <div class="<%= column %>">
+        <div class="d-flex align-items-center flex-wrap gap-1 mb-2">
           <% status_label = @area_list ? "地区入口" : "院区状态" %>
           <span class="form-label mb-0"><%= status_label %></span>
           <% enable_help = @area_list ? "关闭本地区入口不会停用辖下院区、改变下级入口或修改人员服务范围。" : "用户能否选择，还取决于地区覆盖和预约设置中的医院列表开关。" %>
@@ -29,7 +33,7 @@
               value: record.enabled? %>
       </div>
       <div class="col-12">
-        <div class="d-flex align-items-center flex-wrap gap-1 mb-1">
+        <div class="d-flex align-items-center flex-wrap gap-1 mb-2">
           <%= form.label :note, "内部备注", class: "form-label mb-0" %>
           <%= render "admins/shared/field_help", text: "选填，仅供后台运营，不向用户展示。", label: "查看备注说明", trigger: "hover focus click" %>
         </div>

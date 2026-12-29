@@ -195,6 +195,8 @@ class DirectoryOperationLogsTest < ActionDispatch::IntegrationTest
       log = @directory.fetch(kind)
       assert_response :ok
       assert_select "tbody tr", count: 1
+      assert_select "form[role=search] input[name=directory_target][value=?]", target.id.to_s
+      assert_select "form[role=search] .btn-list + .col-auto .badge", text: /对象 ##{target.id}/
       assert_select "tbody a[href=?]", admins_operation_log_path(log, filters)
       get admins_operation_log_path(log, filters)
       assert_select "a[href=?]", admins_operation_logs_path(filters), text: "返回列表"

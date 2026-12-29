@@ -1,4 +1,30 @@
-<% title = @area_list ? "地区详情" : "院区详情" %>
-<% content_for :title, title %>
-<%= render "admins/shared/list_page_header", title: title, icon: :map_pin %>
-<%= render "admins/directory/detail", record: @record, back: @back %>
+<% if @area_list %>
+  <% content_for :title, "地区详情" %>
+  <%= render layout: "admins/shared/list_page_header", locals: { title: "地区详情", icon: :map_pin } do %>
+    <%= admin_action_link "返回列表", @back, icon: :arrow_left %>
+    <% if manage_directory? %><%= admin_action_link "编辑", edit_admins_area_path(@record, @context), icon: :edit, classes: "btn-primary" %><% end %>
+  <% end %>
+  <%= render "admins/areas/summary", area: @record %>
+  <% if @primary_count %>
+    <% context = { area_id: @record.id, from_area: @record.id, back: @context } %>
+    <section class="card">
+      <%= render layout: "admins/shared/form_section", locals: { title: "服务人员", first: true,
+            help: "仅统计未归档的档案。只覆盖部分下级地区的人员不计入全区覆盖。可约时段请在人员详情中按项目和地点查询。" } do %>
+        <% [["主地区为此处", @primary_count, context.merge(basis: "main")],
+            ["服务范围覆盖此处", @coverage_count, context]].each do |label, count, filters| %>
+          <div class="col-12 col-md-6">
+            <%= link_to admins_takers_path(filters), class: "d-inline-flex gap-2 align-items-center" do %>
+              <span class="text-secondary"><%= label %></span>
+              <span class="fw-semibold text-nowrap"><%= count %> 人</span>
+              <%= render "layouts/admins/icon", name: :chevron_right %>
+            <% end %>
+          </div>
+        <% end %>
+      <% end %>
+    </section>
+  <% end %>
+<% else %>
+  <% content_for :title, "院区详情" %>
+  <%= render "admins/shared/list_page_header", title: "院区详情", icon: :map_pin %>
+  <%= render "admins/directory/detail", record: @record, back: @back %>
+<% end %>

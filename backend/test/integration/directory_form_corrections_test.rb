@@ -107,11 +107,29 @@ class DirectoryFormCorrectionsTest < ActionDispatch::IntegrationTest
     assert_equal %w[核对后归档 复核完成], Directory::Change.history("hospital", last).order(:id).map { |l| l.details["reason"] }
   end
 
+  test "area detail and edit share current values and keep staff and settings separate" do
+    context = { q: "杭州", status: "enabled", page: 2 }
+    get admins_area_path(@city, context)
+    assert_select "main .page-header a[href=?]", admins_areas_path(context), text: "返回列表"
+    assert_select "main .page-header a[href=?]", edit_admins_area_path(@city, context), text: "编辑"
+    assert_select "[data-directory-effective] .card-title", text: "杭州市"
+    assert_select "[data-directory-effective] .admin-detail-field", count: 7
+    assert_select "[data-directory-effective] + section.card .card-title", text: "服务人员"
+    assert_select "[data-directory-effective] + section.card a[href*='/admins/takers']", count: 2
+    get edit_admins_area_path(@city, context)
+    assert_select "[data-directory-effective] .card-title", text: "杭州市"
+    assert_select "[data-directory-effective] .admin-detail-field", count: 3
+    assert_select "#entry-form .card-title", text: "开放设置"
+    assert_select "#entry-form .row > .col-lg-4", count: 3
+    assert_select "#entry-form [data-admin-submit]", count: 1
+    assert_select "#entry-form a[href=?]", admins_areas_path(context), text: "取消"
+  end
+
   test "L10 rejected default closure retains submitted fields while showing committed coverage and default" do
     token = area_revision(@city)
     patch admins_area_path(@city), params: { revision: token, area: { enabled: "false", sort: "-1", note: "未保存草稿" } }
     assert_response :unprocessable_content
-    assert_select "[data-directory-effective]", text: /当前生效：已开放.*独立开放.*当前默认/m
+    assert_select "[data-directory-effective]", text: /当前生效\s*已开放.*独立开放.*当前默认\s*是/m
     assert_select "#area_enabled_false[checked] + label", text: "关闭"
     assert_select "input#area_sort[value='-1']"
     assert_select "#sort-error"

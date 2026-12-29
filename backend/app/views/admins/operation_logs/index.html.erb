@@ -19,7 +19,6 @@
         <%= form.hidden_field :operation, value: @filters[:operation] %>
         <%= form.hidden_field :directory_target, value: @filters[:directory_target] %>
         <%= form.hidden_field :actor_id, value: @filters[:actor_id] if @filters[:actor_id] %>
-        <div class="col-12 col-xl-auto"><span class="badge bg-blue-lt text-wrap"><%= log_action_name(@filters[:operation]) %> · 对象 #<%= @filters[:directory_target] %><%= " · 已按经办人筛选" if @filters[:actor_id] %></span></div>
       <% else %>
         <div class="col-12 col-sm-6 col-xl-2">
           <%= form.select :operation, options_for_select([["全部操作", ""]] + @action_options.map { |value, label| [label, value] }, @filters[:operation]), {}, class: "form-select", data: { enhanced_select: "single" }, aria: { label: "操作类型" } %>
@@ -41,6 +40,9 @@
           <%= link_to admins_operation_logs_path, class: "btn flex-shrink-0 text-nowrap" do %><%= render "layouts/admins/icon", name: :rotate %>重置筛选<% end %>
         <% end %>
       </div>
+      <% if @filters[:directory_target] %>
+        <div class="col-auto"><span class="badge bg-blue-lt text-wrap"><%= log_action_name(@filters[:operation]) %> · 对象 #<%= @filters[:directory_target] %><%= " · 已按经办人筛选" if @filters[:actor_id] %></span></div>
+      <% end %>
       <% if @date_errors.present? %>
         <div class="col-12"><%= render "admins/shared/list_date_feedback" %></div>
       <% end %>

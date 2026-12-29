@@ -1,0 +1,15 @@
+<%# locals: (area:, editing: false) %>
+<% status = capture do %>
+  <% if editing %><span class="text-secondary">当前生效</span><% end %>
+  <span class="badge bg-<%= area.enabled? ? "success" : "warning" %>-lt"><%= area.enabled? ? "已开放" : "未开放" %></span>
+<% end %>
+<section class="card mb-3" data-directory-effective>
+  <%= render layout: "admins/shared/form_section", locals: { title: area.full_path, first: true, actions: status } do %>
+    <% fields = { "区划码" => area.src_id, "实际覆盖" => area_coverage(area), "当前默认" => area.enabled? && area.id == @default_id ? "是" : "否" } %>
+    <% unless editing %>
+      <% fields.merge!("热门地区" => area.is_hot? ? "是" : "否", "排序" => area.sort,
+            "修改时间" => admin_list_time(area.updated_at), "内部备注" => area.note) %>
+    <% end %>
+    <%= render "admins/shared/field_rows", columns: 3, fields: fields, full: ["内部备注"], spacious: true %>
+  <% end %>
+</section>
