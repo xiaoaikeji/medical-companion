@@ -5,57 +5,61 @@
   <%= admin_action_link "返回列表", admins_offers_path(@kind, @context), icon: :arrow_left %>
 <% end %>
 <% url = @offer.persisted? ? admins_offer_path(@kind, @offer, @context) : admins_offers_path(@kind, @context) %>
-<%= form_with scope: :offer, url: url, method: @offer.persisted? ? :patch : :post, class: "card", data: { admin_form: true } do |f| %>
+<%= form_with scope: :offer, url: url, method: @offer.persisted? ? :patch : :post, class: "d-flex flex-column gap-3", data: { admin_form: true } do |f| %>
   <%= f.hidden_field :version, value: @form["version"] %>
-  <%= render layout: "admins/shared/form_section", locals: { title: @coupon ? "活动信息" : "方案信息", first: true } do %>
-    <div class="col-12 col-md-6">
-      <%= f.label :name, @coupon ? "活动名称" : "方案名称", class: "form-label required" %>
-      <%= f.text_field :name, value: @form["name"], required: true, size: nil, maxlength: 80, class: "form-control" %>
-    </div>
-    <% if @coupon %>
-      <%= render "coupon_scope", f: f %>
-    <% else %>
+  <section class="card">
+    <%= render layout: "admins/shared/form_section", locals: { title: @coupon ? "活动信息" : "方案信息", first: true } do %>
       <div class="col-12 col-md-6">
-        <%= f.label :price, "套餐售价", class: "form-label required" %>
-        <div class="input-group">
-          <%= f.text_field :price, value: @form["price"], size: nil, required: true, inputmode: "decimal", class: "form-control", aria: { describedby: "offer_price_unit" } %>
-          <span class="input-group-text" id="offer_price_unit">元</span>
+        <%= f.label :name, @coupon ? "活动名称" : "方案名称", class: "form-label required" %>
+        <%= f.text_field :name, value: @form["name"], required: true, size: nil, maxlength: 80, class: "form-control" %>
+      </div>
+      <% if @coupon %>
+        <%= render "coupon_scope", f: f %>
+      <% else %>
+        <div class="col-12 col-md-6">
+          <%= f.label :price, "套餐售价", class: "form-label required" %>
+          <div class="input-group">
+            <%= f.text_field :price, value: @form["price"], size: nil, required: true, inputmode: "decimal", class: "form-control", aria: { describedby: "offer_price_unit" } %>
+            <span class="input-group-text" id="offer_price_unit">元</span>
+          </div>
         </div>
-      </div>
-    <% end %>
-    <% limits_required = @coupon && Marketing.coupons != PeizhenMarketing %>
-    <% { stock: @coupon ? "发放总量" : "库存总量", per_user: @coupon ? "每人限领" : "每人限购" }.each do |key, caption| %>
-      <div class="col-12 col-md-6">
-        <% plan_stock = !@coupon && key == :stock %>
-        <% placeholder = plan_stock ? "留空不限，0 表示售罄" : "留空不限" %>
-        <%= f.label key, caption, class: class_names("form-label", required: limits_required) %>
-        <div class="input-group">
-          <%= f.number_field key, value: @form[key.to_s], required: limits_required, placeholder: (placeholder unless limits_required), min: (plan_stock ? 0 : 1), class: "form-control", aria: { describedby: "offer_#{key}_unit" } %>
-          <span class="input-group-text" id="offer_<%= key %>_unit">张</span>
+      <% end %>
+      <% limits_required = @coupon && Marketing.coupons != PeizhenMarketing %>
+      <% { stock: @coupon ? "发放总量" : "库存总量", per_user: @coupon ? "每人限领" : "每人限购" }.each do |key, caption| %>
+        <div class="col-12 col-md-6">
+          <% plan_stock = !@coupon && key == :stock %>
+          <% placeholder = plan_stock ? "留空不限，0 表示售罄" : "留空不限" %>
+          <%= f.label key, caption, class: class_names("form-label", required: limits_required) %>
+          <div class="input-group">
+            <%= f.number_field key, value: @form[key.to_s], required: limits_required, placeholder: (placeholder unless limits_required), min: (plan_stock ? 0 : 1), class: "form-control", aria: { describedby: "offer_#{key}_unit" } %>
+            <span class="input-group-text" id="offer_<%= key %>_unit">张</span>
+          </div>
         </div>
-      </div>
-    <% end %>
-    <% if !@coupon && @categories.any? %>
+      <% end %>
+      <% if !@coupon && @categories.any? %>
+        <div class="col-12 col-md-6">
+          <%= f.label :category_id, "套餐分类", class: "form-label" %>
+          <%= f.select :category_id, @categories, { selected: @form["category_id"], include_blank: "不分组" },
+                class: "form-select", data: { enhanced_select: @categories.size >= 50 ? "search" : "single" } %>
+        </div>
+      <% end %>
       <div class="col-12 col-md-6">
-        <%= f.label :category_id, "套餐分类", class: "form-label" %>
-        <%= f.select :category_id, @categories, { selected: @form["category_id"], include_blank: "不分组" },
-              class: "form-select", data: { enhanced_select: @categories.size >= 50 ? "search" : "single" } %>
+        <div class="d-flex align-items-center gap-1 form-label">
+          <%= @coupon ? "活动状态" : "方案状态" %>
+          <%= render "admins/shared/field_help", label: "查看启用说明", text: offer_disable_hint %>
+        </div>
+        <%= render "admins/shared/segments", form: f, field: :enabled, label: @coupon ? "活动状态" : "方案状态",
+              choices: { "1" => "启用", "0" => "停用" }, value: @form["enabled"] || "0" %>
       </div>
     <% end %>
-    <div class="col-12 col-md-6">
-      <div class="d-flex align-items-center gap-1 form-label">
-        <%= @coupon ? "活动状态" : "方案状态" %>
-        <%= render "admins/shared/field_help", label: "查看启用说明", text: offer_disable_hint %>
-      </div>
-      <%= render "admins/shared/segments", form: f, field: :enabled, label: @coupon ? "活动状态" : "方案状态",
-            choices: { "1" => "启用", "0" => "停用" }, value: @form["enabled"] || "0" %>
-    </div>
-  <% end %>
+  </section>
   <%= render (@coupon ? "coupon" : "plan"), f: f %>
-  <%= render "admins/shared/forecast", form: f %>
-  <div class="<%= admin_form_actions_class("card-footer bg-transparent") %>">
-    <%= admin_action_link "取消", admins_offers_path(@kind, @context), icon: :close %>
-    <button type="submit" name="forecast_preview" value="1" class="btn"><%= render "layouts/admins/icon", name: :eye %>收益预览</button>
-    <%= render "admins/shared/submit_button", label: "保存", icon: :save %>
+  <div class="card">
+    <%= render "admins/shared/forecast", form: f, responsive: true %>
+    <div class="<%= admin_form_actions_class("card-footer bg-transparent") %>">
+      <%= admin_action_link "取消", admins_offers_path(@kind, @context), icon: :close %>
+      <button type="submit" name="forecast_preview" value="1" class="btn"><%= render "layouts/admins/icon", name: :eye %>收益预览</button>
+      <%= render "admins/shared/submit_button", label: "保存", icon: :save %>
+    </div>
   </div>
 <% end %>

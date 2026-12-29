@@ -83,8 +83,8 @@
             <% if @coupon %>
               <td class="px-1 marketing-summary" data-label="优惠"><%= render "admins/shared/list_text", text: benefit_quantity(row) %></td>
             <% else %>
-              <td class="px-1" data-label="实付金额"><div class="flex-fill"><%= render "admins/shared/list_text", text: row.paid ? financial_amount(row.paid) : "—", fit: true %></div></td>
-              <td class="px-1 marketing-summary" data-label="可用次数">
+              <td class="px-1<%= " marketing-summary" if purchase_list %>" data-label="实付金额"><div class="flex-fill"><%= render "admins/shared/list_text", text: row.paid ? financial_amount(row.paid) : "—", fit: true %></div></td>
+              <td class="px-1<%= " marketing-summary" unless purchase_list %>" data-label="可用次数">
                 <% if row.pass_card %>
                   <span class="point-origin cursor-help text-decoration-underline underline-offset-2" tabindex="0" data-bs-toggle="tooltip" data-bs-trigger="hover focus click" title="<%= benefit_quantity(row) %>"><%= row.pass_card.remaining.values.sum %> 次</span>
                 <% else %>—<% end %>
