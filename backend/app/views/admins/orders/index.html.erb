@@ -2,11 +2,11 @@
 <% content_for :head do %><%= stylesheet_link_tag "appointment_directory" %><% end %>
 <% content_for :fill_content, "true" if @orders&.empty? %>
 <% rows = [
-  { label: "履约状态", key: :status, options: Admins::OrderList::STATES, selected: @filters[:status] },
+  { label: "履约状态", key: :status, options: Admins::OrdersHelper::FULFILLMENT_LABELS, selected: @filters[:status] },
   { label: "材料进度", key: :material, options: Admins::OrderList::MATERIALS, selected: @filters[:material],
     option_hints: { "materials" => "包括待核清单、待补材料和待逐项授权，含补交超时的订单" } },
   { label: "到场跟进", key: :arrival, options: Admins::OrderList::ARRIVAL, selected: @filters[:arrival] },
-  { label: "完单跟进", key: :completion, options: Admins::OrderList::COMPLETIONS, selected: @filters[:completion] },
+  { label: "完单跟进", key: :completion, options: Admins::OrdersHelper::COMPLETION_LABELS, selected: @filters[:completion] },
   ({ label: "订单评价", key: :review, options: Admins::OrderList::REVIEWS, selected: @filters[:review] } if user_access.coordinate_orders?),
   ({ label: "投诉跟进", key: :complaint, options: Admins::OrderList::COMPLAINTS, selected: @filters[:complaint] } if user_access.coordinate_orders?),
   { label: "加时补款", key: :extra, options: Admins::OrderList::EXTRAS, selected: @filters[:extra], display: :pills },

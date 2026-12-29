@@ -61,7 +61,7 @@ function prepareMembershipCatalog(form, catalog, dialog) {
   const scroll = list.parentElement;
   const panel = dialog.querySelector(".modal-body");
   if (!panel || !scroll.classList.contains("dropdown-menu")) return;
-  dialog.querySelector(".modal-dialog").classList.add("modal-fullscreen-sm-down");
+  dialog.querySelector(".modal-dialog").classList.add("modal-fullscreen-md-down");
 
   // Keep the original picker result scroller, so its category/selection
   // filters and scroll restoration still use the same element.
@@ -75,7 +75,7 @@ function prepareMembershipCatalog(form, catalog, dialog) {
   const minimum = form.elements.namedItem("level[minimum]");
   const discount = form.elements.namedItem("level[discount]");
   const refreshSummary = () => {
-    const values = minimum.value.trim() && discount.value.trim();
+    const values = /^(?:\d+)(?:\.\d{1,2})?$/.test(minimum.value.trim()) && /^(?:\d+)(?:\.\d{1,2})?$/.test(discount.value.trim());
     summary.textContent = (values ? "满 " + minimum.value + " 元减 " + discount.value + " 元。 " : "") +
       "单项例外优先于勾选范围，确认选择后仍需保存整页。";
   };

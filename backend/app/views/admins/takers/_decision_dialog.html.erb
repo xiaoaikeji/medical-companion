@@ -6,8 +6,8 @@
 <% fields = { "服务人员" => "#{@taker.name} · 档案 ##{@taker.id}", "人员状态" => "#{@taker.status_label} → #{Taker::STATUSES.fetch(destination)}" } %>
 <%= render layout: "admins/shared/action_dialog", locals: {
       modal_id: dialog, title: TakerChange::DECISIONS.fetch("taker.#{action}"), url: decide_admins_taker_path(@taker, @context),
-      scope: :personnel_review, submit_label: "确认#{label}", icon: icon, fields: fields,
-      danger: action.in?(%w[suspend decline]), reopen: failed } do |f| %>
+      scope: :personnel_review, submit_label: "确认#{label}", icon: action == "suspend" ? :alert : icon, fields: fields,
+      scrollable: true, danger: action.in?(%w[suspend decline]), reopen: failed } do |f| %>
   <%= f.hidden_field :decision, value: action, id: nil %>
   <%= f.hidden_field :token, value: @decision.token(action, @review), id: nil %>
   <div class="<%= class_names("d-flex align-items-start gap-2 mb-3 text-break", action.in?(%w[suspend decline]) ? "text-warning" : "text-secondary") %>">
