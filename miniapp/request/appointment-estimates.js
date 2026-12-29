@@ -1,4 +1,4 @@
-import { nonNegativeInt, positiveInt, readAccountItem } from './account-page.js'
+import { nonEmptyText, nonNegativeInt, parseTimestamp, positiveInt, postAppointmentAction, readAccountItem } from './account-page.js'
 
 const LABEL = '退款试算'
 const ORDER_NUMBER = /^\d{12}$/
@@ -90,4 +90,71 @@ export async function readAppointmentSupplementRefundEstimate(number, segmentNum
   const path = 'appointments/' + number + '/supplements/' + segmentNumber + '/refund_estimate'
     + (requestedCents === null ? '' : '?requested_cents=' + requestedCents)
   return readAccountItem(path, LABEL, data => projectEstimate(data, number, segmentNumber, requestedCents))
+}
+
+// A read-only estimate cannot submit a refund. The buyer must confirm a fresh
+// preview of this exact payment. A supplement uses its own payment version.
+function refundPath(segment) {
+  if (segment === null) return 'refunds'
+  return 'supplements/' + segment + '/refunds'
+}
+
+function checkedPreview(row, number, segment, version, cents) {
+  if (!row || typeof row !== 'object' || Array.isArray(row) || row.version !== version ||
+      !hasOwn(row, 'confirmation') || typeof row.confirmation !== 'string' || !/^[0-9a-f]{64}$/.test(row.confirmation)) return null
+  const estimate = projectEstimate(row, number, segment, cents)
+  return estimate && Object.freeze({ ...estimate, confirmation: row.confirmation })
+}
+
+function previewRefund(target, segment, cents) {
+  const number = target?.number
+  assertRequestedCents(cents)
+  const path = refundPath(segment) + '/preview'
+  return postAppointmentAction(target, path, { requested_cents: cents },
+    (row, version) => checkedPreview(row, number, segment, version, cents))
+}
+
+function submitRefund(target, segment, preview, reason) {
+  const path = refundPath(segment)
+  const cents = preview?.requested_cents
+  assertRequestedCents(cents)
+  const quote = checkedPreview(preview, target?.number, segment, target?.version, cents)
+  if (!quote || Object.keys(preview).length !== REQUIRED_KEYS.length + 1) throw new Error('请重新核对本笔退款试算')
+  if (!nonEmptyText(reason)) throw new Error('请填写退款原因')
+  const note = reason.trim()
+  if (Array.from(note).length > 300 || /\d(?:[\s-]*\d){6}/.test(note)) throw new Error('退款原因不符合要求')
+
+  const body = { requested_cents: cents, confirmation: quote.confirmation, reason: note }
+  return postAppointmentAction(target, path, body, (row, version) => {
+    if (!['segment_number', 'status', 'requested_at', 'requested_cents', 'amount_cents'].every(key => hasOwn(row, key))) return null
+    if (row.version <= version || row.segment_number !== segment || row.status !== 'requested' ||
+        row.requested_cents !== cents || row.amount_cents !== quote.amount_cents ||
+        parseTimestamp(row.requested_at) === null) return null
+    return {
+      number: row.number, segment_number: segment, version: row.version, status: row.status,
+      requested_at: row.requested_at, requested_cents: cents, amount_cents: row.amount_cents,
+    }
+  })
+}
+
+export async function previewAppointmentRefund(target, requestedCents = null) {
+  if (arguments.length > 2) throw new Error('不接受额外参数')
+  return previewRefund(target, null, requestedCents)
+}
+
+export async function previewAppointmentSupplementRefund(target, segmentNumber, requestedCents = null) {
+  if (arguments.length > 3) throw new Error('不接受额外参数')
+  assertSegmentNumber(target?.number, segmentNumber)
+  return previewRefund(target, segmentNumber, requestedCents)
+}
+
+export async function requestAppointmentRefund(target, preview, reason) {
+  if (arguments.length > 3) throw new Error('不接受额外参数')
+  return submitRefund(target, null, preview, reason)
+}
+
+export async function requestAppointmentSupplementRefund(target, segmentNumber, preview, reason) {
+  if (arguments.length > 4) throw new Error('不接受额外参数')
+  assertSegmentNumber(target?.number, segmentNumber)
+  return submitRefund(target, segmentNumber, preview, reason)
 }
