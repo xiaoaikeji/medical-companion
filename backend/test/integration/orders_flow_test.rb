@@ -27,7 +27,7 @@ class OrdersFlowTest < ActionDispatch::IntegrationTest
       assert_select "#sidebar-menu .dropdown-item[aria-current=page]", text: "预约订单"
       assert_select "tbody tr", count: 4
       assert_select ".point-origin[title*=?]", @apps.first.appid, text: "榕城陪诊", count: 2
-      assert_select "tbody", text: /待客服协调.*未支付.*待确定/m
+      assert_select "tbody", text: /待协调.*未支付.*待确定/m
       assert_select ".list-keyword input[name=q],.list-date input[name=date_range]", count: 2
       assert_safe
       get admins_orders_path(q: @buyer.user_no, app_id: @apps.last.id, status: "pending_payment", payment_status: "unpaid")
