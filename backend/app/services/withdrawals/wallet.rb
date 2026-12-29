@@ -2,6 +2,8 @@ module Withdrawals
   # The provider is server-owned. A login, account name or client flag
   # cannot establish ownership of an external receiving account.
   class Wallet
+    class VerificationUnavailable < StandardError; end
+
     def initialize(session, verification: nil)
       raise Patients::Denied unless session.is_a?(Patients::Session)
       @session, @verification = session, verification
@@ -87,6 +89,16 @@ module Withdrawals
       raise Patients::Denied, "请重新核对提现申请", cause: nil
     end
 
+    # Keep provider failures (which may contain private bank details) out
+    # of HTTP responses and abort the transaction before any reservation.
+    def verified_owner?(identity, channel, account)
+      return false unless @verification
+
+      @verification.verified?(identity: identity, channel: channel, account: account.deep_dup).equal?(true)
+    rescue StandardError
+      raise VerificationUnavailable, "收款账户核验暂不可用", cause: nil
+    end
+
     def quote(user, identity, wallet, amount, channel, account)
       record = Setting.lock("FOR SHARE").find_by(key: "withdrawal")
       rules = Rules.read(record)
@@ -97,7 +109,7 @@ module Withdrawals
           account.values.all? { |v| v.is_a?(String) && v.valid_encoding? && v.present? && v == v.strip && v.bytesize <= 1024 && !v.match?(/[[:cntrl:]]/) }
         raise Catalog::Error, "请核实本人收款资料和必填项"
       end
-      unless @verification && @verification.verified?(identity: identity, channel: channel, account: account.deep_dup) == true
+      unless verified_owner?(identity, channel, account)
         raise Patients::Denied, "无法核实本人收款账户"
       end
       now = Time.current.in_time_zone("Asia/Shanghai")

@@ -18,6 +18,8 @@ namespace :api do
     resource :me, only: %i[show update], controller: :profiles
     get "account/cancellation/progress", to: "account_cancellations#progress", format: false
     get "account/cancellation/check", to: "account_cancellations#check", format: false
+    post "account/cancellation/preview", to: "cancellation_previews#preview", format: false
+    post "account/cancellation/benefits/confirm", to: "cancellation_previews#confirm", format: false
     get "income", to: "income#show", format: false
     get "income/entries", to: "income#entries", format: false
     get "withdrawals", to: "income#withdrawals", format: false
@@ -166,6 +168,15 @@ namespace :api do
     get "appointments/:number/contact", to: "appointment_contacts#show", format: false
     post "appointments/:number/contact", to: "appointment_contacts#create", format: false
     post "appointments/:number/review/photos/read", to: "appointment_review_photo_reads#create", format: false
+    get "staff/application/options", to: "staff_applications#options", format: false
+    get "staff/application/agreement", to: "staff_applications#agreement", format: false
+    post "staff/application", to: "staff_applications#create", format: false
+    get "appointments/:number/feedback/status", to: "appointment_feedback_statuses#show", format: false
+    post "pass_offers/:id/purchase/preview", to: "pass_reservations#preview", format: false
+    post "pass_offers/:id/purchase", to: "pass_reservations#create", format: false
+    post "membership_purchases/:id/payment/checkout", to: "purchase_checkouts#fees", format: false
+    post "pass_purchases/:id/payment/checkout", to: "purchase_checkouts#passes", format: false
+    post "people/:id/reviews/:review_id/photos/read", to: "people_catalog#review_photo", format: false
     get "staff/profile", to: "staff#profile", format: false
     get "staff/invitations", to: "staff_orders#invitations", format: false
     get "staff/invitations/:number/:attempt_no", to: "staff_orders#invitation", format: false

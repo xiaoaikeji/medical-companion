@@ -1,4 +1,4 @@
-# Operates only on an existing application under the caller's locked account.
+# Reads the entry and maintains an existing application under the locked account.
 # Applicant actions never use an administrator or grant a personnel role.
 class MiniProgramStaffApplication
   class Changed < StandardError; end
@@ -20,16 +20,11 @@ class MiniProgramStaffApplication
   def progress
     common = { status: @row&.status, can_enter: @row&.status.in?([ 1, 4 ]), can_apply: false, can_resubmit: false }
     unless @row
-      # There is no publisher or protected reader for an onboarding agreement
-      # yet. Neither a booking flag nor an unverified attachment ID is assent.
-      entry = if Taker.where(user_id: @user.id).where.not(deleted_at: nil).exists?
-        "archived"
-      elsif Directory.booking.settings["taker_apply"] == true
-        "agreement_unavailable"
-      else
-        "closed"
+      entry, = first_entry
+      if entry == "open" && (!Area.opened.exists? || !Skill.where(enabled: true).any? { |skill| offered?(skill) })
+        entry = "catalog_unavailable"
       end
-      return common.merge(entry: entry)
+      return common.merge(entry: entry, can_apply: entry == "open")
     end
     raise Changed unless Taker::STATUSES.key?(@row.status)
 
@@ -68,11 +63,23 @@ class MiniProgramStaffApplication
 
   def submit_skill!(input, blob)
     item, expiry = validate_skill!(input, blob)
+    record_skill!(item, expiry, Array.wrap(blob))
+  end
+
+  private
+
+  def first_entry
+    return [ "existing", nil ] if @row
+    return [ "archived", nil ] if Taker.where(user_id: @user.id).where.not(deleted_at: nil).exists?
+    TakerAgreement.entry
+  end
+
+  def record_skill!(item, expiry, blobs)
     action = item.submission_action
     renewing = item.renewing?
     status = item.manual? ? 0 : 1
     item.save! unless item.persisted?
-    ids = blob ? [ item.proofs_attachments.create!(blob: blob).id ] : []
+    ids = blobs.map { |blob| item.proofs_attachments.create!(blob: blob).id }
     # The admin timeline interprets actor_id as an administrator ID. Record
     # the applicant in the user audit, never in that administrator field.
     event = { "status" => status, "at" => Time.current.iso8601(6), "renewal" => renewing,
@@ -86,8 +93,6 @@ class MiniProgramStaffApplication
     item.update!(details: details)
     record!(action, skill_id: item.skill_id, outcome: status.zero? ? "待审核" : "免审通过")
   end
-
-  private
 
   def self_service?
     return false unless @row&.status.in?([ 0, 2 ]) && @row.applied_at && @row.applied_at <= Time.current
@@ -133,11 +138,15 @@ class MiniProgramStaffApplication
   end
 
   def submittable?(item)
-    configured?(item) && item.submittable?
+    configured?(item.skill) && item.submittable?
   end
 
-  def configured?(item)
-    rules = item.skill.rules
+  def offered?(skill)
+    positive?(skill.id) && skill.name.present? && Skill::KINDS.key?(skill.kind) && configured?(skill)
+  end
+
+  def configured?(skill)
+    rules = skill.rules
     rules.is_a?(Hash) && CHECKS.all? { |key| [ true, false ].include?(rules[key]) }
   end
 
@@ -146,7 +155,7 @@ class MiniProgramStaffApplication
     return unless item.persisted? || allowed
     data = { id: item.skill_id, name: item.skill.name, kind: item.skill.kind,
       status: (item.status if item.persisted?), enabled: item.skill.enabled?, can_submit: allowed,
-      effective: item.persisted? && configured?(item) && item.effective_at?(Time.current),
+      effective: item.persisted? && configured?(item.skill) && item.effective_at?(Time.current),
       expires_at: item.expires_at&.utc&.iso8601(3), renewal: item.renewal["status"] }
     data[:requirements] = item.skill.rules.slice(*CHECKS) if allowed
     if item.status == 2 || item.renewal["status"] == "rejected"

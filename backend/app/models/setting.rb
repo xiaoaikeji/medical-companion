@@ -4,6 +4,7 @@ class Setting < ApplicationRecord
                     "aliyun_oss" => %w[access_key_id access_key_secret], "wechat_notifications" => %w[webhook_key],
                     "wechat_pay" => %w[v2_api_key v2_certificate v2_private_key v3_api_key v3_private_key verification_pem backup_verification_pem] }.freeze
   has_one_attached :organization_image
+  has_many_attached :taker_agreements
   self.filter_attributes += [ :settings ]
   validates :key, presence: true, length: { maximum: 100 }, uniqueness: true
   validates :description, length: { maximum: 255 }

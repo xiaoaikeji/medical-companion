@@ -24,6 +24,31 @@ module Api
         render json: locked { |application| application.progress }
       end
 
+      def options
+        raise InvalidInput unless request.query_string.empty? && request.raw_post.to_s.empty?
+        render json: locked(type: MiniProgramOnboarding, &:options)
+      end
+
+      def agreement
+        query = request.query_string
+        raise InvalidInput unless request.raw_post.to_s.empty? && (query.empty? || query.match?(/\Arevision=[0-9a-f]{64}\z/))
+        render json: locked(type: MiniProgramOnboarding) { |form| form.agreement(query.presence&.delete_prefix("revision=")) }
+      end
+
+      def create
+        blobs = []
+        photos = request.media_type == "multipart/form-data" ? uploaded_proofs : []
+        input = parse_input(photos.presence)
+        if photos.any?
+          id, proofs = locked(type: MiniProgramOnboarding) { |form| form.prepare_application(input, photos) }
+          proofs.each { |proof| blobs << proof.create_blob! }
+        end
+        receipt = locked(type: MiniProgramOnboarding) { |form| form.apply!(input, id, blobs) }
+        render json: receipt, status: :created
+      ensure
+        blobs.each { |blob| blob.purge unless blob.attachments.exists? }
+      end
+
       def resubmit
         input = parse_input
         render json: locked(refresh: true) { |application| application.resubmit!(input) }
@@ -51,12 +76,12 @@ module Api
         super
       end
 
-      def locked(refresh: false)
+      def locked(refresh: false, type: Application)
         @original ||= [ @identity.id, @user.id ]
         ApplicationRecord.uncached do
           with_current_user do
             raise Application::Changed unless @original == [ @identity.id, @user.id ]
-            build = -> { Application.new(@user, @identity, session_token, request.headers["X-Role-Version"]) }
+            build = -> { type.new(@user, @identity, session_token, request.headers["X-Role-Version"]) }
             ApplicationRecord.transaction(requires_new: true) do
               value = yield build.call
               refresh ? build.call.progress : value
@@ -72,6 +97,17 @@ module Api
         data = JSON.parse(raw, allow_duplicate_key: false)
         raise InvalidInput unless data.is_a?(Hash) && data["revision"].is_a?(String) && data["revision"].match?(/\A[0-9a-f]{64}\z/)
         data
+      end
+
+      def uploaded_proofs
+        body = request.request_parameters
+        pairs = request.get_header("rack.request.form_pairs")
+        photos = body["photos"]
+        raise InvalidInput unless body.keys.sort == %w[payload photos] && photos.is_a?(Array) && photos.any? &&
+          pairs.is_a?(Array) && pairs.map(&:first).sort == [ "payload", *Array.new(photos.size, "photos[]") ] &&
+          photos.all? { |file| file.is_a?(ActionDispatch::Http::UploadedFile) }
+        raise Application::Invalid if photos.sum(&:size) > TakerProof::PURPOSE[:limit]
+        photos.map { |file| normalize(file) }
       end
 
       def uploaded_photo

@@ -7,6 +7,7 @@ module Api
       class InvalidRequest < StandardError; end
       class Unavailable < StandardError; end
 
+      rescue_from Withdrawals::Wallet::VerificationUnavailable, with: :disabled
       rescue_from InvalidRequest do
         render_error(:bad_request, "invalid_income_request", "请核对查询和提现信息")
       end

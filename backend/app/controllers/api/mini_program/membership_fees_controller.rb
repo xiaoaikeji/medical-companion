@@ -29,6 +29,8 @@ module Api
           raise InvalidInput if token.blank? || token.bytesize > 8192
 
           quote = cipher.decrypt_and_verify(token, purpose: purpose) || raise(Unavailable)
+          validate_offer!(quote, quote.fetch("target"))
+          LocalPurchaseChannel.for!(@identity) if quote.fetch("due").positive?
           purchase = MembershipFees::Purchase.confirm!(session, ticket: quote.fetch("ticket"))
           receipt!(purchase, quote.except("ticket"))
         end
@@ -39,15 +41,19 @@ module Api
       def with_purchase(field)
         return head :not_found unless Memberships.policy == PeizhenMemberships
         value = input!(field)
-        session = Patients::Session.new(app: @app, token: session_token)
+        session = buyer_session
         encoded = session.transaction do |user, identity|
           raise Patients::Denied unless user.id == @user.id && identity.id == @identity.id
+
+          @identity = identity
 
           # Keep the owner's locks through ticket expiry checks, the service's
           # own ticket verification, receipt readback and response encoding.
           ActiveSupport::JSON.encode(yield(session, value))
         end
         render json: encoded
+      rescue LocalPurchaseChannel::Unavailable
+        render_error(:conflict, "purchase_payment_unavailable", "当前未开放会费支付，请稍后再试")
       rescue InvalidInput
         render_error(:bad_request, "invalid_membership_purchase", "请核对会员购买内容")
       rescue Patients::Denied
@@ -76,7 +82,7 @@ module Api
         ActiveSupport::MessageEncryptor.new(secret, cipher: "aes-256-gcm", serializer: :json, url_safe: true)
       end
 
-      def purpose = "membership-fees/#{@app.id}/#{@identity.id}/#{@user.id}"
+      def purpose = [ "membership-fees", @app.id, @identity.id, @user.id, role_version ].compact.join("/")
 
       def validate_offer!(offer, target)
         title, mode, price, credit, due = offer.values_at("title", "mode", "price", "credit", "due")

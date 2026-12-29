@@ -29,12 +29,19 @@ module Directory
       { area_id: @area.id, skill_id: skill_id, items: items, next_before_id: (items.last[:id] if rows.size > PAGE_SIZE) }
     end
 
-    def detail(id, before_id)
+    def detail(id, before_id, app: nil)
       row = candidates(people.where(id: id).to_a).first || raise(ActiveRecord::RecordNotFound)
       days = Directory.booking.settings["max_days"]
       summaries([ row ]).first.merge(area_id: @area.id, area_name: @area.fullname,
         intro: text(row.person.profile["intro"]), max_days: (days if days.is_a?(Integer) && days.positive?),
-        services: row.services.map { |service| ServiceCatalog.selection(service) }, reviews: review_page(id, before_id))
+        services: row.services.map { |service| ServiceCatalog.selection(service) }, reviews: review_page(row.person, before_id, app))
+    end
+
+    def review_photo(id, review_id, app:, version:, position:)
+      person = candidates(people.where(id: id).to_a).first&.person || raise(ActiveRecord::RecordNotFound)
+      row = published([ id ]).where(id: review_id, version: version, orders: { app_id: app.id, area_id: @area.id })
+        .lock("FOR SHARE OF orders, reviews NOWAIT").take!
+      PublicReviewPhoto.new(row, person, @area, app).read!(position)
     end
 
     def cards(ids) = summaries(candidates(people.where(id: ids).to_a))
@@ -124,12 +131,15 @@ module Directory
       SQL
     end
 
-    def review_page(id, before_id)
-      scope = published([ id ]).order("reviews.id DESC")
+    def review_page(person, before_id, app)
+      scope = published([ person.id ]).order("reviews.id DESC")
       scope = scope.where("reviews.id < ?", before_id) if before_id
-      rows = scope.limit(PAGE_SIZE + 1).lock("FOR SHARE OF reviews NOWAIT").preload(order: :user).to_a
+      rows = scope.limit(PAGE_SIZE + 1).lock("FOR SHARE OF reviews NOWAIT").preload(:photos_attachments, order: :user).to_a
       items = rows.first(PAGE_SIZE).map do |row|
-        { id: row.id, version: row.version, name: row.public_name, rating: row.rating, content: row.read(row.content, "text") }
+        item = { id: row.id, version: row.version, name: row.public_name, rating: row.rating, content: row.read(row.content, "text") }
+        count = PublicReviewPhoto.new(row, person, @area, app).count
+        item[:photo_count] = count if count.positive?
+        item
       end
       { items: items, next_before_id: (items.last[:id] if rows.size > PAGE_SIZE) }
     end

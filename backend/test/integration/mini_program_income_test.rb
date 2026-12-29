@@ -39,6 +39,30 @@ class MiniProgramIncomeTest < ActionDispatch::IntegrationTest
     assert_equal [ 24000, 0 ], balances
   end
 
+  test "failed account verification cannot disclose a destination, create a withdrawal or freeze funds" do
+    settle
+    verify_owner
+    submit = { ticket: write("withdrawals/preview", draft).fetch("ticket"), account: bank_account }
+    provider = Object.new
+    provider.define_singleton_method(:verified?) { |account:, **| raise IOError, "timeout #{account.fetch('account')}" }
+    Rails.application.config.x.withdrawal_owner_verifier = provider
+
+    assert_no_difference [ "Withdrawal.count", "Fund.count" ] do
+      [ [ "withdrawals/preview", draft ], [ "withdrawals", submit ] ].each do |path, parameters|
+        error = write(path, parameters, :unprocessable_content)
+        assert_equal "withdrawal_unavailable", error.fetch("code")
+        assert_not_includes response.body, "timeout"
+      end
+      assert_equal [ 24000, 0 ], balances
+      assert_equal 0, read("withdrawals/rules").fetch("applied")
+    end
+    verify_owner
+    receipt = write("withdrawals", submit)
+    assert_equal receipt, write("withdrawals", submit)
+    assert_equal [ 4000, 20000 ], balances
+    assert_equal 1, Withdrawal.count
+  end
+
   test "paused or unverified amounts stay out of the ledger" do
     data = @row.reload.details.deep_dup
     data["commission"]["status"] = "paused"

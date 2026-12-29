@@ -1,7 +1,17 @@
 require "test_helper"
+require_relative "../support/wechat_http_test"
+require_relative "../support/wechat_pay_protocol"
 
 class MiniProgramMembershipFeesTest < ActionDispatch::IntegrationTest
+  include WechatHttpTest
+  include WechatPayProtocol
+
   setup do
+    install_wechat_stubs
+    @stubs.post("/v3/pay/transactions/jsapi") { flunk "确认购买不能提前调起支付" }
+    generate_payment_keys
+    settings = WechatPaySettings.new
+    assert settings.save(payment_settings("v3").merge("revision" => settings.revision), actor: nil)
     @program, @second = %w[榕城陪诊 江南陪诊].map do |name|
       App.create!(provider: "wechat", appid: "wx#{SecureRandom.hex(8)}", status: "active", nickname: name)
     end
@@ -11,6 +21,8 @@ class MiniProgramMembershipFeesTest < ActionDispatch::IntegrationTest
     @admin = create_authorized_admin!(username: "member_guide")
     publish
   end
+
+  teardown { remove_wechat_stubs }
 
   test "a quote creates no purchase, pending receipt replays on a second device, and history has one fee" do
     offer = assert_no_difference([ "MembershipRecord.count", "MembershipEvent.count", "Log.count" ]) { quote }
@@ -53,6 +65,7 @@ class MiniProgramMembershipFeesTest < ActionDispatch::IntegrationTest
 
   test "a lower target price still requires explicit confirmation before the zero balance is applied once" do
     paid_silver
+    @stubs.clear
     publish(gold: 3000)
     proof = quote("gold")
     assert_equal [ 3000, 3000, 0 ], proof["offer"].values_at("price", "credit", "due")
@@ -254,7 +267,7 @@ class MiniProgramMembershipFeesTest < ActionDispatch::IntegrationTest
 
   private
 
-  def bind(user, app) = UserApp.create!(user: user, app: app, openid: SecureRandom.hex)
+  def bind(user, app) = UserApp.create!(user: user, app: app, openid: SecureRandom.hex, last_sign_in_at: Time.current)
   def issue(identity) = MiniProgramSession.issue!(identity).fetch(:token)
   def headers(token = @token) = { "Authorization" => "Bearer #{token}" }
   def path(app = @program) = api_mini_program_membership_purchases_path(app.appid)
