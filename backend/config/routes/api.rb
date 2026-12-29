@@ -22,6 +22,9 @@ namespace :api do
     get "appointments/:number/supplements", to: "appointment_supplements#index", as: :appointment_supplements, format: false
     get "appointments/:number/supplements/:segment_number", to: "appointment_supplements#show",
       as: :appointment_supplement, format: false
+    get "appointments/:number/refunds", to: "appointment_refunds#index", as: :appointment_refunds, format: false
+    get "appointments/:number/supplements/:segment_number/refunds", to: "appointment_refunds#index",
+      as: :appointment_supplement_refunds, format: false
     resources :point_batches, only: :index, format: false
     resources :point_operations, only: :index, format: false
     resources :pass_purchases, only: :index, format: false
