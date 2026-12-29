@@ -9,16 +9,17 @@
 <%= render layout: "admins/shared/list_page_header", locals: { title: title, icon: :settings, impact: impact } do %>
   <%= admin_action_link "返回列表", admins_services_path(@context), icon: :arrow_left %>
 <% end %>
-<%= form_with model: s, url: (s.persisted? ? admins_service_path(s, @context) : admins_services_path(@context)),
+<% endpoint = s.persisted? ? admins_service_path(s, @context) : admins_services_path(@context) %>
+<%= form_with model: s, url: endpoint,
       class: "d-flex flex-column gap-3", data: { admin_form: true } do |f| %>
   <%= f.hidden_field :lock_version, value: @input&.dig(:lock_version) || s.lock_version %>
   <section class="card">
     <%= render layout: "admins/shared/form_section", locals: { title: "服务信息", first: true } do %>
-      <%= render "field", f: f, field: :name, label: "服务名称", value: s.name, required: true %>
+      <%= render "field", f: f, field: :name, feedback: true, label: "服务名称", value: s.name, required: true %>
       <%= render "field", f: f, field: :category_id, label: "服务分类", value: s.category_id, options: [["请选择服务分类", ""]] + @tree.options, required: true %>
-      <%= render "field", f: f, field: :price, label: "售价（元）", value: s.yuan, required: true %>
-      <%= render "field", f: f, field: :original_price, label: "划线价（元）", help: "仅用于展示，价格试算使用实际售价。", value: s.yuan(s.original_price) %>
-      <%= render "field", f: f, field: :duration, label: "预计时长（分钟）", value: s.duration, help: "开始销售前必填。代办的预计时间仅用于排班。" %>
+      <%= render "field", f: f, field: :price, feedback: true, label: "售价（元）", value: s.yuan, required: true %>
+      <%= render "field", f: f, field: :original_price, feedback: true, label: "划线价（元）", help: "仅用于展示，价格试算使用实际售价。", value: s.yuan(s.original_price) %>
+      <%= render "field", f: f, field: :duration, feedback: true, label: "预计时长（分钟）", value: s.duration, help: "开始销售前必填。代办的预计时间仅用于排班。" %>
       <%= render "field", f: f, field: :location_type, label: "服务地点", value: s.location_type, options: Service::LOCATIONS.invert, required: true %>
       <%= render "field", f: f, field: :sort, narrow: true, label: "展示顺序", value: s.sort %>
       <%= render "field", f: f, field: :position, narrow: true, label: "首页位置", value: d.dig("homepage", "position"), options: [["不在首页展示",""],["首页服务区","首页"]] %>
@@ -131,11 +132,11 @@
       <% end %>
     <% end %>
   </section>
-  <div class="card">
+  <div class="card"<% if @forecast %> id="service-forecast"<% end %>>
     <%= render "admins/shared/forecast", form: f, responsive: true %>
     <div class="<%= admin_form_actions_class(@forecast ? "card-footer bg-transparent" : "card-body") %>">
       <%= admin_action_link "取消", admins_services_path(@context), icon: :close %>
-      <button type="submit" name="forecast_preview" value="1" class="btn"><%= render "layouts/admins/icon", name: :eye %>收益预览</button>
+      <button type="submit" name="forecast_preview" value="1" formaction="<%= endpoint %>#service-forecast" class="btn"><%= render "layouts/admins/icon", name: :eye %>收益预览</button>
       <%= render "admins/shared/submit_button", label: "保存", icon: :save %>
     </div>
   </div>

@@ -172,6 +172,8 @@ window.initializeAdminSelects = (root = document) => {
       };
     }
 
+    // An outstanding search can otherwise reopen the menu after Enter selects a local option.
+    if (select.hasAttribute("data-instant-search")) options.refreshThrottle = 0;
     const widget = new window.TomSelect(select, options);
     window.positionAdminSelect(widget);
     if (submitOnChange) widget.on("change", () => select.form?.requestSubmit());

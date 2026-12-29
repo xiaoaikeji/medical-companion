@@ -108,12 +108,14 @@ module Admins
       @service.errors.add(:image, e.message)
       render :form, status: :unprocessable_content
     rescue Catalog::Error, ActiveRecord::ActiveRecordError => e
+      field_errors = @service.errors.dup if e.is_a?(ActiveRecord::RecordInvalid) && e.record.equal?(@service)
       flash.now[:alert] = case e
       when Catalog::Error then e.message
       when ActiveRecord::RecordInvalid then e.record.errors.full_messages.join("，")
       else "保存失败，原设置未变化，请刷新重试"
       end
       reset_form
+      @service.errors.copy!(field_errors) if field_errors
       render :form, status: :unprocessable_content
     end
 

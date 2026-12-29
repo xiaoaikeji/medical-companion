@@ -13,6 +13,11 @@ zh-CN:
         password: 密码
         password_confirmation: 确认密码
         current_password: 当前密码
+      service:
+        name: 服务名称
+        price: 售价
+        original_price: 划线价
+        duration: 预计时长
       skill:
         name: 名称
         kind: 类型
@@ -30,6 +35,14 @@ zh-CN:
         description: 简介
     errors:
       models:
+        service:
+          attributes:
+            price:
+              in: "必须大于 0 元"
+            original_price:
+              in: "必须大于 0 元"
+            duration:
+              in: "必须大于 0 分钟"
         skill:
           attributes:
             name:
