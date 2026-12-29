@@ -6,14 +6,15 @@
 <% no_events = events.empty? %>
 <% content_for :fill_content, "true" if no_events || !available %>
 <%= render layout: "admins/shared/list_page_header", locals: { title: "微信模板绑定", icon: :templates } do %>
+  <% if @app && @app != @accounts.first %>
+    <%= admin_action_link "重置筛选", admins_template_messages_path, icon: :rotate, classes: "btn-sm px-2" %>
+  <% end %>
   <% if buyer_events.any? %>
-    <button type="button" class="btn btn-sm" data-bs-toggle="modal" data-bs-target="#notice-settings">
+    <button type="button" class="btn btn-sm px-2" data-bs-toggle="modal" data-bs-target="#notice-settings">
       <%= render "layouts/admins/icon", name: :settings %>重试设置
     </button>
   <% end %>
-  <%= link_to admins_reply_contents_path(app_id: @app&.id), class: "btn btn-sm" do %>
-    <%= render "layouts/admins/icon", name: :templates %>回复内容
-  <% end %>
+  <%= admin_action_link "回复内容", admins_reply_contents_path(app_id: @app&.id), icon: :templates, classes: "btn-sm px-2" %>
 <% end %>
 <%= render 'admins/shared/enhanced_select_assets' if available || buyer_events.any? %>
 <% if buyer_events.any? %>
@@ -23,7 +24,7 @@
     <%= render "admins/buyer_notices/retry", fields: @notice_fields, form: form %>
   <% end %>
 <% end %>
-<%= render 'admins/shared/official_account_filter', accounts: @accounts, selected: @app, path: ->(id) { admins_template_messages_path(app_id: id) } %>
+<%= render 'admins/shared/official_account_filter', accounts: @accounts, selected: @app, show_reset: false, path: ->(id) { admins_template_messages_path(app_id: id) } %>
 <% if no_events %>
   <section class="card flex-fill" aria-label="微信模板状态"><%= render "admins/shared/list_empty", title: "暂无可绑定事件", icon: :templates, description: "项目登记通知事件后，可为公众号绑定微信模板。" %></section>
 <% elsif available %>

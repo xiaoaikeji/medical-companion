@@ -215,6 +215,23 @@ class NotificationTemplateMessagesTest < ActionDispatch::IntegrationTest
     assert_empty @sent
   end
 
+  test "only a nondefault account adds a reset beside retry settings in the template header" do
+    [ admins_template_messages_path, admins_template_messages_path(app_id: @a.id) ].each do |path|
+      get path
+      assert_response :success
+      assert_select "main a", text: "重置筛选", count: 0
+      assert_select ".page-header button[data-bs-target='#notice-settings']", count: 1
+    end
+
+    get admins_template_messages_path(app_id: @b.id)
+    assert_response :success
+    assert_equal %w[重置筛选 重试设置 回复内容], css_select(".page-header .btn").map { |action| action.text.strip }
+    assert_select "main a", text: "重置筛选", count: 1
+    assert_select ".page-header a.btn-sm[href=?]", admins_template_messages_path, text: "重置筛选"
+    assert_select ".page-header a[href=?]", admins_reply_contents_path(app_id: @b.id)
+    assert_select "#notice-settings form[action=?]", admins_buyer_notices_path(from_templates: 1, app_id: @b.id)
+  end
+
   test "no account still allows the global reminder form without exposing a binding action" do
     App.where(id: [ @a.id, @b.id ]).update_all(app_type: "mini_program")
     get admins_template_messages_path
@@ -222,6 +239,7 @@ class NotificationTemplateMessagesTest < ActionDispatch::IntegrationTest
     assert_select "[data-notice-field]", count: 2 * Appointments::BuyerNotice::LABELS.size
     assert_select "#notice-settings [data-notice-field], #notice-settings select", count: 0
     assert_select "#template-binding, [data-template-edit]", count: 0
+    assert_select "main a", text: "重置筛选", count: 0
     assert_includes response.body, "还没有公众号"
     assert_equal 0, @reads
   end
