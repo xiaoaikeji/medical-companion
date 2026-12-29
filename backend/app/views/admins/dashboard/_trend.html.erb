@@ -1,0 +1,44 @@
+<% render "admins/shared/chart_assets" %>
+<% line = params[:trend] == "line"
+   dates = @trend.keys
+   links = dates.map { |day| admins_orders_path(from: "dashboard", date_range: day.iso8601) }
+   week = admins_orders_path(from: "dashboard", date_range: "#{dates.first.iso8601} – #{dates.last.iso8601}") %>
+<section class="card flex-fill" aria-label="近 7 天下单量">
+  <div class="card-body px-3 px-sm-4 py-3 d-flex flex-column">
+    <div class="d-flex align-items-center gap-2 mb-3">
+      <h2 class="card-title mb-0">近 7 天下单量</h2>
+      <%= home_help("下单量", "按下单日期统计预约主订单，包括未支付、已取消的订单，不计加时补款。点击图表查看当天下单记录。") %>
+      <div class="btn-group ms-auto" role="group" aria-label="图表类型">
+        <%= link_to admins_root_path(trend: "line"), class: class_names("btn btn-sm", "btn-outline-primary" => line), aria: { label: "折线图", pressed: line } do %>
+          <svg class="icon icon-sm m-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M3 3v18h18M6 15l5-5 4 3 6-8"/></svg>
+        <% end %>
+        <%= link_to admins_root_path, class: class_names("btn btn-sm", "btn-outline-primary" => !line), aria: { label: "柱状图", pressed: !line } do %>
+          <%= home_icon(:chart, "icon-sm m-0") %>
+        <% end %>
+      </div>
+    </div>
+    <div class="d-flex gap-4 mb-2">
+      <% [["今日下单", @trend.values.last, links.last], ["近 7 天合计", @trend.values.sum, week]].each do |title, count, path| %>
+        <%= link_to path, class: "text-decoration-none text-body" do %>
+          <span class="text-secondary d-block mb-1"><%= title %></span>
+          <strong class="<%= class_names("h1 me-2", "text-primary" => path == links.last) %>"><%= number_with_delimiter(count) %></strong><span class="small text-secondary">笔</span>
+        <% end %>
+      <% end %>
+    </div>
+    <div class="my-auto min-w-0">
+      <div role="img" aria-label="近 7 天每日下单量，依次为 <%= @trend.values.join("、") %> 笔"
+        data-admin-chart="<%= { type: line ? "line" : "bar", categories: dates.map { |day| day.strftime("%m/%d") },
+          series: [{ name: "下单量", color: "primary", data: @trend.values }], links: links }.to_json %>"></div>
+      <div class="<%= class_names("d-flex justify-content-between fs-6 ps-5 pe-2", "text-center" => !line) %>">
+        <% dates.each_with_index do |date, index| %>
+          <%= link_to date.strftime("%m/%d"), links[index], class: class_names("text-secondary text-decoration-none text-nowrap", "flex-fill" => !line),
+                aria: { label: "#{date.month}月#{date.day}日下单 #{@trend[date]} 笔" } %>
+        <% end %>
+      </div>
+    </div>
+    <div class="d-flex align-items-center gap-2 flex-wrap mt-3 small">
+      <span class="text-secondary">含未支付和已取消订单 · 截至 <%= Time.current.strftime("%H:%M") %></span>
+      <%= link_to week, class: "ms-auto link-primary text-decoration-none" do %>查看订单 <%= home_icon(:chevron_right, "icon-sm") %><% end %>
+    </div>
+  </div>
+</section>

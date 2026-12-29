@@ -59,7 +59,8 @@ class SharedTasksTest < ActionDispatch::IntegrationTest
     assert_equal ids.first(2).sort, css_select("tbody a").map { |a| URI(a["href"]).fragment }.sort
     get admins_root_path
     assert_select "[data-task=appeal] strong", text: "0"
-    assert_select "[data-admin-chart]", count: 1
+    assert_select "[data-dashboard=operations]"
+    assert_select "[data-admin-chart]", count: 0
     get admins_order_path(@row)
     assert_select "a", text: "返回预约订单"
   end
@@ -205,7 +206,7 @@ class SharedTasksTest < ActionDispatch::IntegrationTest
     assert_response :ok
     assert_select "[data-task=complaint] strong", text: count.to_s
     assert_select "a[href=?]", admins_tasks_path(desk: "complaint", delay: "overdue"),
-      count: overdue.positive? ? 1 : 0, text: /其中 #{overdue} 件投诉已超时/
+      count: overdue.positive? ? 1 : 0, text: /其中 #{overdue} 件已超时/
   end
 
   def assert_delays(*totals)

@@ -1,47 +1,35 @@
 <% content_for :title, "工作台" %>
-<%= render "admins/shared/chart_assets" if user_access.statistics? %>
-<%= render layout: "admins/shared/list_page_header", locals: { title: "工作台", icon: :home } do %>
-  <% unless user_access.statistics? %>
-    <%= link_to admins_users_path, class: "btn" do %><%= render "layouts/admins/icon", name: :users %>用户列表<% end %>
-  <% end %>
-  <% if user_access.global_admin? %>
-    <%= link_to admins_background_jobs_path, class: "btn" do %><%= render "layouts/admins/icon", name: :clock %>后台任务<% end %>
-  <% end %>
-<% end %>
-<%= render "shared_tasks" if @tasks %>
-<% if user_access.statistics? %>
-  <div class="row g-3 mb-3">
-    <% dashboard_metrics.each do |label, value, path, icon| %>
-      <div class="col-6 <%= "col-lg-3" if user_access.global_admin? %>">
-        <%= link_to path, class: "card card-link h-100" do %>
-          <div class="card-body d-flex align-items-center gap-3">
-            <span class="avatar bg-primary-lt d-none d-sm-inline-flex"><%= render "layouts/admins/icon", name: icon %></span>
-            <div><div class="text-secondary"><%= label %></div><div class="h1 mb-0 mt-1"><%= number_with_delimiter(value) %></div></div>
-          </div>
-        <% end %>
+<h1 class="visually-hidden">工作台</h1>
+<% if @unavailable %>
+  <div class="card"><div class="card-body text-center py-5">
+    <p role="alert">暂时无法加载工作台，请稍后重试。</p>
+    <%= link_to "重试", admins_root_path, class: "btn btn-outline-primary" %>
+  </div></div>
+<% elsif !@role %>
+  <div class="card"><%= render "admins/shared/list_empty", icon: :bell, title: "暂无可查看的订单和待办" %></div>
+<% else %>
+  <% content_for :head do %><%= javascript_include_tag "admins/dashboard", defer: true %><% end %>
+  <div class="d-flex flex-column gap-3 flex-fill" data-dashboard="<%= @role %>">
+    <% if @role == :chief %>
+      <div class="row g-3 flex-fill">
+        <div class="col-12 col-xl-7 d-flex flex-column"><%= render "trend" %></div>
+        <div class="col-12 col-xl-5 d-flex flex-column"><%= render "progress" %></div>
+        <div class="col-12 col-xl-7 d-flex flex-column"><%= render "shared_tasks" %></div>
+        <div class="col-12 col-xl-5 d-flex flex-column"><%= render "platform" %></div>
+      </div>
+    <% elsif @role == :operations %>
+      <%= render "overview" %>
+      <div class="row g-3 flex-fill">
+        <div class="col-12 col-xl-7 d-flex flex-column"><%= render "arrangements" %></div>
+        <div class="col-12 col-xl-5 d-flex flex-column"><%= render "progress" %></div>
+      </div>
+      <%= render "other_tasks" %>
+    <% else %>
+      <%= render "lookup" %>
+      <div class="row g-3 flex-fill">
+        <div class="col-12 col-xl-7 d-flex flex-column"><%= render "priority" %></div>
+        <div class="col-12 col-xl-5 d-flex flex-column"><%= render "shared_tasks" %></div>
       </div>
     <% end %>
   </div>
 <% end %>
-<div class="row g-3">
-  <% if user_access.statistics? %>
-    <div class="col-12 col-xl-7">
-      <%= render "admins/shared/chart_card", title: "新增用户", subtitle: "近 7 天", type: "line",
-            categories: @days.map { |day| day.strftime("%m/%d") },
-            series: [{ name: "新增用户", color: "primary", data: @new_users }], empty_message: "暂无新增用户" %>
-    </div>
-  <% end %>
-  <div class="<%= class_names("col-12", "col-xl-5" => user_access.statistics?) %>">
-    <section class="card h-100">
-      <div class="card-header"><h2 class="card-title">最近操作</h2><%= link_to "查看全部", admins_operation_logs_path, class: "ms-auto" %></div>
-      <div class="list-group list-group-flush">
-        <% @logs.each do |log| %>
-          <%= link_to admins_operation_log_path(log), class: "list-group-item list-group-item-action d-flex align-items-center flex-wrap gap-2" do %>
-            <span><%= log_action_name(log.action) %></span><time class="ms-auto text-secondary small"><%= admin_list_time(log.created_at) %></time>
-          <% end %>
-        <% end %>
-      </div>
-      <% if @logs.empty? %><%= render "admins/shared/list_empty", icon: :clock, title: "暂无操作记录" %><% end %>
-    </section>
-  </div>
-</div>

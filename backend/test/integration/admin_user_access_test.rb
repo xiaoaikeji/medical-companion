@@ -86,11 +86,11 @@ class AdminUserAccessTest < ActionDispatch::IntegrationTest
     assert_select "tbody tr", count: 0
   end
 
-  test "empty and malformed grants fail closed, including dashboard totals and trend" do
+  test "empty and malformed grants fail closed on the dashboard and user directory" do
     get admins_root_path
     assert_response :ok
-    assert_select ".card-link .h1", text: "1", count: 2
-    assert_equal 1, JSON.parse(css_select("[data-admin-chart]").first["data-admin-chart"]).dig("series", 0, "data").sum
+    assert_select "[data-dashboard=support]"
+    assert_select "[data-admin-chart]", count: 0
     [ nil, {}, { app_ids: [], user_ids: :all }, { app_ids: :all, user_ids: [] },
       { app_ids: [ @a.id, nil ], user_ids: :all }, { app_ids: :all, user_ids: nil } ].each do |grant|
       @grant = grant
@@ -98,20 +98,21 @@ class AdminUserAccessTest < ActionDispatch::IntegrationTest
       assert_response :ok
       assert_select "tbody tr", count: 0
       get admins_root_path
-      assert_select ".card-link .h1", text: "0", count: 2
+      assert_select "[data-dashboard], [data-task], [data-admin-chart]", count: 0
+      assert_select "nav[aria-label=快捷导航] a[href=?]", admins_orders_path, count: 0
       get admins_user_path(@shared)
       assert_response :not_found
     end
   end
 
-  test "scoped admin sees only own operations on both dashboard and direct paths" do
+  test "scoped admin dashboard omits logs and direct paths still restrict access" do
     @admin.update!(role: "super_admin")
     sign_in @admin
     root = Admin.create!(username: "scoped_other", role: "super_admin")
     own = Log.record!(category: "security", action: "admin.password", actor: @admin)
     other = Log.record!(category: "security", action: "admin.password", actor: root)
     get admins_root_path
-    assert_select "a[href=?]", admins_operation_log_path(own)
+    assert_select "a[href=?]", admins_operation_log_path(own), count: 0
     assert_select "a[href=?]", admins_operation_log_path(other), count: 0
     get admins_operation_logs_path(actor_id: root.id)
     assert_response :ok
@@ -132,7 +133,8 @@ class AdminUserAccessTest < ActionDispatch::IntegrationTest
     assert_response :ok
     refute_includes response.body, @first.openid
     get admins_root_path
-    assert_select ".card-link .h1", count: 2
+    assert_select "[data-dashboard=operations]"
+    assert_select "[data-admin-chart], [aria-label=平台概况]", count: 0
     assert_no_difference("OfficialAccountFanSync.count") do
       post sync_admins_app_fans_path(@account)
       assert_response :forbidden

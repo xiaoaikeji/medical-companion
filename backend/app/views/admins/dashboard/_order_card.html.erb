@@ -1,0 +1,17 @@
+<section class="card flex-fill" aria-label="<%= title %>">
+  <div class="card-body px-3 px-sm-4 py-3 d-flex flex-column">
+    <div class="d-flex align-items-center flex-wrap gap-2 mb-2">
+      <h2 class="card-title mb-0"><%= title %></h2>
+      <%= home_help(title, help) %>
+      <span class="text-secondary text-nowrap"><%= count %> 笔</span>
+      <% if count.positive? && local_assigns.fetch(:more, true) %>
+        <div class="ms-auto"><%= home_all(home_orders(focus), title) %></div>
+      <% end %>
+    </div>
+    <% if count.zero? %>
+      <p class="text-secondary m-auto text-center py-4"><%= empty %></p>
+    <% else %>
+      <%= yield %>
+    <% end %>
+  </div>
+</section>
