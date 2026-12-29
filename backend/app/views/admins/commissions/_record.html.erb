@@ -32,7 +32,7 @@
       </div>
       <% if parent %>
         <div class="modal-footer">
-          <%= link_to admins_order_path(parent, anchor: row.supplement? ? "extra-#{row.id}" : "completion"), class: "btn btn-primary", target: "_blank", rel: "noopener" do %>
+          <%= link_to admins_order_path(parent, anchor: "commission-#{row.id}"), class: "btn btn-primary", target: "_blank", rel: "noopener" do %>
             <%= render "layouts/admins/icon", name: :eye %><%= row.supplement? ? "查看本段" : "查看原单" %>
           <% end %>
         </div>

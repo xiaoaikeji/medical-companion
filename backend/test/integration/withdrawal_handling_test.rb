@@ -175,6 +175,7 @@ class WithdrawalHandlingTest < ActionDispatch::IntegrationTest
         assert_select "#withdrawal-handling, #transfer_review_ticket", false
         get action
         assert_select "#withdrawal-handling[data-reopen] .modal-title", text: title
+        assert_select "#withdrawal-handling [data-bs-toggle='tooltip'][aria-label='查看转账凭证说明']", count: state == 5 ? 1 : 0
         assert_select "#withdrawal-detail", false
         assert_select "form[action=?]", handle_admins_withdrawal_path(@withdrawal, context.merge(handle: state))
         assert_private response.body

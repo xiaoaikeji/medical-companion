@@ -2,13 +2,18 @@
 <% empty = @records&.empty? %>
 <% content_for :fill_content, "true" if empty %>
 <%= render layout: "admins/shared/list_page_header", locals: { title: "提现记录", icon: :wallet } do %>
+  <% spacing = "px-1 px-sm-3" if @return %>
   <% if user_access.manage_withdrawals? %>
-    <%= admin_action_link "提现设置", admins_withdrawal_settings_path, icon: :settings %>
+    <%= admin_action_link "提现设置", admins_withdrawal_settings_path, icon: :settings, classes: spacing %>
   <% end %>
   <% if user_access.read_commissions? %>
-    <%= admin_action_link "佣金明细", admins_commissions_path(@origin[:from_log] ? {} : @origin), icon: :wallet %>
+    <%= admin_action_link "佣金明细", admins_commissions_path(@origin[:from_log] ? {} : @origin), icon: :wallet, classes: spacing %>
   <% end %>
-  <%= admin_action_link(*@return, icon: :arrow_left) if @return %>
+  <% if @return %>
+    <%= link_to @return.last, class: "btn text-nowrap", aria: { label: @return.first } do %>
+      <%= render "layouts/admins/icon", name: :arrow_left %>返回<span class="d-none d-sm-inline"><%= @return.first.delete_prefix("返回") %></span>
+    <% end %>
+  <% end %>
 <% end %>
 <% if @payee || @person %>
   <section class="card mb-3">

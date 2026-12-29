@@ -20,9 +20,13 @@ class CommissionSettingsTest < ActionDispatch::IntegrationTest
       assert_equal [ "" ] * 5, draft.values_at(:cost, :reserve, :travel, :minutes, :hourly)
       assert_select "a[href=?]", admins_commission_settings_path, minimum: 1
       assert_includes response.body, "尚未设置"
+      assert_select "form.settings-sheet.gap-3 > section.card > .card-header .card-title", count: 2
+      assert_select "form.settings-sheet > section.card:first-of-type .settings-row input[required]", count: 3
+      assert_select "form.settings-sheet > section.card:last-of-type .settings-row input:not([required])", count: 5
+      assert_select "form.settings-sheet > div.card > .card-body [data-admin-submit]", count: 1
       submit(draft, forecast_preview: "1")
       assert_response :success
-      assert_select "[data-forecast] tr", text: /陪同问诊.*150\.4/m
+      assert_select "#commission-forecast.card > [data-forecast] tr", text: /陪同问诊.*150\.4/m
       assert_select "[data-forecast] .table-mobile-md td[data-label='应付佣金']", text: "150.4"
       assert_select "[data-forecast] .table-mobile-md td[data-label='扣成本后']", text: "—"
     end

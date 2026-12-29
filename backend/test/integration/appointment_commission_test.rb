@@ -41,6 +41,7 @@ class AppointmentCommissionTest < ActionDispatch::IntegrationTest
     assert_select "tbody tr td:nth-child(3)", text: "加时服务", count: 2
     assert_select "tbody tr td:nth-child(3)", text: "预约服务", count: 1
     assert_select "#commission-#{@row.id}", text: /原计算金额/, count: 0
+    assert_select "#commission-#{first.id} a[href=?]", admins_order_path(@row, anchor: "commission-#{first.id}")
     get admins_orders_path(extra: "restore")
     assert_includes response.body, @row.order_no
     get admins_order_path(@row, extra: "restore")
@@ -202,7 +203,7 @@ class AppointmentCommissionTest < ActionDispatch::IntegrationTest
     assert_select "tbody tr", count: 1
     assert_includes response.body, "238.4 元"
     assert_includes response.body, "资金记录 ID"
-    assert_select "a[href=?]", admins_order_path(@row, anchor: "completion")
+    assert_select "a[href=?]", admins_order_path(@row, anchor: "commission-#{@row.id}")
     get admins_commissions_path(filters.merge(app_id: @apps.last.id))
     assert_select "tbody tr", count: 0
     get admins_commissions_path(date_range: "bad")
