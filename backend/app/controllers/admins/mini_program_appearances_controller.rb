@@ -14,22 +14,28 @@ module Admins
         { tabs: tab_keys, service_banner: MiniProgramPresentation::BANNER_FIELDS,
           service_shortcuts: MiniProgramPresentation::SERVICE_SHORTCUTS.keys,
           second_banner: MiniProgramPresentation::BANNER_FIELDS.excluding(:button),
-          second_shortcuts: MiniProgramPresentation::SECOND_SHORTCUTS.keys } ])
+          second_shortcuts: MiniProgramPresentation::SECOND_SHORTCUTS.keys,
+          home_promo: MiniProgramPresentation::BANNER_FIELDS,
+          home_shortcuts: MiniProgramPresentation::HOME_SHORTCUTS.keys } ])
       current = MiniProgramPresentation.for(@app)
       @presentation = MiniProgramPresentation.new(appearance: input[:appearance], tabs: input[:tabs]&.to_h,
         service_banner: current.service_banner, service_shortcuts: current.service_shortcuts,
-        second_banner: current.second_banner, second_shortcuts: current.second_shortcuts)
+        second_banner: current.second_banner, second_shortcuts: current.second_shortcuts,
+        home_promo: current.home_promo, home_shortcuts: current.home_shortcuts, home_saved: current.home_saved)
       @presentation.edit_shortcuts(input[:service_shortcuts].to_h) if input.key?(:service_shortcuts)
       @presentation.edit_banner(input[:service_banner].to_h) if input.key?(:service_banner)
       @presentation.edit_shortcuts(input[:second_shortcuts].to_h, second: true) if input.key?(:second_shortcuts)
       @presentation.edit_banner(input[:second_banner].to_h, second: true) if input.key?(:second_banner)
-      # An editor opened before the feedback entry was added only submits the original two rows.
-      if @presentation.tabs && !@presentation.tabs.key?("feedback")
-        @presentation.tabs["feedback"] = current.tabs.fetch("feedback")
+      @presentation.inherit_home(current.appearance)
+      @presentation.edit_home_shortcuts(input[:home_shortcuts].to_h) if input.key?(:home_shortcuts)
+      @presentation.edit_home_promo(input[:home_promo].to_h) if input.key?(:home_promo)
+      # Editors opened before these entries were added do not submit their rows.
+      %w[service order feedback].each do |key|
+        @presentation.tabs[key] = current.tabs.fetch(key) if @presentation.tabs && !@presentation.tabs.key?(key)
       end
       @presentation_version = input[:lock_version]
       @app.with_lock do
-        Category.synchronize!(shared: true) if input.key?(:service_shortcuts) || input.key?(:second_shortcuts)
+        Category.synchronize!(shared: true) if %i[service_shortcuts second_shortcuts home_shortcuts].any? { |key| input.key?(key) }
         next unless @presentation.valid?
 
         raise ActiveRecord::StaleObjectError.new(@app, "update") if @app.lock_version.to_s != @presentation_version.to_s

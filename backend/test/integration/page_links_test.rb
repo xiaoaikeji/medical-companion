@@ -97,11 +97,15 @@ class PageLinksTest < ActionDispatch::IntegrationTest
     assert_select "nav[aria-label=小程序] a[href=?]", admins_mini_program_appearance_path(app_id: second.id)
     assert_select "form[action=?]", admins_app_page_presentation_path(first) do
       assert_select "input[type=radio][value=A][checked]"
-      assert_select ".nav-segmented[role=radiogroup]", count: 5
+      assert_select ".nav-segmented[role=radiogroup]", count: 6
+      assert_select "section.card", count: 3
+      assert_select "button[type=submit]", count: 1
+      assert_select "section[aria-label='外观与底部导航'] [role=group]", count: 5
+      assert_select "input[name*='[url]'],input[name*='[icon]'],input[name*='[link_type]']", count: 0
       assert_select "input[type=checkbox], input[type=hidden][name$='[enabled]']", count: 0
-      %w[home profile feedback].each do |key|
+      %w[home service order profile feedback].each do |key|
         assert_select "input[type=radio][name='presentation[tabs][#{key}][enabled]']", count: 2
-        assert_select "input[name='presentation[tabs][#{key}][enabled]'][checked][value=?]", key == "feedback" ? "0" : "1"
+        assert_select "input[name='presentation[tabs][#{key}][enabled]'][checked][value=?]", key.in?(%w[home profile]) ? "1" : "0"
       end
     end
 
@@ -208,7 +212,7 @@ class PageLinksTest < ActionDispatch::IntegrationTest
     assert_select "form[action=?]", admins_app_page_presentation_path(app)
   end
 
-  test "B banner and shortcuts are separate per-app choices, protected and preserved across old forms" do
+  test "legacy second-form inputs stay protected, app scoped and preserved across appearances" do
     app = App.create!(provider: "wechat", appid: "wx-second", status: "active")
     other = App.create!(provider: "wechat", appid: "wx-second-other", status: "active")
     root = Category.create!(kind: "service", name: "门诊")
@@ -230,13 +234,14 @@ class PageLinksTest < ActionDispatch::IntegrationTest
     delete destroy_admin_session_path
     sign_in_as("super_admin")
     get admins_mini_program_appearance_path(app_id: app.id)
-    assert_select "#second-shortcut-half_day_service_id option[selected][value=off]"
-    assert_select "#second-banner-button", count: 0
-    assert_select "#second-shortcut-care option[value=?]", child.id.to_s, count: 0
+    assert_select "#shortcut-half_day_service_id option[selected][value=off]"
+    assert_select "[id^='second-']", count: 0
+    assert_select "#shortcut-care option[value=?]", child.id.to_s, count: 0
     [ { enabled: nil }, { service_id: "1x" }, { line_one: " 1" }, { line_two: "一" * 10 } ].each do |change|
       save.call(second_banner: banner.merge(change), second_shortcuts: choices)
       assert_response :unprocessable_content
-      assert_select "#second-shortcut-agency option[selected][value=?]", root.id.to_s
+      assert_select "[role=alert]"
+      assert_select "#shortcut-agency option[selected][value=?]", root.id.to_s
       assert_empty app.reload.page_presentation
     end
     initial = app.lock_version
@@ -254,8 +259,8 @@ class PageLinksTest < ActionDispatch::IntegrationTest
       assert_response :see_other
       save.call(second_shortcuts: { agency: child.id, half_day_service_id: -1 })
       assert_response :unprocessable_content
-      assert_select "#second-shortcut-agency-error"
-      assert_select "#second-shortcut-half_day_service_id-error"
+      assert_select "[role=alert]", /启用中的服务一级分类/
+      assert_select "[role=alert]", /半天陪诊/
       save.call(lock_version: initial, second_shortcuts: { agency: "off" })
       assert_match(/已变更/, flash[:alert])
     end
@@ -270,15 +275,15 @@ class PageLinksTest < ActionDispatch::IntegrationTest
     assert_equal choices.except("agency"), app.page_presentation["second_shortcuts"]
     project.update!(enabled: false)
     get admins_mini_program_appearance_path(app_id: app.id)
-    assert_select "#second-banner-service option[selected]", /原项目不可售/
-    assert_select "#second-shortcut-half_day_service_id option[selected]", /原项目不可售/
+    assert_select "#promo-service option[selected]", /原项目不可售/
+    assert_select "#shortcut-half_day_service_id option[selected]", /原项目不可售/
     save.call(appearance: "B", second_shortcuts: { half_day_service_id: "off", care: "off" })
     assert_response :see_other
     refute app.reload.page_presentation.key?("second_shortcuts")
     save.call(second_shortcuts: { half_day_service_id: project.id }, second_banner: banner)
     assert_response :unprocessable_content
-    assert_select "#second-shortcut-half_day_service_id-error"
-    assert_select "#second-banner-service-error"
+    assert_select "[role=alert]", /半天陪诊/
+    assert_select "[role=alert]", /横幅/
     assert_equal saved["service_banner"], app.reload.page_presentation["service_banner"]
     assert_equal saved["service_shortcuts"], app.page_presentation["service_shortcuts"]
   end
@@ -314,7 +319,7 @@ class PageLinksTest < ActionDispatch::IntegrationTest
     [ nested.id, plan.id, inactive.id, archived.id, "1x", "0", 2**63 ].each do |id|
       save.call(service_shortcuts: mapping.merge("care" => id))
       assert_response :unprocessable_content
-      assert_select "#shortcut-care-error", /启用中的服务一级分类/
+      assert_select "[role=alert]", /启用中的服务一级分类/
       assert_empty app.reload.page_presentation
     end
     first_version = app.lock_version
@@ -370,8 +375,8 @@ class PageLinksTest < ActionDispatch::IntegrationTest
     sign_in_as("super_admin")
     link = create_banner("共享图片")
     get admins_mini_program_appearance_path(app_id: app.id)
-    assert_select "select#banner-service option[value=?]", service.id.to_s
-    assert_select "input[name='presentation[service_banner][enabled]'][value='0'][checked] + label", text: "关闭横幅"
+    assert_select "select#promo-service option[value=?]", service.id.to_s
+    assert_select "input[name='presentation[home_promo][enabled]'][value='0'][checked] + label", text: "关闭推广"
     [ { service_id: "1x" }, { service_id: nil }, { line_one: " " }, { line_one: " 首行" }, { line_two: "换\n行" },
       { button: "字" * 13 }, { enabled: "true" } ].each do |change|
       save.call(service_banner: banner.merge(change))
@@ -416,6 +421,176 @@ class PageLinksTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_content
     refute app.reload.page_presentation.dig("service_banner", "enabled")
     assert_equal [ link.id ], ids(config(app), "home_banner")
+  end
+
+  test "the common home configuration is set once, validated and kept across A, B and C" do
+    app = App.create!(provider: "wechat", appid: "wx-common-home", status: "active")
+    other = App.create!(provider: "wechat", appid: "wx-common-other", status: "active")
+    area = Area.create!(src: "fixture", src_id: 1, name: "杭州市", fullname: "杭州市", enabled: true)
+    Setting.create!(key: "booking", settings: { max_days: 7 })
+    root = Category.create!(kind: "service", name: "门诊")
+    child = Category.create!(kind: "service", parent: root, name: "下级")
+    project = Service.create!(category: child, name: "项目甲", enabled: true, price: 10000, duration: 240,
+      rules: { requires_presence: true, no_skill_required: true })
+    promo = { "enabled" => "1", "service_id" => project.id.to_s, "line_one" => "字" * 11, "line_two" => "第二行",
+      "button" => "钮" * 12 }
+    choices = { "half_day_service_id" => project.id, "agency" => root.id, "care" => root.id, "family" => root.id }
+    form = MiniProgramPresentation.for(app).settings
+    form["tabs"].each_value { |row| row["enabled"] = row["enabled"] ? "1" : "0" }
+    path = admins_app_page_presentation_path(app)
+    save = lambda do |**changes|
+      patch path, params: { presentation: form.merge("lock_version" => app.reload.lock_version).merge(changes.stringify_keys) }
+    end
+    sign_in_as("operator")
+    save.call(home_promo: promo, home_shortcuts: choices)
+    assert_response :forbidden
+    assert_empty app.reload.page_presentation
+    delete destroy_admin_session_path
+    sign_in_as("super_admin")
+
+    get admins_mini_program_appearance_path(app_id: app.id)
+    assert_select "form[data-mini-program-presentation-form] section.card", count: 3
+    assert_select "[id^='promo-service']", count: 1
+    assert_select "select[id^='shortcut-']", count: 4
+    assert_select "[name^='presentation[service_'], [name^='presentation[second_']", count: 0
+    assert_no_changes -> { app.reload.lock_version } do
+      save.call(home_promo: { enabled: "0", service_id: "", line_one: "", line_two: "", button: "" },
+        home_shortcuts: choices.transform_values { "off" })
+      assert_response :see_other
+    end
+    assert_empty app.reload.page_presentation.slice("home_promo", "home_shortcuts")
+
+    { line_one: "字" * 12, line_two: "字" * 12, button: "钮" * 13 }.each do |key, text|
+      save.call(home_promo: promo.merge(key.to_s => text), home_shortcuts: choices)
+      assert_response :unprocessable_content
+      assert_select "#promo-#{key}-error"
+      assert_empty app.reload.page_presentation
+    end
+    save.call(home_promo: promo.merge("service_id" => "1x"),
+      home_shortcuts: choices.merge("half_day_service_id" => -1, "family" => child.id))
+    assert_response :unprocessable_content
+    assert_select "#promo-service-error"
+    assert_select "#shortcut-half_day_service_id-error"
+    assert_select "#shortcut-family-error"
+    assert_empty app.reload.page_presentation
+
+    initial = app.lock_version
+    save.call(home_promo: promo, home_shortcuts: choices)
+    assert_response :see_other
+    saved = app.reload.page_presentation
+    assert_equal promo.merge("enabled" => true, "service_id" => project.id), saved["home_promo"]
+    assert_equal choices, saved["home_shortcuts"]
+    assert_empty saved.slice("service_banner", "service_shortcuts", "second_banner", "second_shortcuts")
+    assert_empty other.reload.page_presentation
+    assert_no_changes -> { app.reload.page_presentation } do
+      save.call(lock_version: initial, home_shortcuts: { agency: "off" })
+      assert_match(/已变更/, flash[:alert])
+    end
+
+    %w[A B C].each do |appearance|
+      save.call(appearance: appearance)
+      assert_response :see_other
+      assert_equal saved.except("appearance"), app.reload.page_presentation.except("appearance")
+      get api_mini_program_services_path(app.appid), params: { area_id: area.id }
+      assert_response :ok
+      assert_equal choices, response.parsed_body["home_shortcuts"]
+      assert_equal saved["home_promo"].except("enabled"), response.parsed_body["home_promo"]
+    end
+
+    save.call(home_promo: { enabled: "0" }, home_shortcuts: choices.transform_values { "off" })
+    assert_response :see_other
+    assert_equal saved["home_promo"].merge("enabled" => false), app.reload.page_presentation["home_promo"]
+    assert_equal({}, app.page_presentation["home_shortcuts"])
+    assert_equal 4, Log.where(action: "app.page_presentation", target_type: "App", target_id: app.id).count
+  end
+
+  test "conflicting legacy bindings follow the previous appearance and remain available for recovery" do
+    sign_in_as("super_admin")
+    roots = %w[甲 乙].map { |name| Category.create!(kind: "service", name: name) }
+    first, second = %w[项目甲 项目乙].map do |name|
+      Service.create!(category: roots.first, name: name, enabled: true, price: 10000, duration: 240,
+        rules: { requires_presence: true, no_skill_required: true })
+    end
+    legacy = {
+      "service_banner" => { "enabled" => true, "service_id" => first.id, "line_one" => "甲一", "line_two" => "甲二", "button" => "甲按钮" },
+      "service_shortcuts" => { "agency" => roots.first.id, "care" => roots.first.id, "family" => roots.second.id },
+      "second_banner" => { "enabled" => true, "service_id" => second.id, "line_one" => "乙一", "line_two" => "乙二" },
+      "second_shortcuts" => { "half_day_service_id" => second.id, "care" => roots.second.id }
+    }
+    # agency was left hidden in B, while family is only offered by A.
+    shortcuts = { "half_day_service_id" => second.id, "care" => roots.second.id, "family" => roots.second.id }
+    promo = { "enabled" => true, "service_id" => second.id, "line_one" => "乙一", "line_two" => "乙二", "button" => "查看详情" }
+
+    %w[full tabs_only].each do |kind|
+      app = App.create!(provider: "wechat", appid: "wx-conflict-#{kind}", status: "active",
+        page_presentation: legacy.merge("appearance" => "B"))
+      assert_no_changes -> { app.reload.attributes.slice("page_presentation", "lock_version") } do
+        get admins_mini_program_appearance_path(app_id: app.id)
+        assert_select "#promo-line_one[value=?]", "乙一"
+        assert_select "#promo-button[value=?]", "查看详情"
+        assert_select "#shortcut-agency option[selected][value=off]"
+        assert_select "#shortcut-care option[selected][value=?]", roots.second.id.to_s
+      end
+      current = MiniProgramPresentation.for(app)
+      input = current.settings.slice("tabs")
+      input["tabs"].each_value { |row| row["enabled"] = row["enabled"] ? "1" : "0" }
+      if kind == "full"
+        input["home_promo"] = current.home_promo.merge("enabled" => "1")
+        input["home_shortcuts"] = MiniProgramPresentation::HOME_SHORTCUTS.keys.index_with { |key| current.home_shortcuts.fetch(key, "off") }
+      end
+      %w[A C B].each do |appearance|
+        patch admins_app_page_presentation_path(app),
+          params: { presentation: input.merge("appearance" => appearance, "lock_version" => app.reload.lock_version) }
+        assert_response :see_other
+        stored = app.reload.page_presentation
+        assert_equal appearance, stored["appearance"]
+        assert_equal promo, stored["home_promo"]
+        assert_equal shortcuts, stored["home_shortcuts"]
+        assert_equal legacy, stored.slice(*legacy.keys)
+      end
+    end
+  end
+
+  test "legacy migration keeps disabled choices and otherwise uses available bindings" do
+    disabled = { "enabled" => false, "service_id" => 1, "line_one" => "甲一", "line_two" => "甲二", "button" => "查看" }
+    enabled = { "enabled" => true, "service_id" => 2, "line_one" => "乙一", "line_two" => "乙二" }
+    read = ->(config) { MiniProgramPresentation.for(App.new(page_presentation: config)) }
+    both = { "service_banner" => disabled, "second_banner" => enabled,
+      "service_shortcuts" => { "care" => 3 }, "second_shortcuts" => { "agency" => 4, "care" => 5 } }
+    a = read.call(both.merge("appearance" => "A"))
+    assert_equal [ false, 1 ], a.home_promo.values_at("enabled", "service_id")
+    assert_equal({ "care" => 3 }, a.home_shortcuts)
+    c = read.call(both.merge("appearance" => "C"))
+    assert_equal [ true, 2, "查看详情" ], c.home_promo.values_at("enabled", "service_id", "button")
+    assert_equal({ "care" => 3, "agency" => 4 }, c.home_shortcuts)
+    only_a = read.call("appearance" => "B", "service_banner" => disabled, "service_shortcuts" => { "family" => 6 })
+    assert_equal disabled, only_a.home_promo
+    assert_equal({ "family" => 6 }, only_a.home_shortcuts)
+    saved_off = read.call(both.merge("home_promo" => {}, "home_shortcuts" => {}))
+    assert_empty saved_off.home_promo
+    assert_empty saved_off.home_shortcuts
+    assert_empty read.call({}).settings.slice("home_promo", "home_shortcuts")
+  end
+
+  test "service and order tabs are optional, app scoped and preserved across older forms" do
+    app = App.create!(provider: "wechat", appid: "wx-more-tabs", status: "active")
+    other = App.create!(provider: "wechat", appid: "wx-fewer-tabs", status: "active")
+    sign_in_as("super_admin")
+    tabs = MiniProgramPresentation.for(app).settings["tabs"]
+    tabs.each_value { |row| row["enabled"] = "1" }
+    save = lambda do |rows|
+      patch admins_app_page_presentation_path(app),
+        params: { presentation: { appearance: "A", lock_version: app.reload.lock_version, tabs: rows } }
+      assert_response :see_other
+    end
+    save.call(tabs)
+    result = config(app)["tab_bar"]
+    assert_equal %w[home service order feedback profile], result.pluck("icon")
+    assert_equal({ "label" => "服务", "url" => "/pages/service/index", "link_type" => "page", "icon" => "service" }, result[1])
+    assert_equal({ "label" => "订单", "url" => "/pages/orders/index", "link_type" => "page", "icon" => "order" }, result[2])
+    save.call(tabs.slice("home", "profile"))
+    assert_equal result, config(app)["tab_bar"]
+    assert_equal %w[home profile], config(other)["tab_bar"].pluck("icon")
   end
 
   test "only super admins may save presentation and only for a WeChat mini program" do

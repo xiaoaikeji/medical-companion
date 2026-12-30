@@ -12,129 +12,131 @@
         filter_url: ->(changes) { admins_mini_program_appearance_path(changes) } %>
     </div>
   </section>
-  <%= form_with url: admins_app_page_presentation_path(@app), method: :patch, class: "card", data: { admin_form: true, mini_program_presentation_form: true } do %>
-    <div class="card-body contains-inline">
-      <%= hidden_field_tag "presentation[lock_version]", @presentation_version || @app.lock_version %>
-      <%= render "admins/shared/form_errors", record: @presentation, focusable: true %>
-      <div class="mini-program-editor d-grid gap-4">
-        <fieldset>
-          <legend class="card-title mb-3">当前外观</legend>
-          <div class="form-selectgroup d-grid grid-cols-3 gap-2 gap-sm-3">
-            <% MiniProgramPresentation::APPEARANCES.each do |value| %>
-              <label class="form-selectgroup-item">
-                <%= radio_button_tag "presentation[appearance]", value, @presentation.appearance == value, class: "form-selectgroup-input" %>
-                <span class="form-selectgroup-label p-1 p-sm-2 pt-sm-1">
-                  <span class="d-flex align-items-center justify-content-center gap-2 py-2 fw-medium">
-                    <span class="form-selectgroup-check"></span>外观 <%= value %>
+  <%= form_with url: admins_app_page_presentation_path(@app), method: :patch, data: { admin_form: true, mini_program_presentation_form: true } do %>
+    <%= hidden_field_tag "presentation[lock_version]", @presentation_version || @app.lock_version %>
+    <%= render "admins/shared/form_errors", record: @presentation, focusable: true %>
+    <section class="card mb-3" aria-label="外观与底部导航">
+      <div class="card-body contains-inline">
+        <div class="mini-program-editor d-grid gap-4">
+          <fieldset>
+            <legend class="card-title mb-3">当前外观</legend>
+            <div class="form-selectgroup d-grid grid-cols-3 gap-2 gap-sm-3">
+              <% MiniProgramPresentation::APPEARANCES.each do |value| %>
+                <label class="form-selectgroup-item">
+                  <%= radio_button_tag "presentation[appearance]", value, @presentation.appearance == value, class: "form-selectgroup-input" %>
+                  <span class="form-selectgroup-label p-1 p-sm-2 pt-sm-1">
+                    <span class="d-flex align-items-center justify-content-center gap-2 py-2 fw-medium">
+                      <span class="form-selectgroup-check"></span>
+                      <span><span class="d-none d-sm-inline">外观 </span><%= value %></span>
+                    </span>
+                    <%= image_tag "admins/mini_program_appearances/home-#{value.downcase}.svg", class: "d-block w-100 h-auto", width: 678, height: 1468, alt: "" %>
                   </span>
-                  <%= image_tag "admins/mini_program_appearances/home-#{value.downcase}.svg", class: "d-block w-100 h-auto", width: 678, height: 1468, alt: "" %>
-                </span>
-              </label>
-            <% end %>
-          </div>
-        </fieldset>
-        <fieldset class="d-flex flex-column">
-          <legend class="card-title mb-3">底部导航</legend>
-          <div class="row gx-3 small text-secondary d-none d-sm-flex pb-2" aria-hidden="true">
-            <span class="col-3">入口</span><span class="col-4">显示名称</span><span class="col-2">排序</span><span class="col-3 text-center">显示状态</span>
-          </div>
-          <% icons = { "home" => :home, "feedback" => :templates, "profile" => :user } %>
-          <% MiniProgramPresentation::TABS.each do |key, tab| %>
-            <% title = tab.label %>
-            <% row = @presentation.tabs&.fetch(key, {}) || {} %>
-            <% name = "presentation[tabs][#{key}]" %>
-            <div class="border-top py-3 py-sm-2 d-flex flex-column justify-content-center flex-grow-1" role="group" aria-label="<%= title %>">
-              <div class="row gx-3 gy-2 align-items-center">
-                <span class="col-6 col-sm-3 order-first fw-medium d-flex align-items-center gap-2">
-                  <%= render "layouts/admins/icon", name: icons.fetch(key), icon_class: "text-secondary" %><%= title %>
-                </span>
-                <div class="col-7 col-sm-4">
-                  <%= label_tag "#{key}-label", "显示名称", class: "form-label d-sm-none" %>
-                  <%= text_field_tag "#{name}[label]", row["label"], id: "#{key}-label", class: "form-control", required: true, maxlength: MiniProgramPresentation::MAX_LABEL, aria: { label: "#{title}的显示名称" } %>
-                </div>
-                <div class="col-5 col-sm-2">
-                  <%= label_tag "#{key}-order", "排序", class: "form-label d-sm-none" %>
-                  <%= number_field_tag "#{name}[sort_order]", row["sort_order"], id: "#{key}-order", class: "form-control px-sm-2", required: true, min: 0, max: 999, aria: { label: "#{title}的排序" } %>
-                </div>
-                <div class="col-6 col-sm-3 order-first order-sm-last">
-                  <%= fields_for name do |tab_form| %>
-                    <%= render "admins/shared/segments", form: tab_form, field: :enabled, label: "#{title}入口",
-                          choices: { "1" => "显示", "0" => "隐藏" }, value: @presentation.enabled?(key) ? "1" : "0" %>
-                  <% end %>
-                </div>
-              </div>
-            </div>
-          <% end %>
-        </fieldset>
-      </div>
-      <% [false, true].each do |second| %>
-        <% banner = second ? @presentation.second_banner : @presentation.service_banner %>
-        <% shortcuts = second ? @presentation.second_shortcuts : @presentation.service_shortcuts %>
-        <% fields = second ? MiniProgramPresentation::SECOND_BANNER_TEXT : MiniProgramPresentation::BANNER_TEXT %>
-        <% entries = second ? MiniProgramPresentation::SECOND_SHORTCUTS : MiniProgramPresentation::SERVICE_SHORTCUTS %>
-        <% theme = second ? "B" : "A" %>
-        <% scope = second ? "second-" : "" %>
-        <% prefix = second ? "presentation[second_banner]" : "presentation[service_banner]" %>
-        <fieldset class="border-top mt-4 pt-4">
-          <legend class="card-title mb-3 d-flex align-items-center gap-1">
-            外观 <%= theme %> 服务横幅
-            <%= render "admins/shared/field_help", label: second ? "查看外观 B 服务横幅说明" : "查看服务横幅说明",
-                  text: second ? "仅用于当前小程序。启用时请选择项目并填全两行标题。项目在所选地区可售时展示，点击进入详情。" : "仅用于当前小程序。启用时请选择项目并填全两行标题和按钮文字。项目在所选地区可售时优先展示，点击进入详情。关闭或项目不可售时沿用原轮播。" %>
-          </legend>
-          <div class="row g-3">
-            <div class="col-12 col-lg-6">
-              <div class="form-label">横幅状态</div>
-              <%= fields_for prefix do |banner_form| %>
-                <%= render "admins/shared/segments", form: banner_form, field: :enabled, label: "外观 #{theme} 服务横幅",
-                      choices: { "1" => "启用横幅", "0" => "关闭横幅" }, value: banner["enabled"] == true ? "1" : "0" %>
+                </label>
               <% end %>
             </div>
-            <div class="col-12 col-lg-6">
-              <% error = @presentation.errors[second ? :second_service_id : :service_id].first %>
-              <%= label_tag "#{scope}banner-service", "关联服务项目", class: "form-label" %>
-              <%= select_tag "#{prefix}[service_id]", options_for_select(banner_services(Directory.id(banner["service_id"])), banner["service_id"]),
-                    id: "#{scope}banner-service", include_blank: "选择服务项目", class: class_names("form-select", "is-invalid": error),
-                    data: { enhanced_select: "search" }, aria: { describedby: ("#{scope}banner-service-error" if error) } %>
-              <%= tag.div error, id: "#{scope}banner-service-error", class: "invalid-feedback d-block" if error %>
+          </fieldset>
+          <fieldset class="d-flex flex-column">
+            <legend class="card-title mb-3">底部导航</legend>
+            <div class="row gx-3 small text-secondary d-none d-sm-flex pb-2" aria-hidden="true">
+              <span class="col-3">入口</span><span class="col-4">显示名称</span><span class="col-2">排序</span><span class="col-3 text-center">显示状态</span>
             </div>
-            <% fields.each do |key, (label, limit)| %>
-              <div class="col-12 col-lg-6">
-                <% error = @presentation.errors[second ? "second_#{key}" : key].first %>
-                <%= label_tag "#{scope}banner-#{key}", "#{label}（最多 #{limit} 个字符）", class: "form-label" %>
-                <%= text_field_tag "#{prefix}[#{key}]", banner[key], id: "#{scope}banner-#{key}",
-                      class: class_names("form-control", "is-invalid": error), aria: { describedby: ("#{scope}banner-#{key}-error" if error) } %>
-                <%= tag.div error, id: "#{scope}banner-#{key}-error", class: "invalid-feedback d-block" if error %>
+            <% icons = { "home" => :home, "service" => :stethoscope, "order" => :templates, "feedback" => :send, "profile" => :user } %>
+            <% MiniProgramPresentation::TABS.each do |key, tab| %>
+              <% title = tab.label %>
+              <% row = @presentation.tabs&.fetch(key, {}) || {} %>
+              <% name = "presentation[tabs][#{key}]" %>
+              <div class="border-top py-3 py-sm-2 d-flex flex-column justify-content-center flex-grow-1" role="group" aria-label="<%= title %>">
+                <div class="row gx-3 gy-2 align-items-center">
+                  <span class="col-6 col-sm-3 order-first fw-medium d-flex align-items-center gap-2">
+                    <%= render "layouts/admins/icon", name: icons.fetch(key), icon_class: "text-secondary" %><%= title %>
+                  </span>
+                  <div class="col-7 col-sm-4">
+                    <%= label_tag "#{key}-label", "显示名称", class: "form-label d-sm-none" %>
+                    <%= text_field_tag "#{name}[label]", row["label"], id: "#{key}-label", class: "form-control", required: true, maxlength: MiniProgramPresentation::MAX_LABEL, aria: { label: "#{title}的显示名称" } %>
+                  </div>
+                  <div class="col-5 col-sm-2">
+                    <%= label_tag "#{key}-order", "排序", class: "form-label d-sm-none" %>
+                    <%= number_field_tag "#{name}[sort_order]", row["sort_order"], id: "#{key}-order", class: "form-control px-sm-2", required: true, min: 0, max: 999, aria: { label: "#{title}的排序" } %>
+                  </div>
+                  <div class="col-6 col-sm-3 order-first order-sm-last">
+                    <%= fields_for name do |tab_form| %>
+                      <%= render "admins/shared/segments", form: tab_form, field: :enabled, label: "#{title}入口",
+                            choices: { "1" => "显示", "0" => "隐藏" }, value: @presentation.enabled?(key) ? "1" : "0" %>
+                    <% end %>
+                  </div>
+                </div>
               </div>
             <% end %>
-          </div>
-        </fieldset>
-        <fieldset class="border-top mt-4 pt-4">
-          <legend class="card-title mb-3 d-flex align-items-center gap-1">
-            外观 <%= theme %> 首页快捷入口
-            <%= render "admins/shared/field_help", label: second ? "查看外观 B 快捷入口说明" : "查看快捷入口说明",
-                  text: second ? "半天陪诊请单独选择已确认提供该服务的项目，仅展示该项目。代办和护理选择启用中的服务一级分类。选择“不显示”或目标失效时收起对应入口。" : "仅用于当前小程序。选择启用中的服务一级分类后，点击入口可查看该分类及下级的服务。选择“不显示”或分类失效时收起该入口。" %>
-          </legend>
-          <div class="row g-3">
-            <% entries.each do |key, label| %>
-              <% selected = Directory.id(shortcuts[key]) %>
-              <% error = @presentation.errors[second ? "second_#{key}" : key].first %>
-              <% project = key == "half_day_service_id" %>
-              <% options = project ? banner_services(selected) : shortcut_categories(selected) %>
-              <div class="col-12 col-lg-4">
-                <%= label_tag "#{scope}shortcut-#{key}", (project ? "半天陪诊项目" : label), class: "form-label" %>
-                <%= select_tag "presentation[#{second ? 'second_shortcuts' : 'service_shortcuts'}][#{key}]", options_for_select(
-                      [ [ "不显示", "off" ], *options ], selected || "off"),
-                      id: "#{scope}shortcut-#{key}", class: class_names("form-select", "is-invalid": error),
-                      data: { enhanced_select: project || options.size >= 50 ? "search" : "single" }, aria: { describedby: ("#{scope}shortcut-#{key}-error" if error) } %>
-                <%= tag.div error, id: "#{scope}shortcut-#{key}-error", class: "invalid-feedback d-block" if error %>
-              </div>
+          </fieldset>
+        </div>
+      </div>
+    </section>
+    <section class="card mb-3" aria-label="服务推广">
+      <div class="card-header">
+        <h2 class="card-title d-flex align-items-center gap-1">
+          服务推广
+          <%= render "admins/shared/field_help", label: "查看服务推广说明",
+                text: "三种外观共用。选择服务项目后，填写两行标题和按钮文字。仅在当前地区可售时显示。首页轮播图在“小程序页面”管理。" %>
+        </h2>
+      </div>
+      <div class="card-body">
+        <% promo = @presentation.home_promo.to_h %>
+        <div class="row g-3">
+          <div class="col-12 col-lg-6">
+            <div class="form-label">推广状态</div>
+            <%= fields_for "presentation[home_promo]" do |promo_form| %>
+              <%= render "admins/shared/segments", form: promo_form, field: :enabled, label: "服务推广",
+                    choices: { "1" => "启用推广", "0" => "关闭推广" }, value: promo["enabled"] == true ? "1" : "0" %>
             <% end %>
           </div>
-        </fieldset>
-      <% end %>
-    </div>
-    <div class="card-footer bg-transparent">
-      <div class="<%= admin_form_actions_class %>">
+          <div class="col-12 col-lg-6">
+            <% error = @presentation.errors[:home_service_id].first %>
+            <%= label_tag "promo-service", "关联服务项目", class: "form-label" %>
+            <%= select_tag "presentation[home_promo][service_id]", options_for_select(banner_services(Directory.id(promo["service_id"])), promo["service_id"]),
+                  id: "promo-service", include_blank: "选择服务项目", class: class_names("form-select", "is-invalid": error),
+                  data: { enhanced_select: "search" }, aria: { describedby: ("promo-service-error" if error) } %>
+            <%= tag.div error, id: "promo-service-error", class: "invalid-feedback d-block" if error %>
+          </div>
+          <% MiniProgramPresentation::BANNER_TEXT.each do |key, (label, limit)| %>
+            <div class="col-12 col-lg-4">
+              <% error = @presentation.errors[:"home_#{key}"].first %>
+              <%= label_tag "promo-#{key}", "#{label}（最多 #{limit} 个字符）", class: "form-label" %>
+              <%= text_field_tag "presentation[home_promo][#{key}]", promo[key], id: "promo-#{key}", maxlength: limit,
+                    class: class_names("form-control", "is-invalid": error), aria: { describedby: ("promo-#{key}-error" if error) } %>
+              <%= tag.div error, id: "promo-#{key}-error", class: "invalid-feedback d-block" if error %>
+            </div>
+          <% end %>
+        </div>
+      </div>
+    </section>
+    <section class="card mb-3" aria-label="首页快捷入口">
+      <div class="card-header">
+        <h2 class="card-title d-flex align-items-center gap-1">
+          首页快捷入口
+          <%= render "admins/shared/field_help", label: "查看快捷入口说明",
+                text: "三种外观共用。半天陪诊关联一个服务项目，其余入口关联服务一级分类。选“不显示”或目标不可用时隐藏。" %>
+        </h2>
+      </div>
+      <div class="card-body">
+        <div class="row g-3">
+          <% MiniProgramPresentation::HOME_SHORTCUTS.each do |key, label| %>
+            <% selected = Directory.id(@presentation.home_shortcuts.to_h[key]) %>
+            <% error = @presentation.errors[:"home_#{key}"].first %>
+            <% project = key == "half_day_service_id" %>
+            <% options = project ? banner_services(selected) : shortcut_categories(selected) %>
+            <div class="col-12 col-sm-6 col-lg-3">
+              <%= label_tag "shortcut-#{key}", (project ? "半天陪诊项目" : label), class: "form-label" %>
+              <%= select_tag "presentation[home_shortcuts][#{key}]", options_for_select([ [ "不显示", "off" ], *options ], selected || "off"),
+                    id: "shortcut-#{key}", class: class_names("form-select", "is-invalid": error),
+                    data: { enhanced_select: project || options.size >= 50 ? "search" : "single" }, aria: { describedby: ("shortcut-#{key}-error" if error) } %>
+              <%= tag.div error, id: "shortcut-#{key}-error", class: "invalid-feedback d-block" if error %>
+            </div>
+          <% end %>
+        </div>
+      </div>
+    </section>
+    <div class="card">
+      <div class="<%= admin_form_actions_class("card-body") %>">
         <%= render "admins/shared/submit_button", label: "保存设置", icon: :save %>
       </div>
     </div>

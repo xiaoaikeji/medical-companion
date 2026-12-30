@@ -139,6 +139,52 @@ class MiniProgramServicesTest < ActionDispatch::IntegrationTest
     refute response.parsed_body.key?("service_banner")
   end
 
+  test "one common home configuration serves every appearance with only currently available targets" do
+    target = service("后页项目", @home, sort: 100)
+    promo = { "enabled" => true, "service_id" => target.id, "line_one" => "字" * 11, "line_two" => "标题二",
+      "button" => "查看", "note" => "private" }
+    shortcuts = { "half_day_service_id" => @row.id, "agency" => @root.id, "care" => @home.id, "family" => @root.id }
+    config = { home_promo: promo, home_shortcuts: shortcuts.merge("advisor" => @root.id),
+      service_shortcuts: { care: @root.id } }
+    %w[A B C].each do |appearance|
+      @a.update!(page_presentation: config.merge(appearance: appearance))
+      data = read
+      assert_equal promo.except("enabled", "note"), data.fetch("home_promo")
+      assert_equal shortcuts, data.fetch("home_shortcuts")
+      [ read(page: 2), read(category_id: @root.id), read(@row.id), read(app: @b) ].each do |result|
+        assert_empty result.slice("home_promo", "home_shortcuts")
+      end
+    end
+    @a.update!(page_presentation: config.merge(home_shortcuts: { half_day_service_id: @row.id.to_s,
+      agency: @branch.id, care: -1, family: @root.id }))
+    assert_equal({ "family" => @root.id }, read.fetch("home_shortcuts"))
+    @a.update!(page_presentation: config)
+    @row.update!(rules: @row.rules.merge("sale_closed" => true))
+    assert_equal shortcuts.except("half_day_service_id"), read.fetch("home_shortcuts")
+    @home.update_column(:state, "disabled")
+    data = read
+    assert_equal shortcuts.slice("agency", "family"), data.fetch("home_shortcuts")
+    refute data.key?("home_promo")
+  end
+
+  test "disabled common entries stay off and legacy bindings are read without being saved" do
+    banner = { "enabled" => true, "service_id" => @row.id, "line_one" => "标题一", "line_two" => "标题二" }
+    @a.update!(page_presentation: { appearance: "B", second_banner: banner,
+      second_shortcuts: { half_day_service_id: @row.id } })
+    assert_no_changes -> { @a.reload.attributes.slice("page_presentation", "lock_version") } do
+      data = read
+      assert_equal banner.except("enabled").merge("button" => "查看详情"), data.fetch("home_promo")
+      assert_equal({ "half_day_service_id" => @row.id }, data.fetch("home_shortcuts"))
+    end
+    @a.update!(page_presentation: @a.page_presentation.merge("home_promo" => banner.merge("enabled" => false, "button" => "查看"),
+      "home_shortcuts" => {}))
+    data = read
+    assert_equal({}, data.fetch("home_shortcuts"))
+    refute data.key?("home_promo")
+    assert data.key?("second_banner")
+    assert_empty read(app: @b).slice("home_promo", "home_shortcuts")
+  end
+
   test "public list and detail share ordered first-level categories, price and explicitly public fields" do
     parent = service("全日陪诊", @root, sort: 2, recommend: true)
     other = service("上门陪护", @home, location_type: "home")

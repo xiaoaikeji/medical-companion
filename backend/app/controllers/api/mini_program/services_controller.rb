@@ -24,6 +24,7 @@ module Api
         result = @catalog.list(category_id, page)
         if page == 1 && category_id.nil?
           presentation = MiniProgramPresentation.for(@app)
+          result.merge!(presentation.public_home(@catalog))
           result.merge!(presentation.public_second_home(@catalog))
           shortcuts = presentation.public_service_shortcuts(@catalog)
           result[:service_shortcuts] = shortcuts if shortcuts.present?
