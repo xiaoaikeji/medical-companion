@@ -327,7 +327,7 @@ test('正向支付在外观 A/B/C 下均需显式确认，加载零写入，收�
     const h = createHarness({
       kind: 'pay',
       appearance,
-      roleScoped: false,
+      roleScoped: true,
       cashier,
       orders: [makeOrder({ version: 0 })],
       replies: [ok(makeCheckout({ version: 1 })), ok(makePaymentReceipt({ version: 1 }))],
@@ -359,6 +359,8 @@ test('正向支付在外观 A/B/C 下均需显式确认，加载零写入，收�
     assert.equal(h.opens.length, 1)
     assert.deepEqual(plain(h.posts('checkout')[0].data), { version: 0 })
     assert.deepEqual(plain(h.posts('query')[0].data), { version: 1 })
+    assert.equal(h.posts('checkout')[0].header['X-Role-Version'], BUYER.role_version)
+    assert.equal(h.posts('query')[0].header['X-Role-Version'], BUYER.role_version)
     assert.equal('owner' in h.posts('checkout')[0].data, false)
     assert.deepEqual(plain(h.redirects.map(r => r.url)), ['/pages/booking/result?no=' + ORDER_NO])
     assert.equal(h.writes.length, 0)
