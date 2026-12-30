@@ -1,9 +1,10 @@
 <script setup>
+import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
+// #ifdef PEIZHEN_PREVIEW
 import { computed, onUnmounted, ref, watch } from 'vue'
 import { active, lab, toast, go } from '@/store/local.js'
 import { avatar, nickname, chooseAvatar, saveAccount, verifyPhone, mobile, saving, binding } from '@/store/account.js'
 import AccountThird from './components/account_third.vue'
-import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
 import { signOut } from '@/store/session.js'
 
 const epoch = lab.epoch
@@ -156,8 +157,55 @@ async function leave() {
   await signOut()
   uni.reLaunch({ url: '/pages/index/index' })
 }
+// #endif
+// #ifndef PEIZHEN_PREVIEW
+import LiveAccount from './components/live_account.vue'
+import { useLiveAccount } from './live-account.js'
+
+const {
+  ready,
+  keepLiveMounted,
+  viewAccount,
+  statusView,
+  renderKey,
+  inputKey,
+  nicknameDraft,
+  nicknameLength,
+  nicknameError,
+  reviewing,
+  queuedSave,
+  nicknameReviewed,
+  canSaveNickname,
+  savingNickname,
+  avatarBusy,
+  phoneBusy,
+  signingOut,
+  avatarDisabled,
+  nicknameInputDisabled,
+  phoneDisabled,
+  logoutDisabled,
+  closureDisabled,
+  notice,
+  noticeTone,
+  logoutConfirmOpen,
+  onNicknameInput,
+  onNicknameBlur,
+  onNicknameReview,
+  saveNickname,
+  chooseAvatar,
+  authorizePhone,
+  onPhoneDenied,
+  onPhoneFailed,
+  requestLogout,
+  cancelLogout,
+  confirmLogout,
+  openClosure,
+  onStatusAction,
+} = useLiveAccount()
+// #endif
 </script>
 <template>
+  <!-- #ifdef PEIZHEN_PREVIEW -->
   <view v-if="valid && secondAppearance" class="care-page care-second bc b-account">
     <view class="care-header"><custom-page-header back title="我的资料" /></view>
 
@@ -314,8 +362,68 @@ async function leave() {
   </view>
   <custom-page-status v-else-if="thirdAppearance" theme-class="entry-third" kind="empty" title="当前页面已失效"
     description="登录账号或身份已变化，请从首页重新进入。" primary="返回首页" @primary="go('index/index', {}, true)" />
+  <!-- #endif -->
+  <!-- #ifndef PEIZHEN_PREVIEW -->
+  <page-meta :page-style="logoutConfirmOpen ? 'overflow:hidden' : ''" />
+  <view class="care-page bc live-account-page" :class="{ 'care-second': secondAppearance, 'care-third': thirdAppearance }">
+    <view class="care-header">
+      <custom-page-header :inverse="!secondAppearance && !thirdAppearance" back title="个人资料与账号" />
+    </view>
+    <live-account class="live-account-content"
+      v-if="keepLiveMounted"
+      v-show="ready"
+      :account="viewAccount"
+      :second-appearance="secondAppearance"
+      :third-appearance="thirdAppearance"
+      :render-key="renderKey"
+      :input-key="inputKey"
+      :nickname-draft="nicknameDraft"
+      :nickname-length="nicknameLength"
+      :nickname-error="nicknameError"
+      :reviewing="reviewing"
+      :queued-save="queuedSave"
+      :nickname-reviewed="nicknameReviewed"
+      :can-save-nickname="canSaveNickname"
+      :saving-nickname="savingNickname"
+      :avatar-busy="avatarBusy"
+      :phone-busy="phoneBusy"
+      :signing-out="signingOut"
+      :avatar-disabled="avatarDisabled"
+      :nickname-input-disabled="nicknameInputDisabled"
+      :phone-disabled="phoneDisabled"
+      :logout-disabled="logoutDisabled"
+      :closure-disabled="closureDisabled"
+      :notice="notice"
+      :notice-tone="noticeTone"
+      :logout-confirm-open="logoutConfirmOpen"
+      @choose-avatar="chooseAvatar"
+      @input-nickname="onNicknameInput"
+      @blur-nickname="onNicknameBlur"
+      @review-nickname="onNicknameReview"
+      @save-nickname="saveNickname"
+      @authorize-phone="authorizePhone"
+      @phone-denied="onPhoneDenied"
+      @phone-failed="onPhoneFailed"
+      @request-logout="requestLogout"
+      @cancel-logout="cancelLogout"
+      @confirm-logout="confirmLogout"
+      @open-closure="openClosure"
+    />
+    <custom-page-status
+      v-if="!ready"
+      compact
+      theme-class="care-state"
+      :kind="statusView.kind"
+      :title="statusView.title"
+      :description="statusView.description"
+      :primary="statusView.primary"
+      @primary="onStatusAction"
+    />
+  </view>
+  <!-- #endif -->
 </template>
 <style scoped>
+/* #ifdef PEIZHEN_PREVIEW */
 .risk { margin-top: 24px; padding: 6px 14px 12px; }
 .risk .bc-row { border-bottom: none; }
 .risk .bc-note { margin: 0; }
@@ -484,4 +592,10 @@ async function leave() {
     --b-px: 28rpx;
   }
 }
+/* #endif */
+/* #ifndef PEIZHEN_PREVIEW */
+.live-account-page {
+  overflow-wrap: anywhere;
+}
+/* #endif */
 </style>
