@@ -384,7 +384,7 @@ test('常规修改使用新 key 与 review_version，已用尽修改机会不可
         message: '请移除敏感信息后重提',
       }))),
       ok({ number, version: 8, review_version: 4, rating: 4, status: '待检测', edits: 1 }),
-      ok(reviewPayload({ version: 4 }, publishedReview({ status: '待检测', edits: 1, edit_until: null, issues: [], message: null }))),
+      ok(reviewPayload({ version: 4 }, publishedReview({ content: '已修改文字', status: '待检测', edits: 1, edit_until: null, issues: [], message: null }))),
     ], { initialRow: orderRow({ version: 8 }), now: Date.parse(editUntil) + 1000 })
     await correct.open()
     assert.equal(correct.ui.mode.value, 'correct')
@@ -428,7 +428,7 @@ test('防连点与单写并发锁：在途期间只发一次 POST 且阻止重�
   const h = await createHarness([
     ok(reviewPayload()),
     write.handler,
-    ok(reviewPayload({ version: 1 }, publishedReview({ rating: 5, status: '已公开', edits: 0 }))),
+    ok(reviewPayload({ version: 1 }, publishedReview({ rating: 5, content: null, status: '已公开', edits: 0 }))),
   ])
   await h.open()
   h.ui.setRating(5)
@@ -464,7 +464,7 @@ test('409、错版本回执、网络异常与陈旧重读均锁写且不自动�
       reply,
       ok(reviewPayload()),
       ok({ number, version: 7, review_version: 1, rating: 5, status: '已公开', edits: 0 }),
-      ok(reviewPayload({ version: 1 }, publishedReview({ rating: 5 }))),
+      ok(reviewPayload({ version: 1 }, publishedReview({ rating: 5, content: null }))),
     ])
     await h.open()
     h.ui.setRating(5)
@@ -608,7 +608,7 @@ test('隐藏重开、卸载与旧写迟到不覆盖新状态，且旧 finally �
       w1.handler,
       ok(reviewPayload({ number: otherNumber })),
       w2.handler,
-      ok(reviewPayload({ number: otherNumber, version: 1 }, publishedReview({ rating: 4, status: '待检测', edit_until: null }))),
+      ok(reviewPayload({ number: otherNumber, version: 1 }, publishedReview({ rating: 4, content: null, status: '待检测', edit_until: null }))),
     ])
     await h.open()
     h.ui.setRating(5)
@@ -658,5 +658,24 @@ test('保留全部预览及员工申诉逻辑，正式代码隔离且支持外�
     assert.equal(h.ui.order.value.no, number)
     assert.equal(h.ui.review.value.rating, 4)
     assert.equal(h.ui.mode.value, 'edit')
+  }
+})
+
+test('评分和版本相同但回读的文字或图片不同，不提示提交成功', async () => {
+  for (const fields of [{ content: '另一笔提交' }, { content: '耐心细致', photo_count: 1 }]) {
+    const h = await createHarness([
+      ok(reviewPayload()),
+      ok({ number, version: 8, review_version: 1, rating: 5, status: '待检测', edits: 0 }),
+      ok(reviewPayload({ version: 1 }, publishedReview({ rating: 5, ...fields }))),
+    ])
+    await h.open()
+    h.ui.setRating(5)
+    h.ui.setContent('耐心细致')
+    h.ui.requestConfirm()
+    await h.ui.confirmSubmit()
+    assert.equal(h.ui.notice.value, '')
+    assert.equal(h.ui.needsRefresh.value, true)
+    assert.match(h.ui.error.value, /不一致/)
+    assert.equal(h.postCalls().length, 1)
   }
 })

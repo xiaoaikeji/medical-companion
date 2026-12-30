@@ -182,7 +182,8 @@ export function useLiveReview(options = {}) {
         markUncertain('最新评价状态尚未确认，请重新加载核对')
       } else if (projected.reviewVersion > check.expectedReviewVersion) {
         notice.value = '已读取最新评价状态，请核对当前内容'
-      } else if (projected.review.rating !== check.rating) {
+      } else if (projected.review.rating !== check.rating || projected.review.content !== check.content ||
+                 projected.review.photoCount !== 0) {
         markUncertain('最新评价与提交不一致，请重新加载核对')
       } else {
         notice.value = confirmedNotice(projected.review.status, check.mode)
@@ -361,6 +362,7 @@ export function useLiveReview(options = {}) {
         number: ctx.target.number,
         expectedReviewVersion,
         rating: snap.rating,
+        content: snap.content,
         mode: snap.mode,
       }
     } catch (err) {
