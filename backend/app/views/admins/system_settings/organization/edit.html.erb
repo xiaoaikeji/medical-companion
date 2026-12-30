@@ -10,7 +10,7 @@
     <%= render "layouts/admins/icon", name: :close %>取消
   <% end %>
 <% end %>
-<%= form_with model: @profile, scope: :organization, url: admins_system_settings_organization_path, method: :patch, class: "card settings-sheet", data: { admin_form: true } do |f| %>
+<%= form_with model: @profile, scope: :organization, url: admins_system_settings_organization_path, method: :patch, class: "card settings-sheet", data: { admin_form: true, unsaved: response.status >= 400 } do |f| %>
   <%= f.hidden_field :revision, value: @form_revision || @profile.revision %>
   <%= render layout: "admins/shared/configuration_card", locals: { title: "关于我们", record: @profile, settings: true,
     title_help: "通过小程序页面配置添加「关于我们」入口。", footer_actions: cancel } do %>

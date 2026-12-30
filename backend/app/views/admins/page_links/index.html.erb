@@ -10,14 +10,10 @@ else
   "下方显示通用配置中的启用项。新增专属#{item_label}后，此位置将改用本小程序的配置。"
 end %>
 <%= render layout: "admins/shared/list_page_header", locals: { title: "小程序页面配置", icon: :device_mobile } do %>
-  <% if @app %>
-    <%= link_to admins_mini_program_appearance_path(app_id: @app.id), class: "btn text-nowrap" do %>
-      <%= render "layouts/admins/icon", name: :brush %>小程序外观
-    <% end %>
-  <% end %>
   <%= link_to new_admins_page_link_path(context), class: "btn btn-primary text-nowrap" do %><%= render "layouts/admins/icon", name: :plus %>新增<%= item_label %><% end %>
 <% end %>
 
+<%= section_tabs "小程序设置", mini_program_tabs(app: @app, position: @position) %>
 <section class="card mb-3 flex-shrink-0" aria-label="页面配置筛选条件">
   <div class="list-group list-group-flush">
     <%= render "admins/shared/list_filter_row", label: "配置范围", key: :app_id, options: mini_program_scope_options(@apps, shared: true),

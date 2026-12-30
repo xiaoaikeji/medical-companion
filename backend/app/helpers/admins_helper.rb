@@ -68,28 +68,67 @@ module AdminsHelper
     items
   end
 
-  def settings_navigation
-    {
-      "接入设置" => [
-        [ "微信支付", edit_admins_system_settings_wechat_pay_path, "admins/system_settings/wechat_pay" ],
-        [ "地图服务", edit_admins_system_settings_map_path, "admins/system_settings/map" ],
-        [ "企业微信", edit_admins_system_settings_wecom_notifications_path, "admins/system_settings/wecom_notifications" ],
-        [ "机构资料", edit_admins_system_settings_organization_path, "admins/system_settings/organization" ],
-        [ "在线客服", edit_admins_system_settings_contact_path, "admins/system_settings/contact" ],
-        [ "存储设置", edit_admins_system_settings_storage_path, "admins/system_settings/storage" ]
-      ],
-      "外观设置" => [ [ "外观设置", edit_admins_system_settings_appearance_path, "admins/system_settings/appearance" ] ]
-    }
+  # 设置页签同时供侧栏和页内导航使用。每项为名称、原地址和页面控制器，只列当前账号可打开的页面。
+  def business_setting_tabs
+    @business_setting_tabs ||= begin
+      manage = Directory::Change.manage?(user_access, current_admin)
+      tabs = []
+      tabs << [ "预约设置", admins_booking_settings_path, "admins/booking_settings" ] if directory_readable?
+      # 超级管理员在公众号的微信模板绑定中维护订单提醒。
+      tabs << [ "订单提醒", admins_buyer_notices_path, "admins/buyer_notices" ] if directory_readable? && !user_access.global_admin?
+      tabs << [ "评价设置", admins_review_settings_path, "admins/review_settings" ] if manage
+      tabs << [ "投诉设置", admins_complaint_settings_path, "admins/complaint_settings" ] if manage
+      tabs
+    end
+  end
+
+  def finance_setting_tabs
+    @finance_setting_tabs ||= begin
+      tabs = []
+      if current_admin.view_financial_records?
+        tabs << [ "佣金设置", admins_commission_settings_path, "admins/commission_settings" ] if CommissionSettings.allowed?(user_access, current_admin)
+        tabs << [ "提现设置", admins_withdrawal_settings_path, "admins/withdrawal_settings" ] if user_access.manage_withdrawals?
+      end
+      tabs
+    end
+  end
+
+  # 页面配置可维护通用范围，外观只属于具体小程序。从通用范围进入外观时须先选定小程序。
+  def mini_program_tabs(app: nil, position: nil)
+    [
+      [ "页面配置", admins_page_links_path({ app_id: app&.id, position: position }.compact), "admins/page_links" ],
+      [ "外观设置", admins_mini_program_appearance_path({ app_id: app&.id, choose: ("1" unless app), position: position }.compact), "admins/mini_program_appearances" ]
+    ]
+  end
+
+  def system_setting_tabs
+    [
+      [ "机构资料", edit_admins_system_settings_organization_path, "admins/system_settings/organization" ],
+      [ "在线客服", edit_admins_system_settings_contact_path, "admins/system_settings/contact" ],
+      [ "微信支付", edit_admins_system_settings_wechat_pay_path, "admins/system_settings/wechat_pay" ],
+      [ "地图服务", edit_admins_system_settings_map_path, "admins/system_settings/map" ],
+      [ "企业微信", edit_admins_system_settings_wecom_notifications_path, "admins/system_settings/wecom_notifications" ],
+      [ "存储设置", edit_admins_system_settings_storage_path, "admins/system_settings/storage" ],
+      [ "后台外观", edit_admins_system_settings_appearance_path, "admins/system_settings/appearance" ]
+    ]
+  end
+
+  # 只有一个可用页签，或当前页面不在可用页签内时，不显示页签栏。
+  def section_tabs(label, tabs, **options)
+    return unless tabs.size > 1 && tabs.any? { |_, _, controller| controller == controller_path }
+
+    render "admins/shared/settings_tabs", label: label,
+      tabs: tabs.map { |name, path, controller| [ name, path, controller == controller_path ] }, **options
   end
 
   def marketing_tabs
     @marketing_tabs ||= begin
       tabs = []
-      tabs << [ Points.label, admins_point_settings_path, "admins/point_settings" ] if Points.access(current_admin, user_access).include?(:configure)
-      tabs << [ Memberships.label, admins_membership_settings_path, "admins/membership_settings" ] if Memberships.allowed?(current_admin, user_access, :configure)
+      tabs << [ "#{Points.label}设置", admins_point_settings_path, "admins/point_settings" ] if Points.access(current_admin, user_access).include?(:configure)
+      tabs << [ "#{Memberships.label}设置", admins_membership_settings_path, "admins/membership_settings" ] if Memberships.allowed?(current_admin, user_access, :configure)
       Marketing::KINDS.each_key do |kind|
         if Marketing.access(kind, current_admin, user_access).include?(:configure)
-          tabs << [ Marketing.label(kind), admins_marketing_settings_path(kind), ("admins/marketing_settings" if request.path_parameters[:kind] == kind) ]
+          tabs << [ "#{Marketing.label(kind)}设置", admins_marketing_settings_path(kind), ("admins/marketing_settings" if request.path_parameters[:kind] == kind) ]
         end
       end
       tabs
@@ -109,47 +148,55 @@ module AdminsHelper
     controller_path.in?(%w[admins/points admins/memberships]) && !@back&.[]("from")
   end
 
+  # 返回 [名称, 图标, 子项, 是否直接显示]。子项为 [名称, 地址, 归属该入口的控制器]。
   def management_navigation_groups
     availability = controller_path == "admins/availabilities"
-    user_page = controller_path == "admins/patients" || personal_benefit? || (availability && params[:from_user].present?)
-    groups = [ [ "用户管理", :users, [ [ "用户列表", admins_users_path, [ "admins/users", (controller_path if user_page) ].compact ] ] ] ]
+    history = "admins/directory_history"
+    kind = request.path_parameters[:kind]
+    # 从公众号模板绑定进入的订单提醒仍归应用列表。
+    template_notices = controller_path == "admins/buyer_notices" && user_access.global_admin? && params[:from_templates].present?
+    groups = []
+
+    user_page = controller_path.in?(%w[admins/patients admins/official_account_fans]) || personal_benefit? || (availability && params[:from_user].present?)
+    business = []
+    business << [ "预约订单", admins_orders_path, "admins/orders" ] if user_access.read_orders?
+    business << [ "用户列表", admins_users_path, [ "admins/users", (controller_path if user_page) ].compact ]
+    if Taker.manage?(current_admin, user_access)
+      business << [ "服务人员", admins_takers_path, [ "admins/takers", "admins/leaves", (controller_path if availability && @origin&.key?(:person)) ].compact ]
+    end
+    if business_setting_tabs.any?
+      pages = business_setting_tabs.map(&:last)
+      pages << "admins/buyer_notices" unless template_notices
+      pages << history if Directory::Change::SETTING_KEYS.include?(kind)
+      business << [ "业务设置", business_setting_tabs.first.second, pages ]
+    end
+    groups << [ "业务管理", :calendar, business ]
+
+    catalog = []
+    if Catalog.access(current_admin, "service", user_access).include?(:read)
+      catalog << [ "服务项目", admins_services_path, [ "admins/services", (controller_path if availability && @origin&.key?(:from_service)) ].compact ]
+    end
+    if Catalog.kinds.keys.any? { |key| Catalog.access(current_admin, key, user_access).include?(:read) }
+      catalog << [ "分类管理", admins_categories_path, "admins/categories" ]
+    end
+    catalog << [ "技能资质", admins_skills_path, "admins/skills" ] if Catalog.access(current_admin, "service", user_access).include?(:read)
+    if directory_readable?
+      catalog << [ "医院管理", admins_hospitals_path, [ "admins/hospitals", (history if kind == "hospital") ].compact ]
+      catalog << [ "地区管理", admins_areas_path, [ "admins/areas", (history if kind == "area") ].compact ]
+    end
+    groups << [ "服务目录", :package, catalog ]
+
     if current_admin.view_financial_records?
-      kind = request.path_parameters[:kind]
       finance = [
         [ "收款记录", admins_payment_records_path, ("admins/financial_records" if kind == "payments") ],
         [ "退款记录", admins_refund_records_path, ("admins/financial_records" if kind == "refunds") ]
       ]
       finance << [ "佣金明细", admins_commissions_path, "admins/commissions" ] if user_access.read_commissions?
-      finance << [ "佣金设置", admins_commission_settings_path, "admins/commission_settings" ] if CommissionSettings.allowed?(user_access, current_admin)
       finance << [ "提现记录", admins_withdrawals_path, "admins/withdrawals" ] if user_access.read_withdrawals?
-      finance << [ "提现设置", admins_withdrawal_settings_path, "admins/withdrawal_settings" ] if user_access.manage_withdrawals?
+      finance << [ "财务设置", finance_setting_tabs.first.second, finance_setting_tabs.map(&:last) ] if finance_setting_tabs.any?
       groups << [ "财务管理", :wallet, finance ]
     end
-    business = []
-    business << [ "预约订单", admins_orders_path, "admins/orders" ] if user_access.read_orders?
-    if directory_readable?
-      history = "admins/directory_history"
-      kind = request.path_parameters[:kind]
-      groups << [ "区域管理", :map_pin, [
-        [ "地区管理", admins_areas_path, [ "admins/areas", (history if kind == "area") ].compact ],
-        [ "医院管理", admins_hospitals_path, [ "admins/hospitals", (history if kind == "hospital") ].compact ]
-      ] ]
-    end
-    if Catalog.kinds.keys.any? { |kind| Catalog.access(current_admin, kind, user_access).include?(:read) }
-      business << [ "分类管理", admins_categories_path, "admins/categories" ]
-    end
-    business << [ "技能资质", admins_skills_path, "admins/skills" ] if Catalog.access(current_admin, "service", user_access).include?(:read)
-    business << [ "服务项目", admins_services_path, [ "admins/services", (controller_path if availability && @origin&.key?(:from_service)) ].compact ] if Catalog.access(current_admin, "service", user_access).include?(:read)
-    business << [ "评价设置", admins_review_settings_path, "admins/review_settings" ] if Directory::Change.manage?(user_access, current_admin)
-    business << [ "投诉设置", admins_complaint_settings_path, "admins/complaint_settings" ] if Directory::Change.manage?(user_access, current_admin)
-    business << [ "预约设置", admins_booking_settings_path, [ "admins/booking_settings", (history if Directory::Change::SETTING_KEYS.include?(kind)) ].compact ] if directory_readable?
-    if directory_readable? && !user_access.global_admin?
-      business << [ "订单提醒", admins_buyer_notices_path, "admins/buyer_notices" ]
-    end
-    groups << [ "业务管理", :settings, business ] if business.any?
-    if Taker.manage?(current_admin, user_access)
-      groups << [ "人员管理", :user, [ [ "服务人员", admins_takers_path, [ "admins/takers", (controller_path if availability && @origin&.key?(:person)) ].compact ] ] ]
-    end
+
     items = []
     rights = Points.access(current_admin, user_access)
     if rights.include?(:read)
@@ -167,42 +214,45 @@ module AdminsHelper
     if (%i[read roster] - Memberships.access(current_admin, user_access)).empty?
       items << [ "#{Memberships.label}名单", admins_membership_roster_path, [ "admins/membership_rosters", ("admins/memberships" unless personal_benefit?) ].compact ]
     end
-    Marketing::KINDS.each_key do |kind|
-      rights = Marketing.access(kind, current_admin, user_access)
-      current = request.path_parameters[:kind] == kind && !personal_benefit?
-      items << [ marketing_title(kind), admins_offers_path(kind), ("admins/marketing_offers" if current) ] if rights.include?(:offers)
-      items << [ marketing_title(kind, records: true), admins_benefits_path(kind), ("admins/benefits" if current) ] if rights.include?(:records)
+    Marketing::KINDS.each_key do |key|
+      rights = Marketing.access(key, current_admin, user_access)
+      current = kind == key && !personal_benefit?
+      items << [ marketing_title(key), admins_offers_path(key), ("admins/marketing_offers" if current) ] if rights.include?(:offers)
+      items << [ marketing_title(key, records: true), admins_benefits_path(key), ("admins/benefits" if current) ] if rights.include?(:records)
     end
     items << [ "营销设置", marketing_tabs.first.second, marketing_tabs.map(&:last) ] if marketing_tabs.any?
-    groups << [ "营销管理", :wallet, items ] if items.any?
-    system_pages = []
+    groups << [ "营销管理", :wallet, items ]
+
     if user_access.global_admin?
       groups << [ "应用管理", :device_mobile, [
-        [ "应用列表", admins_apps_path, %w[admins/apps admins/plugins admins/app_plugins admins/wechat_qrcodes admins/template_messages] ],
-        [ "用户共享", edit_admins_user_sharing_path, "admins/user_sharing" ],
+        [ "应用列表", admins_apps_path, [ "admins/apps", "admins/plugins", "admins/app_plugins", "admins/wechat_qrcodes", "admins/template_messages",
+          (controller_path if template_notices) ].compact ],
         [ "公众号菜单", admins_official_account_menus_path, "admins/official_account_menus" ],
-        [ "公众号回复", admins_reply_contents_path, %w[admins/reply_contents admins/reply_rules] ]
+        [ "公众号回复", admins_reply_contents_path, %w[admins/reply_contents admins/reply_rules] ],
+        [ "小程序设置", mini_program_tabs.first.second, mini_program_tabs.map(&:last) ],
+        [ "用户共享", edit_admins_user_sharing_path, "admins/user_sharing" ]
       ] ]
       groups << [ "运营管理", :templates, [
-        [ "小程序页面", admins_page_links_path, "admins/page_links" ],
-        [ "小程序外观", admins_mini_program_appearance_path, "admins/mini_program_appearances" ],
         [ "渠道二维码", admins_channel_qrcodes_path, "admins/channel_qrcodes" ],
         [ "通用海报", admins_posters_path, %w[admins/posters admins/poster_codes] ],
-        [ "群通知模板", admins_group_notices_path, "admins/group_notices" ],
-        [ "通知记录", admins_notifications_path, %w[admins/notifications admins/wechat_notifications] ]
+        [ "通知记录", admins_notifications_path, %w[admins/notifications admins/wechat_notifications] ],
+        [ "群通知模板", admins_group_notices_path, "admins/group_notices" ]
       ] ]
-      settings_navigation.each do |label, tabs|
-        controllers = tabs.map { |_, _, controller| controller }.uniq
-        system_pages << [ label, tabs.first.second, controllers ]
-      end
-      system_pages << [ "管理员列表", admins_administrators_path, "admins/administrators" ]
+    end
+
+    system_pages = []
+    if user_access.global_admin?
+      system_pages << [ "后台账号", admins_administrators_path, "admins/administrators" ]
+      system_pages << [ "后台任务", admins_background_jobs_path, "admins/background_jobs" ]
     end
     system_pages << [ "操作日志", admins_operation_logs_path, "admins/operation_logs" ]
     if user_access.global_admin?
       system_pages << [ "系统记录", admins_system_logs_path, "admins/system_logs" ]
-      system_pages << [ "后台任务", admins_background_jobs_path, "admins/background_jobs" ]
+      system_pages << [ "系统设置", system_setting_tabs.first.second, system_setting_tabs.map(&:last) ]
     end
-    groups << [ "系统管理", :settings, system_pages ]
+    # 只有操作日志时直接显示该链接。
+    groups << (system_pages.one? ? [ "操作日志", :history, system_pages, true ] : [ "系统管理", :settings, system_pages ])
+    groups.reject { |_, _, children| children.empty? }
   end
 
   def mini_program_scope_options(apps, shared: false)

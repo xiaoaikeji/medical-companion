@@ -17,7 +17,7 @@ module Admins
       change.settings(edits, confirm_close: params[:confirm_close] == "1")
       saved(edits.empty? ? "设置没有变化" : "设置已保存")
     rescue Directory::Change::Conflict => error
-      failed(error.message)
+      failed(error.message, error.field)
     rescue ActiveRecord::ActiveRecordError
       failed("未保存，配置和历史均保留原值，请核对后重试")
     end
@@ -29,8 +29,9 @@ module Admins
       @effective_hospital = @booking.settings["hospital_enabled"] == true
     end
 
-    def failed(message)
+    def failed(message, field = nil)
       @form.errors.add(:base, message)
+      @error_field = field
       @booking = Setting.uncached { Directory.booking }
       load_effective
       render :show, status: :unprocessable_content

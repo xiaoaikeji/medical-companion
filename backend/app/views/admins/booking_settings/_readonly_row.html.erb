@@ -1,0 +1,4 @@
+<%# locals: (label:, value:) %>
+<%= render layout: "admins/shared/settings_row", locals: { label: label } do %>
+  <%= text_field_tag nil, value, class: "form-control pe-none", disabled: true, size: nil, aria: { label: label } %>
+<% end %>

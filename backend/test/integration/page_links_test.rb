@@ -91,9 +91,10 @@ class PageLinksTest < ActionDispatch::IntegrationTest
     get admins_page_links_path
     assert_select "form input[name='presentation[appearance]']", count: 0
     get admins_page_links_path(app_id: first.id, position: "profile_menu")
-    assert_select "a[href=?]", admins_mini_program_appearance_path(app_id: first.id), text: "小程序外观"
+    assert_select "nav[aria-label=小程序设置] a[href=?]", admins_mini_program_appearance_path(app_id: first.id, position: "profile_menu"), text: "外观设置"
     get admins_mini_program_appearance_path(app_id: first.id)
-    assert_select "#sidebar-menu a[aria-current=page]", text: "小程序外观"
+    assert_select "#sidebar-menu a[aria-current=page]", text: "小程序设置"
+    assert_select "nav[aria-label=小程序设置] a.active[aria-current=page]", text: "外观设置"
     assert_select "nav[aria-label=小程序] a[href=?]", admins_mini_program_appearance_path(app_id: second.id)
     assert_select "form[action=?]", admins_app_page_presentation_path(first) do
       assert_select "input[type=radio][value=A][checked]"
@@ -117,8 +118,9 @@ class PageLinksTest < ActionDispatch::IntegrationTest
     input.merge!("appearance" => "B", "lock_version" => first.lock_version)
     path = admins_app_page_presentation_path(first, position: "profile_menu")
     patch path, params: { presentation: input }
-    assert_redirected_to admins_mini_program_appearance_path(app_id: first.id)
+    assert_redirected_to admins_mini_program_appearance_path(app_id: first.id, position: "profile_menu")
     follow_redirect!
+    assert_select "nav[aria-label=小程序设置] a[href=?]", admins_page_links_path(app_id: first.id, position: "profile_menu"), text: "页面配置"
     assert_select "input[type=radio][value=B][checked]"
     assert_select "input#profile-label[value='个人中心']"
     assert_select "input[type=radio][name='presentation[tabs][feedback][enabled]'][value='0'][checked]"

@@ -21,7 +21,7 @@
   "verification_id" => "公钥模式填写 PUB_KEY_ID_ 开头的 ID，平台证书模式填写该证书的序列号。",
   "verification_pem" => "粘贴与所填 ID 对应的微信支付公钥或平台证书 PEM，用于验证微信应答和通知。"
 } %>
-<%= form_with scope: :wechat_pay, url: admins_system_settings_wechat_pay_path, method: :patch, class: "card settings-sheet", data: { admin_form: true, wechat_pay_settings: true, configured_merchant: configured_merchant } do |f| %>
+<%= form_with scope: :wechat_pay, url: admins_system_settings_wechat_pay_path, method: :patch, class: "card settings-sheet", data: { admin_form: true, wechat_pay_settings: true, configured_merchant: configured_merchant, unsaved: response.status >= 400 } do |f| %>
   <%= f.hidden_field :revision, value: @settings.revision %>
   <%= render layout: "admins/shared/configuration_card", locals: { title: "普通商户直连", record: @settings, settings: true, clear_target: "#clear-wechat-pay", clear_disabled: !@settings.stored? } do %>
     <div <%= tag.attributes(class: "alert alert-info mb-3", data: { merchant_change: true }, role: "status", hidden: !changing_merchant) %>>

@@ -135,7 +135,7 @@ class BookingSettingsFlowTest < ActionDispatch::IntegrationTest
     assert_equal [ [ 30, 45, 1 ] ], values("wait_minutes")
     sign_in @desk
     get admins_booking_settings_path
-    assert_select "#booking-settings-readonly", text: /失联等待时长.*45 分钟/m
+    assert_readonly "失联等待时长", "45 分钟"
     submit(state, "wait_minutes" => "20")
     assert_response :forbidden
   end
@@ -153,7 +153,7 @@ class BookingSettingsFlowTest < ActionDispatch::IntegrationTest
     assert_equal 15, Directory.payment_minutes
     sign_in @desk
     get admins_booking_settings_path
-    assert_select "#booking-settings-readonly", text: /接单时限.*8 分钟/m
+    assert_readonly "接单时限", "8 分钟"
     submit(state, "accept_minutes" => "20")
     assert_response :forbidden
     assert_equal 8, Directory.accept_minutes
@@ -161,15 +161,19 @@ class BookingSettingsFlowTest < ActionDispatch::IntegrationTest
 
   test "only appointment settings edits global defaults and openings, clerk only sees effective values" do
     state = form(@writer)
-    titles = %w[地区与预约 履约时限 材料与预约提醒 档案、行程与展示]
-    assert_equal titles, css_select("form#booking-settings-form.settings-sheet.gap-3 > section.card > .card-header h2").map(&:text)
+    titles = %w[预约条件 履约时限 提醒时间 档案行程]
+    assert_equal titles, css_select("form#booking-settings-form.settings-sheet.gap-3 > [role=tablist] > button[type=button][role=tab]").map { |tab| tab.text.strip }
+    assert_equal SEGMENTS, segment_fields("form#booking-settings-form")
+    assert_select "#booking-settings-form .tab-pane.active", count: 1
+    assert_select "#booking-settings-form #booking-conditions.tab-pane.active"
     assert_select "#booking-settings-form > div.card > .card-body [data-admin-submit]", count: 1
     assert_select "#booking-settings-form [data-admin-submit]", count: 1
     assert_select "#booking-settings-form #booking_settings_hospital_enabled_1[checked]", count: 1
     assert_select "#booking-settings-form .input-group > #booking_settings_default_area_id + button[type=button][data-clear-directory]", text: /清空/
     assert_select "#booking-settings-form .input-group > #booking_settings_max_days + .input-group-text", text: "天"
     assert_select "#booking-settings-form a[href*='/history']", count: 0
-    assert_select "#sidebar-menu .dropdown-item[aria-current=page]", text: "预约设置"
+    assert_select "#sidebar-menu .dropdown-item[aria-current=page]", text: "业务设置"
+    assert_select "nav[aria-label=业务设置] a.active[aria-current=page]", text: "预约设置"
     [ admins_areas_path, admins_hospitals_path ].each do |path|
       get path
       assert_response :ok
@@ -183,9 +187,12 @@ class BookingSettingsFlowTest < ActionDispatch::IntegrationTest
     sign_in @desk
     get admins_booking_settings_path
     assert_response :ok
-    assert_equal titles, css_select("#booking-settings-readonly.settings-sheet.gap-3 > section.card > .card-header h2").map(&:text)
-    assert_select "#booking-settings-readonly > section.card:first-of-type", text: /默认地区.*杭州市/m
-    assert_select "#booking-settings-readonly", text: /杭州市.*已开启/m
+    assert_equal titles, css_select("#booking-settings-readonly.settings-sheet.gap-3 > [role=tablist] > [role=tab]").map { |tab| tab.text.strip }
+    assert_readonly "默认地区", @city.full_path
+    assert_readonly "小程序医院列表", "已开启"
+    assert_select "#booking-settings-readonly input:not([disabled]), #booking-settings-readonly select, #booking-settings-readonly textarea", count: 0
+    assert_select "#booking-settings-readonly .tab-pane .settings-row", count: SEGMENTS.values.flatten.size
+    assert_select "nav[aria-label=业务设置] a", count: 2
     assert_select "#booking-settings-form, #booking-settings-readonly [data-admin-submit], #booking-settings-readonly a", count: 0
     get admins_booking_area_options_path(q: "杭州市")
     assert_response :forbidden
@@ -366,7 +373,7 @@ class BookingSettingsFlowTest < ActionDispatch::IntegrationTest
     assert_nil settings["reply_minutes"]
     sign_in @desk
     get admins_booking_settings_path
-    assert_select "#booking-settings-readonly", text: /付款时限.*25 分钟/m
+    assert_readonly "付款时限", "25 分钟"
     submit(state, "payment_minutes" => "9")
     assert_response :forbidden
     assert_equal 25, Directory.payment_minutes
@@ -387,7 +394,7 @@ class BookingSettingsFlowTest < ActionDispatch::IntegrationTest
     assert_equal [ [ 10, 12, 1 ] ], values("patient_limit")
     sign_in @desk
     get admins_booking_settings_path
-    assert_select "#booking-settings-readonly", text: /家庭档案上限.*12/m
+    assert_readonly "家庭档案上限", "每账号 12 份，含本人"
     submit(state, "patient_limit" => "9")
     assert_response :forbidden
     assert_equal 12, Directory.patient_limit
@@ -408,7 +415,7 @@ class BookingSettingsFlowTest < ActionDispatch::IntegrationTest
     assert_includes response.body, "45 分钟"
     sign_in @desk
     get admins_booking_settings_path
-    assert_select "#booking-settings-readonly", text: /45 分钟/
+    assert_readonly "协调答复时限", "45 分钟"
     submit(state, "reply_minutes" => "90")
     assert_response :forbidden
   end
@@ -426,6 +433,23 @@ class BookingSettingsFlowTest < ActionDispatch::IntegrationTest
   end
 
   private
+
+  SEGMENTS = {
+    "booking-conditions" => %w[default_area_id max_days verify_mobile hospital_enabled],
+    "booking-limits" => %w[reply_minutes payment_minutes accept_minutes wait_minutes complete_hours],
+    "booking-reminders" => %w[material_minutes material_lead booking_leads],
+    "booking-records" => %w[patient_limit same_site_minutes other_site_minutes]
+  }.freeze
+
+  def segment_fields(form)
+    css_select("#{form} .tab-content > .tab-pane").to_h do |pane|
+      [ pane["id"], pane.css("[name^='booking_settings[']").map { |input| input["name"][/\[(.+)\]/, 1] }.uniq ]
+    end
+  end
+
+  def assert_readonly(label, value)
+    assert_select "#booking-settings-readonly input.form-control[disabled][aria-label=?][value=?]", label, value
+  end
 
   def place(code, text, parent: nil, enabled: true)
     Area.create!(src: "booking-settings-fixture", src_id: code, name: text, fullname: text, parent: parent, enabled: enabled)

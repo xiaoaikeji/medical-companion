@@ -42,14 +42,18 @@ module Admins
       end
       return render :show, status: :unprocessable_content if @presentation.errors.any?
 
-      redirect_to admins_mini_program_appearance_path(app_id: @app.id), notice: "小程序外观和底部导航已保存", status: :see_other
+      redirect_to appearance_path, notice: "小程序外观和底部导航已保存", status: :see_other
     rescue ActiveRecord::StaleObjectError
-      redirect_to admins_mini_program_appearance_path(app_id: @app.id), alert: "应用配置已变更，请核对后重新保存", status: :see_other
+      redirect_to appearance_path, alert: "应用配置已变更，请核对后重新保存", status: :see_other
     end
 
     private
 
     helper_method :banner_services, :shortcut_categories
+
+    def appearance_path
+      admins_mini_program_appearance_path({ app_id: @app.id, position: @position }.compact)
+    end
 
     def shortcut_categories(selected)
       @shortcut_categories ||= MiniProgramPresentation.shortcut_categories.order(:sort_order, :id).pluck(:name, :id)
@@ -70,9 +74,11 @@ module Admins
 
     def load_apps
       @apps = App.wechat_mini_programs.order(:nickname, :appid)
+      # Kept for the way back to page configuration.
+      @position = params[:position] if Link::POSITIONS.key?(params[:position])
       @app = if params[:app_id].present? || action_name == "update"
         @apps.find(params[:app_id])
-      else
+      elsif params[:choose].blank?
         @apps.detect(&:accessible?) || @apps.first
       end
     end

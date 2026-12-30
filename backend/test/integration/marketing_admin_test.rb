@@ -29,7 +29,7 @@ class MarketingAdminTest < ActionDispatch::IntegrationTest
       get path
       assert_response :ok
       assert_select "h1", text: "#{name}设置"
-      assert_select "nav[aria-label=营销设置] a.active", text: name
+      assert_select "nav[aria-label=营销设置] a.active", text: "#{name}设置"
       assert_select "#upgrade-policy, [role=switch], [data-rule-summary]", count: 0
       assert_select "form.settings-sheet" do
         assert_select ".card-header", count: 1, text: heading
@@ -92,7 +92,7 @@ class MarketingAdminTest < ActionDispatch::IntegrationTest
     assert_equal %w[成长值账户 成长值流水 会员等级 会员名单 发券活动 领券记录 套餐方案 购卡记录 营销设置],
       css_select("#sidebar-menu .dropdown-menu.show a").map { |a| a.text.strip }
     assert_select "nav[aria-label=营销设置] a", count: 4
-    assert_select "nav[aria-label=营销设置] a.active", text: "优惠券"
+    assert_select "nav[aria-label=营销设置] a.active", text: "优惠券设置"
     assert_select "#sidebar-menu a.active", text: "营销设置"
     Marketing.plans = nil
     Points.policy = Memberships.policy = nil
@@ -120,7 +120,7 @@ class MarketingAdminTest < ActionDispatch::IntegrationTest
       input = { days: "28", version: "0" }
       patch path, params: { defaults: input.merge(days: "-1") }
       assert_response :unprocessable_content
-      assert_select ".nav-tabs a.active", text: Marketing.label(kind)
+      assert_select ".nav-tabs a.active", text: "#{Marketing.label(kind)}设置"
       patch path, params: { defaults: input }
       assert_redirected_to path
       assert_equal "已保存#{Marketing.label(kind)}设置", flash[:notice]

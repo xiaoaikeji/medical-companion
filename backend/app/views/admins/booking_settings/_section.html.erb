@@ -1,7 +1,9 @@
-<%# locals: (title:) %>
-<section class="card">
-  <div class="card-header"><h2 class="card-title mb-0"><%= title %></h2></div>
-  <div class="card-body">
-    <%= yield %>
+<%# locals: (id:, title:, active:) %>
+<section class="<%= class_names("tab-pane", active: active) %>" id="<%= id %>" role="tabpanel" aria-labelledby="<%= id %>-tab">
+  <div class="card">
+    <div class="card-body">
+      <h2 class="visually-hidden"><%= title %></h2>
+      <%= yield %>
+    </div>
   </div>
 </section>

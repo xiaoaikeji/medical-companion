@@ -1,7 +1,7 @@
 <% content_for :title, "在线客服" %>
 <%= render "admins/shared/enhanced_select_assets" %>
 <%= render "admins/system_settings/navigation", title: "在线客服" %>
-<%= form_with scope: :contact, url: admins_system_settings_contact_path, method: :patch, class: "card settings-sheet", data: { admin_form: true, settings_error_focus: true } do |f| %>
+<%= form_with scope: :contact, url: admins_system_settings_contact_path, method: :patch, class: "card settings-sheet", data: { admin_form: true, settings_error_focus: true, unsaved: response.status >= 400 } do |f| %>
   <%= f.hidden_field :revision, value: @settings.revision %>
   <%= render layout: "admins/shared/configuration_card", locals: { title: "小程序客服", record: @settings, settings: true } do %>
     <%= render "admins/shared/configuration_field", form: f, record: @settings, field: :consult_requires_login, label: "需登录后咨询",

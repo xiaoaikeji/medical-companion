@@ -1,22 +1,31 @@
+// Tabs, the sidebar and other links open a different form. Warn before a draft is lost.
+const draftForm = document.querySelector("form[data-unsaved]");
+if (draftForm) {
+  const values = () => new URLSearchParams(Array.from(new FormData(draftForm), ([name, value]) =>
+    [name, value instanceof File ? `${value.name}:${value.size}` : value])).toString();
+  let original = values();
+  // Controls set up by later scripts are part of the untouched form.
+  document.addEventListener("DOMContentLoaded", () => setTimeout(() => { original = values(); }), { once: true });
+  let leaving = false;
+  // Listen last, after confirmation and demo handlers had a chance to stop the submission.
+  window.addEventListener("submit", event => {
+    // Confirmed operations such as clearing a configuration submit their own hidden form.
+    const confirmed = event.target.id && document.querySelector(`[data-admin-confirm-form="${event.target.id}"]`);
+    if (event.target === draftForm || confirmed) leaving = !event.defaultPrevented;
+  });
+  document.addEventListener("click", event => {
+    if (event.target.closest("[data-settings-discard]") && !event.metaKey && !event.ctrlKey && !event.shiftKey) leaving = true;
+  });
+  window.addEventListener("pageshow", () => { leaving = false; });
+  window.addEventListener("beforeunload", event => {
+    if (leaving || (draftForm.dataset.unsaved !== "true" && values() === original)) return;
+    event.preventDefault();
+    event.returnValue = "";
+  });
+}
+
 const settingsForm = document.querySelector("form.settings-sheet");
-
 if (settingsForm) {
-  if (settingsForm.hasAttribute("data-unsaved")) {
-    const values = () => new URLSearchParams(new FormData(settingsForm)).toString();
-    let original = values();
-    document.addEventListener("DOMContentLoaded", () => { original = values(); }, { once: true });
-    let submitting = false;
-    settingsForm.addEventListener("submit", event => {
-      queueMicrotask(() => { submitting = !event.defaultPrevented; });
-    });
-    window.addEventListener("pageshow", () => { submitting = false; });
-    window.addEventListener("beforeunload", event => {
-      if (submitting || (settingsForm.dataset.unsaved !== "true" && values() === original)) return;
-      event.preventDefault();
-      event.returnValue = "";
-    });
-  }
-
   const impact = settingsForm.querySelector("[data-basis-impact]");
   if (impact) {
     const basis = settingsForm.elements.namedItem("membership[basis]");

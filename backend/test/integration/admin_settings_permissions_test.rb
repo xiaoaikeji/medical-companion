@@ -12,43 +12,42 @@ class AdminSettingsPermissionsTest < ActionDispatch::IntegrationTest
   test "super admin sees the settings menus and can edit global settings and clear storage" do
     admin = sign_in_role("super_admin")
     assert_select "header nav a[href^='/admins/system_settings']", count: 0
-    access = [ edit_admins_system_settings_wechat_pay_path, edit_admins_system_settings_map_path,
-      edit_admins_system_settings_wecom_notifications_path, edit_admins_system_settings_organization_path, edit_admins_system_settings_contact_path, edit_admins_system_settings_storage_path ]
+    access = [ edit_admins_system_settings_organization_path, edit_admins_system_settings_contact_path,
+      edit_admins_system_settings_wechat_pay_path, edit_admins_system_settings_map_path,
+      edit_admins_system_settings_wecom_notifications_path, edit_admins_system_settings_storage_path,
+      edit_admins_system_settings_appearance_path ]
     assert_select "#sidebar-menu li.dropdown" do |groups|
       navigation = groups.to_h { |group| [ group.at_css(".dropdown-toggle").text.strip, group.css(".dropdown-item").map { |a| a["href"] } ] }
-      assert_equal %w[用户管理 财务管理 区域管理 业务管理 人员管理 营销管理 应用管理 运营管理 系统管理], navigation.keys
-      assert_equal [ admins_takers_path ], navigation.fetch("人员管理")
+      assert_equal %w[业务管理 服务目录 财务管理 营销管理 应用管理 运营管理 系统管理], navigation.keys
+      assert_equal [ admins_orders_path, admins_users_path, admins_takers_path, admins_booking_settings_path ], navigation.fetch("业务管理")
+      assert_equal [ admins_services_path, admins_categories_path, admins_skills_path, admins_hospitals_path, admins_areas_path ], navigation.fetch("服务目录")
       assert_equal [ admins_payment_records_path, admins_refund_records_path, admins_commissions_path,
-        admins_commission_settings_path, admins_withdrawals_path, admins_withdrawal_settings_path ], navigation.fetch("财务管理")
-      assert_equal [ admins_users_path ], navigation.fetch("用户管理")
-      assert_equal [ admins_areas_path, admins_hospitals_path ], navigation.fetch("区域管理")
-      assert_equal [ admins_orders_path, admins_categories_path, admins_skills_path, admins_services_path,
-        admins_review_settings_path, admins_complaint_settings_path, admins_booking_settings_path ], navigation.fetch("业务管理")
+        admins_withdrawals_path, admins_commission_settings_path ], navigation.fetch("财务管理")
       assert_equal [ admins_point_accounts_path, admins_point_flows_path, admins_membership_levels_path, admins_membership_roster_path,
         admins_offers_path("coupon"), admins_benefits_path("coupon"), admins_offers_path("plan"), admins_benefits_path("plan"), admins_point_settings_path ], navigation.fetch("营销管理")
-      assert_equal [ admins_apps_path, edit_admins_user_sharing_path,
-        admins_official_account_menus_path, admins_reply_contents_path ], navigation.fetch("应用管理")
-      assert_equal [ admins_page_links_path, admins_mini_program_appearance_path, admins_channel_qrcodes_path, admins_posters_path,
-        admins_group_notices_path, admins_notifications_path ], navigation.fetch("运营管理")
-      assert_equal [ access.first, edit_admins_system_settings_appearance_path, admins_administrators_path,
-        admins_operation_logs_path, admins_system_logs_path, admins_background_jobs_path ], navigation.fetch("系统管理")
+      assert_equal [ admins_apps_path, admins_official_account_menus_path, admins_reply_contents_path,
+        admins_page_links_path, edit_admins_user_sharing_path ], navigation.fetch("应用管理")
+      assert_equal [ admins_channel_qrcodes_path, admins_posters_path, admins_notifications_path, admins_group_notices_path ], navigation.fetch("运营管理")
+      assert_equal [ admins_administrators_path, admins_background_jobs_path, admins_operation_logs_path,
+        admins_system_logs_path, access.first ], navigation.fetch("系统管理")
     end
+    assert_select "#sidebar-menu a[href=?]", admins_administrators_path, text: "后台账号"
     check_personal_appearance(admin)
 
-    [ access ].each do |tabs|
-      tabs.each do |path|
-        get path
-        assert_response :success
-        assert_select "#sidebar-menu .dropdown.active .dropdown-toggle[aria-expanded=true] .nav-link-title", text: "系统管理"
-        assert_select "#sidebar-menu .dropdown-item[aria-current=page][href=?]", tabs.first, count: 1
-        nav_links = css_select("nav[aria-label='系统设置'] a")
-        assert_equal tabs, nav_links.map { |link| link["href"] }
-        expected_labels = %w[微信支付 地图服务 企业微信 机构资料 在线客服 存储设置]
-        assert_equal expected_labels, nav_links.map { |link| link.text.strip }
-        assert_select "nav[aria-label='系统设置'] a.active[aria-current=page]", count: 1 do |links|
-          assert_equal path, links.first["href"]
-        end
+    access.each do |path|
+      get path
+      assert_response :success
+      assert_select "#sidebar-menu .dropdown.active .dropdown-toggle[aria-expanded=true] .nav-link-title", text: "系统管理"
+      assert_select "#sidebar-menu [aria-current=page]", count: 1
+      assert_select "#sidebar-menu .dropdown-item[aria-current=page][href=?]", access.first, text: "系统设置"
+      nav_links = css_select("nav[aria-label='系统设置'] a")
+      assert_equal access, nav_links.map { |link| link["href"] }
+      assert_equal %w[机构资料 在线客服 微信支付 地图服务 企业微信 存储设置 后台外观], nav_links.map { |link| link.text.strip }
+      assert_select "nav[aria-label='系统设置'] a.active[aria-current=page]", count: 1 do |links|
+        assert_equal path, links.first["href"]
       end
+      assert_select "form[data-unsaved=false]", count: 1
+      assert_select "script[src*='admins/settings']", count: 1
     end
     get edit_admins_system_settings_wecom_notifications_path
     assert_select "label[for=notification_settings_webhook_key]", text: "机器人 Key"
@@ -56,7 +55,7 @@ class AdminSettingsPermissionsTest < ActionDispatch::IntegrationTest
     assert_select "button[aria-label=?][title=?]", "查看企业微信群机器人 Key说明", "可填写企业微信群机器人的 Key，也可粘贴完整的 Webhook 地址。"
     get edit_admins_system_settings_path
     assert_response :success
-    assert_select "nav[aria-label='系统设置'] a.active[href=?]", access.last
+    assert_select "nav[aria-label='系统设置'] a.active[href=?]", edit_admins_system_settings_storage_path
     assert_no_changes -> { Admin.order(:id).pluck(:id, :appearance_overrides) } do
       patch admins_system_settings_appearance_path, params: { revision: AppearanceSettings.new.revision, appearance: { navbar_style: "default" } }
       assert_redirected_to edit_admins_system_settings_appearance_path
@@ -77,7 +76,8 @@ class AdminSettingsPermissionsTest < ActionDispatch::IntegrationTest
       assert_select "a[href^='/admins/system_settings']", count: 0
       assert_select "#sidebar-menu .dropdown-toggle", text: /应用管理|运营管理/, count: 0
       assert_select "#sidebar-menu a[href=?]", admins_notifications_path, count: 0
-      assert_select "#sidebar-menu a[href=?]", admins_operation_logs_path
+      assert_select "#sidebar-menu > ul > li.nav-item:not(.dropdown):last-child > a.nav-link[href=?]", admins_operation_logs_path, text: "操作日志"
+      assert_select "#sidebar-menu .dropdown-toggle", text: "系统管理", count: 0
       check_personal_appearance(admin)
 
       assert_no_changes -> { Setting.order(:key).pluck(:key, :settings) } do

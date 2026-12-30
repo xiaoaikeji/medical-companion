@@ -3,6 +3,7 @@
   <%= admin_action_link "修改记录", admins_operation_logs_path(operation: CommissionSettings::ACTION), icon: :history %>
   <%= admin_action_link "服务项目", admins_services_path, icon: :edit if Catalog.access(current_admin, "service", user_access).include?(:manage) %>
 <% end %>
+<%= section_tabs "财务设置", finance_setting_tabs %>
 <% content_for :head do %><%= javascript_include_tag "admins/settings", defer: true %><% end %>
 <%= form_with model: @form, scope: :commission_settings, url: admins_commission_settings_path, method: :patch,
       class: "settings-sheet d-flex flex-column gap-3", data: { admin_form: true, unsaved: @forecast.present? || response.status >= 400 } do |form| %>

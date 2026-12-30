@@ -3,7 +3,10 @@ module Directory
   # serializes opening/closing an area with selecting it as the current default.
   class Change
     class Denied < StandardError; end
-    class Conflict < StandardError; end
+    class Conflict < StandardError
+      # The rejected setting, so its form can point at the field.
+      attr_accessor :field
+    end
 
     NOTICE_EVENTS = Appointments::BuyerNotice::LABELS.keys.to_h { |event| [ event.sub("appointment.", "notice_"), event ] }.freeze
     NOTICE_LABELS = NOTICE_EVENTS.transform_values { |event| Appointments::BuyerNotice::LABELS.fetch(event) }.freeze
@@ -96,12 +99,12 @@ module Directory
           Setting.insert_all([ { key: "notifications" } ], unique_by: :key)
           @notifications = Setting.lock.find_by!(key: "notifications")
         end
-        edits.each { |kind, item| verify!(kind, NOTIFICATION_KEYS.include?(kind) ? @notifications : @booking, item.fetch(:revision)) }
-        values = edits.to_h { |kind, item| [ kind, setting_value(kind, item.fetch(:value)) ] }
+        edits.each { |kind, item| naming(kind) { verify!(kind, NOTIFICATION_KEYS.include?(kind) ? @notifications : @booking, item.fetch(:revision)) } }
+        values = edits.to_h { |kind, item| [ kind, naming(kind) { setting_value(kind, item.fetch(:value)) } ] }
         if values["hospital_enabled"] == false && @booking.settings["hospital_enabled"] == true && !confirm_close
-          raise Conflict, "关闭会影响所有小程序，请确认后再保存"
+          naming("hospital_enabled") { raise Conflict, "关闭会影响所有小程序，请确认后再保存" }
         end
-        values.each { |kind, value| change_setting(kind, value) }
+        values.each { |kind, value| naming(kind) { change_setting(kind, value) } }
       end
     end
 
@@ -161,6 +164,13 @@ module Directory
         @booking ||= Setting.new(key: "booking", settings: {})
         yield
       end
+    end
+
+    def naming(kind)
+      yield
+    rescue Conflict => error
+      error.field ||= kind
+      raise
     end
 
     def verify!(kind, record, revision = @revision)

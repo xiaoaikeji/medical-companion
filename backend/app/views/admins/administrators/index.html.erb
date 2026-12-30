@@ -1,9 +1,9 @@
-<% content_for :title, "管理员" %>
+<% content_for :title, "后台账号" %>
 <% empty = @administrators.empty? %>
 <% content_for :fill_content, "true" if empty %>
 <% filters = { q: @query.presence, status: @status }.compact %>
 
-<%= render layout: "admins/shared/list_page_header", locals: { title: "管理员", icon: :users } do %>
+<%= render layout: "admins/shared/list_page_header", locals: { title: "后台账号", icon: :users } do %>
   <%= link_to new_admins_administrator_path(list_context), class: "btn btn-primary text-nowrap" do %><%= render "layouts/admins/icon", name: :plus %>新增管理员<% end %>
 <% end %>
 

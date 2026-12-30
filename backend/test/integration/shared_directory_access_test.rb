@@ -57,11 +57,11 @@ class SharedDirectoryAccessTest < ActionDispatch::IntegrationTest
   end
 
   def menu_paths
-    [ admins_areas_path, admins_hospitals_path, admins_booking_settings_path, admins_buyer_notices_path ]
+    [ admins_areas_path, admins_hospitals_path, admins_booking_settings_path ]
   end
 
   def read_paths
-    menu_paths + [ admins_area_path(@area), admins_hospital_path(@campus) ]
+    menu_paths + [ admins_buyer_notices_path, admins_area_path(@area), admins_hospital_path(@campus) ]
   end
 
   def assert_directory_read_only
@@ -72,6 +72,7 @@ class SharedDirectoryAccessTest < ActionDispatch::IntegrationTest
     read_paths.each do |path|
       get path
       assert_response :ok
+      assert_select "#sidebar-menu [aria-current=page]", count: 1
       assert_select "#entry-form, #booking-settings-form, #buyer-notices-form, a[href*='/history'], main a[href*='/edit']", count: 0
       assert_select "a[href=?]", new_admins_hospital_path, count: 0
     end
@@ -79,7 +80,9 @@ class SharedDirectoryAccessTest < ActionDispatch::IntegrationTest
     assert_select "#buyer-notices-readonly [role=radiogroup], #buyer-notices input, [data-template-choice]", count: 0
     assert_select "#buyer-notices-readonly", /适用于所有公众号/
     get admins_booking_settings_path
-    assert_select "#booking-settings-readonly", text: /杭州市.*已开启/m
+    assert_select "#booking-settings-readonly input[disabled][aria-label=默认地区][value=?]", @area.full_path
+    assert_select "#booking-settings-readonly input[disabled][aria-label=小程序医院列表][value=已开启]"
+    assert_equal [ admins_booking_settings_path, admins_buyer_notices_path ], css_select("nav[aria-label=业务设置] a").map { |a| a["href"] }
     get admins_area_options_path(q: "杭州")
     assert_response :ok
     assert_includes response.parsed_body.pluck("value"), @area.id.to_s

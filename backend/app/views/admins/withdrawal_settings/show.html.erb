@@ -5,6 +5,7 @@
     <%= admin_action_link "提现记录", admins_withdrawals_path, icon: :wallet %>
   <% end %>
 <% end %>
+<%= section_tabs "财务设置", finance_setting_tabs %>
 <% content_for :head do %><%= javascript_include_tag "admins/settings", defer: true %><% end %>
 <%= form_with model: @form, scope: :withdrawal, url: admins_withdrawal_settings_path, method: :patch,
       class: "settings-sheet d-flex flex-column gap-3", data: { admin_form: true, unsaved: response.status >= 400 } do |form| %>

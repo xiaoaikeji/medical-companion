@@ -232,7 +232,8 @@ class AdminManagementTest < ActionDispatch::IntegrationTest
     patch admins_system_settings_storage_path, params: { storage_settings: invalid.merge(revision: StorageSettings.new.revision,
       secret_key: "another-test-secret") }
     assert_response :unprocessable_content
-    assert_select "#sidebar-menu a[aria-current=page][href=?]", edit_admins_system_settings_wechat_pay_path
+    assert_select "#sidebar-menu a[aria-current=page][href=?]", edit_admins_system_settings_organization_path, text: "系统设置"
+    assert_select "nav[aria-label=系统设置] a.active[href=?]", edit_admins_system_settings_storage_path
     assert_not_includes response.body, "another-test-secret"
     assert_not_includes response.body, "fake-secret-key"
     invalid.each_key do |field|
