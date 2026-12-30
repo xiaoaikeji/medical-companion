@@ -1,5 +1,6 @@
 <script setup>
 import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
+// #ifdef PEIZHEN_PREVIEW
 import { computed, ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import { homeAddress } from '@/utils/native.js'
@@ -73,8 +74,19 @@ async function chooseHome() {
     message.value = error.message
   }
 }
+// #endif
+// #ifndef PEIZHEN_PREVIEW
+import { useLiveBookingPlace } from './live-place.js'
+const {
+  valid, checking, city, home, search, value, message, items, selectedHospitalId,
+  listStatus, statusMessage, hasMore, loading, loadingMore, moreError,
+  canManualHospital, chooseHospital, chooseManual, chooseHome,
+  submitSearch, retry, loadMore, retryMore,
+} = useLiveBookingPlace()
+// #endif
 </script>
 <template>
+  <!-- #ifdef PEIZHEN_PREVIEW -->
   <page-meta :page-style="panel ? 'overflow:hidden' : ''" />
   <view class="care-page bc" :class="{ 'care-second': secondAppearance, 'booking-c place-c': thirdAppearance }" v-if="valid">
     <view class="care-header"
@@ -132,6 +144,75 @@ async function chooseHome() {
       >
     </custom-panel>
   </view>
+  <!-- #endif -->
+  <!-- #ifndef PEIZHEN_PREVIEW -->
+  <view v-if="checking || !valid" class="care-page bc" :class="{ 'care-second': secondAppearance, 'booking-c place-c': thirdAppearance }">
+    <view class="care-header"><custom-page-header :inverse="!secondAppearance && !thirdAppearance" back title="服务地点" /></view>
+    <custom-page-status theme-class="care-state" :kind="checking ? 'loading' : 'error'"
+      :title="checking ? '正在核对服务地区…' : '本次地点选择已失效，请返回预约页重选'" />
+  </view>
+  <view class="care-page bc" :class="{ 'care-second': secondAppearance, 'booking-c place-c': thirdAppearance }" v-else>
+    <view class="care-header"
+      ><custom-page-header :inverse="!secondAppearance && !thirdAppearance" back :title="home ? '本次上门地址' : '选择医院和院区'"
+    /></view>
+    <view class="bc-card" v-if="home">
+      <view class="bc-title">服务所在地</view>
+      <view class="bc-row wechat" @tap="chooseHome">从微信地址选择<text>›</text></view>
+      <view v-if="message" class="bc-alert">{{ message }}</view>
+      <view class="bc-row">服务城市<text class="bc-val">{{ city }}</text></view>
+      <view v-if="secondAppearance || thirdAppearance" class="address-label">本次详细地址</view>
+      <textarea v-if="secondAppearance || thirdAppearance" class="bc-input manual long-entry" :cursor-spacing="130" auto-height
+        maxlength="500" v-model="value" placeholder="区县、街道及详细地址" />
+      <input v-else
+        class="bc-input manual"
+        :cursor-spacing="120"
+        maxlength="500"
+        v-model="value"
+        placeholder="区县、街道及详细地址"
+      />
+      <view class="bc-note">仅用于这次上门。订单提交后，微信地址的更改不影响原单。</view>
+    </view>
+    <template v-else>
+      <view class="bc-card">
+        <view class="bc-title">{{ city }} · 院区查询</view>
+        <input class="bc-input search" :cursor-spacing="120" maxlength="200" confirm-type="search"
+          v-model="search" @confirm="submitSearch" placeholder="搜索医院或院区名称" />
+        <view v-if="listStatus === 'loading'" class="bc-note">正在查找院区…</view>
+        <template v-else-if="listStatus === 'error'">
+          <view class="bc-alert">{{ statusMessage }}</view>
+          <view class="bc-row" aria-role="button" @tap="retry">重新加载<text class="end">›</text></view>
+        </template>
+        <template v-else-if="listStatus === 'closed'">
+          <view class="bc-note">{{ statusMessage }}</view>
+          <view class="bc-row" aria-role="button" @tap="retry">重新加载<text class="end">›</text></view>
+        </template>
+        <view v-else-if="listStatus === 'empty'" class="bc-note">{{ statusMessage }}</view>
+        <template v-else-if="listStatus === 'open'">
+          <view v-for="h in items" :key="h.id" class="bc-row site" :class="{ current: thirdAppearance && selectedHospitalId === h.id }" @tap="chooseHospital(h)">
+            <view v-if="thirdAppearance" class="hospital" aria-hidden="true"><view /></view>
+            <view class="bc-grow"
+              >{{ h.name }}<view class="bc-note">{{ h.address }}</view></view
+            ><text class="end">{{ thirdAppearance && selectedHospitalId === h.id ? '已选' : '›' }}</text></view
+          >
+          <view v-if="hasMore" class="bc-row" aria-role="button" @tap="moreError ? retryMore() : loadMore()">
+            <text class="bc-note">{{ moreError ? '更多院区加载失败，点此重试' : loadingMore ? '正在加载更多院区…' : '加载更多院区' }}</text>
+          </view>
+        </template>
+      </view>
+      <view v-if="canManualHospital" class="bc-card"
+        ><view class="bc-title">其他医院</view>
+        <textarea v-if="secondAppearance || thirdAppearance" class="bc-input manual long-entry" :cursor-spacing="130" auto-height maxlength="100" v-model="value" placeholder="填写医院全名及院区" />
+        <input v-else class="bc-input manual" :cursor-spacing="120" maxlength="100" v-model="value" placeholder="填写医院全名及院区" />
+        <view class="bc-note">仅用于本单，不加入医院库。未明确区县时只匹配全市人员。</view>
+      </view>
+    </template>
+    <view v-if="home || canManualHospital" class="bc-bar"
+      ><view class="bc-primary bc-grow save" @tap="chooseManual">{{
+        home ? '使用这个地址' : '使用手填医院'
+      }}</view></view
+    >
+  </view>
+  <!-- #endif -->
 </template>
 <style scoped>
 .care-second .address-label { margin:18rpx 0 12rpx; font-size:27rpx; }

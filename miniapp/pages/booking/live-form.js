@@ -313,6 +313,7 @@ export function useBookingForm() {
     } else if (error.statusCode === 422 && error.code === 'mobile_verification_required') warn('请先验证下单账号的手机号，再重新试算')
     else if (error.statusCode === 409 && error.code === 'coordination_available') warn('该时段暂时无人可接，请改选服务时间')
     else if (error.statusCode === 409 && error.code === 'duplicate_appointment') warn('已有预约时间重叠，请先核对原单')
+    else if (error.statusCode === 409 && error.code === 'appointment_unavailable') warn('请先到「我的订单」核对同一时段的预约，再检查预约条件和结算方式后重新试算')
     else if (error.statusCode === 403 || error.statusCode === 404) stop('预约条件已变化，请返回重选')
     else warn('未能确认预约条件或费用，请核对资料后重新试算')
   }

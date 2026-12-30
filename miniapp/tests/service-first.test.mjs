@@ -136,14 +136,15 @@ test('详情费用沿用接口单位、金额和须知，按次或按时不能�
   const maxDays = ref(7)
   const page = mount(detail, 'fees,notes,reason,durationLabel', {
     useServiceFavorite: () => ({}),
-    useServiceBrowser: () => ({ item, maxDays }), formatMinutes: n => n + '分钟', money: n => n / 100,
+    useServiceBrowser: () => ({ item, maxDays, bookingRestriction: ref('代办项目暂不支持在线预约') }),
+    formatMinutes: n => n + '分钟', money: n => n / 100,
   })
   assert.equal(page.durationLabel.value, '预计1小时')
   assert.match(page.fees.value[0], /45分钟 ¥30.12/)
   assert.equal(page.fees.value[1], '现场自付')
   assert.match(page.notes.value[0], /上门.*无需服务对象本人参加/)
-  maxDays.value = null
-  assert.match(page.reason.value, /暂未开放/)
+  assert.match(page.reason.value, /代办项目/)
+  assert.equal(page.notes.value[1], page.reason.value)
   item.value = null
   assert.equal(page.fees.value.length + page.notes.value.length, 0)
 })

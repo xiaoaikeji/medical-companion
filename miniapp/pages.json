@@ -37,7 +37,9 @@
     { "path": "pages/staff/arrival", "style": { "navigationStyle": "custom" } },
     { "path": "pages/staff/service", "style": { "navigationStyle": "custom" } },
     { "path": "pages/join/staff", "style": { "navigationStyle": "custom" } },
+    // #endif
     { "path": "pages/booking/index", "style": { "navigationStyle": "custom" } },
+    // #ifdef PEIZHEN_PREVIEW
     { "path": "pages/booking/pay", "style": { "navigationStyle": "custom" } },
     { "path": "pages/booking/result", "style": { "navigationStyle": "custom" } },
     { "path": "pages/orders/after", "style": { "navigationStyle": "custom" } },
@@ -47,8 +49,8 @@
     { "path": "pages/ucenter/closure", "style": { "navigationStyle": "custom" } },
     // #endif
     { "path": "pages/orders/detail", "style": { "navigationStyle": "custom" } },
-    // #ifdef PEIZHEN_PREVIEW
     { "path": "pages/booking/place", "style": { "navigationStyle": "custom" } },
+    // #ifdef PEIZHEN_PREVIEW
     { "path": "pages/orders/change", "style": { "navigationStyle": "custom" } },
     { "path": "pages/orders/extra", "style": { "navigationStyle": "custom" } },
     // #endif

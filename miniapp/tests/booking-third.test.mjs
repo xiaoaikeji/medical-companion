@@ -16,7 +16,8 @@ const ref = value => ({ value })
 const computed = read => ({ get value() { return read() } })
 function page(name, context, fields) {
   const body = readFileSync(new URL('../pages/booking/' + name + '.vue', import.meta.url), 'utf8')
-    .split('<script setup>')[1].split('</script>')[0].replace(/^import .*$/gm, '')
+    .split('<script setup>')[1].split('</script>')[0]
+    .replace(/\/\/ #ifndef PEIZHEN_PREVIEW[\s\S]*?\/\/ #endif/g, '').replace(/^import .*$/gm, '')
   return runInNewContext(body + '\n;({' + fields + '})', { ref, computed, reactive: v => v, watch() {}, ...context })
 }
 

@@ -153,12 +153,10 @@ const otherFees = computed(() => [props.item.excluded || props.item.feeNotice])
       <custom-consultation><view class="help">还有疑问？联系平台 ›</view></custom-consultation>
     </view>
   </view>
-  <!-- #ifdef PEIZHEN_PREVIEW -->
   <view class="space" />
   <view class="bottom">
     <button class="reserve" :class="{ 'reserve-disabled': disabled }" :disabled="disabled" hover-class="press" @tap="emit('book')">{{ action }}</button>
   </view>
-  <!-- #endif -->
 </template>
 
 <style scoped>

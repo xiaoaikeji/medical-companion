@@ -450,7 +450,7 @@ test('hide discards pending results, return always re-reads, and unload shuts do
   assert.equal(p.writes.length, 1)
 })
 
-test('source wiring keeps PEIZHEN_PREVIEW intact with live A/B/C favorite bindings, no mocks, no booking button, and no storage', () => {
+test('live A/B/C keep booking and favorites separate from preview actions and storage', () => {
   assert.doesNotMatch(favoriteSource, /setStorage|getStorage|removeStorage|localStorage|sessionStorage|mock/)
   assert.match(detailVue, /import \{ useServiceFavorite \} from '\.\/favorite\.js'/)
 
@@ -467,7 +467,8 @@ test('source wiring keeps PEIZHEN_PREVIEW intact with live A/B/C favorite bindin
   assert.match(dbuyPreview, /toggleSave\('s:' \+ id\)/)
   assert.match(dbuyPreview, /class="dbtn"/)
   assert.match(dbuyLive, /v-if="favoriteVisible" class="favorite"[\s\S]*?@tap="tapFavorite"[\s\S]*?\{\{ favoriteLabel \}\}/)
-  assert.doesNotMatch(dbuyLive, /dbtn|book|toggleSave|saved\(/)
+  assert.doesNotMatch(dbuyLive, /toggleSave|saved\(|@tap="book"/)
+  assert.match(dbuyLive, /class="dbtn"[^>]*@tap="openBooking"/)
 
   assert.match(detailThirdVue, /favoriteVisible:\s*Boolean,\s*favoriteLabel:\s*String,\s*favoriteDisabled:\s*Boolean/)
   const thirdMeta = sectionBetween(detailThirdVue, '<view class="meta">', '</view>\n      <!-- #ifdef PEIZHEN_PREVIEW -->')
@@ -476,6 +477,7 @@ test('source wiring keeps PEIZHEN_PREVIEW intact with live A/B/C favorite bindin
   assert.match(thirdMetaPreview, /emit\('save'\)/)
   assert.match(thirdMetaLive, /v-if="favoriteVisible" class="save"[\s\S]*?@tap="emit\('save'\)"[\s\S]*?favoriteLabel/)
   assert.doesNotMatch(thirdMetaLive, /reserve|book/)
-  assert.match(detailThirdVue, /<!-- #ifdef PEIZHEN_PREVIEW -->\s*<view class="space" \/>\s*<view class="bottom">[\s\S]*?class="reserve"[\s\S]*?<!-- #endif -->/)
+  assert.match(detailThirdVue, /<view class="space" \/>\s*<view class="bottom">[\s\S]*?class="reserve"[^>]*emit\('book'\)/)
+  assert.match(detailVue, /:action="bookingAction" :disabled="!canBook" @book="openBooking"/)
   assert.doesNotMatch(detailThirdVue, /@\/mock\/|store\/local\.js/)
 })

@@ -104,7 +104,8 @@ import { appName } from '@/store/app-configuration.js'
 import { formatMinutes } from '@/utils/catalog.js'
 import { money } from '@/utils/format.js'
 
-const { area, item, status, maxDays, retry, refresh } = useServiceBrowser('detail')
+const { area, item, status, maxDays, retry, refresh, canBook, bookingRestriction: reason,
+  bookingAction, openBooking } = useServiceBrowser('detail')
 const {
   visible: favoriteVisible,
   favorite: isFavorite,
@@ -115,12 +116,11 @@ const {
 } = useServiceFavorite({ item, area })
 const error = false
 const region = computed(() => area.value?.path)
-const reason = computed(() => maxDays.value ? '' : '暂未开放新预约')
 const booking = computed(() => ({ advance: item.value?.advance, reason: reason.value }))
 const durationLabel = computed(() => item.value?.duration)
 const notes = computed(() => !item.value ? [] : [
   [item.value.locationType === 'home' ? '上门' : '到院', item.value.requiresPresence ? '需服务对象本人参加' : '无需服务对象本人参加'].join(' · '),
-  maxDays.value ? '最远可约到 ' + maxDays.value + ' 天后，具体以排班为准。' : reason.value,
+  reason.value || '最远可约到 ' + maxDays.value + ' 天后，具体以排班为准。',
 ])
 const overtimeNote = computed(() => {
   const overtime = item.value?.overtime
@@ -163,7 +163,7 @@ watch(item, () => { failedImage.value = null })
     <detail-third v-else-if="thirdAppearance && area && item" :item="item" :region="region" :booking="booking"
       :app-name="appName" :duration="durationLabel" :notes="notes" :overtime-note="overtimeNote"
       :favorite="isFavorite" :favorite-visible="favoriteVisible" :favorite-label="favoriteLabel"
-      :favorite-disabled="favoriteDisabled" @save="tapFavorite" />
+      :favorite-disabled="favoriteDisabled" @save="tapFavorite" :action="bookingAction" :disabled="!canBook" @book="openBooking" />
     <template v-else-if="area && item">
   <!-- #endif -->
       <view class="dhero">
@@ -218,6 +218,7 @@ watch(item, () => { failedImage.value = null })
         <!-- #endif -->
         <!-- #ifndef PEIZHEN_PREVIEW -->
         <view v-if="favoriteVisible" class="favorite" aria-role="button" :aria-disabled="favoriteDisabled" @tap="tapFavorite"><text class="star bc-star" :class="{ filled: isFavorite }" aria-hidden="true" />{{ favoriteLabel }}</view>
+        <view class="dbtn" aria-role="button" :aria-disabled="!canBook" :class="{ disabled: !canBook }" hover-class="pressed" @tap="openBooking">{{ bookingAction }}</view>
         <!-- #endif -->
       </view>
       <!-- #ifdef PEIZHEN_PREVIEW -->

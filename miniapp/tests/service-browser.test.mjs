@@ -717,6 +717,28 @@ test('首页、列表和详情共用当前封面，切城换号或重新读取�
   }
 })
 
+test('三种外观从当前服务和地区进入预约，游客先登录，缺版本、停约、切区和连点均不放行', async () => {
+  for (const theme of ['A', 'B', 'C']) {
+    for (const state of ['guest', 'buyer', 'old', 'closed', 'agency', 'changing', 'hidden']) {
+      const p = mount('detail', { id: '8' }, theme)
+      p.signedIn.value = state !== 'guest'
+      await p.sync()
+      p.pending.at(-1).resolve({ item: { ...item(8), version: state === 'old' ? undefined : 0, requiresPresence: state !== 'agency' }, maxDays: state === 'closed' ? null : 7 })
+      await tick()
+      p.events.length = 0
+      if (state === 'changing') p.savingArea.value = true
+      if (state === 'hidden') p.hide()
+      if (state === 'closed') assert.match(p.bookingRestriction.value, /暂未开放/)
+      if (state === 'agency') assert.match(p.bookingRestriction.value, /代办项目/)
+      if (state === 'old') assert.match(p.bookingRestriction.value, /刷新/)
+      p.openBooking()
+      p.openBooking()
+      const expected = state === 'guest' ? ['/pages/ucenter/login'] : state === 'buyer' ? ['/pages/booking/index?id=8&area=3'] : []
+      assert.deepEqual(p.events, expected, theme + ' ' + state)
+    }
+  }
+})
+
 test('详情按分、预计时长和项目原值展示，停售、失效或卸载后不留旧值', async () => {
   const p = mount('detail', { id: '8' })
   await p.sync()

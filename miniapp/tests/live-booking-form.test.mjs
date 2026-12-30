@@ -514,7 +514,7 @@ test('编辑或切换身份收回试算，明确未受理才允许重新核对�
   assert.equal(switched.valid.value, false)
   assert.equal(switched.d.phone, '')
   assert.equal(switched.paths().includes('appointments'), false)
-  for (const [error, pattern] of [[invalid, /重新试算/], [{ statusCode: 409, data: { code: 'coordination_available' } }, /改选/],
+  for (const [error, pattern] of [[invalid, /我的订单.*同一时段.*重新试算/], [{ statusCode: 409, data: { code: 'coordination_available' } }, /改选/],
     [{ statusCode: 422, data: { code: 'mobile_verification_required' } }, /验证/]]) {
     const ui = await prepared([error, options])
     await ui.confirmBooking()

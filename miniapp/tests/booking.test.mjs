@@ -1088,7 +1088,8 @@ test('D13 → C15 核实中交接、失去资格或中断后，迟到成功仅�
 
 test('C03 refusing an address or receiving an unsupported city keeps the typed address and return key', async () => {
   const source = readFileSync(new URL('../pages/booking/place.vue', import.meta.url), 'utf8')
-  const script = source.split('<script setup>')[1].split('</script>')[0].replace(/^import .*$/gm, '')
+  const script = source.split('<script setup>')[1].split('</script>')[0]
+    .replace(/\/\/ #ifndef PEIZHEN_PREVIEW[\s\S]*?\/\/ #endif/g, '').replace(/^import .*$/gm, '')
   const place = { key: 'owner-booking' }
   let returns = 0
   const uni = { chooseAddress: async () => { throw { errMsg: 'cancel' } } }

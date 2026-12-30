@@ -264,6 +264,19 @@ export function useServiceBrowser(view) {
     if (cards.value.some(row => row.id === key)) visit('/pages/service/detail?id=' + key)
   }
 
+  const bookingRestriction = computed(() => {
+    if (!maxDays.value) return '暂未开放新预约'
+    if (item.value?.version === undefined) return '项目信息未确认，请刷新后再试'
+    if (!item.value.requiresPresence) return '代办项目暂不支持在线预约，请联系客服'
+    return ''
+  })
+  const canBook = computed(() => detail && !bookingRestriction.value && item.value?.id === id && !!area.value && !status.value)
+  const bookingAction = computed(() => !canBook.value ? '暂停预约' : signedIn.value ? '立即预约' : '登录后预约')
+  function openBooking() {
+    if (!canBook.value) return
+    visit(signedIn.value ? '/pages/booking/index?id=' + id + '&area=' + area.value.id : '/pages/ucenter/login')
+  }
+
   function openShortcut(item) {
     if (!home || !ready.value) return
     if (secondAppearance.value) {
@@ -385,6 +398,7 @@ export function useServiceBrowser(view) {
   return {
     area, category, categories, cards, item, maxDays, status, more, directory, focus,
     select, openDirectory, openService, banner, openBanner, shortcuts, openShortcut, nextPage, retry, refresh,
+    canBook, bookingRestriction, bookingAction, openBooking,
     location, openAreas, closeAreas, selectArea, priceGroups, openFeedback,
   }
 }
