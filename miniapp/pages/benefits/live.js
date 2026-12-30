@@ -11,13 +11,27 @@ import { readMembershipBenefits, readCouponScope } from '@/request/benefit-scope
 import { readPoints } from '@/request/points.js'
 import { readPointBatches } from '@/request/point-batches.js'
 import { readPointOperations } from '@/request/point-operations.js'
-import { readCoupons } from '@/request/coupons.js'
+import { readCoupons, claimCoupon } from '@/request/coupons.js'
 import { readCouponOffers } from '@/request/coupon-offers.js'
 import { membershipView, purchaseView, operationView, batchView, dueSoon, couponView } from './display.js'
 
 const readers = {
   fees: readMembershipPurchases, operations: readPointOperations, batches: readPointBatches,
   owned: readCoupons, offers: readCouponOffers,
+}
+function claimKey() {
+  const part = () => Math.random().toString(36).slice(2, 12).padEnd(10, '0')
+  return 'coupon_' + Date.now().toString(36) + '_' + part() + part()
+}
+function sameCoupon(row, item) {
+  return ['id', 'name', 'scope', 'minimum', 'discount', 'points', 'starts_at', 'expires_at'].every(k => row[k] === item[k])
+}
+const claimErrors = {
+  coupon_offer_changed: '活动已更新，请核对最新条件',
+  coupon_sold_out: '本次活动的券已领完',
+  coupon_claim_limit: '已达到本账号领取上限',
+  coupon_claim_closed: '本次领券已结束',
+  invalid_coupon_claim: '请重新核对领券活动',
 }
 function blankPages() {
   const pages = {}
@@ -38,6 +52,11 @@ export function useBenefits({ tab, records }) {
   const choice = ref(0)
   const expandedId = ref(null)
   const scopeText = ref('')
+  const claiming = ref(false)
+  const claimNotice = ref('')
+  const review = shallowRef(null)
+  // 只在原页、原身份内记住活动版本与本次意图，迟到或断网后不能自动改用新键。
+  const attempts = new Map()
   const now = ref(0)
   const valid = computed(() => ready.value && signedIn.value && configurationStatus.value === 'ready')
   const status = computed(() => blocked.value || (failed.value ? '暂时无法读取，请重试' : '正在读取…'))
@@ -61,12 +80,15 @@ export function useBenefits({ tab, records }) {
     ready.value = failed.value = opening = false
     pages.value = blankPages()
     member.value = points.value = area.value = null
+    claimNotice.value = ''
+    review.value = null
     sections = []
     collapse()
   }
   function stop(reason) {
     blocked.value = reason
     owner = role = null
+    attempts.clear()
     clear()
   }
   function allowed() {
@@ -205,7 +227,14 @@ export function useBenefits({ tab, records }) {
       const owned = key === 'owned'
       const items = pages.value[key].items.filter(row => !owned || !secondAppearance.value ||
         ['expired', 'used', 'replaced'].includes(row.status) === (choice.value === 2))
-      return { key, owned, title: owned ? '我的优惠券' : '领券中心', tickets: items.map(couponView) }
+      return { key, owned, title: owned ? '我的优惠券' : '领券中心', tickets: items.map(row => {
+        const ticket = couponView(row)
+        if (owned) return ticket
+        const previous = attempts.get(row.id)
+        const retry = previous?.version === row.version
+        const action = claiming.value || review.value ? '' : !retry ? '领取' : previous.verified ? '再次领取' : '重试领取'
+        return { ...ticket, version: row.version, visit: epoch, action }
+      }) }
     })
   })
 
@@ -223,7 +252,7 @@ export function useBenefits({ tab, records }) {
     try {
       const item = await asBuyer(role, readCouponScope, id)
       if (!current(ticket) || request !== scopeRequest) return
-      if (['name', 'scope', 'minimum', 'discount', 'points', 'starts_at', 'expires_at'].some(k => row[k] !== item[k])) throw Error()
+      if (!sameCoupon(row, item)) throw Error()
       if (item.status !== row.status) {
         const old = pages.value.owned
         setPage('owned', { ...old, items: old.items.map(c => c.id === id ? { ...row, status: item.status } : c) })
@@ -233,6 +262,67 @@ export function useBenefits({ tab, records }) {
       if (current(ticket) && request === scopeRequest) scopeText.value = '暂时无法核对适用范围，收起后可重试'
     }
   }
+
+  async function collect(id, version, visit) {
+    if (!usable() || tab.value !== 'coupons' || visit !== epoch || claiming.value || review.value ||
+        (secondAppearance.value && choice.value !== 0)) return
+    const offer = pages.value.offers.items.find(item => item.id === id && item.version === version)
+    if (!offer) return
+    const previous = attempts.get(id)
+    const attempt = previous?.version === version && !previous.verified ? previous : { version, key: claimKey() }
+    attempts.set(id, attempt)
+    claiming.value = true
+    claimNotice.value = '正在领取…'
+    collapse()
+    try {
+      try {
+        const receipt = await asBuyer(role, claimCoupon, { ...offer, owner }, attempt.key)
+        if (!current(visit)) return
+        review.value = { id, receipt }
+        claimNotice.value = '正在核对领取结果…'
+      } catch (error) {
+        if (!current(visit)) return
+        const known = Object.prototype.hasOwnProperty.call(claimErrors, error.code) && claimErrors[error.code]
+        if (known || error.statusCode === 404) {
+          attempts.delete(id)
+          claimNotice.value = known || '该活动已不可用'
+        } else {
+          claimNotice.value = '领取结果未确认，请先核对我的优惠券'
+        }
+      }
+      await readResult()
+    } finally {
+      claiming.value = false
+    }
+  }
+
+  async function readResult() {
+    const ticket = ++epoch
+    collapse()
+    pages.value = blankPages()
+    await Promise.all([more('offers'), more('owned')])
+    if (!current(ticket) || !review.value) return
+    const { id, receipt } = review.value
+    try {
+      // 回执编号是持有券号，与活动编号、名称无关。若不在首页，按原券单独核对。
+      const found = pages.value.owned.items.find(item => item.id === receipt.id)
+      const item = found || await asBuyer(role, readCouponScope, receipt.id)
+      if (!current(ticket)) return
+      if (!sameCoupon(receipt, item)) throw Error()
+      const actual = couponView(item)
+      claimNotice.value = '已领取「' + actual.name + '」 · ' + actual.status + ' · ' + actual.period
+      attempts.get(id).verified = true
+      review.value = null
+    } catch {
+      if (current(ticket)) claimNotice.value = '已收到领券回执，暂时无法核对持有记录'
+    }
+  }
+  async function retryResult() {
+    if (!usable() || !review.value || claiming.value) return
+    claiming.value = true
+    try { await readResult() } finally { claiming.value = false }
+  }
   return { valid, status, failed, reload, account, member, area, pages, more, openHistory, fees, points, movements, lots,
-    frozen, choice, selectFilter, expandedId, expand, countText, couponBlocks, scopeText }
+    frozen, choice, selectFilter, expandedId, expand, countText, couponBlocks, scopeText,
+    claiming, claimNotice, collect, retryResult, needsReview: computed(() => !!review.value) }
 }

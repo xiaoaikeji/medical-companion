@@ -45,7 +45,8 @@ export function benefitPage(query, replies, appearance = 'A', role = buyer) {
   Object.assign(context, evaluate('pages/benefits/live.js', context, 'useBenefits'))
   const page = evaluate('pages/benefits/index.vue', context,
     'tab, records, valid, status, failed, reload, account, member, area, pages, more, openHistory, fees, points, movements, lots,' +
-    'frozen, choice, selectFilter, expandedId, expand, countText, couponBlocks, scopeText')
+    'frozen, choice, selectFilter, expandedId, expand, countText, couponBlocks, scopeText,' +
+    'claiming, claimNotice, collect, retryResult, needsReview')
   hooks.load(query)
   return { ...session, ...page, ...hooks, navigation,
     changed(field) {

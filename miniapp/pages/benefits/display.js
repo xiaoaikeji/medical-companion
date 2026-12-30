@@ -67,7 +67,8 @@ export function couponView(row) {
     threshold: row.minimum ? '满 ' + money(row.minimum) + ' 元' : '无门槛',
     discount: money(row.discount), points: row.points ? '可与积分同用' : '不可叠加积分',
     period: row.days ? '领取后 ' + row.days + ' 天有效' : time(row.starts_at) + ' 至 ' + time(row.expires_at),
-    claimPeriod: [row.claim_from && time(row.claim_from) + ' 起领', row.claim_until && time(row.claim_until) + ' 截止领取']
+    claimPeriod: [row.days && '预计 ' + time(row.expires_at) + ' 到期', row.claim_from && time(row.claim_from) + ' 起领',
+      row.claim_until && time(row.claim_until) + ' 截止领取']
       .filter(Boolean).join(' · '),
     names: row.scope_names?.join('、') || '', state: row.status, status: statuses[row.status],
   }

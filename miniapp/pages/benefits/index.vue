@@ -30,7 +30,8 @@ const tab = ref('member')
 const records = ref(false)
 const title = { member: '会员中心', points: '我的积分', coupons: '我的优惠券' }
 const { valid, status, failed, reload, account, member, area, pages, more, openHistory, fees, points, movements, lots,
-  frozen, choice, selectFilter, expandedId, expand, countText, couponBlocks, scopeText } = useBenefits({ tab, records })
+  frozen, choice, selectFilter, expandedId, expand, countText, couponBlocks, scopeText,
+  claiming, claimNotice, collect, retryResult, needsReview } = useBenefits({ tab, records })
 
 // #ifdef PEIZHEN_PREVIEW
 onLoad((q) => {
@@ -554,6 +555,10 @@ function scenario(e) {
       <view v-else class="bc-hero">
         <view class="bc-head">{{ countText }}</view><view class="bc-sub">单笔最多使用一张，优惠券与会员减免二选一</view>
       </view>
+      <view v-if="claimNotice" class="bc-alert bc-spaced" role="alert">
+        {{ claimNotice }}
+        <view v-if="needsReview && !claiming" class="bc-row bc-link" @tap="retryResult">重新核对领取结果 ›</view>
+      </view>
       <view v-for="block in couponBlocks" :key="block.key" :class="secondAppearance ? '' : 'bc-card'">
         <view v-if="!secondAppearance" class="bc-title">{{ block.title }}</view>
         <view v-for="ticket in block.tickets" :key="ticket.id" :class="secondAppearance ? 'ticket' : 'bc-row'">
@@ -565,11 +570,21 @@ function scenario(e) {
               </view>
               <view class="bc-grow ticket-info">
                 <view class="name">{{ ticket.name }}</view>
-                <view class="bc-note">{{ ticket.scope }} · {{ ticket.points }}</view>
+                <view class="bc-note">{{ ticket.scope }}{{ secondAppearance && !block.owned ? '' : ' · ' + ticket.points }}</view>
                 <view class="bc-note">{{ ticket.period }}</view>
                 <view v-if="ticket.claimPeriod" class="bc-note">{{ ticket.claimPeriod }}</view>
                 <view v-if="ticket.names" class="bc-note">{{ ticket.names }}</view>
               </view>
+              <template v-if="!secondAppearance && !block.owned && ticket.action">
+                <view v-if="thirdAppearance" class="coupon-claim" aria-role="button" hover-class="bc-press"
+                  @tap.stop="collect(ticket.id, ticket.version, ticket.visit)"><text>{{ ticket.action }}</text></view>
+                <view v-else class="bc-line claim" @tap="collect(ticket.id, ticket.version, ticket.visit)">{{ ticket.action }}</view>
+              </template>
+            </view>
+            <view v-if="secondAppearance && !block.owned" class="ticket-foot">
+              <view class="ticket-fold bc-grow">{{ ticket.points }}</view>
+              <view v-if="ticket.action" class="claim" hover-class="gold-press"
+                @tap="collect(ticket.id, ticket.version, ticket.visit)">{{ ticket.action }}</view>
             </view>
             <view v-if="block.owned" :class="secondAppearance ? 'ticket-foot' : 'bc-between'" @tap="expand('owned', ticket.id)">
               <view class="ticket-fold bc-grow bc-link">{{ expandedId === ticket.id ? '收起' : '使用条件' }} ›</view>
