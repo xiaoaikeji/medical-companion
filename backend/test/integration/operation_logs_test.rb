@@ -166,6 +166,46 @@ class OperationLogsTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "service and point details keep labels beside values and put the operation time last" do
+    root = create_authorized_admin!(username: "log_layout_root")
+    login(root)
+    service = Log.create!(category: "catalog", source: "admin", action: "service.save", status: "success", actor_type: "Admin",
+      actor_id: root.id, target_type: "Service", target_id: 1, ip_address: "127.0.0.1", request_id: "f29da08c-4395-4ee8-839d-3642f5519733",
+      details: { "reason" => "按院区实际耗时调整服务内容与收费说明", "version" => 3,
+        "before" => { "name" => "门诊全程陪诊", "duration" => 240, "price" => 29_800, "requirements" => [ [ 1, 2 ] ] },
+        "after" => { "name" => "门诊全程陪诊与取药代办（含检查报告领取及复诊预约协助）", "duration" => 300, "price" => 36_800, "requirements" => [ [ 1, 2 ], [ 3 ] ] } })
+    get admins_operation_log_path(service)
+    assert_response :success
+    assert_select ".card-body > .admin-detail-fields > .admin-detail-field:last-child dt", "操作时间"
+    assert_select ".list-group-item dl" do
+      assert_select "div.d-flex > dt", text: "修改前"
+      assert_select "div.d-flex > dd", text: "门诊全程陪诊"
+    end
+    assert_select ".list-group-item [aria-label=查看条件组说明]", 1
+    points = Log.create!(category: "points", source: "admin", action: "points.adjust", status: "success", actor_type: "Admin",
+      actor_id: root.id, target_type: "User", target_id: User.create!(platform: "wechat").id,
+      details: { "operation_id" => 1234567890, "delta" => -1500, "balance" => 98_765_432, "correction_id" => 42 })
+    get admins_operation_log_path(points)
+    assert_response :success
+    assert_select ".admin-detail-field dt", "本次纠正"
+    assert_select ".admin-detail-field dt + dd", text: /-1500/
+    assert_select ".admin-detail-field dt + dd", text: /98765432/
+    assert_select ".admin-detail-field dt + dd", text: /原操作 #42.*本次 #1234567890/m
+  end
+
+  test "system records tell an empty log from a filter with no match" do
+    login(create_authorized_admin!(username: "system_log_root"))
+    get admins_system_logs_path
+    assert_select ".empty-title", "暂无系统记录"
+    get admins_system_logs_path, params: { status: "failed" }
+    assert_select ".empty-title", "没有符合条件的系统记录"
+    Log.record!(source: "console", category: "security", action: "admin.create")
+    Log.record!(source: "system", category: "payment", action: "wechat_pay.gateway_error", status: "failed",
+      details: { "reason" => "微信支付网关返回了无法识别的应答" })
+    get admins_system_logs_path
+    assert_select "tbody tr", 2
+  end
+
   private
 
   def login(admin)

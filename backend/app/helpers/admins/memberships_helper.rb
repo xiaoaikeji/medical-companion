@@ -79,6 +79,35 @@ module Admins::MembershipsHelper
       "pending" => "待审核", "approved" => "审核通过，等待处理", "rejected" => "已驳回" }.fetch(row.state)
   end
 
+  # Unknown states stay neutral so that a new one still renders.
+  def member_state_badge(row, text = member_transaction_state(row))
+    tone = { "completed" => "green", "active" => "green", "success" => "green", "created" => "yellow", "pending" => "yellow",
+      "paying" => "azure", "approved" => "azure", "reconcile" => "orange", "failed" => "red" }.fetch(row.state, "secondary")
+    tone = "orange" if row.payment["issue"]
+    tag.span(text, class: "badge bg-#{tone}-lt text-wrap")
+  end
+
+  def member_refund_badge(item, text)
+    tone = { "requested" => "yellow", "approved" => "azure", "processing" => "azure", "succeeded" => "green",
+      "unknown" => "orange", "failed" => "red" }.fetch(item["status"], "secondary")
+    tone = "orange" if item["issue"] || item["follow_up"].present?
+    tag.span(text, class: "badge bg-#{tone}-lt text-wrap")
+  end
+
+  # Names follow the catalog permission. Without it the stored code is shown alone.
+  def member_service_names(values)
+    @member_catalog ||= begin
+      Catalog.source ? Catalog.options(admin: current_admin).items : {}
+    rescue Catalog::Error
+      {}
+    end
+    spans = values.map do |id, suffix|
+      name = @member_catalog[id]&.name&.split(" · ")&.first
+      tag.span([ name ? "#{name}（#{id}）" : id, suffix ].compact.join(" "))
+    end
+    tag.div(safe_join(spans), class: "d-flex flex-wrap column-gap-3 row-gap-1") if spans.any?
+  end
+
   def member_exceptions(item)
     item["exceptions"] || item.fetch("overrides", {}).map do |id, rule|
       rule == "off" ? "#{id} 关闭" : "#{id} #{member_yuan(rule['minimum'])} #{member_yuan(rule['discount'])}"

@@ -25,24 +25,24 @@
       <div class="list-group-item py-3">
         <div class="row align-items-center gy-2">
           <div class="col-12 col-md-5 text-break">
-            <h3 class="mb-1"><%= render "admins/shared/list_text", fit: true, text: row[:title] %></h3>
+            <h3 class="mb-1"><%= row[:title] %></h3>
             <% if group.fetch("items").many? %>
               <details class="text-secondary">
                 <summary>查看 <%= group.fetch("items").size %> 项服务</summary>
                 <div class="mt-1"><%= pass_usage_items(group) %></div>
               </details>
             <% else %>
-              <div class="text-secondary"><%= render "admins/shared/list_text", fit: true, text: pass_usage_items(group) %></div>
+              <div class="text-secondary"><%= pass_usage_items(group) %></div>
             <% end %>
             <% if group["reference_cents"] %>
               <div class="text-secondary small">单次退款参考 <%= financial_amount(group["reference_cents"]) %></div>
             <% end %>
           </div>
           <div class="col-12 col-md-7">
-            <dl class="row g-0 mb-0">
+            <dl class="row gx-3 gy-1 g-md-0 mb-0">
               <% labels.each do |key, label| %>
                 <% value = row.fetch(key) %>
-                <div class="col">
+                <div class="col-6 col-md d-flex d-md-block align-items-baseline gap-2">
                   <dt class="small text-secondary fw-normal"><span class="visually-hidden"><%= label %></span><span class="d-md-none" aria-hidden="true"><%= label %></span></dt>
                   <dd class="<%= class_names("mb-0 fs-3", "text-secondary" => value.to_i.zero?, "fw-semibold" => value.to_i.positive?, "text-orange" => key == :held && value.to_i.positive?) %>"><%= value || "—" %></dd>
                 </div>

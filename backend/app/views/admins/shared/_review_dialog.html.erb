@@ -11,7 +11,7 @@
           <%= f.hidden_field :segment, value: segment, data: { version: data.dig("cash", "version") } %>
           <%= hidden_field_tag :confirm_review, "1", disabled: true %>
         <% end %>
-        <header class="modal-header py-2 gap-2 px-3 px-lg-4">
+        <header class="modal-header py-2 gap-2 ps-3 ps-lg-4">
           <% if local_assigns[:show_mobile_status] %>
             <div class="d-flex flex-column flex-sm-row align-items-start align-items-sm-center gap-1 gap-sm-2 min-w-0">
               <h2 class="modal-title" id="<%= modal_id %>-title"><%= heading %></h2>
@@ -25,9 +25,7 @@
             <span class="visually-hidden">正在试算</span>
           </span>
           <button type="button" class="btn btn-sm btn-ghost-secondary invisible" data-to="1">返回首步</button>
-          <button type="button" class="btn btn-icon btn-ghost-secondary" data-bs-dismiss="modal" aria-label="关闭">
-            <%= render "layouts/admins/icon", name: :close %>
-          </button>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
         </header>
         <nav class="pt-3 pb-2 px-lg-4 border-bottom" aria-label="审核步骤">
           <ol class="steps steps-counter mb-0">

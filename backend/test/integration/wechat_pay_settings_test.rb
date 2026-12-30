@@ -15,6 +15,7 @@ class WechatPaySettingsTest < ActionDispatch::IntegrationTest
     settings = WechatPaySettings.new
     assert settings.save(old.merge("revision" => settings.revision), actor: admin)
     get edit_admins_system_settings_wechat_pay_path
+    assert_select "form.settings-sheet .settings-row #wechat_pay_verification_id"
     replacement = old.merge("merchant_id" => "1900000002", "v3_api_key" => SecureRandom.hex(16),
       "revision" => WechatPaySettings.new.revision)
     patch admins_system_settings_wechat_pay_path, params: { wechat_pay: replacement }
@@ -217,5 +218,22 @@ class WechatPaySettingsTest < ActionDispatch::IntegrationTest
     values.except(*WechatPaySettings::PUBLIC_FIELDS).each_value do |value|
       value.lines.map(&:strip).reject(&:empty?).each { |part| assert_not_includes response.body, part }
     end
+  end
+
+  test "a rejected V2 save keeps the certificate removal choice without echoing secrets" do
+    admin = create_authorized_admin!(username: "pay_removal")
+    post admin_session_path, params: { admin: { username: admin.username, password: Admin::DEFAULT_PASSWORD } }
+    v2 = payment_settings("v2")
+    settings = WechatPaySettings.new
+    assert settings.save(v2.merge("revision" => settings.revision), actor: admin)
+    input = { revision: WechatPaySettings.new.revision, version: "v2", merchant_id: v2.fetch("merchant_id"),
+      notify_origin: "http://insecure.example.org", remove_v2_certificate: "1" }
+    patch admins_system_settings_wechat_pay_path, params: { wechat_pay: input }
+    assert_response :unprocessable_content
+    assert_select "#wechat_pay_remove_v2_certificate[type=checkbox][checked]"
+    assert_no_payment_secrets(v2)
+    patch admins_system_settings_wechat_pay_path, params: { wechat_pay: input.merge(revision: "stale") }
+    assert_response :unprocessable_content
+    assert_select "#wechat_pay_remove_v2_certificate[type=checkbox]:not([checked])"
   end
 end

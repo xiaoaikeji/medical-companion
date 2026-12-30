@@ -52,7 +52,9 @@ class SkillDirectoryTest < ActionDispatch::IntegrationTest
     get new_admins_skill_path(kind: 2)
     assert_select "select#skill_kind option[value='2'][selected]"
     get edit_admins_skill_path(row)
-    assert_select "input#skill_kind[disabled][value=资质]"
+    assert_select "label[for=skill_kind]", text: "类型"
+    assert_select ".user-select-none[title=资质] > input#skill_kind.form-control.pe-none[disabled][value=资质]:not([name]):not([readonly])"
+    assert_select "input[name='skill[kind]']", count: 1
     assert_select "input[name='skill[kind]'][type=hidden][value='2']"
     post admins_skills_path, params: { skill: @fields.merge(note: "保留草稿") }
     assert_response :unprocessable_content
@@ -77,7 +79,11 @@ class SkillDirectoryTest < ActionDispatch::IntegrationTest
     source = { service_id: service.id, service_list: filters }
     get admins_service_path(service, filters)
     assert_select "a[href=?]", admins_skill_path(row, source), text: row.name
+    assert_select ".admin-detail-field dd .badge.bg-secondary-lt", text: "暂停服务"
+    get new_admins_service_path
+    assert_select "#service_category_id option[value='']", count: 1, text: "请选择服务分类"
     get admins_skill_path(row, source)
+    assert_select ".list-group-item .badge.bg-secondary-lt", text: "暂停服务"
     assert_select "main .container-xl > section.card.mb-3", count: 2
     assert_select "main .container-xl > section.card:last-of-type .list-group-item", count: 1
     assert_select "section.card.flex-fill", count: 0

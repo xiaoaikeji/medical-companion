@@ -18,11 +18,17 @@
   <% if decision.in?(%w[partial extra]) %>
     <div class="row g-2 mb-3">
       <% { refund: "本笔核退金额", commission: "核定佣金" }.each do |key, text| %>
+        <% locked = key == :refund && row.paid.zero? %>
         <div class="col-sm-6">
-          <%= label_tag "#{dialog}-#{key}", text, class: "form-label required" %>
-          <div class="input-group input-group-flat">
-            <%= number_field_tag "termination[#{key}]", (0 if key == :refund && row.paid.zero?), min: 0, step: "0.01", required: true,
-                  readonly: key == :refund && row.paid.zero?, id: "#{dialog}-#{key}", class: "form-control", inputmode: "decimal" %>
+          <%= label_tag "#{dialog}-#{key}", text, class: class_names("form-label", required: !locked) %>
+          <div class="<%= class_names("input-group input-group-flat", "user-select-none" => locked) %>">
+            <% if locked %>
+              <%= hidden_field_tag "termination[#{key}]", 0, id: nil %>
+              <%= number_field_tag nil, 0, disabled: true, id: "#{dialog}-#{key}", class: "form-control pe-none" %>
+            <% else %>
+              <%= number_field_tag "termination[#{key}]", nil, min: 0, step: "0.01", required: true,
+                    id: "#{dialog}-#{key}", class: "form-control", inputmode: "decimal" %>
+            <% end %>
             <span class="input-group-text">元</span>
           </div>
         </div>

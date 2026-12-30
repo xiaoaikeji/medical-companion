@@ -15,7 +15,7 @@
 <section class="card mb-3">
   <div class="card-header flex-wrap gap-2">
     <h2 class="card-title mb-0">请假信息</h2>
-    <span class="badge bg-blue-lt"><%= flow::STATES.fetch(state) %></span>
+    <%= render "state_badge", state: state %>
     <% if state == "pending" %>
       <% if pending.zero? && @items.none? { |i| i["result"] == "reject" } %>
         <% actions << [ "approved", "通过请假", "请假期间继续暂停接新单。", :check ] %>

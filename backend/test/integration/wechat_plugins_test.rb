@@ -40,6 +40,17 @@ class WechatPluginsTest < ActionDispatch::IntegrationTest
   end
   teardown { remove_wechat_stubs }
 
+  test "插件列表的重置与管理插件并排" do
+    get admins_plugins_path(app_id: @b.id)
+    assert_select ".card-header", count: 1 do
+      assert_select "a[href=?]", admins_app_path(@b, tab: "plugins"), text: "管理插件"
+      assert_select "a[href=?]", admins_plugins_path, text: "重置筛选"
+    end
+    @rows[@a.appid] = [ { "appid" => "wxabcdefabcdefabcd", "nickname" => "腾讯位置服务地图路线规划与院内导航插件（长名称版本）", "status" => 2, "version" => "12.34.567" },
+      { "appid" => "wxPending0000000000", "nickname" => "直播组件", "status" => 1 } ]
+    get admins_app_path(@a, tab: "plugins")
+  end
+
   test "插件申请按应用分开，拒绝时回原页保留输入，写超时不自动重发" do
     get admins_plugins_path
     assert_select ".empty-title", "请选择小程序"

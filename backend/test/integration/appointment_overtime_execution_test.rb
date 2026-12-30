@@ -180,6 +180,17 @@ class AppointmentOvertimeExecutionTest < ActionDispatch::IntegrationTest
       labels.each { |label| assert_select "#{card} [data-field-group='#{stage}'] dt", text: label }
     end
   end
+  test "an unused segment keeps its fixed refund in a labelled readonly field" do
+    split
+    number = claim(@last, nil)
+    sign_in @desk
+    get admins_order_path(@parent, segment: @last.id, extra_number: number, extra_decision: "approve")
+    assert_select "#extra-review label.form-label[for='extra-fixed-amount']", text: "拟退金额"
+    assert_select ".user-select-none > #extra-fixed-amount.form-control.pe-none[disabled][value='50']:not([name]):not([readonly])", count: 1
+    assert_select "[id='extra-fixed-amount']", count: 1
+    assert_select "#extra-review [name='extra_review[amount]']", count: 0
+    assert_select "#overtime details .timeline-event-card", text: /补款单 #{@last.order_no} · 退款单 #{number}/
+  end
   test "closed without refund creates one new linked application and preserves the failed request" do
     used(completed: true)
     approve(@first, 3100, amount: "28")

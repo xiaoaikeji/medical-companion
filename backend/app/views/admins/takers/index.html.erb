@@ -38,7 +38,7 @@
         <th class="px-2 col-xl-1">姓名</th>
         <th class="px-2">对外昵称</th>
         <th class="px-2 list-column-phone">联系电话</th>
-        <th class="px-2">主地区</th>
+        <th class="px-2 w-1 text-nowrap">主地区</th>
         <th class="px-2">服务范围</th>
         <th class="px-2 w-1 text-nowrap">账号绑定</th>
         <th class="px-2 list-column-status">人员状态</th>
@@ -53,11 +53,14 @@
             <td class="px-2 list-name-wide"><%= render "admins/shared/list_text", text: row.name, fit: true, url: detail %></td>
             <td class="px-2" data-label="对外昵称"><div class="flex-fill min-w-0"><%= render "admins/shared/list_text", text: row.nickname, fit: true %></div></td>
             <td class="px-2 marketing-summary text-nowrap flex-wrap" data-label="联系电话"><%= taker_phone(row) %></td>
-            <td class="px-2" data-label="主地区"><div class="flex-fill min-w-0"><%= render "admins/shared/list_text", text: row.area.fullname, fit: true %></div></td>
-            <td class="px-2" data-label="服务范围"><div class="flex-fill min-w-0"><%= render "admins/shared/list_text", text: row.range_label(@areas), fit: true %></div></td>
+            <td class="px-2" data-label="主地区"><div class="flex-fill min-w-0"><%= render "admins/shared/list_text", text: row.area.fullname %></div></td>
+            <td class="px-2" data-label="服务范围"><div class="flex-fill min-w-0"><%= render "admins/shared/list_text", text: row.range_label(@areas), fit: true, multiline: true %></div></td>
             <td class="px-2 text-nowrap" data-label="账号绑定"><%= row.user_id ? "已绑定" : "未绑定" %></td>
             <td class="px-2 marketing-status"><%= taker_badge(row) %></td>
-            <td class="px-2 text-nowrap" data-label="建档时间"><%= admin_list_time(row.created_at) %></td>
+            <td class="px-2 text-nowrap" data-label="建档时间">
+              <% date, time = admin_list_time(row.created_at).split %>
+              <span class="d-xl-block d-xxl-inline"><%= date %></span> <span><%= time %></span>
+            </td>
             <td class="px-2 marketing-actions"><div class="d-flex flex-wrap flex-xl-nowrap gap-1">
               <%= admin_action_link "详情", detail, icon: :eye, classes: "btn-sm px-1 px-xxl-2 btn-info" %>
               <%= admin_action_link "排班", schedule_admins_taker_path(row, @context), icon: :clock, classes: "btn-sm px-1 px-xxl-2" %>

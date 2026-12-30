@@ -5,11 +5,11 @@
   <%= stylesheet_link_tag "service_directory" %>
   <%= javascript_include_tag "admins/service_filters", defer: true %>
 <% end %>
-<div id="service-directory" class="d-flex flex-column flex-fill">
+<div id="service-directory" class="d-flex flex-column flex-fill" data-category-directory="state" data-directory-error="未能更新服务列表，请重试。">
   <%= render layout: "admins/shared/list_page_header", locals: { title: "服务项目", icon: :settings } do %>
     <% if @manage %><%= admin_action_link "新增服务", new_admins_service_path(@context), icon: :plus, classes: "btn-primary" %><% end %>
   <% end %>
-  <% categories = service_category_filters(@tree, @filters[:category_id]) %>
+  <% categories = category_level_filters(@tree, @filters[:category_id]) %>
   <% rows = [{ label: "服务状态", key: :state, options: Service::STATES, selected: @filters[:state] }] %>
   <% rows.concat(categories) %>
   <%= render "admins/shared/list_filters", id: "service-filters", label: "服务筛选条件",

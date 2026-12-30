@@ -1,0 +1,3 @@
+<%# locals: (state:) %>
+<% tone = { "pending" => "orange", "approved" => "green", "rejected" => "red", "withdrawn" => "secondary", "ended" => "azure" }.fetch(state) %>
+<span class="badge bg-<%= tone %>-lt"><%= Appointments::Leave::STATES.fetch(state) %></span>

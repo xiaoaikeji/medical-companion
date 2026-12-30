@@ -262,7 +262,9 @@ class NotificationTemplateMessagesTest < ActionDispatch::IntegrationTest
     assert_equal %w[修改 开启 设为重要 解除], row.css("td:last-child button").map { |button| button.text.strip }
     assert_equal 4, row.css("td:last-child button.btn-sm svg").size
     assert_empty row.css("td:not(:last-child) [data-notice-field]")
-    assert_select "[data-notice-url] [data-template-feedback]", count: 1
+    assert_select "[data-notice-url] [data-template-feedback][aria-live=polite]", count: 1
+    assert_includes response.body, 'data-feedback-icon="success"'
+    assert_includes response.body, 'data-feedback-icon="danger"'
     assert_select "#template-binding [data-template-choice]", count: 1
     assert_select "#template-binding [data-template-preview]", count: 1
     assert_select "#template-binding .modal-dialog-scrollable [data-template-guide]"

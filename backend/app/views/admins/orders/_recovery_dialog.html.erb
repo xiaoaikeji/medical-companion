@@ -25,9 +25,10 @@
   <%= render "layouts/admins/icon", name: icon %><%= title %>
 </button>
 <%= render "admins/shared/enhanced_select_assets" if review %>
-<%= render layout: "admins/shared/action_dialog", locals: { modal_id: dialog, title: title, fields: fields, scope: :recovery_review,
+<%= render layout: "admins/shared/action_dialog", locals: { modal_id: dialog, title: title, scope: :recovery_review,
       url: recovery_review_admins_order_path(order, @context), icon: icon, scrollable: true, reopen: input.present?,
       submit_label: review ? "确认办理" : (correction ? "确认冲正" : "提交核准") } do |f| %>
+  <div class="mb-3"><%= render "admins/shared/field_rows", fields: fields, full: ["提交依据"] %></div>
   <% { row_id: row.id, version: row.lock_version, reference: reference }.each do |key, value| %>
     <%= f.hidden_field key, value: value, id: nil %>
   <% end %>

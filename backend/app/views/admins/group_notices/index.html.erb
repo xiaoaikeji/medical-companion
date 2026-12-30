@@ -2,6 +2,7 @@
 <% empty = @templates.empty? %>
 <% content_for :fill_content, "true" if empty %>
 <%= render layout: "admins/shared/list_page_header", locals: { title: "通知列表", icon: :bell } do %>
+  <% if @kind %><%= render "admins/shared/filter_reset_button", url: admins_group_notices_path %><% end %>
   <%= link_to new_admins_group_notice_path(event: @kind), class: "btn btn-primary text-nowrap" do %><%= render "layouts/admins/icon", name: :plus %>新增模板<% end %>
 <% end %>
 
@@ -13,7 +14,6 @@
 </section>
 
 <section class="<%= class_names("card", "flex-fill" => empty) %>" aria-label="通知模板">
-  <%= render "admins/shared/filter_reset", url: admins_group_notices_path if @kind %>
   <% if empty %>
     <%= render "admins/shared/list_empty", icon: :bell, title: "暂无通知模板",
       description: (@kind ? "当前事件没有通知模板。" : "新增模板后，可为业务事件配置通知。") %>
@@ -36,7 +36,7 @@
           <% edit_url = edit_admins_group_notice_path(row, event: @kind, **list_page_params) %>
           <tr>
             <%= admin_list_id(row.id) %>
-            <td class="px-2">
+            <td class="list-name-wide px-2">
               <%= render "admins/shared/list_text", fit: true, text: row.name, url: edit_url %>
             </td>
             <td class="px-2" data-label="类型">企业微信</td>

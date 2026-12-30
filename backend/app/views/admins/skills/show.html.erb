@@ -35,7 +35,7 @@
       <% @services.each do |item| %>
         <div class="list-group-item d-flex align-items-center justify-content-between gap-2">
           <%= render "admins/shared/list_text", text: item.name, url: admins_service_path(item, @context.except(:service_id, :service_list).merge(skill_id: row.id, related: @pagy.page)) %>
-          <span class="text-secondary text-nowrap"><%= Service::STATES[item.state] %></span>
+          <span class="badge flex-shrink-0 bg-<%= item.enabled? ? (item.state == "selling" ? "success" : "warning") : "secondary" %>-lt"><%= Service::STATES[item.state] %></span>
         </div>
       <% end %>
     </div>

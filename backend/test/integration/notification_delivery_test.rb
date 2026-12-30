@@ -94,6 +94,47 @@ class NotificationDeliveryTest < ActionDispatch::IntegrationTest
     assert_not_includes row.payload.to_json, "demo-group-b-key"
   end
 
+  test "详情标注内容和尝试历史，列表在窄屏保留目标、时间和状态" do
+    row = task
+    Notifications::Delivery.run(row.id)
+    get admins_notification_path(row)
+    assert_select "[data-notification-message] dt", text: "失败环节", count: 1
+    assert_select "[data-notification-message] dt", text: "原因", count: 1
+    assert_select "dd .text-danger", text: /请核对群机器人设置/
+    post retry_failed_admins_notification_path(row), params: { message_ids: [ "msg_1" ] }
+    get admins_notification_path(row)
+    assert_select "dt", text: "创建时间"
+    assert_select "dt", text: "文字内容", count: 2
+    assert_select ".card-header .badge", count: 3
+    assert_select "[data-notification-message] .card-header h2 + .badge", count: 2
+    assert_select "dt", text: "目标"
+    assert_select "details summary", /之前的尝试（1 次）/
+    assert_select "details dt", text: "尝试时间"
+    assert_select "details dd", text: /请核对群机器人设置/
+    assert_not_includes response.body, "channel_rejected"
+    get admins_notifications_path
+    assert_select "tbody .d-sm-none .badge", count: 1
+    assert_select "tbody .d-md-none", text: row.payload.dig("target", "label")
+    assert_select "tbody .d-lg-none", text: /\A\s*\d{4}-\d{2}-\d{2} \d{2}:\d{2}\s*\z/
+    assert_select "main a", text: "重置筛选", count: 0
+    %w[failed group_skips interval_skips].each do |view|
+      get admins_notifications_path(view: view)
+      assert_select ".page-header a[href=?]", admins_notifications_path, text: "重置筛选"
+      assert_select "main a", text: "重置筛选", count: 1
+    end
+  end
+  test "微信历史记录从页头重置，详情按字段显示完整内容" do
+    WechatNotificationEvent.create!(app: @account, kind: "violation", event_key: "audit:event", message: "第一行\n第二行", status: "failed", error_code: 93000)
+    get admins_wechat_notifications_path
+    assert_select "main a", text: "重置筛选", count: 0
+    get admins_wechat_notifications_path(app_id: @account.id)
+    assert_select ".page-header a[href=?]", admins_wechat_notifications_path, text: "重置筛选"
+    assert_select ".modal-header h2 + .badge", text: "发送失败"
+    assert_select ".modal dt", text: "状态", count: 0
+    assert_select ".modal dt", text: "通知内容"
+    assert_select ".modal dd", text: /第一行\s+第二行/
+    assert_select ".modal dt:last-of-type", text: "通知时间"
+  end
   test "低权限拒绝直接查看和补发" do
     row = task
     sign_in Admin.create!(username: "notify_operator", role: "operator")

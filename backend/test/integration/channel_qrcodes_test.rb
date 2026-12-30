@@ -193,4 +193,51 @@ class ChannelQrcodesTest < ActionDispatch::IntegrationTest
     get admins_channel_qrcodes_path(app_id: @a.id, q: "住院")
     assert_select "td.d-none.d-sm-table-cell", text: "1"
   end
+
+  test "保存被拒时页头回复按钮按草稿显示，返回与取消保留列表参数" do
+    config = Notifications::AccountConfiguration.new(@a)
+    reply = config.save_reply!({ name: "草稿回复", revision: config.revision,
+      messages: [ { id: "welcome", type: "text", content: { text: "欢迎" } } ] }, actor: @admin)
+    submit(form, "草稿渠道")
+    code = OfficialAccountQrcode.sole
+    list = admins_channel_qrcodes_path(app_id: @a.id, q: "草稿", page: 1)
+    get edit_admins_app_channel_qrcode_path(@a, code, q: "草稿", page: 1)
+    assert_select ".page-header [data-reply-new].d-none[disabled]"
+    assert_select ".page-header [data-reply-edit].d-none[disabled]"
+    patch admins_app_channel_qrcode_path(@a, code, q: "草稿", page: 1),
+      params: { reply_binding: { mode: "both", reply_id: reply[:id], revision: "stale" } }
+    assert_response :unprocessable_content
+    assert_select ".page-header [data-reply-new]:not(.d-none):not([disabled])"
+    assert_select ".page-header [data-reply-edit]:not(.d-none):not([disabled])"
+    assert_select "#channel-reply option[selected][value=?]", reply[:id]
+    assert_select ".page-header a[href=?]", list, text: "返回列表"
+    assert_select ".card-footer a[href=?]", list, text: "取消"
+  end
+  test "新增与配置回复页共用字段版式，固定名称完整显示" do
+    name = "北院区检查楼与门诊楼之间的无障碍通行路线咨询"
+    key = form
+    submit(key, name)
+    code = OfficialAccountQrcode.sole
+    layout = -> { css_select(".card-body > .row .col-md-6 .form-label").map { |node| node.text.squish.delete_suffix(" *") } }
+    get new_admins_app_channel_qrcode_path(@a)
+    new_layout = layout.call
+    assert_identity = lambda do
+      assert_select "input#channel-account[data-channel-account][disabled]:not([name])[value=?]", @a.display_name
+      assert_select "input#channel-appid[data-channel-appid][disabled]:not([name])[value=?]", @a.appid
+      assert_select ".page-header button[type=button][data-reply-new] ~ button[type=button][data-reply-edit] ~ a", text: "返回列表"
+      assert_select "[data-reply-new]", count: 1
+      assert_select "[data-reply-edit]", count: 1
+      assert_select "form [data-reply-new], form [data-reply-edit]", count: 0
+    end
+    assert_identity.call
+    assert_select "input[name='official_account_qrcode[name]'][required]:not([disabled]):not([readonly])"
+    get edit_admins_app_channel_qrcode_path(@a, code, q: "北院区", page: 1)
+    assert_equal %w[公众号 AppID 渠道码名称 扫码时发送 回复内容], new_layout
+    assert_equal new_layout, layout.call
+    assert_identity.call
+    assert_select "input#official_account_qrcode_name[data-channel-name][disabled]:not([name])[value=?]", name
+    assert_select "label[for=official_account_qrcode_name]", "渠道码名称"
+    assert_select "input[name='official_account_qrcode[name]']", count: 0
+    assert_select ".card-footer a[href=?]", admins_channel_qrcodes_path(app_id: @a.id, q: "北院区", page: 1), text: "取消"
+  end
 end

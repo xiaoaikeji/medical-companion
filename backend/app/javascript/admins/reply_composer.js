@@ -138,26 +138,32 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   let previewTimer, previewVersion = 0;
+  const previewNote = text => node("div", "text-secondary text-break", text);
   function drawPreview() {
-    read(); preview.replaceChildren();
+    read();
     if (root.dataset.preview) {
       clearTimeout(previewTimer);
       const version = ++previewVersion;
+      // Keep the last rendered text until the new one arrives, so typing does not blank the panel.
+      if (!preview.hasChildNodes()) preview.append(previewNote("正在生成预览…"));
       previewTimer = setTimeout(async () => {
         try {
           const result = await request(root.dataset.preview, "POST", { notification_content: { messages: reply.messages } });
           if (version !== previewVersion) return;
-          for (const text of result.texts) {
+          const boxes = result.texts.map(text => {
             const box = node("div", "card card-body mb-2 text-break", text);
             box.style.whiteSpace = "pre-wrap";
-            preview.append(box);
-          }
+            return box;
+          });
+          preview.replaceChildren(...(boxes.length ? boxes : [previewNote("当前示例无文字内容")]));
         } catch (e) {
-          if (version === previewVersion) preview.textContent = e.message;
+          if (version === previewVersion) preview.replaceChildren(previewNote(e.message));
         }
       }, 180);
       return;
     }
+    preview.replaceChildren();
+    if (!reply.messages.length) preview.append(previewNote("添加消息后在这里预览"));
     reply.messages.forEach(m => {
       const box = node("div", "card card-body mb-2 text-break"); box.style.whiteSpace = "pre-wrap";
       const rendered = window.NotificationVariables ? window.NotificationVariables.render(m.content.text, variables, examples) : m.content.text;
@@ -236,7 +242,7 @@ document.addEventListener("DOMContentLoaded", () => {
         miniSelect.previousElementSibling.htmlFor = miniSelect.id;
         field(body, "页面路径", "pagepath", m.content.pagepath);
         const label = node("label", "form-label required mb-0", "卡片封面（上传到当前公众号）");
-        const coverHeader = node("div", "d-flex flex-wrap align-items-center gap-1 mb-2");
+        const coverHeader = node("div", "d-flex align-items-center gap-1 mb-2");
         coverHeader.append(label, root.querySelector("[data-reply-cover-help]").content.cloneNode(true));
         const coverControls = node("div", "d-flex flex-wrap align-items-center gap-3");
         coverControls.dataset.replyCoverControls = "true";
@@ -246,7 +252,7 @@ document.addEventListener("DOMContentLoaded", () => {
         thumbImg.alt = "当前卡片封面";
         thumbImg.onerror = () => { thumbBox.hidden = true; };
         thumbBox.append(thumbImg);
-        const file = node("input", "btn-check");
+        const file = node("input", "btn-check w-0");
         file.type = "file";
         file.accept = root.dataset.coverTypes;
         file.id = "cover-" + newId();
@@ -347,7 +353,9 @@ document.addEventListener("DOMContentLoaded", () => {
   async function request(url, method, data) {
     const headers = { Accept: "application/json", "X-CSRF-Token": document.querySelector("meta[name='csrf-token']")?.content || "" };
     if (!(data instanceof FormData)) { headers["Content-Type"] = "application/json"; data = JSON.stringify(data); }
-    const response = await fetch(url, { method, headers, body: data });
+    const response = await fetch(url, { method, headers, body: data }).catch(() => {
+      throw new Error("网络连接失败，请检查网络后重试");
+    });
     const result = await response.json().catch(() => {
       throw new Error("未收到有效响应，请刷新页面后重试");
     });

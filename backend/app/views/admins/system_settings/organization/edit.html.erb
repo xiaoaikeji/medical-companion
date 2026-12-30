@@ -48,10 +48,13 @@
           help: "填写并保存后显示在小程序首页。清空并保存后收起机构公告。" } do %>
       <%= f.text_area :announcement, class: "form-control", rows: 4 %>
     <% end %>
-    <%= render "admins/shared/single_image_field", form: f, image: image, label: "机构图片",
-          limit: MediaUpload::PURPOSES.fetch(:content_image).fetch(:limit) / 1.megabyte,
-          modal_id: "organization-image", variant: :tile, ratio: "ratio-16x9", fit: "object-contain",
-          settings_row: true, inline: true, compact_picker: true, size_hint: "建议使用 16:9 的横图。" %>
+    <%# Contain the visually hidden file input, which keeps its native width and widens 320px screens. %>
+    <div class="position-relative overflow-hidden mx-n1 px-1">
+      <%= render "admins/shared/single_image_field", form: f, image: image, label: "机构图片",
+            limit: MediaUpload::PURPOSES.fetch(:content_image).fetch(:limit) / 1.megabyte,
+            modal_id: "organization-image", variant: :tile, ratio: "ratio-16x9", fit: "object-contain",
+            settings_row: true, inline: true, compact_picker: true, size_hint: "建议使用 16:9 的横图。" %>
+    </div>
   <% end %>
 <% end %>
 <%= render "admins/shared/image_modal", image: image, modal_id: "organization-image" if image %>

@@ -25,7 +25,7 @@
         <div class="text-danger">原单已取消，待核实全额退款及权益处理。<%= flow::REASONS[@plan["responsibility"]] %>。</div>
       <% end %>
     <% elsif @exit_pending %>
-      <%= render "admins/shared/field_rows", fields: { "申请退出" => @invited_name, "退出原因" => exit_data["reason"] } %>
+      <%= render "admins/shared/field_rows", fields: { "申请退出" => @invited_name, "退出原因" => exit_data["reason"] }, full: ["退出原因"] %>
       <div class="mt-2">审核期间保留原安排，服务人员仍需履约。</div>
       <% if @editable_change %>
         <% actions["approve"] = [ "同意退出", "解除原安排，立即收回原人员的资料权限。请在原单与下单人重新协调。", :check ] %>
@@ -34,12 +34,13 @@
     <% else %>
       <% if @open_change %>
         <% facts = { "申请事项" => { "replace" => "换人", "reschedule" => "改期" }[@plan["kind"]],
-             "申请原因" => @plan["reason"], "期望开始" => (admin_list_time(Time.zone.iso8601(requested)) if requested) }.compact %>
+             "期望开始" => (admin_list_time(Time.zone.iso8601(requested)) if requested) }.compact %>
         <% if @plan["state"].in?(%w[proposed received]) %>
           <% facts.merge!("方案人员" => "#{@plan["nickname"]} · ##{@plan['taker_id']}", "方案时间" => admin_list_time(Time.zone.iso8601(@plan["at"])),
                "答复截止" => (@plan["due"] ? admin_list_time(Time.zone.iso8601(@plan["due"])) : "收到后 #{@plan['minutes']} 分钟内，最晚到方案开始时间")) %>
         <% end %>
-        <%= render "admins/shared/field_rows", fields: facts, spacious: true if facts.any? %>
+        <% facts["申请原因"] = @plan["reason"] if @plan["reason"].present? %>
+        <%= render "admins/shared/field_rows", fields: facts, full: ["申请原因"], spacious: true if facts.any? %>
       <% end %>
       <% if @time_change %>
         <% if @review %>

@@ -546,6 +546,7 @@ class AppointmentReviewTest < ActionDispatch::IntegrationTest
     assert_select "#review-#{a[:id]}.gap-3 > section.card", count: 3
     assert_select "#review-#{a[:id]} > #low-#{a[:id]}.card > .card-header", text: /差评跟进/
     assert_select "#review-#{a[:id]} > #appeal-#{claim['no']}.card > .card-header", text: /评价申诉/
+    %w[申诉编号 提交时间 申诉原因].each { |label| assert_select "#appeal-#{claim['no']} .card-body dt", text: label }
     assert_select "#review-#{a[:id]} .card-header .btn-sm", count: 0
     assert_equal 1, response.body.scan("需要核实路程").size
     assert_plain_copy

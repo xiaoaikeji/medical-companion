@@ -343,6 +343,7 @@ class AppointmentCompensationTest < ActionDispatch::IntegrationTest
     assert_select "#compensation", text: /地铁换乘/
     assert_select "#compensation .card-header .btn:not(.btn-sm)[data-bs-target='#compensation-decision']"
     assert_select "#compensation-decision input[name='compensation_review[amount]']:not([value])"
+    assert_select "#compensation-decision .admin-detail-field.g-col-md-6", count: 6
     path = compensation_review_admins_order_path(@row, cancellation: "compensation", page: 2)
     data = { version: @row.reload.lock_version, decision: "approved", checked: "1", reason: "双方核对行程" }
     post path, params: { compensation_review: data.merge(user_id: @other.id) }

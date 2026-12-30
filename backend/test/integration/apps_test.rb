@@ -182,6 +182,18 @@ class AppsTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "窄屏应用列表保留 AppID，详情按左右排版且时间在后" do
+    sign_in create_authorized_admin!(username: "app_layout_admin")
+    app = App.create!(provider: "wechat", appid: "wx0123456789abcdef", nickname: "小艾长者就医陪诊与家庭关怀服务小程序",
+      memo: "备注内容较长时需要完整换行显示，不能截断，也不能挤走时间。" * 2)
+    get admins_apps_path
+    assert_select "td .app-compact-appid", "AppID #{app.appid}"
+    assert_select "td .app-compact-platform", app.platform_label
+    assert_select "td .app-compact-created", /创建时间/
+    get admins_app_path(app)
+    assert_equal %w[AppSecret 备注 创建时间 更新时间], css_select(".admin-detail-field dt").map { |node| node.text.strip }
+  end
+
   test "先按平台和类型选择账号，详情保留来源筛选，抖音仅支持小程序" do
     sign_in create_authorized_admin!(username: "app_scope_admin")
     app = App.create!(provider: "wechat", app_type: "official_account", appid: "wxStore", nickname: "门店")
@@ -194,12 +206,42 @@ class AppsTest < ActionDispatch::IntegrationTest
     get admins_app_path(app, list: params)
     assert_select "a[href=?]", admins_apps_path(params), text: /返回列表/
     assert_includes response.body, api_wechat_official_account_messages_path(appid: app.appid)
+    get edit_admins_app_path(app)
+    assert_select "#app_appid.form-control[disabled][value=wxStore]:not([name]):not([readonly])"
+    assert_select "#app-form input[type=hidden][name='app[appid]'][value=wxStore]:not([id])", count: 1
+    url = css_select("#callback-url").sole["value"]
+    assert url.end_with?(api_wechat_official_account_messages_path(appid: app.appid))
+    assert_select "#callback-url.form-control.pe-none[disabled]:not([readonly]):not([name])"
+    assert_select "#app-form button[type=button][data-callback-copy][data-bs-toggle=clipboard][data-bs-target='#callback-url'][aria-label=复制服务器地址]"
+    assert_select "[data-callback-copy-status][role=status]", text: ""
+    assert_select "[data-callback-copy-manual][hidden][tabindex='0']", text: url
+    assert_select "script[src*='admins/app_type']", count: 1
+    get new_admins_app_path
+    assert_select "#app_appid[name='app[appid]'][required]:not([disabled]):not([readonly])"
+    assert_select "#callback-url, [data-callback-copy]", count: 0
     post admins_apps_path, params: { app: { provider: "douyin", app_type: "official_account", appid: "invalid", appsecret: "new-app-fixture-only" } }
     assert_response :unprocessable_content
     assert_select "#app_type-error", text: /抖音仅支持小程序/
     assert_app_secret "未配置", "new-app-fixture-only"
   end
 
+  test "新增和编辑应用按区块分卡，仍是一个表单和一组操作" do
+    sign_in create_authorized_admin!(username: "app_cards_admin")
+    program = App.create!(provider: "wechat", appid: "wxCardsProgram")
+    official = App.create!(provider: "wechat", app_type: "official_account", appid: "wxCardsOfficial")
+    { new_admins_app_path => :hidden, edit_admins_app_path(official) => :shown, edit_admins_app_path(program) => nil }.each do |path, callback|
+      get path
+      assert_select "#app-form.d-flex.flex-column.gap-3:not(.card)" do
+        assert_select "> section.card", count: 2
+        assert_select "> section.card > .card-header:not(.border-top) .card-title", count: 2
+        assert_select "> fieldset#official-account-callback > section.card > .card-header:not(.border-top)", count: callback ? 1 : 0
+        assert_select "> fieldset#official-account-callback[hidden][disabled]", count: callback == :hidden ? 1 : 0
+        assert_select "> div.card", count: 1
+        assert_select "> div.card > .card-body.btn-list.justify-content-center [data-admin-submit]", count: 1
+      end
+      assert_select "#app-form form, #app-form .card .card", count: 0
+    end
+  end
   test "启用要求平台验证成功，清除覆盖后恢复本应用部署密钥" do
     sign_in create_authorized_admin!(username: "boss")
     key = "MINI_APP_WECHAT_wxDemo_APPSECRET"

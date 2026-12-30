@@ -1,15 +1,16 @@
-<%# Required: form, field, label, field_data (IntegrationSettings.form_field). Optional: record, choices, enhanced_select, placeholder, help, disabled, required, optional, rows, pem, show_source, settings. %>
+<%# Required: form, field, label, field_data (IntegrationSettings.form_field). Optional: record, choices, enhanced_select, placeholder, help, disabled, required, optional, rows, pem, show_source, settings, full_label (accessible name when the visible label omits context). %>
 <% record = local_assigns[:record]; choices = local_assigns[:choices] unless field_data.write_only %>
 <% settings = local_assigns[:settings] %>
 <% source_label, source_color = configuration_source(field_data.source) %>
 <% source_label, source_color = ["选填", "secondary"] if local_assigns[:optional] && field_data.source == "未配置" %>
 <% error_id = ("#{field}-error" if record && record.errors[field].any?) %>
 <% required = local_assigns[:required] %>
+<% full_label = local_assigns[:full_label] %>
 <% source_color = "secondary" if settings && field_data.source == "未配置" %>
 <% caption = capture do %>
   <div class="<%= class_names("d-flex flex-wrap align-items-center", settings ? "gap-1" : "gap-2 mb-2") %>">
     <%= form.label field, label, class: class_names("form-label mb-0", required: required) %>
-    <% if local_assigns[:help] %><%= render "admins/shared/field_help", text: help, label: "查看#{label}说明" %><% end %>
+    <% if local_assigns[:help] %><%= render "admins/shared/field_help", text: help, label: "查看#{full_label || label}说明" %><% end %>
     <% if field_data.write_only %>
       <span class="badge bg-<%= field_data.configured ? "success" : "secondary" %>-lt" data-credential-status><%= field_data.status %></span>
       <% if field_data.source %><span class="badge bg-danger-lt" data-credential-warning><%= source_label %></span><% end %>
@@ -33,7 +34,7 @@
     <% input_options = { value: nil, class: input_class, autocomplete: "off", autocapitalize: "off", autocorrect: "off", spellcheck: false,
           placeholder: placeholder, disabled: local_assigns[:disabled], required: required,
           data: { write_only: true, credential_pem: (true if local_assigns[:pem]) },
-          aria: { describedby: error_id, invalid: (true if error_id) } } %>
+          aria: { label: full_label, describedby: error_id, invalid: (true if error_id) } } %>
     <% if local_assigns[:pem] && settings %>
       <%= form.text_area field, **input_options, rows: 2, class: "#{input_class} font-monospace" %>
     <% else %>

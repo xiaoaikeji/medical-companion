@@ -343,6 +343,12 @@ class AppointmentPassReturnTest < ActionDispatch::IntegrationTest
     assert_raises(Catalog::Error) { decide(old) }
     quote = estimate
     assert_equal [ "recommended" ], quote.basis.dig("level", "options").keys
+    sign_in @desk
+    get admins_order_path(@row, pass_number: @number, pass_decision: "approve")
+    assert_select "#pass-review label[for='pass_return_choice']", text: "会员等级处理"
+    assert_select ".user-select-none > #pass_return_choice.form-control.pe-none[disabled][value='保留为#{quote.basis.dig("level", "name")}']:not([name]):not([readonly])", count: 1
+    assert_select "[id='pass_return_choice']", count: 1
+    assert_select "#pass-review [name='pass_return[choice]']", count: 0
     assert_raises(Catalog::Error) { decide(quote, changes: { "choice" => "manual:basic" }, note: NOTE) }
     decide(quote)
     assert_equal %w[paid gold independent], account.current.values_at("source", "level", "purchase")

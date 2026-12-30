@@ -5,7 +5,7 @@
     <th scope="col" class="px-2">事项</th>
     <th scope="col" class="px-2">等级变化</th>
     <th scope="col" class="px-2">取得方式</th>
-    <th scope="col" class="px-2">关联单号</th>
+    <th scope="col" class="col-xl-2 px-2">关联单号</th>
     <% if handled.any? %>
       <th scope="col" class="px-2">经办人</th>
       <th scope="col" class="px-2">操作原因</th>
@@ -28,9 +28,9 @@
         </td>
         <td class="px-2 text-wrap text-break" data-label="等级变化">
           <% if details["from"] == details["to"] %>
-            <span class="text-secondary"><%= render "admins/shared/list_text", text: "仍为#{details['to']}" %></span>
+            <span class="text-secondary">仍为<%= details['to'] %></span>
           <% else %>
-            <%= render "admins/shared/list_text", text: "#{details['from']} → #{details['to']}" %>
+            <%= details['from'] %> → <%= details['to'] %>
           <% end %>
         </td>
         <td class="px-2" data-label="取得方式">
@@ -38,7 +38,7 @@
         </td>
         <td class="px-2 text-wrap text-break" data-label="关联单号">
           <% if event.action != "gift" && event.number.present? %>
-            <%= render "admins/shared/list_text", text: event.number %>
+            <span class="text-break"><%= event.number %></span>
           <% else %>
             —
           <% end %>
@@ -47,7 +47,7 @@
           <% if handled.include?(event) %>
             <td class="px-2 text-wrap text-break" data-label="经办人">#<%= event.actor_id %></td>
             <td class="px-2 text-wrap text-break" data-label="操作原因">
-              <%= render "admins/shared/list_text", text: details.dig("input", "reason").presence || "—" %>
+              <%= render "admins/shared/list_text", text: details.dig("input", "reason").presence || "—", multiline: true %>
             </td>
           <% else %>
             <td class="px-2 d-none d-xl-table-cell">—</td>

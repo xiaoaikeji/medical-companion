@@ -196,4 +196,27 @@ class PostersTest < ActionDispatch::IntegrationTest
       assert_response :forbidden
     end
   end
+
+  test "list shows target on narrow screens, new keeps the page, and failed saves keep the saved name in delete confirmation" do
+    poster = Poster.new
+    PosterSaving.call(poster, attributes: { name: "公益宣传" }, file: poster_file, actor: @admin)
+    get admins_posters_path(page: 1)
+    assert_select "a[href=?]", new_admins_poster_path(page: 1)
+    assert_select "td .d-md-none .badge", "尚未设置"
+    assert_select "td .d-md-none", /未指定应用/
+    assert_select "td .d-xl-none", /更新于/
+    assert_equal %w[ID 海报 尺寸 扫码目标 目标应用 更新时间 操作], css_select(".poster-list-table th").map { |th| th.text.strip }
+    PosterSaving.call(poster, attributes: target.merge(name: "公益宣传"), actor: @admin)
+    get admins_posters_path(page: 1)
+    assert_select "td .d-md-none", /#{Regexp.escape(@apps.first.display_name)}/
+    assert_select "td.d-md-table-cell", @apps.first.display_name
+    get new_admins_poster_path(page: 1)
+    assert_select "form[action=?]", admins_posters_path(page: 1)
+    assert_select ".card-footer a[href=?]", admins_posters_path(page: 1), text: "取消"
+    assert_select ".col-lg-5 #poster_name"
+    assert_select ".col-lg-5 [data-poster-background]"
+    patch admins_poster_path(poster), params: { poster: { name: "" } }
+    assert_response :unprocessable_content
+    assert_select "#delete-poster-confirmation .text-break", "公益宣传"
+  end
 end

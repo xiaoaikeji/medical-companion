@@ -1,7 +1,7 @@
 <% content_for :title, title %>
 <% content_for :head do %><meta name="turbo-cache-control" content="no-cache"><% end %>
 <%= render "admins/shared/enhanced_select_assets" %>
-<% content_for :head do %><%= javascript_include_tag "admins/app_type", defer: true unless @app.persisted? %><% end %>
+<% content_for :head do %><%= javascript_include_tag "admins/app_type", defer: true if @app.new_record? || @app.wechat_official_account? %><% end %>
 <% confirm_id = "disable-app" if @app.persisted? && @app.status_in_database != "disabled" %>
 <% disable_only = confirm_id && @credential_unavailable %>
 <% clearable = Array(@clearable_credentials)
@@ -10,83 +10,107 @@
 <%= render layout: "admins/shared/list_page_header", locals: { title: title, icon: :device_mobile } do %>
   <%= link_to admins_apps_path(application_list_context), class: "btn text-nowrap" do %><%= render "layouts/admins/icon", name: :arrow_left %>返回列表<% end %>
 <% end %>
-<%= form_with model: [:admins, @app], id: "app-form", class: "card", data: { admin_form: true, disable_confirmation: confirm_id, disable_field: "app[status]", disable_value: "disabled" } do |f| %>
+<%= form_with model: [:admins, @app], id: "app-form", class: "d-flex flex-column gap-3", data: { admin_form: true, disable_confirmation: confirm_id, disable_field: "app[status]", disable_value: "disabled" } do |f| %>
   <% application_list_context.each do |key, value| %><%= hidden_field_tag "list[#{key}]", value, id: nil %><% end %>
-  <div class="card-header"><h2 class="card-title">基本资料</h2></div>
-  <div class="card-body">
-    <%= render "admins/shared/form_errors", record: @app %>
-    <div class="row g-3">
-      <div class="col-md-6">
-        <%= f.label :provider, "平台", class: "form-label required" %>
-        <%= f.select :provider, App::PROVIDERS.invert, {}, disabled: @app.persisted?, required: true, class: admin_field_class(@app, :provider, "form-select"), data: { enhanced_select: "single" }, aria: { describedby: ("provider-error" if @app.errors[:provider].any?) } %>
-        <%= admin_field_errors(@app, :provider) %>
-      </div>
-      <div class="col-md-6">
-        <%= f.label :app_type, "应用类型", class: "form-label required" %>
-        <%= f.select :app_type, App::TYPES.invert, {}, disabled: @app.persisted?, class: admin_field_class(@app, :app_type, "form-select"), data: { enhanced_select: "single" }, aria: { describedby: ("app_type-error" if @app.errors[:app_type].any?) } %>
-        <%= admin_field_errors(@app, :app_type) %>
-      </div>
-      <div class="col-md-6">
-        <%= f.label :appid, "AppID", class: "form-label required" %>
-        <%= f.text_field :appid, required: true, readonly: @app.persisted?, class: admin_field_class(@app, :appid), aria: { describedby: ("appid-error" if @app.errors[:appid].any?) } %>
-        <%= admin_field_errors(@app, :appid) %>
-      </div>
-      <div class="col-md-6">
-        <%= f.label :nickname, "名称", class: "form-label" %>
-        <%= f.text_field :nickname, class: admin_field_class(@app, :nickname) %>
-      </div>
-      <div class="col-md-6">
-        <%= f.label :status, "运行状态", class: "form-label required" %>
-        <%= f.select :status, App::STATUSES.invert, {}, required: true, class: admin_field_class(@app, :status, "form-select"), data: { enhanced_select: "single" }, aria: { describedby: ("status-error" if @app.errors[:status].any?) } %>
-        <%= admin_field_errors(@app, :status) %>
-      </div>
-      <% if @app.persisted? && @app.code_capable? %>
-        <% sender = Appointments::NoticeAccount.new(@app) %>
+  <section class="card">
+    <div class="card-header"><h2 class="card-title">基本资料</h2></div>
+    <div class="card-body">
+      <%= render "admins/shared/form_errors", record: @app %>
+      <div class="row g-3">
         <div class="col-md-6">
-          <div class="form-label d-flex align-items-center gap-1">
-            <%= label_tag "app_order_notice_account_id", "订单通知公众号" %>
-            <%= render "admins/shared/field_help", label: "查看订单通知公众号说明", text: "只提醒从这个小程序下单且已关注的本人。请先核对用户共享和公众号凭据，再为已启用的事件绑定微信模板。未设置不发送。" %>
-          </div>
-          <%= select_tag "app[order_notice_account_id]", options_for_select(sender.options, sender.id.to_s),
-                class: "form-select", data: { enhanced_select: "single" } %>
+          <%= f.label :provider, "平台", class: "form-label required" %>
+          <%= f.select :provider, App::PROVIDERS.invert, {}, disabled: @app.persisted?, required: true, class: admin_field_class(@app, :provider, "form-select"), data: { enhanced_select: "single" }, aria: { describedby: ("provider-error" if @app.errors[:provider].any?) } %>
+          <%= admin_field_errors(@app, :provider) %>
         </div>
-      <% end %>
-      <div class="col-12"><%= f.label :memo, "备注", class: "form-label" %><%= f.text_area :memo, rows: 2, class: admin_field_class(@app, :memo) %></div>
-    </div>
-  </div>
-  <div class="card-header border-top"><h2 class="card-title">接入凭据</h2></div>
-  <div class="card-body"><div class="row g-3">
-      <div class="col-12 col-md-6">
-        <%= render "admins/shared/configuration_field", form: f, field: :appsecret, label: "AppSecret", record: @app, field_data: @credential_fields.fetch(:appsecret), disabled: @credential_unavailable %>
-        <% if @credential_revision %><%= f.hidden_field :revision, value: @credential_revision %><% end %>
+        <div class="col-md-6">
+          <%= f.label :app_type, "应用类型", class: "form-label required" %>
+          <%= f.select :app_type, App::TYPES.invert, {}, disabled: @app.persisted?, class: admin_field_class(@app, :app_type, "form-select"), data: { enhanced_select: "single" }, aria: { describedby: ("app_type-error" if @app.errors[:app_type].any?) } %>
+          <%= admin_field_errors(@app, :app_type) %>
+        </div>
+        <div class="col-md-6">
+          <%= f.label :appid, "AppID", class: class_names("form-label", required: !@app.persisted?) %>
+          <% if @app.persisted? %>
+            <%= f.hidden_field :appid, id: nil %>
+            <div class="user-select-none" title="<%= @app.appid %>">
+              <%= f.text_field :appid, name: nil, disabled: true, class: "form-control pe-none" %>
+            </div>
+          <% else %>
+            <%= f.text_field :appid, required: true, class: admin_field_class(@app, :appid), aria: { describedby: ("appid-error" if @app.errors[:appid].any?) } %>
+            <%= admin_field_errors(@app, :appid) %>
+          <% end %>
+        </div>
+        <div class="col-md-6">
+          <%= f.label :nickname, "名称", class: "form-label" %>
+          <%= f.text_field :nickname, class: admin_field_class(@app, :nickname) %>
+        </div>
+        <div class="col-md-6">
+          <%= f.label :status, "运行状态", class: "form-label required" %>
+          <%= f.select :status, App::STATUSES.invert, {}, required: true, class: admin_field_class(@app, :status, "form-select"), data: { enhanced_select: "single" }, aria: { describedby: ("status-error" if @app.errors[:status].any?) } %>
+          <%= admin_field_errors(@app, :status) %>
+        </div>
+        <% if @app.persisted? && @app.code_capable? %>
+          <% sender = Appointments::NoticeAccount.new(@app) %>
+          <div class="col-md-6">
+            <div class="form-label d-flex align-items-center gap-1">
+              <%= label_tag "app_order_notice_account_id", "订单通知公众号" %>
+              <%= render "admins/shared/field_help", label: "查看订单通知公众号说明", text: "只提醒从这个小程序下单且已关注的本人。请先核对用户共享和公众号凭据，再为已启用的事件绑定微信模板。未设置不发送。" %>
+            </div>
+            <%= select_tag "app[order_notice_account_id]", options_for_select(sender.options, sender.id.to_s),
+                  class: "form-select", data: { enhanced_select: "single" } %>
+          </div>
+        <% end %>
+        <div class="col-12"><%= f.label :memo, "备注", class: "form-label" %><%= f.text_area :memo, rows: 2, class: admin_field_class(@app, :memo) %></div>
       </div>
     </div>
-  </div>
+  </section>
+  <section class="card">
+    <div class="card-header"><h2 class="card-title">接入凭据</h2></div>
+    <div class="card-body"><div class="row g-3">
+        <div class="col-12 col-md-6">
+          <%= render "admins/shared/configuration_field", form: f, field: :appsecret, label: "AppSecret", record: @app, field_data: @credential_fields.fetch(:appsecret), disabled: @credential_unavailable %>
+          <% if @credential_revision %><%= f.hidden_field :revision, value: @credential_revision %><% end %>
+        </div>
+      </div>
+    </div>
+  </section>
   <% if @app.new_record? || @app.wechat_official_account? %>
     <%= tag.fieldset class: "border-0 p-0 m-0", id: "official-account-callback", hidden: !@app.wechat_official_account?, disabled: !@app.wechat_official_account? do %>
       <legend class="visually-hidden">公众号服务器配置</legend>
-      <div class="card-header border-top"><h2 class="card-title">公众号服务器配置</h2></div>
-      <div class="card-body"><div class="row g-3">
-        <% if @app.persisted? %><div class="col-12">
-          <div class="d-flex align-items-center gap-2 mb-2"><label for="callback-url" class="form-label mb-0">服务器地址</label>
-            <%= render "admins/shared/field_help", label: "查看服务器地址说明", text: "在微信公众平台的服务器配置中填写此 HTTPS 地址，启用安全模式并选择 XML。" %></div>
-          <%= text_field_tag nil, api_wechat_official_account_messages_url(appid: @app.appid), id: "callback-url", readonly: true, class: "form-control" %>
-        </div><% end %>
-        <div class="col-12 col-lg-6">
-          <div class="d-flex align-items-center gap-2 mb-2"><%= f.label :wechat_original_id, "公众号原始 ID", class: "form-label mb-0" %>
-            <%= render "admins/shared/field_help", label: "查看原始 ID 说明", text: "填写公众号设置中以 gh_ 开头的原始 ID，用于核对消息接收账号。" %></div>
-          <%= f.text_field :wechat_original_id, class: admin_field_class(@app, :wechat_original_id), autocomplete: "off" %>
-          <%= admin_field_errors(@app, :wechat_original_id) %>
-        </div>
-        <% { callback_token: ["回调 Token", "与微信公众平台填写的 Token 一致，使用 3 至 32 位英文字母或数字。"],
-             callback_encoding_aes_key: ["消息加解密密钥", "填写该公众号服务器配置中的 43 位 EncodingAESKey。"] }.each do |field, (label, help)| %>
-          <div class="col-12 col-lg-6"><%= render "admins/shared/configuration_field", form: f, field: field, label: label,
-                record: @app, field_data: @credential_fields.fetch(field), help: help, disabled: @credential_unavailable %></div>
-        <% end %>
-      </div></div>
+      <section class="card">
+        <div class="card-header"><h2 class="card-title">公众号服务器配置</h2></div>
+        <div class="card-body"><div class="row g-3">
+          <% if @app.persisted? %><div class="col-12">
+            <% callback_url = api_wechat_official_account_messages_url(appid: @app.appid) %>
+            <div class="d-flex align-items-center gap-2 mb-2"><label for="callback-url" class="form-label mb-0">服务器地址</label>
+              <%= render "admins/shared/field_help", label: "查看服务器地址说明", text: "在微信公众平台的服务器配置中填写此 HTTPS 地址，启用安全模式并选择 XML。" %></div>
+            <div class="d-flex gap-2">
+              <div class="flex-fill min-w-0 user-select-none" title="<%= callback_url %>">
+                <%= text_field_tag nil, callback_url, id: "callback-url", disabled: true, class: "form-control pe-none" %>
+              </div>
+              <button type="button" class="btn flex-shrink-0" data-bs-toggle="clipboard" data-bs-target="#callback-url" aria-label="复制服务器地址" data-callback-copy>
+                <span class="clipboard-label"><%= render "layouts/admins/icon", name: :copy %>复制</span>
+                <span class="clipboard-feedback" hidden><%= render "layouts/admins/icon", name: :check %>已复制</span>
+              </button>
+            </div>
+            <div class="text-danger" role="status" data-callback-copy-status></div>
+            <p class="font-monospace text-break mb-0" tabindex="0" hidden data-callback-copy-manual><%= callback_url %></p>
+          </div><% end %>
+          <div class="col-12 col-lg-6">
+            <div class="d-flex align-items-center gap-2 mb-2"><%= f.label :wechat_original_id, "公众号原始 ID", class: "form-label mb-0" %>
+              <%= render "admins/shared/field_help", label: "查看原始 ID 说明", text: "填写公众号设置中以 gh_ 开头的原始 ID，用于核对消息接收账号。" %></div>
+            <%= f.text_field :wechat_original_id, class: admin_field_class(@app, :wechat_original_id), autocomplete: "off" %>
+            <%= admin_field_errors(@app, :wechat_original_id) %>
+          </div>
+          <% { callback_token: ["回调 Token", "与微信公众平台填写的 Token 一致，使用 3 至 32 位英文字母或数字。"],
+               callback_encoding_aes_key: ["消息加解密密钥", "填写该公众号服务器配置中的 43 位 EncodingAESKey。"] }.each do |field, (label, help)| %>
+            <div class="col-12 col-lg-6"><%= render "admins/shared/configuration_field", form: f, field: field, label: label,
+                  record: @app, field_data: @credential_fields.fetch(field), help: help, disabled: @credential_unavailable %></div>
+          <% end %>
+        </div></div>
+      </section>
     <% end %>
   <% end %>
-  <div class="card-footer bg-transparent"><div class="<%= admin_form_actions_class %>">
+  <div class="card"><div class="<%= admin_form_actions_class("card-body") %>">
     <%= link_to (@app.persisted? ? admins_app_path(@app, application_context_params) : admins_apps_path(application_list_context)), class: "btn" do %><%= render "layouts/admins/icon", name: :close %>取消<% end %>
     <% if @app.persisted? %><%= render "admins/shared/clear_configuration_button", target: "#clear-app-configuration", disabled: !can_clear %><% end %>
     <% if can_clear_callback %><button type="button" class="btn btn-outline-warning" data-bs-toggle="modal" data-bs-target="#clear-callback"><%= render "layouts/admins/icon", name: :trash %>清除回调凭据</button><% end %>

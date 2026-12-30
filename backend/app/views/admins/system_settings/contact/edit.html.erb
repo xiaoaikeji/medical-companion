@@ -1,3 +1,4 @@
+<% content_for :title, "在线客服" %>
 <%= render "admins/shared/enhanced_select_assets" %>
 <%= render "admins/system_settings/navigation", title: "在线客服" %>
 <%= form_with scope: :contact, url: admins_system_settings_contact_path, method: :patch, class: "card settings-sheet", data: { admin_form: true, settings_error_focus: true } do |f| %>

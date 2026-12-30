@@ -29,8 +29,8 @@
               value: (@input ? @input[:recommend] == "1" : s.recommend?) ? "1" : "0" %>
       </div>
       <div class="col-12 col-md-6">
-        <div class="form-label required d-flex gap-1 align-items-center">
-          <span>服务状态</span>
+        <div class="d-flex gap-1 align-items-center mb-2">
+          <span class="form-label required mb-0">服务状态</span>
           <%= render "admins/shared/field_help", label: "查看服务状态说明", text: "正常销售可以直接购买或用套餐预约。已停售仅限已购套餐。暂停服务后不能新预约。归档前需先暂停并处理在途业务和余次。" %>
         </div>
         <% states = s.deleted_at ? { "paused" => "恢复后暂停服务" } : Service::STATES.except(*(s.persisted? ? [] : ["archived"])) %>

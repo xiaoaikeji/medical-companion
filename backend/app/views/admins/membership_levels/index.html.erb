@@ -46,12 +46,12 @@
           <tr>
             <%= admin_list_id(id) %>
             <td class="px-2">
-              <%= render "admins/shared/list_text", fit: true, text: item["name"], url: (edit_url if @manage) %>
+              <%= render "admins/shared/list_text", fit: true, multiline: true, text: item["name"], url: (edit_url if @manage) %>
             </td>
             <td class="px-2" data-label="等级顺序"><%= item["rank"] %></td>
-            <td class="px-2 marketing-summary" data-label="升级条件"><div class="flex-fill min-w-0"><%= render "admins/shared/list_text", fit: true, text: threshold %></div></td>
-            <td class="px-2" data-label="购买价格"><div class="flex-fill min-w-0"><%= render "admins/shared/list_text", fit: true, text: price %></div></td>
-            <td class="px-2" data-label="默认优惠"><div class="flex-fill min-w-0"><%= render "admins/shared/list_text", fit: true, text: benefit %></div></td>
+            <td class="px-2 marketing-summary text-wrap" data-label="升级条件"><%= threshold %></td>
+            <td class="px-2 text-wrap" data-label="购买价格"><%= price %></td>
+            <td class="px-2 text-wrap" data-label="默认优惠"><%= benefit %></td>
             <td class="px-2 marketing-status"><span class="badge bg-<%= active ? "success" : "warning" %>-lt"><%= active ? "启用" : "停用" %></span></td>
             <% if @manage %><td class="px-2 marketing-actions">
               <div class="d-flex flex-wrap flex-xl-nowrap gap-1">

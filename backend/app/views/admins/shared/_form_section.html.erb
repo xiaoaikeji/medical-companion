@@ -1,7 +1,7 @@
-<%# locals: (title:, first: false, actions: nil, help: nil, preview: nil, collapse_id: nil, expanded: false) %>
+<%# locals: (title:, first: false, actions: nil, help: nil, preview: nil, collapse_id: nil, expanded: false, keep_help_inline: false) %>
 <div class="<%= class_names("card-header flex-wrap justify-content-between gap-2", "border-top" => !first) %>">
-  <div class="d-flex align-items-center flex-wrap gap-1">
-    <h2 class="card-title mb-0"><%= title %></h2>
+  <div class="<%= class_names("d-flex", keep_help_inline ? "align-items-baseline min-w-0" : "align-items-center flex-wrap", "gap-1") %>">
+    <h2 class="<%= class_names("card-title mb-0", "min-w-0 text-break" => keep_help_inline) %>"><%= title %></h2>
     <% if help && !actions %><%= render "admins/shared/field_help", label: "查看#{title}说明", text: help %><% end %>
     <% if preview %><span class="text-secondary ms-md-2" data-points-summary="<%= preview.to_json %>" aria-live="polite"></span><% end %>
   </div>

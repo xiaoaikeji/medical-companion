@@ -25,7 +25,7 @@
         <tbody><% @codes.each do |code| %>
           <% count = @counts.fetch(code.scene, 0) %>
           <tr><%= admin_list_id(code.id) %>
-            <td class="px-2"><%= render "admins/shared/list_text", text: code.name, multiline: true %><small class="d-sm-none d-block text-secondary">扫码关注 <%= count %> 人</small></td>
+            <td class="px-2"><%= render "admins/shared/list_text", text: code.name, multiline: true %><small class="d-sm-none d-block text-secondary">扫码关注 <%= number_with_delimiter(count) %> 人</small><small class="d-md-none d-block text-secondary">创建于 <%= safe_join(admin_list_time(code.created_at).split.map { |part| tag.span(part, class: "d-inline-block") }, " ") %></small></td>
             <td class="d-none d-sm-table-cell"><%= number_with_delimiter(count) %></td>
             <td class="d-none d-md-table-cell"><%= admin_list_time(code.created_at) %></td>
             <td class="px-2"><div class="d-flex flex-wrap gap-1"><%= link_to edit_admins_app_channel_qrcode_path(@app, code, q: @query.presence, page: params[:page]), class: "btn btn-sm btn-outline-primary text-nowrap" do %><%= render "layouts/admins/icon", name: :edit %>配置回复<% end %><%= link_to admins_app_channel_qrcode_path(@app, code, format: :png), class: "btn btn-sm btn-outline-secondary text-nowrap", data: { turbo: false }, download: "#{code.name}.png" do %><%= render "layouts/admins/icon", name: :export %>下载<% end %></div></td>

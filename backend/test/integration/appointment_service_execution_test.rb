@@ -333,6 +333,22 @@ class AppointmentServiceExecutionTest < ActionDispatch::IntegrationTest
     assert_in_delta 22.hours, Time.zone.iso8601(@row.reload.fulfillment["completion_due_at"]) - Time.current, 1
   end
 
+  test "zero paid termination shows a locked refund and posts one zero" do
+    serving
+    travel 2.hours
+    as_worker { Flow.interrupt!(@session, @row.id, **current(@row.reload), reason: "临时停诊") }
+    sign_in @desk
+    get admins_order_path(@row)
+    dialog = "#termination-partial-#{@row.id}"
+    assert_select "#{dialog} #termination-partial-#{@row.id}-refund.form-control[disabled][value='0']:not([name]):not([readonly])"
+    assert_select "#{dialog} input[name='termination[refund]']", count: 1
+    assert_select "#{dialog} input[type=hidden][name='termination[refund]'][value='0']:not([id])"
+    assert_select "#{dialog} #termination-partial-#{@row.id}-commission[required]:not([disabled]):not([readonly])"
+    post termination_admins_order_path(@row), params: { version: self.version, termination: { decision: "partial",
+      refund: "0", commission: "70", review_note: "已核实服务时段", checks: %w[parties service] } }
+    assert_nil flash[:alert]
+    assert_equal "completed", @row.reload.status
+  end
   test "interruption, agreed amount and review dates survive settlement" do
     service(interrupted: true)
     at = @row.completed_at

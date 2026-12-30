@@ -30,7 +30,7 @@
     </div>
     <% fields = WechatPaySettings::COMMON + WechatPaySettings::MATERIAL.values.flatten - WechatPaySettings::BACKUP %>
     <% fields.each do |field| %>
-      <% label = field == "verification_id" ? "公钥 ID 或平台证书序列号" : WechatPaySettings::LABELS.fetch(field) %>
+      <% label = field == "verification_id" ? "公钥 ID/平台证书序列号" : WechatPaySettings::LABELS.fetch(field) %>
       <% group = WechatPaySettings::MATERIAL.find { |_version, fields| fields.include?(field) }&.first
          inactive = group && group != version
          pem = WechatPaySettings::PEM_FIELDS.include?(field)
@@ -54,7 +54,8 @@
         <% if (problem = @settings.v2_refund_problem) %><p class="text-danger mb-2"><%= problem %></p><% end %>
         <%= render layout: "admins/shared/settings_row", locals: { form: f, field: :remove_v2_certificate,
               label: "停用当前退款证书和私钥", help: "随本次保存停用，可能影响该商户的 V2 退款。" } do %>
-          <div class="form-check mb-0"><%= f.check_box :remove_v2_certificate, class: "form-check-input" %></div>
+          <div class="form-check mb-0"><%= f.check_box :remove_v2_certificate, class: "form-check-input",
+                checked: params[:action] == "update" && params.dig(:wechat_pay, :revision) == @settings.revision && params.dig(:wechat_pay, :remove_v2_certificate) == "1" %></div>
         <% end %>
       </fieldset>
     <% end %>

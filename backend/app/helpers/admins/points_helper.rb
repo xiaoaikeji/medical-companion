@@ -52,6 +52,13 @@ module Admins::PointsHelper
     end
   end
 
+  def point_kind_badge(op)
+    kind = op.kind == "hold" ? @settlements[op.id]&.kind || "hold" : op.kind
+    tone = { "grant" => "green", "manual_add" => "teal", "manual_sub" => "pink", "return" => "cyan", "revoke" => "orange",
+      "hold" => "yellow", "spend" => "blue" }.fetch(kind, "secondary")
+    tag.span(point_kind(op), class: "badge bg-#{tone}-lt text-wrap")
+  end
+
   def point_reason(op)
     return "受限应用记录" if op.appid && (@names ? !@names.key?([ op.platform, op.appid ]) : !@origins&.key?(op.appid))
     return "后台调整" if op.source == "admin" && !point_audit_visible?(op)

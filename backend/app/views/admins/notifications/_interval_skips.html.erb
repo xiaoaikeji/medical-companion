@@ -1,5 +1,4 @@
 <section class="<%= class_names("card", "flex-fill" => empty) %>" aria-label="公众号间隔跳过">
-  <%= render "admins/shared/filter_reset", url: admins_notifications_path %>
   <% if empty %>
     <%= render "admins/shared/list_empty", icon: :bell, title: "暂无间隔跳过记录", description: "公众号回复因发送间隔跳过后会显示在这里。" %>
   <% else %>
@@ -50,24 +49,27 @@
         <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
           <div class="modal-content">
             <div class="modal-header">
-              <h2 class="modal-title" id="skip-title-<%= entry.id %>">跳过原因<span class="text-secondary small fw-normal ms-2"><%= reasons.size %> 条</span></h2>
+              <h2 class="modal-title d-flex align-items-center gap-2" id="skip-title-<%= entry.id %>">跳过原因<span class="badge bg-secondary-lt"><%= reasons.size %> 条</span></h2>
               <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
             </div>
             <div class="modal-body p-0">
-              <div class="bg-surface-secondary py-3 px-3 px-sm-4 text-break">
-                <strong><%= account&.display_name || "公众号 ##{entry.target_id}" %></strong>
-                <span class="ms-2"><%= event %></span>
-                <div class="small text-secondary mt-1">#<%= entry.id %> · <%= admin_list_time(entry.created_at) %></div>
+              <div class="bg-surface-secondary py-3 px-3 px-sm-4" data-skip-context>
+                <%= render "admins/shared/field_rows",
+                      fields: { "公众号" => tag.strong(account&.display_name || "公众号 ##{entry.target_id}"), "事件" => event },
+                      full: ["公众号", "事件"] %>
+                <div class="small text-secondary text-break mt-2">#<%= entry.id %> · <%= admin_list_time(entry.created_at) %></div>
               </div>
               <ol class="list-group list-group-flush">
                 <% reasons.each_with_index do |reason, index| %>
                   <li class="list-group-item d-flex gap-3 align-items-baseline py-3 px-3 px-sm-4">
-                    <span class="text-secondary small"><%= index + 1 %></span>
-                    <% if (minutes = reason[/\A同一粉丝在 (\d+) 分钟发送间隔内已触发此回复\z/, 1]) %>
-                      <span class="col-4 col-sm-3 text-nowrap fw-semibold"><%= minutes %> 分钟内</span><span>同一粉丝已触发此回复</span>
-                    <% else %>
-                      <span><%= reason %></span>
-                    <% end %>
+                    <span class="text-secondary flex-shrink-0" aria-hidden="true"><%= index + 1 %></span>
+                    <span class="min-w-0 text-break">
+                      <% if (minutes = reason[/\A同一粉丝在 (\d+) 分钟发送间隔内已触发此回复\z/, 1]) %>
+                        <strong class="text-nowrap me-1"><%= minutes %> 分钟内</strong>同一粉丝已触发此回复
+                      <% else %>
+                        <%= reason %>
+                      <% end %>
+                    </span>
                   </li>
                 <% end %>
               </ol>

@@ -24,3 +24,21 @@ document.addEventListener("DOMContentLoaded", () => {
   type.addEventListener("change", updateTypes);
   updateTypes();
 });
+
+// The server URL stays disabled. Show it as selectable text only when copying fails.
+document.addEventListener("DOMContentLoaded", () => {
+  const button = document.querySelector("[data-callback-copy]");
+  if (!button) return;
+  const status = document.querySelector("[data-callback-copy-status]");
+  const manual = document.querySelector("[data-callback-copy-manual]");
+  button.addEventListener("copied.bs.clipboard", () => {
+    status.textContent = "";
+    manual.hidden = true;
+  });
+  button.addEventListener("error.bs.clipboard", () => {
+    status.textContent = "复制失败，请手动复制";
+    manual.hidden = false;
+    manual.focus();
+    window.getSelection()?.selectAllChildren(manual);
+  });
+});

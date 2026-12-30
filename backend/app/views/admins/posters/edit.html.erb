@@ -25,7 +25,7 @@
             <%= f.label :official_account_qrcode_id, "已有公众号渠道码", class: "form-label mb-0" %>
             <%= render "admins/shared/field_help", label: "查看渠道码说明", text: "扫码可关注公众号，并触发所选渠道码已配置的回复。" %>
           </div>
-          <%= f.select :official_account_qrcode_id, @codes.map { |c| ["#{c.app.display_name} / #{c.name}", c.id, { "data-app-id": c.app_id }] }, { include_blank: "请选择该公众号的渠道码" }, class: "form-select", data: { enhanced_select: "search", code_input: true } %>
+          <%= f.select :official_account_qrcode_id, @codes.map { |c| [c.name, c.id, { "data-app-id": c.app_id }] }, { include_blank: "请选择该公众号的渠道码" }, class: "form-select", data: { enhanced_select: "search", code_input: true } %>
         </div>
         <div data-target-kind="mini_program">
           <div class="mb-3">
@@ -68,5 +68,5 @@
 <% end %>
 <%= form_with url: admins_poster_path(@poster), method: :delete, id: "delete-poster-form", class: "d-none" do %><% end %>
 <%= render "admins/shared/confirmation_modal", form_id: "delete-poster-form", modal_id: "delete-poster-confirmation",
-      title: "确认删除海报", context: @poster.name, description: "删除后无法再从后台编辑或下载这张海报。",
+      title: "确认删除海报", context: tag.span(@poster.name_was, class: "d-block text-break"), description: "删除后无法再从后台编辑或下载这张海报。",
       color: "danger", confirm_label: "确认删除", confirm_icon: :trash, cancel_icon: :close %>

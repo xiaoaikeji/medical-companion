@@ -8,3 +8,11 @@
   background: color-mix(in srgb, var(--tblr-bg-surface) 70%, transparent);
 }
 .poster-code-handle { bottom: -4px; right: -4px; width: 12px; height: 12px; cursor: nwse-resize; }
+.poster-list-table {
+  .poster-size { width: 7rem; }
+  .poster-target { width: 9.5rem; }
+  .poster-app { width: 10rem; }
+}
+@media (min-width: 1200px) {
+  .poster-list-table .poster-app { width: 12rem; }
+}

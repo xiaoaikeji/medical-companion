@@ -83,6 +83,9 @@ class OfficialAccountNotificationsTest < ActionDispatch::IntegrationTest
         get admins_notifications_path(view: "interval_skips")
         assert_response :success
         assert_select "td", /同一粉丝在 5 分钟发送间隔内/
+        css_select(".modal[id^=skip-]").each do |dialog|
+          assert_equal %w[公众号 事件], dialog.css("[data-skip-context] dt").map { |dt| dt.text.strip }
+        end
         assert_not_includes response.body, "fan-openid"
         welcome = create_reply("欢迎")
         @config.save_rules!({ revision: @config.revision, follow_first: welcome }, actor: @admin)

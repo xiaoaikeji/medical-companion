@@ -37,8 +37,9 @@
               <div class="timeline-event-card text-break">
                 <strong><%= labels[event["step"]] %></strong>
                 <span class="text-secondary">经办人 #<%= event["actor_id"] %> · <%= commission_time(event["at"]) %></span>
-                <div><%= review.read(event["contact"], "contact", event["version"]) %></div>
-                <% if event["result"] %><div>处理结果 · <%= review.read(event["result"], "result", event["version"]) %></div><% end %>
+                <% notes = { "联系情况" => review.read(event["contact"], "contact", event["version"]),
+                             "处理结果" => (review.read(event["result"], "result", event["version"]) if event["result"]) }.compact %>
+                <div class="mt-2"><%= render "admins/shared/field_rows", fields: notes, full: notes.keys %></div>
               </div>
             </li>
           <% end %>
@@ -69,8 +70,9 @@
       </div>
     </div>
     <div class="card-body">
-      <div class="text-secondary mb-2">申诉编号 <%= no %> · <%= commission_time(appeal["submitted_at"]) %> 提交</div>
-      <p class="text-break mb-2"><strong>申诉原因</strong>　<%= review.read(appeal["reason"], "appeal/#{no}", appeal["version"]) %></p>
+      <%= render "admins/shared/field_rows", full: ["申诉原因"], fields: {
+            "申诉编号" => no, "提交时间" => commission_time(appeal["submitted_at"]),
+            "申诉原因" => review.read(appeal["reason"], "appeal/#{no}", appeal["version"]) } %>
       <% if info.missing? %>
         <div class="text-warning">申诉时的评价资料不完整，请先核实。</div>
       <% end %>
@@ -83,8 +85,11 @@
               <div class="timeline-event-card text-break">
                 <strong><%= appeal["decision"] == "hide" ? "已隐藏评价并结案" : "已结案，保留现状" %></strong>
                 <span class="text-secondary">经办人 #<%= appeal["operator_id"] %> · <%= commission_time(appeal["closed_at"]) %></span>
-                <div>内部依据 · <%= review.read(appeal["basis"], "basis/#{no}", appeal["decided_version"]) %></div>
-                <div>给申诉人的答复 · <%= review.read(appeal["reply"], "reply/#{no}", appeal["decided_version"]) %></div>
+                <div class="mt-2">
+                  <%= render "admins/shared/field_rows", full: %w[内部依据 给申诉人的答复], fields: {
+                        "内部依据" => review.read(appeal["basis"], "basis/#{no}", appeal["decided_version"]),
+                        "给申诉人的答复" => review.read(appeal["reply"], "reply/#{no}", appeal["decided_version"]) } %>
+                </div>
               </div>
             </li>
           <% end %>

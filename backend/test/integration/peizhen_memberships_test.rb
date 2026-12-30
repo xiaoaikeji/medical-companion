@@ -205,6 +205,7 @@ class PeizhenMembershipsTest < ActionDispatch::IntegrationTest
     assert_select "td[data-label=等级变化]", text: /银卡 → 金卡/
     assert_select "td[data-label=关联单号]", text: "S123"
     assert_select "td[data-label=关联单号]", text: "R"
+    assert_select "td[data-label=关联单号] [data-list-text]", count: 0
     assert_select "td[data-label=经办人]", text: "##{@admin.id}"
     assert_select "td[data-label=操作原因]", text: "老客户回访"
     assert_not_includes response.body, "private-gift-key"
@@ -553,6 +554,32 @@ class PeizhenMembershipsTest < ActionDispatch::IntegrationTest
     resolve(3525)
     assert_equal "basic", account.current["level"]
     assert_equal 375, account.records.find_by!(number: "silver").net
+  end
+
+  test "lists keep amounts and numbers whole and the detail names services beside their codes" do
+    category = Category.create!(name: "门诊", kind: "service")
+    Service.create!(name: "门诊陪诊", code: "SV-VISIT", category: category, duration: 60, enabled: true, price: 3000,
+      rules: { "requires_presence" => true, "no_skill_required" => true })
+    publish
+    levels = Memberships::Rules.current.levels.map do |level|
+      level.merge("minimum" => 20_000, "discount" => 1500, "services" => %w[SV-VISIT SV-GONE], "overrides" => { "SV-VISIT" => "off" })
+    end
+    Memberships::Rules.publish!(actor: @admin, version: 1, basis: "count", mode: "difference", levels: levels, reason: "调整")
+    Memberships::Account.write(@user, actor: @admin, action: :gift) do |a|
+      a.gift!(code: "silver", reason: "回访", expected: a.revision, key: "names")
+    end
+
+    get admins_user_membership_path(@user)
+    assert_select "dt", text: "适用项目"
+    assert_select "dd span", text: "门诊陪诊（SV-VISIT）"
+    assert_select "dd span", text: "SV-GONE"
+    assert_select "dd span", text: "门诊陪诊（SV-VISIT） 不优惠"
+    get admins_membership_roster_path
+    assert_select "td[data-label=下一级门槛]", text: /金卡\s+2 次/
+    assert_select "td[data-label=升级进度] [data-list-text]", count: 0
+    get admins_membership_levels_path
+    assert_select "td[data-label=默认优惠]", text: "满 200 元 减 15 元", count: 3
+    assert_select "td[data-label=升级条件] [data-list-text], td[data-label=默认优惠] [data-list-text]", count: 0
   end
 
   private

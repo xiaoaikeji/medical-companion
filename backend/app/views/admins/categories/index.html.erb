@@ -15,7 +15,7 @@
       <div class="list-keyword"><%= f.search_field :q, value: @filters[:q], class: "form-control", placeholder: "分类名称 / 路径", aria: { label: "分类名称或路径" }, maxlength: 80, size: nil %></div>
       <%= f.hidden_field :kind, value: @kind %>
       <%= f.hidden_field :state, value: @filters[:state] if @filters[:state] %>
-      <%= render "admins/shared/list_search_actions", reset_url: (admins_categories_path if @filters.size > 1 || @kind != @kinds.keys.first) %>
+      <%= render "admins/shared/list_search_actions", reset_url: (admins_categories_path(kind: (@kind unless @kind == @kinds.keys.first)) if @filters.except(:kind).any?) %>
     <% end %>
   </div>
   <% if @items.empty? %>

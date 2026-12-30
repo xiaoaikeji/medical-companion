@@ -123,7 +123,7 @@ class PeizhenPointsTest < ActionDispatch::IntegrationTest
     assert_select "dt", text: "冻结积分"
     assert_select "nav[aria-label=变动类型] a.active", text: "冻结"
     assert_select "nav[aria-label=变动类型] a[href=?]", admins_user_points_path(@user, kind: "release"), text: "解冻"
-    assert_select ".point-source", text: /下单冻结积分/, count: 3
+    assert_select ".point-reason", text: /下单冻结积分/, count: 3
     assert_select ".point-kind", text: /冻结中/, count: 1
     assert_select ".point-kind", text: /已抵扣/, count: 1
     assert_select ".point-kind", text: /已解冻/, count: 1
@@ -157,7 +157,8 @@ class PeizhenPointsTest < ActionDispatch::IntegrationTest
 
     get admins_user_points_path(@user, kind: "grant")
     assert_select "tbody tr", count: 2
-    assert_select "summary", text: /本笔到账 268 分，其中 48 分可用，已用 120 分，冻结 100 分/
+    assert_select "summary.text-wrap", text: /本笔到账 268 分，其中 48 分可用，已用 120 分，冻结 100 分/
+    assert_select ".point-kind .badge.bg-green-lt", text: "消费赠分", count: 2
     assert_select "details", text: /入账批次 ##{grant.entries.sole.id} · 到账 268 分 · 剩余 148 分（含冻结 100 分）/
     assert_select "summary", text: /本笔 158 分全部可用/
     assert_select "dd", text: "246"

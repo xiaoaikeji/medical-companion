@@ -3,11 +3,12 @@
 <% content_for :fill_content, "true" if empty %>
 <%= render layout: "admins/shared/list_page_header", locals: { title: "回复内容", icon: :templates } do %>
   <% if @app %>
+    <% if @app != @accounts.first %><%= render "admins/shared/filter_reset_button", url: admins_reply_contents_path %><% end %>
     <%= link_to new_admins_app_reply_content_path(@app), class: "btn btn-primary" do %><%= render "layouts/admins/icon", name: :plus %>新增回复内容<% end %>
     <%= link_to edit_admins_app_reply_rules_path(@app), class: "btn" do %><%= render "layouts/admins/icon", name: :settings %>自动回复规则<% end %>
   <% end %>
 <% end %>
-<%= render "admins/shared/official_account_filter", accounts: @accounts, selected: @app, path: ->(id) { admins_reply_contents_path(app_id: id) } %>
+<%= render "admins/shared/official_account_filter", accounts: @accounts, selected: @app, show_reset: false, path: ->(id) { admins_reply_contents_path(app_id: id) } %>
 <section class="<%= class_names("card", "flex-fill" => empty) %>" aria-label="回复内容列表">
   <% if empty %>
     <%= render "admins/shared/list_empty", icon: :templates, title: "暂无回复内容", description: "选择公众号后，可新增供菜单、渠道码和自动回复使用的内容。" %>

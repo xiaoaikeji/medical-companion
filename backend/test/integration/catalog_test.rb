@@ -22,6 +22,9 @@ class CatalogTest < ActionDispatch::IntegrationTest
     assert_select "main .container-xl.flex-fill section.card.flex-fill .empty-title", text: "暂无套餐分类"
     assert_select "form.list-search input[name=q]"
     assert_select "table, .pagination", count: 0
+    assert_select ".list-search-actions a", count: 0
+    get admins_categories_path(kind: "plan", state: "disabled")
+    assert_select ".list-search-actions a[href=?]", admins_categories_path(kind: "plan"), text: "重置筛选"
 
     get admins_categories_path(kind: "service", state: "disabled")
     assert_select "section.card.flex-fill .empty-title", text: "暂无符合条件的分类"

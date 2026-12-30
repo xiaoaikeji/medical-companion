@@ -1,12 +1,19 @@
 <% title = marketing_title(@kind) %>
 <% content_for :title, title %>
-<% content_for :fill_content, "true" if @items.empty? %>
+<% categories = @categories.any? ? category_level_filters(@tree, @filters[:category_id], label: "套餐分类") : [] %>
+<%# A cascading list swaps results in place, so the page keeps one fill layout. %>
+<% content_for :fill_content, "true" if @items.empty? || categories.any? %>
+<% if categories.any? %>
+  <%= render "admins/shared/enhanced_select_assets" %>
+  <% content_for :head do %><%= javascript_include_tag "admins/service_filters", defer: true %><% end %>
+<% end %>
+<div id="offer-directory" class="d-flex flex-column flex-fill"<% if categories.any? %> data-category-directory="status" data-directory-error="未能更新套餐列表，请重试。"<% end %>>
 <%= render layout: "admins/shared/list_page_header", locals: { title: title, icon: :wallet } do %>
   <% if @rights.include?(:manage) %><%= admin_action_link "新增#{@coupon ? '活动' : '方案'}", new_admins_offer_path(@kind, @context), icon: :plus, classes: "btn-primary" %><% end %>
 <% end %>
 <% rows = [{ label: @coupon ? "活动状态" : "方案状态", key: :status, options: { "active" => "启用", "disabled" => "停用" }, selected: @filters[:status] }] %>
-<% rows << admin_category_filter("套餐分类", @categories, @filters[:category_id]) if @categories.any? %>
-<%= render "admins/shared/list_filters", id: "offer-filters", label: "#{title}筛选条件", rows: rows,
+<% rows.concat(categories) %>
+<%= render "admins/shared/list_filters", id: "offer-filters", label: "#{title}筛选条件", rows: rows, visible_count: rows.size,
       filter_url: ->(changes) { admins_offers_path(@kind, @filters.merge(changes).compact) } %>
 <section class="<%= class_names("card", "flex-fill" => @items.empty?) %>">
   <div class="card-header">
@@ -28,12 +35,12 @@
         <% @items.each do |row| %>
           <tr>
             <%= admin_list_id(row.id) %>
-            <td class="px-2"><%= render "admins/shared/list_text", fit: true, text: row.name %></td>
+            <td class="px-2 list-name-wide"><%= render "admins/shared/list_text", fit: true, text: row.name %></td>
             <% unless @coupon %>
               <td class="px-2" data-label="套餐分类"><div class="flex-fill min-w-0"><%= render "admins/shared/list_text", fit: true, text: @categories.rassoc(row.category_id)&.first || "—" %></div></td>
             <% end %>
-            <td class="px-2 marketing-summary"><%= render "admins/shared/list_text", fit: true, text: offer_terms(row) %></td>
-            <td class="px-2" data-label="已占 / 总量"><div class="flex-fill min-w-0"><%= render "admins/shared/list_text", fit: true, text: "#{@used.fetch(row.id, 0)} / #{row.stock || "不限"}" %></div></td>
+            <td class="px-2 marketing-summary"><div><%= benefit_phrases(offer_term_parts(row)) %></div></td>
+            <td class="px-2" data-label="已占 / 总量"><span class="text-nowrap"><%= "#{@used.fetch(row.id, 0)} / #{row.stock || "不限"}" %></span></td>
             <td class="px-2 marketing-status"><span class="badge bg-<%= row.enabled? ? 'success' : 'warning' %>-lt"><%= row.enabled? ? '启用' : '停用' %></span></td>
             <td class="px-2 text-nowrap" data-label="更新"><%= admin_list_time(row.updated_at) %></td>
             <td class="px-2 marketing-actions">
@@ -73,30 +80,24 @@
 <% if @rights.include?(:manage) %>
   <% @items.select(&:enabled?).each do |row| %>
     <%= render "admins/shared/confirmation_modal", modal_id: dom_id(row, :disable), form_id: dom_id(row, :status),
-          title: @coupon ? "停用发券活动" : "停用套餐方案", context: row.name, description: offer_disable_hint,
+          title: @coupon ? "停用发券活动" : "停用套餐方案", context: tag.span(row.name, class: "text-break"), description: offer_disable_hint,
           confirm_label: "确认停用", color: "warning", confirm_icon: :alert %>
   <% end %>
 <% end %>
 <% if @issuable.any? %>
   <%= render "admins/shared/enhanced_select_assets" %>
   <% @items.select { |row| @issuable.include?(row.id) }.each do |row| %>
-    <div class="modal fade" tabindex="-1" id="issue-<%= row.id %>" aria-label="发券">
-      <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
-        <%= form_with url: issue_admins_offer_path(@kind, row, @context), class: "modal-content", scope: :issue, data: { admin_form: true } do |f| %>
-          <div class="modal-header"><h2 class="modal-title min-w-0"><%= render "admins/shared/list_text", multiline: true, text: "发放 · #{row.name}" %></h2><button type="button" data-bs-dismiss="modal" class="btn-close flex-shrink-0" aria-label="关闭"></button></div>
-          <div class="modal-body">
-            <p><%= offer_terms(row) %> · <%= row.per_user ? "每人限领 #{row.per_user} 张" : "不限领取次数" %></p>
-            <%= f.hidden_field :version, value: row.lock_version, id: nil %>
-            <%= f.hidden_field :number, value: SecureRandom.uuid, id: nil %>
-            <%= f.label :user_no, "收券用户", for: "issue-user-#{row.id}", class: "form-label required" %>
-            <%= f.select :user_no, [], { include_blank: true }, id: "issue-user-#{row.id}", required: true, class: "form-select",
-                  placeholder: "选择用户或搜索昵称、编号", data: { enhanced_select: "search", inline_dropdown: true, user_options: recipients_admins_offer_path(@kind, row) } %>
-            <%= f.label :reason, "发放原因", for: "issue-reason-#{row.id}", class: "form-label required mt-3" %>
-            <%= f.text_field :reason, id: "issue-reason-#{row.id}", required: true, size: nil, maxlength: 300, class: "form-control" %>
-          </div>
-          <div class="modal-footer justify-content-center"><%= render "admins/shared/submit_button", label: "确认发放", icon: :send %></div>
-        <% end %>
-      </div>
-    </div>
+    <%= render layout: "admins/shared/action_dialog", locals: { modal_id: "issue-#{row.id}", title: "发放优惠券",
+          url: issue_admins_offer_path(@kind, row, @context), scope: :issue, submit_label: "确认发放", icon: :send, scrollable: true,
+          fields: { "活动名称" => row.name, "优惠及范围" => offer_terms(row), "每人限领" => row.per_user ? "#{row.per_user} 张" : "不限" } } do |f| %>
+      <%= f.hidden_field :version, value: row.lock_version, id: nil %>
+      <%= f.hidden_field :number, value: SecureRandom.uuid, id: nil %>
+      <%= f.label :user_no, "收券用户", for: "issue-user-#{row.id}", class: "form-label required" %>
+      <%= f.select :user_no, [], { include_blank: true }, id: "issue-user-#{row.id}", required: true, class: "form-select",
+            placeholder: "选择用户或搜索昵称、编号", data: { enhanced_select: "search", inline_dropdown: true, user_options: recipients_admins_offer_path(@kind, row) } %>
+      <%= f.label :reason, "发放原因", for: "issue-reason-#{row.id}", class: "form-label required mt-3" %>
+      <%= f.text_field :reason, id: "issue-reason-#{row.id}", required: true, size: nil, maxlength: 300, class: "form-control" %>
+    <% end %>
   <% end %>
 <% end %>
+</div>

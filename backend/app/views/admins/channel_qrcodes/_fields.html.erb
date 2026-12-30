@@ -1,0 +1,39 @@
+<%# locals: (app:, code:, config:, binding:, fixed:) %>
+<div class="card-body">
+  <div class="row g-3">
+    <%# Chrome still selects disabled text on click, so the inputs ignore the pointer and their wrappers hold the tooltip. %>
+    <div class="col-12 col-md-6 min-w-0 user-select-none" title="<%= app.display_name %>">
+      <label class="form-label" for="channel-account">公众号</label>
+      <%= text_field_tag nil, app.display_name, id: "channel-account", class: "form-control pe-none", disabled: true,
+            data: { channel_account: true } %>
+    </div>
+    <div class="col-12 col-md-6 min-w-0 user-select-none" title="<%= app.appid %>">
+      <label class="form-label" for="channel-appid">AppID</label>
+      <%= text_field_tag nil, app.appid, id: "channel-appid", class: "form-control font-monospace pe-none", disabled: true,
+            data: { channel_appid: true } %>
+    </div>
+    <div class="col-12 col-md-6 min-w-0">
+      <div class="d-flex align-items-center gap-1 mb-2">
+        <label class="<%= class_names("form-label mb-0", required: !fixed) %>" for="official_account_qrcode_name">渠道码名称</label>
+        <%= render "admins/shared/field_help", label: "查看渠道码命名说明",
+              text: fixed ? "名称和二维码固定。修改回复后，原二维码继续可扫。" : "创建后名称和二维码固定，可长期印在物料上。" %>
+      </div>
+      <% if fixed %>
+        <div class="user-select-none" title="<%= code.name %>">
+          <%= text_field_tag nil, code.name, id: "official_account_qrcode_name", class: "form-control pe-none", disabled: true, data: { channel_name: true } %>
+        </div>
+      <% else %>
+        <% invalid = code.errors[:name].any? %>
+        <%= text_field "official_account_qrcode", :name, value: code.name, maxlength: 60, size: nil, required: true, placeholder: "例如 门店大厅海报",
+              class: admin_field_class(code, :name), aria: { describedby: ("name-error" if invalid), invalid: (true if invalid) } %>
+        <%= admin_field_errors(code, :name) %>
+      <% end %>
+    </div>
+    <div class="col-12 col-md-6 min-w-0">
+      <label class="form-label" for="scan-mode">扫码时发送</label>
+      <%= select_tag "reply_binding[mode]", options_for_select(Notifications::AccountConfiguration::MODES.map { |key, label| [label, key] }, binding.fetch("mode", "none")),
+            class: "form-select", id: "scan-mode", data: { enhanced_select: "single" } %>
+    </div>
+    <%= render "admins/shared/reply_picker", config: config, binding: binding, code_id: (code.id if fixed) %>
+  </div>
+</div>

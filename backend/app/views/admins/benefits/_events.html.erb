@@ -23,32 +23,34 @@
       <tbody>
         <% @events.each do |event| %>
           <% number = benefit_event_order(event) %>
+          <% extension = benefit_extension(event) %>
           <tr>
             <%= admin_list_id(event.id) %>
-            <td class="px-2" data-label="变动类型">
-              <% if (extension = benefit_extension(event)) %>
+            <%# A long badge or one with help takes its label to a full line on phones. %>
+            <td class="<%= class_names("px-2", "list-name-wide" => extension || benefit_event_action(event).length > 4) %>" data-label="变动类型">
+              <% if extension %>
                 <span class="d-inline-flex align-items-center gap-1">
-                  <%= event.result.dig("before", "activate_by") ? "激活延期" : "使用延期" %>
+                  <%= benefit_tag(event.result.dig("before", "activate_by") ? "激活延期" : "使用延期", benefit_event_tone(event)) %>
                   <%= render "admins/shared/field_help", label: "查看延期前后的时间", text: extension %>
                 </span>
               <% else %>
-                <%= benefit_event_action(event) %>
+                <%= benefit_tag(benefit_event_action(event), benefit_event_tone(event)) %>
               <% end %>
             </td>
             <% unless @coupon %><%= render "admins/shared/list_person", user: @people[event.user_id], label: "关联用户" %><% end %>
-            <td class="px-2" data-label="<%= @coupon ? '关联订单号' : '业务编号' %>"><%= render "admins/shared/list_text", text: number || "—" %></td>
+            <td class="px-2 text-break" data-label="<%= @coupon ? '关联订单号' : '业务编号' %>"><span><%= number ? (@coupon ? benefit_order_link(number) : number) : "—" %></span></td>
             <% if @coupon %>
               <% receipt = number && event.facts["refund"]
                  original = @return_orders&.dig(number)
                  review = original&.benefit_reviews&.find { |row| row["number"] == receipt && row.dig("applied", "coupon") && original.checkout["coupon_id"] == @record.id } %>
-              <td class="px-2" data-label="<%= receipt_label %>">
-                <%= render "admins/shared/list_text", text: receipt || "—", url: (admins_order_path(original, anchor: "benefit-#{receipt}") if review) %>
+              <td class="px-2 text-break" data-label="<%= receipt_label %>">
+                <span><%= review ? link_to(receipt, admins_order_path(original, anchor: "benefit-#{receipt}")) : receipt || "—" %></span>
               </td>
             <% end %>
             <% if show_actor %>
               <% actor = benefit_actor_visible?(event) && @actors[event.actor_id] %>
               <td class="px-2" data-label="经办人"><%= render "admins/shared/list_text", text: actor ? "#{actor.display_name} · ##{actor.id}" : "—" %></td>
-              <td class="px-2" data-label="操作原因"><%= render "admins/shared/list_text", text: (event.facts["reason"].presence if actor) || "—" %></td>
+              <td class="px-2" data-label="操作原因"><%= render "admins/shared/list_text", text: (event.facts["reason"].presence if actor) || "—", multiline: true %></td>
             <% end %>
             <td class="px-2 text-nowrap marketing-summary" data-label="操作时间"><%= admin_list_time(event.created_at) %></td>
             <%= render "admins/shared/record_toggle" %>

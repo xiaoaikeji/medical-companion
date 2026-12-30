@@ -40,6 +40,16 @@ class NotificationReplySequenceTest < ActionDispatch::IntegrationTest
     assert_response :success
   end
 
+  test "非默认公众号从页头重置，关注回复和关键词分卡共用一个保存" do
+    get admins_reply_contents_path(app_id: @a.id)
+    assert_select "main a", text: "重置筛选", count: 0
+    get admins_reply_contents_path(app_id: @b.id)
+    assert_select ".page-header a[href=?]", admins_reply_contents_path, text: "重置筛选"
+    assert_select "main a", text: "重置筛选", count: 1
+    get edit_admins_app_reply_rules_path(@a)
+    assert_select "form[data-reply-rules] > section.card", count: 2
+    assert_select "form[data-reply-rules] button[type=submit]", count: 1
+  end
   test "带入当前公众号旧菜单原文，只在发布后切换回复" do
     Sidekiq.testing!(:fake) do
       nodes = [ { "type" => "text", "name" => "地址", "value" => "门店一楼", "legacy" => true } ]

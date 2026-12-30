@@ -15,26 +15,17 @@
       <span class="badge bg-secondary-lt"><span class="visually-hidden">角色 </span><%= @administrator.role_name %></span>
     </div>
   </div>
-  <div class="card-body">
+  <div class="card-body settings-sheet account-password">
     <%= render "admins/shared/form_errors", record: @administrator %>
-    <div class="row">
-      <div class="col-sm-10 col-md-8 col-lg-7 col-xl-5 col-xxl-4">
-        <div class="vstack gap-3">
-          <% [[:current_password, "当前密码"], [:password, "新密码"], [:password_confirmation, "确认新密码"]].each do |field, label| %>
-            <div class="row g-2">
-              <%= form.label field, label, class: "col-sm-4 col-form-label fw-medium py-0 py-sm-2" %>
-              <div class="col-sm-8">
-                <div class="input-group input-group-flat">
-                  <%= form.password_field field, value: nil, class: admin_field_class(@administrator, field), autocomplete: (field == :current_password ? "current-password" : "new-password"), placeholder: ("留空保留原密码" if field == :password), aria: { describedby: ("#{field}-error" if @administrator.errors[field].any?) } %>
-                  <span class="input-group-text"><%= render "admins/shared/password_toggle", input_id: form.field_id(field) %></span>
-                </div>
-                <%= admin_field_errors(@administrator, field) %>
-              </div>
-            </div>
-          <% end %>
+    <% [[:current_password, "当前密码"], [:password, "新密码"], [:password_confirmation, "确认新密码"]].each do |field, label| %>
+      <%= render layout: "admins/shared/settings_row", locals: { form: form, field: field, label: label, multiline: @administrator.errors[field].any? } do %>
+        <div class="input-group input-group-flat">
+          <%= form.password_field field, value: nil, class: admin_field_class(@administrator, field), autocomplete: (field == :current_password ? "current-password" : "new-password"), placeholder: ("留空保留原密码" if field == :password), aria: { describedby: ("#{field}-error" if @administrator.errors[field].any?) } %>
+          <span class="input-group-text"><%= render "admins/shared/password_toggle", input_id: form.field_id(field) %></span>
         </div>
-      </div>
-    </div>
+        <%= admin_field_errors(@administrator, field) %>
+      <% end %>
+    <% end %>
   </div>
   <div class="card-footer bg-transparent">
     <div class="<%= admin_form_actions_class %>">

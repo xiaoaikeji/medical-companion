@@ -67,19 +67,6 @@ document.addEventListener("DOMContentLoaded", () => {
 
   const feedback = root.querySelector("[data-template-feedback]");
   let timer, action = 0;
-  function placeFeedback() {
-    // Keep the notice on the first visible divider, clear of the navigation
-    // and the text and buttons on both sides of the divider.
-    const alert = feedback.firstElementChild;
-    if (!alert) return;
-    const middle = alert.offsetTop + alert.offsetHeight / 2;
-    const row = Array.from(root.querySelectorAll("tr[data-template-event]")).find(item => {
-      const box = item.getBoundingClientRect();
-      return box.bottom >= middle && box.bottom + middle <= window.innerHeight;
-    });
-    feedback.style.marginTop = row ? (row.getBoundingClientRect().bottom - middle) + "px" : "";
-  }
-  window.addEventListener("scroll", placeFeedback, { passive: true });
   function clearFeedback() {
     ++action;
     clearTimeout(timer);
@@ -90,16 +77,15 @@ document.addEventListener("DOMContentLoaded", () => {
   function report(text, failed = false) {
     const alert = root.querySelector("[data-template-flash]").content.firstElementChild.cloneNode(true);
     if (failed) alert.classList.replace("alert-success", "alert-danger");
-    alert.classList.add("py-0", "px-2", "lh-sm", "mb-0");
-    alert.textContent = text;
+    alert.querySelector(`[data-feedback-icon="${failed ? "success" : "danger"}"]`).remove();
+    alert.querySelector("[data-feedback-text]").textContent = text;
     clearFeedback();
     feedback.append(alert);
-    requestAnimationFrame(placeFeedback);
     timer = setTimeout(clearFeedback, failed ? 8000 : 3500);
   }
   const previous = document.querySelector("#content > div > .alert-success");
   if (previous) {
-    report(previous.textContent);
+    report(previous.textContent.trim());
     previous.remove();
   }
   document.addEventListener("show.bs.modal", clearFeedback);

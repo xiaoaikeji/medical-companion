@@ -1,5 +1,4 @@
 <section class="<%= class_names("card", "flex-fill" => empty) %>" aria-label="群通知登记跳过">
-  <%= render "admins/shared/filter_reset", url: admins_notifications_path %>
   <% if empty %>
     <%= render "admins/shared/list_empty", icon: :bell, title: "暂无登记跳过记录", description: "群通知文案为空或登记失败时，可在这里核对原因。" %>
   <% else %>

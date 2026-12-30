@@ -98,6 +98,8 @@ class PageLinksTest < ActionDispatch::IntegrationTest
     assert_select "form[action=?]", admins_app_page_presentation_path(first) do
       assert_select "input[type=radio][value=A][checked]"
       assert_select ".nav-segmented[role=radiogroup]", count: 5
+      assert_select "section.card", count: 5
+      assert_select "button[type=submit]", count: 1
       assert_select "input[type=checkbox], input[type=hidden][name$='[enabled]']", count: 0
       %w[home profile feedback].each do |key|
         assert_select "input[type=radio][name='presentation[tabs][#{key}][enabled]']", count: 2

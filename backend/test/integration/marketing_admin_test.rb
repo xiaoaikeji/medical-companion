@@ -1,5 +1,8 @@
 require "test_helper"
 require_relative "../support/marketing_setup"
+%w[appointment_setup appointment_benefits appointment_arrival appointment_cash wechat_http_test wechat_pay_protocol appointment_service].each do |file|
+  require_relative "../support/#{file}"
+end
 
 class MarketingAdminTest < ActionDispatch::IntegrationTest
   include Devise::Test::IntegrationHelpers
@@ -190,6 +193,45 @@ class MarketingAdminTest < ActionDispatch::IntegrationTest
     assert_empty Coupon.all
   end
 
+  test "issue dialog can be cancelled and long names and amounts are not cut off in lists" do
+    name = "社区长期照护与门诊陪同联合公益关怀优惠券" * 3
+    row = offer("coupon", name: name, discount: "1234567.89", minimum: "7654321.09", stock: "1000000")
+    get admins_offers_path("coupon")
+    assert_select "#issue-#{row.id}[data-action-dialog]" do
+      assert_select "dt", text: "活动名称"
+      assert_select "dd.text-break", text: name
+      assert_select "dd", text: /765.*减.*123/
+      assert_select ".modal-footer button[data-bs-dismiss=modal]", text: "取消"
+      assert_select "input[name='issue[reason]'][required]"
+    end
+    assert_select "td.list-name-wide [data-list-text]", text: name
+    assert_select "td.marketing-summary .d-inline-block", text: "减 1234567.89 元"
+    assert_select "td.marketing-summary [data-list-text]", count: 0
+    assert_select "td[data-label='已占 / 总量'] span.text-nowrap", text: "0 / 1000000"
+    coupon = issue(row)
+    get admins_benefits_path("coupon")
+    assert_select "td[data-label=领取方式] .badge.bg-blue-lt", text: "主动领取"
+    assert_select "td.marketing-summary .d-inline-block", text: "满 7654321.09 元"
+    get admins_benefit_path("coupon", coupon)
+    assert_select "#pass-payment dl > div:last-child dt", text: "有效期至"
+    assert_select "#events .badge.bg-blue-lt", text: "主动领取"
+  end
+  test "replacement coupon links back to its original and unknown order numbers stay plain" do
+    coupon = issue(offer("coupon"))
+    args = { coupon: coupon, user: @user, number: "S-9" }
+    Marketing::Coupons.hold!(**args, lines: [ { item: "P1", cents: 20_000 } ])
+    Marketing::Coupons.settle!(**args, outcome: "paid")
+    travel 11.days do
+      Marketing::Coupons.return!(**args, refund: "R-9")
+      patch adjust_admins_benefit_path("coupon", coupon), params: { adjustment: { number: "S-9", reason: "平台原因补发", deadline: 3.days.from_now.to_date.iso8601 } }
+      assert_response :see_other
+      get admins_benefit_path("coupon", Coupon.find_by!(replacement_for: coupon), state: "available")
+      assert_select "#pass-payment a[href=?]", admins_benefit_path("coupon", coupon, state: "available"), text: "##{coupon.id}"
+      get admins_benefit_path("coupon", coupon)
+      assert_select "#events td[data-label=关联订单号].text-break", text: "S-9", minimum: 1
+      assert_select "a[href^=?]", "/admins/orders/", text: "S-9", count: 0
+    end
+  end
   test "issued records share detail and scope with users, replay no-ops, revocation rejects old post" do
     row = offer("coupon")
     args = { issue: { user_no: @user.user_no, version: row.lock_version, number: "issue1", reason: "补发活动" } }
@@ -466,5 +508,30 @@ class MarketingAdminTest < ActionDispatch::IntegrationTest
     assert_select "form[action*=adjust]", count: 0
     patch adjust_admins_benefit_path("plan", card.pass_purchase), params: { adjustment: { number: "E", deadline: Date.tomorrow.iso8601, reason: "延长" } }
     assert_response :forbidden
+  end
+end
+
+class MarketingBenefitOrderLinkTest < ActionDispatch::IntegrationTest
+  include AppointmentService
+
+  test "coupon detail links only the in-scope order that used this coupon" do
+    coupon = voucher(29800)
+    args = { key: "linked", values: @values.merge(at: @at, service_version: @service.lock_version, requested_taker_id: @taker.id) }
+    choice = { choice: "coupon", coupon_id: coupon.id, use_points: false }
+    ticket = @intake.preview(**args, **choice).ticket
+    row = @intake.record!(**args, ticket: ticket)
+    @pay.cover!(row.id, ticket: ticket)
+
+    sign_in @desk
+    get admins_benefit_path("coupon", coupon)
+    assert_response :success
+    assert_select "#pass-payment a[href=?]", admins_order_path(row), text: row.order_no
+    assert_select "#events a[href=?]", admins_order_path(row), text: row.order_no, minimum: 1
+
+    other = voucher
+    other.update!(state: "used", order_number: row.order_no)
+    get admins_benefit_path("coupon", other)
+    assert_select "#pass-payment dd", text: row.order_no
+    assert_select "a[href=?]", admins_order_path(row), count: 0
   end
 end

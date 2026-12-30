@@ -2,7 +2,7 @@
 <% observed = Wechat::MenuButtons.wire(menu.observed_buttons) %>
 <% differences = menu_differences(submitted, observed) %>
 <% if differences.any? %>
-  <div class="table-responsive mt-2">
+  <div class="table-responsive d-none d-md-block mt-2">
     <table class="table table-sm table-vcenter mb-0" aria-label="按菜单位置核对差异">
       <thead><tr><th scope="col">菜单位置</th><th scope="col">差异项</th><th scope="col">上次提交</th><th scope="col">微信当前菜单</th></tr></thead>
       <tbody>
@@ -12,6 +12,15 @@
         <% end %>
       </tbody>
     </table>
+  </div>
+  <%# Four columns do not fit a phone, so narrow screens list each difference as label and value. %>
+  <div class="d-md-none mt-2" data-menu-differences>
+    <% differences.each do |position, field, before, after| %>
+      <div class="border-top py-2">
+        <div class="fw-medium mb-1">菜单位置 <%= position %> · <%= field %></div>
+        <%= render "admins/shared/field_rows", fields: { "上次提交" => before.nil? ? "无" : before.to_s, "微信当前菜单" => after.nil? ? "无" : after.to_s } %>
+      </div>
+    <% end %>
   </div>
 <% end %>
 <% [["上次提交", "submitted-menu-json", submitted], ["微信当前菜单", "observed-menu-json", observed]].each do |label, id, buttons| %>

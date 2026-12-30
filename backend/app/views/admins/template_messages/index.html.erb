@@ -34,7 +34,13 @@
   <div <%= "data-template-editor" if @templates.present? || bindings.any? %> data-url="<%= admins_app_template_message_path(@app) if @app %>" data-templates="<%= @templates.to_json %>"
        data-events="<%= offered.to_json %>" data-bindings="<%= bindings.slice(*offered.keys).transform_values { |item| item.slice("template_id", "mapping") }.to_json %>" data-revision="<%= @config&.revision %>" data-notice-url="<%= admins_buyer_notices_path(from_templates: 1, app_id: @app&.id) %>">
     <div class="toast-container position-fixed top-0 start-50 translate-middle-x p-2 mw-100 pe-none" data-template-feedback aria-live="polite"></div>
-    <template data-template-flash><%= render "admins/shared/flash", messages: { notice: "" } %></template>
+    <template data-template-flash>
+      <div class="alert alert-success shadow mb-0" role="alert">
+        <span class="alert-icon" data-feedback-icon="success"><%= render "layouts/admins/icon", name: :check %></span>
+        <span class="alert-icon" data-feedback-icon="danger"><%= render "layouts/admins/icon", name: :alert %></span>
+        <div class="text-break" data-feedback-text></div>
+      </div>
+    </template>
     <% if @app.nil? %>
       <div class="alert alert-warning" role="status">还没有公众号，可先设置共用提醒。</div>
     <% elsif @templates.empty? %>

@@ -1,8 +1,10 @@
 // Keep the normal GET links and form as the fallback. Rails owns the category
 // tree, the active path, result set, permissions and pagination in both modes.
+// Used by the service and plan lists. The data attribute names the status filter.
 document.addEventListener("DOMContentLoaded", () => {
-  const root = document.getElementById("service-directory");
+  const root = document.querySelector("[data-category-directory]");
   if (!root || !window.tabler?.Collapse) return;
+  const statusKey = root.dataset.categoryDirectory;
 
   const rows = () => Array.from(root.querySelectorAll(".list-group-item")).filter(row => !row.closest("[inert]"));
   const keyword = () => root.querySelector(".list-search input[name=q]");
@@ -49,6 +51,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const before = previous[0].parentElement.getBoundingClientRect().height;
     root.querySelectorAll("select[data-filter-links]").forEach(select => select.tomselect?.destroy());
     root.querySelectorAll('[data-bs-toggle="tooltip"], [data-list-text-more]').forEach(el => window.tabler.Tooltip.getInstance(el)?.dispose());
+    root.querySelectorAll(".modal").forEach(el => window.tabler.Modal.getInstance(el)?.dispose());
     root.replaceChildren(...next.children);
     window.initializeAdminSelects(root);
     window.initializeAdminListRecords();
@@ -60,6 +63,8 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   async function update(url, { back = false, page = false } = {}) {
+    // History can move while a row dialog is open. A full load also clears its backdrop.
+    if (back && root.querySelector(".modal.show")) return location.replace(url);
     pending?.controller.abort();
     const controller = new AbortController();
     pending = { url, controller };
@@ -90,7 +95,7 @@ document.addEventListener("DOMContentLoaded", () => {
         alert.setAttribute("role", "alert");
         root.querySelector(".list-search").closest(".card").before(alert);
       }
-      alert.textContent = "未能更新服务列表，请重试。";
+      alert.textContent = root.dataset.directoryError;
     } finally {
       if (!controller.signal.aborted) {
         pending = null;
@@ -106,8 +111,8 @@ document.addEventListener("DOMContentLoaded", () => {
     const row = event.target.closest(".list-group-item");
     // A second click can arrive before the previous response updates the links.
     if (row && pending) {
-      const field = row === rows()[0] ? "state" : "category_id";
-      for (const key of ["state", "category_id", "q"]) {
+      const field = row === rows()[0] ? statusKey : "category_id";
+      for (const key of [statusKey, "category_id", "q"]) {
         if (field === key) continue;
         const value = pending.url.searchParams.get(key);
         if (value) url.searchParams.set(key, value);

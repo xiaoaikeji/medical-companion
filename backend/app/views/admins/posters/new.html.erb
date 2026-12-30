@@ -1,22 +1,24 @@
 <% content_for :title, "新增海报" %>
 <%= render layout: "admins/shared/list_page_header", locals: { title: "新增海报", icon: :templates } do %>
-  <%= link_to admins_posters_path, class: "btn" do %><%= render "layouts/admins/icon", name: :arrow_left %>返回列表<% end %>
+  <%= link_to admins_posters_path(list_page_params), class: "btn" do %><%= render "layouts/admins/icon", name: :arrow_left %>返回列表<% end %>
 <% end %>
-<%= form_with model: @poster, url: admins_posters_path, class: "card", data: { admin_form: true } do |f| %>
+<%= form_with model: @poster, url: admins_posters_path(list_page_params), class: "card", data: { admin_form: true } do |f| %>
   <div class="card-header"><h2 class="card-title">上传底图</h2></div>
   <div class="card-body">
     <%= render "admins/shared/form_errors", record: @poster %>
-    <div class="row g-3">
-      <div class="col-12">
+    <div class="row g-4">
+      <div class="col-lg-5">
+        <div class="mb-3">
         <%= f.label :name, "海报名称", class: "form-label required" %>
         <%= f.text_field :name, maxlength: 120, size: nil, required: true, class: admin_field_class(@poster, :name) %>
         <%= admin_field_errors(@poster, :name) %>
+        </div>
+        <%= render "background_field", form: f %>
       </div>
-      <div class="col-12"><%= render "background_field", form: f %></div>
     </div>
   </div>
   <div class="<%= admin_form_actions_class("card-footer") %>">
-    <%= admin_action_link "取消", admins_posters_path, icon: :close %>
+    <%= admin_action_link "取消", admins_posters_path(list_page_params), icon: :close %>
     <%= render "admins/shared/submit_button", label: "保存并设置扫码目标", icon: :save %>
   </div>
 <% end %>

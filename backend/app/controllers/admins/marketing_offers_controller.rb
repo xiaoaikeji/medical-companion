@@ -92,7 +92,8 @@ module Admins
       @offer = params[:id] ? @offers.find(params[:id]) : @offers.new
       @categories = []
       if !@coupon && Catalog.access(current_admin, "plan").intersect?(%i[read select])
-        @categories = Catalog.tree("plan", admin: current_admin).options
+        @tree = Catalog.tree("plan", admin: current_admin)
+        @categories = @tree.options
       end
       @filters = { q: user_list_query&.first(80), status: params[:status].presence_in(%w[active disabled]),
         category_id: @categories.map(&:last).find { |id| id.to_s == params[:category_id] } }.compact

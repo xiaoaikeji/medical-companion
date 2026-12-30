@@ -54,7 +54,8 @@
             <%= render "layouts/admins/icon", name: :edit %><%= action %>
           </button>
           <%= render layout: "admins/shared/action_dialog", locals: { modal_id: "usage-#{row.id}", title: action,
-                url: overtime_review_admins_order_path(order, @context), icon: :edit, submit_label: "登记结果", fields: fields.compact } do %>
+                url: overtime_review_admins_order_path(order, @context), icon: :edit, submit_label: "登记结果" } do %>
+            <div class="mb-3"><%= render "admins/shared/field_rows", fields: fields.compact, full: %w[变更依据] %></div>
             <%= hidden_field_tag :version, order.lock_version %>
             <%= hidden_field_tag :segment, row.id %>
             <%= hidden_field_tag :decision, unused ? "unused" : "partial" %>

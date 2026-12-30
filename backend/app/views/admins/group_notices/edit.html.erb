@@ -41,6 +41,7 @@
         <% end %>
       </div><div class="card-footer">
         <div class="<%= admin_form_actions_class %>">
+          <%= admin_action_link "取消", back, icon: :close %>
           <%= render "admins/shared/submit_button", label: "保存", icon: :save, type: "button", data: { reply_save: true } %>
         </div>
       </div>

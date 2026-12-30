@@ -3,10 +3,20 @@
   grid-template-columns: minmax(0, var(--settings-control-width));
 }
 
+// Every settings tab shares one label column, so controls start at the same place.
 @media (min-width: 768px) {
   .settings-sheet .settings-row {
-    grid-template-columns: 14rem minmax(0, var(--settings-control-width));
+    grid-template-columns: 12rem minmax(0, var(--settings-control-width));
   }
+}
+// A wrapped label leaves room for its help icon on the same line.
+.settings-sheet .settings-row .form-label:has(+ [data-bs-toggle="tooltip"]) {
+  max-width: calc(100% - 1.5rem);
+}
+// Account passwords use one row each and keep the standard half-width field length.
+.settings-sheet.account-password .settings-row { --settings-control-width: 100%; }
+@media (min-width: 768px) {
+  .settings-sheet.account-password .settings-row { --settings-control-width: calc(50% - .5rem); }
 }
 
 #commission-forecast .table-responsive {

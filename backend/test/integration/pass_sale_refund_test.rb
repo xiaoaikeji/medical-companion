@@ -225,6 +225,20 @@ class PassSaleRefundTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "long refund reasons open in place and the request time comes last" do
+    purchase
+    reason = "家人复诊时间调整，希望保留代取报告次数并退回门诊陪同部分。" * 6
+    preview = Request.preview(@a, @row.id, action: "void", requested_cents: nil, counts: {})
+    @number = Request.request!(@b, @row.id, ticket: preview["ticket"], reason: reason).fetch("refund_no")
+    sign_in @desk
+    get admins_benefit_path("plan", @row)
+    assert_select "script[src*=long_text]", count: 1
+    assert_select "#pass-refund-#{@number}" do
+      assert_select ".badge.bg-warning-lt", text: "待审核"
+      assert_select "[data-long-text] #long-#{@number}-reason", text: reason
+      assert_select "dl > div:last-child dt", text: "申请时间"
+    end
+  end
   test "pass usage labels unavailable balances through gift and expiry" do
     purchase
     sign_in @desk
@@ -508,9 +522,9 @@ class PassSaleRefundTest < ActionDispatch::IntegrationTest
     get link
     assert_response :ok
     assert_not_includes css_select("body").text, @number
-    assert_select "[id=?]", "pass-refund-#{@number}", text: /申请时间.*处理份额/m
+    assert_select "[id=?]", "pass-refund-#{@number}", text: /处理份额.*申请时间/m
     get admins_benefit_path("plan", @row, desk: "aftercare", review_number: @number, review_decision: "reject")
-    assert_select "#sale-action", text: /#{@row.number}.*申请时间.*处理份额/m
+    assert_select "#sale-action", text: /#{@row.number}.*处理份额.*申请时间/m
     assert_select "#sale-action input[name='service_review[number]'][value=?]", @number
     assert_not_includes css_select("body").text, @number
     get admins_benefit_path("plan", @row, review_number: @number, review_decision: "approve")

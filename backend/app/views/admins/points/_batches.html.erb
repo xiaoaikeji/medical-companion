@@ -5,11 +5,11 @@
     <% if corrected_by %> · 已由操作 #<%= corrected_by.id %> 纠正<% end %>
     <% if op.discarded.any? %><span class="text-warning"> · <%= op.discarded.values.sum %> <%= Points.unit %>已失效</span><% end %>
   <% end %>
-  <summary class="text-primary"><%= summary %></summary>
+  <summary class="text-primary text-wrap"><%= summary %></summary>
   <div class="text-secondary mt-1">
     <% actor = point_actor(op) %>
     <% if actor %><div>经办人 <%= actor %></div><% end %>
-    <% if op.appid && @origins.key?(op.appid) %><div>来源 <%= Points.source_name(op.source) %></div><% end %>
+    <% if op.appid && @origins.key?(op.appid) %><div>业务来源 <%= Points.source_name(op.source) %></div><% end %>
     <% unless op.source.in?(%w[admin expiry]) || (op.appid && !@origins.key?(op.appid)) %>
       <% original = @return_orders&.dig(op.order_id)
          review = original&.benefit_reviews&.find { |item| item["number"] == op.number && item.dig("applied", "points", "operation_id") == op.id } %>

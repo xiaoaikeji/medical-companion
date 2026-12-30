@@ -61,12 +61,12 @@ end %>
           <tr>
             <%= admin_list_id(link.id) %>
             <td class="px-2">
-              <div class="d-flex align-items-center gap-2">
+              <div class="d-flex flex-column flex-sm-row align-items-start align-items-sm-center gap-2">
                 <% if link.image.attached? %>
                   <%= render "admins/shared/image_thumbnail", image: { asset: image_admins_page_link_path(link), title: link.name }, modal_id: dom_id(link, :image), size: "avatar-sm" %>
                 <% end %>
-                <div class="flex-fill overflow-hidden">
-                  <%= render "admins/shared/list_text", fit: true, text: link.name %>
+                <div class="flex-fill overflow-hidden align-self-stretch">
+                  <%= render "admins/shared/list_text", fit: true, multiline: true, text: link.name %>
                   <div class="page-link-type-compact small text-secondary"><%= Link::TYPES.fetch(link.link_type) %></div>
                 </div>
               </div>

@@ -56,7 +56,7 @@
   <%= render (@coupon ? "coupon" : "plan"), f: f %>
   <div class="card">
     <%= render "admins/shared/forecast", form: f, responsive: true %>
-    <div class="<%= admin_form_actions_class("card-footer bg-transparent") %>">
+    <div class="<%= admin_form_actions_class("card-footer bg-transparent", "border-0" => !@forecast) %>">
       <%= admin_action_link "取消", admins_offers_path(@kind, @context), icon: :close %>
       <button type="submit" name="forecast_preview" value="1" class="btn"><%= render "layouts/admins/icon", name: :eye %>收益预览</button>
       <%= render "admins/shared/submit_button", label: "保存", icon: :save %>

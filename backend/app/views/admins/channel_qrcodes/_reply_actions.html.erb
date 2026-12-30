@@ -1,0 +1,5 @@
+<%# locals: (binding:) %>
+<%# Page header buttons driven by admins/reply_picker.js. They sit outside the form and submit nothing. %>
+<% active = binding["mode"].in?(%w[reply both]) %>
+<button type="button" class="<%= class_names("btn px-2 px-sm-3", "d-none" => !active) %>" data-reply-new <%= "disabled" unless active %>><%= render "layouts/admins/icon", name: :plus %>新增回复内容</button>
+<button type="button" class="<%= class_names("btn btn-outline-primary px-2 px-sm-3", "d-none" => !active) %>" data-reply-edit aria-describedby="reply-edit-hint" <%= "disabled" unless active && binding["reply_id"].present? %>><%= render "layouts/admins/icon", name: :edit %>编辑回复</button>

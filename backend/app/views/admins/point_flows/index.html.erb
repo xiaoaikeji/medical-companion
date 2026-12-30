@@ -26,7 +26,7 @@
           <tr>
             <%= admin_list_id(op.id) %>
             <%= render "admins/shared/list_person", user: op.user, url: path %>
-            <td class="px-2 marketing-status" data-label="类型"><%= render "admins/shared/list_text", text: point_kind(op) %></td>
+            <td class="px-2 marketing-status" data-label="类型"><%= point_kind_badge(op) %></td>
             <td class="px-2 marketing-summary" data-label="数量"><%= point_delta(op) %></td>
             <td class="px-2" data-label="当时余额"><%= op.entries.last&.balance || "未变" %></td>
             <td class="px-2 text-break" data-label="来源"><%= render "admins/points/origin", op: op, name: @names[[op.platform, op.appid]] %></td>

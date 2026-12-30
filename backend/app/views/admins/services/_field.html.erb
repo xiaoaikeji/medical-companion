@@ -9,9 +9,13 @@
   </div>
   <% if fixed %>
     <%= f.hidden_field field, id: nil, value: value %>
-    <%= f.text_field field, value: options.key(value), disabled: true, class: "form-control" %>
+    <%# Chrome still selects disabled text on click, so the input ignores the pointer and its wrapper holds the tooltip. %>
+    <div class="user-select-none" title="<%= options.key(value) %>">
+      <%= text_field_tag nil, options.key(value), id: f.field_id(field), class: "form-control pe-none", disabled: true %>
+    </div>
   <% elsif options %>
-    <%= f.select field, options, { selected: selected }, class: "form-select", required: required, data: { enhanced_select: options.size > 20 ? "search" : "single", instant_search: (true if field == :hospital_id) } %>
+    <% blank = options.find { |_, id| id == "" }&.first if required %>
+    <%= f.select field, (blank ? options.reject { |_, id| id == "" } : options), { selected: selected, include_blank: blank }, class: "form-select", required: required, data: { enhanced_select: options.size > 20 ? "search" : "single", instant_search: (true if field == :hospital_id) } %>
   <% elsif area %>
     <%= f.text_area field, value: selected, rows: 3, required: required, maxlength: 2000, class: "form-control", placeholder: hint %>
   <% else %>

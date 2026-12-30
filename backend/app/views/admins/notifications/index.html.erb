@@ -2,6 +2,9 @@
 <% empty = (@group_skips || @interval_skips || @notifications).empty? %>
 <% content_for :fill_content, "true" if empty %>
 <%= render layout: "admins/shared/list_page_header", locals: { title: "通知记录", icon: :bell } do %>
+  <% if @group_skips || @interval_skips || params[:view] == "failed" %>
+    <%= render "admins/shared/filter_reset_button", url: admins_notifications_path %>
+  <% end %>
   <% if WechatNotificationEvent.exists? %><%= link_to admins_wechat_notifications_path, class: "btn" do %><%= render "layouts/admins/icon", name: :history %>微信历史记录<% end %><% end %>
 <% end %>
 <div class="card mb-3"><div class="list-group list-group-flush">
@@ -23,17 +26,24 @@
         <th scope="col" class="list-column-id px-2">ID</th>
         <th scope="col" class="px-2">事件</th>
         <th scope="col" class="d-none d-md-table-cell">目标</th>
-        <th scope="col" class="list-column-status px-2">状态</th>
+        <th scope="col" class="list-column-status d-none d-sm-table-cell px-2">状态</th>
         <th scope="col" class="d-none d-lg-table-cell list-column-time px-2">创建时间</th>
         <th scope="col" class="list-column-action px-2">操作</th>
       </tr></thead>
       <tbody>
         <% @notifications.each do |row| %>
+          <% target = row.payload.dig("target", "label") || row.payload.dig("target", "channel_key") %>
+          <% status = notification_status_badge(row.delivery_outcome, row.status_label) %>
           <tr>
             <%= admin_list_id(row.id) %>
-            <td class="px-2"><%= render "admins/shared/list_text", text: notification_event_label(row.event) %></td>
-            <td class="d-none d-md-table-cell"><%= render "admins/shared/list_text", text: row.payload.dig("target", "label") || row.payload.dig("target", "channel_key") %></td>
-            <td class="px-2"><%= notification_status_badge(row.delivery_outcome, row.status_label) %></td>
+            <td class="px-2">
+              <%= render "admins/shared/list_text", text: notification_event_label(row.event) %>
+              <div class="d-md-none small text-secondary"><%= render "admins/shared/list_text", text: target, multiline: true %></div>
+              <div class="d-lg-none small text-secondary"><%= admin_list_time(row.created_at) %></div>
+              <div class="d-sm-none mt-1"><%= status %></div>
+            </td>
+            <td class="d-none d-md-table-cell"><%= render "admins/shared/list_text", text: target %></td>
+            <td class="d-none d-sm-table-cell px-2"><%= status %></td>
             <td class="d-none d-lg-table-cell px-2 text-nowrap"><%= admin_list_time(row.created_at) %></td>
             <td class="px-2"><%= link_to admins_notification_path(row, notification_context), class: "btn btn-sm btn-info text-nowrap" do %><%= render "layouts/admins/icon", name: :eye %>查看<% end %></td>
           </tr>

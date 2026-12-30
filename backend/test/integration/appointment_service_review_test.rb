@@ -226,6 +226,7 @@ class AppointmentServiceReviewTest < ActionDispatch::IntegrationTest
     get admins_order_path(@row, review_number: @number, review_decision: "approve")
     assert_select "#service_review_amount[data-requested-cents='10000'][data-ceiling-cents='20800']"
     assert_select "#service-review [data-over-request]", count: 0
+    assert_select "#service-review header.modal-header:not([class*='px-']) > button.btn-close[type=button][data-bs-dismiss=modal][aria-label='关闭']", count: 1
     assert_select "#service-review .form-hint button[data-suggestion='100']"
     assert_select "#service-review [data-panel='1'] .bg-gray-50 .text-primary", count: 1
     assert_select "#service-review [data-panel='1'] #service_review_party[data-enhanced-select=single]"

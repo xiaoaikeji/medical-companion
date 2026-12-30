@@ -14,7 +14,9 @@
    fields["实转金额"] = financial_amount(row.net) if row.paid?
    fields["登记成功"] = admin_list_time(row.paid_at) if row.paid?
    fields["转账凭证号"] = row.transfer_reference if row.paid? && user_access.handle_transfers? && row.handler_id == current_admin.id
-   fields["撤回时间"] = admin_list_time(Time.iso8601(row.details["withdrawn_at"])) if row.withdrawn? %>
+   fields["撤回时间"] = admin_list_time(Time.iso8601(row.details["withdrawn_at"])) if row.withdrawn?
+   reason_label = { 3 => "驳回原因", 4 => "失败原因" }[row.status]
+   fields[reason_label] = row.reason if reason_label %>
 <button type="button" hidden data-bs-toggle="modal" data-bs-target="#withdrawal-detail"></button>
 <div class="modal modal-blur fade" id="withdrawal-detail" tabindex="-1" data-action-dialog data-reopen aria-labelledby="withdrawal-title">
   <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
@@ -25,12 +27,11 @@
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
       </header>
       <div class="modal-body">
-        <%= render "admins/shared/field_rows", fields: fields, full: ["申请时规则", "转账凭证号"],
+        <%= render "admins/shared/field_rows", fields: fields, full: ["申请时规则", "转账凭证号", "驳回原因", "失败原因"],
               hints: { "申请金额" => "申请时冻结全额。本人撤回免手续费，解冻后优先扣回已核准的欠款。" } %>
         <% if row.withdrawn? %><p class="mt-2 text-secondary mb-0">本人已撤回，免手续费，原冻结款已全额解冻。</p><% end %>
         <% if row.status.in?([3, 4]) %>
-          <p class="mt-3 mb-0 text-break"><%= row.status == 3 ? "驳回" : "失败" %>原因 · <%= row.reason %></p>
-          <p class="mt-1 mb-0 text-secondary">未收手续费，已全额解冻。</p>
+          <p class="mt-2 mb-0 text-secondary">未收手续费，已全额解冻。</p>
         <% elsif row.processing? %>
           <p class="mt-3 mb-0 text-orange">结果未明时继续冻结，只核对原转账，不能重复转账。</p>
         <% elsif row.paid? && user_access.handle_transfers? && row.handler_id == current_admin.id %>

@@ -8,8 +8,9 @@
   <%= f.hidden_field :revision, value: revision %>
   <%= render layout: "admins/shared/configuration_card", locals: { title: "企业微信群机器人", record: @settings, settings: true, header_actions: history_link,
         clear_target: "#clear-notification-configuration", clear_disabled: !can_clear } do %>
-    <%= render "admins/shared/configuration_field", form: f, record: @settings, field: :webhook_key, label: "企业微信群机器人 Key",
-          field_data: webhook, placeholder: "请输入 Key 或完整 Webhook 地址", settings: true %>
+    <%= render "admins/shared/configuration_field", form: f, record: @settings, field: :webhook_key, label: "机器人 Key",
+          field_data: webhook, placeholder: "请输入企业微信群机器人 Key", full_label: "企业微信群机器人 Key",
+          help: "可填写企业微信群机器人的 Key，也可粘贴完整的 Webhook 地址。", settings: true %>
     <% if webhook.configured %>
       <%= render layout: "admins/shared/settings_row", locals: { form: f, field: :same_robot, label: "为原群机器人轮换 Key",
             help: "勾选后，原群的待发和补发任务使用新 Key。更换通知群时请保留未勾选。" } do %>

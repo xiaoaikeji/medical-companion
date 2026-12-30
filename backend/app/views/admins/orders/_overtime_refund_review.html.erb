@@ -64,9 +64,16 @@
             summary: { "加时服务" => segment, "履行情况" => status, "补款单号" => row.order_no, "退款单号" => item["refund_no"] },
             references: reference, compact: true, fixed_amount: unused, maxlength: nil) do |slot| %>
         <% if slot == "fixed" %>
-          <div class="d-flex align-items-center gap-2 flex-wrap">
-            <strong class="h2 mb-0"><%= order_amount(plan["amount_cents"]) %></strong>
-            <span>本段未使用，须退清本段剩余实付，不计佣金。</span>
+          <div class="row g-2 g-sm-3 g-lg-4">
+            <div class="col-sm-6">
+              <label class="form-label" for="extra-fixed-amount">拟退金额</label>
+              <div class="input-group input-group-flat user-select-none">
+                <input type="text" class="form-control pe-none" id="extra-fixed-amount" disabled placeholder="待核实"
+                       value="<%= Yuan.format(plan["amount_cents"], unit: false) %>" aria-describedby="extra-fixed-amount-hint">
+                <span class="input-group-text">元</span>
+              </div>
+              <div class="form-hint" id="extra-fixed-amount-hint">本段未使用，须退清本段剩余实付，不计佣金。</div>
+            </div>
           </div>
         <% elsif slot == "choice" %>
           <div class="form-label d-flex align-items-center gap-1">

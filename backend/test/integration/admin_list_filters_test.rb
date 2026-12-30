@@ -87,7 +87,9 @@ class AdminListFiltersTest < ActionDispatch::IntegrationTest
       assert_select ".list-search select[name=?]", key.to_s, count: 0
       assert_select ".list-search input[type=hidden][name=?][value=?]", key.to_s, value
       assert_select ".list-search input[name=q][value=日常]"
-      assert_select ".list-search-actions a[href=?]", path, text: "重置筛选"
+      # The category purpose is a required scope, so reset keeps it.
+      reset = path == admins_categories_path ? admins_categories_path(extra) : path
+      assert_select ".list-search-actions a[href=?]", reset, text: "重置筛选"
       assert_select "nav.nav-pills a[href=?]", "#{path}?#{filters.to_query}", text: "全部"
     end
   end
@@ -180,14 +182,53 @@ class AdminListFiltersTest < ActionDispatch::IntegrationTest
     assert_select "nav[aria-label=服务状态] a.active", text: "正常销售"
   end
 
-  test "fifteen plan categories use links and a sixteenth keeps context in searchable choices" do
-    names = %w[门诊陪诊 检查陪同 复诊随访 住院陪护 异地就医 院内代办 代取报告 代取药品 儿童就诊 长者就诊 术后随访 康复陪同 体检陪同 出院协助]
+  test "plan categories reveal direct children by level and keep the current filters" do
+    parent = Category.create!(kind: "plan", name: "门诊复诊次卡")
+    child = Category.create!(kind: "plan", name: "专科长期随访", parent: parent)
+    leaf = Category.create!(kind: "plan", name: "心血管专科随访", parent: child)
+    other = Category.create!(kind: "plan", name: "半日陪诊")
+    twin = Category.create!(kind: "plan", name: "专科长期随访", parent: other)
+    filters = { q: "随访", status: "active" }
+    nested, apart = [ [ "随访深层卡", leaf ], [ "随访单次卡", other ] ].map { |name, row| offer("plan", name: name, category_id: row.id.to_s) }
+    { parent => nested, child => nested, leaf => nested, other => apart }.each do |category, row|
+      get admins_offers_path("plan"), params: filters.merge(category_id: category.id)
+      assert_select "#offer-directory tbody tr", count: 1
+      assert_select "#offer-directory a[href=?]", edit_admins_offer_path("plan", row, filters.merge(category_id: category.id))
+    end
+    get admins_offers_path("plan"), params: filters
+    assert_response :success
+    assert_select "nav[aria-label=套餐分类] a.active", text: "全部"
+    assert_select "nav[aria-label=套餐分类] a", count: 4
+    assert_select "nav[aria-label=二级分类]", count: 0
+    get admins_offers_path("plan"), params: filters.merge(category_id: leaf.id, page: 1)
+    assert_response :success
+    assert_select "#offer-directory[data-category-directory=status]"
+    assert_select "nav[aria-label=套餐分类] a.active[href=?]", admins_offers_path("plan", filters.merge(category_id: parent.id)), text: parent.name
+    assert_select "nav[aria-label=套餐分类] a[href=?]", admins_offers_path("plan", filters), text: "全部"
+    assert_select "nav[aria-label=二级分类] a.active", text: child.name
+    assert_select "nav[aria-label=二级分类] a[href=?]", admins_offers_path("plan", filters.merge(category_id: parent.id)), text: "全部"
+    assert_select "nav[aria-label=三级分类] a.active[href=?]", admins_offers_path("plan", filters.merge(category_id: leaf.id)), text: leaf.name
+    assert_select "nav[aria-label=三级分类] a[href=?]", admins_offers_path("plan", filters.merge(category_id: child.id)), text: "全部"
+    assert_select "nav[aria-label=四级分类]", count: 0
+    assert_select "form.list-search input[name=category_id][value=?]", leaf.id.to_s, count: 1
+    assert_select ".list-search-actions a[href=?]", admins_offers_path("plan"), text: "重置筛选"
+    assert_select "script[src*='service_filters']", count: 1
+    get admins_offers_path("plan"), params: { category_id: twin.id }
+    assert_select "nav[aria-label=套餐分类] a.active", text: other.name
+    assert_select "nav[aria-label=二级分类] a.active[href=?]", admins_offers_path("plan", category_id: twin.id), text: twin.name
+    assert_select "nav[aria-label=三级分类]", count: 0
+    get admins_offers_path("coupon")
+    assert_response :success
+    assert_select "[data-category-directory], script[src*='service_filters']", count: 0
+  end
+  test "twenty plan categories use links and a twenty first keeps context in searchable choices" do
+    names = %w[门诊陪诊 检查陪同 复诊随访 住院陪护 异地就医 院内代办 代取报告 代取药品 儿童就诊 长者就诊 术后随访 康复陪同 体检陪同 出院协助 居家照护 日间手术 产检陪同 取送服务 远程协助]
     category = names.map { |name| Category.create!(kind: "plan", name: name) }.last
     filters = { q: "门诊", status: "active" }
     selected = filters.merge(category_id: category.id)
     get admins_offers_path("plan"), params: selected.merge(page: 1)
     assert_response :success
-    assert_select "nav[aria-label=套餐分类] a", count: 16
+    assert_select "nav[aria-label=套餐分类] a", count: 21
     assert_select "nav[aria-label=套餐分类] a.active[href=?]", admins_offers_path("plan", selected), text: category.name
     assert_select "nav[aria-label=套餐分类] a[href=?]", admins_offers_path("plan", filters), text: "全部"
     assert_select "form.list-search input[name=category_id][value=?]", category.id.to_s
@@ -196,14 +237,13 @@ class AdminListFiltersTest < ActionDispatch::IntegrationTest
     assert_response :success
     assert_select "nav[aria-label=套餐分类]", count: 0
     assert_select "select[data-filter-links][data-enhanced-select=search][aria-label=套餐分类]" do
-      assert_select "option", count: 17
+      assert_select "option", count: 22
       assert_select "option[selected][value=?]", admins_offers_path("plan", selected), text: category.name
       assert_select "option[value=?]", admins_offers_path("plan", filters), text: "全部"
     end
     assert_select "script[src*='enhanced_select']", count: 1
     assert_select "nav[aria-label=方案状态] a.active", text: "启用"
   end
-
   test "switching app retains date and type, and preserves the original personal benefit scope" do
     filters = { q: "周", kind: "hold", date_range: "2026-12-01 – 2026-12-31" }
     get admins_point_flows_path, params: filters

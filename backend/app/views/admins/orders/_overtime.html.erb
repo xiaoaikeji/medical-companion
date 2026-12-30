@@ -47,14 +47,11 @@
                   <strong><%= Appointments::Overtime::ACTIONS["appointment.#{item['action']}"] %></strong>
                   <span class="text-secondary"><%= admin_list_time(Time.zone.iso8601(item["at"])) %></span>
                 </div>
-                <% if item["minutes"] %><%= item["minutes"] %> 分钟 · <%= order_amount(item["cents"]) %><% end %>
-                <% if item["number"] %> · 补款单 <%= item["number"] %><% end %>
-                <% if item["refund_no"] %>
-                  <%= link_to "退款单 #{item['refund_no']}", "#extra-refund-#{item['refund_no']}" %>
-                <% end %>
-                <% if item["actor_id"] %>
-                  · <%= item["actor"] == "Admin" ? "经办人" : (item["actor_id"] == order.user_id ? "下单人" : "服务人员") %> #<%= item["actor_id"] %>
-                <% end %>
+                <% facts = [ ("#{item['minutes']} 分钟 · #{order_amount(item['cents'])}" if item["minutes"]),
+                     ("补款单 #{item['number']}" if item["number"]),
+                     (link_to("退款单 #{item['refund_no']}", "#extra-refund-#{item['refund_no']}") if item["refund_no"]),
+                     ("#{item['actor'] == 'Admin' ? '经办人' : (item['actor_id'] == order.user_id ? '下单人' : '服务人员')} ##{item['actor_id']}" if item["actor_id"]) ].compact %>
+                <%= safe_join(facts, " · ") %>
                 <% if user_access.coordinate_orders? && item["note"] %><div><%= item["note"] %></div><% end %>
               </div>
             </li>

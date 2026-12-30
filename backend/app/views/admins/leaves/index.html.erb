@@ -32,7 +32,7 @@
             <td data-label="人员 ID" class="text-nowrap">#<%= person.id %></td>
             <td data-label="请假编号" class="text-nowrap"><%= data["no"] %></td>
             <td data-label="服务人员"><%= render "admins/shared/list_text", text: person.nickname, multiline: true %></td>
-            <td data-label="审核状态" class="text-nowrap"><%= Appointments::Leave::STATES[Appointments::Leave.status(data)] %></td>
+            <td data-label="审核状态" class="text-nowrap"><%= render "state_badge", state: Appointments::Leave.status(data) %></td>
             <td data-label="关联订单" class="<%= class_names("text-nowrap", "text-warning" => pending.positive?) %>"><%= pending.positive? ? "#{pending} 单待办" : (data["items"].empty? ? "无重叠" : "已核对") %></td>
             <td data-label="请假开始" class="text-nowrap"><%= admin_list_time(start_at) %></td>
             <td data-label="请假结束" class="text-nowrap"><%= admin_list_time(end_at) %></td>

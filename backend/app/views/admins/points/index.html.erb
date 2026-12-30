@@ -35,11 +35,12 @@
     <table class="table table-sm table-fixed table-vcenter card-table table-hover admin-list-table marketing-table points-table mb-0">
       <thead><tr>
         <th scope="col" class="list-column-id px-2" aria-label="操作编号">ID</th>
-        <th scope="col" class="px-2">变动类型</th>
-        <th scope="col" class="px-2">变动数量</th>
-        <th scope="col" class="px-2"><%= render "admins/shared/list_heading", label: "当时余额", text: "本次操作后的账面余额。冻结和解冻不改变账面余额。" %></th>
-        <th scope="col" class="px-2">来源及原因</th>
-        <th scope="col" class="px-2 w-25"><%= Points.label %>使用情况</th>
+        <th scope="col" class="col-xxl-1 px-2">变动类型</th>
+        <th scope="col" class="col-xxl-1 px-2">变动数量</th>
+        <th scope="col" class="col-xxl-1 px-2"><%= render "admins/shared/list_heading", label: "当时余额", text: "本次操作后的账面余额。冻结和解冻不改变账面余额。" %></th>
+        <th scope="col" class="px-2">来源</th>
+        <th scope="col" class="px-2">原因</th>
+        <th scope="col" class="col-xl-2 col-xxl-3 px-2"><%= Points.label %>使用情况</th>
         <th scope="col" class="col-xl-2 px-2">操作时间</th>
         <% if @can_correct %><th scope="col" class="list-column-action px-2">操作</th><% end %>
       </tr></thead>
@@ -49,14 +50,15 @@
           <tr id="<%= dom_id(op) %>">
             <%= admin_list_id(op.id) %>
             <td class="point-kind px-2">
-              <span class="fw-medium"><%= render "admins/shared/list_text", text: point_kind(op) %></span>
-              <% if correction.corrected_by %><div class="text-secondary">已纠正</div><% end %>
+              <%= point_kind_badge(op) %>
+              <% if correction.corrected_by %><div class="mt-1"><span class="badge bg-secondary-lt">已纠正</span></div><% end %>
             </td>
             <td class="point-delta text-nowrap px-2 marketing-status">
               <%= point_delta(op) %>
             </td>
             <td class="point-balance text-nowrap px-2 marketing-summary"><span class="d-xl-none text-secondary">余额 </span><%= op.entries.last&.balance || "未变" %></td>
-            <td class="point-source px-2 text-wrap"><div class="d-flex flex-wrap align-items-baseline column-gap-2"><%= render "source", op: op %></div></td>
+            <td class="point-source px-2 text-wrap" data-label="来源"><div class="min-w-0"><%= render "admins/points/origin", op: op, name: @origins[op.appid] %></div></td>
+            <td class="point-reason px-2 text-wrap" data-label="原因"><div class="min-w-0"><%= render "admins/shared/list_text", text: point_reason(op), multiline: true %></div></td>
             <td class="point-batches px-2 text-wrap text-break"><%= render "batches", op: op, corrected_by: correction.corrected_by %></td>
             <td class="point-time text-nowrap px-2" data-label="操作时间"><%= admin_list_time(op.created_at) %></td>
             <% if @can_correct %>

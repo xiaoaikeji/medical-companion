@@ -2,56 +2,85 @@
 <%= render layout: "admins/shared/list_page_header", locals: { title: "通知 ##{@notification.id}", icon: :bell } do %>
   <%= link_to admins_notifications_path(notification_context), class: "btn" do %><%= render "layouts/admins/icon", name: :arrow_left %>返回列表<% end %>
 <% end %>
-<div class="card mb-3"><div class="card-body">
-  <%= render "admins/shared/field_rows", fields: {
-    "模板名称" => @notification.payload.dig("target", "template_name"),
-    "事件" => notification_event_label(@notification.event),
-    "状态" => notification_status_badge(@notification.delivery_outcome, @notification.status_label),
-    "执行次数" => @notification.attempt_count.to_s,
-    "事件标识" => @notification.event,
-    "渠道标识" => @notification.payload.dig("target", "channel_key"),
-    "目标" => @notification.payload.dig("target", "label") || @notification.payload.dig("target", "channel_key")
-  }.compact, full: ["目标"] %>
-</div></div>
+<section class="card mb-3">
+  <div class="card-header flex-wrap gap-2">
+    <h2 class="card-title text-break min-w-0"><%= notification_event_label(@notification.event) %></h2>
+    <%= notification_status_badge(@notification.delivery_outcome, @notification.status_label) %>
+  </div>
+  <div class="card-body">
+    <%= render "admins/shared/field_rows", fields: {
+      "目标" => @notification.payload.dig("target", "label") || @notification.payload.dig("target", "channel_key"),
+      "模板名称" => @notification.payload.dig("target", "template_name"),
+      "执行次数" => @notification.attempt_count.to_s,
+      "事件标识" => @notification.event,
+      "渠道标识" => @notification.payload.dig("target", "channel_key"),
+      "创建时间" => admin_list_time(@notification.created_at)
+    }.compact, full: ["目标"] %>
+  </div>
+</section>
 <% if @notification.uncertain? %><div class="alert alert-warning">有消息待核实。请求已发出但没有可靠回执，请先到渠道核对；系统不会自动补发。</div><% end %>
 <% @notification.messages.each_with_index do |message, i| %>
-  <% result = @notification.result_for(message["id"]) %>
-  <section class="card mb-3"><div class="card-header"><h2 class="card-title">第 <%= i + 1 %> 条 · <%= message["type"] == 'text' ? '文字' : (message['type'] == 'template' ? '微信模板消息' : '小程序卡片') %></h2></div>
+  <% result = @notification.result_for(message["id"])
+     status = result.fetch("status")
+     badge = if result["stage"] == "disabled"
+       notification_status_badge("skipped", "已跳过")
+     elsif status == "sending" && result["provider_state"] == "passive_prepared"
+       notification_status_badge(status, "应答已生成（接收未确认）")
+     elsif status == "sending"
+       notification_status_badge("unknown", "待核实")
+     else
+       notification_status_badge(status)
+     end
+     stages = { "disabled" => (@notification.event == Appointments::DispatchGroup::EVENT ? "本次提醒已失效，未发送" : "事件通知已关闭，未发送"), "request_started" => "已发起请求", "channel_accepted" => "渠道已接受", "channel_rejected" => "渠道明确拒绝",
+                "validation_failed" => "发送前校验失败", "awaiting_verification" => "等待核实渠道结果",
+                "retry_paused" => "已暂停", "passive_response" => "已生成回调文字应答，微信接收待核实" }
+     failed = status == "failed" && result["stage"] != "disabled"
+     fields = {}
+     # An accepted message needs no step: its status badge already says so.
+     unless status == "sent" && result["stage"] == "channel_accepted"
+       fields[failed ? "失败环节" : "处理步骤"] = stages.fetch(result["stage"], "等待处理")
+     end
+     error = @notification.delivery_error(result)
+     fields["原因"] = tag.span(error, class: ("text-danger" if failed)) if error.present?
+     fields["尝试次数"] = result["attempt_count"].to_s
+     if result["buyer_state"].in?(%w[retryable rejected exhausted paused]) && Appointments::BuyerNoticeRetry.for(@notification)
+       fields["处理结果"] = Appointments::BuyerNoticeRetry::LABELS[result["buyer_state"]]
+       fields["自动重试"] = "#{result['automatic_count']} 次"
+       fields["下次重试"] = admin_list_time(Time.iso8601(result["retry_at"])) if result["retry_at"]
+     end %>
+  <section class="card mb-3" data-notification-message>
+    <div class="card-header flex-wrap gap-2">
+      <h2 class="card-title">第 <%= i + 1 %> 条 · <%= message["type"] == 'text' ? '文字' : (message['type'] == 'template' ? '微信模板消息' : '小程序卡片') %></h2>
+      <%= badge %>
+    </div>
     <div class="card-body">
-      <% if message['type'] == 'text' %>
-        <div class="mb-3 text-break" style="white-space: pre-wrap"><%= message.dig('content', 'text') %></div>
-      <% else %>
-        <% content = message['content'] %>
-        <% fields = if message['type'] == 'miniprogrampage'
-             { '卡片标题' => content['title'], '小程序' => content['appid'], '页面路径' => content['pagepath'], '封面素材' => content['thumb_media_id'] }
-           else
-             { '微信模板' => message['title'].presence || content['template_id'] }.merge(content.fetch('data', {}).to_h { |key, value| [(message['fields'] || {}).fetch(key, key), value['value']] })
-           end %>
-        <div class="mb-3"><%= render 'admins/shared/field_rows', fields: fields %></div>
-      <% end %>
-      <% status = result.fetch("status")
-         badge = if result["stage"] == "disabled"
-           notification_status_badge("skipped", "已跳过")
-         elsif status == "sending" && result["provider_state"] == "passive_prepared"
-           notification_status_badge(status, "应答已生成（接收未确认）")
-         elsif status == "sending"
-           notification_status_badge("unknown", "待核实")
-         else
-           notification_status_badge(status)
-         end
-         stage = { "disabled" => (@notification.event == Appointments::DispatchGroup::EVENT ? "本次提醒已失效，未发送" : "事件通知已关闭，未发送"), "request_started" => "已发起请求", "channel_accepted" => "渠道已接受", "channel_rejected" => "渠道明确拒绝",
-                   "validation_failed" => "发送前校验失败", "awaiting_verification" => "等待核实渠道结果",
-                   "retry_paused" => "已暂停", "passive_response" => "已生成回调文字应答，微信接收待核实" }.fetch(result["stage"], "等待处理")
-         fields = { "状态" => badge, "处理步骤" => stage, "尝试次数" => result["attempt_count"].to_s }
-         if result["buyer_state"].in?(%w[retryable rejected exhausted paused]) && Appointments::BuyerNoticeRetry.for(@notification)
-           fields["处理结果"] = Appointments::BuyerNoticeRetry::LABELS[result["buyer_state"]]
-           fields["自动重试"] = "#{result['automatic_count']} 次"
-           fields["下次重试"] = admin_list_time(Time.iso8601(result["retry_at"])) if result["retry_at"]
-         end
-         error = @notification.delivery_error(result)
-         fields["原因"] = error if error.present? %>
       <%= render "admins/shared/field_rows", fields: fields, full: ["原因"] %>
-      <% if result['history'].present? %><details class="mt-2"><summary>之前的尝试</summary><% result['history'].each do |attempt| %><p class="mb-1 mt-2 text-break"><%= attempt['last_attempt_at'] %> · <%= @notification.delivery_error(attempt) || attempt['stage'] %></p><% end %></details><% end %>
+      <% if result['history'].present? %>
+        <details class="mt-2"><summary>之前的尝试（<%= result['history'].size %> 次）</summary>
+          <% result['history'].each do |attempt| %>
+            <% attempted_at = Time.zone.parse(attempt['last_attempt_at'].to_s) rescue nil %>
+            <div class="border-top mt-2 pt-2">
+              <%= render "admins/shared/field_rows", fields: {
+                "尝试时间" => attempted_at ? admin_list_time(attempted_at) : attempt['last_attempt_at'],
+                "结果" => @notification.delivery_error(attempt).presence || stages.fetch(attempt['stage'], "等待处理")
+              }, full: ["结果"] %>
+            </div>
+          <% end %>
+        </details>
+      <% end %>
+      <div class="border-top mt-3 pt-3">
+        <% if message['type'] == 'text' %>
+          <%= render 'admins/shared/field_rows', fields: { '文字内容' => tag.div(message.dig('content', 'text'), style: 'white-space: pre-wrap') }, full: ['文字内容'] %>
+        <% else %>
+          <% content = message['content'] %>
+          <% content_fields = if message['type'] == 'miniprogrampage'
+               { '卡片标题' => content['title'], '小程序' => content['appid'], '页面路径' => content['pagepath'], '封面素材' => content['thumb_media_id'] }
+             else
+               { '微信模板' => message['title'].presence || content['template_id'] }.merge(content.fetch('data', {}).to_h { |key, value| [(message['fields'] || {}).fetch(key, key), value['value']] })
+             end %>
+          <%= render 'admins/shared/field_rows', fields: content_fields, full: content_fields.keys %>
+        <% end %>
+      </div>
     </div>
     <% if @notification.retryable_ids.include?(message['id']) && (@notification.event != Appointments::DispatchGroup::EVENT || Appointments::DispatchGroupNotice.deliverable?(@notification)) %><div class="card-footer"><%= form_with url: retry_failed_admins_notification_path(@notification, notification_context), class: admin_form_actions_class, data: { admin_form: true } do %>
       <%= hidden_field_tag :notice_attempt, @notification.attempt_count if Appointments::BuyerNoticeRetry.buyer?(@notification) || @notification.event == Appointments::DispatchGroup::EVENT %>

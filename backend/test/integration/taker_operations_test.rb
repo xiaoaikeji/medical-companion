@@ -30,7 +30,7 @@ class TakerOperationsTest < ActionDispatch::IntegrationTest
     lookup(@row.phone)
     assert_select "#bind-form", count: 0
     lookup(@user.user_no)
-    assert_select "#binding_form_number[readonly]"
+    assert_select "#binding_form_number.form-control[disabled][value=?]:not([readonly]):not([name])", @user.user_no
     assert_equal %w[核对档案 查找微信用户 核对账号], css_select(titles).map(&:text)
     assert_select "#binding_form_number.min-w-0 + a.flex-shrink-0", text: "重新查找"
     assert_select "#bind-account .modal-dialog-scrollable #bind-account-description", text: /核实本人身份/

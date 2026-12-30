@@ -7,6 +7,15 @@ module Admins::BenefitsHelper
   EVENTS = { "replace" => "补券", "return" => "返券", "reserve" => "提交购卡订单", "gift" => "发起转赠",
     "withdraw" => "撤回转赠", "receive" => "接收转赠", "extend" => "延期", "return_use" => "退次",
     "complete" => "服务完成", "request_refund" => "申请退款" }.freeze
+  # Badge colours. Anything not listed is a finished or neutral state and stays grey.
+  STATE_TONES = { "available" => "success", "active" => "success", "paid" => "success", "future" => "azure", "inactive" => "azure",
+    "held" => "warning", "reserved" => "warning", "gifting" => "warning", "reviewing" => "warning", "used" => "blue",
+    "exhausted" => "blue", "replaced" => "purple" }.freeze
+  SOURCE_TONES = { "admin" => "azure", "claim" => "blue", "newcomer" => "teal", "replacement" => "purple" }.freeze
+  ENTRY_TONES = { "已预约" => "warning", "退款处理中" => "warning", "售后锁定" => "warning", "退次待审核" => "warning",
+    "已核销" => "success", "已退次" => "azure", "已退款" => "blue", "退款失败" => "danger" }.freeze
+  REFUND_TONES = { "requested" => "warning", "unknown" => "warning", "approved" => "azure", "processing" => "azure",
+    "succeeded" => "success", "failed" => "danger" }.freeze
 
   def benefit_app(app)
     name = app.nickname.presence || "应用 ##{app.id}"
@@ -29,13 +38,50 @@ module Admins::BenefitsHelper
 
   def benefit_badge(row)
     state = @coupon ? row.status : row.pass_card&.status || row.state
-    tone = case state
-    when "available", "active", "confirmed", "paid" then "success"
-    when "held", "reserved", "gifting" then "warning"
-    when "failed" then "danger"
+    benefit_tag STATES.fetch(state), STATE_TONES.fetch(state, "secondary")
+  end
+
+  def benefit_tag(text, tone)
+    tag.span text, class: "badge bg-#{tone}-lt"
+  end
+
+  def benefit_source_badge(source)
+    benefit_tag SOURCES.fetch(source), SOURCE_TONES.fetch(source)
+  end
+
+  def benefit_entry_badge(label)
+    benefit_tag label, ENTRY_TONES.fetch(label, "secondary")
+  end
+
+  # Link only an order in scope that belongs to this owner and actually used this coupon.
+  def benefit_coupon_orders
+    @benefit_coupon_orders ||= if user_access.coordinate_orders? && benefit_order_visible?(@record)
+      numbers = @events.filter_map { |event| benefit_event_order(event) } | [ @record.order_number ].compact
+      user_access.orders.appointments.where(user_id: @record.user_id, order_no: numbers)
+        .where("checkout->>'coupon_id' = ?", @record.id.to_s).index_by(&:order_no)
+    else
+      {}
+    end
+  end
+
+  def benefit_event_tone(event)
+    case event.action
+    when "issue" then SOURCE_TONES.fetch(event.facts["source"], "blue")
+    when "hold", "reserve", "request_refund" then "warning"
+    when "settle", "use" then event.facts["outcome"].in?(%w[paid confirmed]) ? "success" : "secondary"
+    when "refund" then event.facts["outcome"] == "success" ? "blue" : "danger"
+    when "replace", "gift", "receive" then "purple"
+    when "return", "return_use", "extend" then "azure"
+    when "complete" then "success"
     else "secondary"
     end
-    tag.span STATES.fetch(state), class: "badge bg-#{tone}-lt"
+  end
+
+  def benefit_order_link(number)
+    order = benefit_coupon_orders[number]
+    return number unless order
+
+    link_to number, admins_order_path(order), class: "text-break", target: "_blank", rel: "noopener"
   end
 
   def benefit_entry_status(entry)
@@ -156,7 +202,7 @@ module Admins::BenefitsHelper
   end
 
   def benefit_quantity(row)
-    return row.snapshot["minimum"].positive? ? "满 #{financial_amount(row.snapshot['minimum'])} 减 #{financial_amount(row.snapshot['discount'])}" : "减 #{financial_amount(row.snapshot['discount'])}" if @coupon
+    return coupon_amounts(row.snapshot).join(" ") if @coupon
     return "未发卡" unless row.pass_card
 
     return "0 次（原卡已过期）" if row.pass_card.status == "expired"
@@ -170,12 +216,25 @@ module Admins::BenefitsHelper
   end
 
   def offer_terms(offer)
+    offer_term_parts(offer).join(" ")
+  end
+
+  def offer_term_parts(offer)
     rules = offer.terms
     if offer.kind == "coupon"
       scope = { "all" => "全部项目", "items" => "指定项目", "category" => "指定分类", "plans" => "指定套餐" }.fetch(rules["scope"])
-      [ ("满 #{financial_amount(rules['minimum'])}" if rules["minimum"].positive?), "减 #{financial_amount(rules['discount'])}", scope ].compact.join(" ")
+      coupon_amounts(rules) + [ scope ]
     else
-      "#{financial_amount(rules['price'])} · #{rules['groups'].values.sum { |g| g['units'] }} 次"
+      [ financial_amount(rules["price"]), "· #{rules['groups'].values.sum { |g| g['units'] }} 次" ]
     end
+  end
+
+  def coupon_amounts(rules)
+    [ ("满 #{financial_amount(rules['minimum'])}" if rules["minimum"].positive?), "减 #{financial_amount(rules['discount'])}" ].compact
+  end
+
+  # Narrow columns wrap between phrases, never inside an amount or a date, and nothing is cut off.
+  def benefit_phrases(parts)
+    safe_join(parts.map { |part| tag.span(part, class: "d-inline-block text-nowrap") }, " ")
   end
 end

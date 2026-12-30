@@ -114,6 +114,26 @@ class AdminManagementTest < ActionDispatch::IntegrationTest
     browser.assert_response :success
   end
 
+  test "narrow administrator rows keep every value and edit dates follow the fields" do
+    clerk = Admin.create!(username: "clerk_with_a_very_long_login_name_for_layout_checking", role: "customer_service",
+      name: "欧阳夏丹青松明月清风长者关怀服务专员")
+    login(@root)
+    get admins_administrators_path
+    assert_select "tbody tr", text: /#{clerk.username}/ do
+      assert_select "td .d-sm-none", text: "姓名 #{clerk.name}"
+      assert_select "td .d-sm-none .badge", "启用"
+      assert_select "td .d-md-none", text: "角色 客服"
+      assert_select "td .d-lg-none", text: /最近登录\s+尚未登录/
+      assert_select "td .d-xl-none", text: /创建时间\s+\d{4}-/
+    end
+    get edit_admins_administrator_path(clerk)
+    assert_select ".datagrid", 0
+    assert_select ".card-body > .row ~ .border-top .admin-detail-field dt", "最近登录"
+    assert_select ".card-body > .row ~ .border-top .admin-detail-field dt", "创建时间"
+    get new_admins_administrator_path
+    assert_select ".admin-detail-field", 0
+  end
+
   test "administrator status and keyword filters narrow the same list" do
     matched = Admin.create!(username: "disabled_helper", role: "operator", enabled: false)
     Admin.create!(username: "enabled_helper", role: "operator")
@@ -164,6 +184,12 @@ class AdminManagementTest < ActionDispatch::IntegrationTest
   test "own password change requires the old password and cannot change role" do
     admin = Admin.create!(username: "operator", role: "operator")
     login(admin)
+    get edit_admins_account_path
+    assert_select ".account-password .settings-row input[type=password]", count: 3
+    assert_select ".account-password .settings-row" do |rows|
+      assert_equal %w[当前密码 新密码 确认新密码], rows.map { |row| row.at_css("label").text.strip }
+      assert rows.all? { |row| row.css("input[type=password]").size == 1 }
+    end
     patch admins_account_path, params: { account: { current_password: "wrong-password", password: "new-password", password_confirmation: "new-password" } }
     assert_response :unprocessable_content
     assert admin.reload.valid_password?("123456")

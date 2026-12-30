@@ -43,7 +43,13 @@
           <tr>
             <%= admin_list_id(app.id) %>
             <td class="app-platform px-2"><%= app.platform_label %></td>
-            <td class="px-2"><%= render "admins/shared/list_text", fit: true, text: app.display_name, url: detail_url %></td>
+            <td class="px-2">
+              <%= render "admins/shared/list_text", fit: true, text: app.display_name, url: detail_url %>
+              <%# Narrow cards hide columns; keep their values with the name. %>
+              <div class="app-compact app-compact-platform small text-secondary"><%= app.platform_label %></div>
+              <div class="app-compact app-compact-appid small text-secondary text-break">AppID <%= app.appid %></div>
+              <div class="app-compact app-compact-created small text-secondary">创建时间 <span class="text-nowrap"><%= admin_list_time(app.created_at) %></span></div>
+            </td>
             <td class="app-appid px-2"><%= render "admins/shared/list_text", fit: true, text: app.appid, url: detail_url %></td>
             <td class="px-2"><%= app_status_badge(app.status) %></td>
             <td class="app-created text-nowrap px-2"><%= admin_list_time(app.created_at) %></td>

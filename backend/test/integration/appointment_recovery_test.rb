@@ -257,6 +257,7 @@ class AppointmentRecoveryTest < ActionDispatch::IntegrationTest
     get admins_order_path(row)
     assert_response :ok
     assert_select "#recovery-#{row.id}", text: /提交追回依据/
+    assert_select "[id^='recovery-#{row.id}-proposed-'] .admin-detail-field.g-col-md-6 dt", text: "原到账"
     assert_select "#commission-#{row.id}.card > .card-header", text: /本单佣金/
     assert_select "#recovery-#{row.id}.card > .card-header", text: /佣金追回/
     assert_select "#completion #recovery-#{row.id}", count: 0

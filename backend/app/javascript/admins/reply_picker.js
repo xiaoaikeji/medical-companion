@@ -3,7 +3,9 @@ document.addEventListener("DOMContentLoaded", () => {
     const form = picker.closest("form");
     const mode = form.querySelector("#scan-mode");
     const select = picker.querySelector("[data-reply-choice]");
-    const edit = picker.querySelector("[data-reply-edit]");
+    // The host page may place these actions in its header, outside the form.
+    const create = document.querySelector("[data-reply-new]");
+    const edit = document.querySelector("[data-reply-edit]");
     const hint = picker.querySelector("[data-reply-edit-hint]");
     const revision = form.querySelector("[data-reply-revision]");
     let popup, savedReplyId = picker.dataset.savedReplyId || "";
@@ -20,6 +22,8 @@ document.addEventListener("DOMContentLoaded", () => {
       } else {
         select.disabled = !active;
       }
+      for (const button of [create, edit]) button.classList.toggle("d-none", !active);
+      create.disabled = !active;
       edit.disabled = !active || !select.value;
       hint.classList.toggle("d-none", !active || !changedReply());
     }
@@ -28,12 +32,12 @@ document.addEventListener("DOMContentLoaded", () => {
     select.addEventListener("change", updatePicker);
     updatePicker();
     if (picker.dataset.previewEditor) {
-      for (const button of picker.querySelectorAll("[data-reply-new], [data-reply-edit]")) {
+      for (const button of [create, edit]) {
         button.onclick = () => document.getElementById(picker.dataset.previewEditor)?.focus();
       }
       return;
     }
-    picker.querySelector("[data-reply-new]").onclick = () => {
+    create.onclick = () => {
       popup = window.open(picker.dataset.new, "peizhen-reply-" + picker.dataset.appId, "width=1100,height=850");
     };
     edit.onclick = () => {

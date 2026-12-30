@@ -22,9 +22,13 @@
   <div class="d-md-none list-group list-group-flush">
     <% changed.each do |label, (before, after)| %>
       <div class="list-group-item text-break">
-        <div class="fw-medium mb-1"><%= label %></div>
-        <span class="text-secondary">修改前　<%= before %></span>
-        <div>修改后　<%= after %></div>
+        <div class="fw-medium mb-2"><%= label %>
+          <% if label == "技能和资质" %><%= render "admins/shared/field_help", label: "查看条件组说明", text: "这里显示操作时记录的编号。组内任选一项，不同组都要满足。" %><% end %>
+        </div>
+        <dl class="mb-0">
+          <div class="d-flex gap-3 mb-1"><dt class="flex-shrink-0 text-secondary fw-normal">修改前</dt><dd class="min-w-0 mb-0 text-secondary"><%= before %></dd></div>
+          <div class="d-flex gap-3"><dt class="flex-shrink-0 text-secondary fw-normal">修改后</dt><dd class="min-w-0 mb-0 fw-medium"><%= after %></dd></div>
+        </dl>
       </div>
     <% end %>
   </div>

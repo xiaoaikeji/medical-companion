@@ -303,7 +303,10 @@ document.addEventListener("DOMContentLoaded", () => {
       headers["Content-Type"] = "application/json";
       init.body = JSON.stringify(data);
     }
-    const response = await fetch(url, init);
+    // A lost response carries no result, so publishing still treats it as unverified.
+    const response = await fetch(url, init).catch(() => {
+      throw new Error("网络连接失败，请检查网络后重试");
+    });
     const result = await response.json().catch(() => {
       throw new Error("未收到有效响应，请刷新页面后重试");
     });

@@ -27,8 +27,9 @@
       "升级进度" => following ? "再#{@status[:basis] == 'count' ? '完成' : '消费'} #{member_progress(@status[:remaining], @status[:basis])}即可升至#{following['name']}" : "暂无可自动升级的等级",
       "权益说明" => item["description"].presence, "等级优惠" => item["discount"] ? "满 #{financial_amount(item['minimum'])} 减 #{financial_amount(item['discount'])}" : "无等级优惠",
       "当前等级购买单" => @account.current["purchase"],
-      "适用项目" => (item["services"].presence&.join("、") || "全部项目" if item["discount"]),
-      "项目例外" => item.fetch("overrides", {}).map { |id, rule| rule == "off" ? "#{id} 不优惠" : "#{id} 满 #{financial_amount(rule['minimum'])} 减 #{financial_amount(rule['discount'])}" }.join("、").presence }.compact %>
+      "适用项目" => (member_service_names(Array(item["services"]).map { |id| [ id ] }) || "全部项目" if item["discount"]),
+      "项目例外" => member_service_names(item.fetch("overrides", {}).map { |id, rule| [ id, rule == "off" ? "不优惠" : "满 #{financial_amount(rule['minimum'])} 减 #{financial_amount(rule['discount'])}" ] }) }.compact,
+      full: %w[权益说明 适用项目 项目例外] %>
   </div>
 </section>
 <% if options.any? %>

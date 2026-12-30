@@ -66,10 +66,9 @@
                 </div>
               <% end %>
             <% elsif event["reply"] %>
-              <div class="mt-1">对外回复 · <%= event["reply"] %></div>
-              <% if event["next_step"] %><div>后续安排 · <%= event["next_step"] %></div><% end %>
-              <% if event["refund_no"] %><div>已核实关联退款 · <%= event["refund_no"] %></div><% end %>
-              <div class="text-secondary">内部依据 · <%= event["internal_note"] %></div>
+              <% answers = { "对外回复" => event["reply"], "后续安排" => event["next_step"], "已核实关联退款" => event["refund_no"],
+                             "内部依据" => (tag.span(event["internal_note"], class: "text-secondary") if event["internal_note"]) }.compact %>
+              <div class="mt-2"><%= render "admins/shared/field_rows", fields: answers, full: answers.keys %></div>
             <% end %>
           </div>
         </li>

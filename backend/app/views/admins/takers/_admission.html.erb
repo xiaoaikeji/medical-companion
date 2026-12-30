@@ -5,10 +5,10 @@
   <% if @taker.status == 3 %>
     <% fields["停用前状态"] = Taker::STATUSES[@review.previous] || "待核实" %>
   <% end %>
+  <% if @taker.status.in?([2, 3]) && @taker.audit["reason"].present?
+       fields[@taker.status == 2 ? "驳回原因" : "停用原因"] = tag.span(@taker.audit["reason"], class: "text-danger")
+     end %>
   <%= render "admins/shared/field_rows", fields: fields, full: fields.keys, spacious: true %>
-  <% if @taker.status.in?([2, 3]) && @taker.audit["reason"].present? %>
-    <div class="col-12 text-danger text-break"><%= @taker.status == 2 ? "驳回原因" : "停用原因" %>　<%= @taker.audit["reason"] %></div>
-  <% end %>
   <div class="col-12 <%= @review.transitions.empty? || (@taker.status == 0 && @review.effective_ids.empty?) ? "text-warning" : "text-secondary" %>">
     <%= personnel_notice %>
   </div>

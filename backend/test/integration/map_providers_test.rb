@@ -19,6 +19,13 @@ class MapProvidersTest < ActionDispatch::IntegrationTest
     old = legacy_ak
     get edit_admins_system_settings_map_path
     assert_response :success
+    assert_select "form.settings-sheet [data-map-credential=tencent] .settings-row"
+    [ [ "baidu", "ak", "服务端 AK", "百度地图服务端 AK", "使用已开通普通 IP 定位的服务端 AK。" ],
+      [ "tencent", "tencent_key", "WebService Key", "腾讯地图 WebService Key", "开通 WebService IP 定位，并将任务服务器的公网出口 IP 加入授权名单。" ] ].each do |provider, field, label, full_label, help|
+      assert_select "[data-map-credential=#{provider}] label[for=map_#{field}]", text: label
+      assert_select "[data-map-credential=#{provider}] input#map_#{field}[aria-label=?]", full_label
+      assert_select "[data-map-credential=#{provider}] button[aria-label=?][title=?]", "查看#{full_label}说明", "#{full_label}。#{help}"
+    end
     assert_select "select[name='map[provider]'] option[value=baidu][selected]"
     assert_select "fieldset[data-map-credential=baidu]:not([hidden]) input[type=text][data-write-only][autocomplete=off]:not([value])"
     assert_select "fieldset[data-map-credential=tencent][disabled] input[type=text][data-write-only][autocomplete=off]:not([value])"
@@ -65,6 +72,18 @@ class MapProvidersTest < ActionDispatch::IntegrationTest
     ENV["TENCENT_MAP_KEY"] = previous_env
   end
 
+  test "a rejected key keeps the chosen provider and leaves the key blank" do
+    get edit_admins_system_settings_map_path
+    input = { revision: MapSettings.new.revision, provider: "tencent", tencent_key: "not a valid key" }
+    patch admins_system_settings_map_path, params: { map: input }
+    assert_response :unprocessable_content
+    assert_select "select[name='map[provider]'] option[value=tencent][selected]"
+    assert_select "fieldset[data-map-credential=tencent]:not([hidden]):not([disabled]) input[data-write-only]:not([value])"
+    assert_select "fieldset[data-map-credential=baidu][hidden][disabled]"
+    assert_not_includes response.body, "not a valid key"
+    patch admins_system_settings_map_path, params: { map: input.merge(revision: "stale") }
+    assert_select "select[name='map[provider]'] option[value=baidu][selected]"
+  end
   test "switching to Tencent during a Baidu request ignores its late result and old cooldown, and only fills a pending region" do
     ak = legacy_ak
     key = SecureRandom.hex

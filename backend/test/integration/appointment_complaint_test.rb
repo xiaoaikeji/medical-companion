@@ -190,6 +190,8 @@ class AppointmentComplaintTest < ActionDispatch::IntegrationTest
     assert_select section, text: /首次回应超时、反馈超时，请尽快告知用户处理进展或结果/
 
     handle_case(claim, "reply")
+    get admins_order_path(@row)
+    %w[对外回复 内部依据].each { |label| assert_select "#{section} .timeline dt", text: label }
     get admins_orders_path(complaint: "response")
     assert_select "tbody tr", count: 0
     get admins_orders_path(complaint: "feedback")

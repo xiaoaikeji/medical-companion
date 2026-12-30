@@ -29,6 +29,18 @@ class NotificationContentsTest < ActionDispatch::IntegrationTest
     assert_not row.reload.enabled?
   end
 
+  test "a filtered notice list resets from the header and the editor can be cancelled" do
+    sign_in create_authorized_admin!(username: "notice_layout")
+    event = Notifications::EventCatalog.group_labels.keys.first
+    row = GroupNoticeTemplate.create!(name: "运营提醒", event: event, messages: input([ "请核对预约信息" ]))
+    get admins_group_notices_path
+    assert_select "main a", text: "重置筛选", count: 0
+    get admins_group_notices_path(event: event)
+    assert_select ".page-header a[href=?]", admins_group_notices_path, text: "重置筛选"
+    assert_select "main a", text: "重置筛选", count: 1
+    get edit_admins_group_notice_path(row, event: event, page: 2)
+    assert_select ".card-footer a[href=?]", admins_group_notices_path(event: event, page: 2), text: "取消"
+  end
   test "each group event can preview and save the text supplied by its new template form" do
     sign_in create_authorized_admin!(username: "notice_editor")
 

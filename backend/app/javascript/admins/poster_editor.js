@@ -39,11 +39,11 @@ document.addEventListener("DOMContentLoaded", async () => {
     message(needsSave() ? "已选择新底图，请先保存，完成图片方向校正后再预览。" : text);
     render();
   }
-  function targetsChanged(source) {
+  function targetsChanged(source, text = "扫码目标已更新，请预览海报。") {
     if (source === kind) replaceOptions(app, appOptions.filter((option) => !option.value || option.dataset.appType === kind.value));
     if (source === kind || source === app) replaceOptions(channel, codeOptions.filter((option) => !option.value || option.dataset.appId === app.value));
     form.querySelectorAll("[data-target-kind]").forEach((area) => { area.hidden = area.dataset.targetKind !== kind.value; });
-    invalidatePreview("扫码目标已更新，请预览海报。");
+    invalidatePreview(text);
   }
   function render() {
     canvas.hidden = !canPreview();
@@ -84,8 +84,10 @@ document.addEventListener("DOMContentLoaded", async () => {
     message("正在获取扫码图片…");
     try {
       const target = Object.fromEntries(["target_kind", "app_id", "official_account_qrcode_id", "page_path", "page_query"].map((name) => [name, field(name).value]));
-      const response = await fetch(form.dataset.codeUrl, { method: "POST", headers: { "Content-Type": "application/json", "Accept": "application/json", "X-CSRF-Token": document.querySelector('meta[name="csrf-token"]')?.content || "" }, body: JSON.stringify({ target }) });
-      const data = await response.json();
+      const response = await fetch(form.dataset.codeUrl, { method: "POST", headers: { "Content-Type": "application/json", "Accept": "application/json", "X-CSRF-Token": document.querySelector('meta[name="csrf-token"]')?.content || "" }, body: JSON.stringify({ target }) })
+        .catch(() => { throw new Error("网络连接失败。"); });
+      const data = await response.json()
+        .catch(() => { throw new Error("未收到有效响应。"); });
       if (!response.ok) {
         const error = new Error(data.error || "取码失败，请重试。");
         error.code = data.code;
@@ -122,7 +124,7 @@ document.addEventListener("DOMContentLoaded", async () => {
       setTimeout(() => URL.revokeObjectURL(url), 1000);
     }, "image/png");
   });
-  targetsChanged(kind);
+  targetsChanged(kind, kind.value ? "请预览海报。" : "选择扫码目标后预览。");
   try {
     background = await layout.image(form.dataset.background);
     canvas.width = background.naturalWidth;

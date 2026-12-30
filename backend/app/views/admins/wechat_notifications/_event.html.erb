@@ -2,20 +2,24 @@
   <div class="modal-dialog modal-lg modal-dialog-centered modal-dialog-scrollable">
     <div class="modal-content">
       <div class="modal-header">
-        <h2 class="modal-title" id="<%= dom_id(event, :title) %>">微信通知 #<%= event.id %></h2>
+        <div class="d-flex flex-wrap align-items-center gap-2 min-w-0">
+          <h2 class="modal-title" id="<%= dom_id(event, :title) %>">微信通知 #<%= event.id %></h2>
+          <%= render "status", event: event %>
+        </div>
         <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="关闭"></button>
       </div>
       <div class="modal-body">
         <% fields = {
              "小程序" => link_to(event.app.display_name, admins_app_path(event.app)),
-             "事件" => WechatNotificationEvent::LABELS.fetch(event.kind, event.kind),
-             "状态" => render("status", event: event), "通知时间" => admin_list_time(event.created_at)
+             "事件" => WechatNotificationEvent::LABELS.fetch(event.kind, event.kind)
            }
-           fields["企业微信错误码"] = event.error_code.to_s if event.error_code %>
-        <%= render "admins/shared/field_rows", fields: fields %>
-        <h3 class="card-title mt-4">通知内容</h3>
-        <div class="text-break"><%= simple_format(h(event.message)) %></div>
-        <% if event.status == "unknown" %><p class="text-secondary mb-0">请核对群消息，系统已停止重发。</p><% end %>
+           fields["企业微信错误码"] = event.error_code.to_s if event.error_code
+           fields["通知内容"] = tag.div(event.message, style: "white-space: pre-wrap") %>
+        <%= render "admins/shared/field_rows", fields: fields, full: ["通知内容"] %>
+        <% if event.status == "unknown" %><p class="text-secondary mt-3 mb-0">请核对群消息，系统已停止重发。</p><% end %>
+        <div class="border-top mt-3 pt-3 text-secondary">
+          <%= render "admins/shared/field_rows", fields: { "通知时间" => admin_list_time(event.created_at) } %>
+        </div>
       </div>
       <div class="modal-footer btn-list">
         <button type="button" class="btn" data-bs-dismiss="modal"><%= render "layouts/admins/icon", name: :close %>关闭</button>

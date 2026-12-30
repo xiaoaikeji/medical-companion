@@ -12,10 +12,11 @@
         filter_url: ->(changes) { admins_mini_program_appearance_path(changes) } %>
     </div>
   </section>
-  <%= form_with url: admins_app_page_presentation_path(@app), method: :patch, class: "card", data: { admin_form: true, mini_program_presentation_form: true } do %>
+  <%= form_with url: admins_app_page_presentation_path(@app), method: :patch, data: { admin_form: true, mini_program_presentation_form: true } do %>
+    <%= hidden_field_tag "presentation[lock_version]", @presentation_version || @app.lock_version %>
+    <%= render "admins/shared/form_errors", record: @presentation, focusable: true %>
+    <section class="card mb-3" aria-label="外观与底部导航">
     <div class="card-body contains-inline">
-      <%= hidden_field_tag "presentation[lock_version]", @presentation_version || @app.lock_version %>
-      <%= render "admins/shared/form_errors", record: @presentation, focusable: true %>
       <div class="mini-program-editor d-grid gap-4">
         <fieldset>
           <legend class="card-title mb-3">当前外观</legend>
@@ -67,6 +68,8 @@
           <% end %>
         </fieldset>
       </div>
+    </div>
+    </section>
       <% [false, true].each do |second| %>
         <% banner = second ? @presentation.second_banner : @presentation.service_banner %>
         <% shortcuts = second ? @presentation.second_shortcuts : @presentation.service_shortcuts %>
@@ -75,13 +78,13 @@
         <% theme = second ? "B" : "A" %>
         <% scope = second ? "second-" : "" %>
         <% prefix = second ? "presentation[second_banner]" : "presentation[service_banner]" %>
-        <fieldset class="border-top mt-4 pt-4">
-          <legend class="card-title mb-3 d-flex align-items-center gap-1">
+        <section class="card mb-3" aria-label="外观 <%= theme %> 服务横幅">
+          <div class="card-header"><h2 class="card-title d-flex align-items-center gap-1">
             外观 <%= theme %> 服务横幅
             <%= render "admins/shared/field_help", label: second ? "查看外观 B 服务横幅说明" : "查看服务横幅说明",
                   text: second ? "仅用于当前小程序。启用时请选择项目并填全两行标题。项目在所选地区可售时展示，点击进入详情。" : "仅用于当前小程序。启用时请选择项目并填全两行标题和按钮文字。项目在所选地区可售时优先展示，点击进入详情。关闭或项目不可售时沿用原轮播。" %>
-          </legend>
-          <div class="row g-3">
+          </h2></div>
+          <div class="card-body"><div class="row g-3">
             <div class="col-12 col-lg-6">
               <div class="form-label">横幅状态</div>
               <%= fields_for prefix do |banner_form| %>
@@ -106,15 +109,15 @@
                 <%= tag.div error, id: "#{scope}banner-#{key}-error", class: "invalid-feedback d-block" if error %>
               </div>
             <% end %>
-          </div>
-        </fieldset>
-        <fieldset class="border-top mt-4 pt-4">
-          <legend class="card-title mb-3 d-flex align-items-center gap-1">
+          </div></div>
+        </section>
+        <section class="card mb-3" aria-label="外观 <%= theme %> 首页快捷入口">
+          <div class="card-header"><h2 class="card-title d-flex align-items-center gap-1">
             外观 <%= theme %> 首页快捷入口
             <%= render "admins/shared/field_help", label: second ? "查看外观 B 快捷入口说明" : "查看快捷入口说明",
                   text: second ? "半天陪诊请单独选择已确认提供该服务的项目，仅展示该项目。代办和护理选择启用中的服务一级分类。选择“不显示”或目标失效时收起对应入口。" : "仅用于当前小程序。选择启用中的服务一级分类后，点击入口可查看该分类及下级的服务。选择“不显示”或分类失效时收起该入口。" %>
-          </legend>
-          <div class="row g-3">
+          </h2></div>
+          <div class="card-body"><div class="row g-3">
             <% entries.each do |key, label| %>
               <% selected = Directory.id(shortcuts[key]) %>
               <% error = @presentation.errors[second ? "second_#{key}" : key].first %>
@@ -129,12 +132,11 @@
                 <%= tag.div error, id: "#{scope}shortcut-#{key}-error", class: "invalid-feedback d-block" if error %>
               </div>
             <% end %>
-          </div>
-        </fieldset>
+          </div></div>
+        </section>
       <% end %>
-    </div>
-    <div class="card-footer bg-transparent">
-      <div class="<%= admin_form_actions_class %>">
+    <div class="card">
+      <div class="<%= admin_form_actions_class("card-body") %>">
         <%= render "admins/shared/submit_button", label: "保存设置", icon: :save %>
       </div>
     </div>

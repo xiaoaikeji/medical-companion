@@ -158,7 +158,8 @@ class MembershipFeesTest < ActionDispatch::IntegrationTest
     assert_equal "fee-refund-#{@number}", URI(link).fragment
     get link
     assert_response :ok
-    assert_select "#fee-refund-#{@number}"
+    assert_select "section.card#fee-refund-#{@number} > .card-header .badge.bg-yellow-lt", text: "待人工审核"
+    assert_select "#fee-#{@row.id} #fee-refund-#{@number}", count: 0
     assert_select "#fee-#{@row.id} .card-body", text: /#{@buyer.user_no}.*当前等级/m do
       assert_select ".avatar-lg", count: 1
     end

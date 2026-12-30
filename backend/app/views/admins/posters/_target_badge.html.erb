@@ -1,0 +1,2 @@
+<%# locals: (poster:) %>
+<span class="badge bg-<%= { "official_account" => "green", "mini_program" => "blue" }.fetch(poster.target_kind, "secondary") %>-lt text-wrap text-start"><%= Poster::TARGETS[poster.target_kind] || "尚未设置" %></span>

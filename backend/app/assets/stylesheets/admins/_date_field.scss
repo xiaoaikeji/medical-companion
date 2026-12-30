@@ -11,9 +11,10 @@
 // The calendar icon takes the marker's place; the red border and message remain.
 .admin-date > .form-control.is-invalid { background-image: none; }
 // Range filters must show both dates beside the icon; _list.scss widens them.
+// The addon keeps Tabler's native width, so the glyph has a normal right inset.
 .list-date .admin-date {
-  > .form-control:not(:last-child) { padding-inline-end: 1.5rem; }
-  > .input-icon-addon { --tblr-input-icon-addon-width: 1.5rem; }
+  > .form-control:not(:last-child) { padding-inline-end: 2rem; }
+  > .input-icon-addon { --tblr-input-icon-addon-width: 2.5rem; }
 }
 @media (max-width: 359.98px) {
   // A full date must still fit in half of a small dialog.
@@ -29,9 +30,8 @@
     }
     > .admin-date > .form-control {
       margin: 0;
-      padding-inline: .375rem 1.5rem;
+      padding-inline: .375rem 2rem;
       border-radius: var(--tblr-border-radius);
     }
-    > .admin-date > .input-icon-addon { --tblr-input-icon-addon-width: 1.5rem; }
   }
 }

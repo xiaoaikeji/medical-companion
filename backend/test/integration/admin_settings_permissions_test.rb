@@ -50,6 +50,10 @@ class AdminSettingsPermissionsTest < ActionDispatch::IntegrationTest
         end
       end
     end
+    get edit_admins_system_settings_wecom_notifications_path
+    assert_select "label[for=notification_settings_webhook_key]", text: "机器人 Key"
+    assert_select "#notification_settings_webhook_key[placeholder=?][aria-label=?]", "请输入企业微信群机器人 Key", "企业微信群机器人 Key"
+    assert_select "button[aria-label=?][title=?]", "查看企业微信群机器人 Key说明", "可填写企业微信群机器人的 Key，也可粘贴完整的 Webhook 地址。"
     get edit_admins_system_settings_path
     assert_response :success
     assert_select "nav[aria-label='系统设置'] a.active[href=?]", access.last

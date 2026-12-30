@@ -12,10 +12,14 @@
   <section class="card">
     <%= render layout: "admins/shared/form_section", locals: { title: "查找微信用户", first: true, help: "请本人提供用户编号，或从用户详情核对。编号、昵称和手机号只能帮助查找，请当面或通过其他可靠方式核实本人身份。" } do %>
       <%= form_with scope: :binding_form, url: account_admins_taker_path(@taker, @context), class: "col-12 col-lg-6", autocomplete: "off" do |f| %>
-        <%= f.label :number, "用户编号", class: "form-label required" %>
-        <div class="d-flex gap-2">
-          <%= f.text_field :number, value: @number, readonly: @candidate.present?, required: true, maxlength: 8, pattern: "[0-9]{8}", inputmode: "numeric",
-                placeholder: "8 位数字", class: "form-control min-w-0", size: nil %>
+        <%= f.label :number, "用户编号", class: class_names("form-label", required: !@candidate) %>
+        <div class="<%= class_names("d-flex gap-2", "user-select-none" => @candidate) %>">
+          <% if @candidate %>
+            <%= f.text_field :number, name: nil, value: @number, disabled: true, class: "form-control min-w-0 pe-none", size: nil %>
+          <% else %>
+            <%= f.text_field :number, value: @number, required: true, maxlength: 8, pattern: "[0-9]{8}", inputmode: "numeric",
+                  placeholder: "8 位数字", class: "form-control min-w-0", size: nil %>
+          <% end %>
           <% if @candidate %>
             <%= admin_action_link "重新查找", account_admins_taker_path(@taker, @context), icon: :search, classes: "flex-shrink-0 px-2 px-sm-3" %>
           <% else %>

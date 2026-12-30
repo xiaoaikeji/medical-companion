@@ -128,6 +128,8 @@ class OfficialAccountMenusTest < ActionDispatch::IntegrationTest
     assert_includes rows, [ "2 / 1", "菜单项", "旧入口", "无" ]
     assert_includes rows, [ "2 / 1", "回复标识", "old", "无" ]
     assert_includes rows, [ "1 / 2", "跳转地址", "无", "https://example.test/guide" ]
+    assert_select "[data-menu-differences] > div", count: rows.size
+    assert_select "[data-menu-differences] dd", text: "https://example.test/guide"
     assert_equal "旧菜单", JSON.parse(css_select("#submitted-menu-json").sole.text).last.fetch("name")
     assert_equal "指南", JSON.parse(css_select("#observed-menu-json").sole.text).first.fetch("sub_button").last.fetch("name")
   end

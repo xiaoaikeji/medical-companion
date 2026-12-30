@@ -50,7 +50,10 @@
        end
      end
      fields["到场补偿"] = "另行核实" if !order.compensation && order.details["arrival_history"].present? && !data["termination"]
-   end %>
+   end
+   prose = %w[到场说明 缺项原因 核实意见 协助原因 联系情况 迟到处理]
+   fields = fields.compact
+   fields = fields.except(*prose).merge(fields.slice(*prose)) %>
 <section class="card mb-3" id="fulfillment">
   <div class="card-header flex-wrap gap-2">
     <h2 class="card-title mb-0">签到与开始服务</h2>
@@ -59,7 +62,7 @@
     <span class="fw-medium <%= reported || state == 'pending' ? 'text-warning' : 'text-primary' %>"><%= status %></span>
   </div>
   <div class="card-body">
-    <%= render "admins/shared/field_rows", columns: 3, spacious: true, fields: fields.compact if fields.compact.any? %>
+    <%= render "admins/shared/field_rows", columns: 3, spacious: true, fields: fields, full: prose if fields.any? %>
     <% if open && state.in?(%w[pending confirmed]) %>
       <div class="d-flex gap-2 flex-wrap mt-3">
         <% { "photo" => "核查现场照片", "location" => "核查签到定位" }.each do |key, label| %>
@@ -97,7 +100,7 @@
       <% actions["cancel"] = [ "核实用户取消", :close, "确认下单人主动要求取消且未开始服务。释放已占卡次，实付全退待办理，补偿另核。" ] %>
     <% end %>
     <% if actions.any? %>
-      <div class="d-flex flex-wrap gap-2 <%= 'mt-3' if fields.compact.any? %>">
+      <div class="d-flex flex-wrap gap-2 <%= 'mt-3' if fields.any? %>">
         <% actions.each do |key, (label, icon, _)| %>
           <button class="btn <%= key.in?(%w[absent cancel]) ? 'btn-outline-danger' : ('btn-primary' unless key == 'reject') %>" type="button"
                   data-bs-toggle="modal" data-bs-target="#arrival-<%= key %>"><%= render "layouts/admins/icon", name: icon %><%= label %></button>

@@ -2,7 +2,7 @@
   <thead><tr>
     <th scope="col" class="list-column-id px-2">ID</th>
     <th scope="col" class="px-2">交易类型</th>
-    <th scope="col" class="px-2">交易单号</th>
+    <th scope="col" class="col-xl-2 px-2">交易单号</th>
     <th scope="col" class="px-2">金额</th>
     <th scope="col" class="px-2">状态</th>
     <th scope="col" class="col-xl-2 px-2">记录时间</th>
@@ -24,10 +24,9 @@
       <tr>
         <%= admin_list_id(row.id) %>
         <td class="px-2"><%= render "admins/shared/list_text", text: row.parent&.kind == "redemption" ? "退次" : member_transaction_kind(row) %></td>
-        <td class="px-2" data-label="交易单号"><%= render "admins/shared/list_text", text: row.number,
-              url: url, target: "_blank", rel: "noopener" %></td>
-        <td class="px-2 marketing-summary" data-label="金额"><%= render "admins/shared/list_text", text: redemption ? "—" : financial_amount(row.cents) %></td>
-        <td class="px-2 marketing-status" data-label="状态"><%= render "admins/shared/list_text", text: member_transaction_state(row) %></td>
+        <td class="px-2 text-wrap text-break" data-label="交易单号"><%= url ? link_to(row.number, url, target: "_blank", rel: "noopener") : row.number %></td>
+        <td class="px-2 marketing-summary text-wrap" data-label="金额"><%= redemption ? "—" : financial_amount(row.cents) %></td>
+        <td class="px-2 marketing-status" data-label="状态"><%= member_state_badge(row) %></td>
         <td class="px-2 text-nowrap" data-label="记录时间"><%= admin_list_time(row.created_at) %></td>
         <%= render "admins/shared/record_toggle", controls: dom_id(row) %>
       </tr>

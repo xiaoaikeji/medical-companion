@@ -1,3 +1,5 @@
+<% content_for :head do %><%= javascript_include_tag "admins/long_text", defer: true %><% end %>
+<% long_text = ->(text, id) { render("admins/orders/long_text", text: text, id: id) if text } %>
 <section class="card mb-3" id="pass-refunds">
   <div class="card-header gap-2 flex-wrap">
     <h2 class="card-title">购卡售后</h2>
@@ -9,6 +11,7 @@
   <% if @sales.empty? %>
     <div class="card-body text-secondary"><%= @record.paid.positive? && !@record.payment["verified"] ? "原交易凭证不完整，退款前需核实购卡收款。" : "暂无售后申请" %></div>
   <% end %>
+  <% if @sales.any? %>
   <div class="list-group list-group-flush">
     <% @sales.each do |item| %>
       <% number = item["refund_no"]
@@ -29,22 +32,23 @@
          if @rights.include?(:refund)
            if item["previous_refund_no"]
              fields["前次退款单号"] = item["previous_refund_no"]
-             fields["另提依据"] = PassSales::Request.note(@record, item, "reapply_note")
+             fields["另提依据"] = long_text.call(PassSales::Request.note(@record, item, "reapply_note"), "long-#{number}-reapply")
            end
-           fields["申请理由"] = PassSales::Request.note(@record, item)
+           fields["申请理由"] = long_text.call(PassSales::Request.note(@record, item), "long-#{number}-reason")
            if item["reviewed_at"]
              fields["经办人"] = item["decision"] == "auto_unused" ? "未用整卡自动审核" : @reviewers[item["reviewer_id"]]&.display_name
              fields["审核时间"] = admin_list_time(Time.zone.iso8601(item["reviewed_at"]))
-             fields["审核说明"] = PassSales::Request.note(@record, item, "review_note")
+             fields["审核说明"] = long_text.call(PassSales::Request.note(@record, item, "review_note"), "long-#{number}-review")
              fields["核准方案"] = service_plan_summary(item["review"], item.dig("approval", "actions")) if item["approval"]
            end
          end
          fields["权益处理"] = service_applied_summary(item).presence
-         fields["库存与限购"] = item["restocked"] ? "已恢复" : "未恢复" if done %>
+         fields["库存与限购"] = item["restocked"] ? "已恢复" : "未恢复" if done
+         fields.merge!(fields.extract!("申请时间", "审核时间")) %>
       <article class="list-group-item py-3 px-2 p-sm-3 p-md-4" id="pass-refund-<%= number %>">
         <div class="d-flex align-items-center gap-2 flex-wrap mb-3">
           <h3 class="h3 mb-0"><%= PassSales::Plan::ACTIONS[item["card_action"]] %></h3>
-          <span class="badge <%= done ? 'bg-success-lt' : 'bg-secondary-lt' %>"><%= status %></span>
+          <%= benefit_tag(status, Admins::BenefitsHelper::REFUND_TONES.fetch(item["status"], "secondary")) %>
           <% if @rights.include?(:refund) %>
             <div class="d-flex gap-2 ms-auto">
               <% options = pending ? [["reject", "驳回", :close], ["approve", "审核", :check]] : []
@@ -63,12 +67,13 @@
             </div>
           <% end %>
         </div>
-        <%= render "admins/shared/field_rows", fields: fields.compact, full: %w[申请理由 审核说明 核准方案 权益处理], columns: 3 %>
+        <%= render "admins/shared/field_rows", fields: fields.compact, full: %w[另提依据 申请理由 审核说明 核准方案 权益处理], columns: 3 %>
         <% issues = [Appointments::RefundReceipt::ISSUES[item["issue"]], *item["follow_up"].to_h.values].compact %>
         <% if issues.any? %><div class="mt-2 text-warning"><%= issues.join("，") %></div><% end %>
       </article>
     <% end %>
   </div>
+  <% end %>
 </section>
 <% if @pass_quote %>
   <% if @review_decision == "approve" %>
@@ -85,8 +90,11 @@
       <% if reject && @sale["kind"] == "pass" %>
         <%= render "admins/shared/review_summary", label: "本笔将释放", value: financial_amount(@sale["amount_cents"]), status: "待审核" %>
       <% end %>
-      <%= render "admins/shared/field_rows", fields: { "购卡单号" => @record.number, **pass_refund_fields(@sale), "申请理由" => PassSales::Request.note(@record, @sale),
-            "办理范围" => PassSales::Plan::ACTIONS[@sale["card_action"]] }, full: ["申请理由"] %>
+      <% summary = { "购卡单号" => @record.number, **pass_refund_fields(@sale),
+           "申请理由" => long_text.call(PassSales::Request.note(@record, @sale), "long-action-reason"),
+           "办理范围" => PassSales::Plan::ACTIONS[@sale["card_action"]] }
+         summary.merge!(summary.extract!("申请时间")) %>
+      <%= render "admins/shared/field_rows", fields: summary, full: ["申请理由"] %>
       <% if reject || again %>
         <p class="mt-3"><%= again ? "原渠道确认终止未退，按原申请重新预留并另行审核。" : "只解除本笔占用，原期限和其他用次记录保留。" %></p>
         <%= f.label :review_note, again ? "另提依据" : "驳回原因", class: "form-label required" %>

@@ -33,7 +33,7 @@
         <th scope="col" class="px-2">用户名</th>
         <th scope="col" class="d-none d-sm-table-cell">姓名</th>
         <th scope="col" class="d-none d-md-table-cell">角色</th>
-        <th scope="col" class="col-xl-1 px-2">状态</th>
+        <th scope="col" class="d-none d-sm-table-cell col-xl-1 px-2">状态</th>
         <th scope="col" class="col-xl-2 px-2 d-none d-lg-table-cell">最近登录</th>
         <th scope="col" class="col-xl-2 px-2 d-none d-xl-table-cell">创建时间</th>
         <th scope="col" class="list-column-action px-2">操作</th>
@@ -42,10 +42,18 @@
         <% @administrators.each do |administrator| %>
           <tr>
             <%= admin_list_id(administrator.id) %>
-            <td class="px-2"><%= render "admins/shared/list_text", text: administrator.username %></td>
+            <% status_badge = tag.span(administrator.enabled? ? "启用" : "停用", class: "badge bg-#{administrator.enabled? ? 'success' : 'secondary'}-lt") %>
+            <td class="px-2">
+              <%= render "admins/shared/list_text", text: administrator.username %>
+              <div class="d-sm-none mt-1"><%= status_badge %></div>
+              <div class="d-sm-none small text-secondary text-break">姓名 <%= administrator.name.presence || "—" %></div>
+              <div class="d-md-none small text-secondary text-break">角色 <%= administrator.role_name %></div>
+              <div class="d-lg-none small text-secondary">最近登录 <span class="text-nowrap"><%= admin_list_time(administrator.current_sign_in_at, fallback: "尚未登录") %></span></div>
+              <div class="d-xl-none small text-secondary">创建时间 <span class="text-nowrap"><%= admin_list_time(administrator.created_at) %></span></div>
+            </td>
             <td class="d-none d-sm-table-cell"><%= render "admins/shared/list_text", text: administrator.name.presence || "—" %></td>
             <td class="d-none d-md-table-cell"><%= render "admins/shared/list_text", text: administrator.role_name %></td>
-            <td class="px-2"><span class="badge bg-<%= administrator.enabled? ? 'success' : 'secondary' %>-lt"><%= administrator.enabled? ? "启用" : "停用" %></span></td>
+            <td class="d-none d-sm-table-cell px-2"><%= status_badge %></td>
             <td class="px-2 d-none d-lg-table-cell"><%= render "admins/shared/list_text", text: admin_list_time(administrator.current_sign_in_at, fallback: "尚未登录") %></td>
             <td class="px-2 d-none d-xl-table-cell"><%= render "admins/shared/list_text", text: admin_list_time(administrator.created_at) %></td>
             <td class="px-2"><%= link_to edit_admins_administrator_path(administrator, list_context), class: "btn btn-sm btn-outline-primary text-nowrap" do %><%= render "layouts/admins/icon", name: :edit %>编辑<% end %></td>

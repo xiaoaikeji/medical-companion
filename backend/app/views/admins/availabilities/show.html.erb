@@ -7,7 +7,7 @@
 <section class="card">
   <%= form_with url: admins_availability_path, method: :get, id: "availability-query", html: { novalidate: true } do |f| %>
     <% URI.decode_www_form(@origin.compact.to_query).each do |key, value| %><%= hidden_field_tag key, value, id: nil %><% end %>
-    <%= render layout: "admins/shared/form_section", locals: { title: @people ? "查询条件" : @person.nickname, first: true,
+    <%= render layout: "admins/shared/form_section", locals: { title: @people ? "查询条件" : @person.nickname, first: true, keep_help_inline: !@people,
           help: "各小程序共用排班。开始到结束须连续有班，每段都要允许本项目，资质也要全程有效。" } do %>
       <% if @people %>
         <div class="col-12 col-md-6 flex-grow-1">

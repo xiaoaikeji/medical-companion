@@ -39,7 +39,10 @@
        fields["权益计算金额"] = order_amount(benefits["net"]) if benefits["net"]
      end
      fields.merge!(commission_fields(order)) unless order.details["commission"]
-   end %>
+   end
+   prose = %w[中断原因 核实依据]
+   fields = fields.compact
+   fields = fields.except(*prose).merge(fields.slice(*prose)) %>
 <section class="card mb-3" id="completion">
   <div class="card-header flex-wrap gap-2">
     <h2 class="card-title mb-0">服务反馈与完单</h2>
@@ -63,7 +66,7 @@
     <% if data["completion_blocks"].present? %>
       <div class="text-warning mb-3"><%= Appointments::CompletionClock::LABELS.values_at(*data["completion_blocks"]).join("、") %>，暂不完单</div>
     <% end %>
-    <%= render "admins/shared/field_rows", spacious: true, columns: 3, fields: fields.compact %>
+    <%= render "admins/shared/field_rows", spacious: true, columns: 3, fields: fields, full: prose %>
   </div>
   <% if events.any? %>
     <details class="card-body border-top">

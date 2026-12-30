@@ -2,19 +2,23 @@
 <%= render "admins/shared/enhanced_select_assets" %>
 <% content_for :head do %><%= javascript_include_tag "admins/map_settings", defer: true %><% end %>
 <%= render "admins/system_settings/navigation", title: "地图服务" %>
+<% submitted = params[:map] if params[:map].is_a?(ActionController::Parameters)
+   draft = submitted[:provider] if submitted && submitted[:revision] == @settings.revision
+   selected = MapSettings::PROVIDERS.key?(draft) ? draft : @settings.provider %>
 <%= form_with scope: :map, url: admins_system_settings_map_path, method: :patch, class: "card settings-sheet", data: { admin_form: true, map_settings: true } do |f| %>
   <%= f.hidden_field :revision, value: @settings.revision %>
   <%= render layout: "admins/shared/configuration_card", locals: { title: "IP 归属地", record: @settings, settings: true,
         clear_target: "#clear-map-key", clear_disabled: !@settings.stored? } do %>
     <% choices = MapSettings::PROVIDERS.map { |value, label| [label, value] } %>
-    <% choices.unshift(["请选择地图服务商", "", { disabled: true }]) unless @settings.provider %>
+    <% choices.unshift(["请选择地图服务商", "", { disabled: true }]) unless selected %>
     <%= render "admins/shared/configuration_field", form: f, record: @settings, field: :provider, label: "地图服务商",
-          field_data: @settings.form_field("provider"), choices: choices, enhanced_select: "single", settings: true %>
-    <% [["baidu", "ak", "百度地图服务端 AK", "使用已开通普通 IP 定位的服务端 AK。"],
-        ["tencent", "tencent_key", "腾讯地图 WebService Key", "开通 WebService IP 定位，并将任务服务器的公网出口 IP 加入授权名单。"]].each do |provider, field, label, help| %>
-      <%= tag.fieldset data: { map_credential: provider }, hidden: @settings.provider != provider, disabled: @settings.provider != provider do %>
+          field_data: IntegrationSettings.form_field(selected, @settings.source("provider"), public: true), choices: choices, enhanced_select: "single", settings: true %>
+    <%# The provider field above gives the visible context. Help and accessible names repeat it. %>
+    <% [["baidu", "ak", "服务端 AK", "百度地图服务端 AK", "使用已开通普通 IP 定位的服务端 AK。"],
+        ["tencent", "tencent_key", "WebService Key", "腾讯地图 WebService Key", "开通 WebService IP 定位，并将任务服务器的公网出口 IP 加入授权名单。"]].each do |provider, field, label, full_label, help| %>
+      <%= tag.fieldset data: { map_credential: provider }, hidden: selected != provider, disabled: selected != provider do %>
         <%= render "admins/shared/configuration_field", form: f, record: @settings, field: field, label: label,
-              field_data: @settings.form_field(field), help: help, settings: true %>
+              field_data: @settings.form_field(field), help: "#{full_label}。#{help}", full_label: full_label, settings: true %>
       <% end %>
     <% end %>
   <% end %>

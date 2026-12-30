@@ -144,6 +144,8 @@ class TakerSchedulingTest < ActionDispatch::IntegrationTest
     assert_response :ok
     assert_select "a[href=?]", admins_taker_path(@taker, q: "韩", page: "2")
     assert_select "#availability-query [name=buyer_no]", count: 0
+    assert_select "#availability-query h2.card-title.text-break", text: @taker.nickname
+    assert_select "#availability-query h2.card-title + button[aria-label=?]", "查看#{@taker.nickname}说明"
     refute_includes response.body, "下单用户"
     assert_includes response.body, "09:00 – 11:00"
     sign_in @support

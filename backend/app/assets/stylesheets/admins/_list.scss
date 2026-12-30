@@ -28,6 +28,10 @@
   }
 }
 
+// The half-width log filter needs the compact date text to show a full range.
+@media (min-width: 576px) and (max-width: 767.98px) {
+  .operation-log-date.list-search .list-date input { padding-inline-start: .25rem; font-size: .75rem; }
+}
 @media (max-width: 575.98px) {
   .list-search {
     .list-keyword, > input[type="search"], .list-date, .list-area,
@@ -105,6 +109,10 @@
 @media (min-width: 768px) {
   .wechat-notification-table .list-column-status,
   .notification-delivery-table .list-column-status { width: 8rem; }
+}
+// The longest badge (渠道已接受) and both cell paddings need more than the shared 4.75rem.
+@media (min-width: 576px) and (max-width: 767.98px) {
+  .admin-list-table:is(.wechat-notification-table, .notification-delivery-table) .list-column-status { width: 6rem; }
 }
 
 @media (max-width: 1199.98px) {
@@ -190,7 +198,7 @@
 }
 [data-date-search] .list-date input.is-invalid {
   background-image: none;
-  padding-inline: .25rem 1.5rem !important;
+  padding-inline: .25rem 2rem !important;
 }
 @media (max-width: 575.98px) {
   .list-feedback .feedback-item a { min-height: 2.25rem; }

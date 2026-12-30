@@ -21,7 +21,7 @@
         <%= render "admins/shared/image_thumbnail", image: cover, modal_id: "service-cover", size: "avatar-xl", fit: "object-contain" %>
       </div>
     <% end %>
-    <% fields = { "服务编号" => s.code, "所属分类" => @tree.path(s.category_id), "服务状态" => Service::STATES[s.state],
+    <% fields = { "服务编号" => s.code, "所属分类" => @tree.path(s.category_id), "服务状态" => tag.span(Service::STATES[s.state], class: "badge bg-#{s.enabled? ? (s.state == "selling" ? "success" : "warning") : "secondary"}-lt"),
          "平台售价" => financial_amount(s.price), "预计时长" => (s.duration && "#{s.duration} 分钟"), "服务地点" => Service::LOCATIONS[s.location_type],
          "预约提前量" => "#{r['advance_booking'].to_i} 分钟", "加时费用" => (r["overtime"] ? "每 #{r.dig('overtime','unit_minutes')} 分钟 #{financial_amount(r.dig('overtime','unit_cents'))}" : "不提供"),
          "本人参与" => (r["requires_presence"] ? "需要" : "可代办"), "费用包含" => s.details["included"], "费用不含" => s.details["excluded"], "预约须知" => s.details["notice"] } %>

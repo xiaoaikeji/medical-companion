@@ -93,8 +93,9 @@
   <%= render "admins/shared/enhanced_select_assets" %>
   <%= render layout: "admins/shared/action_dialog", locals: { modal_id: "compensation-decision", title: "审核补偿",
         url: compensation_review_admins_order_path(order, @context), scope: :compensation_review, icon: :check,
-        scrollable: true, reopen: @compensation_input.present?, submit_label: "确认办理",
-        fields: fields.slice("承接人员", "取消时间", "出发时间", "到场时间", "参考金额").merge("原订单号" => order.order_no) } do |f| %>
+        scrollable: true, reopen: @compensation_input.present?, submit_label: "确认办理" } do |f| %>
+    <%= render "admins/shared/field_rows",
+          fields: fields.slice("承接人员", "取消时间", "出发时间", "到场时间", "参考金额").merge("原订单号" => order.order_no) %>
     <%= f.hidden_field :version, value: order.lock_version %>
     <div class="row g-3 my-1">
       <div class="col-sm-6">

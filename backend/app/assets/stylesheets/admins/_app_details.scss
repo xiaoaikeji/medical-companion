@@ -13,5 +13,21 @@
     padding: .75rem; border-bottom: var(--tblr-border-width) solid var(--tblr-border-color);
   }
   .plugin-table td { min-width: 0; padding: .25rem; border: 0; }
+  // Stacked cells share one left edge, without the card table gutter on the first and last.
+  .plugin-table > tbody > tr > td:is(:first-child, :last-child) { padding-inline: .25rem; }
   .plugin-table [data-label]::before { content: attr(data-label); display: block; color: var(--tblr-secondary); font-size: .75rem; }
+}
+// The app list drops columns by card width. Show each dropped value under the name.
+.app-list-card .app-compact { display: none; }
+@container (max-width: 64rem) {
+  .app-list-card .app-compact-created { display: block; }
+}
+@container (max-width: 55rem) {
+  .app-list-card .app-compact-appid { display: block; }
+}
+@container (max-width: 48rem) {
+  .app-list-card .app-compact-platform { display: block; }
+  // Actions span their own row, so the header needs no empty fourth track.
+  .app-list-card .admin-list-table tr { grid-template-columns: var(--list-id-width) minmax(0, 1fr) 4.5rem; }
+  .app-list-card .admin-list-table .list-column-status { width: auto; }
 }
