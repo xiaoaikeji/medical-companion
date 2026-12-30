@@ -56,7 +56,7 @@ function open(replies, { query = { no: number }, appearance = 'A', role = buyer,
   const { useAppointmentDetail } = evaluate(logic, context, 'useAppointmentDetail')
   const ui = evaluate(page, { ...context, currentOrder: useAppointmentDetail },
     'order,journey,progress,progressError,statusText,failed,reload,itemized,showDetails,joinedQuote,' +
-    'buyerView,begin,dismiss,pick,write,submit,check,canChange,openSection')
+    'buyerView,begin,dismiss,pick,write,submit,check,canChange,canReview,openSection')
   hooks.load(query)
   return { ...session, ...ui, ...hooks, routes, changed: () => changes.forEach(fn => fn()),
     paths: () => session.calls.map(call => call.url.split('/testA/')[1]) }
@@ -239,7 +239,8 @@ test('三套外观复用定稿和原图位，预览保留原操作，正式只�
   assert.doesNotMatch(live, /store\/(?:local|booking|orders)|\/mock\/|switchTab|requestPayment|setStorage|待补时间|待确认地点/)
   assert.equal(live.match(/uni\.navigateTo\(/g)?.length, 1)
   assert.deepEqual(live.match(/@tap="[^"]+"/g), [
-    '@tap="reload"', `@tap="openSection('change')"`, `@tap="openSection('after')"`,
+    '@tap="reload"', `@tap="openSection('change')"`, `@tap="openSection('review')"`,
+    `@tap="openSection('after')"`, `@tap="openSection('complaint')"`,
   ])
   for (const path of new Set(live.match(/\/static\/care\/[\w./-]+\.(?:svg|png)/g))) {
     assert.ok(readFileSync(new URL('..' + path, import.meta.url)).length, path)
@@ -288,6 +289,24 @@ const done = { ...completion, state: 'completed', label: '已完成', due_at: nu
 const feedback = { number, version: 7, required: true, status: 'submitted', access: 'unverified' }
 const lines = ui => plain(ui.progress.value).map(({ label, value }) => [label, value])
 const hidden = { statusCode: 404 }
+
+test('只有已完成原单能进入评价，投诉入口与评价共用当前原单身份', async () => {
+  const ui = open([row(submitted), ok(completion), ok(feedback), row(completed), ok(done), ok(feedback)])
+  await ui.show()
+  assert.equal(ui.canReview.value, false)
+  ui.openSection('review')
+  ui.openSection('complaint')
+  assert.deepEqual(ui.routes.map(r => r.url), ['/pages/orders/complaint?no=' + number])
+  ui.hide()
+  await ui.show()
+  assert.equal(ui.canReview.value, true)
+  ui.openSection('review')
+  assert.equal(ui.routes.at(-1).url, '/pages/orders/review?no=' + number)
+  ui.hide()
+  assert.equal(ui.canReview.value, false)
+  ui.openSection('complaint')
+  assert.equal(ui.routes.length, 2)
+})
 
 test('材料只取本单进度和有效截止，不读号码，不从空清单或无权限推断齐备', async () => {
   for (const [fields, text] of [

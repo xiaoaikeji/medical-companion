@@ -1,5 +1,6 @@
 <script setup>
 import { secondAppearance, thirdAppearance as third } from '@/store/appearance.js'
+// #ifdef PEIZHEN_PREVIEW
 import { computed, ref, watch } from 'vue'
 import { currentOrder } from '@/store/booking.js'
 import { user as a, consume, toast } from '@/store/local.js'
@@ -43,11 +44,47 @@ function change(no, event) {
   if (err) toast(err)
   withdraw.value = ''
 }
+// #endif
+// #ifndef PEIZHEN_PREVIEW
+import { COMPLAINT_TYPES, useLiveComplaint } from './live-complaint.js'
+const {
+  order,
+  items,
+  expanded,
+  formOpen,
+  showForm,
+  type,
+  text,
+  textLength,
+  formError,
+  notice,
+  pendingAction,
+  busy,
+  uncertain,
+  message: statusText,
+  failed,
+  reload,
+  toggleCase,
+  openForm,
+  closeForm,
+  selectType,
+  requestSubmit,
+  openWithdraw,
+  cancelConfirm,
+  confirmAction,
+} = useLiveComplaint()
+// #endif
 </script>
 <template>
+  <!-- #ifdef PEIZHEN_PREVIEW -->
   <page-meta :page-style="withdraw ? 'overflow:hidden' : ''" />
+  <!-- #endif -->
+  <!-- #ifndef PEIZHEN_PREVIEW -->
+  <page-meta :page-style="pendingAction ? 'overflow:hidden' : ''" />
+  <!-- #endif -->
   <view class="care-page bc care-equity" :class="{ 'care-second': secondAppearance, 'adjust-third': third, 'case-third': third }">
     <view class="care-header"><custom-page-header :inverse="!secondAppearance && !third" back title="订单投诉" /></view>
+    <!-- #ifdef PEIZHEN_PREVIEW -->
     <template v-if="o && !o.legacy"
       ><view v-if="third" class="current">
         <view class="lead">{{ o.name }}<text>{{ o.status }}</text></view>
@@ -128,12 +165,149 @@ function change(no, event) {
         ><view class="bc-primary confirm" :data-no="withdraw" @tap="change(third ? $event.currentTarget.dataset.no : withdraw, '撤销')">确认撤销</view></custom-panel
       > </template
     ><view v-else class="bc-card">请从本人原单进入</view>
+    <!-- #endif -->
+    <!-- #ifndef PEIZHEN_PREVIEW -->
+    <template v-if="order">
+      <view v-if="third" class="current">
+        <view class="lead">{{ order.name }}<text>{{ order.status }}</text></view>
+        <view>订单号 {{ order.no }}</view>
+      </view>
+      <view v-else class="bc-hero">
+        <view class="bc-head">{{ order.name }}</view>
+        <view class="bc-sub">{{ order.no }} · {{ order.status }}</view>
+      </view>
+      <view v-if="notice" class="bc-alert bc-spaced live-banner">
+        <view class="live-banner-text">{{ notice }}</view>
+        <view v-if="uncertain" class="bc-link live-refresh" aria-role="button" @tap="reload">刷新最新记录</view>
+      </view>
+      <view v-if="showForm" class="bc-card">
+        <view class="bc-between live-head">
+          <view class="bc-title">需要解决的问题</view>
+          <view v-if="items.length" class="live-link-btn" aria-role="button" @tap="closeForm">收起</view>
+        </view>
+        <view class="bc-options">
+          <view
+            v-for="s in COMPLAINT_TYPES"
+            :key="s"
+            class="bc-chip type"
+            :class="{ 'bc-on': s === type, 'bc-muted': busy || uncertain }"
+            aria-role="button"
+            :aria-pressed="s === type"
+            @tap="selectType(s)"
+            >{{ s }}</view
+          >
+        </view>
+        <textarea
+          class="case-text description"
+          :maxlength="-1"
+          :disabled="busy || uncertain"
+          :cursor-spacing="100"
+          v-model="text"
+          placeholder="请说明经过和诉求（不含手机号或证件号）"
+        />
+        <view class="bc-between live-meta">
+          <view class="bc-note">本次只提交文字投诉，不会发起退款。</view>
+          <text class="live-count">{{ textLength }}/300</text>
+        </view>
+        <view v-if="formError" class="bc-alert">{{ formError }}</view>
+        <view class="live-submit">
+          <view
+            class="bc-primary send"
+            :class="{ 'bc-muted': busy || uncertain }"
+            aria-role="button"
+            @tap="requestSubmit"
+            >{{ busy ? '处理中…' : '提交投诉' }}</view
+          >
+        </view>
+      </view>
+      <view v-for="c in items" :key="c.no" class="bc-card">
+        <view class="bc-between case-head">
+          <view class="bc-title">{{ c.type }}</view>
+          <text class="bc-link status">{{ c.statusLabel }}</text>
+        </view>
+        <view class="meta">投诉单 {{ c.no }} · {{ c.submittedAt }} 提交</view>
+        <view class="case-body" :class="{ 'live-clamp': !expanded[c.no] }">{{ c.description }}</view>
+        <view class="bc-between live-case-bar">
+          <view class="live-link-btn" aria-role="button" @tap="toggleCase(c.no)">{{ expanded[c.no] ? '收起详情' : '查看详情' }}</view>
+          <view
+            v-if="c.canWithdraw"
+            class="live-link-btn withdraw-btn"
+            :class="{ 'bc-muted': busy || uncertain }"
+            aria-role="button"
+            @tap="openWithdraw(c.no)"
+            >撤销投诉</view
+          >
+          <view
+            v-else-if="c.staleVersion"
+            class="live-link-btn"
+            aria-role="button"
+            @tap="reload"
+            >刷新后撤销</view
+          >
+        </view>
+        <view v-if="expanded[c.no]" class="live-detail">
+          <view class="milestones">
+            <view class="bc-between">提交时间<text>{{ c.submittedAt }}</text></view>
+            <template v-if="c.open">
+              <view class="bc-between">首次响应期限<text>{{ c.respondBy }}</text></view>
+              <view class="bc-between">处理反馈期限<text>{{ c.resolveBy }}</text></view>
+            </template>
+            <view v-if="c.withdrawnAt" class="bc-between">撤销时间<text>{{ c.withdrawnAt }}</text></view>
+            <view v-if="c.closedAt" class="bc-between">结案时间<text>{{ c.closedAt }}</text></view>
+          </view>
+          <view v-if="c.updates.length" class="live-updates">
+            <view v-for="(u, i) in c.updates" :key="i" class="reply">
+              <view class="meta">{{ u.label }} · {{ u.at }}</view>
+              <view v-if="u.reply" class="live-reply-text">{{ u.reply }}</view>
+              <view v-if="u.nextStep" class="live-next">下一步：{{ u.nextStep }}</view>
+            </view>
+          </view>
+          <view v-else class="meta">暂无处理进展</view>
+        </view>
+      </view>
+      <view
+        v-if="items.length && !formOpen && !uncertain"
+        class="bc-card bc-line another"
+        aria-role="button"
+        @tap="openForm"
+        >提交其他问题</view
+      >
+      <custom-panel
+        v-if="pendingAction"
+        sensitive
+        :second="secondAppearance"
+        :title="pendingAction.kind === 'create' ? '确认提交投诉' : '确认撤销投诉'"
+        @close="cancelConfirm"
+      >
+        <template v-if="pendingAction.kind === 'create'">
+          <view class="live-summary">
+            <view class="live-summary-head">{{ pendingAction.type }}</view>
+            <view class="live-summary-body">{{ pendingAction.description }}</view>
+          </view>
+          <view class="bc-note">确认提交这笔订单的投诉？提交后不会自动退款。</view>
+        </template>
+        <template v-else>
+          <view class="application">{{ pendingAction.type }} · {{ pendingAction.no }}</view>
+          <view class="bc-note">将保留处理记录，确认撤销本次投诉吗？</view>
+        </template>
+        <view class="bc-between live-confirm-bar">
+          <view class="bc-line bc-grow" aria-role="button" @tap="cancelConfirm">取消</view>
+          <view class="bc-primary bc-grow confirm" aria-role="button" @tap="confirmAction">{{ pendingAction.kind === 'create' ? '确认提交' : '确认撤销' }}</view>
+        </view>
+      </custom-panel>
+    </template>
+    <custom-page-status v-else compact theme-class="care-state" :title="statusText"
+      :primary="failed ? '重新加载' : ''" @primary="reload" />
+    <!-- #endif -->
   </view>
 </template>
 
 <style scoped lang="scss">
 @import "./case.scss";
 @import "./case-third.scss";
+/* #ifndef PEIZHEN_PREVIEW */
+@import "./live-complaint.scss";
+/* #endif */
 .case-third {
   .type { flex:1 0 40%; font-size:max(14px,28rpx); }
   .milestones { color:var(--care-muted); font-size:max(13px,26rpx); margin:22rpx 0; line-height:1.9; }

@@ -43,6 +43,7 @@ export function useAppointmentDetail() {
   const progress = shallowRef([])
   const progressError = ref('')
   const canChange = ref(false)
+  const canReview = ref(false)
   let opening = false
   const blocked = ref('')
   const problem = ref('')
@@ -61,6 +62,7 @@ export function useAppointmentDetail() {
     epoch++
     opening = false
     canChange.value = false
+    canReview.value = false
     actions.reset()
     order.value = null
     progress.value = []
@@ -126,6 +128,7 @@ export function useAppointmentDetail() {
       if (!current(ticket)) return
       if (row.number !== number || !Number.isSafeInteger(row.version) || row.version < 0) throw Error()
       canChange.value = canCheckMaterials(row)
+      canReview.value = row.status === 'completed' && !!row.completed_at
       order.value = summary(row)
       actions.read(row, { owner, number, version: row.version })
       await readProgress(row, ticket)
@@ -186,7 +189,8 @@ export function useAppointmentDetail() {
   function openSection(section) {
     const ticket = epoch
     if (opening || !order.value || !current(ticket) || actions.view.value.panel || actions.view.value.notice) return
-    if (section !== 'after' && !(section === 'change' && canChange.value)) return
+    if (!['after', 'complaint', 'change', 'review'].includes(section)) return
+    if ((section === 'change' && !canChange.value) || (section === 'review' && !canReview.value)) return
     opening = true
     uni.navigateTo({
       url: '/pages/orders/' + section + '?no=' + number,
@@ -197,5 +201,5 @@ export function useAppointmentDetail() {
       },
     })
   }
-  return { order, journey, progress, progressError, message, failed, reload, actions, canChange, openSection }
+  return { order, journey, progress, progressError, message, failed, reload, actions, canChange, canReview, openSection }
 }

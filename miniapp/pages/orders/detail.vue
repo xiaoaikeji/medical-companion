@@ -483,7 +483,7 @@ function again() {
 }
 // #endif
 // #ifndef PEIZHEN_PREVIEW
-const { journey, progress, progressError, message: statusText, failed, reload, actions, canChange, openSection } = detail
+const { journey, progress, progressError, message: statusText, failed, reload, actions, canChange, canReview, openSection } = detail
 const { view: buyerView, begin, dismiss, pick, write, submit, check } = actions
 // #endif
 const showDetails = computed(() => {
@@ -819,8 +819,14 @@ const showDetails = computed(() => {
       <view v-if="canChange" class="bc-row live-change" role="button" @tap="openSection('change')">
         联系人与备注<text class="bc-link">修改 ›</text>
       </view>
+      <view v-if="canReview" class="bc-row live-review" role="button" @tap="openSection('review')">
+        服务评价<text class="bc-link">查看评价 ›</text>
+      </view>
       <view class="bc-row live-after" role="button" @tap="openSection('after')">
         售后与退款<text class="bc-link">查看记录 ›</text>
+      </view>
+      <view class="bc-row live-complaint" role="button" @tap="openSection('complaint')">
+        订单投诉<text class="bc-link">问题反馈 ›</text>
       </view>
     </view>
     <buyer-actions class="live-actions" :state="buyerView" @begin="begin" @dismiss="dismiss" @pick="pick" @write="write"

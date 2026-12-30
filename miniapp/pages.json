@@ -44,9 +44,9 @@
     { "path": "pages/booking/result", "style": { "navigationStyle": "custom" } },
     // #endif
     { "path": "pages/orders/after", "style": { "navigationStyle": "custom" } },
-    // #ifdef PEIZHEN_PREVIEW
     { "path": "pages/orders/review", "style": { "navigationStyle": "custom" } },
     { "path": "pages/orders/complaint", "style": { "navigationStyle": "custom" } },
+    // #ifdef PEIZHEN_PREVIEW
     { "path": "pages/staff/income", "style": { "navigationStyle": "custom" } },
     { "path": "pages/ucenter/closure", "style": { "navigationStyle": "custom" } },
     // #endif
