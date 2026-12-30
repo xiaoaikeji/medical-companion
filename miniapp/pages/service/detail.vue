@@ -99,11 +99,20 @@ onPullDownRefresh(async () => {
 // #ifndef PEIZHEN_PREVIEW
 import { onPullDownRefresh } from '@dcloudio/uni-app'
 import { useServiceBrowser } from './browser.js'
+import { useServiceFavorite } from './favorite.js'
 import { appName } from '@/store/app-configuration.js'
 import { formatMinutes } from '@/utils/catalog.js'
 import { money } from '@/utils/format.js'
 
 const { area, item, status, maxDays, retry, refresh } = useServiceBrowser('detail')
+const {
+  visible: favoriteVisible,
+  favorite: isFavorite,
+  label: favoriteLabel,
+  disabled: favoriteDisabled,
+  tap: tapFavorite,
+  refresh: refreshFavorite,
+} = useServiceFavorite({ item, area })
 const error = false
 const region = computed(() => area.value?.path)
 const reason = computed(() => maxDays.value ? '' : '暂未开放新预约')
@@ -123,7 +132,7 @@ const fees = computed(() => {
   return [excluded && '不含' + excluded, overtimeNote.value, feeNotice].filter(Boolean)
 })
 onPullDownRefresh(async () => {
-  try { await refresh() } finally { uni.stopPullDownRefresh() }
+  try { await refresh(); await refreshFavorite() } finally { uni.stopPullDownRefresh() }
 })
 // #endif
 watch(item, () => { failedImage.value = null })
@@ -152,7 +161,9 @@ watch(item, () => { failedImage.value = null })
     <custom-page-status v-if="status" theme-class="care-state" :kind="status.kind || (status.action ? 'error' : 'loading')" :title="status.title"
       :primary="status.action" @primary="retry" />
     <detail-third v-else-if="thirdAppearance && area && item" :item="item" :region="region" :booking="booking"
-      :app-name="appName" :duration="durationLabel" :notes="notes" :overtime-note="overtimeNote" />
+      :app-name="appName" :duration="durationLabel" :notes="notes" :overtime-note="overtimeNote"
+      :favorite="isFavorite" :favorite-visible="favoriteVisible" :favorite-label="favoriteLabel"
+      :favorite-disabled="favoriteDisabled" @save="tapFavorite" />
     <template v-else-if="area && item">
   <!-- #endif -->
       <view class="dhero">
@@ -204,6 +215,9 @@ watch(item, () => { failedImage.value = null })
         <!-- #ifdef PEIZHEN_PREVIEW -->
         <view class="favorite" aria-role="button" @tap="toggleSave('s:' + id)"><text class="star bc-star" :class="{ filled: saved('s:' + id) }" aria-hidden="true" />{{ saved('s:' + id) ? '已收藏' : '收藏' }}</view>
         <view class="dbtn" aria-role="button" :aria-disabled="!!reason && !redeem" :class="{ disabled: reason && !redeem }" hover-class="pressed" @tap="book">{{ action }}</view>
+        <!-- #endif -->
+        <!-- #ifndef PEIZHEN_PREVIEW -->
+        <view v-if="favoriteVisible" class="favorite" aria-role="button" :aria-disabled="favoriteDisabled" @tap="tapFavorite"><text class="star bc-star" :class="{ filled: isFavorite }" aria-hidden="true" />{{ favoriteLabel }}</view>
         <!-- #endif -->
       </view>
       <!-- #ifdef PEIZHEN_PREVIEW -->

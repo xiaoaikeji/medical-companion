@@ -1,9 +1,11 @@
 <script setup>
-import { computed, ref, watchEffect } from 'vue'
-import { onShow, onHide } from '@dcloudio/uni-app'
+import { computed, ref } from 'vue'
 import PeopleThird from './components/people_third.vue'
-import { cityProvinces } from '@/mock/catalog.js'
 import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
+// #ifdef PEIZHEN_PREVIEW
+import { watchEffect } from 'vue'
+import { onShow, onHide } from '@dcloudio/uni-app'
+import { cityProvinces } from '@/mock/catalog.js'
 import { openOrders } from '@/store/orders.js'
 import { people, go, consume, refreshPeople, toast } from '@/store/local.js'
 import { catalog, region, regions, sheet, error, selectRegion, refreshCatalog } from '@/store/catalog.js'
@@ -36,12 +38,23 @@ function browse() {
 function open(p) {
   go('people/profile', { id: p.id })
 }
+// #endif
+// #ifndef PEIZHEN_PREVIEW
+import { usePeopleDirectory } from './directory.js'
+const cityProvinces = null
+const {
+  rows, filters, selectedSkill, activeFilterIndex, countLabel,
+  region, regions, sheet, location, status, more, loading, failure,
+  selectSkill, openAreas, closeAreas, selectArea, nextPage, reload, open,
+} = usePeopleDirectory()
+// #endif
 </script>
 <template>
   <page-meta :page-style="sheet ? 'overflow:hidden' : ''" />
   <view class="care-page" :class="{ 'care-second': secondAppearance, 'people-third': thirdAppearance }">
     <view class="care-header"
       ><custom-page-header title="优选服务人员" :inverse="!secondAppearance && !thirdAppearance" back />
+      <!-- #ifdef PEIZHEN_PREVIEW -->
       <view v-if="secondAppearance" class="area-band">
         <view class="city"><custom-region second /></view><text>按服务地区选人</text>
       </view>
@@ -73,7 +86,42 @@ function open(p) {
           >
         </view></scroll-view
       >
+      <!-- #endif -->
+      <!-- #ifndef PEIZHEN_PREVIEW -->
+      <view v-if="secondAppearance" class="area-band">
+        <view class="city"><custom-region second :location="location" @open="openAreas" /></view><text>按当前地区查看</text>
+      </view>
+      <view v-if="thirdAppearance && regions.length" class="area-third">
+        <view class="location" :aria-role="regions.length > 1 ? 'button' : 'text'"
+          @tap="openAreas">
+          <view class="pin" />{{ region || '选择地区' }}<view v-if="regions.length > 1" class="caret" />
+        </view>
+        <text v-if="countLabel">{{ countLabel }}</text>
+      </view>
+      <scroll-view
+        v-if="(!thirdAppearance || filters.length > 1) && (!status || filters.length > 1)"
+        class="tag-strip"
+        scroll-x
+        :scroll-into-view="'filter-' + Math.max(0, activeFilterIndex - 2)"
+        enhanced
+        :show-scrollbar="false"
+        ><view class="cfilters" :class="{ rail: secondAppearance }">
+          <view
+            v-for="(item, i) in filters"
+            :id="'filter-' + i"
+            :key="item.id ?? 'all'" aria-role="button" :aria-selected="selectedSkill === item.id"
+            class="cf"
+            :class="{ on: selectedSkill === item.id }"
+            @tap="selectSkill(item.id)"
+            >
+            <image v-if="thirdAppearance && selectedSkill === item.id" class="curve" src="/static/care/c-curve.svg" aria-hidden="true" />
+            <text>{{ item.name }}</text></view
+          >
+        </view></scroll-view
+      >
+      <!-- #endif -->
     </view>
+    <!-- #ifdef PEIZHEN_PREVIEW -->
     <custom-page-status
       v-if="error || failed"
       kind="error"
@@ -155,6 +203,72 @@ function open(p) {
       :region="region" :regions="regions" :provinces="cityProvinces"
       @cancel="sheet = false" @confirm="sheet && selectRegion($event)" />
     <custom-region v-else-if="regions.length > 1" :second="secondAppearance" panel />
+    <!-- #endif -->
+    <!-- #ifndef PEIZHEN_PREVIEW -->
+    <view v-if="!secondAppearance && !thirdAppearance && regions.length" class="bc-card">
+      <custom-region :location="location" @open="openAreas" />
+    </view>
+    <custom-page-status v-if="status" theme-class="care-state" :kind="status.kind" :title="status.title"
+      :primary="status.action || ''" @primary="reload" />
+    <custom-page-status v-else-if="!rows.length && selectedSkill !== null"
+      theme-class="care-state" kind="empty" title="暂无匹配的服务人员"
+      :description="region ? region + ' · 试试其他技能' : '试试其他技能'"
+      primary="查看全部" @primary="selectSkill(null)" />
+    <custom-page-status v-else-if="!rows.length"
+      theme-class="care-state" kind="empty" title="当前地区暂无服务人员"
+      :primary="regions.length > 1 ? '切换地区' : ''" @primary="openAreas" />
+    <people-third v-else-if="thirdAppearance" :people="rows" @open="open" />
+    <view v-else-if="secondAppearance" class="results">
+      <view v-for="p in rows" :key="p.id" class="person-card" hover-class="bc-press" @tap="open(p)">
+        <view class="portrait-box">
+          <view class="portrait initial">{{ p.initial }}</view>
+          <view class="rating-line">{{ p.score ? '★ ' + p.score : '暂无评价' }}</view>
+        </view>
+        <view class="bio">
+          <view class="person-name">{{ p.name }}</view>
+          <view v-if="p.metaLine" class="career">{{ p.metaLine }}</view>
+          <view v-if="p.tags.length" class="skills"><text v-for="t in p.tags" :key="t">{{ t }}</text></view>
+        </view>
+        <view class="actions">
+          <view class="from">¥{{ p.price }}<text>起</text></view>
+          <view @tap.stop><custom-consultation><view class="ask">咨询</view></custom-consultation></view>
+          <view class="choose" aria-role="button" hover-class="bc-press" @tap.stop="open(p)">查看主页</view>
+        </view>
+      </view>
+    </view>
+    <view v-else v-for="p in rows" :key="p.id" class="cc2" @tap="open(p)">
+      <view class="ct2">
+        <view class="av2 bc-empty-photo">{{ p.initial }}</view>
+        <view class="bs">
+          <view class="nr">
+            <text class="nm">{{ p.name }}</text>
+            <text v-if="p.title" class="ti">{{ p.title }}</text>
+          </view>
+          <view class="rt">
+            <text v-if="p.score" class="star bc-star filled rating" aria-hidden="true" />{{ p.ratingText }}
+          </view>
+        </view>
+      </view>
+      <view v-if="p.tags.length" class="tg">
+        <text class="tag" v-for="t in p.tags" :key="t">{{ t }}</text>
+      </view>
+      <view class="cb2">
+        <view class="pr"><text class="small">¥</text>{{ p.price }}<text class="i">起</text></view>
+        <view class="ac">
+          <view @tap.stop><custom-consultation><view class="g btn">咨询</view></custom-consultation></view>
+          <view class="p btn" aria-role="button" @tap.stop="open(p)">查看主页</view>
+        </view>
+      </view>
+    </view>
+    <view v-if="!status && rows.length && more" class="bc-note more" aria-role="button" @tap="failure ? reload() : nextPage()">
+      {{ failure ? '加载失败，点此重试' : loading ? '正在加载…' : '加载更多' }}
+    </view>
+    <custom-region-third v-if="thirdAppearance && regions.length > 1" :choosing="sheet"
+      :region="region" :current-id="location?.id" :regions="regions" :provinces="cityProvinces"
+      @cancel="closeAreas" @confirm="selectArea" />
+    <custom-region v-else-if="regions.length > 1" :second="secondAppearance" panel
+      :location="location" @close="closeAreas" @select="selectArea" />
+    <!-- #endif -->
   </view>
 </template>
 <style scoped>
@@ -345,4 +459,5 @@ function open(p) {
 .people-third .on:first-child::before { left:0; }
 .people-third .on:last-child::before { right:0; }
 .people-third .on::after { content:''; position:absolute; width:32rpx; height:5rpx; background:#52bfc0; border-radius:5rpx; left:50%; bottom:8rpx; transform:translateX(-50%); }
+.more { text-align:center; line-height:44px; }
 </style>

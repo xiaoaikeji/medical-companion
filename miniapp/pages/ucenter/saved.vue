@@ -1,16 +1,22 @@
 <script setup>
 import { computed, ref } from 'vue'
-import { onShow } from '@dcloudio/uni-app'
 import SavedThird from './components/saved_third.vue'
-import { cityProvinces } from '@/mock/catalog.js'
 import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
+
+const group = ref('s')
+const failed = ref({})
+// #ifdef PEIZHEN_PREVIEW
+import { onShow } from '@dcloudio/uni-app'
+import { cityProvinces } from '@/mock/catalog.js'
 import { privatePage, user, toggleSave, go, people, toast, refreshPeople } from '@/store/local.js'
 import { catalog, openService, region, regions, sheet, selectRegion, error, refreshCatalog, serviceFocus } from '@/store/catalog.js'
 import { availability, serviceDuration } from '@/utils/catalog.js'
 
 const valid = privatePage()
-const group = ref('s')
-const failed = ref({})
+const location = null
+const more = false
+const status = computed(() => error.value ? { kind: 'error', title: '收藏加载失败', action: '重新加载' }
+  : !catalog.value ? { kind: 'loading', title: '正在读取收藏…' } : null)
 onShow(refreshPeople)
 const rows = computed(() => {
   if (!valid.value || !catalog.value) return []
@@ -40,6 +46,19 @@ function visit(row) {
   if (group.value === 's') openService(row.id)
   else go('people/profile', { id: row.id })
 }
+function remove(key) { if (valid.value) toggleSave(key) }
+function openAreas() { sheet.value = regions.value.length > 1 }
+function closeAreas() { sheet.value = false }
+function selectArea(id) { if (sheet.value) selectRegion(id) }
+function reload() { refreshCatalog() }
+// #endif
+// #ifndef PEIZHEN_PREVIEW
+import { useSavedList } from './saved-list.js'
+const valid = true
+const cityProvinces = null
+const { rows, region, regions, sheet, location, status, openAreas, closeAreas, selectArea,
+  visit, browse, remove, more, loading, failure, nextPage, reload } = useSavedList(group)
+// #endif
 </script>
 <template>
   <page-meta :page-style="sheet ? 'overflow:hidden' : ''" />
@@ -48,10 +67,10 @@ function visit(row) {
       <custom-page-header :inverse="!secondAppearance && !thirdAppearance" back title="我的收藏" />
       <view v-if="thirdAppearance">
         <view v-if="regions.length" class="area-third">
-          <view class="city" :aria-role="regions.length > 1 ? 'button' : 'text'" @tap="sheet = regions.length > 1">
+          <view class="city" :aria-role="regions.length > 1 ? 'button' : 'text'" @tap="openAreas">
             <view class="pin" />{{ region || '选择地区' }}<view v-if="regions.length > 1" class="caret" />
           </view>
-          <text v-if="catalog && !error">{{ rows.length }} {{ group === 's' ? '项服务' : '位人员' }}</text>
+          <text v-if="!status">{{ rows.length }}{{ more ? '+' : '' }} {{ group === 's' ? '项服务' : '位人员' }}</text>
         </view>
         <view class="saved-tabs">
           <view v-for="kind in ['s', 'p']" :key="kind" class="tab" :class="{ on: group === kind }"
@@ -66,16 +85,20 @@ function visit(row) {
         <view class="people" :class="{ selected: group === 'p' }" @tap="group = 'p'">服务人员</view>
       </view>
     </view>
+    <!-- #ifndef PEIZHEN_PREVIEW -->
+    <view v-if="!secondAppearance && !thirdAppearance && regions.length" class="bc-card">
+      <custom-region :location="location" @open="openAreas" />
+    </view>
+    <!-- #endif -->
     <view v-if="!secondAppearance && !thirdAppearance" class="bc-options bc-spaced">
       <view class="bc-chip services" :class="{ 'bc-on': group === 's' }" @tap="group = 's'">服务项目</view>
       <view class="bc-chip people" :class="{ 'bc-on': group === 'p' }" @tap="group = 'p'">服务人员</view>
     </view>
-    <view v-else-if="secondAppearance" class="location"><custom-region dark /><text>按当前地区查看可约情况</text></view>
-    <custom-page-status v-if="error" kind="error" theme-class="care-state" title="收藏加载失败"
-      primary="重新加载" @primary="refreshCatalog" />
-    <custom-page-status v-else-if="!catalog" kind="loading" theme-class="care-state" title="正在读取收藏…" />
+    <view v-else-if="secondAppearance" class="location"><custom-region dark :location="location" @open="openAreas" /><text>按当前地区查看可约情况</text></view>
+    <custom-page-status v-if="status" theme-class="care-state" :kind="status.kind" :title="status.title"
+      :primary="status.action || ''" @primary="reload" />
     <saved-third v-else-if="thirdAppearance && rows.length" :group="group" :rows="rows"
-      @visit="visit" @remove="valid && toggleSave($event)" />
+      @visit="visit" @remove="remove" />
     <view v-else-if="rows.length">
       <view class="bc-card bc-between row" v-for="r in rows" :key="r.key" hover-class="bc-press" @tap="visit(r)">
         <image v-if="r.photo && !failed[r.key]" class="bc-icon" mode="aspectFill" :src="r.photo" @error="failed[r.key] = true" />
@@ -83,21 +106,29 @@ function visit(row) {
         <view class="bc-grow">
           <view class="name">{{ r.name }}</view>
           <view class="bc-note">{{ r.reason || (secondAppearance ? r.info : region + ' · 查看详情 ›') }}</view>
-          <view v-if="secondAppearance && !r.reason" class="price">¥{{ r.price.toFixed(2) }}<text>/次{{ group === 'p' ? '起' : '' }}</text></view>
+          <view v-if="secondAppearance && !r.reason" class="price">¥{{ r.price.toFixed(2) }}<text>{{ location ? '' : '/次' }}{{ group === 'p' ? '起' : '' }}</text></view>
         </view>
-        <view class="bc-chip remove" aria-role="button" @tap.stop="valid && toggleSave(r.key)">取消收藏</view>
+        <view class="bc-chip remove" aria-role="button" @tap.stop="remove(r.key)">取消收藏</view>
       </view>
     </view>
     <custom-page-status v-else theme-class="care-state" kind="empty" title="暂无收藏"
       description="在项目详情或人员主页点星标即可收藏"
-      :primary="secondAppearance || thirdAppearance ? (group === 'p' ? '去选人员' : '去选服务') : ''" @primary="browse" />
+      :primary="location || secondAppearance || thirdAppearance ? (group === 'p' ? '去选人员' : '去选服务') : ''" @primary="browse" />
+    <!-- #ifndef PEIZHEN_PREVIEW -->
+    <view v-if="rows.length && more" class="bc-note more" aria-role="button" @tap="failure ? reload() : nextPage()">
+      {{ failure ? '加载失败，点此重试' : loading ? '正在加载…' : '加载更多' }}
+    </view>
+    <view v-if="rows.length && group === 'p'" class="bc-link more" aria-role="button" @tap="browse">查看全部服务人员 ›</view>
+    <!-- #endif -->
     <custom-region-third v-if="thirdAppearance && regions.length > 1" :choosing="sheet"
-      :region="region" :regions="regions" :provinces="cityProvinces"
-      @cancel="sheet = false" @confirm="sheet && selectRegion($event)" />
-    <custom-region v-else-if="regions.length > 1" :second="secondAppearance" panel />
+      :region="region" :current-id="location?.id" :regions="regions" :provinces="cityProvinces"
+      @cancel="closeAreas" @confirm="selectArea" />
+    <custom-region v-else-if="regions.length > 1" :second="secondAppearance" panel
+      :location="location" @close="closeAreas" @select="selectArea" />
   </view>
 </template>
 <style scoped>
+.more { text-align:center; line-height:44px; }
 .tabs { background:var(--care-brand); display:flex; padding-top:12rpx; }
 .tabs view { flex:1; text-align:center; line-height:44px; font-size:28rpx; color:white; border-radius:12rpx 12rpx 0 0; }
 .tabs .selected { color:var(--care-link); background:white; position:relative; font-weight:650; }

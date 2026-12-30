@@ -18,15 +18,17 @@
     { "path": "pages/service/detail", "style": { "navigationStyle": "custom", "enablePullDownRefresh": true } },
     // #ifdef PEIZHEN_PREVIEW
     { "path": "pages/orders/index", "style": { "navigationStyle": "custom", "enablePullDownRefresh": true } },
+    // #endif
     { "path": "pages/people/index", "style": { "navigationStyle": "custom" } },
     { "path": "pages/people/profile", "style": { "navigationStyle": "custom" } },
+    // #ifdef PEIZHEN_PREVIEW
     { "path": "pages/people/shared", "style": { "navigationStyle": "custom" } },
     // #endif
     { "path": "pages/family/index", "style": { "navigationStyle": "custom" } },
     { "path": "pages/family/edit", "style": { "navigationStyle": "custom" } },
     { "path": "pages/family/documents", "style": { "navigationStyle": "custom" } },
-    // #ifdef PEIZHEN_PREVIEW
     { "path": "pages/ucenter/saved", "style": { "navigationStyle": "custom" } },
+    // #ifdef PEIZHEN_PREVIEW
     { "path": "pages/ucenter/account", "style": { "navigationStyle": "custom" } },
     { "path": "pages/join/index", "style": { "navigationStyle": "custom" } },
     { "path": "pages/staff/skills", "style": { "navigationStyle": "custom" } },

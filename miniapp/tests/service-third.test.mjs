@@ -32,7 +32,8 @@ test('C 正式价表与详情保留原图位和选项卡，不显示未开放的
   assert.match(detail, /服务介绍.*下单须知/)
   assert.match(detail, /custom-consultation/)
   assert.match(detail, /item.feeNotice/)
-  assert.doesNotMatch(detail, /立即预约|按次计费|按次服务|收藏|平台安排|旧卡|点上方|垫付|进入「订单」/)
+  assert.match(detail, /v-if="favoriteVisible"[^>]+@tap="emit\('save'\)"/)
+  assert.doesNotMatch(detail, /立即预约|按次计费|按次服务|平台安排|旧卡|点上方|垫付|进入「订单」/)
   for (const view of [prices, detail]) {
     assert.match(view, /c-curve.svg/)
     assert.match(view, /\$event.currentTarget.dataset.photo/)

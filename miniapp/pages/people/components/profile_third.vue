@@ -4,7 +4,7 @@ import { serviceDuration } from '@/utils/catalog.js'
 import { formatTime } from '@/utils/format.js'
 
 defineProps({
-  person: { type: Object, required: true }, favorite: Boolean,
+  person: { type: Object, required: true }, favorite: Boolean, saving: Boolean,
   region: String, changeable: Boolean, dates: Array, day: String, items: Array,
 })
 const emit = defineEmits(['favorite', 'region', 'day', 'book', 'others'])
@@ -30,8 +30,8 @@ const failed = reactive({})
             <text v-else>暂无评价</text>
           </view>
         </view>
-        <view class="favorite" :class="{ saved: favorite }" hover-class="pressed" aria-role="button" @tap="emit('favorite')">
-          <text class="bc-star" :class="{ filled: favorite }" aria-hidden="true" />{{ favorite ? '已收藏' : '收藏' }}
+        <view class="favorite" :class="{ saved: favorite }" hover-class="pressed" aria-role="button" :aria-disabled="saving" @tap="emit('favorite')">
+          <text class="bc-star" :class="{ filled: favorite }" aria-hidden="true" />{{ saving ? '处理中' : favorite ? '已收藏' : '收藏' }}
         </view>
       </view>
       <view v-if="person.intro" class="intro">{{ person.intro }}</view>
@@ -39,9 +39,10 @@ const failed = reactive({})
     </view>
     <view class="card calendar">
       <view class="location" :aria-role="changeable ? 'button' : 'text'" @tap="changeable && emit('region')">
-        <text class="heading">可约日期</text>
+        <text class="heading">{{ dates.length ? '可约日期' : '服务地区' }}</text>
         <text class="place">{{ region }}{{ person.district }}{{ changeable ? '  ›' : '' }}</text>
       </view>
+      <!-- #ifdef PEIZHEN_PREVIEW -->
       <scroll-view scroll-x enhanced :show-scrollbar="false">
         <view class="dates">
           <view v-for="date in dates" :key="date" class="date" :class="{ selected: day === date }"
@@ -49,26 +50,29 @@ const failed = reactive({})
         </view>
       </scroll-view>
       <view class="note">按日期查看项目，预约时再选具体时段</view>
+      <!-- #endif -->
     </view>
     <view class="card projects">
-      <view class="heading">可预约项目</view>
+      <view class="heading">{{ dates.length ? '可预约项目' : '服务项目' }}</view>
       <view v-for="item in items" :key="item.id" class="item" aria-role="button" hover-class="pressed" @tap="emit('book', item)">
         <image v-if="item.photo && failed['item-' + item.id] !== item.photo" class="cover" mode="aspectFill"
           :src="item.photo" :data-avatar="item.photo" @error="failed['item-' + item.id] = $event.currentTarget.dataset.avatar" />
         <view v-else class="cover fallback">{{ item.name.slice(0, 1) }}</view>
         <view class="main">
           <view class="item-name">{{ item.name }}</view>
-          <view class="meta"><text>{{ serviceDuration(item) }}</text><text>最早 {{ formatTime(item.first) }}</text></view>
+          <view class="meta"><text>{{ item.duration || serviceDuration(item) }}</text><text v-if="item.first">最早 {{ formatTime(item.first) }}</text></view>
           <view class="bottom">
             <text v-if="item.price != null && item.price !== ''" class="price">¥{{ item.price }}</text>
-            <text class="book-now">预约</text>
+            <text class="book-now">{{ item.first ? '预约' : '详情' }}</text>
           </view>
         </view>
       </view>
+      <!-- #ifdef PEIZHEN_PREVIEW -->
       <view v-if="!items.length" class="empty">
         {{ day ? '该日期暂无可预约项目' : '暂无可预约项目' }}
         <view class="reset" aria-role="button" @tap="day ? emit('day', '') : emit('others')">{{ day ? '查看其他日期' : '重新选人' }}</view>
       </view>
+      <!-- #endif -->
     </view>
   </view>
 </template>

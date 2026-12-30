@@ -43,11 +43,13 @@ test('接口 A 使用定稿图位和原组件，未开放入口和体验代码�
   assert.match(login, /\.care-login \.permission \.login-button/)
   assert.doesNotMatch(login, /getPhoneNumber|bindPhone|本机体验|体验登录|重新注册/)
   for (const source of [mine, index, login, live('organization')]) {
-    assert.doesNotMatch(source, /@\/mock\/|store\/(local|catalog|account|orders)|开发预览|进入工作台|切换身份|我的订单|我的卡券|我的收藏|我的收入|ucenter\/account/)
+    assert.doesNotMatch(source, /@\/mock\/|store\/(local|catalog|account|orders)|开发预览|进入工作台|切换身份|我的订单|我的卡券|我的收入|ucenter\/account/)
   }
+  assert.match(mine, /careIcons.favorite.*我的收藏/)
+  assert.match(index, /@saved="openSaved"/)
   assert.match(mine, /familyReady[\s\S]*careIcons.person[\s\S]*常用就诊人/)
   assert.match(index, /:family-ready="familyReady" @family="openFamily"/)
-  for (const name of ['person','about','arrow','mobile','document']) assert.ok(readFileSync(new URL('..' + careIcons[name], import.meta.url)).length)
+  for (const name of ['person','favorite','about','arrow','mobile','document']) assert.ok(readFileSync(new URL('..' + careIcons[name], import.meta.url)).length)
 })
 
 test('常用就诊人仅在当前应用 A 核实本人后打开，连点、换应用、未就绪均拦截', () => {
@@ -157,4 +159,27 @@ test('关于我们只在当前已确认无资料时显示原空态，加载、�
   assert.equal(p.aboutState.value, 'empty')
   p.leaveOrganization()
   assert.deepEqual(p.calls, ['back'])
+})
+
+test('收藏入口校验账号和应用，打开失败允许重试，连点只进一次', () => {
+  const urls = []
+  let current = true
+  const p = page('index', 'openSaved', {
+    isSessionAppCurrent: () => current,
+    uni: { navigateTo: o => urls.push(o), showToast() {} },
+  })
+  p.openSaved()
+  p.signedIn.value = true
+  p.openSaved()
+  p.profile.value = { user_no: 'a' }
+  p.firstAppearance.value = false
+  current = false
+  p.openSaved()
+  assert.equal(urls.length, 0)
+  current = true
+  p.openSaved()
+  urls[0].fail()
+  p.openSaved()
+  p.openSaved()
+  assert.deepEqual(urls.map(o => o.url), ['/pages/ucenter/saved', '/pages/ucenter/saved'])
 })

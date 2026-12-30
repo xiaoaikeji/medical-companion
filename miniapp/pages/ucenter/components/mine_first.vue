@@ -15,9 +15,9 @@ defineProps({
   // #endif
 })
 const emit = defineEmits([
-  'login', 'logout', 'edit', 'avatar', 'phone', 'denied', 'failed', 'family',
+  'login', 'logout', 'edit', 'avatar', 'phone', 'denied', 'failed', 'family', 'saved',
   // #ifdef PEIZHEN_PREVIEW
-  'roles', 'dismiss', 'staff', 'member', 'cards', 'card', 'orders', 'saved', 'join', 'income', 'scenario',
+  'roles', 'dismiss', 'staff', 'member', 'cards', 'card', 'orders', 'join', 'income', 'scenario',
   // #endif
 ])
 </script>
@@ -79,10 +79,8 @@ const emit = defineEmits([
     </template>
     <!-- #endif -->
     <view v-if="account && (previewMenu || familyReady)" class="bc-panel sec menu">
-      <view class="mi family" :class="{ end: !previewMenu }" hover-class="touch" @tap="emit('family')"><image class="art" :src="careIcons.person" /><text class="mn">常用就诊人</text><text class="mdesc">管理家人就诊信息</text><image class="marrow" :src="careIcons.arrow" /></view>
-      <!-- #ifdef PEIZHEN_PREVIEW -->
+      <view class="mi family" hover-class="touch" @tap="emit('family')"><image class="art" :src="careIcons.person" /><text class="mn">常用就诊人</text><text class="mdesc">管理家人就诊信息</text><image class="marrow" :src="careIcons.arrow" /></view>
       <view class="mi saved end" hover-class="touch" @tap="emit('saved')"><image class="art" :src="careIcons.favorite" /><text class="mn">我的收藏</text><image class="marrow" :src="careIcons.arrow" /></view>
-      <!-- #endif -->
     </view>
     <view v-if="previewMenu || links.length" class="bc-panel sec menu">
       <!-- #ifdef PEIZHEN_PREVIEW -->
@@ -105,7 +103,7 @@ const emit = defineEmits([
     <view v-if="account && (previewMenu || account.ready)" class="bc-panel sec menu">
       <custom-phone-authorization :key="epoch" label="验证账号手机" :disabled="binding" @authorized="emit('phone', $event)"
         @denied="emit('denied')" @failed="emit('failed')">
-        <view class="mi phone" :class="{ end: !previewMenu }" hover-class="touch"><image class="art" :src="careIcons.mobile" /><text class="mn">{{binding ? '正在验证…' : account.hasMobile ? '更换手机号' : '绑定手机号'}}</text></view>
+        <view class="mi phone" hover-class="touch"><image class="art" :src="careIcons.mobile" /><text class="mn">{{binding ? '正在验证…' : account.hasMobile ? '更换手机号' : '绑定手机号'}}</text></view>
       </custom-phone-authorization>
       <!-- #ifdef PEIZHEN_PREVIEW -->
       <view class="mi end" hover-class="touch" @tap="emit('edit')"><image class="art" :src="careIcons.settings" /><text class="mn">账号设置</text><image class="marrow" :src="careIcons.arrow" /></view>

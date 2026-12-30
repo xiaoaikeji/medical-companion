@@ -122,7 +122,7 @@ function changeScenario(index) {
 
 // #ifndef PEIZHEN_PREVIEW
 import { isSessionAppCurrent } from '@/store/session.js'
-let openingFamily = false
+let openingPersonal = false
 import { firstAppearance } from '@/store/appearance.js'
 import { configurationStatus } from '@/store/app-configuration.js'
 import { careIcons } from '@/config/care-icons.js'
@@ -148,7 +148,7 @@ const avatar = computed(() => {
 })
 onShow(() => {
   // #ifndef PEIZHEN_PREVIEW
-  openingFamily = false
+  openingPersonal = false
   // #endif
   handleTabShow(myPage)
   checkAppAccess()
@@ -171,16 +171,21 @@ const account = computed(() => signedIn.value ? {
   avatar: avatar.value, ready: !!profile.value?.user_no, hasMobile: !!profile.value?.mobile,
 } : null)
 
-const familyReady = computed(() => firstAppearance.value && account.value?.ready &&
+const personalReady = computed(() => account.value?.ready &&
   configurationStatus.value === 'ready' && isSessionAppCurrent())
-function openFamily() {
-  if (openingFamily || !familyReady.value || !isSessionAppCurrent()) return
-  openingFamily = true
-  uni.navigateTo({ url: '/pages/family/index', fail: () => {
-    openingFamily = false
-    uni.showToast({ title: '暂时无法打开家庭档案，请重试', icon: 'none' })
+const familyReady = computed(() => firstAppearance.value && personalReady.value)
+function openPersonal(url) {
+  if (openingPersonal || !personalReady.value || !isSessionAppCurrent()) return
+  openingPersonal = true
+  uni.navigateTo({ url, fail: () => {
+    openingPersonal = false
+    uni.showToast({ title: '暂时无法打开，请重试', icon: 'none' })
   } })
 }
+function openFamily() {
+  if (familyReady.value) openPersonal('/pages/family/index')
+}
+function openSaved() { openPersonal('/pages/ucenter/saved') }
 
 function editNickname() {
   if (!signedIn.value || saving.value || configurationStatus.value === 'disabled') return
@@ -357,7 +362,7 @@ function confirmLogout() {
   <!-- #endif -->
   <!-- #ifndef PEIZHEN_PREVIEW -->
   <mine-first v-if="firstAppearance" class="care-profile" :account="account" :epoch="profile?.user_no"
-    :family-ready="familyReady" @family="openFamily"
+    :family-ready="familyReady" @family="openFamily" @saved="openSaved"
     :links="accountLinks" :back="homeTabHidden" :show-bar="customTabBar"
     :saving="saving || !profile" :binding="binding" @login="requestTabLogin(myPage)" @logout="confirmLogout"
     @edit="editNickname" @avatar="chooseAvatar" @phone="authorizePhone" @failed="phoneError" @denied="phoneError" />
@@ -375,6 +380,11 @@ function confirmLogout() {
     <view v-if="serviceLinks.length || signedIn" class="services-panel">
       <view v-if="!thirdAppearance" class="services-title">账号与服务</view>
       <view class="service-list">
+        <!-- #ifndef PEIZHEN_PREVIEW -->
+        <view v-if="personalReady" class="service" aria-role="button" @tap="openSaved">
+          <image class="service-icon" :src="careIcons.favorite" mode="aspectFit" /><text>我的收藏</text>
+        </view>
+        <!-- #endif -->
         <custom-page-link v-for="service in serviceLinks" :key="service.id" :link="service">
           <view class="service">
             <image v-if="service.image_url" class="service-icon" :src="service.image_url" mode="aspectFit" />

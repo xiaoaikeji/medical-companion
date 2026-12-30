@@ -6,6 +6,7 @@ import { formatMinutes } from '@/utils/catalog.js'
 const props = defineProps({
   appName: String, notes: Array, overtimeNote: String,
   item: Object, region: String, booking: Object, duration: String, favorite: Boolean,
+  favoriteVisible: Boolean, favoriteLabel: String, favoriteDisabled: Boolean,
   person: String, selected: String, action: String, disabled: Boolean, noCards: Boolean,
 })
 const emit = defineEmits(['save', 'book', 'people'])
@@ -56,6 +57,9 @@ const otherFees = computed(() => [props.item.excluded || props.item.feeNotice])
         <view>{{ region }}<text v-if="!booking.reason"> · {{ booking.advance }}</text></view>
         <!-- #ifdef PEIZHEN_PREVIEW -->
         <view class="save" aria-role="button" hover-class="press" @tap="emit('save')"><text class="bc-star" :class="{ filled: favorite }" />{{ favorite ? '已收藏' : '收藏' }}</view>
+        <!-- #endif -->
+        <!-- #ifndef PEIZHEN_PREVIEW -->
+        <view v-if="favoriteVisible" class="save" aria-role="button" :aria-disabled="favoriteDisabled" :hover-class="favoriteDisabled ? '' : 'press'" @tap="emit('save')"><text class="bc-star" :class="{ filled: favorite }" aria-hidden="true" />{{ favoriteLabel || (favorite ? '已收藏' : '收藏') }}</view>
         <!-- #endif -->
       </view>
       <!-- #ifdef PEIZHEN_PREVIEW -->

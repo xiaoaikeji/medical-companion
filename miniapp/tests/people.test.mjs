@@ -181,7 +181,9 @@ test('B04 consecutive taps, account changes and anonymous reads keep saves isola
 // Run the actual list setup with controlled catalog completions, including hidden pages.
 function peopleList(tag) {
   const script = readFileSync(new URL('../pages/people/index.vue', import.meta.url), 'utf8')
-    .split('<script setup>')[1].split('</script>')[0].replace(/^import .*$/gm, '')
+    .split('<script setup>')[1].split('</script>')[0]
+    .replace(/^\/\/ #ifndef PEIZHEN_PREVIEW[\s\S]*?^\/\/ #endif.*$/gm, '')
+    .replace(/^import .*$/gm, '')
   const ref = value => ({ value })
   const region = ref('北京'), catalog = ref(null), error = ref(false)
   const notices = [], hooks = { update() {}, hide() {} }
@@ -268,7 +270,9 @@ test('B01 reconciles the visible list after profile return, failure, retry and o
 
 test('C11 profile filters dates for the chosen person and rechecks the item before booking', () => {
   const script = readFileSync(new URL('../pages/people/profile.vue', import.meta.url), 'utf8')
-    .split('<script setup>')[1].split('</script>')[0].replace(/^import .*$/gm, '')
+    .split('<script setup>')[1].split('</script>')[0]
+    .replace(/^\/\/ #ifndef PEIZHEN_PREVIEW[\s\S]*?^\/\/ #endif.*$/gm, '')
+    .replace(/^import .*$/gm, '')
   const ref = value => ({ value })
   const region = ref('北京'), hooks = {}, visits = [], notices = []
   let items = [{ id: 'checkup', dates: [now, now + day] }, { id: 'halfday', dates: [now] }]

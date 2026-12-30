@@ -135,6 +135,7 @@ test('详情费用沿用接口单位、金额和须知，按次或按时不能�
     locationType: 'home', requiresPresence: false, overtime: { unitMinutes: 45, unitCents: 3012 } })
   const maxDays = ref(7)
   const page = mount(detail, 'fees,notes,reason,durationLabel', {
+    useServiceFavorite: () => ({}),
     useServiceBrowser: () => ({ item, maxDays }), formatMinutes: n => n + '分钟', money: n => n / 100,
   })
   assert.equal(page.durationLabel.value, '预计1小时')

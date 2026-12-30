@@ -8,7 +8,9 @@ const ref = value => ({ value })
 const computed = get => ({ get value() { return get() } })
 function setup(file, globals, bindings) {
   const vue = readFileSync(new URL('../pages/ucenter/' + file + '.vue', import.meta.url), 'utf8')
-  const script = vue.split('<script setup>')[1].split('</script>')[0].replace(/^import .*$/gm, '')
+  const script = vue.split('<script setup>')[1].split('</script>')[0]
+    .replace(/^\/\/ #ifndef PEIZHEN_PREVIEW[\s\S]*?^\/\/ #endif.*$/gm, '')
+    .replace(/^import .*$/gm, '')
   return runInNewContext(script + '\n;({' + bindings + '})', { ref, computed, ...globals })
 }
 
