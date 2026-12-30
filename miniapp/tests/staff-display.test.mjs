@@ -128,7 +128,9 @@ function desk() {
   }
   function d09(query = { no: job.no, version: 1 }) {
     const screen = detail(query)
-    const script = read('pages/staff/detail.vue').split('</script>')[0].replace('<script setup>', '')
+    const script = read('pages/staff/detail.vue')
+      .replace(/^[ \t]*\/\/ #ifndef PEIZHEN_PREVIEW[\s\S]*?^[ \t]*\/\/ #endif.*$/gm, '')
+      .split('</script>')[0].replace('<script setup>', '')
     const handlers = runInNewContext(script + '\n;({ request, submit, accept, reason, panel, dismiss })', {
       ref, computed, watch, onHide: fn => hide.push(fn), secondAppearance: vm.secondAppearance,
       useStaffOrder: () => screen, back: () => calls.push(['back']), toast: text => notices.push(text),

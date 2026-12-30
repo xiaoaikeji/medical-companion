@@ -172,6 +172,10 @@ export function currentBuyerRole() {
   return isRole(activeRole, 'user') ? activeRole : null
 }
 
+export function currentStaffRole() {
+  return isRole(activeRole, 'staff') ? activeRole : null
+}
+
 export async function readSessionRole() {
   if (arguments.length) throw changedRole()
   return resolveRole(null)

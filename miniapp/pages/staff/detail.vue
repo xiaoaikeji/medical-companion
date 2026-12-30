@@ -1,6 +1,7 @@
 <script setup>
-import { orderMoney } from '@/utils/orders.js'
 import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
+// #ifdef PEIZHEN_PREVIEW
+import { orderMoney } from '@/utils/orders.js'
 import OrderFields from './components/order_fields.vue'
 import { ref, computed, watch } from 'vue'
 import { onHide } from '@dcloudio/uni-app'
@@ -82,8 +83,44 @@ function accept() {
   if (secondAppearance.value && panel.value) return
   if (act('接受')) toast('已接单')
 }
+// #endif
+// #ifndef PEIZHEN_PREVIEW
+import LiveDetail from './components/live_detail.vue'
+import { useLiveStaffDetail } from './live-detail.js'
+const {
+  kind,
+  ready,
+  loading,
+  busy,
+  error,
+  invalidQuery,
+  terminalError,
+  canRetry,
+  detail,
+  expired,
+  deadlineLabel,
+  deadlineUrgent,
+  canRespond,
+  resting,
+  notice,
+  noticeTone,
+  confirming,
+  declineReason,
+  declineError,
+  declineOptions,
+  submittedResult,
+  reload,
+  goBack,
+  openAccept,
+  openDecline,
+  pickDeclineReason,
+  cancelConfirm,
+  submitDecision,
+} = useLiveStaffDetail()
+// #endif
 </script>
 <template>
+  <!-- #ifdef PEIZHEN_PREVIEW -->
   <page-meta :page-style="panel || fields.length ? 'overflow:hidden' : ''" />
   <view class="care-page bc care-work" :class="{ 'care-second': secondAppearance, 'care-third': thirdAppearance }">
     <view class="care-header"
@@ -293,8 +330,45 @@ function accept() {
       ><view class="bc-line" @tap="back">返回</view></view
     >
   </view>
+  <!-- #endif -->
+  <!-- #ifndef PEIZHEN_PREVIEW -->
+  <page-meta :page-style="confirming ? 'overflow:hidden' : ''" />
+  <LiveDetail class="live-detail-content"
+    :second="!!secondAppearance"
+    :third="!!thirdAppearance"
+    :kind="kind"
+    :ready="ready"
+    :loading="loading"
+    :busy="busy"
+    :error="error"
+    :invalid-query="invalidQuery"
+    :terminal-error="terminalError"
+    :can-retry="canRetry"
+    :detail="detail"
+    :expired="expired"
+    :deadline-label="deadlineLabel"
+    :deadline-urgent="deadlineUrgent"
+    :can-respond="canRespond"
+    :resting="resting"
+    :notice="notice"
+    :notice-tone="noticeTone"
+    :confirming="confirming"
+    :decline-reason="declineReason"
+    :decline-error="declineError"
+    :decline-options="declineOptions"
+    :submitted-result="submittedResult"
+    @reload="reload"
+    @back="goBack"
+    @accept="openAccept"
+    @decline="openDecline"
+    @pick-reason="pickDeclineReason"
+    @cancel-confirm="cancelConfirm"
+    @submit-decision="submitDecision"
+  />
+  <!-- #endif -->
 </template>
 <style scoped lang="scss">
+/* #ifdef PEIZHEN_PREVIEW */
 @import "../orders/case.scss";
 .care-work .decline { background:#ac412b; }
 .care-work .reject { border-color:#e3b8ab; color:#a63e28; }
@@ -316,4 +390,5 @@ function accept() {
 .care-third .bc-rule { background:var(--care-border); margin:24rpx 0; }
 .care-third .reveal { font-weight:500; }
 .care-third .bc-bar .reject { color:#a63e28; border-color:#e3b8ab; }
+/* #endif */
 </style>
