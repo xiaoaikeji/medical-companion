@@ -105,7 +105,10 @@ const {
   supplements,
   supplementsVerified,
   highlightedSupplementNo,
+  uncertainPaymentSegment,
   unresolvedSupplements,
+  payableSupplement,
+  queryableSupplement,
   blockedReason,
   ineligible,
   canView,
@@ -121,6 +124,9 @@ const {
   verificationMessage,
   previewing,
   submitting,
+  preparingSupplementPay,
+  payingSupplement,
+  queryingSupplement,
   reloading,
   busy,
   canCompose,
@@ -133,6 +139,8 @@ const {
   requestAgree,
   requestDecline,
   requestCreateSupplement,
+  requestPaySupplement,
+  querySupplementPayment,
   cancelConfirm,
   confirmAction,
   acknowledgeVerification,
@@ -270,7 +278,7 @@ const {
         'notice-info': noticeTone === 'info',
         'notice-warning': noticeTone === 'warning',
       }"
-      role="status"
+      :role="noticeTone === 'warning' ? 'alert' : 'status'"
     >{{ notice }}</view>
 
     <template v-if="needsVerification">
@@ -431,11 +439,24 @@ const {
           </view>
           <view class="supplement-meta">
             <text class="order-no">补款单 {{ item.number }}</text>
-            <text v-if="item.status !== 'pending_payment'">{{ item.statusText }}</text>
-            <text v-if="item.refundText">{{ item.refundText }}</text>
-            <text class="supplement-badge" :class="{ resolved: item.resolved }">{{ item.paymentText }}</text>
+            <text v-if="item.badgeTone === 'closed'" class="bc-muted">{{ item.badgeText }}</text>
+            <text v-else class="supplement-badge" :class="{ resolved: item.badgeTone === 'extended' }">{{ uncertainPaymentSegment === item.number ? '待查询结果' : item.badgeText }}</text>
           </view>
-          <view class="bc-note">{{ item.effectText }} · 创建于 {{ item.createdAtText }}</view>
+          <view class="bc-note">{{ uncertainPaymentSegment === item.number ? '支付结果待核实，尚未延长，请勿重复支付' : item.effectText }} · 创建于 {{ item.createdAtText }}</view>
+          <view
+            v-if="payableSupplement && payableSupplement.number === item.number"
+            class="bc-primary secondary-btn"
+            :class="{ 'bc-muted': busy }"
+            aria-role="button"
+            @tap="requestPaySupplement(item.number)"
+          >{{ preparingSupplementPay ? '正在核对补款…' : payingSupplement ? '正在处理支付…' : '支付加时费' }}</view>
+          <view
+            v-else-if="queryableSupplement && queryableSupplement.number === item.number"
+            class="bc-line secondary-btn"
+            :class="{ 'bc-muted': busy }"
+            aria-role="button"
+            @tap="querySupplementPayment(item.number)"
+          >{{ queryingSupplement ? '正在查询结果…' : '查询支付结果' }}</view>
         </view>
         <view class="bc-line record-link" aria-role="button" @tap="openOriginalOrder">返回订单详情</view>
       </view>

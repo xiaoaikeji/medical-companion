@@ -2,19 +2,19 @@ import { computed, ref, shallowRef, watch } from 'vue'
 import { readAppointmentOvertime, previewOvertime, proposeOvertime, respondToOvertime, createOvertimeSupplement } from '@/request/appointment-overtime.js'
 import { quantity, validTime, readPlan } from '@/request/overtime-plan.js'
 import { readAppointmentSupplements, readAppointmentSupplement } from '@/request/appointment-supplements.js'
+import { payAppointmentSupplement, queryAppointmentSupplementPayment } from '@/request/appointment-payments.js'
 import { localTime } from '@/utils/format.js'
 import { useBuyerOrder } from './buyer-order.js'
 import { states, payments, refunds, amount } from './display.js'
+import { projectSupplementItem, selectPayableSupplement, selectQueryableSupplement, projectVerifiedSupplementDetail, buildSupplementPayConfirmation, projectSupplementPaymentReceipt, projectCashierPaymentResult, evaluateSupplementPostReload } from './live-supplement.js'
 
 const ORDER_NUMBER = /^[0-9]{12}$/
 const MINUTES_TEXT = /^[1-9]\d*$/
 const CONTROL_CHAR = /[\u0000-\u001F\u007F-\u009F]/
 const MAX_SUPPLEMENT_PAGES = 5
 const QUICK_MINUTES = Object.freeze([30, 60, 90, 120])
-const COUNTABLE_STATES = new Set(['scheduled', 'in_service', 'pending_completion', 'completed'])
 
 const isRecord = value => value !== null && typeof value === 'object' && !Array.isArray(value)
-const hasOwn = (record, key) => Object.prototype.hasOwnProperty.call(record, key)
 const nonNegativeInt = value => Number.isSafeInteger(value) && value >= 0 && !Object.is(value, -0)
 const positiveInt = value => Number.isSafeInteger(value) && value > 0
 const isRoleError = error => ['role_changed', 'role_unavailable', 'staff_unavailable'].includes(error?.code)
@@ -164,74 +164,6 @@ function projectSupplementReceipt(raw, expectedTarget, submittedPlan) {
   })
 }
 
-function isResolvedSupplement(row) {
-  if (row.extension_review === true) return false
-  if (row.counted === true) {
-    return COUNTABLE_STATES.has(row.status) &&
-      (row.payment_status === 'paid' || row.payment_status === 'covered') &&
-      row.refund_status === 'none'
-  }
-  if (row.status === 'cancelled' && row.counted === false) {
-    return (row.payment_status === 'closed' && row.refund_status === 'none') ||
-      (row.payment_status === 'paid' && row.refund_status === 'full')
-  }
-  return false
-}
-
-function supplementEffectText(row) {
-  if (row.extension_review) return '暂未延长，待客服核实'
-  if (row.counted && (row.payment_status === 'paid' || row.payment_status === 'covered') && row.refund_status === 'none') {
-    return '已计入预计结束时间'
-  }
-  if (row.status === 'cancelled' && row.payment_status === 'closed' && row.refund_status === 'none') {
-    return '未付关闭，未延长'
-  }
-  if (row.status === 'cancelled' && row.payment_status === 'paid' && row.refund_status === 'full') {
-    return '已取消并全额退款，未延长'
-  }
-  if (row.payment_status === 'unpaid') return '待支付，尚未延长'
-  if (row.payment_status === 'paying' || row.payment_status === 'review' || row.payment_status === 'settling') {
-    return '款项核实中，尚未延长'
-  }
-  if (row.refund_status === 'processing') return '退款处理中，请以原订单核实为准'
-  return '尚未计入加时，请以原订单核实为准'
-}
-
-function projectSupplementItem(raw, parentNumber) {
-  if (!isRecord(raw) || !positiveInt(raw.id) || raw.parent_number !== parentNumber) return null
-  if (typeof raw.number !== 'string' || !ORDER_NUMBER.test(raw.number) || raw.number === parentNumber) return null
-  if (!quantity(raw.minutes)) return null
-  if (!hasOwn(states, raw.status) || !hasOwn(payments, raw.payment_status) || !hasOwn(refunds, raw.refund_status)) {
-    return null
-  }
-  if (raw.amount_due !== null && !nonNegativeInt(raw.amount_due)) return null
-  if (typeof raw.counted !== 'boolean' || typeof raw.extension_review !== 'boolean') return null
-  if (raw.counted && raw.extension_review) return null
-  if (raw.counted && (!COUNTABLE_STATES.has(raw.status) ||
-      (raw.payment_status !== 'paid' && raw.payment_status !== 'review'))) return null
-  if (raw.scheduled_at !== null && !validTime(raw.scheduled_at)) return null
-  const createdAtText = formatTime(raw.created_at)
-  if (!createdAtText) return null
-  return Object.freeze({
-    id: raw.id,
-    number: raw.number,
-    minutes: raw.minutes,
-    status: raw.status,
-    statusText: states[raw.status],
-    paymentStatus: raw.payment_status,
-    paymentText: payments[raw.payment_status],
-    refundStatus: raw.refund_status,
-    refundText: raw.refund_status === 'none' ? '' : refunds[raw.refund_status],
-    amountDue: raw.amount_due,
-    amountText: raw.amount_due === null ? '金额待核实' : '¥' + amount(raw.amount_due),
-    counted: raw.counted,
-    extensionReview: raw.extension_review,
-    resolved: isResolvedSupplement(raw),
-    effectText: supplementEffectText(raw),
-    createdAtText,
-  })
-}
-
 function matchesOvertimeReceipt(fresh, receipt, expectedFrom, expectedApproved) {
   return !!fresh && !!receipt &&
     fresh.number === receipt.number &&
@@ -322,7 +254,7 @@ function buildConfirmation(kind, target, plan, { fromLabel = '', requestedMinute
     items.push({ label: '计费规则', value: '每 ' + plan.unitMinutes + ' 分钟 ¥' + plan.unitPriceText + ' × ' + plan.units + ' 份' })
     items.push({ label: '拟延长时段', value: plan.period })
     items.push({ label: '补款单金额', value: '¥' + plan.payableText, highlight: true })
-    warning = '生成后将产生独立的未支付补款单，不会在本页发起支付，也不会立即延长服务时间。'
+    warning = '生成后将产生独立的未支付补款单，不会自动发起支付，也不会立即延长服务时间。'
   }
 
   return Object.freeze({
@@ -347,6 +279,7 @@ export function useLiveExtra() {
   const supplementsVerified = ref(false)
   const supplementsError = ref('')
   const highlightedSupplementNo = ref('')
+  const uncertainPaymentSegment = ref('')
   const ineligible = ref(false)
   const minutesInput = ref('')
   const preview = shallowRef(null)
@@ -359,6 +292,9 @@ export function useLiveExtra() {
   const rereadStatus = ref('')
   const previewing = ref(false)
   const submitting = ref(false)
+  const preparingSupplementPay = ref(false)
+  const payingSupplement = ref(false)
+  const queryingSupplement = ref(false)
   const reloading = ref(false)
 
   // WeakMap-bound objects and confirmation proofs stay outside Vue reactivity.
@@ -366,6 +302,7 @@ export function useLiveExtra() {
   let currentProof = null
   let previewProof = null
   let pendingConfirmProof = null
+  let pendingSupplementPay = null
   let operationId = 0
   let loadId = 0
   let reloadSeq = 0
@@ -377,6 +314,7 @@ export function useLiveExtra() {
   function clearDrafts() {
     previewProof = null
     pendingConfirmProof = null
+    pendingSupplementPay = null
     preview.value = null
     pendingConfirm.value = null
   }
@@ -387,6 +325,7 @@ export function useLiveExtra() {
     currentProof = null
     previewProof = null
     pendingConfirmProof = null
+    pendingSupplementPay = null
     fallbackCreatedSupplement = null
     order.value = null
     overtime.value = null
@@ -394,6 +333,7 @@ export function useLiveExtra() {
     supplementsVerified.value = false
     supplementsError.value = ''
     highlightedSupplementNo.value = ''
+    uncertainPaymentSegment.value = ''
     ineligible.value = false
     minutesInput.value = ''
     preview.value = null
@@ -406,6 +346,9 @@ export function useLiveExtra() {
     rereadStatus.value = ''
     previewing.value = false
     submitting.value = false
+    preparingSupplementPay.value = false
+    payingSupplement.value = false
+    queryingSupplement.value = false
     if (!inPostWriteReload) {
       reloadSeq += 1
       reloading.value = false
@@ -552,6 +495,7 @@ export function useLiveExtra() {
   const blockedReason = computed(() => {
     if (!canView.value) return ''
     if (!supplementsVerified.value) return supplementsError.value || '加时补款记录暂时无法核实，当前暂不可操作'
+    if (unresolvedSupplements.value.length > 1) return '存在多笔未完结补款，请返回原订单核实，暂不可在此支付或申请加时。'
     if (unresolvedSupplements.value.length > 0) return '请先处理以下补款，再申请新的加时。'
     return ''
   })
@@ -565,14 +509,45 @@ export function useLiveExtra() {
     return 'unknown'
   })
   const phaseTitle = computed(() => {
+    if (needsVerification.value || !supplementsVerified.value) return '加时状态待核实'
+    if (unresolvedSupplements.value.length) return '待处理补款'
     if (phase.value === 'idle') return '可申请加时'
     if (phase.value === 'buyer_waiting') return '等待服务人员确认'
     if (phase.value === 'worker_proposal') return '待您确认服务人员方案'
     if (phase.value === 'approved') return '双方已同意，待生成补款单'
     return '状态待核实'
   })
-  const operating = computed(() => previewing.value || submitting.value || reloading.value)
+  const operating = computed(() =>
+    previewing.value || submitting.value || reloading.value ||
+    preparingSupplementPay.value || payingSupplement.value || queryingSupplement.value
+  )
   const busy = computed(() => operating.value || !!pendingConfirm.value)
+  const payableSupplement = computed(() => {
+    const ctx = scope.context.value
+    if (!ctx || ctx !== loadedCtx) return null
+    return selectPayableSupplement({
+      canView: canView.value,
+      supplementsVerified: supplementsVerified.value,
+      unresolvedSupplements: unresolvedSupplements.value,
+      phase: phase.value,
+      needsVerification: needsVerification.value,
+      parentNumber: ctx.target.number,
+      uncertainPaymentSegment: uncertainPaymentSegment.value,
+    })
+  })
+  const queryableSupplement = computed(() => {
+    const ctx = scope.context.value
+    if (!ctx || ctx !== loadedCtx) return null
+    return selectQueryableSupplement({
+      canView: canView.value,
+      supplementsVerified: supplementsVerified.value,
+      unresolvedSupplements: unresolvedSupplements.value,
+      phase: phase.value,
+      needsVerification: needsVerification.value,
+      parentNumber: ctx.target.number,
+      uncertainPaymentSegment: uncertainPaymentSegment.value,
+    })
+  })
   const canInteract = computed(() =>
     canView.value && !blockedReason.value && !needsVerification.value && phase.value !== 'unknown'
   )
@@ -617,6 +592,14 @@ export function useLiveExtra() {
   }
 
   async function runPostWriteReload(outcome) {
+    // Retain just the segment terms across reload. The same display number
+    // cannot prove that the returned row is the one the buyer confirmed.
+    const isSupplementAction = outcome.action === 'pay_supplement' ||
+      outcome.action === 'query_supplement' ||
+      outcome.action === 'supplement_prepare'
+    const before = isSupplementAction && (outcome.terms ||
+      supplements.value.find(item => item.number === outcome.segmentNumber))
+    const terms = before && { id: before.id, minutes: before.minutes, amountDue: before.amountDue }
     const myReload = ++reloadSeq
     const prevLoadId = loadId
     reloading.value = true
@@ -649,6 +632,33 @@ export function useLiveExtra() {
       pendingPostWriteVerify = null
       const fallback = fallbackCreatedSupplement
       fallbackCreatedSupplement = null
+      if (isSupplementAction) {
+        if (ineligible.value) {
+          uncertainPaymentSegment.value = ''
+          notice.value = outcome.action === 'pay_supplement'
+            ? '已重新读取最新订单状态，当前订单已不可继续办理加时。请返回原订单核对补款与支付记录。'
+            : outcome.action === 'query_supplement'
+              ? '已重新读取最新订单状态，当前订单已不可继续办理加时。请返回原订单核对支付结果。'
+              : '已重新读取最新订单状态，未发起支付，当前订单已不可继续办理加时。'
+          noticeTone.value = 'warning'
+          return
+        }
+        const matched = supplementsVerified.value && terms
+          ? supplements.value.find(item => item.number === outcome.segmentNumber &&
+            item.id === terms.id && item.minutes === terms.minutes && item.amountDue === terms.amountDue)
+          : null
+        const evaluated = evaluateSupplementPostReload(outcome, matched, {
+          overtime: overtime.value,
+          supplementsVerified: supplementsVerified.value,
+        })
+        highlightedSupplementNo.value = evaluated.highlightSegment
+        uncertainPaymentSegment.value = evaluated.uncertainSegment
+        needsVerification.value = evaluated.needsVerification
+        verificationMessage.value = evaluated.needsVerification ? evaluated.notice : ''
+        notice.value = evaluated.notice
+        noticeTone.value = evaluated.noticeTone
+        return
+      }
       if (ineligible.value) {
         notice.value = outcome.kind === 'saved'
           ? '已重新读取最新订单状态，当前订单已不可继续办理加时。请返回原订单核对记录。'
@@ -747,6 +757,28 @@ export function useLiveExtra() {
         noticeTone.value = 'warning'
       }
     } else if (scope.failed.value) {
+      if (isSupplementAction) {
+        pendingPostWriteVerify = {
+          kind: outcome.action === 'pay_supplement'
+            ? 'ambiguous'
+            : outcome.kind === 'conflict'
+              ? 'conflict'
+              : outcome.kind === 'session_refreshed'
+                ? 'session_refreshed'
+                : outcome.kind === 'rejected'
+                  ? 'rejected'
+                  : 'ambiguous',
+          action: outcome.action,
+          segmentNumber: outcome.segmentNumber,
+          terms,
+        }
+        rereadStatus.value = outcome.action === 'pay_supplement'
+          ? '支付结果尚未核实，暂时无法读取最新状态。请勿重复支付，稍后重新加载确认'
+          : outcome.action === 'query_supplement'
+            ? '暂时无法读取最新补款状态，请勿重复支付，稍后重新加载确认'
+            : '补款详情核对中断，未发起支付，请重新加载确认'
+        return
+      }
       pendingPostWriteVerify = {
         kind: outcome.kind === 'conflict'
           ? 'conflict'
@@ -903,16 +935,254 @@ export function useLiveExtra() {
     if (operating.value) return false
     pendingConfirm.value = null
     pendingConfirmProof = null
+    pendingSupplementPay = null
     return true
+  }
+
+  async function requestPaySupplement(expectedSegment) {
+    if (arguments.length > 1) return false
+    const ctx = scope.context.value
+    if (!ctx || ctx !== loadedCtx || !ctx.current() || busy.value) return false
+    const item = payableSupplement.value
+    if (!item) return false
+    if (arguments.length === 1 && (typeof expectedSegment !== 'string' || expectedSegment !== item.number)) {
+      return false
+    }
+    const expectedOwner = ctx.target.owner
+    const expectedParent = ctx.target.number
+    const expectedParentVersion = ctx.target.version
+    const expectedSegmentNo = item.number
+    formError.value = ''
+    notice.value = ''
+    noticeTone.value = ''
+    pendingConfirm.value = null
+    pendingConfirmProof = null
+    pendingSupplementPay = null
+    preparingSupplementPay.value = true
+    const op = ++operationId
+    let reloadOutcome = null
+    try {
+      const rawDetail = await ctx.request(readAppointmentSupplement, expectedParent, expectedSegmentNo)
+      if (op !== operationId || ctx !== loadedCtx || ctx !== scope.context.value ||
+          !ctx.current() || ctx.target.owner !== expectedOwner || ctx.target.number !== expectedParent) {
+        return false
+      }
+      const detail = projectVerifiedSupplementDetail(rawDetail, item, expectedParent, 'pay')
+      if (!detail || payableSupplement.value !== item) {
+        reloadOutcome = { kind: 'detail_mismatch', action: 'supplement_prepare', segmentNumber: expectedSegmentNo }
+      } else {
+        pendingSupplementPay = Object.freeze({
+          owner: expectedOwner,
+          parentNumber: expectedParent,
+          parentVersion: expectedParentVersion,
+          segmentNumber: detail.number,
+          segmentVersion: detail.version,
+          amountDue: detail.amountDue,
+          minutes: detail.minutes,
+          id: detail.id,
+        })
+        pendingConfirmProof = null
+        pendingConfirm.value = buildSupplementPayConfirmation(expectedParent, detail)
+        return true
+      }
+    } catch (error) {
+      if (op !== operationId || ctx !== loadedCtx || ctx !== scope.context.value ||
+          !ctx.current() || ctx.target.owner !== expectedOwner || ctx.target.number !== expectedParent) {
+        return false
+      }
+      if (isDeniedWriteError(error)) {
+        ctx.deny()
+        return false
+      }
+      // The detail reader also rejects malformed fields before returning a row.
+      // Refresh the list without opening or reissuing a payment.
+      reloadOutcome = {
+        kind: error?.code === 'confirmation_required' ? 'session_refreshed' : 'detail_mismatch',
+        action: 'supplement_prepare',
+        segmentNumber: expectedSegmentNo,
+      }
+    } finally {
+      if (op === operationId && ctx === loadedCtx && ctx.current()) preparingSupplementPay.value = false
+    }
+    if (reloadOutcome && op === operationId && ctx === loadedCtx && ctx.current()) {
+      await runPostWriteReload(reloadOutcome)
+    }
+    return false
+  }
+
+  async function querySupplementPayment(expectedSegment) {
+    if (arguments.length > 1) return false
+    const ctx = scope.context.value
+    if (!ctx || ctx !== loadedCtx || !ctx.current() || busy.value) return false
+    const item = queryableSupplement.value
+    if (!item) return false
+    if (arguments.length === 1 && (typeof expectedSegment !== 'string' || expectedSegment !== item.number)) {
+      return false
+    }
+    const expectedOwner = ctx.target.owner
+    const expectedParent = ctx.target.number
+    const expectedSegmentNo = item.number
+    formError.value = ''
+    notice.value = ''
+    noticeTone.value = ''
+    queryingSupplement.value = true
+    const op = ++operationId
+    let outcome = null
+    try {
+      const rawDetail = await ctx.request(readAppointmentSupplement, expectedParent, expectedSegmentNo)
+      if (op !== operationId || ctx !== loadedCtx || ctx !== scope.context.value ||
+          !ctx.current() || ctx.target.owner !== expectedOwner || ctx.target.number !== expectedParent) {
+        return false
+      }
+      const detail = projectVerifiedSupplementDetail(rawDetail, item, expectedParent, 'query')
+      if (!detail) {
+        outcome = { kind: 'detail_mismatch', action: 'query_supplement', segmentNumber: expectedSegmentNo }
+      } else {
+        const queryTarget = Object.freeze({
+          owner: expectedOwner,
+          number: expectedParent,
+          version: detail.version,
+          amount_due: detail.amountDue,
+        })
+        const rawReceipt = await ctx.request(queryAppointmentSupplementPayment, queryTarget, detail.number)
+        if (op !== operationId || ctx !== loadedCtx || ctx !== scope.context.value ||
+            !ctx.current() || ctx.target.owner !== expectedOwner || ctx.target.number !== expectedParent) {
+          return false
+        }
+        const receipt = projectSupplementPaymentReceipt(
+          rawReceipt,
+          expectedParent,
+          detail.number,
+          detail.version,
+          detail.amountDue
+        )
+        outcome = receipt
+          ? { kind: 'queried', action: 'query_supplement', segmentNumber: detail.number, receipt }
+          : { kind: 'ambiguous', action: 'query_supplement', segmentNumber: detail.number }
+      }
+    } catch (error) {
+      if (op !== operationId || ctx !== loadedCtx || ctx !== scope.context.value ||
+          !ctx.current() || ctx.target.owner !== expectedOwner || ctx.target.number !== expectedParent) {
+        return false
+      }
+      if (isDeniedWriteError(error)) {
+        ctx.deny()
+        return false
+      }
+      if (error?.statusCode === 409) outcome = { kind: 'conflict', action: 'query_supplement', segmentNumber: expectedSegmentNo }
+      else if (error?.code === 'confirmation_required') outcome = { kind: 'session_refreshed', action: 'query_supplement', segmentNumber: expectedSegmentNo }
+      else if (error?.statusCode === 400 || error?.statusCode === 422) outcome = { kind: 'rejected', action: 'query_supplement', segmentNumber: expectedSegmentNo }
+      else outcome = { kind: 'ambiguous', action: 'query_supplement', segmentNumber: expectedSegmentNo }
+    } finally {
+      if (op === operationId && ctx === loadedCtx && ctx.current()) queryingSupplement.value = false
+    }
+    if (outcome && op === operationId && ctx === loadedCtx && ctx.current()) {
+      await runPostWriteReload(outcome)
+      return true
+    }
+    return false
   }
 
   async function confirmAction() {
     const ctx = scope.context.value
-    if (!ctx || ctx !== loadedCtx || !ctx.current()) return false
-    if (!canInteract.value || operating.value) return false
+    if (!ctx || ctx !== loadedCtx || !ctx.current() || operating.value) return false
     const pending = pendingConfirm.value
+    if (!pending) {
+      pendingConfirmProof = null
+      pendingSupplementPay = null
+      return false
+    }
+
+    if (pending.kind === 'pay_supplement') {
+      const payDraft = pendingSupplementPay
+      const currentPayable = payableSupplement.value
+      if (!payDraft || !currentPayable ||
+          payDraft.owner !== ctx.target.owner ||
+          payDraft.parentNumber !== ctx.target.number ||
+          payDraft.parentVersion !== ctx.target.version ||
+          pending.number !== payDraft.parentNumber ||
+          pending.segmentNumber !== payDraft.segmentNumber ||
+          pending.minutes !== payDraft.minutes ||
+          pending.amountDue !== payDraft.amountDue ||
+          currentPayable.id !== payDraft.id ||
+          currentPayable.number !== payDraft.segmentNumber ||
+          currentPayable.minutes !== payDraft.minutes ||
+          currentPayable.amountDue !== payDraft.amountDue ||
+          !nonNegativeInt(payDraft.segmentVersion) ||
+          !positiveInt(payDraft.amountDue)) {
+        pendingConfirm.value = null
+        pendingConfirmProof = null
+        pendingSupplementPay = null
+        return false
+      }
+      // Consume the draft synchronously before entering checkout/cashier.
+      pendingConfirm.value = null
+      pendingConfirmProof = null
+      pendingSupplementPay = null
+      formError.value = ''
+      notice.value = ''
+      noticeTone.value = ''
+      payingSupplement.value = true
+      submitting.value = true
+      const op = ++operationId
+      const payTarget = Object.freeze({
+        owner: payDraft.owner,
+        number: payDraft.parentNumber,
+        version: payDraft.segmentVersion,
+        amount_due: payDraft.amountDue,
+      })
+      let outcome = null
+      try {
+        const raw = await ctx.request(payAppointmentSupplement, payTarget, payDraft.segmentNumber)
+        if (op !== operationId || ctx !== loadedCtx || ctx !== scope.context.value ||
+            !ctx.current() || ctx.target.owner !== payDraft.owner || ctx.target.number !== payDraft.parentNumber) {
+          return false
+        }
+        const checked = projectCashierPaymentResult(
+          raw,
+          payDraft.parentNumber,
+          payDraft.segmentNumber,
+          payDraft.segmentVersion,
+          payDraft.amountDue
+        )
+        outcome = checked
+          ? {
+              kind: 'returned',
+              action: 'pay_supplement',
+              segmentNumber: payDraft.segmentNumber,
+              cashier: checked.cashier,
+              receipt: checked.receipt,
+            }
+          : { kind: 'ambiguous', action: 'pay_supplement', segmentNumber: payDraft.segmentNumber }
+      } catch (error) {
+        if (op !== operationId || ctx !== loadedCtx || ctx !== scope.context.value ||
+            !ctx.current() || ctx.target.owner !== payDraft.owner || ctx.target.number !== payDraft.parentNumber) {
+          return false
+        }
+        if (isDeniedWriteError(error)) {
+          ctx.deny()
+          return false
+        }
+        if (error?.statusCode === 409) outcome = { kind: 'conflict', action: 'pay_supplement', segmentNumber: payDraft.segmentNumber }
+        else if (error?.code === 'confirmation_required') outcome = { kind: 'session_refreshed', action: 'pay_supplement', segmentNumber: payDraft.segmentNumber }
+        else if (error?.statusCode === 400 || error?.statusCode === 422) outcome = { kind: 'rejected', action: 'pay_supplement', segmentNumber: payDraft.segmentNumber }
+        else outcome = { kind: 'ambiguous', action: 'pay_supplement', segmentNumber: payDraft.segmentNumber }
+      } finally {
+        if (op === operationId && ctx === loadedCtx && ctx.current()) {
+          payingSupplement.value = false
+          submitting.value = false
+        }
+      }
+      if (outcome && op === operationId && ctx === loadedCtx && ctx.current()) {
+        await runPostWriteReload(outcome)
+        return true
+      }
+      return false
+    }
+
+    if (!canInteract.value) return false
     const proof = pendingConfirmProof
-    if (!pending || !proof || pending.number !== ctx.target.number || pending.version !== ctx.target.version) {
+    if (!proof || pending.number !== ctx.target.number || pending.version !== ctx.target.version) {
       pendingConfirm.value = null
       pendingConfirmProof = null
       return false
@@ -1082,7 +1352,10 @@ export function useLiveExtra() {
     supplementsVerified,
     supplementsError,
     highlightedSupplementNo,
+    uncertainPaymentSegment,
     unresolvedSupplements,
+    payableSupplement,
+    queryableSupplement,
     blockedReason,
     ineligible,
     canView,
@@ -1098,6 +1371,9 @@ export function useLiveExtra() {
     verificationMessage,
     previewing,
     submitting,
+    preparingSupplementPay,
+    payingSupplement,
+    queryingSupplement,
     reloading,
     busy,
     canInteract,
@@ -1111,6 +1387,8 @@ export function useLiveExtra() {
     requestAgree,
     requestDecline,
     requestCreateSupplement,
+    requestPaySupplement,
+    querySupplementPayment,
     cancelConfirm,
     confirmAction,
     acknowledgeVerification,

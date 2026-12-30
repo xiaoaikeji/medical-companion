@@ -8,6 +8,7 @@ import { accountRuntime, credential, delayed, ok, plain } from './account-runtim
 
 const page = 'pages/orders/extra.vue'
 const logic = 'pages/orders/live-extra.js'
+const supplementLogic = 'pages/orders/live-supplement.js'
 const ORDER_NO = '261229000123'
 const SEGMENT_NO = '261229000456'
 const SEGMENT_NO_2 = '261229000789'
@@ -20,6 +21,7 @@ const START_AT = '2027-01-02T01:00:00.000Z'
 const END_60 = '2027-01-02T02:00:00.000Z'
 const END_30 = '2027-01-02T01:30:00.000Z'
 const EXPIRES_AT = '2027-01-02T01:15:00.000Z'
+const PAID_AT = '2027-01-02T01:02:00.000Z'
 
 const makeOrder = (overrides = {}) => ({
   id: 1,
@@ -130,6 +132,49 @@ const makeSupplement = (id = 10, overrides = {}) => ({
 
 const emptySupplements = () => ok({ items: [], next_before_id: null })
 
+const makeSupplementDetail = (id = 10, overrides = {}) => ({
+  ...makeSupplement(id),
+  version: 0,
+  paid: 0,
+  refunded: 0,
+  completed_at: null,
+  ...overrides,
+})
+
+const makeCashierParams = (overrides = {}) => ({
+  timeStamp: '1780000000',
+  nonceStr: 'a'.repeat(32),
+  package: 'prepay_id=example_1-2',
+  signType: 'HMAC-SHA256',
+  paySign: 'A'.repeat(64),
+  ...overrides,
+})
+
+const makePaymentCheckoutReply = (overrides = {}) => ({
+  number: ORDER_NO,
+  segment_number: SEGMENT_NO,
+  version: 1,
+  amount_due: 3600,
+  expires_at: EXPIRES_AT,
+  payment_params: makeCashierParams(),
+  ...overrides,
+})
+
+const makePaymentQueryReply = (overrides = {}) => ({
+  number: ORDER_NO,
+  segment_number: SEGMENT_NO,
+  version: 1,
+  status: 'pending_payment',
+  payment_status: 'unpaid',
+  amount_due: 3600,
+  paid: 0,
+  paid_at: null,
+  expires_at: EXPIRES_AT,
+  review: false,
+  extension_review: false,
+  ...overrides,
+})
+
 function source(file, preview = false) {
   const text = readFileSync(new URL('../' + file, import.meta.url), 'utf8')
   const remove = preview ? 'ifndef' : 'ifdef'
@@ -159,6 +204,7 @@ function createHarness({
   owner = 'a',
   pages = [],
   requestOverride = null,
+  requestPayment = null,
 } = {}) {
   const session = accountRuntime(
     'appointment-overtime',
@@ -167,6 +213,20 @@ function createHarness({
     credential(owner)
   )
   session.profile.value = { user_no: owner }
+
+  const cashierOpens = []
+  session.uni.requestPayment = opts => {
+    cashierOpens.push({
+      provider: opts.provider,
+      timeStamp: opts.timeStamp,
+      nonceStr: opts.nonceStr,
+      package: opts.package,
+      signType: opts.signType,
+      paySign: opts.paySign,
+    })
+    if (requestPayment) return requestPayment(opts, cashierOpens.length)
+    opts.success({ paid: true })
+  }
 
   const navCalls = []
   const navUni = {
@@ -188,6 +248,38 @@ function createHarness({
     'request/appointment-supplements.js',
     { ...accountPageHelpers },
     'readAppointmentSupplements, readAppointmentSupplement'
+  )
+  const wechatPayHelpers = evaluateModule(
+    'utils/wechat-pay.js',
+    { uni: session.uni },
+    'requestWechatPayment, queryAfterCashier'
+  )
+  const cashierParamHelpers = evaluateModule(
+    'request/cashier-params.js',
+    { ...accountPageHelpers },
+    'cashierParams'
+  )
+  const paymentHelpers = evaluateModule(
+    'request/appointment-payments.js',
+    {
+      ...session,
+      ...accountPageHelpers,
+      configurationStatus: session.configurationStatus,
+      demoMode: false,
+      ...wechatPayHelpers,
+      ...cashierParamHelpers,
+    },
+    'payAppointment, queryAppointmentPayment, payAppointmentSupplement, queryAppointmentSupplementPayment, coverAppointment'
+  )
+  const liveSupplementHelpers = evaluateModule(
+    supplementLogic,
+    {
+      quantity: planHelpers.quantity,
+      validTime: planHelpers.validTime,
+      localTime,
+      ...display,
+    },
+    'isExtendedSupplement, isClosedSupplement, isFullRefundedSupplement, isResolvedSupplement, supplementEffectText, supplementBadge, projectSupplementItem, selectPayableSupplement, selectQueryableSupplement, projectVerifiedSupplementDetail, buildSupplementPayConfirmation, projectSupplementPaymentReceipt, projectCashierPaymentResult, evaluateSupplementPostReload'
   )
 
   const ref = value => ({ value })
@@ -213,7 +305,7 @@ function createHarness({
   function createCtx(row) {
     const myGen = ++generation
     const target = Object.freeze({ owner, number: row.number, version: row.version })
-    const current = () => !denied && myGen === generation
+    const current = () => !denied && myGen === generation && session.profile.value?.user_no === owner
     return {
       row,
       target,
@@ -228,7 +320,9 @@ function createHarness({
         capturedReset?.()
       },
       async request(apiFn, ...args) {
+        if (!current()) throw new Error('请重新打开订单')
         if (!activeRole) activeRole = await rolePromise
+        if (!current()) throw new Error('请重新打开订单')
         if (requestOverride) return requestOverride(apiFn, args, () => session.asBuyer(activeRole, apiFn, ...args))
         return session.asBuyer(activeRole, apiFn, ...args)
       },
@@ -307,6 +401,9 @@ function createHarness({
     readPlan: planHelpers.readPlan,
     readAppointmentSupplements: supplementHelpers.readAppointmentSupplements,
     readAppointmentSupplement: supplementHelpers.readAppointmentSupplement,
+    payAppointmentSupplement: paymentHelpers.payAppointmentSupplement,
+    queryAppointmentSupplementPayment: paymentHelpers.queryAppointmentSupplementPayment,
+    ...liveSupplementHelpers,
     useBuyerOrder,
     secondAppearance: ref(appearance === 'B'),
     thirdAppearance: ref(appearance === 'C'),
@@ -317,7 +414,7 @@ function createHarness({
   const ui = evaluateVue(
     page,
     { ...baseCtx, useLiveExtra },
-    'quickMinutes,order,overtime,supplements,supplementsVerified,highlightedSupplementNo,unresolvedSupplements,blockedReason,ineligible,canView,phase,phaseTitle,minutesInput,preview,pendingConfirm,formError,notice,noticeTone,needsVerification,verificationMessage,previewing,submitting,reloading,busy,canCompose,canAct,statusText,failed,setQuickMinutes,requestPreview,requestPropose,requestAgree,requestDecline,requestCreateSupplement,cancelConfirm,confirmAction,acknowledgeVerification,reload,openOriginalOrder'
+    'quickMinutes,order,overtime,supplements,supplementsVerified,highlightedSupplementNo,uncertainPaymentSegment,unresolvedSupplements,payableSupplement,queryableSupplement,blockedReason,ineligible,canView,phase,phaseTitle,minutesInput,preview,pendingConfirm,formError,notice,noticeTone,needsVerification,verificationMessage,previewing,submitting,preparingSupplementPay,payingSupplement,queryingSupplement,reloading,busy,canCompose,canAct,statusText,failed,setQuickMinutes,requestPreview,requestPropose,requestAgree,requestDecline,requestCreateSupplement,requestPaySupplement,querySupplementPayment,cancelConfirm,confirmAction,acknowledgeVerification,reload,openOriginalOrder'
   )
 
   const pathOf = call => call.url.split('/testA/')[1]
@@ -325,6 +422,7 @@ function createHarness({
     ...session,
     ...ui,
     navCalls,
+    cashierOpens,
     scopeContext,
     scopeFailed,
     scopeMessage,
@@ -332,6 +430,10 @@ function createHarness({
     paths: () => session.calls.map(pathOf),
     overtimeGets: () => session.calls.filter(c => c.method === 'GET' && pathOf(c) === OVERTIME_PATH),
     supplementGets: () => session.calls.filter(c => c.method === 'GET' && pathOf(c).startsWith(SUPPLEMENTS_PATH)),
+    supplementDetailGets: (segment = SEGMENT_NO) => session.calls.filter(c => c.method === 'GET' && pathOf(c) === SUPPLEMENTS_PATH + '/' + segment),
+    supplementCheckoutPosts: (segment = SEGMENT_NO) => session.calls.filter(c => c.method === 'POST' && pathOf(c) === SUPPLEMENTS_PATH + '/' + segment + '/payment/checkout'),
+    supplementQueryPosts: (segment = SEGMENT_NO) => session.calls.filter(c => c.method === 'POST' && pathOf(c) === SUPPLEMENTS_PATH + '/' + segment + '/payment/query'),
+    originalPaymentPosts: () => session.calls.filter(c => c.method === 'POST' && pathOf(c).startsWith(BASE_PATH + '/payment/')),
     posts: suffix => session.calls.filter(c => c.method === 'POST' && pathOf(c) === OVERTIME_PATH + '/' + suffix),
     triggerWatch: () => watchers.forEach(fn => fn()),
     hide() {
@@ -926,20 +1028,665 @@ test('单操作并发锁、迟到读取/写入与陈旧 finally、隐藏与拒�
   assert.equal(d.notice.value, '')
 })
 
+test('补款显式支付：使用子单详情版本（含 version 0），独立确认、不自动开窗、不付原单，重读已计入后才提示延长', async () => {
+  for (const segmentVersion of [0, 2]) {
+    const unpaid = makeSupplement(10)
+    const detail = makeSupplementDetail(10, { version: segmentVersion })
+    const extended = makeSupplement(10, { status: 'scheduled', payment_status: 'paid', counted: true })
+    const checkoutReply = makePaymentCheckoutReply({ version: segmentVersion + 1 })
+    const queryReply = makePaymentQueryReply({
+      version: segmentVersion + 2,
+      status: 'scheduled',
+      payment_status: 'paid',
+      paid: 3600,
+      paid_at: PAID_AT,
+    })
+
+    const h = createHarness({
+      orders: [makeOrder({ version: 6 }), makeOrder({ version: 7 })],
+      replies: [
+        ok(makeEmptyOvertime({ version: 6 })),
+        ok({ items: [unpaid], next_before_id: null }),
+        ok(detail),
+        ok(detail),
+        ok(checkoutReply),
+        ok(queryReply),
+        ok(makeEmptyOvertime({ version: 7, expected_end: END_60 })),
+        ok({ items: [extended], next_before_id: null }),
+      ],
+    })
+    await h.show()
+
+    // 页面加载后不会自动打开确认层、详情读取或收银台
+    assert.equal(h.payableSupplement.value.number, SEGMENT_NO)
+    assert.equal(h.queryableSupplement.value, null)
+    assert.equal(h.pendingConfirm.value, null)
+    assert.equal(h.supplementDetailGets().length, 0)
+    assert.equal(h.cashierOpens.length, 0)
+    assert.equal(h.originalPaymentPosts().length, 0)
+
+    // 首次打开敏感确认后取消，清空目标且不调用 checkout/收银台
+    assert.equal(await h.requestPaySupplement(SEGMENT_NO), true)
+    assert.equal(h.pendingConfirm.value.kind, 'pay_supplement')
+    assert.equal(h.pendingConfirm.value.title, '确认支付加时补款')
+    assert.deepEqual(plain(h.pendingConfirm.value.items), [
+      { label: '补款单号', value: SEGMENT_NO },
+      { label: '加时时长', value: '60 分钟' },
+      { label: '补款金额', value: '¥36', highlight: true },
+    ])
+    const serialized = JSON.stringify(h.pendingConfirm.value)
+    assert.equal(serialized.includes('version'), false)
+    assert.equal(serialized.includes('owner'), false)
+    assert.equal(serialized.includes('paySign'), false)
+    assert.equal(serialized.includes('nonceStr'), false)
+    assert.equal(serialized.includes('prepay_id'), false)
+    assert.equal(h.cancelConfirm(), true)
+    assert.equal(h.pendingConfirm.value, null)
+    assert.equal(h.supplementCheckoutPosts().length, 0)
+    assert.equal(h.cashierOpens.length, 0)
+
+    // 再次新鲜读取子单详情并显式确认支付：必须发送子单版本，绝不发送原单版本 6
+    assert.equal(await h.requestPaySupplement(SEGMENT_NO), true)
+    assert.equal(h.supplementDetailGets().length, 2)
+    assert.equal(h.supplementCheckoutPosts().length, 0)
+    assert.equal(await h.confirmAction(), true)
+
+    assert.equal(h.supplementCheckoutPosts().length, 1)
+    assert.deepEqual(plain(h.supplementCheckoutPosts()[0].data), { version: segmentVersion })
+    assert.notEqual(h.supplementCheckoutPosts()[0].data.version, 6)
+    assert.equal(h.supplementCheckoutPosts()[0].header['X-Role-Version'], BUYER.role_version)
+    assert.equal(h.cashierOpens.length, 1)
+    assert.equal(h.supplementQueryPosts().length, 1)
+    assert.deepEqual(plain(h.supplementQueryPosts()[0].data), { version: segmentVersion + 1 })
+    assert.equal(h.originalPaymentPosts().length, 0)
+
+    // 支付后重读了原单、加时与补款列表，且仅在最新 counted: true 时提示已延长
+    assert.equal(h.overtimeGets().length, 2)
+    assert.equal(h.overtime.value.expectedEndIso, END_60)
+    assert.equal(h.overtime.value.expectedEndText, localTime(Date.parse(END_60)))
+    assert.equal(h.supplements.value[0].extended, true)
+    assert.equal(h.supplements.value[0].badgeTone, 'extended')
+    assert.equal(h.supplements.value[0].badgeText, '已支付')
+    assert.equal(h.supplements.value[0].effectText, '已计入预计结束时间')
+    assert.equal(h.noticeTone.value, 'success')
+    assert.match(h.notice.value, /已计入加时/)
+    assert.equal(h.payableSupplement.value, null)
+    assert.equal(h.queryableSupplement.value, null)
+    assert.equal(h.writes.length, 0)
+  }
+})
+
+test('查单后同号记录的编号、时长或金额不同，不能把它当成刚才支付的那一笔', async () => {
+  for (const drift of [{ id: 11 }, { minutes: 120 }, { amount_due: 7200 }]) {
+    const h = createHarness({
+      appearance: 'B',
+      orders: [makeOrder({ version: 6 }), makeOrder({ version: 7 })],
+      replies: [
+        ok(makeEmptyOvertime({ version: 6 })),
+        ok({ items: [makeSupplement(10)], next_before_id: null }),
+        ok(makeSupplementDetail(10)),
+        ok(makePaymentCheckoutReply({ version: 1 })),
+        ok(makePaymentQueryReply({ version: 2, status: 'scheduled', payment_status: 'paid', paid: 3600, paid_at: PAID_AT })),
+        ok(makeEmptyOvertime({ version: 7, expected_end: END_60 })),
+        ok({ items: [makeSupplement(10, { status: 'scheduled', payment_status: 'paid', counted: true, ...drift })], next_before_id: null }),
+      ],
+    })
+    await h.show()
+    assert.equal(h.phaseTitle.value, '待处理补款')
+    assert.equal(await h.requestPaySupplement(SEGMENT_NO), true)
+    assert.equal(await h.confirmAction(), true)
+    assert.equal(h.needsVerification.value, true)
+    assert.equal(h.noticeTone.value, 'warning')
+    assert.equal(h.canCompose.value, false)
+    assert.equal(h.cashierOpens.length, 1)
+    assert.equal(h.supplementCheckoutPosts().length, 1)
+    assert.equal(h.supplementQueryPosts().length, 1)
+  }
+})
+
+test('补款详情版本非法或与列表字段错配时拦截支付，不弹确认、不开收银台并重读最新状态', async () => {
+  const unpaid = makeSupplement(10)
+  const badDetails = [
+    makeSupplementDetail(10, { version: -1 }),
+    makeSupplementDetail(10, { version: null }),
+    makeSupplementDetail(10, { version: undefined }),
+    makeSupplementDetail(10, { version: '0' }),
+    makeSupplementDetail(10, { version: 1.5 }),
+    makeSupplementDetail(10, { paid: null }),
+    makeSupplementDetail(10, { paid: 3600 }),
+    makeSupplementDetail(10, { refunded: 1 }),
+    makeSupplementDetail(10, { amount_due: 1800 }),
+    makeSupplementDetail(10, { minutes: 30 }),
+    makeSupplementDetail(10, { status: 'scheduled' }),
+    makeSupplementDetail(10, { payment_status: 'paying' }),
+    makeSupplementDetail(10, { extension_review: true }),
+    makeSupplementDetail(10, { counted: true }),
+    makeSupplementDetail(10, { parent_number: SEGMENT_NO_2 }),
+    makeSupplementDetail(10, { number: SEGMENT_NO_2 }),
+  ]
+
+  for (const bad of badDetails) {
+    const h = createHarness({
+      orders: [makeOrder({ version: 6 }), makeOrder({ version: 6 })],
+      replies: [
+        ok(makeEmptyOvertime({ version: 6 })),
+        ok({ items: [unpaid], next_before_id: null }),
+        ok(bad),
+        ok(makeEmptyOvertime({ version: 6 })),
+        ok({ items: [unpaid], next_before_id: null }),
+      ],
+    })
+    await h.show()
+    assert.equal(await h.requestPaySupplement(SEGMENT_NO), false)
+    assert.equal(h.pendingConfirm.value, null)
+    assert.equal(h.supplementCheckoutPosts().length, 0)
+    assert.equal(h.cashierOpens.length, 0)
+    assert.equal(h.originalPaymentPosts().length, 0)
+    assert.equal(h.overtimeGets().length, 2)
+    assert.equal(h.noticeTone.value, 'warning')
+    assert.match(h.notice.value, /未发起支付/)
+  }
+})
+
+test('补款支付前置守卫：拒绝进行中方案、多笔未决、未核实列表、零金额、核实/退款与错误目标，允许已关单共存', async () => {
+  const unpaid = makeSupplement(10)
+
+  // 有进行中的加时方案
+  const withOffer = createHarness({
+    orders: [makeOrder({ version: 4 })],
+    replies: [ok(makeWorkerProposal({ version: 4 })), ok({ items: [unpaid], next_before_id: null })],
+  })
+  await withOffer.show()
+  assert.equal(withOffer.payableSupplement.value, null)
+  assert.equal(await withOffer.requestPaySupplement(SEGMENT_NO), false)
+
+  // 多笔未决补款
+  const multi = createHarness({
+    orders: [makeOrder({ version: 6 })],
+    replies: [
+      ok(makeEmptyOvertime({ version: 6 })),
+      ok({ items: [makeSupplement(11, { number: SEGMENT_NO_2 }), unpaid], next_before_id: null }),
+    ],
+  })
+  await multi.show()
+  assert.equal(multi.payableSupplement.value, null)
+  assert.equal(multi.queryableSupplement.value, null)
+  assert.match(multi.blockedReason.value, /多笔未完结补款/)
+  assert.equal(await multi.requestPaySupplement(SEGMENT_NO), false)
+
+  // 补款列表未核实
+  const unverified = createHarness({
+    orders: [makeOrder({ version: 6 })],
+    replies: [ok(makeEmptyOvertime({ version: 6 })), Error('offline')],
+  })
+  await unverified.show()
+  assert.equal(unverified.payableSupplement.value, null)
+  assert.equal(await unverified.requestPaySupplement(SEGMENT_NO), false)
+
+  // 零金额、待核实、有退款
+  for (const overrides of [
+    { amount_due: 0 },
+    { amount_due: null },
+    { extension_review: true },
+    { refund_status: 'processing' },
+    { refund_status: 'partial' },
+  ]) {
+    const h = createHarness({
+      orders: [makeOrder({ version: 6 })],
+      replies: [ok(makeEmptyOvertime({ version: 6 })), ok({ items: [makeSupplement(10, overrides)], next_before_id: null })],
+    })
+    await h.show()
+    assert.equal(h.payableSupplement.value, null)
+    assert.equal(h.queryableSupplement.value, null)
+    assert.equal(await h.requestPaySupplement(SEGMENT_NO), false)
+    assert.equal(h.supplementDetailGets().length, 0)
+  }
+
+  // 一笔已关闭记录 + 一笔待付记录：仅允许支付待付记录，且拒绝错误目标或多余参数
+  const closed = makeSupplement(9, { number: SEGMENT_NO_2, status: 'cancelled', payment_status: 'closed', counted: false })
+  const withClosed = createHarness({
+    orders: [makeOrder({ version: 6 })],
+    replies: [
+      ok(makeEmptyOvertime({ version: 6 })),
+      ok({ items: [unpaid, closed], next_before_id: null }),
+      ok(makeSupplementDetail(10, { version: 1 })),
+    ],
+  })
+  await withClosed.show()
+  assert.equal(withClosed.supplements.value[1].closed, true)
+  assert.equal(withClosed.supplements.value[1].badgeTone, 'closed')
+  assert.equal(withClosed.supplements.value[1].badgeText, '未付关闭')
+  assert.equal(withClosed.payableSupplement.value.number, SEGMENT_NO)
+  assert.equal(await withClosed.requestPaySupplement(SEGMENT_NO_2), false)
+  assert.equal(await withClosed.requestPaySupplement(ORDER_NO), false)
+  assert.equal(await withClosed.requestPaySupplement({ number: SEGMENT_NO }), false)
+  assert.equal(await withClosed.requestPaySupplement(SEGMENT_NO, 'extra'), false)
+  assert.equal(await withClosed.querySupplementPayment(SEGMENT_NO), false)
+  assert.equal(withClosed.supplementDetailGets().length, 0)
+  assert.equal(await withClosed.requestPaySupplement(SEGMENT_NO), true)
+  assert.equal(withClosed.pendingConfirm.value.segmentNumber, SEGMENT_NO)
+
+  // needsVerification 为真时禁止发起补款支付
+  const conflict = createHarness({
+    orders: [makeOrder({ version: 4 }), makeOrder({ version: 5 })],
+    replies: [
+      ok(makeWorkerProposal({ version: 4 })), emptySupplements(),
+      { statusCode: 409, data: { code: 'overtime_conflict' } },
+      ok(makeEmptyOvertime({ version: 5 })), ok({ items: [unpaid], next_before_id: null }),
+    ],
+  })
+  await conflict.show()
+  assert.equal(conflict.requestAgree(), true)
+  await conflict.confirmAction()
+  assert.equal(conflict.needsVerification.value, true)
+  assert.equal(conflict.payableSupplement.value, null)
+  assert.equal(await conflict.requestPaySupplement(SEGMENT_NO), false)
+})
+
+test('取消/失败/不确定收银台、已付待核实不等于延长、仅查询模式与已关单/全额退款区分', async () => {
+  const unpaid = makeSupplement(10)
+  const detail0 = makeSupplementDetail(10, { version: 0 })
+
+  // 取消收银台后仍为未付：切换为仅查询，禁止重复支付
+  const cancelled = createHarness({
+    orders: [makeOrder({ version: 6 }), makeOrder({ version: 6 })],
+    replies: [
+      ok(makeEmptyOvertime({ version: 6 })), ok({ items: [unpaid], next_before_id: null }),
+      ok(detail0),
+      ok(makePaymentCheckoutReply({ version: 1 })),
+      ok(makePaymentQueryReply({ version: 1, payment_status: 'unpaid', paid: 0 })),
+      ok(makeEmptyOvertime({ version: 6 })), ok({ items: [unpaid], next_before_id: null }),
+    ],
+    requestPayment: opts => opts.fail({ errMsg: 'requestPayment:fail cancel' }),
+  })
+  await cancelled.show()
+  assert.equal(await cancelled.requestPaySupplement(SEGMENT_NO), true)
+  assert.equal(await cancelled.confirmAction(), true)
+  assert.equal(cancelled.uncertainPaymentSegment.value, SEGMENT_NO)
+  assert.equal(cancelled.payableSupplement.value, null)
+  assert.equal(cancelled.queryableSupplement.value.number, SEGMENT_NO)
+  assert.equal(cancelled.noticeTone.value, 'warning')
+  assert.match(cancelled.notice.value, /可能已扣款/)
+  assert.match(cancelled.notice.value, /请勿重复支付/)
+  assert.equal(await cancelled.requestPaySupplement(SEGMENT_NO), false)
+  assert.equal(cancelled.supplementCheckoutPosts().length, 1)
+
+  // 失败回调但实际渠道已扣款进入已付待核实：绝不能提示已延长
+  const paidReview = makeSupplement(10, { status: 'scheduled', payment_status: 'paid', counted: false, extension_review: true })
+  const failedButPaid = createHarness({
+    orders: [makeOrder({ version: 6 }), makeOrder({ version: 7 })],
+    replies: [
+      ok(makeEmptyOvertime({ version: 6 })), ok({ items: [unpaid], next_before_id: null }),
+      ok(detail0),
+      ok(makePaymentCheckoutReply({ version: 1 })),
+      ok(makePaymentQueryReply({ version: 2, status: 'scheduled', payment_status: 'paid', paid: 3600, paid_at: PAID_AT, extension_review: true })),
+      ok(makeEmptyOvertime({ version: 7 })), ok({ items: [paidReview], next_before_id: null }),
+    ],
+    requestPayment: opts => opts.fail({ errMsg: 'declined' }),
+  })
+  await failedButPaid.show()
+  assert.equal(await failedButPaid.requestPaySupplement(SEGMENT_NO), true)
+  assert.equal(await failedButPaid.confirmAction(), true)
+  assert.equal(failedButPaid.noticeTone.value, 'warning')
+  assert.match(failedButPaid.notice.value, /暂未延长/)
+  assert.equal(failedButPaid.supplements.value[0].extended, false)
+  assert.equal(failedButPaid.supplements.value[0].badgeTone, 'warning')
+  assert.equal(failedButPaid.supplements.value[0].badgeText, '已付待核实')
+
+  // 客户端 success 回调但最新列表仍未计入：绝不宣称已付或已延长，切到仅查询
+  const clientSuccessStillUnpaid = createHarness({
+    orders: [makeOrder({ version: 6 }), makeOrder({ version: 6 })],
+    replies: [
+      ok(makeEmptyOvertime({ version: 6 })), ok({ items: [unpaid], next_before_id: null }),
+      ok(detail0),
+      ok(makePaymentCheckoutReply({ version: 1 })),
+      ok(makePaymentQueryReply({ version: 1, payment_status: 'unpaid', paid: 0 })),
+      ok(makeEmptyOvertime({ version: 6 })), ok({ items: [unpaid], next_before_id: null }),
+    ],
+    requestPayment: opts => opts.success({ paid: true }),
+  })
+  await clientSuccessStillUnpaid.show()
+  assert.equal(await clientSuccessStillUnpaid.requestPaySupplement(SEGMENT_NO), true)
+  assert.equal(await clientSuccessStillUnpaid.confirmAction(), true)
+  assert.equal(clientSuccessStillUnpaid.noticeTone.value, 'warning')
+  assert.doesNotMatch(clientSuccessStillUnpaid.notice.value, /已计入加时/)
+  assert.equal(clientSuccessStillUnpaid.uncertainPaymentSegment.value, SEGMENT_NO)
+  assert.equal(clientSuccessStillUnpaid.payableSupplement.value, null)
+
+  // checkout 异常（断网/500/409/confirmation_required）不自动重试，切到仅查询
+  let refreshedOnce = true
+  for (const kind of ['offline', '500', '409', 'confirmation_required']) {
+    const reply = kind === 'offline'
+      ? Error('offline')
+      : kind === '500'
+        ? { statusCode: 500, data: { message: '内部错误' } }
+        : kind === '409'
+          ? { statusCode: 409, data: { code: 'conflict' } }
+          : ok(makePaymentCheckoutReply({ version: 1 }))
+    const h = createHarness({
+      orders: [makeOrder({ version: 6 }), makeOrder({ version: 6 })],
+      replies: [
+        ok(makeEmptyOvertime({ version: 6 })), ok({ items: [unpaid], next_before_id: null }),
+        ok(detail0),
+        // 身份刷新在发请求前拦截，队列中的下一条必须是原单加时回读。
+        ...(kind === 'confirmation_required' ? [] : [reply]),
+        ok(makeEmptyOvertime({ version: 6 })), ok({ items: [unpaid], next_before_id: null }),
+      ],
+      requestOverride: kind === 'confirmation_required'
+        ? (apiFn, _args, runReal) => {
+            if (apiFn.name === 'payAppointmentSupplement' && refreshedOnce) {
+              refreshedOnce = false
+              const err = new Error('登录已恢复')
+              err.code = 'confirmation_required'
+              return Promise.reject(err)
+            }
+            return runReal()
+          }
+        : null,
+    })
+    refreshedOnce = true
+    await h.show()
+    assert.equal(await h.requestPaySupplement(SEGMENT_NO), true)
+    assert.equal(await h.confirmAction(), true)
+    assert.equal(h.cashierOpens.length, 0)
+    assert.equal(h.supplementCheckoutPosts().length, kind === 'confirmation_required' ? 0 : 1)
+    assert.equal(h.uncertainPaymentSegment.value, SEGMENT_NO)
+    assert.equal(h.payableSupplement.value, null)
+    assert.equal(h.queryableSupplement.value.number, SEGMENT_NO)
+    assert.equal(h.noticeTone.value, 'warning')
+    assert.match(h.notice.value, /未自动重试/)
+  }
+
+  // 仅查询：paying -> 刷新为已计入；review -> 刷新为已未付关闭；paying -> 全额退款；不确定未付 -> 核对仍未付清除锁定；查询失败保留仅查询
+  const paying = makeSupplement(10, { status: 'pending_payment', payment_status: 'paying' })
+  const extended = makeSupplement(10, { status: 'scheduled', payment_status: 'paid', counted: true })
+  const qExtended = createHarness({
+    orders: [makeOrder({ version: 7 }), makeOrder({ version: 8 })],
+    replies: [
+      ok(makeEmptyOvertime({ version: 7 })), ok({ items: [paying], next_before_id: null }),
+      ok(makeSupplementDetail(10, { status: 'pending_payment', payment_status: 'paying', version: 3, paid: null })),
+      ok(makePaymentQueryReply({ version: 4, status: 'scheduled', payment_status: 'paid', paid: 3600, paid_at: PAID_AT })),
+      ok(makeEmptyOvertime({ version: 8, expected_end: END_60 })), ok({ items: [extended], next_before_id: null }),
+    ],
+  })
+  await qExtended.show()
+  assert.equal(qExtended.payableSupplement.value, null)
+  assert.equal(qExtended.queryableSupplement.value.number, SEGMENT_NO)
+  assert.equal(await qExtended.querySupplementPayment(SEGMENT_NO_2), false)
+  assert.equal(await qExtended.querySupplementPayment(SEGMENT_NO), true)
+  assert.equal(qExtended.supplementCheckoutPosts().length, 0)
+  assert.equal(qExtended.cashierOpens.length, 0)
+  assert.deepEqual(plain(qExtended.supplementQueryPosts()[0].data), { version: 3 })
+  assert.equal(qExtended.supplements.value[0].extended, true)
+  assert.equal(qExtended.noticeTone.value, 'success')
+
+  const review = makeSupplement(10, { status: 'pending_payment', payment_status: 'review' })
+  const closed = makeSupplement(10, { status: 'cancelled', payment_status: 'closed', counted: false })
+  const qClosed = createHarness({
+    orders: [makeOrder({ version: 7 }), makeOrder({ version: 8 })],
+    replies: [
+      ok(makeEmptyOvertime({ version: 7 })), ok({ items: [review], next_before_id: null }),
+      ok(makeSupplementDetail(10, { status: 'pending_payment', payment_status: 'review', version: 3, paid: null })),
+      ok(makePaymentQueryReply({ version: 4, status: 'cancelled', payment_status: 'closed', paid: 0 })),
+      ok(makeEmptyOvertime({ version: 8 })), ok({ items: [closed], next_before_id: null }),
+    ],
+  })
+  await qClosed.show()
+  assert.equal(await qClosed.querySupplementPayment(SEGMENT_NO), true)
+  assert.equal(qClosed.supplements.value[0].closed, true)
+  assert.equal(qClosed.supplements.value[0].extended, false)
+  assert.equal(qClosed.supplements.value[0].badgeTone, 'closed')
+  assert.equal(qClosed.noticeTone.value, 'info')
+  assert.match(qClosed.notice.value, /未支付，已关闭/)
+
+  const refundedFull = makeSupplement(10, { status: 'cancelled', payment_status: 'paid', refund_status: 'full', counted: false })
+  const qRefunded = createHarness({
+    orders: [makeOrder({ version: 7 }), makeOrder({ version: 8 })],
+    replies: [
+      ok(makeEmptyOvertime({ version: 7 })), ok({ items: [paying], next_before_id: null }),
+      ok(makeSupplementDetail(10, { status: 'pending_payment', payment_status: 'paying', version: 3, paid: null })),
+      ok(makePaymentQueryReply({ version: 4, status: 'cancelled', payment_status: 'paid', paid: 3600, paid_at: PAID_AT })),
+      ok(makeEmptyOvertime({ version: 8 })), ok({ items: [refundedFull], next_before_id: null }),
+    ],
+  })
+  await qRefunded.show()
+  assert.equal(await qRefunded.querySupplementPayment(SEGMENT_NO), true)
+  assert.equal(qRefunded.supplements.value[0].refundedFull, true)
+  assert.equal(qRefunded.supplements.value[0].badgeTone, 'closed')
+  assert.equal(qRefunded.supplements.value[0].badgeText, '已取消并退款')
+  assert.equal(qRefunded.noticeTone.value, 'info')
+
+  // 不确定未付：先查询失败保持锁定，再查询确认未付才解除锁定
+  const qUnpaid = createHarness({
+    orders: [makeOrder({ version: 6 }), makeOrder({ version: 6 }), makeOrder({ version: 6 }), makeOrder({ version: 6 })],
+    replies: [
+      ok(makeEmptyOvertime({ version: 6 })), ok({ items: [unpaid], next_before_id: null }),
+      ok(detail0),
+      Error('offline'),
+      ok(makeEmptyOvertime({ version: 6 })), ok({ items: [unpaid], next_before_id: null }),
+      ok(detail0),
+      Error('offline'),
+      ok(makeEmptyOvertime({ version: 6 })), ok({ items: [unpaid], next_before_id: null }),
+      ok(detail0),
+      ok(makePaymentQueryReply({ version: 1, status: 'pending_payment', payment_status: 'unpaid', paid: 0 })),
+      ok(makeEmptyOvertime({ version: 6 })), ok({ items: [unpaid], next_before_id: null }),
+    ],
+  })
+  await qUnpaid.show()
+  assert.equal(await qUnpaid.requestPaySupplement(SEGMENT_NO), true)
+  assert.equal(await qUnpaid.confirmAction(), true)
+  assert.equal(qUnpaid.uncertainPaymentSegment.value, SEGMENT_NO)
+  assert.equal(await qUnpaid.querySupplementPayment(SEGMENT_NO), true)
+  assert.equal(qUnpaid.uncertainPaymentSegment.value, SEGMENT_NO)
+  assert.equal(qUnpaid.noticeTone.value, 'warning')
+  assert.equal(await qUnpaid.querySupplementPayment(SEGMENT_NO), true)
+  assert.equal(qUnpaid.uncertainPaymentSegment.value, '')
+  assert.equal(qUnpaid.payableSupplement.value.number, SEGMENT_NO)
+  assert.equal(qUnpaid.noticeTone.value, 'info')
+  assert.match(qUnpaid.notice.value, /仍为未支付/)
+})
+
+test('补款防双击、隐藏/迟到响应清理、切账号拦截、403/404/role_changed 与回读失败恢复', async () => {
+  const unpaid = makeSupplement(10)
+  const detail0 = makeSupplementDetail(10, { version: 0 })
+
+  // 双击 requestPaySupplement 仅发 1 次详情读取
+  const detailGate = delayed(ok(detail0))
+  const doubleDetail = createHarness({
+    orders: [makeOrder({ version: 6 })],
+    replies: [ok(makeEmptyOvertime({ version: 6 })), ok({ items: [unpaid], next_before_id: null }), detailGate.handler],
+  })
+  await doubleDetail.show()
+  const d1 = doubleDetail.requestPaySupplement(SEGMENT_NO)
+  const d2 = doubleDetail.requestPaySupplement(SEGMENT_NO)
+  await detailGate.started
+  assert.equal(doubleDetail.supplementDetailGets().length, 1)
+  detailGate.release()
+  assert.deepEqual(await Promise.all([d1, d2]), [true, false])
+
+  // 双击 confirmAction 仅发 1 次 checkout 与 1 次收银台
+  const checkoutGate = delayed(ok(makePaymentCheckoutReply({ version: 1 })))
+  const doublePay = createHarness({
+    orders: [makeOrder({ version: 6 }), makeOrder({ version: 6 })],
+    replies: [
+      ok(makeEmptyOvertime({ version: 6 })), ok({ items: [unpaid], next_before_id: null }),
+      ok(detail0),
+      checkoutGate.handler,
+      ok(makePaymentQueryReply({ version: 1, payment_status: 'unpaid', paid: 0 })),
+      ok(makeEmptyOvertime({ version: 6 })), ok({ items: [unpaid], next_before_id: null }),
+    ],
+  })
+  await doublePay.show()
+  assert.equal(await doublePay.requestPaySupplement(SEGMENT_NO), true)
+  const c1 = doublePay.confirmAction()
+  const c2 = doublePay.confirmAction()
+  await checkoutGate.started
+  assert.equal(doublePay.supplementCheckoutPosts().length, 1)
+  checkoutGate.release()
+  assert.deepEqual(await Promise.all([c1, c2]), [true, false])
+  assert.equal(doublePay.cashierOpens.length, 1)
+
+  // 双击 querySupplementPayment 仅发 1 次查询
+  const paying = makeSupplement(10, { status: 'pending_payment', payment_status: 'paying' })
+  const queryGate = delayed(ok(makePaymentQueryReply({ version: 2, status: 'pending_payment', payment_status: 'paying', paid: null })))
+  const doubleQuery = createHarness({
+    orders: [makeOrder({ version: 6 }), makeOrder({ version: 6 })],
+    replies: [
+      ok(makeEmptyOvertime({ version: 6 })), ok({ items: [paying], next_before_id: null }),
+      ok(makeSupplementDetail(10, { status: 'pending_payment', payment_status: 'paying', version: 1, paid: null })),
+      queryGate.handler,
+      ok(makeEmptyOvertime({ version: 6 })), ok({ items: [paying], next_before_id: null }),
+    ],
+  })
+  await doubleQuery.show()
+  const q1 = doubleQuery.querySupplementPayment(SEGMENT_NO)
+  const q2 = doubleQuery.querySupplementPayment(SEGMENT_NO)
+  await queryGate.started
+  assert.equal(doubleQuery.supplementQueryPosts().length, 1)
+  queryGate.release()
+  assert.deepEqual(await Promise.all([q1, q2]), [true, false])
+
+  // 详情在途时隐藏并重新打开：旧详情不弹确认、不清除新操作锁
+  const staleDetailGate = delayed(ok(detail0))
+  const nextDetailGate = delayed(ok(detail0))
+  const staleHide = createHarness({
+    orders: [makeOrder({ version: 6 }), makeOrder({ version: 6 })],
+    replies: [
+      ok(makeEmptyOvertime({ version: 6 })), ok({ items: [unpaid], next_before_id: null }),
+      staleDetailGate.handler,
+      ok(makeEmptyOvertime({ version: 6 })), ok({ items: [unpaid], next_before_id: null }),
+      nextDetailGate.handler,
+    ],
+  })
+  await staleHide.show()
+  const firstPrepare = staleHide.requestPaySupplement(SEGMENT_NO)
+  await staleDetailGate.started
+  staleHide.hide()
+  assert.equal(staleHide.preparingSupplementPay.value, false)
+  assert.equal(staleHide.supplements.value.length, 0)
+  await staleHide.show()
+  const secondPrepare = staleHide.requestPaySupplement(SEGMENT_NO)
+  await nextDetailGate.started
+  staleDetailGate.release()
+  assert.equal(await firstPrepare, false)
+  assert.equal(staleHide.preparingSupplementPay.value, true)
+  assert.equal(staleHide.pendingConfirm.value, null)
+  nextDetailGate.release()
+  assert.equal(await secondPrepare, true)
+  assert.equal(staleHide.preparingSupplementPay.value, false)
+
+  // 确认前切账号：拒绝发起 checkout
+  const ownerBefore = createHarness({
+    orders: [makeOrder({ version: 6 })],
+    replies: [ok(makeEmptyOvertime({ version: 6 })), ok({ items: [unpaid], next_before_id: null }), ok(detail0)],
+  })
+  await ownerBefore.show()
+  assert.equal(await ownerBefore.requestPaySupplement(SEGMENT_NO), true)
+  ownerBefore.profile.value = { user_no: 'b' }
+  assert.equal(await ownerBefore.confirmAction(), false)
+  assert.equal(ownerBefore.supplementCheckoutPosts().length, 0)
+  assert.equal(ownerBefore.cashierOpens.length, 0)
+
+  // 收银台打开期间切账号：不发支付后查询、不宣称已付或已延长
+  const ownerDuring = createHarness({
+    orders: [makeOrder({ version: 6 })],
+    replies: [
+      ok(makeEmptyOvertime({ version: 6 })), ok({ items: [unpaid], next_before_id: null }),
+      ok(detail0),
+      ok(makePaymentCheckoutReply({ version: 1 })),
+    ],
+    requestPayment: opts => {
+      ownerDuring.profile.value = { user_no: 'b' }
+      opts.success({ paid: true })
+    },
+  })
+  await ownerDuring.show()
+  assert.equal(await ownerDuring.requestPaySupplement(SEGMENT_NO), true)
+  assert.equal(await ownerDuring.confirmAction(), false)
+  assert.equal(ownerDuring.supplementQueryPosts().length, 0)
+  assert.equal(ownerDuring.notice.value, '')
+
+  // 详情 / 支付 / 查询返回 403 / 404 / role_changed 立即拒绝访问
+  for (const deniedReply of [
+    { statusCode: 403, data: { message: 'forbidden' } },
+    { statusCode: 404, data: { message: 'missing' } },
+    { statusCode: 409, data: { code: 'role_changed' } },
+  ]) {
+    const hd = createHarness({
+      orders: [makeOrder({ version: 6 })],
+      replies: [ok(makeEmptyOvertime({ version: 6 })), ok({ items: [unpaid], next_before_id: null }), deniedReply],
+    })
+    await hd.show()
+    assert.equal(await hd.requestPaySupplement(SEGMENT_NO), false)
+    assert.equal(hd.isDenied(), true)
+    assert.equal(hd.overtime.value, null)
+    assert.equal(hd.supplements.value.length, 0)
+
+    const hp = createHarness({
+      orders: [makeOrder({ version: 6 })],
+      replies: [ok(makeEmptyOvertime({ version: 6 })), ok({ items: [unpaid], next_before_id: null }), ok(detail0), deniedReply],
+    })
+    await hp.show()
+    assert.equal(await hp.requestPaySupplement(SEGMENT_NO), true)
+    assert.equal(await hp.confirmAction(), false)
+    assert.equal(hp.isDenied(), true)
+    assert.equal(hp.cashierOpens.length, 0)
+
+    const hq = createHarness({
+      orders: [makeOrder({ version: 6 })],
+      replies: [
+        ok(makeEmptyOvertime({ version: 6 })), ok({ items: [paying], next_before_id: null }),
+        ok(makeSupplementDetail(10, { status: 'pending_payment', payment_status: 'paying', version: 1, paid: null })),
+        deniedReply,
+      ],
+    })
+    await hq.show()
+    assert.equal(await hq.querySupplementPayment(SEGMENT_NO), false)
+    assert.equal(hq.isDenied(), true)
+  }
+
+  // 支付后重读失败：不宣称已付或已延长，重新加载后若仍未付则落入仅查询模式
+  const reloadFail = createHarness({
+    orders: [makeOrder({ version: 6 }), Error('offline'), makeOrder({ version: 6 })],
+    replies: [
+      ok(makeEmptyOvertime({ version: 6 })), ok({ items: [unpaid], next_before_id: null }),
+      ok(detail0),
+      ok(makePaymentCheckoutReply({ version: 1 })),
+      ok(makePaymentQueryReply({ version: 1, payment_status: 'unpaid', paid: 0 })),
+      ok(makeEmptyOvertime({ version: 6 })), ok({ items: [unpaid], next_before_id: null }),
+    ],
+  })
+  await reloadFail.show()
+  assert.equal(await reloadFail.requestPaySupplement(SEGMENT_NO), true)
+  assert.equal(await reloadFail.confirmAction(), true)
+  assert.equal(reloadFail.failed.value, true)
+  assert.equal(reloadFail.overtime.value, null)
+  assert.match(reloadFail.statusText.value, /支付结果尚未核实/)
+  await reloadFail.reload()
+  assert.equal(reloadFail.failed.value, false)
+  assert.equal(reloadFail.uncertainPaymentSegment.value, SEGMENT_NO)
+  assert.equal(reloadFail.payableSupplement.value, null)
+  assert.equal(reloadFail.queryableSupplement.value.number, SEGMENT_NO)
+})
+
 test('预览模式完整保留原功能，正式模式隔离其余业务、支付触发、存储与日志', () => {
   const preview = source(page, true)
-  const live = source(page) + '\n' + source(logic)
+  const live = source(page) + '\n' + source(logic) + '\n' + source(supplementLogic)
 
   for (const token of ['requestExtra', 'approveExtra', 'payExtra', 'extraBlockReason', '开发预览']) {
     assert.ok(preview.includes(token), token)
   }
-  assert.doesNotMatch(preview, /live-extra/)
+  assert.doesNotMatch(preview, /live-extra|live-supplement/)
 
-  for (const token of ['useBuyerOrder', 'readAppointmentOvertime', 'previewOvertime', 'proposeOvertime', 'respondToOvertime', 'createOvertimeSupplement', 'readAppointmentSupplements']) {
+  for (const token of [
+    'useBuyerOrder', 'readAppointmentOvertime', 'previewOvertime', 'proposeOvertime',
+    'respondToOvertime', 'createOvertimeSupplement', 'readAppointmentSupplements',
+    'readAppointmentSupplement', 'payAppointmentSupplement', 'queryAppointmentSupplementPayment',
+  ]) {
     assert.ok(live.includes(token), token)
   }
   assert.doesNotMatch(
     live,
-    /store\/(?:local|booking|orders)|\/mock\/|requestWechatPayment|booking\/pay|appointment-payments|staff-overtime|requestForStaff|setStorage|getStorage|console\.|\bonLoad\b|\bonShow\b|\bonHide\b|\bonUnload\b|开发预览/
+    /store\/(?:local|booking|orders)|\/mock\/|\bpayAppointment\b|\bqueryAppointmentPayment\b|\bcoverAppointment\b|requestWechatPayment|booking\/pay|staff-overtime|requestForStaff|setStorage|getStorage|console\.|\bonLoad\b|\bonShow\b|\bonHide\b|\bonUnload\b|开发预览/
   )
 })
