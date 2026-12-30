@@ -295,8 +295,15 @@ class AppointmentOvertimeRefundTest < ActionDispatch::IntegrationTest
       assert_select "#extra-review", count: 1
       assert_select "#overtime.gap-3 > section.card > .card-header", text: /加时与补款/
       assert_select "#overtime > section.card > details.card-body > summary", text: /加时记录/
-      assert_select "#overtime > #extra-#{@first.id}.gap-3 > section.card", count: 2
-      assert_select "#extra-#{@first.id} > #extra-refund-#{number}.card > .card-header", text: /第 1 段 · 加时退款/
+      # The desk can coordinate this segment and it has both commission and a refund.
+      segment = "#extra-#{@first.id}"
+      assert_select segment, count: 1
+      assert_select "#commission-#{@first.id}", count: 1
+      assert_select "#extra-refund-#{number}", count: 1
+      cards = css_select("#overtime > #{segment}.gap-3 > section.card")
+      assert_equal [ nil, "commission-#{@first.id}", "extra-refund-#{number}" ], cards.map { |card| card["id"] }
+      assert_equal [ "第 1 段 · 60 分钟", "第 1 段佣金", "第 1 段 · 加时退款" ],
+        cards.map { |card| card.at_css(".card-header > .card-title")&.text&.strip }
       assert_select "#extra-review [aria-label='查看责任归属说明'][data-bs-toggle='tooltip'][title*='本段佣金']"
       assert_select "#extra-review .bg-gray-50", text: /本段实付/
       assert_select "#extra-review .form-hint [data-suggestion='35']"
