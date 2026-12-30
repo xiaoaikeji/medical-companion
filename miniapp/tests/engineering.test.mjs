@@ -46,9 +46,11 @@ test('每页仅注册一次，展示组件不注册路由，底栏仅指向本�
       assert.deepEqual(routes.filter(route => route.startsWith('pages/benefits/')), ['pages/benefits/index', 'pages/benefits/cards'])
       assert.deepEqual(routes.filter(route => route.startsWith('pages/orders/')), [
         'pages/orders/index', 'pages/orders/after', 'pages/orders/review',
-        'pages/orders/complaint', 'pages/orders/detail', 'pages/orders/change',
+        'pages/orders/complaint', 'pages/orders/detail', 'pages/orders/change', 'pages/orders/extra',
       ])
-      assert.deepEqual(routes.filter(route => route.startsWith('pages/booking/')), ['pages/booking/index', 'pages/booking/place'])
+      assert.deepEqual(routes.filter(route => route.startsWith('pages/booking/')), [
+        'pages/booking/index', 'pages/booking/pay', 'pages/booking/result', 'pages/booking/place',
+      ])
       assert.doesNotMatch(JSON.stringify(config), /pages\/staff\//)
     }
   }

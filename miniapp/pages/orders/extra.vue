@@ -1,6 +1,7 @@
 <script setup>
-import { ref, computed, watch } from 'vue'
 import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
+// #ifdef PEIZHEN_PREVIEW
+import { ref, computed, watch } from 'vue'
 import { currentOrder } from '@/store/booking.js'
 import { user } from '@/store/local.js'
 import { orderMoney as money } from '@/utils/orders.js'
@@ -94,8 +95,54 @@ function submit(event) {
     mode.value = queryChoice.value = 0
   }
 }
+// #endif
+// #ifndef PEIZHEN_PREVIEW
+import { useLiveExtra } from './live-extra.js'
+const {
+  quickMinutes,
+  order,
+  overtime,
+  supplements,
+  supplementsVerified,
+  highlightedSupplementNo,
+  unresolvedSupplements,
+  blockedReason,
+  ineligible,
+  canView,
+  phase,
+  phaseTitle,
+  minutesInput,
+  preview,
+  pendingConfirm,
+  formError,
+  notice,
+  noticeTone,
+  needsVerification,
+  verificationMessage,
+  previewing,
+  submitting,
+  reloading,
+  busy,
+  canCompose,
+  canAct,
+  statusText,
+  failed,
+  setQuickMinutes,
+  requestPreview,
+  requestPropose,
+  requestAgree,
+  requestDecline,
+  requestCreateSupplement,
+  cancelConfirm,
+  confirmAction,
+  acknowledgeVerification,
+  reload,
+  openOriginalOrder,
+} = useLiveExtra()
+// #endif
 </script>
 <template>
+  <!-- #ifdef PEIZHEN_PREVIEW -->
   <view v-if="o && (o.extra || (o.item.extra && (o.status === '服务中' || o.segments.length)))" class="care-page bc" :class="{ 'care-second': secondAppearance, 'adjust-third': thirdAppearance }">
     <view class="care-header"><custom-page-header :inverse="!secondAppearance && !thirdAppearance" back title="加时与补款" /></view>
     <view v-if="thirdAppearance" class="current">
@@ -181,6 +228,308 @@ function submit(event) {
     <view class="care-header"><custom-page-header :inverse="!secondAppearance && !thirdAppearance" back title="加时与补款" /></view>
     <view class="bc-card">当前无法查看加时，请返回原单核实。</view>
   </view>
+  <!-- #endif -->
+  <!-- #ifndef PEIZHEN_PREVIEW -->
+  <page-meta :page-style="pendingConfirm ? 'overflow:hidden' : ''" />
+  <view
+    v-if="canView"
+    class="care-page bc live-extra"
+    :class="{ 'care-second': secondAppearance, 'adjust-third': thirdAppearance }"
+  >
+    <view class="care-header">
+      <custom-page-header :inverse="!secondAppearance && !thirdAppearance" back title="加时与补款" />
+    </view>
+    <view v-if="thirdAppearance && order" class="current">
+      <view class="lead">{{ order.name }}<text>{{ order.status }}</text></view>
+      <view>当前预计结束　<text class="time-value">{{ overtime.expectedEndText }}</text></view>
+    </view>
+    <view v-else-if="secondAppearance && order" class="bc-hero">
+      <view class="bc-head">{{ phaseTitle }}</view>
+      <view class="bc-sub">{{ order.name }} · {{ order.status }}</view>
+    </view>
+
+    <view class="bc-card">
+      <view v-if="!secondAppearance && !thirdAppearance && order" class="bc-title summary-title">
+        {{ order.name }} · {{ order.status }}
+      </view>
+      <view class="bc-row">
+        <text class="field-label">原单号</text>
+        <text class="bc-val order-no">{{ order ? order.no : overtime.number }}</text>
+      </view>
+      <view v-if="!thirdAppearance" class="bc-row">
+        <text class="field-label">当前预计结束</text>
+        <text class="bc-val time-value">{{ overtime.expectedEndText }}</text>
+      </view>
+    </view>
+
+    <view
+      v-if="notice && !needsVerification"
+      class="bc-alert bc-spaced"
+      :class="{
+        'notice-success': noticeTone === 'success',
+        'notice-info': noticeTone === 'info',
+        'notice-warning': noticeTone === 'warning',
+      }"
+      role="status"
+    >{{ notice }}</view>
+
+    <template v-if="needsVerification">
+      <view class="bc-alert bc-spaced notice-warning" role="alert">{{ verificationMessage }}</view>
+      <view class="bc-card">
+        <view class="bc-title">最新已核对状态</view>
+        <view class="bc-row">
+          <text class="field-label">预计结束</text>
+          <text class="bc-val time-value">{{ overtime.expectedEndText }}</text>
+        </view>
+        <view class="bc-row">
+          <text class="field-label">当前进度</text>
+          <text class="bc-val">{{ phaseTitle }}</text>
+        </view>
+        <template v-if="overtime.plan">
+          <view class="bc-row">
+            <text class="field-label">发起方</text>
+            <text class="bc-val">{{ overtime.fromLabel }}</text>
+          </view>
+          <view class="bc-row">
+            <text class="field-label">加时方案</text>
+            <text class="bc-val">{{ overtime.plan.minutes }} 分钟 · ¥{{ overtime.plan.payableText }}</text>
+          </view>
+          <view class="bc-row">
+            <text class="field-label">拟延长时段</text>
+            <text class="bc-val time-value">{{ overtime.plan.period }}</text>
+          </view>
+        </template>
+        <view class="verify-actions">
+          <view class="bc-line verify-btn" aria-role="button" @tap="reload">重新读取</view>
+          <view class="bc-primary verify-btn" aria-role="button" @tap="acknowledgeVerification">已核对最新状态</view>
+        </view>
+      </view>
+    </template>
+
+    <template v-else>
+      <view v-if="!supplementsVerified" class="bc-card">
+        <view class="bc-title">补款记录待核实</view>
+        <view class="bc-alert notice-warning">{{ blockedReason }}</view>
+        <view class="verify-actions">
+          <view class="bc-line verify-btn" aria-role="button" @tap="openOriginalOrder">返回原订单</view>
+          <view class="bc-primary verify-btn" aria-role="button" @tap="reload">重新读取</view>
+        </view>
+      </view>
+
+      <view v-if="overtime.from !== null && overtime.plan" class="bc-card">
+        <view class="bc-title">{{ phaseTitle }}</view>
+        <view class="bc-row">
+          <text class="field-label">发起方</text>
+          <text class="bc-val">{{ overtime.fromLabel }}</text>
+        </view>
+        <view class="bc-row">
+          <text class="field-label">加时时长</text>
+          <text class="bc-val">{{ overtime.plan.minutes }} 分钟</text>
+        </view>
+        <view class="bc-row">
+          <text class="field-label">计费规则</text>
+          <text class="bc-val">每 {{ overtime.plan.unitMinutes }} 分钟 ¥{{ overtime.plan.unitPriceText }} × {{ overtime.plan.units }} 份</text>
+        </view>
+        <view class="bc-row">
+          <text class="field-label">拟延长时段</text>
+          <text class="bc-val time-value">{{ overtime.plan.period }}</text>
+        </view>
+        <view class="bc-row amount-row">
+          <text class="field-label">{{ phase === 'approved' ? '补款单金额' : '预计补款' }}</text>
+          <text class="bc-money">¥{{ overtime.plan.payableText }}</text>
+        </view>
+        <view class="bc-note">
+          <template v-if="phase === 'buyer_waiting'">服务人员同意后，你还需补款才能延长服务。</template>
+          <template v-else-if="phase === 'worker_proposal'">同意方案后，还需生成补款单并付款。</template>
+          <template v-else-if="phase === 'approved'">生成补款单不会扣款，付款后服务才会延长。</template>
+          <template v-else>当前加时状态暂无法识别，请重新读取或返回原订单核实。</template>
+        </view>
+        <view
+          v-if="canAct && (phase === 'buyer_waiting' || phase === 'approved')"
+          class="bc-line secondary-btn"
+          :class="{ 'bc-muted': busy }"
+          aria-role="button"
+          @tap="requestDecline"
+        >{{ phase === 'buyer_waiting' ? '撤回本次申请' : '放弃本次加时' }}</view>
+      </view>
+
+      <view v-else-if="canCompose" class="bc-card">
+        <view class="bc-title">申请加时</view>
+        <view class="bc-options quick-options">
+          <view
+            v-for="m in quickMinutes"
+            :key="m"
+            class="bc-chip quick-chip"
+            :class="{ 'bc-on': minutesInput === String(m), 'bc-muted': busy }"
+            aria-role="button"
+            @tap="setQuickMinutes(m)"
+          >{{ m }} 分钟</view>
+        </view>
+        <view class="bc-row">
+          <text class="field-label">加时时长（分钟）</text>
+          <input
+            class="minutes-input"
+            v-model="minutesInput"
+            type="number"
+            :maxlength="-1"
+            :disabled="busy"
+            placeholder="输入分钟数"
+            :cursor-spacing="100"
+          />
+        </view>
+        <view v-if="!preview" class="bc-note">不足一个计费单位，按一个单位计算。</view>
+        <view v-if="formError" class="bc-alert notice-warning" role="alert">{{ formError }}</view>
+        <view
+          class="bc-line preview-btn"
+          :class="{ 'bc-muted': busy }"
+          aria-role="button"
+          @tap="requestPreview"
+        >{{ previewing ? '正在试算…' : preview ? '重新试算' : '试算费用' }}</view>
+
+        <view v-if="preview" class="preview-card">
+          <view class="bc-title">试算结果</view>
+          <view v-if="preview.rounded" class="bc-row">
+            <text class="field-label">输入时长</text>
+            <text class="bc-val">{{ preview.requestedMinutes }} 分钟</text>
+          </view>
+          <view class="bc-row">
+            <text class="field-label">计费时长</text>
+            <text class="bc-val">{{ preview.plan.minutes }} 分钟</text>
+          </view>
+          <view class="bc-row">
+            <text class="field-label">计费规则</text>
+            <text class="bc-val">每 {{ preview.plan.unitMinutes }} 分钟 ¥{{ preview.plan.unitPriceText }} × {{ preview.plan.units }} 份</text>
+          </view>
+          <view class="bc-row">
+            <text class="field-label">拟延长时段</text>
+            <text class="bc-val time-value">{{ preview.plan.period }}</text>
+          </view>
+          <view class="bc-row amount-row">
+            <text class="field-label">预计补款</text>
+            <text class="bc-money">¥{{ preview.plan.payableText }}</text>
+          </view>
+          <view class="bc-note">双方同意并完成补款后，服务时间才会延长。</view>
+        </view>
+      </view>
+
+      <view v-else-if="phase === 'idle' && !blockedReason" class="bc-card">
+        <view class="bc-note">当前暂无进行中的加时方案。</view>
+      </view>
+
+      <view v-if="supplementsVerified && supplements.length" class="bc-card">
+        <view class="bc-title">补款记录</view>
+        <view v-if="unresolvedSupplements.length && !notice" class="bc-alert notice-warning">{{ blockedReason }}</view>
+        <view
+          v-for="item in supplements"
+          :key="item.number"
+          class="supplement-item"
+          :class="{ highlighted: highlightedSupplementNo === item.number }"
+        >
+          <view class="bc-between supplement-head">
+            <text class="supplement-main">加时 {{ item.minutes }} 分钟</text>
+            <text class="supplement-amount">{{ item.amountText }}</text>
+          </view>
+          <view class="supplement-meta">
+            <text class="order-no">补款单 {{ item.number }}</text>
+            <text v-if="item.status !== 'pending_payment'">{{ item.statusText }}</text>
+            <text v-if="item.refundText">{{ item.refundText }}</text>
+            <text class="supplement-badge" :class="{ resolved: item.resolved }">{{ item.paymentText }}</text>
+          </view>
+          <view class="bc-note">{{ item.effectText }} · 创建于 {{ item.createdAtText }}</view>
+        </view>
+        <view class="bc-line record-link" aria-role="button" @tap="openOriginalOrder">返回订单详情</view>
+      </view>
+
+      <view v-if="canCompose && preview" class="bc-bar">
+        <view
+          class="bc-primary bc-grow"
+          :class="{ 'bc-muted': busy }"
+          aria-role="button"
+          @tap="requestPropose"
+        >{{ submitting ? '正在提交…' : '发出加时申请' }}</view>
+      </view>
+      <view v-else-if="canAct && phase === 'worker_proposal'" class="bc-bar">
+        <view class="bar-actions">
+          <view class="bc-line" :class="{ 'bc-muted': busy }" aria-role="button" @tap="requestDecline">拒绝</view>
+          <view class="bc-primary bc-grow" :class="{ 'bc-muted': busy }" aria-role="button" @tap="requestAgree">
+            {{ submitting ? '正在提交…' : '同意加时方案' }}
+          </view>
+        </view>
+      </view>
+      <view v-else-if="canAct && phase === 'approved'" class="bc-bar">
+        <view class="bc-primary bc-grow" :class="{ 'bc-muted': busy }" aria-role="button" @tap="requestCreateSupplement">
+          {{ submitting ? '正在生成…' : '生成加时补款单' }}
+        </view>
+      </view>
+    </template>
+
+    <custom-panel
+      v-if="pendingConfirm"
+      sensitive
+      :second="!!secondAppearance"
+      :title="pendingConfirm.title"
+      @close="cancelConfirm"
+    >
+      <view class="confirm-body">
+        <view v-for="item in pendingConfirm.items" :key="item.label" class="bc-row confirm-row">
+          <text class="field-label">{{ item.label }}</text>
+          <text class="bc-val" :class="{ 'confirm-highlight': item.highlight }">{{ item.value }}</text>
+        </view>
+        <view v-if="pendingConfirm.warning" class="bc-alert" :class="pendingConfirm.danger ? 'notice-warning' : 'notice-info'">
+          {{ pendingConfirm.warning }}
+        </view>
+        <view class="confirm-actions">
+          <view class="bc-line confirm-btn" aria-role="button" @tap="cancelConfirm">{{ pendingConfirm.cancelLabel }}</view>
+          <view class="bc-primary confirm-btn" :class="{ 'bc-muted': submitting }" aria-role="button" @tap="confirmAction">
+            {{ submitting ? '正在处理…' : pendingConfirm.confirmLabel }}
+          </view>
+        </view>
+      </view>
+    </custom-panel>
+  </view>
+  <view
+    v-else-if="ineligible"
+    class="care-page bc live-extra"
+    :class="{ 'care-second': secondAppearance, 'adjust-third': thirdAppearance }"
+  >
+    <view class="care-header">
+      <custom-page-header :inverse="!secondAppearance && !thirdAppearance" back title="加时与补款" />
+    </view>
+    <view v-if="notice" class="bc-alert bc-spaced notice-warning" role="alert">{{ notice }}</view>
+    <view v-if="order" class="bc-card">
+      <view class="bc-title summary-title">{{ order.name }} · {{ order.status }}</view>
+      <view class="bc-note order-no">原单号 {{ order.no }}</view>
+      <view v-if="order.time" class="bc-note">{{ order.time }} · {{ order.payment }}</view>
+    </view>
+    <custom-page-status
+      compact
+      theme-class="care-state"
+      title="当前订单暂不支持加时"
+      description="仅服务中的原预约订单（已支付或权益结清、无退款且未完成）支持发起加时。"
+      primary="返回原订单"
+      secondary="重新加载"
+      @primary="openOriginalOrder"
+      @secondary="reload"
+    />
+  </view>
+  <view
+    v-else
+    class="care-page bc live-extra"
+    :class="{ 'care-second': secondAppearance, 'adjust-third': thirdAppearance }"
+  >
+    <view class="care-header">
+      <custom-page-header :inverse="!secondAppearance && !thirdAppearance" back title="加时与补款" />
+    </view>
+    <custom-page-status
+      compact
+      theme-class="care-state"
+      :kind="reloading ? 'loading' : failed ? 'error' : 'page'"
+      :title="statusText"
+      :primary="failed ? '重新加载' : ''"
+      @primary="reload"
+    />
+  </view>
+  <!-- #endif -->
 </template>
 <style scoped lang="scss">
 @import "./case.scss";
@@ -192,4 +541,7 @@ function submit(event) {
   .dismiss { margin-top:24rpx; }
   .bc-bar .bc-note { width:100%; line-height:44px; margin:0; text-align:center; }
 }
+/* #ifndef PEIZHEN_PREVIEW */
+@import "./live-extra.scss";
+/* #endif */
 </style>

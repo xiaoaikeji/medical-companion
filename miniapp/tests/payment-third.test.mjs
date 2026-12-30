@@ -43,7 +43,8 @@ function mount(page, a, order, style = 'C') {
   }
   const store = script(read('store/booking.js')).split('const place = reactive')[0]
   env.currentOrder = runInNewContext(store + '\ncurrentOrder', env)
-  const source = script(read('pages/booking/' + page + '.vue').split('<script setup>')[1].split('</script>')[0])
+  const source = script(read('pages/booking/' + page + '.vue').split('<script setup>')[1].split('</script>')[0]
+    .replace(/\/\/ #ifndef PEIZHEN_PREVIEW[\s\S]*?\/\/ #endif/g, ''))
   const fields = page === 'pay' ? 'step,pay,left,choice,simulate' : 'outcome,canRetry,retry,query,home'
   const vm = runInNewContext(source + '\n;({o,querying,queryChoice,detail,' + fields + '})', env)
   const resume = () => show.forEach(f => f())

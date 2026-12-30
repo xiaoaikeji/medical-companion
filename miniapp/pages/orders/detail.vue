@@ -483,7 +483,7 @@ function again() {
 }
 // #endif
 // #ifndef PEIZHEN_PREVIEW
-const { journey, progress, progressError, message: statusText, failed, reload, actions, canChange, canReview, openSection } = detail
+const { journey, progress, progressError, message: statusText, failed, reload, actions, canChange, canReview, checkout, canExtend, openSection } = detail
 const { view: buyerView, begin, dismiss, pick, write, submit, check } = actions
 // #endif
 const showDetails = computed(() => {
@@ -816,6 +816,12 @@ const showDetails = computed(() => {
     </view>
     <!-- #ifndef PEIZHEN_PREVIEW -->
     <view v-if="!buyerView.notice" class="bc-card">
+      <view v-if="checkout" class="bc-row live-pay" role="button" @tap="openSection('pay')">
+        预约结算<text class="bc-link">{{ checkout }} ›</text>
+      </view>
+      <view v-if="canExtend" class="bc-row live-extra" role="button" @tap="openSection('extra')">
+        服务加时<text class="bc-link">查看安排 ›</text>
+      </view>
       <view v-if="canChange" class="bc-row live-change" role="button" @tap="openSection('change')">
         联系人与备注<text class="bc-link">修改 ›</text>
       </view>

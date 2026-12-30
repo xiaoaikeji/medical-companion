@@ -56,7 +56,7 @@ function open(replies, { query = { no: number }, appearance = 'A', role = buyer,
   const { useAppointmentDetail } = evaluate(logic, context, 'useAppointmentDetail')
   const ui = evaluate(page, { ...context, currentOrder: useAppointmentDetail },
     'order,journey,progress,progressError,statusText,failed,reload,itemized,showDetails,joinedQuote,' +
-    'buyerView,begin,dismiss,pick,write,submit,check,canChange,canReview,openSection')
+    'buyerView,begin,dismiss,pick,write,submit,check,canChange,canReview,checkout,canExtend,openSection')
   hooks.load(query)
   return { ...session, ...ui, ...hooks, routes, changed: () => changes.forEach(fn => fn()),
     paths: () => session.calls.map(call => call.url.split('/testA/')[1]) }
@@ -228,7 +228,7 @@ test('换号、切应用、停用、退出、身份变更与不明续登收回�
   }
 })
 
-test('三套外观复用定稿和原图位，预览保留原操作，正式只展示读回的字段和重试', () => {
+test('三套外观复用定稿和原图位，预览保留原操作，正式只能跳转指定的原单页面', () => {
   const live = source(page) + source(logic) + source(third)
   const preview = source(page, true) + source(third, true)
   assert.match(source(page, true), /currentOrder.*store\/booking/)
@@ -239,7 +239,8 @@ test('三套外观复用定稿和原图位，预览保留原操作，正式只�
   assert.doesNotMatch(live, /store\/(?:local|booking|orders)|\/mock\/|switchTab|requestPayment|setStorage|待补时间|待确认地点/)
   assert.equal(live.match(/uni\.navigateTo\(/g)?.length, 1)
   assert.deepEqual(live.match(/@tap="[^"]+"/g), [
-    '@tap="reload"', `@tap="openSection('change')"`, `@tap="openSection('review')"`,
+    '@tap="reload"', `@tap="openSection('pay')"`, `@tap="openSection('extra')"`,
+    `@tap="openSection('change')"`, `@tap="openSection('review')"`,
     `@tap="openSection('after')"`, `@tap="openSection('complaint')"`,
   ])
   for (const path of new Set(live.match(/\/static\/care\/[\w./-]+\.(?:svg|png)/g))) {
@@ -251,6 +252,42 @@ test('三套外观复用定稿和原图位，预览保留原操作，正式只�
 })
 
 const paid = { payment_status: 'paid', paid: 15901, version: 7 }
+test('仅按原单状态开放结清、付款或核对，页面参数不能传金额和身份', async () => {
+  const settling = { status: 'pending_settlement', payment_status: 'settling', amount_due: 0 }
+  for (const [fields, action] of [
+    [{}, '去付款'], [settling, '确认权益结清'],
+    [{ payment_status: 'paying', paid: null }, '核对付款结果'],
+    [{ payment_status: 'review' }, '核对付款结果'],
+    [{ ...settling, amount_due: null }, ''], [{ amount_due: 0 }, ''], [{ amount_due: null }, ''],
+    [{ status: 'cancelled' }, ''], [{ refund_status: 'processing' }, ''], [{ paid: 100 }, ''],
+  ]) {
+    const ui = open([row(fields)])
+    await ui.show()
+    assert.equal(ui.checkout.value, action)
+    ui.openSection('extra')
+    ui.openSection('pay')
+    ui.openSection('pay')
+    assert.deepEqual(ui.routes.map(r => r.url), action ? ['/pages/booking/pay?no=' + number] : [])
+    assert.ok(ui.calls.every(call => call.method === 'GET'))
+    ui.hide()
+    assert.equal(ui.checkout.value, '')
+  }
+})
+
+test('服务中原单可以核对加时，不能带其他补款单号或复用前单入口', async () => {
+  const ui = open([row({ ...paid, status: 'in_service' }), row({ status: 'cancelled' })])
+  await ui.show()
+  assert.equal(ui.canExtend.value, true)
+  ui.openSection('pay')
+  ui.openSection('extra?no=000000000000')
+  ui.openSection('extra')
+  ui.hide()
+  assert.equal(ui.canExtend.value, false)
+  await ui.show()
+  ui.openSection('extra')
+  assert.deepEqual(ui.routes.map(r => r.url), ['/pages/orders/extra?no=' + number])
+})
+
 const waiting = { ...paid, status: 'pending_confirmation' }
 test('本单入口只携带原编号，防止重复跳转、失权或旧弹层下修改资料', async () => {
   const ui = open([row(waiting), ok(materials), row({})])

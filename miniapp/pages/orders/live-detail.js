@@ -33,6 +33,16 @@ function canCheckMaterials(row) {
     row.refund_status === 'none' && row.refunded === 0
 }
 
+function checkoutLabel(row) {
+  if (row.completed_at || row.refund_status !== 'none' || row.refunded !== 0) return ''
+  if (row.status === 'pending_settlement' && row.payment_status === 'settling' && row.amount_due === 0 && row.paid === 0) {
+    return '确认权益结清'
+  }
+  if (row.status !== 'pending_payment' || !(row.amount_due > 0)) return ''
+  if (row.payment_status === 'unpaid' && row.paid === 0) return '去付款'
+  return ['paying', 'review'].includes(row.payment_status) ? '核对付款结果' : ''
+}
+
 export function useAppointmentDetail() {
   const order = shallowRef(null)
   const journey = computed(() => {
@@ -44,6 +54,8 @@ export function useAppointmentDetail() {
   const progressError = ref('')
   const canChange = ref(false)
   const canReview = ref(false)
+  const checkout = ref('')
+  const canExtend = ref(false)
   let opening = false
   const blocked = ref('')
   const problem = ref('')
@@ -63,6 +75,8 @@ export function useAppointmentDetail() {
     opening = false
     canChange.value = false
     canReview.value = false
+    checkout.value = ''
+    canExtend.value = false
     actions.reset()
     order.value = null
     progress.value = []
@@ -129,6 +143,9 @@ export function useAppointmentDetail() {
       if (row.number !== number || !Number.isSafeInteger(row.version) || row.version < 0) throw Error()
       canChange.value = canCheckMaterials(row)
       canReview.value = row.status === 'completed' && !!row.completed_at
+      checkout.value = checkoutLabel(row)
+      canExtend.value = row.status === 'in_service' && !row.completed_at &&
+        ['paid', 'covered'].includes(row.payment_status) && row.refund_status === 'none' && row.refunded === 0
       order.value = summary(row)
       actions.read(row, { owner, number, version: row.version })
       await readProgress(row, ticket)
@@ -189,11 +206,12 @@ export function useAppointmentDetail() {
   function openSection(section) {
     const ticket = epoch
     if (opening || !order.value || !current(ticket) || actions.view.value.panel || actions.view.value.notice) return
-    if (!['after', 'complaint', 'change', 'review'].includes(section)) return
+    if (!['after', 'complaint', 'change', 'review', 'pay', 'extra'].includes(section)) return
+    if ((section === 'pay' && !checkout.value) || (section === 'extra' && !canExtend.value)) return
     if ((section === 'change' && !canChange.value) || (section === 'review' && !canReview.value)) return
     opening = true
     uni.navigateTo({
-      url: '/pages/orders/' + section + '?no=' + number,
+      url: (section === 'pay' ? '/pages/booking/pay' : '/pages/orders/' + section) + '?no=' + number,
       fail() {
         if (!current(ticket)) return
         opening = false
@@ -201,5 +219,5 @@ export function useAppointmentDetail() {
       },
     })
   }
-  return { order, journey, progress, progressError, message, failed, reload, actions, canChange, canReview, openSection }
+  return { order, journey, progress, progressError, message, failed, reload, actions, canChange, canReview, checkout, canExtend, openSection }
 }
