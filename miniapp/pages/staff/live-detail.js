@@ -8,8 +8,7 @@ const BUSINESS_NUMBER = /^[0-9]{12}$/
 const ISO_UTC_MS = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/
 const CONTROL_CHAR = /[\u0000-\u001F\u007F-\u009F]/
 const MASKED_PATIENT = /^\p{L}?\uFF0A\uFF0A$/u
-const WORKBENCH_URL = '/pages/join/staff'
-const WORKBENCH_ROUTES = new Set(['pages/join/staff', 'pages/staff/index', 'pages/staff/workbench'])
+const WORKBENCH_ROUTE = 'pages/staff/home'
 
 export const DECLINE_REASONS = Object.freeze([
   Object.freeze({ value: 'time', label: '时间冲突' }),
@@ -265,7 +264,7 @@ function redirectWorkbench() {
   if (typeof uni === 'undefined') return
   if (typeof uni.redirectTo === 'function') {
     uni.redirectTo({
-      url: WORKBENCH_URL,
+      url: '/' + WORKBENCH_ROUTE,
       fail() {
         if (typeof uni.switchTab === 'function') uni.switchTab({ url: '/pages/index/index' })
       },
@@ -279,17 +278,11 @@ function returnToWorkbench() {
   if (typeof uni === 'undefined') return false
   const pages = typeof getCurrentPages === 'function' ? getCurrentPages() : []
   if (Array.isArray(pages) && pages.length > 1) {
-    let workbenchIndex = -1
     for (let i = pages.length - 2; i >= 0; i -= 1) {
-      if (WORKBENCH_ROUTES.has(pages[i]?.route)) {
-        workbenchIndex = i
-        break
+      if (pages[i]?.route === WORKBENCH_ROUTE && typeof uni.navigateBack === 'function') {
+        uni.navigateBack({ delta: pages.length - 1 - i, fail: redirectWorkbench })
+        return true
       }
-    }
-    const delta = workbenchIndex >= 0 ? pages.length - 1 - workbenchIndex : 1
-    if (typeof uni.navigateBack === 'function') {
-      uni.navigateBack({ delta, fail: redirectWorkbench })
-      return true
     }
   }
   redirectWorkbench()

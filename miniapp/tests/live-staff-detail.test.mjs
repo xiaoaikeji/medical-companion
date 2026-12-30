@@ -98,7 +98,7 @@ function createHarness({
   roleStatus = 1,
   owner = 'staff-user-1',
   authorized = true,
-  pages = [{ route: 'pages/join/staff' }, { route: 'pages/staff/detail' }],
+  pages = [{ route: 'pages/staff/home' }, { route: 'pages/staff/detail' }],
   nowMs = BASE_NOW_MS,
   appearance = 'A',
 } = {}) {
@@ -472,7 +472,17 @@ test('explicit accept passes version 0, clears old detail, never renders assignm
   await solo.show()
   assert.equal(solo.openAccept(), true)
   assert.equal(await solo.submitDecision(), true)
-  assert.deepEqual(solo.navCalls, [{ method: 'redirectTo', url: '/pages/join/staff' }])
+  assert.deepEqual(solo.navCalls, [{ method: 'redirectTo', url: '/pages/staff/home' }])
+})
+
+test('返回工作台会跳过中间页面，找不到时直达已注册的接口工作台', () => {
+  const routes = (...names) => names.map(route => ({ route }))
+  const deep = createHarness({ pages: routes('pages/staff/home', 'pages/staff/leave', 'pages/staff/detail') })
+  deep.goBack()
+  assert.deepEqual(deep.navCalls, [{ method: 'navigateBack', delta: 2 }])
+  const direct = createHarness({ pages: routes('pages/ucenter/index', 'pages/staff/detail') })
+  direct.goBack()
+  assert.deepEqual(direct.navCalls, [{ method: 'redirectTo', url: '/pages/staff/home' }])
 })
 
 test('explicit decline requires mapped reason and returns to workbench on verified receipt', async () => {
