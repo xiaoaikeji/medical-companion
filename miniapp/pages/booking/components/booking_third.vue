@@ -33,6 +33,7 @@ const fallback = ref(false)
           <view class="pin" />{{ region || '选择服务地区' }}<view class="down" />
         </view>
       </view>
+      <!-- #ifdef PEIZHEN_PREVIEW -->
       <template v-if="agency">
         <view class="row"><text class="required">办理事项</text>
           <input class="task" :value="task" :cursor-spacing="124" placeholder="请填写办理事项" @input="emit('task', $event.detail.value)" />
@@ -43,6 +44,7 @@ const fallback = ref(false)
         </view>
         <view v-if="errors.delivery" class="warning">{{ errors.delivery }}</view>
       </template>
+      <!-- #endif -->
       <view class="row location" aria-role="button" hover-class="press" @tap="emit('location')">
         <text :class="{ required: !agency }">{{ elder ? '长者所在地' : home ? '上门地址' : '就诊医院' }}</text>
         <view class="value" :class="{ muted: !location }">{{ location || (agency ? '可后补' : home ? '填写本次地址' : '选择医院和院区') }}</view>
@@ -72,10 +74,17 @@ const fallback = ref(false)
       </view>
       <view v-if="errors.contact" class="warning">{{ errors.contact }}</view>
       <view class="row"><text class="required">联系电话</text>
+        <!-- #ifdef PEIZHEN_PREVIEW -->
         <input class="phone" :value="phone" aria-label="联系电话" type="number" maxlength="11" placeholder="请填写联系电话"
           :cursor-spacing="124" @input="emit('phone', $event.detail.value)" @blur="emit('blur')" />
+        <!-- #endif -->
+        <!-- #ifndef PEIZHEN_PREVIEW -->
+        <input class="phone" :value="phone" aria-label="联系电话" type="text" maxlength="30" placeholder="请填写联系电话"
+          :cursor-spacing="124" @input="emit('phone', $event.detail.value)" @blur="emit('blur')" />
+        <!-- #endif -->
       </view>
       <view v-if="errors.phone" class="warning">{{ errors.phone }}</view>
+      <!-- #ifdef PEIZHEN_PREVIEW -->
       <view v-if="!agency" class="row care" aria-role="button" hover-class="press" @tap="emit('care')">
         <text :class="{ required: urgent }">{{ urgent ? '照护与紧急联系' : '本次照护' }}</text>
         <view class="value">{{ careLabel }}</view>
@@ -84,6 +93,13 @@ const fallback = ref(false)
       <view class="remark-label">服务需求</view>
       <textarea class="remark" :value="remark" :cursor-spacing="130" maxlength="140" auto-height
         placeholder="选填，可补充本次服务需求" @input="emit('remark', $event.detail.value)" />
+      <!-- #endif -->
+      <!-- #ifndef PEIZHEN_PREVIEW -->
+      <view v-if="urgent" class="row care" aria-role="button" hover-class="press" @tap="emit('care')">
+        <text class="required">紧急联系</text><view class="value">{{ careLabel }}</view>
+      </view>
+      <view v-if="errors.emergency" class="warning">{{ errors.emergency }}</view>
+      <!-- #endif -->
     </view>
 
     <view class="sheet">
