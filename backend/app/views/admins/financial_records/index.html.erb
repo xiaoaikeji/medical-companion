@@ -32,87 +32,104 @@
   <% if empty %>
     <%= render "admins/shared/list_empty", icon: :wallet, title: "暂无#{title}", description: ("可调整筛选条件后重新搜索。" if @filters.any?) %>
   <% elsif @date_errors.blank? %>
-    <table class="table table-fixed table-vcenter card-table table-hover admin-list-table mb-0 <%= @refunds ? "refund-table" : "receipt-table" %>">
+    <%# Identifiers are always printed in full. Only a value longer than any real number may wrap inside itself. %>
+    <% number_line = ->(label, value, mode = nil) {
+         tag.div(tag.span(value.presence || "—", class: value.to_s.length > 32 ? "text-break" : "text-nowrap"),
+           class: class_names("record-line", mode), data: { label: label })
+       } %>
+    <% cell = "px-2 px-lg-1 px-xxl-2" %>
+    <table class="table table-vcenter card-table table-hover admin-list-table record-table mb-0 <%= @refunds ? "refund-record-table" : "receipt-table" %>">
       <thead>
         <tr>
-          <th scope="col" class="list-column-id px-2">ID</th>
+          <th scope="col" class="px-2">ID</th>
+          <th scope="col" class="<%= cell %>">业务单号</th>
           <% if @refunds %>
-            <th scope="col" class="col-lg-2 px-2">业务单号</th>
-            <th scope="col" class="d-none d-lg-table-cell col-lg-2 px-2">退款单号</th>
-            <th scope="col" class="d-none d-xl-table-cell px-2">类型</th>
-            <th scope="col" class="d-none d-md-table-cell financial-amount px-2">申请金额</th>
-            <th scope="col" class="financial-amount px-2">实退现金</th>
-            <th scope="col" class="d-none d-xl-table-cell px-2">状态</th>
-            <th scope="col" class="d-none d-lg-table-cell list-column-time px-2">发起时间</th>
+            <th scope="col" class="<%= cell %>">退款单号</th>
+            <th scope="col" class="record-type <%= cell %>">类型</th>
+            <th scope="col" class="record-requested financial-amount <%= cell %>">申请金额</th>
+            <th scope="col" class="record-cash financial-amount <%= cell %>">实退现金</th>
+            <th scope="col" class="record-state <%= cell %>">状态</th>
+            <th scope="col" class="record-time <%= cell %>">发起时间</th>
           <% else %>
-            <th scope="col" class="px-2 px-xl-1 px-xxl-2">业务单号</th>
-            <th scope="col" class="receipt-payment px-2 px-xl-1 px-xxl-2">支付单号</th>
-            <th scope="col" class="receipt-transaction px-2 px-xl-1 px-xxl-2">微信交易号</th>
-            <th scope="col" class="receipt-duration px-2">加时时长</th>
-            <th scope="col" class="receipt-due financial-amount px-2">应付金额</th>
-            <th scope="col" class="financial-amount px-2">实付现金</th>
-            <th scope="col" class="list-column-status px-2">核账提示</th>
-            <th scope="col" class="receipt-time px-2">付款时间</th>
+            <th scope="col" class="receipt-payment <%= cell %>">支付单号</th>
+            <th scope="col" class="receipt-transaction <%= cell %>">微信交易号</th>
+            <th scope="col" class="receipt-duration <%= cell %>">加时时长</th>
+            <th scope="col" class="receipt-due financial-amount <%= cell %>">应付金额</th>
+            <th scope="col" class="record-cash financial-amount <%= cell %>">实付现金</th>
+            <th scope="col" class="receipt-issue <%= cell %>">核账提示</th>
+            <th scope="col" class="record-time <%= cell %>">付款时间</th>
           <% end %>
-          <th scope="col" class="list-column-action px-2">操作</th>
+          <th scope="col" class="<%= cell %>">操作</th>
         </tr>
       </thead>
       <tbody>
         <% @records.each do |row| %>
           <% time = admin_list_time(row[:recorded_at]&.in_time_zone) || "—" %>
-          <% state = Admins::FinancialRecordsController::REFUND_LABELS.fetch(row[:status], "—") if @refunds %>
           <% if @refunds
+               state = Admins::FinancialRecordsController::REFUND_LABELS.fetch(row[:status], "—")
                service = row.has_attribute?(:request_kind) && row[:request_kind].in?(%w[service overtime pass fee])
                state = Appointments::ServiceRefundReview::RESULTS.fetch(row[:status], state) if service
                amount = financial_amount(row[:amount_cents], fallback: (service ? "未填写" : "—"))
-             end %>
-          <% if @refunds && row.has_attribute?(:refund_issue)
-               state = "退款待核账" if row[:refund_issue]
-               if !row[:refund_issue] && row[:benefits_pending]
-                 state = row[:request_kind] == "overtime" ? "佣金待复核" : "权益待处理"
+               # Follow-ups sit beside the refund state and never replace it.
+               alerts = []
+               alerts << "退款待核账" if row.has_attribute?(:refund_issue) && row[:refund_issue]
+               if row.has_attribute?(:benefits_pending) && row[:benefits_pending]
+                 alerts << (service && row[:request_kind] == "overtime" ? "佣金待复核" : "权益待处理")
                end
+               color = { "succeeded" => "success", "approved" => "blue", "processing" => "blue", "requested" => "orange",
+                 "unknown" => "orange", "failed" => "danger", "rejected" => "secondary" }[row[:status]]
+               badges = [ [ state, (color unless state == "—") ] ] + alerts.map { |label| [ label, "orange" ] }
+               # Keyed by the displayed type, so a cancellation without a request kind keeps its color.
+               kind_color = { "预约取消" => "indigo", "加时退款" => "cyan", "服务售后" => "purple", "购卡退款" => "pink",
+                 "会费退款" => "teal" }.fetch(row[:refund_kind], "secondary")
+               kind_badge = tag.span(row[:refund_kind], class: "record-kind badge bg-#{kind_color}-lt")
              end %>
           <tr>
             <%= admin_list_id(row.id) %>
+            <td class="<%= cell %>">
+              <%= number_line.call("业务单号", row[:order_no]) %>
+              <% if @refunds %>
+                <div class="record-summary">
+                  <% badges.each do |label, tone| %><%= tag.span label, class: ("badge bg-#{tone}-lt" if tone) %><% end %>
+                  <% if row.has_attribute?(:request_kind) %><%= kind_badge %><% end %>
+                </div>
+              <% end %>
+            </td>
             <% if @refunds %>
-              <td class="px-2">
-                <%= render "admins/shared/list_text", text: row[:order_no] %>
-                <div class="d-lg-none small text-secondary"><%= render "admins/shared/list_text", text: time %></div>
-                <div class="d-xl-none small d-flex flex-wrap gap-2">
-                  <span><%= state %></span>
-                  <% if row.has_attribute?(:request_kind) %>
-                    <span><%= row[:refund_kind] %></span>
-                    <% if service %>
-                      <span class="d-md-none text-break">申请 <%= amount %></span>
-                    <% end %>
-                  <% end %>
+              <td class="record-number <%= cell %>"><%= number_line.call("退款单号", row[:refund_no]) %></td>
+              <td class="record-type <%= cell %>">
+                <% if row[:refund_kind].present? %><%= kind_badge %><% end %>
+              </td>
+              <td class="record-requested financial-amount <%= cell %>" data-label="申请"><%= financial_list_amount(amount) %></td>
+              <td class="record-cash financial-amount <%= cell %>" data-label="实退"><%= financial_list_amount(financial_amount(row[:cash_cents])) %></td>
+              <td class="record-state <%= cell %>">
+                <div class="d-flex flex-column align-items-start gap-1">
+                  <% badges.each do |label, tone| %><%= tag.span label, class: ("badge bg-#{tone}-lt" if tone) %><% end %>
                 </div>
               </td>
-              <td class="d-none d-lg-table-cell px-2"><%= render "admins/shared/list_text", text: row[:refund_no] %></td>
-              <td class="d-none d-xl-table-cell px-2"><%= render "admins/shared/list_text", text: row[:refund_kind] %></td>
-              <td class="d-none d-md-table-cell financial-amount px-2"><%= financial_list_amount(amount) %></td>
-              <td class="financial-amount px-2" data-label="实退"><%= financial_list_amount(financial_amount(row[:cash_cents])) %></td>
-              <td class="d-none d-xl-table-cell px-2"><%= state %></td>
-              <td class="d-none d-lg-table-cell text-nowrap px-2"><%= time %></td>
+              <td class="record-time <%= cell %>" data-label="发起时间"><%= time %></td>
             <% else %>
-              <td class="px-2 px-xl-1 px-xxl-2"><%= render "admins/shared/list_text", text: row[:order_no] %></td>
-              <td class="receipt-payment px-2 px-xl-1 px-xxl-2"><%= render "admins/shared/list_text", text: row[:payment_no] %></td>
-              <td class="receipt-transaction px-2 px-xl-1 px-xxl-2"><%= render "admins/shared/list_text", text: row[:transaction_no] %></td>
-              <td class="receipt-duration px-2" data-label="加时">
+              <td class="receipt-payment <%= cell %>">
+                <%= number_line.call("支付单号", row[:payment_no]) %>
+                <%# Repeats the transaction column under the payment number when the row has no room for both. %>
+                <%= number_line.call("微信交易号", row[:transaction_no], "record-extra") %>
+              </td>
+              <td class="receipt-transaction <%= cell %>"><%= number_line.call("微信交易号", row[:transaction_no]) %></td>
+              <td class="receipt-duration <%= cell %>" data-label="加时">
                 <%= row.has_attribute?(:original_number) && row[:original_number] ? "#{row[:extra_minutes]} 分钟" : "—" %>
               </td>
-              <td class="receipt-due financial-amount px-2"><%= financial_list_amount(financial_amount(row[:amount_cents])) %></td>
-              <td class="financial-amount px-2" data-label="实付"><%= financial_list_amount(financial_amount(row[:cash_cents])) %></td>
-              <td class="receipt-issue px-2">
+              <td class="receipt-due financial-amount <%= cell %>" data-label="应付"><%= financial_list_amount(financial_amount(row[:amount_cents])) %></td>
+              <td class="record-cash financial-amount <%= cell %>" data-label="实付"><%= financial_list_amount(financial_amount(row[:cash_cents])) %></td>
+              <td class="receipt-issue <%= cell %>">
                 <% if row.has_attribute?(:payment_issue) && row[:payment_issue] %>
-                  <span class="badge bg-warning-lt">待核账</span>
+                  <span class="badge bg-orange-lt">待核账</span>
                 <% else %>
                   <span class="text-secondary">—</span>
                 <% end %>
               </td>
-              <td class="receipt-time px-2" data-label="付款时间"><%= time %></td>
+              <td class="record-time <%= cell %>" data-label="付款时间"><%= time %></td>
             <% end %>
-            <td class="px-2">
+            <td class="<%= cell %>">
               <button type="button" class="btn btn-sm btn-info text-nowrap" aria-haspopup="dialog" aria-label="查看<%= title %>：<%= @refunds ? row[:refund_no] : row[:order_no] %>" data-bs-toggle="modal" data-bs-target="#record-<%= @refunds ? row[:refund_no] : (row.has_attribute?(:sale_kind) && row[:sale_kind].in?(%w[pass fee]) ? "#{row[:sale_kind]}-#{row.id}" : row.id) %>">
                 <%= render "layouts/admins/icon", name: :eye %>查看
               </button>

@@ -142,6 +142,38 @@ class AppointmentOvertimeExecutionTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "order overview and extra refund facts pair labels with values, only reviewed cards are staged" do
+    used(completed: true)
+    number = claim(@first, 2000)
+    sign_in @desk
+    card = "#extra-refund-#{number}"
+    get admins_order_path(@parent, segment: @first.id, extra_number: number, extra_decision: "approve")
+    assert_response :ok
+    overview = "section[aria-label='预约订单概览']"
+    assert_select "#{overview} dl.admin-detail-fields > .admin-detail-field", count: 4
+    assert_select "#{overview} dd [data-list-text][data-bs-toggle='tooltip']", count: 2
+    assert_select "#{overview} dd > span.d-block", text: /##{@parent.taker_id}\z/
+    assert_select "#{card} [data-field-group]", count: 1
+    assert_select "#{card} h4", count: 0
+    assert_select "#{card} dt", text: "当前上限"
+    assert_select "#extra-review [data-panel='1'] .bg-gray-50 .admin-detail-field", count: 4
+    assert_select "#extra-review [data-panel='2'] .admin-detail-field dt", text: "本段履行"
+    assert_select "#extra-review [data-panel='2'] .admin-detail-field dt", text: "本段支付单号"
+    assert_select "#extra-review [data-panel='3'] aside .admin-detail-field dt", text: "申请理由"
+    assert_select "#extra-review [data-panel='3'] aside .admin-detail-field dt", text: "申请金额"
+    get admins_order_path(@parent, segment: @first.id, extra_number: number, extra_decision: "reject")
+    assert_select "#extra-review .bg-gray-50 .admin-detail-field", count: 4
+    approve(@first, number: number, commission: "15")
+    send_once
+    settle_refund
+    get admins_order_path(@parent)
+    assert_equal %w[申请信息 审核处理 退款结果], css_select("#{card} [data-field-group]").map { |group| group["data-field-group"] }
+    { "申请信息" => %w[退款单号 申请时间 申请金额 申请时建议 申请理由],
+      "审核处理" => %w[核准金额 责任归属 经办人 办理时间 办理理由 佣金方案],
+      "退款结果" => %w[发起时间 核实时间 本次实退现金] }.each do |stage, labels|
+      labels.each { |label| assert_select "#{card} [data-field-group='#{stage}'] dt", text: label }
+    end
+  end
   test "closed without refund creates one new linked application and preserves the failed request" do
     used(completed: true)
     approve(@first, 3100, amount: "28")

@@ -2,20 +2,22 @@
   <%= render layout: "admins/orders/return_history", locals: { items: order.pass_returns, title: "原卡退次历史" } do |item, latest| %>
     <% status = item.fetch("status")
        color = { "requested" => "blue", "succeeded" => "green" }.fetch(status, "secondary")
-       fields = { "申请编号" => item["number"], "申请时间" => admin_list_time(Time.zone.iso8601(item["requested_at"])),
+       application = { "申请编号" => item["number"], "申请时间" => admin_list_time(Time.zone.iso8601(item["requested_at"])),
          "使用次卡" => "#{item['name']} · ##{item['card_id']}", "项目组" => "#{item['group']} · 1 次",
          "申请理由" => Appointments::PassReturn.note(order, item) || "待核实" }
+       handling = {}
+       result = {}
        if item["reviewed_at"]
-         fields["经办人"] = @reviewers[item["reviewer_id"]] || "管理员 ##{item['reviewer_id']}"
-         fields["审核时间"] = admin_list_time(Time.zone.iso8601(item["reviewed_at"]))
-         fields["审核说明"] = Appointments::PassReturn.note(order, item, "review_note") || "待核实"
+         handling["经办人"] = @reviewers[item["reviewer_id"]] || "管理员 ##{item['reviewer_id']}"
+         handling["审核时间"] = admin_list_time(Time.zone.iso8601(item["reviewed_at"]))
+         handling["审核说明"] = Appointments::PassReturn.note(order, item, "review_note") || "待核实"
        end
        if (applied = item["applied"])
-         fields["办理后余次"] = "#{applied['remaining']} 次#{'（原卡已过期，不可预约）' if item.dig('review', 'expired')}"
-         fields["会员计次"] = applied["count"] ? "已冲回 1 次，剩余 #{applied['count']} 次" : "原核销未计入"
+         result["办理后余次"] = "#{applied['remaining']} 次#{'（原卡已过期，不可预约）' if item.dig('review', 'expired')}"
+         result["会员计次"] = applied["count"] ? "已冲回 1 次，剩余 #{applied['count']} 次" : "原核销未计入"
          if applied["level"]
-           fields["等级复核"] = item.dig("review", "level", "options", item.dig("approval", "selection"))
-           fields["办理后等级"] = applied["level"] + (applied["review"] == "stale" ? "（办理时待复核）" : "")
+           result["等级复核"] = item.dig("review", "level", "options", item.dig("approval", "selection"))
+           result["办理后等级"] = applied["level"] + (applied["review"] == "stale" ? "（办理时待复核）" : "")
          end
        end %>
     <section class="card" id="return-<%= item["number"] %>">
@@ -50,7 +52,8 @@
         <% end %>
       </div>
       <div class="card-body">
-        <%= render "admins/shared/field_rows", columns: 3, fields: fields, full: ["申请理由", "审核说明"] %>
+        <%= render "field_groups", groups: { "申请信息" => application, "审核处理" => handling, "办理结果" => result },
+              full: ["申请理由", "审核说明"] %>
       </div>
     </section>
   <% end %>

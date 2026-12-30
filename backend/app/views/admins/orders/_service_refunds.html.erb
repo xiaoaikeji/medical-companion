@@ -37,43 +37,37 @@
        progress = pending ? "待人工审核" : Appointments::ServiceRefundReview::RESULTS[item["status"]]
        tone = { "succeeded" => "green", "failed" => "red", "processing" => "azure" }.fetch(item["status"], "yellow")
        reason = Appointments::ServiceRefund.reason_for(order, item)
-       fields = { "退款单号" => item["refund_no"], "申请金额" => financial_amount(item["requested_cents"], fallback: "未填写"),
-         "本笔占用" => (order_amount(item["amount_cents"]) if Appointments::RefundBalance::OPEN.include?(item["status"])) }
-       if pending && checked
-         fields["其他占用"] = order_amount(balance.reserved - item["amount_cents"])
-         fields["当前上限"] = order_amount(balance.available + item["amount_cents"])
-       end
-       fields["试算建议"] = case cash["reason"]
+       review = item["review"]
+       plan = review && item.dig("approval", "actions")
+       revised = review && review.dig("cash", "suggested_cents") != item["suggested_cents"]
+       succeeded = item["status"] == "succeeded"
+       suggestion = case cash["reason"]
        when nil then "待核实"
        when "manual" then "待客服定额"
        else "#{order_amount(item['suggested_cents'])}（#{Appointments::ServiceRefund::BASIS[cash['reason']]}）"
        end
-       fields["申请理由"] = reason || "待核实"
-       fields["前次退款单号"] = item["previous_refund_no"]
-       fields["微信退款号"] = item["channel_refund_no"]
-       fields["退款成功时间"] = admin_list_time(Time.zone.iso8601(item["refunded_at"])) if item["refunded_at"]
-       fields["渠道受理时间"] = admin_list_time(Time.zone.iso8601(item["submitted_at"])) if item["submitted_at"]
-       fields["结果核实时间"] = admin_list_time(Time.zone.iso8601(item["verified_at"])) if item["verified_at"]
-       if item["status"] == "succeeded"
-         fields["本次实退现金"] = financial_amount(item["payer_refund_cents"], fallback: "待核实")
-         fields["已办结果"] = service_applied_summary(item)
-       end
-       if (review = item["review"])
-         if review.dig("cash", "suggested_cents") != item["suggested_cents"]
-           fields["申请时建议"] = fields.delete("试算建议")
-           fields["审核时建议"] = financial_amount(review.dig("cash", "suggested_cents"), fallback: "待客服定额")
-         end
-         fields["申请时占用"] = order_amount(item["applied_cents"])
-         fields["审核时上限"] = order_amount(review.dig("cash", "ceiling_cents"))
-         fields["经办人"] = @reviewers[item["reviewer_id"]] || "管理员 ##{item['reviewer_id']}"
-         fields["审核时间"] = admin_list_time(Time.zone.iso8601(item["reviewed_at"]))
-         fields["办理理由"] = Appointments::RefundReview.note_for(order, item)
-         if (plan = item.dig("approval", "actions"))
-           fields["核准金额"] = order_amount(plan["amount_cents"])
-           fields["核定责任"] = Appointments::Cancellation::PARTIES[item["responsibility"]]
-           fields["核准方案"] = service_plan_summary(review, plan)
-         end
-       end
+       application = { "退款单号" => item["refund_no"], "前次退款单号" => item["previous_refund_no"],
+         "申请金额" => financial_amount(item["requested_cents"], fallback: "未填写"),
+         (revised ? "申请时建议" : "试算建议") => suggestion,
+         "申请时占用" => (order_amount(item["applied_cents"]) if review), "申请理由" => reason || "待核实" }
+       handling = {
+         "审核时建议" => (financial_amount(review.dig("cash", "suggested_cents"), fallback: "待客服定额") if revised),
+         "审核时上限" => (order_amount(review.dig("cash", "ceiling_cents")) if review),
+         "核准金额" => (order_amount(plan["amount_cents"]) if plan),
+         "本笔占用" => (order_amount(item["amount_cents"]) if Appointments::RefundBalance::OPEN.include?(item["status"])),
+         "其他占用" => (order_amount(balance.reserved - item["amount_cents"]) if pending && checked),
+         "当前上限" => (order_amount(balance.available + item["amount_cents"]) if pending && checked),
+         "核定责任" => (Appointments::Cancellation::PARTIES[item["responsibility"]] if plan),
+         "经办人" => (@reviewers[item["reviewer_id"]] || "管理员 ##{item['reviewer_id']}" if review),
+         "审核时间" => (admin_list_time(Time.zone.iso8601(item["reviewed_at"])) if review),
+         "办理理由" => (Appointments::RefundReview.note_for(order, item) if review),
+         "核准方案" => (service_plan_summary(review, plan) if plan) }
+       result = { "微信退款号" => item["channel_refund_no"],
+         "渠道受理时间" => (admin_list_time(Time.zone.iso8601(item["submitted_at"])) if item["submitted_at"]),
+         "退款成功时间" => (admin_list_time(Time.zone.iso8601(item["refunded_at"])) if item["refunded_at"]),
+         "结果核实时间" => (admin_list_time(Time.zone.iso8601(item["verified_at"])) if item["verified_at"]),
+         "本次实退现金" => (financial_amount(item["payer_refund_cents"], fallback: "待核实") if succeeded),
+         "已办结果" => (service_applied_summary(item) if succeeded) }
     %>
     <section class="card" id="service-refund-<%= item["refund_no"] %>">
       <div class="card-header flex-wrap gap-2">
@@ -109,7 +103,8 @@
             <%= [ Appointments::RefundReceipt::ISSUES[item["issue"]], item["failure_reason"], *item["follow_up"]&.values ].compact.join("。") %>
           </div>
         <% end %>
-        <%= render "admins/shared/field_rows", columns: 3, fields: fields.compact, full: ["申请理由", "办理理由", "核准方案", "已办结果"],
+        <%= render "field_groups", groups: { "申请信息" => application, "审核处理" => handling, "退款结果" => result },
+              full: ["申请理由", "办理理由", "核准方案", "已办结果"],
               hints: { "试算建议" => "保留原申请。未填金额时先按上限占用，有中断核退依据时另列试算金额。" } %>
       </div>
     </section>

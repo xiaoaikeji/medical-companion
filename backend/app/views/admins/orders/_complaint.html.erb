@@ -46,7 +46,8 @@
       <% Array(history).reverse_each do |event| %>
         <li class="timeline-event">
           <div class="timeline-event-icon rounded-circle bg-blue-lt"><%= render "layouts/admins/icon", name: :history %></div>
-          <div class="timeline-event-card text-break">
+          <%# A title-only event needs padding so the next timeline icon does not overlap this one. %>
+          <div class="<%= class_names("timeline-event-card text-break", "py-2" => !event["description"] && !event["reply"]) %>">
             <div class="d-flex flex-wrap gap-2 justify-content-between">
               <strong><%= steps[event["step"]] || (event["step"] == "submitted" ? "下单人提交 · #{data['type']}" : "下单人撤销") %></strong>
               <span class="text-secondary"><%= "经办人 ##{event['actor_id']} · " if steps.key?(event["step"]) %><%= commission_time(event["at"]) %></span>

@@ -1,8 +1,12 @@
 <%# locals: (items:, title:) %>
 <%= yield items.last, true %>
 <% if items.many? %>
-  <details>
-    <summary class="text-secondary fw-medium"><%= title %>（<%= items.size - 1 %> 笔）</summary>
+  <details class="record-history">
+    <summary class="card card-body flex-row align-items-center gap-2 py-2 cursor-pointer">
+      <span class="fw-medium"><%= title %></span>
+      <span class="badge bg-secondary-lt"><%= items.size - 1 %> 笔</span>
+      <%= render "layouts/admins/icon", name: :chevron_down, icon_class: "ms-auto flex-shrink-0 text-secondary" %>
+    </summary>
     <div class="d-flex flex-column gap-3 mt-3">
       <% items[0...-1].reverse_each do |item| %>
         <%= yield item, false %>

@@ -360,6 +360,7 @@ class AppointmentCompensationTest < ActionDispatch::IntegrationTest
     assert_redirected_to admins_order_path(@row, cancellation: "compensation", page: 2, anchor: "compensation")
     follow_redirect!
     assert_select "#compensation", text: /核准补偿 30 元/
+    %w[办理依据 申请原因 实际行程].each { |label| assert_select "#compensation .timeline dt", text: label }
     assert_select "a[href*='income=compensation']", count: 0
     get admins_commissions_path(income: "compensation")
     assert_response :forbidden

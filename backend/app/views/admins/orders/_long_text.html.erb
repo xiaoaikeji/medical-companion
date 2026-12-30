@@ -1,0 +1,6 @@
+<%# locals: (text:, id:) %>
+<%# The full text is rendered and stays selectable. admins/long_text clamps it only when it really runs past two lines. %>
+<div data-long-text>
+  <div class="text-break" id="<%= id %>" data-long-text-body><%= text %></div>
+  <button type="button" class="btn btn-link btn-sm px-0 py-1" aria-expanded="false" aria-controls="<%= id %>" hidden>展开全文</button>
+</div>

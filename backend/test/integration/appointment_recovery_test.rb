@@ -272,6 +272,8 @@ class AppointmentRecoveryTest < ActionDispatch::IntegrationTest
     assert_redirected_to admins_order_path(row, page: 3, payment_status: "paid", anchor: "recovery-#{row.id}")
     follow_redirect!
     assert_select "#recovery-#{row.id}", text: /待核准/
+    %w[争议始于 应保留 拟新增追回].each { |label| assert_select "#recovery-#{row.id} .card-body dt", text: label }
+    assert_select "#recovery-#{row.id} .timeline dt", text: "办理依据"
     assert_select "[data-bs-target*='-approved-']", count: 0
     approval = fields.except(:amount).merge(version: row.reload.lock_version, decision: "approved", reference: "1")
     post path, params: { recovery_review: approval }

@@ -18,6 +18,7 @@ document.addEventListener("DOMContentLoaded", () => {
       if (!tab) return;
       synchronizing = true;
       try { await window.tabler.Tab.getOrCreateInstance(tab).show(); } finally { synchronizing = false; }
+      if (target?.classList.contains("collapse")) window.tabler.Collapse.getOrCreateInstance(target, { toggle: false }).show();
       if (target && target !== pane) requestAnimationFrame(() => target.scrollIntoView({ block: "start", behavior: "instant" }));
     }
 
@@ -26,6 +27,10 @@ document.addEventListener("DOMContentLoaded", () => {
         history.pushState(null, "", event.target.dataset.bsTarget);
       }
     });
+    // Remember an opened review list so Back from an original order restores it.
+    const reviews = document.getElementById("public-review-list");
+    reviews?.addEventListener("shown.bs.collapse", () => history.replaceState(history.state, "", "#public-review-list"));
+    reviews?.addEventListener("hidden.bs.collapse", () => history.replaceState(history.state, "", "#public-rating"));
     window.addEventListener("hashchange", () => showSection());
     window.addEventListener("popstate", () => showSection());
     showSection(true);

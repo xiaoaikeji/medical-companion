@@ -14,27 +14,14 @@
 <%= render layout: "admins/shared/review_impacts", locals: { cash: data["cash"], amount: plan["amount_cents"],
       choice: choice, trial: trial, draft: @extra_draft } do %>
   <div class="list-group-item bg-transparent px-0 py-3">
-    <div class="row g-3">
-      <div class="col-md-6">
-        <h3 class="h4 mb-2 d-flex align-items-center gap-2">
-          <%= render "layouts/admins/icon", name: :history, icon_class: "text-secondary" %>本段履行
-        </h3>
-        <div><%= segment %> · <%= status %></div>
-        <div class="text-secondary mt-1"><%= actual %></div>
-      </div>
-      <div class="col-md-6 text-break">
-        <% if finding.present? %>
-          <h3 class="h4 mb-2">核定依据</h3>
-          <div><%= finding %></div>
-          <% if data.dig("finding", "refund_target") %>
-            <div class="text-secondary mt-1">核定退款 <%= order_amount(data.dig("finding", "refund_target")) %> · 核定佣金 <%= financial_amount(data.dig("finding", "commission_cents")) %></div>
-          <% end %>
-        <% else %>
-          <h3 class="h4 mb-2">本段支付单号</h3>
-          <div><%= row.payment_no %></div>
-        <% end %>
-      </div>
-    </div>
+    <% history = { "本段履行" => safe_join([ tag.div("#{segment} · #{status}"), tag.div(actual, class: "text-secondary") ]) }
+       if finding.present?
+         target = data.dig("finding", "refund_target")
+         history["核定依据"] = safe_join([ tag.div(finding), (tag.div("核定退款 #{order_amount(target)} · 核定佣金 #{financial_amount(data.dig('finding', 'commission_cents'))}", class: "text-secondary") if target) ].compact)
+       else
+         history["本段支付单号"] = row.payment_no
+       end %>
+    <%= render "admins/shared/field_rows", fields: history %>
   </div>
   <div class="list-group-item bg-transparent px-0 py-3">
     <div class="row g-3">
