@@ -8,6 +8,8 @@ import { privatePage, user, selection, back, go, toast } from '@/store/local.js'
 import { familyError, saveFamily, canRemove, familyHint } from '@/utils/family.js'
 
 const valid = privatePage()
+const editing = false
+const hasPhone = false
 const editTheme = computed(() => thirdAppearance.value ? 'care-third' : '')
 // #endif
 const panel = ref('')
@@ -210,11 +212,26 @@ const editTheme = ''
 import { useFamilyDirectory } from './directory.js'
 import { familyHint } from '@/utils/family-hint.js'
 
-const editTitle = '新建档案'
 const saveTitle = '保存档案'
 const sensitive = true
-const { valid, status, failed, reload, matches, previousSelf, people, save } =
-  useFamilyDirectory({ form, panel, message, expand })
+const extra = reactive({ languages: [], needs: [], clearPhone: false, clearEmergency: false })
+const { valid, status, failed, reload, matches, previousSelf, people, save, detail, editing, editTitle } =
+  useFamilyDirectory({ form, extra, panel, message, expand })
+const hasPhone = computed(() => detail.value?.hasPhone)
+
+function phoneHint(tail) {
+  return (tail ? '尾号 ' + tail : '已保存') + '，留空保留'
+}
+function togglePhone() {
+  form.phone = ''
+  extra.clearPhone = !extra.clearPhone
+}
+function toggleContact() {
+  if (!detail.value?.emergency) return
+  form.emergency = detail.value.emergency.name
+  form.emergencyPhone = ''
+  extra.clearEmergency = !extra.clearEmergency
+}
 // #endif
 </script>
 <template>
@@ -525,7 +542,7 @@ const { valid, status, failed, reload, matches, previousSelf, people, save } =
     <view class="bc-card">
       <view class="bc-title">基础信息</view>
       <view class="bc-row"
-        >姓名 *<input :cursor-spacing="120" class="name" v-model="form.name" maxlength="40" placeholder="服务对象姓名"
+        >姓名 *<input :cursor-spacing="120" class="name" v-model="form.name" :maxlength="editing ? 100 : 40" placeholder="服务对象姓名"
       /></view>
       <view class="bc-row">与我的关系<input :cursor-spacing="120" v-model="form.relation" placeholder="选填，也可点下方标签" /></view>
       <view class="bc-options"
@@ -543,7 +560,16 @@ const { valid, status, failed, reload, matches, previousSelf, people, save } =
           >出生日期<text>{{ form.birthday || '选填 ›' }}</text></view
         ></picker
       >
-      <view class="bc-row"
+      <!-- #ifndef PEIZHEN_PREVIEW -->
+      <view v-if="editing && form.birthday" class="bc-row bc-link" @tap="form.birthday = ''">清空出生日期</view>
+      <view v-if="hasPhone" class="bc-row">
+        联系电话
+        <text v-if="extra.clearPhone" class="bc-note">保存后清空</text>
+        <input v-else :cursor-spacing="120" password v-model="form.phone" type="number" :placeholder="phoneHint(detail.phoneTail)" />
+        <text class="bc-link" @tap="togglePhone">{{ extra.clearPhone ? '保留' : '清空' }}</text>
+      </view>
+      <!-- #endif -->
+      <view v-if="!hasPhone" class="bc-row"
         >联系电话<input :cursor-spacing="120" password v-model="form.phone" type="number" placeholder="选填，可不留手机"
       /></view>
     </view>
@@ -551,13 +577,36 @@ const { valid, status, failed, reload, matches, previousSelf, people, save } =
       <view class="bc-between expand" @tap="expand = !expand"
         >照护与紧急联系人<text class="bc-link">{{ expand ? '收起' : '展开' }}</text></view
       >
-      <template v-if="expand"
-        ><view class="bc-row">语言偏好<input :cursor-spacing="120" v-model="form.language" placeholder="选填" /></view
-        ><view class="bc-row">行动能力<input :cursor-spacing="120" v-model="form.mobility" placeholder="选填" /></view
-        ><view class="bc-row">照护需求<input :cursor-spacing="120" v-model="form.needs" placeholder="选填" /></view>
+      <template v-if="expand">
+        <view class="bc-row">语言偏好<input :cursor-spacing="120" v-model="form.language" placeholder="选填" /></view>
+        <!-- #ifndef PEIZHEN_PREVIEW -->
+        <view v-for="(_, i) in extra.languages" :key="'language'+i" class="bc-row">
+          语言偏好 {{ i + 2 }}<input :cursor-spacing="120" v-model="extra.languages[i]" placeholder="留空移除此项" />
+        </view>
+        <view v-if="editing" class="bc-row bc-link" @tap="extra.languages.push('')">＋ 添加语言</view>
+        <!-- #endif -->
+        <view class="bc-row">行动能力<input :cursor-spacing="120" v-model="form.mobility" placeholder="选填" /></view>
+        <view class="bc-row">照护需求<input :cursor-spacing="120" v-model="form.needs" placeholder="选填" /></view>
+        <!-- #ifdef PEIZHEN_PREVIEW -->
         <view class="bc-row">紧急联系人<input :cursor-spacing="120" v-model="form.emergency" placeholder="选填" /></view
-        ><view class="bc-row">紧急电话<input :cursor-spacing="120" password v-model="form.emergencyPhone" placeholder="选填" /></view
-      ></template>
+        ><view class="bc-row">紧急电话<input :cursor-spacing="120" password v-model="form.emergencyPhone" placeholder="选填" /></view>
+        <!-- #endif -->
+        <!-- #ifndef PEIZHEN_PREVIEW -->
+        <view v-for="(_, i) in extra.needs" :key="'need'+i" class="bc-row">
+          照护需求 {{ i + 2 }}<input :cursor-spacing="120" v-model="extra.needs[i]" placeholder="留空移除此项" />
+        </view>
+        <view v-if="editing" class="bc-row bc-link" @tap="extra.needs.push('')">＋ 添加照护需求</view>
+        <template v-if="!extra.clearEmergency">
+          <view class="bc-row">紧急联系人<input :cursor-spacing="120" v-model="form.emergency" placeholder="选填" /></view>
+          <view class="bc-row">紧急电话<input :cursor-spacing="120" password v-model="form.emergencyPhone"
+            :placeholder="detail && detail.emergency ? phoneHint(detail.emergency.phoneTail) : '选填'" /></view>
+        </template>
+        <view v-if="detail && detail.emergency" class="bc-row" @tap="toggleContact">
+          <text v-if="extra.clearEmergency" class="bc-note">保存后清空联系人和电话</text>
+          <text class="bc-link">{{ extra.clearEmergency ? '保留' : '清空紧急联系人和电话' }}</text>
+        </view>
+        <!-- #endif -->
+      </template>
     </view>
     <!-- #ifdef PEIZHEN_PREVIEW -->
     <view v-if="form.id" class="bc-card"

@@ -63,12 +63,13 @@ function docSummary(p) {
   const count = Number(Boolean(p.documents?.identity)) + Number(Boolean(p.documents?.medical))
   return count ? `已保存 ${count} 项` : '查看或补充'
 }
+const openEdit = choose
 // #endif
 // #ifndef PEIZHEN_PREVIEW
 import { useFamilyDirectory } from './directory.js'
 import { familyHint } from '@/utils/family-hint.js'
 
-const { valid, people, limit, canAdd, restriction, openAdd, status, failed, reload } = useFamilyDirectory()
+const { valid, people, limit, canAdd, restriction, openAdd, openEdit, status, failed, reload } = useFamilyDirectory()
 const listTitle = '家庭档案'
 const listNote = privacyNote
 // #endif
@@ -187,9 +188,7 @@ const listNote = privacyNote
     <view v-if="!canAdd" class="bc-alert bc-spaced">{{ restriction }}</view>
     <!-- #endif -->
     <view class="bc-card person" v-for="p in people" :key="p.id">
-      <!-- #ifdef PEIZHEN_PREVIEW -->
-      <view class="choose" hover-class="bc-press" @tap="choose(p.id)">
-      <!-- #endif -->
+      <view class="choose" :hover-class="limit ? 'bc-press' : 'none'" @tap="openEdit(p.id)">
       <view class="bc-between">
         <view class="bc-icon bc-default-avatar" aria-hidden="true" />
         <view class="bc-grow"
@@ -201,9 +200,12 @@ const listNote = privacyNote
         <!-- #ifdef PEIZHEN_PREVIEW -->
         <text class="bc-link">{{ pick ? '选择' : '编辑' }} ›</text>
         <!-- #endif -->
+        <!-- #ifndef PEIZHEN_PREVIEW -->
+        <text v-if="limit" class="bc-link">编辑 ›</text>
+        <!-- #endif -->
+      </view>
       </view>
       <!-- #ifdef PEIZHEN_PREVIEW -->
-      </view>
       <view class="bc-row docs" @tap="go('family/documents', { id: p.id })"
         >证件管理<text class="bc-link">查看或补充 ›</text></view
       >
