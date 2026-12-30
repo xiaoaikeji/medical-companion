@@ -1,6 +1,7 @@
 <script setup>
 import DetailThird from './components/detail_third.vue'
 import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
+// #ifdef PEIZHEN_PREVIEW
 import { pointsUnavailable } from '@/utils/benefit-display.js'
 import { computed, ref, watch } from 'vue'
 import { onLoad, onShow, onHide, onUnload } from '@dcloudio/uni-app'
@@ -19,8 +20,14 @@ import {commission,verifyPayee} from '@/utils/income.js'
 import {payments} from '@/utils/refunds.js'
 import {records,synchronizeOrders} from '@/store/local.js'
 import { startService, resolve, confirmCompletion, cancel } from '@/utils/fulfillment.js'
+// #endif
+// #ifndef PEIZHEN_PREVIEW
+import { useAppointmentDetail as currentOrder } from './live-detail.js'
+// #endif
 
-const { order, card, open } = currentOrder()
+const detail = currentOrder()
+// #ifdef PEIZHEN_PREVIEW
+const { order, card, open } = detail
 const panel = ref(''),
   message = ref(''),
   reason = ref(''),cancelText=ref(''),
@@ -470,8 +477,13 @@ function again() {
   if (thirdAppearance.value && (!order.value || !terminal(order.value))) return
   go('booking/index', { again: order.value.no, id: order.value.item.id })
 }
+// #endif
+// #ifndef PEIZHEN_PREVIEW
+const { receipt, message: statusText, failed, reload } = detail
+// #endif
 </script>
 <template>
+  <!-- #ifdef PEIZHEN_PREVIEW -->
   <page-meta :page-style="panel ? 'overflow:hidden' : ''" />
   <view class="care-page bc" :class="{ 'care-second': secondOrder, 'order-third': thirdAppearance }" v-if="order">
     <view class="care-header"><custom-page-header :inverse="!itemized" back title="订单详情" /></view>
@@ -828,9 +840,55 @@ function again() {
     <custom-page-status kind="lock" theme-class="care-state" title="当前订单不可访问"
       primary="我的订单" @primary="openOrders('全部')" />
   </view>
+  <!-- #endif -->
+  <!-- #ifndef PEIZHEN_PREVIEW -->
+  <view class="care-page bc receipt" :class="{ 'care-second': secondAppearance, 'order-third': thirdAppearance }">
+    <view class="care-header"><custom-page-header :inverse="!secondAppearance && !thirdAppearance" back title="订单详情" /></view>
+    <template v-if="receipt">
+      <detail-third v-if="thirdAppearance" :trip="receipt.trip" />
+      <template v-else>
+        <view :class="secondAppearance ? 'timeline' : 'bc-hero'">
+          <view class="bc-head status">{{ receipt.trip.title }}</view>
+          <view v-if="receipt.trip.note" class="bc-sub">{{ receipt.trip.note }}</view>
+        </view>
+        <view class="bc-card itinerary">
+          <view :class="secondAppearance ? 'service-line' : 'bc-title'">{{ receipt.trip.name }}</view>
+          <view v-if="secondAppearance && receipt.trip.time" class="stop">
+            <image src="/static/care/clock.png" aria-hidden="true" />{{ receipt.trip.time }}
+          </view>
+          <view v-else-if="receipt.trip.time" class="bc-row">
+            {{ receipt.trip.expected ? '期望时间' : '预约时间' }}<text>{{ receipt.trip.time }}</text>
+          </view>
+        </view>
+      </template>
+      <view class="bc-card">
+        <view class="bc-title">费用与订单</view>
+        <view class="bc-row total">
+          <view>原单应付<view class="method">{{ receipt.payment }}</view></view>
+          <text class="bc-money">{{ receipt.due }}</text>
+        </view>
+        <view class="bc-row">原单实付<text>{{ receipt.paid }}</text></view>
+        <view class="bc-row refund-result">
+          退款状态<text class="bc-val">{{ receipt.refund }} · 已退 {{ receipt.returned }}</text>
+        </view>
+        <view class="bc-row">订单号<text class="no">{{ receipt.number }}</text></view>
+        <view class="bc-row">下单时间<text>{{ receipt.created }}</text></view>
+        <view v-if="receipt.completed" class="bc-row">完成时间<text>{{ receipt.completed }}</text></view>
+      </view>
+    </template>
+    <custom-page-status v-else compact theme-class="care-state" :title="statusText"
+      :primary="failed ? '重新加载' : ''" @primary="reload" />
+  </view>
+  <!-- #endif -->
 </template>
 <style scoped lang="scss">
 @import "./case.scss";
+/* #ifndef PEIZHEN_PREVIEW */
+.receipt { padding-bottom:calc(24rpx + env(safe-area-inset-bottom)); overflow-wrap:anywhere; }
+.receipt .total { flex-wrap:wrap; }
+.receipt .total .bc-money { margin-left:auto; max-width:100%; white-space:normal; }
+.receipt .itinerary .service-line:last-child { margin-bottom:0; }
+/* #endif */
 .timeline { background:linear-gradient(white,#fff2e7); padding:2rpx 32rpx 60rpx; }
 .timeline .status { color:var(--care-text); font-size:42rpx; }
 .timeline .bc-sub,.timeline .hint { color:var(--care-link); font-size:max(13px,25rpx); line-height:1.55; }

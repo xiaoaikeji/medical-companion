@@ -1,33 +1,54 @@
 <script setup>
+// #ifdef PEIZHEN_PREVIEW
 import { ref } from 'vue'
+const broken = ref(false)
+// #endif
 
 // 只接收本次行程的展示字段。原单、收款、材料和所有操作留在路由页。
 defineProps({ trip: Object, clock: String })
-const broken = ref(false)
 </script>
 
 <template>
   <view class="overview">
     <view class="headline">
+      <!-- #ifdef PEIZHEN_PREVIEW -->
       <image src="/static/care/c-clinic.svg" mode="aspectFit" class="clinic" aria-hidden="true" />
+      <!-- #endif -->
+      <!-- #ifndef PEIZHEN_PREVIEW -->
+      <image src="/static/care/c-city.svg" mode="aspectFit" class="clinic" aria-hidden="true" />
+      <!-- #endif -->
       <view class="state">{{ trip.title }}</view>
+      <!-- #ifdef PEIZHEN_PREVIEW -->
       <view v-if="clock" class="clock"><view class="dial" aria-hidden="true" />剩余付款时间 {{ clock }}</view>
+      <!-- #endif -->
       <view v-if="trip.note" class="hint">{{ trip.note }}</view>
     </view>
     <view class="ticket">
       <view class="project">
+        <!-- #ifdef PEIZHEN_PREVIEW -->
         <image v-if="trip.photo && !broken" :src="trip.photo" mode="aspectFill" class="photo" aria-hidden="true" @error="broken = true" />
+        <!-- #endif -->
         <view class="body">
           <view class="name">{{ trip.name }}</view>
+          <!-- #ifdef PEIZHEN_PREVIEW -->
           <view class="person"><text v-if="trip.region">{{ trip.region }}</text><text v-if="trip.patient">服务对象　{{ trip.patient }}</text></view>
+          <!-- #endif -->
         </view>
       </view>
+      <!-- #ifdef PEIZHEN_PREVIEW -->
       <view class="cut" />
       <view class="line"><text>{{ trip.expected ? '期望时间' : '预约时间' }}</text><view>{{ trip.time || '待补时间' }}</view></view>
       <view class="line"><text>服务地点</text><view>{{ trip.location || '待确认地点' }}</view></view>
       <view v-if="trip.worker" class="line"><text>{{ trip.role }}</text><view>{{ trip.worker }}</view></view>
       <view v-if="trip.contact" class="line"><text>本单联系人</text><view>已填写 · 仅本单有效</view></view>
       <view v-if="trip.task" class="line"><text>办理事项</text><view>{{ trip.task }}<text v-if="trip.delivery"> · {{ trip.delivery }}</text></view></view>
+      <!-- #endif -->
+      <!-- #ifndef PEIZHEN_PREVIEW -->
+      <template v-if="trip.time">
+        <view class="cut" />
+        <view class="line"><text>{{ trip.expected ? '期望时间' : '预约时间' }}</text><view>{{ trip.time }}</view></view>
+      </template>
+      <!-- #endif -->
     </view>
   </view>
 </template>
