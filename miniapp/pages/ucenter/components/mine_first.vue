@@ -15,9 +15,9 @@ defineProps({
   // #endif
 })
 const emit = defineEmits([
-  'login', 'logout', 'edit', 'avatar', 'phone', 'denied', 'failed', 'family', 'saved', 'member',
+  'login', 'logout', 'edit', 'avatar', 'phone', 'denied', 'failed', 'family', 'saved', 'member', 'orders',
   // #ifdef PEIZHEN_PREVIEW
-  'roles', 'dismiss', 'staff', 'cards', 'card', 'orders', 'join', 'income', 'scenario',
+  'roles', 'dismiss', 'staff', 'cards', 'card', 'join', 'income', 'scenario',
   // #endif
 ])
 </script>
@@ -86,6 +86,9 @@ const emit = defineEmits([
     </template>
     <!-- #endif -->
     <view v-if="account && (previewMenu || familyReady)" class="bc-panel sec menu">
+      <!-- #ifndef PEIZHEN_PREVIEW -->
+      <view class="mi" hover-class="touch" aria-role="button" @tap="emit('orders')"><image class="art" :src="careIcons.calendar" /><text class="mn">我的订单</text><image class="marrow" :src="careIcons.arrow" /></view>
+      <!-- #endif -->
       <view class="mi family" hover-class="touch" @tap="emit('family')"><image class="art" :src="careIcons.person" /><text class="mn">常用就诊人</text><text class="mdesc">管理家人就诊信息</text><image class="marrow" :src="careIcons.arrow" /></view>
       <view class="mi saved end" hover-class="touch" @tap="emit('saved')"><image class="art" :src="careIcons.favorite" /><text class="mn">我的收藏</text><image class="marrow" :src="careIcons.arrow" /></view>
     </view>

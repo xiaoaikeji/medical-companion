@@ -12,7 +12,8 @@ export function useBuyerArea() {
   const failed = ref(false)
   const panel = shallowRef(null)
   let visible = false
-  const role = currentBuyerRole()
+  // 应用配置刷新时，身份暂时不可用。等首次读到有效配置再绑定，此后只允许原身份。
+  let role = configurationStatus.value === 'ready' ? currentBuyerRole() : undefined
   let owner = profile.value?.user_no
   let generation = 0
 
@@ -26,7 +27,8 @@ export function useBuyerArea() {
     blocked.value = '账号或应用已变化，请返回后重新进入'
   }
   function matches() {
-    return signedIn.value && isSessionAppCurrent() && !blocked.value && currentBuyerRole() === role &&
+    return signedIn.value && isSessionAppCurrent() && !blocked.value &&
+      (configurationStatus.value !== 'ready' || role === undefined || currentBuyerRole() === role) &&
       configurationStatus.value !== 'disabled' && (!owner || owner === profile.value?.user_no)
   }
   watch([signedIn, () => profile.value?.user_no, configurationStatus], () => {
@@ -45,6 +47,7 @@ export function useBuyerArea() {
       if (ticket !== generation) return
       if (!matches()) return stop()
       if (configurationStatus.value !== 'ready') throw Error()
+      if (role === undefined) role = currentBuyerRole()
       if (!owner || unverifiedRenewals.value) await readProfile()
       if (ticket !== generation) return
       if (!matches()) return stop()

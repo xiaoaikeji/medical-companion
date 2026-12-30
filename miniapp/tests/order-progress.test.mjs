@@ -66,6 +66,7 @@ test('C17 下单后不申请订阅或要求关注，仍从付款结果进入原�
 
 test('外观 C · 本人列表只增加本地项目图，换号收回旧摘要和动作，零单与空筛选分开', () => {
   const script = readFileSync(new URL('../pages/orders/index.vue', import.meta.url), 'utf8')
+    .replace(/\/\/ #ifndef PEIZHEN_PREVIEW[\s\S]*?\/\/ #endif/g, '')
     .split('</script>')[0].replace('<script setup>', '').replace(/^import .*$/gm, '')
   const local = { ...orders[0], patient: '示例姓名', phone: '勿展示', item: { photo: '/static/care/fullday.jpg' } }
   const all = [local, { ...orders[2], item: { photo: 'https://example.invalid/image' } }, ...orders.filter(o => o.owner === 'other')]

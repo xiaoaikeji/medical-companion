@@ -5,46 +5,46 @@ import { asBuyer, currentBuyerRole, isSessionAppCurrent, profile, readProfile, r
 import { checkAppAccess } from '@/utils/app-access.js'
 import { localTime } from '@/utils/format.js'
 import { readAppointment } from '@/request/appointments.js'
+import { readAppointmentMaterials, readAppointmentCompletion } from '@/request/appointment-progress.js'
+import { readAppointmentFeedbackStatus } from '@/request/appointment-feedback-status.js'
+import { states, payments, refunds, amount } from './display.js'
 
-// 分别展示原单的履约、支付和退款。取消不代表退款，权益结清也不等于现金支付。
-const states = {
-  coordinating: '待客服协调', pending_payment: '待支付', pending_settlement: '待权益结清',
-  pending_confirmation: '待确认', scheduled: '待服务', in_service: '服务中',
-  pending_completion: '待用户确认完成', completed: '已完成', cancelled: '已取消',
-}
-const payments = {
-  unpaid: '未支付', paying: '支付中', paid: '已支付', covered: '权益结清',
-  closed: '未付关闭', settling: '待权益结清', review: '待核账',
-}
-const refunds = { none: '无退款', processing: '退款中', partial: '部分退款', full: '全部退款' }
+const materials = { none: '无需材料', missing: '待补材料', waiting: '接单后授权', consent: '待逐项授权', ready: '材料已齐' }
 const time = value => localTime(Date.parse(value))
-
-// 请求层已核过非负安全整数，直接按分分隔，避免大额浮点舍入。
-function amount(cents) {
-  const digits = String(cents).padStart(3, '0')
-  return '¥' + digits.slice(0, -2) + (digits.endsWith('00') ? '' : '.' + digits.slice(-2))
-}
+const price = cents => '¥' + amount(cents)
 
 function summary(row) {
   const payment = row.payment_status
   return {
-    trip: {
-      title: states[row.status], name: row.service_name,
-      expected: row.status === 'coordinating', time: row.scheduled_at && time(row.scheduled_at),
-      note: payment === 'review' || payment === 'paying' ? '付款结果核实中，请勿重复付款' : '',
-    },
-    number: row.number, created: time(row.created_at), completed: row.completed_at && time(row.completed_at),
-    payment: payments[payment], due: row.amount_due === null ? '待确定' : amount(row.amount_due),
-    paid: row.paid === null ? '待核实' : amount(row.paid),
-    refund: refunds[row.refund_status], returned: amount(row.refunded),
+    no: row.number, status: states[row.status], name: row.service_name,
+    expected: row.status === 'coordinating', time: row.scheduled_at && time(row.scheduled_at),
+    note: payment === 'review' || payment === 'paying' ? '付款结果核实中，请勿重复付款' : '',
+    created: time(row.created_at), completed: row.completed_at && time(row.completed_at),
+    payment: payments[payment], due: row.amount_due === null ? '待确定' : price(row.amount_due),
+    paid: row.paid === null ? '待核实' : price(row.paid),
+    refund: refunds[row.refund_status], returned: row.refunded > 0 ? price(row.refunded) : null,
   }
 }
 
+function canCheckMaterials(row) {
+  return ['pending_confirmation', 'scheduled'].includes(row.status) && !row.completed_at &&
+    row.amount_due !== null && ['paid', 'covered'].includes(row.payment_status) &&
+    row.refund_status === 'none' && row.refunded === 0
+}
+
 export function useAppointmentDetail() {
-  const receipt = shallowRef(null)
+  const order = shallowRef(null)
+  const journey = computed(() => {
+    if (!order.value) return null
+    const { status, name, expected, time, note } = order.value
+    return { title: status, name, expected, time, note }
+  })
+  const progress = shallowRef([])
+  const progressError = ref('')
   const blocked = ref('')
-  const failed = ref(false)
-  const message = computed(() => blocked.value || (failed.value ? '暂时无法读取订单' : '正在读取订单…'))
+  const problem = ref('')
+  const failed = computed(() => !!problem.value)
+  const message = computed(() => blocked.value || problem.value || '正在读取订单…')
   const renewal = unverifiedRenewals.value
   let owner = profile.value?.user_no
   let role = currentBuyerRole()
@@ -52,8 +52,13 @@ export function useAppointmentDetail() {
 
   function clear() {
     epoch++
-    receipt.value = null
-    failed.value = false
+    order.value = null
+    progress.value = []
+    progressError.value = problem.value = ''
+  }
+  function retry(reason = '暂时无法读取订单') {
+    clear()
+    problem.value = reason
   }
   function stop(reason) {
     blocked.value = reason
@@ -70,13 +75,13 @@ export function useAppointmentDetail() {
     return !blocked.value
   }
   function current(ticket) {
-    return visible && ticket === epoch && allowed()
+    if (!visible || ticket !== epoch || !allowed()) return false
+    if (configurationStatus.value === 'ready') return true
+    retry()
+    return false
   }
   watch([signedIn, () => profile.value?.user_no, configurationStatus, unverifiedRenewals], () => {
-    if (allowed() && receipt.value && configurationStatus.value !== 'ready') {
-      clear()
-      failed.value = true
-    }
+    if (allowed() && order.value && configurationStatus.value !== 'ready') retry()
   }, { flush: 'sync' })
   onLoad((query = {}) => {
     const keys = Object.keys(query || {})
@@ -99,7 +104,6 @@ export function useAppointmentDetail() {
     try {
       await checkAppAccess()
       if (!current(ticket)) return
-      if (configurationStatus.value !== 'ready') throw Error()
       if (!profile.value?.user_no) await readProfile()
       if (!current(ticket)) return
       owner = profile.value?.user_no
@@ -110,12 +114,60 @@ export function useAppointmentDetail() {
       role = buyer
       const row = await asBuyer(role, readAppointment, number)
       if (!current(ticket)) return
-      receipt.value = summary(row)
+      order.value = summary(row)
+      await readProgress(row, ticket)
     } catch (error) {
       if (!current(ticket)) return
       if (error?.statusCode === 403 || error?.statusCode === 404) return stop('当前订单不可访问')
-      failed.value = true
+      retry()
     }
   }
-  return { receipt, message, failed, reload }
+
+  async function readProgress(row, ticket) {
+    const checklist = canCheckMaterials(row)
+    if (!checklist && !['pending_completion', 'completed'].includes(row.status)) return
+    let checkingFeedback = false
+    try {
+      const result = await asBuyer(role, checklist ? readAppointmentMaterials : readAppointmentCompletion, number)
+      if (!current(ticket)) return
+      // 各接口独立加锁。只有同一原单、同一版本的进度才能和本次金额一起展示。
+      if (result.number !== number || result.version !== row.version ||
+          (!checklist && (result.state !== row.status || result.completed_at !== row.completed_at))) {
+        return retry('订单已变化，请重新加载')
+      }
+      if (checklist) {
+        const lines = [{ label: '本单材料', value: materials[result.progress] }]
+        if (result.due_at && ['missing', 'consent'].includes(result.progress)) {
+          lines.push({ label: '补交截止', value: time(result.due_at) })
+        }
+        progress.value = lines
+        return
+      }
+
+      const lines = [{ label: '服务结束', value: time(result.ended_at) }]
+      if (result.state === 'pending_completion') {
+        lines.push({ label: '自动确认', value: result.paused ? '已暂停' : time(result.due_at) })
+      }
+      progress.value = lines
+      if (result.label === '提前结束，已处理') {
+        order.value = { ...order.value, status: result.label }
+        return
+      }
+
+      // 只验本轮是否提交，反馈正文、照片和已读操作不在详情页读取范围内。
+      checkingFeedback = true
+      const feedback = await asBuyer(role, readAppointmentFeedbackStatus, { owner, number, version: row.version })
+      if (!current(ticket)) return
+      progress.value = [...lines, { label: '服务反馈', value: feedback.status === 'submitted' ? '已提交' : '选填，已跳过' }]
+    } catch (error) {
+      if (!current(ticket)) return
+      if (error?.statusCode === 403) return stop('当前订单不可访问')
+      if (error?.statusCode === 409) return retry('订单进度待核实，请重新加载')
+      // 清单尚未核定、服务中断未提交反馈等情形可返回 404，不据此推断无需材料或已跳过。
+      if (error?.statusCode === 404 && (checklist || checkingFeedback)) return
+      const section = checkingFeedback ? '反馈状态' : checklist ? '材料进度' : '完成进度'
+      progressError.value = section + '暂时无法核实'
+    }
+  }
+  return { order, journey, progress, progressError, message, failed, reload }
 }

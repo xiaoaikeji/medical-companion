@@ -1,9 +1,10 @@
 <script setup>
-defineProps({ rows: Array, state: String, filter: String, now: Number })
+defineProps({ rows: Array, state: String, filter: String, now: Number, message: String, hint: String, retryable: Boolean })
 const emit = defineEmits(['more', 'retry', 'visit'])
 </script>
 
 <template>
+  <!-- #ifdef PEIZHEN_PREVIEW -->
   <view v-if="state === 'loading' || state === 'idle'" class="blank" role="status">正在加载订单…</view>
   <view v-else-if="state === 'error'" class="blank failure">
     <view class="failure-icon">!</view>
@@ -39,6 +40,42 @@ const emit = defineEmits(['more', 'retry', 'visit'])
       </view>
     </view>
   </view>
+  <!-- #endif -->
+  <!-- #ifndef PEIZHEN_PREVIEW -->
+  <view v-if="state === 'loading' || state === 'idle'" class="blank" role="status">正在加载订单…</view>
+  <view v-else-if="state === 'guest' || state === 'role_denied' || state === 'blocked' || state === 'error'" class="blank failure">
+    <view class="failure-icon">!</view>
+    <view>{{ message || '订单加载失败' }}</view>
+    <view v-if="hint">{{ hint }}</view>
+    <view v-if="retryable" class="action retry" aria-role="button" hover-class="pressed" @tap="emit('retry')">重新加载</view>
+  </view>
+  <view v-else-if="!rows.length" class="blank">
+    <image class="receipt" src="/static/care/order-blank.svg" aria-hidden="true" />
+    <view>暂无订单</view>
+  </view>
+  <view v-else class="records">
+    <view v-for="(o,i) in rows" :id="'order-' + i" :key="o.no" class="record" hover-class="pressed" :hover-stay-time="65" @tap="emit('visit', o)">
+      <view class="top">
+        <text>订单号 {{ o.no }}</text>
+        <text class="status" :class="{ muted: o.doneTone }">{{ o.status }}</text>
+      </view>
+      <view class="subject">{{ o.name }}</view>
+      <view class="line"><text>{{ o.timeTitle }}</text>{{ o.scheduledLabel }}</view>
+      <view class="line"><text>下单时间</text>{{ o.createdLabel }}</view>
+      <view class="line"><text>支付状态</text>{{ o.paymentLabel }}</view>
+      <view class="line"><text>退款状态</text>{{ o.refundLabel }}</view>
+      <view class="bottom">
+        <view class="total">
+          <text v-if="o.hasAmount" class="amount">¥{{ o.amountLabel }}</text>
+          <text v-else>金额{{ o.amountLabel }}</text>
+        </view>
+        <view class="buttons">
+          <view class="action open">查看详情 ›</view>
+        </view>
+      </view>
+    </view>
+  </view>
+  <!-- #endif -->
 </template>
 <style scoped>
 .blank { text-align:center; color:var(--care-muted); font-size:25rpx; padding-top:46rpx; }

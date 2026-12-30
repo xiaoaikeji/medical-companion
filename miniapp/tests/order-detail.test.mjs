@@ -13,7 +13,8 @@ function readTabIcon(name) {
   const shared = 'static/care/tabbar/' + name
   return read(existsSync(new URL('../' + shared, import.meta.url)) ? shared : 'mock/art/tabbar/' + name)
 }
-const setup = file => file.split('<script setup>')[1].split('</script>')[0].replace(/^import .*$/gm, '')
+const setup = file => file.split('<script setup>')[1].split('</script>')[0]
+  .replace(/\/\/ #ifndef PEIZHEN_PREVIEW[\s\S]*?\/\/ #endif/g, '').replace(/^import .*$/gm, '')
 const computed = fn => ({ get value() { return fn() } })
 const noop = () => {}
 const page = read('pages/orders/detail.vue')

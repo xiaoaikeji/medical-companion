@@ -3,8 +3,10 @@ import { careIcons } from '@/config/care-icons.js'
 import ListThird from './components/list_third.vue'
 import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
 import ListSecond from './components/list_second.vue'
+import { onPullDownRefresh } from '@dcloudio/uni-app'
+// #ifdef PEIZHEN_PREVIEW
 import { computed, watch, ref } from 'vue'
-import { onShow, onHide, onUnload, onPullDownRefresh } from '@dcloudio/uni-app'
+import { onShow, onHide, onUnload } from '@dcloudio/uni-app'
 import { filters, orderCard } from '@/utils/orders.js'
 import { configurationStatus } from '@/store/app-configuration.js'
 import { handleTabShow, requestTabLogin } from '@/utils/guest-tab.js'
@@ -55,9 +57,19 @@ onShow(() => {
 onPullDownRefresh(async () => {
   try { await fetchOrders() } finally { uni.stopPullDownRefresh() }
 })
+// #endif
+// #ifndef PEIZHEN_PREVIEW
+import { useLiveOrders } from './live-list.js'
+const { rows, state, statusTitle, statusHint, canRetry, more, loadingMore, moreError,
+  refresh, retry, nextPage, retryMore, visit } = useLiveOrders()
+onPullDownRefresh(async () => {
+  try { await refresh() } finally { uni.stopPullDownRefresh() }
+})
+// #endif
 </script>
 
 <template>
+  <!-- #ifdef PEIZHEN_PREVIEW -->
   <view v-if="preview" class="care-page" :class="{ 'care-second': secondAppearance, 'orders-third': thirdAppearance }">
     <view class="care-header">
       <custom-page-header title="我的订单" :inverse="!secondAppearance && !thirdAppearance" />
@@ -114,6 +126,51 @@ onPullDownRefresh(async () => {
     <view v-if="owner && rows.length && orderState === 'ready'" class="simulate" @longpress="fetchOrders('加载失败')">已显示全部 {{ rows.length }} 笔订单</view>
     <custom-appearance-tab-bar :current="url" />
   </view>
+  <!-- #endif -->
+  <!-- #ifndef PEIZHEN_PREVIEW -->
+  <view class="care-page" :class="{ 'care-second': secondAppearance, 'orders-third': thirdAppearance }">
+    <view class="care-header">
+      <custom-page-header title="我的订单" :inverse="!secondAppearance && !thirdAppearance" back />
+    </view>
+    <list-third v-if="thirdAppearance" :rows="rows" :state="state" :message="statusTitle" :hint="statusHint"
+      :retryable="canRetry" @visit="visit" @retry="retry" />
+    <list-second v-else-if="secondAppearance" :rows="rows" :state="state" :message="statusTitle" :hint="statusHint"
+      :retryable="canRetry" @visit="visit" @retry="retry" />
+    <custom-page-status v-else-if="state === 'guest' || state === 'role_denied'" theme-class="care-state" kind="lock"
+      :title="statusTitle" :description="statusHint" />
+    <custom-page-status v-else-if="state === 'blocked'" theme-class="care-state" kind="error" :title="statusTitle" />
+    <custom-page-status v-else-if="state === 'error'" theme-class="care-state" kind="error"
+      :title="statusTitle || '订单加载失败'" :description="statusHint || '请稍后重试'" primary="重新加载" @primary="retry" />
+    <custom-page-status v-else-if="state === 'loading' || state === 'idle'" theme-class="care-state" kind="loading" title="正在加载订单…" />
+    <custom-page-status v-else-if="!rows.length" theme-class="care-state" kind="empty"
+      title="暂无订单" description="当前账号暂无预约订单" />
+    <view v-else>
+      <view v-for="order in rows" :key="order.no" class="bc-panel ocard" @tap="visit(order)">
+        <view class="ohead">
+          <view class="otitle">{{ order.name }}</view>
+          <view class="ostat" :class="{ pay: order.dueTone, done: order.doneTone }">{{ order.status }}</view>
+        </view>
+        <view class="oinfo"><image class="art" :src="careIcons.calendar" />{{ order.timeTitle }} {{ order.scheduledLabel }}</view>
+        <view class="oinfo">支付状态：{{ order.paymentLabel }}</view>
+        <view class="oinfo">退款状态：{{ order.refundLabel }}</view>
+        <view class="metadata"><text>订单号 {{ order.no }}</text><text>{{ order.createdLabel }} 下单</text></view>
+        <view class="ofoot">
+          <view class="amount">
+            <template v-if="order.hasAmount"><text class="currency">¥</text>{{ order.amountLabel }}</template>
+            <text v-else class="estimated">金额{{ order.amountLabel }}</text>
+          </view>
+          <view class="oact" @tap.stop>
+            <view class="obtn-g" hover-class="pressed" aria-role="button" @tap.stop="visit(order)">查看详情</view>
+          </view>
+        </view>
+      </view>
+    </view>
+    <view v-if="state === 'ready' && rows.length && more" class="simulate" aria-role="button" @tap="moreError ? retryMore() : nextPage()">
+      {{ moreError ? '更多订单加载失败，点此重试' : loadingMore ? '正在加载更多订单…' : '已加载 ' + rows.length + '+ 笔订单 · 点此加载更多' }}
+    </view>
+    <view v-else-if="state === 'ready' && rows.length" class="simulate">已显示全部 {{ rows.length }} 笔订单</view>
+  </view>
+  <!-- #endif -->
 </template>
 
 <style scoped>

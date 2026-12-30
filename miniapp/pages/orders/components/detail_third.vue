@@ -11,12 +11,7 @@ defineProps({ trip: Object, clock: String })
 <template>
   <view class="overview">
     <view class="headline">
-      <!-- #ifdef PEIZHEN_PREVIEW -->
       <image src="/static/care/c-clinic.svg" mode="aspectFit" class="clinic" aria-hidden="true" />
-      <!-- #endif -->
-      <!-- #ifndef PEIZHEN_PREVIEW -->
-      <image src="/static/care/c-city.svg" mode="aspectFit" class="clinic" aria-hidden="true" />
-      <!-- #endif -->
       <view class="state">{{ trip.title }}</view>
       <!-- #ifdef PEIZHEN_PREVIEW -->
       <view v-if="clock" class="clock"><view class="dial" aria-hidden="true" />剩余付款时间 {{ clock }}</view>

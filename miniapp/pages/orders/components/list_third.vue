@@ -1,9 +1,10 @@
 <script setup>
-defineProps({ guest: Boolean, disabledAccount: Boolean, rows: Array, state: String, filter: String, now: Number })
+defineProps({ guest: Boolean, disabledAccount: Boolean, rows: Array, state: String, filter: String, now: Number, message: String, hint: String, retryable: Boolean })
 const emit = defineEmits(['login', 'more', 'retry', 'visit'])
 </script>
 
 <template>
+  <!-- #ifdef PEIZHEN_PREVIEW -->
   <view v-if="!guest && (state === 'loading' || state === 'idle')" class="loading" role="status">正在加载订单…</view>
   <view v-else-if="guest || state === 'error' || !rows.length" class="blank">
     <view class="scene" aria-hidden="true">
@@ -58,6 +59,45 @@ const emit = defineEmits(['login', 'more', 'retry', 'visit'])
       </view>
     </view>
   </view>
+  <!-- #endif -->
+  <!-- #ifndef PEIZHEN_PREVIEW -->
+  <view v-if="state === 'loading' || state === 'idle'" class="loading" role="status">正在加载订单…</view>
+  <view v-else-if="state !== 'ready' || !rows.length" class="blank">
+    <view class="scene" aria-hidden="true">
+      <image class="sky" src="/static/care/c-clinic.svg" />
+      <image class="guide" src="/static/care/guide.png" mode="aspectFit" />
+    </view>
+    <view class="heading">{{ state === 'ready' ? '暂无订单' : message || '订单加载失败' }}</view>
+    <view v-if="state === 'ready' || hint" class="hint">{{ state === 'ready' ? '当前账号暂无预约订单' : hint }}</view>
+    <button v-if="retryable && state === 'error'" class="start retry" hover-class="pressed" @tap="emit('retry')">重新加载</button>
+  </view>
+  <view v-else class="records">
+    <view v-for="o in rows" :key="o.no" class="record" hover-class="pressed" :hover-stay-time="60" @tap="emit('visit', o)">
+      <view class="id-row">
+        <text>订单号 {{ o.no }}</text>
+        <text class="status" :class="{ quiet: o.doneTone, due: o.dueTone }">{{ o.status }}</text>
+      </view>
+      <view class="subject">
+        <view class="details">
+          <view class="name">{{ o.name }}</view>
+          <view class="when">{{ o.timeTitle }} {{ o.scheduledLabel }}</view>
+          <view>下单时间 {{ o.createdLabel }}</view>
+          <view>支付状态 {{ o.paymentLabel }}</view>
+          <view>退款状态 {{ o.refundLabel }}</view>
+        </view>
+      </view>
+      <view class="bottom">
+        <view class="price">
+          <text v-if="o.hasAmount" class="amount">{{ o.amountLabel }}<text class="unit">元</text></text>
+          <text v-else>金额{{ o.amountLabel }}</text>
+        </view>
+        <view class="actions">
+          <view class="action open" aria-role="button"><text>查看详情</text></view>
+        </view>
+      </view>
+    </view>
+  </view>
+  <!-- #endif -->
 </template>
 
 <style scoped>
@@ -75,6 +115,9 @@ const emit = defineEmits(['login', 'more', 'retry', 'visit'])
 .start::after { border:0; }
 .pressed { opacity:.76; }
 .records { margin:0 24rpx; }
+/* #ifndef PEIZHEN_PREVIEW */
+.records { padding-top:22rpx; }
+/* #endif */
 .record { background:white; padding:0 26rpx 8rpx; margin-bottom:22rpx; border-radius:16rpx; color:#60676d; font-size:max(13px,26rpx); overflow-wrap:anywhere; font-variant-numeric:tabular-nums; box-shadow:0 5rpx 20rpx #293a4208; }
 .record:first-child { border-radius:0 0 16rpx 16rpx; }
 .id-row,.subject,.bottom,.actions,.action,.cancel { display:flex; align-items:center; }

@@ -16,9 +16,7 @@ export const careIcons = {
   agency: '/static/care/agency.png',
   pin: '/static/care/pin.png',
   clock: '/static/care/clock.png',
-  // #ifdef PEIZHEN_PREVIEW
   calendar: '/static/care/calendar.png',
-  // #endif
   document: '/static/care/document.png',
   shield: '/static/care/shield.png',
   check: '/static/care/check.png',

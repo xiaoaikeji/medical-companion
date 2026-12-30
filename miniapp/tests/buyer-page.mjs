@@ -107,7 +107,7 @@ export function mountBuyer(script, overrides = {}, bindings = {}) {
     signedIn: ref(overrides.signedIn ?? true),
     profile: ref(Object.hasOwn(overrides, 'profile') ? overrides.profile : { user_no: 'U1' }),
     unverifiedRenewals: ref(overrides.unverifiedRenewals ?? 0),
-    currentBuyerRole: () => buyerRole,
+    currentBuyerRole: () => context.configurationStatus.value === 'ready' ? buyerRole : null,
     isSessionAppCurrent: () => appCurrent,
     asBuyer: (role, action, input) => {
       asBuyerCalls.push({ role, input: { ...input } })
@@ -115,6 +115,11 @@ export function mountBuyer(script, overrides = {}, bindings = {}) {
     },
     checkAppAccess: async () => {
       if (accessError) throw new Error('access_failed')
+      if (overrides.refreshConfig) {
+        context.configurationStatus.value = 'loading'
+        flush()
+        context.configurationStatus.value = 'ready'
+      }
       flush()
     },
     readProfile: async () => {

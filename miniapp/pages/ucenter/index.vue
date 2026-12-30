@@ -186,6 +186,7 @@ function openFamily() {
   if (familyReady.value) openPersonal('/pages/family/index')
 }
 function openSaved() { openPersonal('/pages/ucenter/saved') }
+function openMyOrders() { openPersonal('/pages/orders/index') }
 const benefitLinks = [
   { tab: 'coupons', title: '我的优惠券', icon: '/static/care/order-coupons.svg' },
   { tab: 'member', title: '会员中心', icon: '/static/care/order-crown.svg' },
@@ -371,7 +372,7 @@ function confirmLogout() {
   <!-- #ifndef PEIZHEN_PREVIEW -->
   <mine-first v-if="firstAppearance" class="care-profile" :account="account" :epoch="profile?.user_no"
     :family-ready="familyReady" @family="openFamily" @saved="openSaved"
-    :benefits="personalReady ? benefitLinks : []" @member="openBenefit"
+    :benefits="personalReady ? benefitLinks : []" @member="openBenefit" @orders="openMyOrders"
     :links="accountLinks" :back="homeTabHidden" :show-bar="customTabBar"
     :saving="saving || !profile" :binding="binding" @login="requestTabLogin(myPage)" @logout="confirmLogout"
     @edit="editNickname" @avatar="chooseAvatar" @phone="authorizePhone" @failed="phoneError" @denied="phoneError" />
@@ -390,6 +391,9 @@ function confirmLogout() {
       <view v-if="!thirdAppearance" class="services-title">账号与服务</view>
       <view class="service-list">
         <!-- #ifndef PEIZHEN_PREVIEW -->
+        <view v-if="personalReady" class="service" aria-role="button" @tap="openMyOrders">
+          <image class="service-icon" :src="careIcons.calendar" mode="aspectFit" /><text>我的订单</text>
+        </view>
         <view v-if="personalReady" class="service" aria-role="button" @tap="openSaved">
           <image class="service-icon" :src="careIcons.favorite" mode="aspectFit" /><text>我的收藏</text>
         </view>

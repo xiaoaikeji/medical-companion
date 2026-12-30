@@ -30,6 +30,27 @@ const pageReply = (area_id, items, { skill_id = null, next_before_id = null } = 
 
 const mount = options => mountBuyer(directorySource + '\nusePeopleDirectory()', options)
 
+test('查过权益后刷新应用配置不误退，真实身份变化仍立即阻止旧页面读写', async () => {
+  const role = { role: 'user' }
+  for (const configurationStatus of ['ready', 'loading']) {
+    const p = mount({ role, refreshConfig: true, configurationStatus })
+    await p.sync()
+    assert.equal(p.asBuyerCalls[0]?.role, role)
+    p.reads[0].resolve(pageReply(7, [personRow(2)]))
+    await p.sync()
+    assert.equal(p.rows.value.length, 1)
+    p.hide()
+    p.show()
+    await p.sync()
+    assert.equal(p.asBuyerCalls[1]?.role, role)
+    p.setRole({ role: 'user' })
+    p.reads[1].resolve(pageReply(7, [personRow(3)]))
+    await p.sync()
+    assert.equal(p.rows.value.length, 0)
+    assert.match(p.status.value.title, /重新进入/)
+  }
+})
+
 function collectLiveBlocks(source, startMarker, endMarker) {
   const blocks = []
   let index = 0

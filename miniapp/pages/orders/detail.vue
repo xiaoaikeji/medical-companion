@@ -1,9 +1,10 @@
 <script setup>
 import DetailThird from './components/detail_third.vue'
 import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
+import { computed } from 'vue'
 // #ifdef PEIZHEN_PREVIEW
 import { pointsUnavailable } from '@/utils/benefit-display.js'
-import { computed, ref, watch } from 'vue'
+import { ref, watch } from 'vue'
 import { onLoad, onShow, onHide, onUnload } from '@dcloudio/uni-app'
 import { handoverCandidates, coordinateHandover } from '@/utils/staff.js'
 import { currentOrder } from '@/store/booking.js'
@@ -26,8 +27,13 @@ import { useAppointmentDetail as currentOrder } from './live-detail.js'
 // #endif
 
 const detail = currentOrder()
+const { order } = detail
+const joinedQuote = computed(() => !!detail.card?.value?.coordinating)
+const secondOrder = secondAppearance
+// B、C 按原交易合并展示费用和退回进度，A 保持原布局。
+const itemized = computed(() => secondOrder.value || thirdAppearance.value)
 // #ifdef PEIZHEN_PREVIEW
-const { order, card, open } = detail
+const { card, open } = detail
 const panel = ref(''),
   message = ref(''),
   reason = ref(''),cancelText=ref(''),
@@ -39,9 +45,6 @@ const editable = computed(() => mayAmend(user.value, order.value))
 const showDispatch = computed(() => editable.value && !!order.value.start &&
   (!thirdAppearance.value || (!order.value.assigned && !order.value.invitation)))
 const patient = computed(() => user.value?.family?.find((p) => p.id === order.value?.patientId))
-const secondOrder = secondAppearance
-// B、C 按原交易合并展示费用和退回进度，A 保持原布局。
-const itemized = computed(() => secondOrder.value || thirdAppearance.value)
 const canCancel = computed(() => {
   const o = order.value
   return o && !(thirdAppearance.value && o.busy) && !terminal(o) && !o.ended && !o.cancelReview &&
@@ -479,17 +482,30 @@ function again() {
 }
 // #endif
 // #ifndef PEIZHEN_PREVIEW
-const { receipt, message: statusText, failed, reload } = detail
+const { journey, progress, progressError, message: statusText, failed, reload } = detail
 // #endif
+const showDetails = computed(() => {
+  // #ifdef PEIZHEN_PREVIEW
+  if (itemized.value && (order.value?.remark || changeNotes.value.length)) return true
+  // #endif
+  return !itemized.value
+})
 </script>
 <template>
   <!-- #ifdef PEIZHEN_PREVIEW -->
   <page-meta :page-style="panel ? 'overflow:hidden' : ''" />
+  <!-- #endif -->
   <view class="care-page bc" :class="{ 'care-second': secondOrder, 'order-third': thirdAppearance }" v-if="order">
     <view class="care-header"><custom-page-header :inverse="!itemized" back title="订单详情" /></view>
+    <!-- #ifdef PEIZHEN_PREVIEW -->
     <detail-third v-if="thirdAppearance" :trip="trip" :clock="paymentClock" />
+    <!-- #endif -->
+    <!-- #ifndef PEIZHEN_PREVIEW -->
+    <detail-third v-if="thirdAppearance" :trip="journey" />
+    <!-- #endif -->
     <view v-else :class="secondOrder ? 'timeline' : 'bc-hero'">
       <view class="bc-head status">{{ order.status }}</view>
+      <!-- #ifdef PEIZHEN_PREVIEW -->
       <view v-if="!secondOrder" class="bc-sub">{{ card.arrangement }}</view>
       <view v-else-if="hint" class="hint">{{ hint }}</view>
       <view v-if="secondOrder && stage.length" class="progress">
@@ -505,12 +521,25 @@ const { receipt, message: statusText, failed, reload } = detail
         }}
         <view v-if="order.start && order.hold">{{ order.payment === '核实中' || !remaining ? '核实期间保留原时段' : '该时段为你保留至付款截止时间' }}</view>
       </view>
+      <!-- #endif -->
+      <!-- #ifndef PEIZHEN_PREVIEW -->
+      <view v-if="order.note" class="bc-sub">{{ order.note }}</view>
+      <!-- #endif -->
     </view>
-    <view v-if="secondOrder" class="bc-card itinerary" :class="{ joined: card.coordinating }">
+    <view v-if="secondOrder" class="bc-card itinerary" :class="{ joined: joinedQuote }">
       <view class="bc-between service-line">
+        <!-- #ifdef PEIZHEN_PREVIEW -->
         <view>{{ order.name }}<text class="region">{{ order.region }}</text></view>
         <text v-if="order.patient" class="subject">{{ order.patient }}</text>
+        <!-- #endif -->
+        <!-- #ifndef PEIZHEN_PREVIEW -->
+        <view>{{ order.name }}</view>
+        <!-- #endif -->
       </view>
+      <!-- #ifndef PEIZHEN_PREVIEW -->
+      <view v-if="order.time" class="stop"><image src="/static/care/order-watch.svg" />{{ order.time }}</view>
+      <!-- #endif -->
+      <!-- #ifdef PEIZHEN_PREVIEW -->
       <view class="stop"><image src="/static/care/order-watch.svg" />{{ order.time || '待补时间' }}</view>
       <view class="stop"><image src="/static/care/order-visit.svg" />{{ order.location || '待确认地点' }}</view>
       <view v-if="!order.withdrawn" class="assigned">
@@ -519,7 +548,9 @@ const { receipt, message: statusText, failed, reload } = detail
       </view>
       <view v-if="order.contact && !terminal(order) && !order.ended" class="assigned">本单联系人<text>已填写 · 仅本单有效</text></view>
       <view v-if="order.task" class="case-note">{{ order.task }} · {{ order.delivery }}</view>
+      <!-- #endif -->
     </view>
+    <!-- #ifdef PEIZHEN_PREVIEW -->
     <view v-if="message || (order.review && (!itemized || !order.change || !editable))" class="bc-alert bc-spaced">{{ message || order.review }}</view>
     <view v-if="card.coordinating" class="bc-card coordination">
       <template v-if="itemized">
@@ -660,13 +691,36 @@ const { receipt, message: statusText, failed, reload } = detail
         >
       </template>
     </view>
-    <view class="bc-card" v-if="!itemized || order.remark || changeNotes.length">
+    <!-- #endif -->
+    <!-- #ifndef PEIZHEN_PREVIEW -->
+    <view v-if="progress.length || progressError" class="bc-card">
+      <view class="bc-title">服务进度</view>
+      <view v-for="line in progress" :key="line.label" class="bc-row">
+        {{ line.label }}<text>{{ line.value }}</text>
+      </view>
+      <view v-if="progressError" class="bc-between">
+        <view class="bc-note">{{ progressError }}</view>
+        <view class="bc-link" role="button" @tap="reload">重新加载</view>
+      </view>
+    </view>
+    <!-- #endif -->
+    <view class="bc-card" v-if="showDetails">
+      <!-- #ifdef PEIZHEN_PREVIEW -->
       <view v-if="thirdAppearance" class="bc-title">{{ order.remark ? (changeNotes.length ? '备注与变更' : '服务备注') : '变更记录' }}</view>
+      <!-- #endif -->
       <template v-if="!itemized">
-      <view class="bc-between"
-        ><view class="bc-title">{{ order.name }}</view
-        ><text class="bc-tag">{{ order.region }}</text></view
-      >
+      <view class="bc-between">
+        <view class="bc-title">{{ order.name }}</view>
+        <!-- #ifdef PEIZHEN_PREVIEW -->
+        <text class="bc-tag">{{ order.region }}</text>
+        <!-- #endif -->
+      </view>
+      <!-- #ifndef PEIZHEN_PREVIEW -->
+      <view v-if="order.time" class="bc-row">
+        {{ order.expected ? '期望时间' : '预约时间' }}<text>{{ order.time }}</text>
+      </view>
+      <!-- #endif -->
+      <!-- #ifdef PEIZHEN_PREVIEW -->
       <view class="bc-row"
         >服务对象<text class="bc-val">{{ order.patient }}</text></view
       >
@@ -682,11 +736,15 @@ const { receipt, message: statusText, failed, reload } = detail
       <view v-if="order.contact && !terminal(order) && !order.ended" class="bc-row"
         >本单联系人<text>已填写 · 仅本单有效</text></view
       >
+      <!-- #endif -->
       </template>
+      <!-- #ifdef PEIZHEN_PREVIEW -->
       <view v-if="order.remark" class="bc-note">{{ order.remark }}</view>
       <view v-for="(item, i) in changeNotes" :key="i" class="bc-note">{{ item }}</view>
+      <!-- #endif -->
     </view>
     <view class="bc-card">
+      <!-- #ifdef PEIZHEN_PREVIEW -->
       <view class="bc-title">{{ itemized && (card.coordinating || order.withdrawn) ? '订单信息' : '费用与订单' }}</view>
       <view v-if="itemized && !card.coordinating && !order.withdrawn" class="bc-row total">
         <view>
@@ -726,16 +784,35 @@ const { receipt, message: statusText, failed, reload } = detail
       <view class="bc-row" v-if="!itemized && card.progress"
         >售后进度<text class="bc-link">{{ card.progress }}</text></view
       >
+      <!-- #endif -->
+      <!-- #ifndef PEIZHEN_PREVIEW -->
+      <view class="bc-title">费用与订单</view>
+      <view class="bc-row total">
+        <view>原单应付<view class="method">{{ order.payment }}</view></view>
+        <text class="bc-money">{{ order.due }}</text>
+      </view>
+      <view class="bc-row">原单实付<text>{{ order.paid }}</text></view>
+      <view class="bc-row refund-result">
+        退款状态<text :class="{ 'bc-val': order.returned }">{{ order.refund }}{{ order.returned ? ' · 已退 ' + order.returned : '' }}</text>
+      </view>
+      <!-- #endif -->
       <view class="bc-row"
         >订单号<text class="no">{{ order.no }}</text></view
       >
+      <!-- #ifndef PEIZHEN_PREVIEW -->
+      <view v-if="order.completed" class="bc-row">完成时间<text>{{ order.completed }}</text></view>
+      <view class="bc-note">{{ order.created }} 下单</view>
+      <!-- #endif -->
+      <!-- #ifdef PEIZHEN_PREVIEW -->
       <view v-if="order.paymentNo" class="bc-row"
         >支付编号<text>{{ order.paymentNo }}</text></view
       >
       <view class="bc-note">{{ order.created }} 下单 · {{ order.app }}</view>
       <view class="bc-note">{{ order.item.notice }}</view>
       <custom-consultation><view :class="itemized ? 'contact-support' : 'bc-line'">联系客服</view></custom-consultation>
+      <!-- #endif -->
     </view>
+    <!-- #ifdef PEIZHEN_PREVIEW -->
     <view class="bc-card" v-if="!order.legacy">
       <view v-if="order.status==='已完成'&&order.finishedBy" class="bc-row review" @tap="open('orders/review')">服务评价<text class="bc-link">{{order.rating?'查看评价':'去评价'}} ›</text></view>
       <view v-if="settled(order)&&(order.started||order.status==='已取消')" class="bc-row after" @tap="open('orders/after')">售后与退款<text class="bc-link">{{itemized ? (refundRows.length ? '查看明细' : '查看或申请') : order.refund||'查看或申请'}} ›</text></view>
@@ -834,7 +911,9 @@ const { receipt, message: statusText, failed, reload } = detail
         ><view class="bc-row refund" @tap="dispute('退款')">提交退款申请 ›</view>
       </template>
     </custom-panel>
+    <!-- #endif -->
   </view>
+  <!-- #ifdef PEIZHEN_PREVIEW -->
   <view v-else :class="thirdAppearance ? 'care-page order-third' : secondAppearance ? 'care-page care-second' : ''">
     <view v-if="itemized" class="care-header"><custom-page-header back title="订单详情" /></view>
     <custom-page-status kind="lock" theme-class="care-state" title="当前订单不可访问"
@@ -842,41 +921,9 @@ const { receipt, message: statusText, failed, reload } = detail
   </view>
   <!-- #endif -->
   <!-- #ifndef PEIZHEN_PREVIEW -->
-  <view class="care-page bc receipt" :class="{ 'care-second': secondAppearance, 'order-third': thirdAppearance }">
-    <view class="care-header"><custom-page-header :inverse="!secondAppearance && !thirdAppearance" back title="订单详情" /></view>
-    <template v-if="receipt">
-      <detail-third v-if="thirdAppearance" :trip="receipt.trip" />
-      <template v-else>
-        <view :class="secondAppearance ? 'timeline' : 'bc-hero'">
-          <view class="bc-head status">{{ receipt.trip.title }}</view>
-          <view v-if="receipt.trip.note" class="bc-sub">{{ receipt.trip.note }}</view>
-        </view>
-        <view class="bc-card itinerary">
-          <view :class="secondAppearance ? 'service-line' : 'bc-title'">{{ receipt.trip.name }}</view>
-          <view v-if="secondAppearance && receipt.trip.time" class="stop">
-            <image src="/static/care/clock.png" aria-hidden="true" />{{ receipt.trip.time }}
-          </view>
-          <view v-else-if="receipt.trip.time" class="bc-row">
-            {{ receipt.trip.expected ? '期望时间' : '预约时间' }}<text>{{ receipt.trip.time }}</text>
-          </view>
-        </view>
-      </template>
-      <view class="bc-card">
-        <view class="bc-title">费用与订单</view>
-        <view class="bc-row total">
-          <view>原单应付<view class="method">{{ receipt.payment }}</view></view>
-          <text class="bc-money">{{ receipt.due }}</text>
-        </view>
-        <view class="bc-row">原单实付<text>{{ receipt.paid }}</text></view>
-        <view class="bc-row refund-result">
-          退款状态<text class="bc-val">{{ receipt.refund }} · 已退 {{ receipt.returned }}</text>
-        </view>
-        <view class="bc-row">订单号<text class="no">{{ receipt.number }}</text></view>
-        <view class="bc-row">下单时间<text>{{ receipt.created }}</text></view>
-        <view v-if="receipt.completed" class="bc-row">完成时间<text>{{ receipt.completed }}</text></view>
-      </view>
-    </template>
-    <custom-page-status v-else compact theme-class="care-state" :title="statusText"
+  <view v-else class="care-page bc" :class="{ 'care-second': secondOrder, 'order-third': thirdAppearance }">
+    <view class="care-header"><custom-page-header :inverse="!itemized" back title="订单详情" /></view>
+    <custom-page-status compact theme-class="care-state" :title="statusText"
       :primary="failed ? '重新加载' : ''" @primary="reload" />
   </view>
   <!-- #endif -->
@@ -884,10 +931,11 @@ const { receipt, message: statusText, failed, reload } = detail
 <style scoped lang="scss">
 @import "./case.scss";
 /* #ifndef PEIZHEN_PREVIEW */
-.receipt { padding-bottom:calc(24rpx + env(safe-area-inset-bottom)); overflow-wrap:anywhere; }
-.receipt .total { flex-wrap:wrap; }
-.receipt .total .bc-money { margin-left:auto; max-width:100%; white-space:normal; }
-.receipt .itinerary .service-line:last-child { margin-bottom:0; }
+.care-page.bc { padding-bottom:calc(24rpx + env(safe-area-inset-bottom)); overflow-wrap:anywhere; }
+.bc .total { flex-wrap:wrap; }
+.bc .total .bc-money { margin-left:auto; max-width:100%; white-space:normal; }
+.itinerary .service-line:last-child { margin-bottom:0; }
+.bc .bc-between .bc-link { flex:none; line-height:44px; text-align:right; }
 /* #endif */
 .timeline { background:linear-gradient(white,#fff2e7); padding:2rpx 32rpx 60rpx; }
 .timeline .status { color:var(--care-text); font-size:42rpx; }

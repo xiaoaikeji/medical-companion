@@ -43,10 +43,13 @@ test('接口 A 使用定稿图位和原组件，未开放入口和体验代码�
   assert.match(login, /\.care-login \.permission \.login-button/)
   assert.doesNotMatch(login, /getPhoneNumber|bindPhone|本机体验|体验登录|重新注册/)
   for (const source of [mine, index, login, live('organization')]) {
-    assert.doesNotMatch(source, /@\/mock\/|store\/(local|catalog|account|orders)|开发预览|进入工作台|切换身份|我的订单|我的卡券|我的收入|ucenter\/account/)
+    assert.doesNotMatch(source, /@\/mock\/|store\/(local|catalog|account|orders)|开发预览|进入工作台|切换身份|我的卡券|我的收入|ucenter\/account/)
   }
   assert.match(mine, /careIcons.favorite.*我的收藏/)
   assert.match(index, /@saved="openSaved"/)
+  assert.match(mine, /emit\('orders'\).*我的订单/)
+  assert.match(index, /@orders="openMyOrders"/)
+  assert.match(index, /@tap="openMyOrders"/)
   assert.match(mine, /familyReady[\s\S]*careIcons.person[\s\S]*常用就诊人/)
   assert.match(index, /:family-ready="familyReady" @family="openFamily"/)
   for (const name of ['person','favorite','about','arrow','mobile','document']) assert.ok(readFileSync(new URL('..' + careIcons[name], import.meta.url)).length)
@@ -212,4 +215,18 @@ test('仅已确认的账号能从我的进入三类权益，不传入账号、�
     }
     assert.deepEqual(calls.map(o => o.url), ['coupons', 'member', 'points'].map(tab => '/pages/benefits/index?tab=' + tab))
   }
+})
+
+test('三种外观共用登录后订单入口，连点只开一次，只传列表路径', () => {
+  const urls = []
+  const p = page('index', 'openMyOrders', {
+    isSessionAppCurrent: () => true, uni: { navigateTo: ({ url }) => urls.push(url) },
+  })
+  p.openMyOrders()
+  p.signedIn.value = true
+  p.openMyOrders()
+  p.profile.value = { user_no: 'a' }
+  p.openMyOrders()
+  p.openMyOrders()
+  assert.deepEqual(urls, ['/pages/orders/index'])
 })

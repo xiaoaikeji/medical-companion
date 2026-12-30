@@ -16,9 +16,7 @@
     // #endif
     { "path": "pages/service/index", "style": { "navigationStyle": "custom", "enablePullDownRefresh": true } },
     { "path": "pages/service/detail", "style": { "navigationStyle": "custom", "enablePullDownRefresh": true } },
-    // #ifdef PEIZHEN_PREVIEW
     { "path": "pages/orders/index", "style": { "navigationStyle": "custom", "enablePullDownRefresh": true } },
-    // #endif
     { "path": "pages/people/index", "style": { "navigationStyle": "custom" } },
     { "path": "pages/people/profile", "style": { "navigationStyle": "custom" } },
     // #ifdef PEIZHEN_PREVIEW
@@ -47,7 +45,9 @@
     { "path": "pages/orders/complaint", "style": { "navigationStyle": "custom" } },
     { "path": "pages/staff/income", "style": { "navigationStyle": "custom" } },
     { "path": "pages/ucenter/closure", "style": { "navigationStyle": "custom" } },
+    // #endif
     { "path": "pages/orders/detail", "style": { "navigationStyle": "custom" } },
+    // #ifdef PEIZHEN_PREVIEW
     { "path": "pages/booking/place", "style": { "navigationStyle": "custom" } },
     { "path": "pages/orders/change", "style": { "navigationStyle": "custom" } },
     { "path": "pages/orders/extra", "style": { "navigationStyle": "custom" } },
