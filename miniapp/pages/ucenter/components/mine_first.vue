@@ -9,15 +9,15 @@ guestNote = '登录后查看订单与权益'
 // #endif
 defineProps({
   account: Object, epoch: [Number, String], back: Boolean, showBar: { type: Boolean, default: true },
-  familyReady: Boolean, links: Array, saving: Boolean, binding: Boolean,
+  familyReady: Boolean, links: Array, saving: Boolean, binding: Boolean, benefits: Array,
   // #ifdef PEIZHEN_PREVIEW
   appName: String, cards: Array, shortcuts: Array, rolePanel: Boolean, scenarios: Array,
   // #endif
 })
 const emit = defineEmits([
-  'login', 'logout', 'edit', 'avatar', 'phone', 'denied', 'failed', 'family', 'saved',
+  'login', 'logout', 'edit', 'avatar', 'phone', 'denied', 'failed', 'family', 'saved', 'member',
   // #ifdef PEIZHEN_PREVIEW
-  'roles', 'dismiss', 'staff', 'member', 'cards', 'card', 'orders', 'join', 'income', 'scenario',
+  'roles', 'dismiss', 'staff', 'cards', 'card', 'orders', 'join', 'income', 'scenario',
   // #endif
 ])
 </script>
@@ -51,6 +51,13 @@ const emit = defineEmits([
         <view class="ustat" hover-class="touch" @tap="emit('member', 'coupons')"><text class="b">{{account.coupons}}</text><text class="span">优惠券</text></view><view class="udiv" />
         <view class="ustat" hover-class="touch" @tap="emit('cards')"><text class="b">{{ cards.length }}</text><text class="span">我的卡券</text></view><view class="udiv" />
         <view class="ustat" hover-class="touch" @tap="emit('member', 'points')"><text class="b">{{account.points}}</text><text class="span">积分</text></view>
+      </view>
+      <!-- #endif -->
+      <!-- #ifndef PEIZHEN_PREVIEW -->
+      <view v-if="account && benefits?.length" class="ustats">
+        <view v-for="link in benefits" :key="link.tab" class="ustat" hover-class="touch" aria-role="button" @tap="emit('member', link.tab)">
+          <image class="benefit-icon" :src="link.icon" mode="aspectFit" /><text class="span">{{ link.title }}</text>
+        </view>
       </view>
       <!-- #endif -->
     </view>
@@ -146,6 +153,7 @@ const emit = defineEmits([
 .ustat { flex:1; text-align:center }
 .ustat .b { font-size:19px; display:block; font-weight:650; margin-bottom:3px; }
 .ustat .span { font-size:12px; color:#e4f1e9; }
+.benefit-icon { display:block; width:22px; height:22px; margin:0 auto 4px; background:#fff6df; padding:4px; border-radius:50%; }
 .udiv { width:1px; height:24px; background:rgba(255,255,255,.15); margin-top:4px }
 .oentries { display:flex; margin:10px -5px 0; }
 .oentry { flex:1; min-width:0; display:flex; flex-direction:column; align-items:center; color:#405b4b; font-size:12px; padding:9px 0 3px; }

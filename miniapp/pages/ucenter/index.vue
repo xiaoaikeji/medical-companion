@@ -186,6 +186,14 @@ function openFamily() {
   if (familyReady.value) openPersonal('/pages/family/index')
 }
 function openSaved() { openPersonal('/pages/ucenter/saved') }
+const benefitLinks = [
+  { tab: 'coupons', title: '我的优惠券', icon: '/static/care/order-coupons.svg' },
+  { tab: 'member', title: '会员中心', icon: '/static/care/order-crown.svg' },
+  { tab: 'points', title: '我的积分', icon: '/static/care/order-points.svg' },
+]
+function openBenefit(tab) {
+  if (benefitLinks.some(link => link.tab === tab)) openPersonal('/pages/benefits/index?tab=' + tab)
+}
 
 function editNickname() {
   if (!signedIn.value || saving.value || configurationStatus.value === 'disabled') return
@@ -363,6 +371,7 @@ function confirmLogout() {
   <!-- #ifndef PEIZHEN_PREVIEW -->
   <mine-first v-if="firstAppearance" class="care-profile" :account="account" :epoch="profile?.user_no"
     :family-ready="familyReady" @family="openFamily" @saved="openSaved"
+    :benefits="personalReady ? benefitLinks : []" @member="openBenefit"
     :links="accountLinks" :back="homeTabHidden" :show-bar="customTabBar"
     :saving="saving || !profile" :binding="binding" @login="requestTabLogin(myPage)" @logout="confirmLogout"
     @edit="editNickname" @avatar="chooseAvatar" @phone="authorizePhone" @failed="phoneError" @denied="phoneError" />
@@ -384,6 +393,11 @@ function confirmLogout() {
         <view v-if="personalReady" class="service" aria-role="button" @tap="openSaved">
           <image class="service-icon" :src="careIcons.favorite" mode="aspectFit" /><text>我的收藏</text>
         </view>
+        <template v-if="personalReady">
+          <view v-for="link in benefitLinks" :key="link.tab" class="service" aria-role="button" @tap="openBenefit(link.tab)">
+            <image class="service-icon" :src="link.icon" mode="aspectFit" /><text>{{ link.title }}</text>
+          </view>
+        </template>
         <!-- #endif -->
         <custom-page-link v-for="service in serviceLinks" :key="service.id" :link="service">
           <view class="service">

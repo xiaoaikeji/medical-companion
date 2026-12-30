@@ -102,7 +102,5 @@ page {
 .care-page view { box-sizing: border-box; }
 .care-header { position: sticky; top: 0; z-index: 6; background: var(--care-brand); color: white; }
 .care-message { padding: 32px var(--care-gutter); text-align: center; font-size: 13px; color: var(--care-muted); }
-/* #ifdef PEIZHEN_PREVIEW */
 @import "./pages/care-third.scss";
-/* #endif */
 </style>

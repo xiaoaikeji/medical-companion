@@ -183,3 +183,33 @@ test('收藏入口校验账号和应用，打开失败允许重试，连点只�
   p.openSaved()
   assert.deepEqual(urls.map(o => o.url), ['/pages/ucenter/saved', '/pages/ucenter/saved'])
 })
+
+test('仅已确认的账号能从我的进入三类权益，不传入账号、金额或未开放的购买动作', () => {
+  assert.match(live('components/mine_first'), /emit\('member', link\.tab\)/)
+  assert.match(live('index'), /@member="openBenefit"/)
+  assert.match(live('index'), /@tap="openBenefit\(link.tab\)"/)
+  for (const first of [true, false]) {
+    const calls = []
+    const p = page('index', 'openBenefit, benefitLinks', {
+      isSessionAppCurrent: () => true, firstAppearance: ref(first),
+      uni: { navigateTo: opts => calls.push(opts), showToast() {} },
+    })
+    p.openBenefit('member')
+    p.signedIn.value = true
+    p.openBenefit('points')
+    p.profile.value = { user_no: 'a' }
+    p.configurationStatus.value = 'disabled'
+    p.openBenefit('coupons')
+    p.configurationStatus.value = 'ready'
+    p.openBenefit('member&records=1')
+    p.openBenefit('purchase')
+    assert.equal(calls.length, 0)
+    assert.deepEqual([...p.benefitLinks].map(item => item.tab), ['coupons','member','points'])
+    for (const { tab } of p.benefitLinks) {
+      p.openBenefit(tab)
+      p.openBenefit(tab)
+      calls.at(-1).fail()
+    }
+    assert.deepEqual(calls.map(o => o.url), ['coupons', 'member', 'points'].map(tab => '/pages/benefits/index?tab=' + tab))
+  }
+})

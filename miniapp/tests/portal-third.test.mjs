@@ -31,7 +31,12 @@ test('C15–C20 新组件只渲染页面传入的资料，公共入口不向联�
     'pages/family/index.vue', 'pages/family/edit.vue', 'pages/ucenter/feedback.vue',
     'pages/common/service_paused.vue', 'pages/common/webview.vue']) {
     const live = read(path).replace(/^[ \t]*(?:\/\/|<!--|\/\*) #ifdef PEIZHEN_PREVIEW[\s\S]*?^[ \t]*(?:\/\/|<!--|\/\*) #endif.*$/gm, '')
-    assert.doesNotMatch(live, /care-third|entry-third|_third\.vue|@\/store\/local/, path)
+    assert.doesNotMatch(live, /entry-third|_third\.vue|@\/store\/local/, path)
+    if (path === 'App.vue') {
+      assert.match(live, /@import "\.\/pages\/care-third\.scss";/)
+      assert.doesNotMatch(live, /staff\/work\.scss|@\/mock\//)
+      assert.match(read('pages/care-third.scss'), /\.care-third\s*\{[\s\S]*?\.care-header\s*\{[^}]*background: white/)
+    } else assert.doesNotMatch(live, /care-third/, path)
   }
 })
 

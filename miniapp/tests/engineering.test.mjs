@@ -43,7 +43,8 @@ test('每页仅注册一次，展示组件不注册路由，底栏仅指向本�
           assert.ok(read(icon).length)
         }
       }
-      assert.doesNotMatch(JSON.stringify(config), /pages\/(orders|staff|booking|benefits)\//)
+      assert.deepEqual(routes.filter(route => route.startsWith('pages/benefits/')), ['pages/benefits/index'])
+      assert.doesNotMatch(JSON.stringify(config), /pages\/(orders|staff|booking)\//)
     }
   }
 })
