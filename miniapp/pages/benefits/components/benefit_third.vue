@@ -10,7 +10,7 @@ defineProps({ tab: String, title: String, subtitle: String, detail: String, prog
     </view>
     <view v-if="subtitle" class="subtitle">{{ subtitle }}</view>
     <template v-if="progressText">
-      <view class="track"><view class="fill" :style="{ width: percent + '%' }" /></view>
+      <view v-if="percent != null" class="track"><view class="fill" :style="{ width: percent + '%' }" /></view>
       <view class="progress-text">{{ progressText }}</view>
     </template>
     <view v-if="detail" class="detail">{{ detail }}</view>
