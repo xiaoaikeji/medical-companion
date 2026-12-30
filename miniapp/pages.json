@@ -11,23 +11,20 @@
     },
     { "path": "pages/benefits/index", "style": { "navigationStyle": "custom" } },
     { "path": "pages/benefits/cards", "style": { "navigationStyle": "custom" } },
-    // #ifdef PEIZHEN_PREVIEW
     { "path": "pages/benefits/purchase", "style": { "navigationStyle": "custom" } },
-    // #endif
     { "path": "pages/service/index", "style": { "navigationStyle": "custom", "enablePullDownRefresh": true } },
     { "path": "pages/service/detail", "style": { "navigationStyle": "custom", "enablePullDownRefresh": true } },
     { "path": "pages/orders/index", "style": { "navigationStyle": "custom", "enablePullDownRefresh": true } },
     { "path": "pages/people/index", "style": { "navigationStyle": "custom" } },
     { "path": "pages/people/profile", "style": { "navigationStyle": "custom" } },
-    // #ifdef PEIZHEN_PREVIEW
     { "path": "pages/people/shared", "style": { "navigationStyle": "custom" } },
-    // #endif
     { "path": "pages/family/index", "style": { "navigationStyle": "custom" } },
     { "path": "pages/family/edit", "style": { "navigationStyle": "custom" } },
     { "path": "pages/family/documents", "style": { "navigationStyle": "custom" } },
     { "path": "pages/ucenter/saved", "style": { "navigationStyle": "custom" } },
     { "path": "pages/ucenter/account", "style": { "navigationStyle": "custom" } },
     { "path": "pages/join/index", "style": { "navigationStyle": "custom" } },
+    // #ifdef PEIZHEN_PREVIEW
     { "path": "pages/staff/skills", "style": { "navigationStyle": "custom" } },
     { "path": "pages/staff/schedule", "style": { "navigationStyle": "custom" } },
     { "path": "pages/staff/edit", "style": { "navigationStyle": "custom" } },
@@ -35,11 +32,9 @@
     { "path": "pages/staff/detail", "style": { "navigationStyle": "custom" } },
     { "path": "pages/staff/arrival", "style": { "navigationStyle": "custom" } },
     { "path": "pages/staff/service", "style": { "navigationStyle": "custom" } },
+    // #endif
     // #ifdef PEIZHEN_PREVIEW
     { "path": "pages/join/staff", "style": { "navigationStyle": "custom" } },
-    // #endif
-    // #ifndef PEIZHEN_PREVIEW
-    { "path": "pages/staff/home", "style": { "navigationStyle": "custom", "enablePullDownRefresh": true } },
     // #endif
     { "path": "pages/booking/index", "style": { "navigationStyle": "custom" } },
     { "path": "pages/booking/pay", "style": { "navigationStyle": "custom" } },
@@ -47,7 +42,9 @@
     { "path": "pages/orders/after", "style": { "navigationStyle": "custom" } },
     { "path": "pages/orders/review", "style": { "navigationStyle": "custom" } },
     { "path": "pages/orders/complaint", "style": { "navigationStyle": "custom" } },
+    // #ifdef PEIZHEN_PREVIEW
     { "path": "pages/staff/income", "style": { "navigationStyle": "custom" } },
+    // #endif
     { "path": "pages/ucenter/closure", "style": { "navigationStyle": "custom" } },
     { "path": "pages/orders/detail", "style": { "navigationStyle": "custom" } },
     { "path": "pages/booking/place", "style": { "navigationStyle": "custom" } },
@@ -94,6 +91,24 @@
       }
     }
   ],
+  // #ifndef PEIZHEN_PREVIEW
+  "subPackages": [
+    {
+      "root": "pages/staff",
+      "pages": [
+        { "path": "skills", "style": { "navigationStyle": "custom" } },
+        { "path": "schedule", "style": { "navigationStyle": "custom" } },
+        { "path": "edit", "style": { "navigationStyle": "custom" } },
+        { "path": "leave", "style": { "navigationStyle": "custom" } },
+        { "path": "detail", "style": { "navigationStyle": "custom" } },
+        { "path": "arrival", "style": { "navigationStyle": "custom" } },
+        { "path": "service", "style": { "navigationStyle": "custom" } },
+        { "path": "home", "style": { "navigationStyle": "custom", "enablePullDownRefresh": true } },
+        { "path": "income", "style": { "navigationStyle": "custom" } }
+      ]
+    }
+  ],
+  // #endif
   "tabBar": {
     "color": "#60766b",
     "selectedColor": "#176b51",

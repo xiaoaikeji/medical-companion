@@ -4,6 +4,11 @@ const destinations = [
   { icon: 'home', label: '首页', url: '/pages/index/index', link_type: 'tab' },
   { icon: 'profile', label: '我的', url: '/pages/ucenter/index', link_type: 'tab' },
   { icon: 'feedback', label: '意见反馈', url: feedbackUrl, link_type: 'page' },
+  // #ifndef PEIZHEN_PREVIEW
+  // 正式版的服务、订单是普通页面，仅在应用配置下发时进入底栏。
+  { icon: 'service', label: '服务', url: '/pages/service/index', link_type: 'page' },
+  { icon: 'order', label: '订单', url: '/pages/orders/index', link_type: 'page' },
+  // #endif
 ]
 export const nativeTabs = destinations.filter(item => item.link_type === 'tab')
 

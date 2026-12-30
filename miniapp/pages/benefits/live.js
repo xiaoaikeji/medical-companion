@@ -191,13 +191,21 @@ export function useBenefits({ tab, records }) {
     }
   }
 
+  function navigate(url) {
+    opening = true
+    uni.navigateTo({ url, fail: () => {
+      opening = false
+      uni.showToast({ title: '暂时无法打开，请重试', icon: 'none' })
+    } })
+  }
   function openHistory() {
     if (!usable() || tab.value !== 'member' || records.value) return
-    opening = true
-    uni.navigateTo({ url: '/pages/benefits/index?tab=member&records=1', fail: () => {
-      opening = false
-      uni.showToast({ title: '暂时无法打开购买记录，请重试', icon: 'none' })
-    } })
+    navigate('/pages/benefits/index?tab=member&records=1')
+  }
+  function openPurchase(id = null) {
+    if (!usable() || tab.value !== 'member') return
+    if (id === null ? !member.value?.offers.length : !fees.value.some(row => row.id === id && row.action)) return
+    navigate('/pages/benefits/purchase?kind=member' + (id === null ? '' : '&id=' + id))
   }
   function selectFilter(index) {
     if (!usable() || !secondAppearance.value || ![0, 1, 2].includes(index)) return
@@ -322,7 +330,7 @@ export function useBenefits({ tab, records }) {
     claiming.value = true
     try { await readResult() } finally { claiming.value = false }
   }
-  return { valid, status, failed, reload, account, member, area, pages, more, openHistory, fees, points, movements, lots,
+  return { valid, status, failed, reload, account, member, area, pages, more, openHistory, openPurchase, fees, points, movements, lots,
     frozen, choice, selectFilter, expandedId, expand, countText, couponBlocks, scopeText,
     claiming, claimNotice, collect, retryResult, needsReview: computed(() => !!review.value) }
 }

@@ -572,7 +572,7 @@ const {
   liveState, liveStatusTitle, liveStatusHint, liveCanRetry,
   liveTab, liveCards, livePurchases, liveExpandedId, liveScope,
   liveCardsPage, livePurchasesPage,
-  liveReload, liveSelectTab, liveToggleExpand, liveLoadMore,
+  liveReload, liveSelectTab, liveToggleExpand, liveLoadMore, livePurchase,
 } = useLiveCards()
 // #endif
 </script>
@@ -1834,6 +1834,7 @@ const {
     @select-tab="liveSelectTab"
     @toggle="liveToggleExpand"
     @more="liveLoadMore"
+    @purchase="livePurchase"
   />
   <!-- #endif -->
 </template>

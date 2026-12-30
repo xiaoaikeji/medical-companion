@@ -30,6 +30,9 @@ const tab = ref('member')
 const records = ref(false)
 const title = { member: '会员中心', points: '我的积分', coupons: '我的优惠券' }
 const { valid, status, failed, reload, account, member, area, pages, more, openHistory, fees, points, movements, lots,
+  // #ifndef PEIZHEN_PREVIEW
+  openPurchase,
+  // #endif
   frozen, choice, selectFilter, expandedId, expand, countText, couponBlocks, scopeText,
   claiming, claimNotice, collect, retryResult, needsReview } = useBenefits({ tab, records })
 
@@ -293,6 +296,7 @@ function scenario(e) {
             <view class="bc-grow"><view class="strong">{{ offer.title }}</view><view class="bc-note">{{ offer.terms }}</view></view>
             <text class="bc-money">{{ offer.due }}</text>
           </view>
+          <view class="bc-primary" aria-role="button" hover-class="bc-press" @tap="openPurchase()">选购会员</view>
         </view>
       </template>
       <view v-if="records || !secondAppearance" :class="secondAppearance ? '' : 'bc-card'">
@@ -309,6 +313,7 @@ function scenario(e) {
             <view class="bc-between"><text class="bc-note bc-grow">{{ order.created }} · {{ order.number }}</text><text>{{ order.due }}</text></view>
             <view v-if="expandedId === order.id" class="bc-note">
               <view>{{ order.pricing }}</view><view>{{ order.paid }} · {{ order.refund }}</view>
+              <view v-if="order.action" class="bc-line" aria-role="button" hover-class="bc-press" @tap.stop="openPurchase(order.id)">{{ order.action }}</view>
             </view>
           </view>
         </view>

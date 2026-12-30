@@ -466,6 +466,17 @@ export function useLiveCards() {
     return fetchTabPage(key, true, generation)
   }
 
+  let opening = false
+  function livePurchase(id = null) {
+    if (opening || !usable()) return
+    if (id !== null && (tab.value !== 'purchases' || !pages.value.purchases.items.some(row => row.id === id && row.pendingTone))) return
+    opening = true
+    uni.navigateTo({ url: '/pages/benefits/purchase?kind=pass' + (id === null ? '' : '&id=' + id), fail: () => {
+      opening = false
+      uni.showToast({ title: '暂时无法打开，请重试', icon: 'none' })
+    } })
+  }
+
   function liveLoadMore(key = tab.value) {
     if (!usable() || key !== tab.value) return
     const cur = pages.value[key]
@@ -487,6 +498,7 @@ export function useLiveCards() {
   })
   onShow(() => {
     if (unloaded || phase.value === 'blocked') return
+    opening = false
     visible = true
     return bootstrap()
   })
@@ -523,6 +535,7 @@ export function useLiveCards() {
     liveSelectTab,
     liveToggleExpand,
     liveLoadMore,
+    livePurchase,
     liveNextPage,
   }
 }

@@ -153,7 +153,9 @@ function mountLiveCards({
     flush()
   }
 
+  const navigation = []
   const uni = {
+    navigateTo: ({ url }) => navigation.push(url),
     getAccountInfoSync: () => ({ miniProgram: { appId: app.value } }),
     getStorageSync: () => saved,
     setStorageSync: (_, data) => writes.push(data),
@@ -203,6 +205,7 @@ function mountLiveCards({
   }
 
   const pageCtx = {
+    uni,
     ...sessionForCtx,
     ...accountPage,
     ...passCards,
@@ -227,7 +230,7 @@ function mountLiveCards({
   const vm = evaluate(
     'pages/benefits/cards.vue',
     pageCtx,
-    'liveState, liveStatusTitle, liveStatusHint, liveCanRetry, liveTab, liveCards, livePurchases, liveExpandedId, liveScope, liveCardsPage, livePurchasesPage, liveReload, liveSelectTab, liveToggleExpand, liveLoadMore',
+    'liveState, liveStatusTitle, liveStatusHint, liveCanRetry, liveTab, liveCards, livePurchases, liveExpandedId, liveScope, liveCardsPage, livePurchasesPage, liveReload, liveSelectTab, liveToggleExpand, liveLoadMore, livePurchase',
   )
 
   if (load) hooks.load(query)
@@ -237,6 +240,7 @@ function mountLiveCards({
     ...session,
     ...vm,
     ...hooks,
+    navigation,
     app,
     configurationStatus,
     calls,
@@ -285,6 +289,19 @@ function mountUcenter(overrides = {}) {
   return { ...ctx, ...vm, calls, toasts, setAppCurrent: v => { current = v } }
 }
 
+test('购卡记录仅本人待付或核账中的订单可进入，打开购买页不会发起支付', async () => {
+  const pending = makePurchase(8, { state: 'reserved', paid: null })
+  const p = mountLiveCards({ replies: [ok(buyer), pageReply([]), pageReply([pending, makePurchase(7)])] })
+  await p.initialShow
+  await p.settle()
+  p.livePurchase(8)
+  await p.liveSelectTab('purchases')
+  await p.settle()
+  for (const id of [7, 6, '8', 8, 8]) p.livePurchase(id)
+  assert.deepEqual(p.navigation, ['/pages/benefits/purchase?kind=pass&id=8'])
+  assert.ok(p.calls.every(c => c.method === 'GET'))
+})
+
 test('live/preview isolation, read-only template copy, assets, and 320px wrap rules', () => {
   const liveCardsVue = source('pages/benefits/cards.vue', false)
   const liveCardsJs = source('pages/benefits/live-cards.js', false)
@@ -299,8 +316,9 @@ test('live/preview isolation, read-only template copy, assets, and 320px wrap ru
   )
   assert.doesNotMatch(
     liveCompVue,
-    /立即购买|立即购卡|去购买|去支付|选购套餐|去预约|立即登录|赠送|售后|退款申请|order-passes\.svg|ticket\.png|pass\.png|gift\.png/,
+    /立即购买|立即购卡|去购买|去支付|去预约|立即登录|赠送|售后|退款申请|order-passes\.svg|ticket\.png|pass\.png|gift\.png/,
   )
+  assert.match(liveCompVue, /emit\('purchase', item.id\)/)
   assert.match(liveScss, /overflow-wrap:\s*anywhere/)
   assert.match(liveScss, /word-break:\s*break-all/)
   assert.match(liveScss, /@media\s*\(max-width:\s*340px\)/)

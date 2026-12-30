@@ -15,7 +15,7 @@ defineProps({
   purchasesPage: { type: Object, default: () => ({}) },
 })
 
-const emit = defineEmits(['retry', 'select-tab', 'toggle', 'more'])
+const emit = defineEmits(['retry', 'select-tab', 'toggle', 'more', 'purchase'])
 </script>
 
 <template>
@@ -57,6 +57,7 @@ const emit = defineEmits(['retry', 'select-tab', 'toggle', 'more'])
             :aria-selected="tab === 'purchases'"
             @tap="emit('select-tab', 'purchases')"
           >购卡记录</view>
+          <view class="lc-tab" hover-class="lc-tap" aria-role="button" @tap="emit('purchase', null)">选购套餐 ›</view>
         </view>
       </view>
 
@@ -226,6 +227,8 @@ const emit = defineEmits(['retry', 'select-tab', 'toggle', 'more'])
                 <text class="lc-money-paid" :class="{ 'is-unknown': !item.paidKnown }">{{ item.paidText }}</text>
               </view>
               <view class="lc-refund-line">{{ item.refundText }}</view>
+              <view v-if="item.pendingTone" class="lc-more is-action" aria-role="button" hover-class="lc-tap"
+                @tap.stop="emit('purchase', item.id)">{{ item.state === 'reserved' ? '继续付款' : '核对付款结果' }}</view>
 
               <view
                 class="lc-foot"

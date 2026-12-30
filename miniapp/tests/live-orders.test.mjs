@@ -409,7 +409,7 @@ test('visit navigates once to /pages/orders/detail?no=12DIGITS and ignores inval
   assert.equal(p.navigations.length, 3)
 })
 
-test('live blocks keep read-only A/B/C without region, filter, tab bar or offline deps while preserving PEIZHEN_PREVIEW', () => {
+test('live blocks keep read-only A/B/C without region, filter, unguarded tab bar or offline deps while preserving PEIZHEN_PREVIEW', () => {
   assert.doesNotMatch(liveListSource, /buyer-area|areas\.js|store\/orders\.js|store\/local\.js|store\/catalog\.js|@\/mock\/|setStorage|getStorage/)
 
   const indexLive = collectBlocks(indexVue, '#ifndef PEIZHEN_PREVIEW', '#endif')
@@ -419,10 +419,13 @@ test('live blocks keep read-only A/B/C without region, filter, tab bar or offlin
   assert.ok(secondLive.length >= 1)
   assert.ok(thirdLive.length >= 1)
 
-  const forbidden = /store\/orders\.js|store\/local\.js|store\/catalog\.js|@\/mock\/|buyer-area|custom-appearance-tab-bar|filter-strip|去支付|立即登录|去预约|浏览服务|取消申请|撤回|查原单|查款|@longpress/
+  const forbidden = /store\/orders\.js|store\/local\.js|store\/catalog\.js|@\/mock\/|buyer-area|filter-strip|去支付|立即登录|去预约|浏览服务|取消申请|撤回|查原单|查款|@longpress/
   for (const block of [...indexLive, ...secondLive, ...thirdLive]) {
     assert.doesNotMatch(block, forbidden)
   }
+  assert.deepEqual(indexLive.join('').match(/<custom-appearance-tab-bar[^>]*>/g),
+    ['<custom-appearance-tab-bar v-if="showBar" current="/pages/orders/index" />'])
+  for (const block of [...secondLive, ...thirdLive]) assert.doesNotMatch(block, /custom-appearance-tab-bar/)
   assert.ok(indexLive[1].includes('<custom-page-header title="我的订单" :inverse="!secondAppearance && !thirdAppearance" back />'))
   assert.ok(indexLive[1].includes("已加载 ' + rows.length + '+ 笔订单"))
   assert.ok(indexLive[1].includes('已显示全部 {{ rows.length }} 笔订单'))

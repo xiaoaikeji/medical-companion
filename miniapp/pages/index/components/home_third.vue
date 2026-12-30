@@ -1,13 +1,22 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
+// #ifndef PEIZHEN_PREVIEW
+import { careIcons } from '@/config/care-icons.js'
+// #endif
 
 const props = defineProps({
+  // #ifndef PEIZHEN_PREVIEW
+  promotion: Object, entries: Array,
+  // #endif
   appName: String, banner: Object, scenarios: Array, showRecruitment: Boolean, applied: Boolean,
   region: String, regions: Array, provinces: Object, choosing: Boolean, unopened: String,
   status: Object, currentId: Number, notice: String,
   category: [String, Number], tabs: Array, cards: Array, failed: Boolean, loading: Boolean,
 })
 const emit = defineEmits([
+  // #ifndef PEIZHEN_PREVIEW
+  'promo', 'shortcut',
+  // #endif
   'choose', 'confirm', 'cancel', 'scenario', 'orders', 'select', 'service', 'retry',
   'prices', 'join', 'contact', 'plans', 'shared', 'people', 'feedback',
 ])
@@ -70,6 +79,21 @@ watch(() => props.cards, () => { missing.value = {} })
           </view>
         </view>
       </template>
+      <!-- #endif -->
+      <!-- #ifndef PEIZHEN_PREVIEW -->
+      <slot />
+      <view v-if="promotion" class="poster live-promo" aria-role="button" hover-class="press" @tap="emit('promo', promotion.serviceId)">
+        <image class="guide" src="/static/care/guide.png" mode="aspectFit" />
+        <view class="promo-copy">
+          <view v-for="(line, i) in promotion.lines" :key="i">{{ line }}</view>
+          <text>{{ promotion.button }} ›</text>
+        </view>
+      </view>
+      <view v-if="entries && entries.length" class="quick">
+        <view v-for="item in entries" :key="item.icon" class="entry" aria-role="button" hover-class="press" @tap="emit('shortcut', item)">
+          <view class="shortcut-icon"><image :src="careIcons[item.icon]" mode="aspectFit" /></view>{{ item.name }}
+        </view>
+      </view>
       <!-- #endif -->
     </view>
     <view class="catalog">
@@ -205,6 +229,13 @@ watch(() => props.cards, () => { missing.value = {} })
 .choices { overflow-x:auto; }
 .choice { min-width:max-content; padding:0 10rpx; }
 .summary { overflow-wrap:anywhere; }
+.live-promo { height:200rpx; margin:8rpx 0 24rpx; }
+.promo-copy { position:relative; padding:28rpx 12rpx 0 246rpx; color:#682f1a; font-size:36rpx; font-weight:750; line-height:1.32; }
+.promo-copy text { display:inline-block; margin-top:10rpx; color:#973d1d; font-size:26rpx; }
+.live-promo + .quick { padding-top:10rpx; }
+.shortcut-icon { display:flex; align-items:center; justify-content:center; width:86rpx; height:86rpx; margin-bottom:16rpx;
+  border-radius:32rpx; background:linear-gradient(145deg,#46b6ac,#1b8e93); }
+.shortcut-icon image { width:48rpx; height:48rpx; filter:brightness(0) invert(1); }
 /* #endif */
 .active { color:#289fa3; font-weight:650; }
 .curve { width:100%; height:100%; position:absolute; inset:0; }

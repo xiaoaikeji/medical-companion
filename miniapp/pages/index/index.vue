@@ -100,17 +100,17 @@ const {
   location, openAreas, closeAreas, selectArea, openFeedback,
 } = useServiceBrowser('home')
 const secondBanner = computed(() => secondAppearance.value && area.value && banner.value
-  ? { project: banner.value.serviceId, lines: banner.value.lines } : null)
+  ? { project: banner.value.serviceId, lines: banner.value.lines, action: banner.value.button } : null)
 const showAreas = computed(() => firstAppearance.value && configurationStatus.value === 'ready')
-const banners = computed(() => pageLinks.value.home_banner.filter(item => item?.image_url &&
-  (item.link_type !== 'location' || locationPoint(organization.value))))
+const banners = computed(() => configurationStatus.value === 'ready' ? pageLinks.value.home_banner.filter(item => item?.image_url &&
+  (item.link_type !== 'location' || locationPoint(organization.value))) : [])
 const shortcutNames = { care: '护理服务', agency: '代办服务', family: '长者陪伴' }
 const homeData = computed(() => {
   const hero = { slogan: ['专业陪诊'] }
   const promo = showAreas.value && area.value && banner.value
   if (promo) Object.assign(hero, { project: promo.serviceId, title: promo.lines, action: promo.button })
   const channels = showAreas.value && area.value && shortcuts.value.length
-    ? shortcuts.value.map(item => ({ ...item, name: shortcutNames[item.icon] })) : undefined
+    ? shortcuts.value.map(item => ({ ...item, name: item.name || shortcutNames[item.icon] })) : undefined
   return { banner: hero, banners: showAreas.value && !promo ? banners.value : [], channels }
 })
 // #endif
@@ -168,6 +168,7 @@ onPullDownRefresh(async () => {
       <view v-if="showAreas && organization.announcement" class="notice announcement">
         <text class="subtitle">公告</text><text class="copy">{{ organization.announcement }}</text>
       </view>
+      <custom-home-carousel v-if="area && banner && banners.length" :items="banners" />
     </home-first>
     <custom-appearance-tab-bar v-if="customTabBar" :current="home" />
   </template>
@@ -180,13 +181,17 @@ onPullDownRefresh(async () => {
     <view v-if="configurationStatus === 'ready' && organization.announcement" class="bc-section bc-note">
       <text class="bc-title">公告</text><text class="copy">{{ organization.announcement }}</text>
     </view>
+    <custom-home-carousel v-if="banners.length" :items="banners" />
   </home-second>
   <home-third v-else-if="thirdAppearance" :app-name="configurationStatus === 'ready' ? appName : ''"
+    :promotion="area ? banner : null" :entries="area ? shortcuts : []" @promo="openBanner" @shortcut="openShortcut"
     :region="area?.name || ''" :regions="location.areas" :current-id="location.id" :choosing="!!location.panel"
     :tabs="directory.tabs" :category="category" :cards="directory.cards" :status="directory.status"
     :notice="area ? serviceAreas?.notice : ''" :loading="directory.status?.kind === 'loading'"
     @select="select" @service="openService" @retry="retry" @prices="openDirectory" @feedback="openFeedback"
-    @choose="openAreas" @cancel="closeAreas" @confirm="selectArea" />
+    @choose="openAreas" @cancel="closeAreas" @confirm="selectArea">
+    <custom-home-carousel v-if="banners.length" :items="banners" />
+  </home-third>
   <!-- #endif -->
   <!-- #ifdef PEIZHEN_PREVIEW -->
   <home-first v-else-if="showFirst" :app-name="appName" :home-data="homeData" :people="people"

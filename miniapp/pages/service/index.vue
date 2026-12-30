@@ -70,7 +70,9 @@ onPullDownRefresh(async () => {
 })
 // #endif
 // #ifndef PEIZHEN_PREVIEW
-import { onPullDownRefresh, onReachBottom } from '@dcloudio/uni-app'
+import { ref } from 'vue'
+import { onLoad, onPullDownRefresh, onReachBottom } from '@dcloudio/uni-app'
+import { appearanceTabBar } from '@/store/appearance.js'
 import { useServiceBrowser } from './browser.js'
 
 const {
@@ -91,6 +93,10 @@ const loading = computed(() => directory.value.status?.kind === 'loading')
 const error = false
 function showAll() { return select(null) }
 const back = true
+// 经底栏进入且当前配置仍含本页，才显示底栏。
+const fromTab = ref(false)
+const showBar = computed(() => fromTab.value && appearanceTabBar.value.some(tab => tab.url === '/pages/service/index'))
+onLoad(options => { fromTab.value = options?.tab === '1' })
 onReachBottom(nextPage)
 onPullDownRefresh(async () => {
   try { await refresh() } finally { uni.stopPullDownRefresh() }
@@ -108,6 +114,9 @@ onPullDownRefresh(async () => {
       @pick="events.pick" @close="events.close" />
     <!-- #ifdef PEIZHEN_PREVIEW -->
     <custom-appearance-tab-bar :current="url" />
+    <!-- #endif -->
+    <!-- #ifndef PEIZHEN_PREVIEW -->
+    <custom-appearance-tab-bar v-if="showBar" current="/pages/service/index" />
     <!-- #endif -->
     <custom-region-third :choosing="sheet" :region="region" :current-id="location?.id" :regions="regions" :provinces="cityProvinces"
       @cancel="events.closeAreas" @confirm="events.selectArea" />
@@ -130,6 +139,9 @@ onPullDownRefresh(async () => {
       @select="select" @service="openService" @retry="retry" @orders="events.orders" @next="events.nextPage" />
     <!-- #ifdef PEIZHEN_PREVIEW -->
     <custom-appearance-tab-bar :current="url" />
+    <!-- #endif -->
+    <!-- #ifndef PEIZHEN_PREVIEW -->
+    <custom-appearance-tab-bar v-if="showBar" current="/pages/service/index" />
     <!-- #endif -->
     <custom-region panel :second="secondAppearance" :location="location" @close="events.closeAreas" @select="events.selectArea" />
   </view>
