@@ -32,7 +32,7 @@ function display(entry, id) {
   if (pass) info.push('剩余 ' + q.remaining + ' 次，本次使用 1 次')
   if (q.discount_cents) info.push('优惠 ' + currency(q.discount_cents))
   if (q.points) info.push(q.points + ' 积分抵 ' + currency(q.offset_cents))
-  if (q.expires_at) info.push('有效期至 ' + localTime(Date.parse(q.expires_at)))
+  if (q.expires_at) info.push((pass && !q.activated ? '激活期限 ' : '有效期至 ') + localTime(Date.parse(q.expires_at)))
   if (q.payment_minutes) info.push('付款时限 ' + q.payment_minutes + ' 分钟')
   return {
     id, label: name, info: info.join(' · '), reason: '', pass, coupon: s.choice === 'coupon',
@@ -73,4 +73,15 @@ export function verifiedPreview(preview, entry, id) {
     throw Error()
   }
   return display(entry, id)
+}
+
+// 本页只发首次提交。服务端允许同键重读后续状态，但本页不会重放这笔请求。
+export function initialReceipt(result, draft, preview) {
+  const due = preview.quote.payable_cents
+  if (result.scheduled_at !== draft.values.at || result.amount_due !== due ||
+      (due > 0 ? result.status !== 'pending_payment' || result.payment_status !== 'unpaid' || !result.expires_at :
+        result.status !== 'pending_settlement' || result.payment_status !== 'settling' || result.expires_at !== null)) {
+    throw Error()
+  }
+  return { number: result.number, title: due > 0 ? '预约已提交，待支付' : '预约已提交，待权益结清' }
 }

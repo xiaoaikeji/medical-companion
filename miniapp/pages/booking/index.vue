@@ -464,16 +464,20 @@ const {
   errors, issues, fieldWarnings, firstIssue, emergencyError, staffName, careLabel, reviewed, total, trial,
   trialDuration, choosePlan, togglePoints, savePlan, pointReason, planDisplay, choiceInfo, openPlans, notice, currency,
   family, location, care, saveCare, calendar, limit, dates, dayIndex, periods, chooseDay, selectTime, closePanel, reviewDraft,
+  confirmBooking,
 } = booking
 // #ifdef PEIZHEN_PREVIEW
 const {
   error, blocked, suggested, elder, agency, scheduleHint, person, staffWarning, constraints,
-  mode, simulate, previous, refuse, addTime, chooseRegion, switchCity, nextRegion, confirmBooking, dayFull, unstaffed,
+  mode, simulate, previous, refuse, addTime, chooseRegion, switchCity, nextRegion, dayFull, unstaffed,
   otherWorkers, selectWorker, preferences, fields, viewCoupons, original, again, send, selectedPass,
 } = booking
 // #endif
 // #ifndef PEIZHEN_PREVIEW
-const { statusText, failed, reload, patients, patientLabel, selectPatient, maskedPhone, pickTime, pickDate, firstDate, selectedDate, last } = booking
+const {
+  statusText, failed, reload, patients, patientLabel, selectPatient, maskedPhone, pickTime, pickDate, firstDate, selectedDate, last,
+  receipt, viewOrder, overlaps, bookAnother, viewPrevious,
+} = booking
 // #endif
 </script>
 <template>
@@ -601,7 +605,12 @@ const { statusText, failed, reload, patients, patientLabel, selectPatient, maske
           <!-- #endif -->
           <view class="bc-row compact-row date" hover-class="bc-press" @tap="calendar">
             <text class="required">服务时间</text>
+            <!-- #ifdef PEIZHEN_PREVIEW -->
             <text class="bc-val" :class="{ placeholder: !d.start }">{{ d.start ? formatTime(d.start) : d.undecided ? '待补时间' : '请选择时间' }} ›</text>
+            <!-- #endif -->
+            <!-- #ifndef PEIZHEN_PREVIEW -->
+            <text class="bc-val" :class="{ placeholder: !d.start }">{{ d.start ? formatTime(d.start) : '请选择时间' }} ›</text>
+            <!-- #endif -->
           </view>
           <view class="hint" :class="{ invalid: errors.time || limit.reason }">{{ errors.time || limit.reason ||
             ('最早可约 ' + formatTime(limit.earliest) + '，' + serviceDuration(d.item) + (d.item.perVisit ? '，按次计费。' : '服务。')) }}</view>
@@ -690,7 +699,12 @@ const { statusText, failed, reload, patients, patientLabel, selectPatient, maske
         </view>
         <view v-if="errors.patient" class="field-error">{{ errors.patient }}</view>
         <view class="bc-row staff" hover-class="bc-press" @tap="panel = '服务人员'">
+          <!-- #ifdef PEIZHEN_PREVIEW -->
           服务人员<text class="bc-val">{{ d.requested ? '指定 ' + staffName : staffName }} ›</text>
+          <!-- #endif -->
+          <!-- #ifndef PEIZHEN_PREVIEW -->
+          服务人员<text class="bc-val">{{ staffName }} ›</text>
+          <!-- #endif -->
         </view>
         <!-- #ifdef PEIZHEN_PREVIEW -->
         <view v-if="staffWarning" class="bc-alert reselect" @tap="panel = '服务人员'">{{ staffWarning }} ›</view>
@@ -926,6 +940,7 @@ const { statusText, failed, reload, patients, patientLabel, selectPatient, maske
           <view class="bc-between bill">应付金额<text>{{ currency(total.amount) }}</text></view>
           <view class="bc-note">{{ total.info }}</view>
           <view class="bc-note">{{ notice }}</view>
+          <view class="bc-note">{{ total.pass ? '提交后占用 1 次卡次。' : total.coupon || total.points ? '提交后占用所选权益。' : '' }}{{ total.amount ? '提交后仍需付款，不会自动扣款。' : '提交后仍需单独确认权益结清。' }}</view>
           <!-- #endif -->
           <view v-if="thirdAppearance" class="ack" aria-role="checkbox" :aria-checked="reviewed" @tap="reviewed = !reviewed">
             <view class="check" :class="{ checked: reviewed }" />已核对服务内容和费用说明
@@ -936,7 +951,7 @@ const { statusText, failed, reload, patients, patientLabel, selectPatient, maske
             <view class="bc-primary bc-grow confirm-order" :class="{ locked: thirdAppearance && !reviewed }" @tap="confirmBooking">{{ busy ? '正在提交…' : thirdAppearance && total.pass && !constraints.empty ? '确认用卡' : '确认提交' }}</view>
             <!-- #endif -->
             <!-- #ifndef PEIZHEN_PREVIEW -->
-            <view class="bc-note">本次仅试算，尚未提交预约。</view>
+            <view class="bc-primary bc-grow confirm-order" :class="{ locked: thirdAppearance && !reviewed }" @tap="confirmBooking">{{ busy ? '正在提交…' : '确认提交' }}</view>
             <!-- #endif -->
           </view>
         </template>
@@ -1201,6 +1216,13 @@ const { statusText, failed, reload, patients, patientLabel, selectPatient, maske
           <view class="bc-alert">{{ message || firstIssue }}</view>
           <view class="bc-primary done" @tap="dismiss = true">知道了</view>
         </template>
+        <template v-if="panel === '可能重复预约'">
+          <view class="bc-note">该对象已有相同项目的重叠预约，请先核对原单。另约需要重新试算并确认。</view>
+          <view v-for="no in overlaps" :key="no" class="bc-row original" hover-class="bc-press" @tap="viewPrevious(no)">
+            {{ no }}<text class="bc-link">查看原单 ›</text>
+          </view>
+          <view class="bc-primary again" @tap="bookAnother">仍要另约</view>
+        </template>
         <!-- #endif -->
       </custom-panel>
     </template>
@@ -1208,7 +1230,8 @@ const { statusText, failed, reload, patients, patientLabel, selectPatient, maske
   <!-- #ifndef PEIZHEN_PREVIEW -->
   <view v-else class="care-page bc checkout" :class="{ 'care-second': secondAppearance, 'booking-c': thirdAppearance }">
     <view class="care-header"><custom-page-header :title="thirdAppearance ? '填写预约' : secondAppearance ? '填写服务订单' : '确认订单'" :inverse="!detailed" back /></view>
-    <custom-page-status compact theme-class="care-state" :title="statusText" :primary="failed ? '重新加载' : ''" @primary="reload" />
+    <custom-page-status compact theme-class="care-state" :title="statusText" :description="receipt ? '订单号 ' + receipt.number : ''"
+      :primary="receipt ? '查看订单' : failed ? '重新加载' : ''" @primary="receipt ? viewOrder() : reload()" />
   </view>
   <!-- #endif -->
 </template>
