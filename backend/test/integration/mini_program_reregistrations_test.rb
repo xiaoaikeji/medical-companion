@@ -147,9 +147,7 @@ class MiniProgramReregistrationsTest < ActionDispatch::IntegrationTest
   test "a verified successor gets neither the old worker subscription nor the old pending notification" do
     @identity.update!(unionid: "original_identity")
     @unionid = "original_identity"
-    @account.update!(login_profile: { subscriptions: { @identity.id => {
-      "invitation" => { active: true, remaining: 3, grants: [ "once" ] }
-    } } })
+    record_subscription!(template: "invitation", kind: "long")
     template = { target: { channel_type: "wecom_group" }, messages: [ { id: "body", type: "text", content: { text: "fixture" } } ] }
     job = Notification.create!(subject: @account, event: "phone_authorized", status: "pending", payload: template)
     confirm_exit(decision(intent))

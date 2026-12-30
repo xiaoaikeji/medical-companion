@@ -66,12 +66,23 @@ class AccountClosure
 
     def subscriptions?
       subscriptions = @owner.login_profile.fetch("subscriptions", {})
+      identities = @bindings.index_by { |binding| binding.id.to_s }
       subscriptions.is_a?(Hash) && subscriptions.all? do |id, templates|
-        @bindings.any? { |binding| binding.id.to_s == id } && templates.is_a?(Hash) && templates.all? do |name, grant|
-          name.present? && grant.is_a?(Hash) && grant.keys.sort == %w[active grants remaining] &&
-            [ true, false ].include?(grant["active"]) && grant["remaining"].is_a?(Integer) && grant["remaining"] >= 0 &&
-            grant["grants"].is_a?(Array) && grant["grants"].all? { |key| key.is_a?(String) && key.present? }
+        identity = identities[id]
+        identity && templates.is_a?(Hash) && templates.all? do |template_id, data|
+          template_id.is_a?(String) && template_id.present? && data.is_a?(Hash) && data["remaining"].is_a?(Integer) &&
+            verified_subscription?(identity, template_id)
         end
+      end
+    end
+
+    # The storage keys are shared with legacy subscriptions. Only a verified
+    # history establishes the purpose. Keep any unrecognized data for review.
+    def verified_subscription?(identity, template_id)
+      Notifications::StaffSubscriptions::KINDS.any? do |kind|
+        Notifications::StaffSubscriptions::Ledger.new(@owner, identity, template_id, kind).verified_history?
+      rescue Notifications::StaffSubscriptions::Unavailable
+        false
       end
     end
   end

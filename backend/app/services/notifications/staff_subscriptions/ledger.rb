@@ -14,11 +14,27 @@ module Notifications
         data.fetch("grants").each do |stamp|
           entry = @signer.verified(stamp, purpose: @owner) if stamp.is_a?(String)
           raise Unavailable unless entry.is_a?(Array) && entry.size == 2 && !@grants.key?(entry.first)
+          raise Unavailable unless entry.last.is_a?(Hash) && entry.last["at"].is_a?(String)
           @grants[entry.first] = entry.last
         end
         raise Unavailable unless data.slice("active", "remaining") == counters
       rescue TypeError, ArgumentError, ActiveSupport::MessageVerifier::InvalidSignature
         raise Unavailable
+      end
+
+      # A new, empty ledger is usable for recording but proves no prior
+      # authorization. Reading historical evidence never calls the channel.
+      def verified_history?
+        period = [ @user.created_at, @identity.created_at ].max..Time.current
+        reservations = Set.new
+        @grants.any? && @grants.all? do |key, row|
+          next false unless key.is_a?(String) && key.match?(/\A[0-9a-f]{64}\z/) &&
+            row["decision"].in?(%w[accept decline revoke]) && period.cover?(Time.iso8601(row.fetch("at")))
+          next true if row.keys.sort == %w[at decision]
+
+          row.keys.sort == %w[at decision held_by] && @kind == "once" && row["decision"] == "accept" &&
+            row["held_by"].is_a?(Integer) && row["held_by"].positive? && reservations.add?(row["held_by"])
+        end
       end
 
       def record!(grant)

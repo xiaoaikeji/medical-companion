@@ -9,7 +9,8 @@ class MiniProgramAccountClosuresTest < ActionDispatch::IntegrationTest
     other_app = App.create!(provider: "wechat", appid: "exit_other", status: "active")
     sibling = UserApp.create!(app: other_app, user: @account, openid: SecureRandom.hex)
     old = auth(sibling)
-    @account.update!(login_profile: { subscriptions: { @identity.id => { "news" => { active: true, grants: [ "grant" ], remaining: 1 } } } })
+    record_subscription!
+    record_subscription!(identity: sibling, kind: "long")
     request_body = decision(intent)
     assert_empty @exchanges
     result = confirm_exit(request_body)
@@ -195,8 +196,7 @@ class MiniProgramAccountClosuresTest < ActionDispatch::IntegrationTest
     other = User.create!(platform: "douyin", nickname: "样本")
     other.verify_mobile!("10000000001")
     @account.verify_mobile!("10000000001")
-    @account.update!(login_profile: { subscriptions: { @identity.id => { "task" => { active: false, remaining: 2,
-      grants: [ "issued" ] } } } })
+    record_subscription!
     data = { target: { channel_type: "wecom_group" }, messages: [ { id: "body", type: "text", content: { text: "fixture" } } ] }
     notice = Notification.create!(subject: @account, event: "phone_authorized", status: "pending", payload: data)
     state = other.reload.attributes

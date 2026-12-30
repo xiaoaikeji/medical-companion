@@ -43,6 +43,16 @@ module MiniProgramAccountLifecycle
       app: @entry, amount: n, remark: "测试赠分")
   end
 
+  # Seed the real stored receipt format, without installing a delivery channel.
+  def record_subscription!(identity: @identity, template: "work", kind: "once", decision: "accept")
+    user = identity.user.reload
+    receipt = Notifications::StaffSubscriptions::Grant.new(identity.app.id, identity.id, user.id, identity.openid,
+      template, kind, SecureRandom.hex, Time.current, decision)
+    ledger = Notifications::StaffSubscriptions::Ledger.new(user, identity, template, kind)
+    ledger.record!(receipt)
+    ledger
+  end
+
   def progress!(status)
     @account.reload.update!(login_profile: { cancellation_request: { no: "261229101011", status: status,
       requested_at: 1.day.ago.iso8601(6), reason: "private" } })

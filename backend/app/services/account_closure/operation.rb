@@ -68,6 +68,10 @@ class AccountClosure
       context = [ @app.id, @app.appid, @identity.id, @owner.id, @owner.session_version, @version,
         @bindings.map { |row| [ row.id, row.status, row.unionid ] }, @owner.login_profile["cancellation_request"],
         @check, @coupons, selection, Points::Book.read(@owner).revision(Points::Settings.current) ]
+      # Even two valid histories can have identical counters and updated_at.
+      if @owner.login_profile.key?("subscriptions")
+        context << Appointments::Checkout.fingerprint(@owner.login_profile.fetch("subscriptions").to_json)
+      end
       verifier = Rails.application.message_verifier("mini-program/cancel-both-roles-v1")
       Appointments::Checkout.fingerprint(verifier.generate(Appointments::Checkout.fingerprint(context.to_json)))
     end
