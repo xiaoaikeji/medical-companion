@@ -15,14 +15,16 @@ export function useStaffScope(reset, load) {
   let shown = false
   let context = null
   let denied = false
+  let pendingWrite = null
+  let interrupted = false
 
-  function clear(reason = '') {
+  function clear(reason = '', cause) {
     epoch++
     ready.value = false
     loading.value = false
     context = null
     error.value = reason
-    reset()
+    reset(cause)
   }
 
   function deny() {
@@ -66,6 +68,10 @@ export function useStaffScope(reset, load) {
     if (!authorized(ticket)) return
     loading.value = true
     try {
+      // A page can reappear before the prior write completes. Wait for it to
+      // settle, but use only a fresh read to decide what is now permitted.
+      if (pendingWrite) await pendingWrite.catch(() => {})
+      if (!authorized(ticket)) return
       await checkAppAccess()
       if (!active(ticket)) return
       if (!owner || renewal) await readProfile()
@@ -79,6 +85,16 @@ export function useStaffScope(reset, load) {
       const current = () => active(ticket)
       context = Object.freeze({
         role, owner, current,
+        interrupted,
+        acknowledge() {
+          if (current()) interrupted = false
+        },
+        async write(action, ...args) {
+          if (!current() || interrupted || pendingWrite) throw Error('请先核对当前状态')
+          pendingWrite = context.request(action, ...args)
+          try { return await pendingWrite }
+          finally { pendingWrite = null }
+        },
         async request(action, ...args) {
           if (!current()) throw Error('请重新打开页面')
           try {
@@ -95,7 +111,7 @@ export function useStaffScope(reset, load) {
       if (current()) ready.value = true
     } catch (cause) {
       handleError(ticket, cause)
-      if (active(ticket)) clear('暂时无法读取，请重试')
+      if (active(ticket)) clear('暂时无法读取，请重试', 'read-failed')
     } finally {
       if (ticket === epoch) loading.value = false
     }
@@ -105,6 +121,7 @@ export function useStaffScope(reset, load) {
     if (shown && authorized(epoch) && context && configurationStatus.value !== 'loading') active(epoch)
   }, { flush: 'sync' })
   function hide() {
+    if (pendingWrite) interrupted = true
     shown = false
     clear()
   }

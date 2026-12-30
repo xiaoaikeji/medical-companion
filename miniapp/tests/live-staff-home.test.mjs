@@ -551,7 +551,7 @@ test('row navigation uses only currently listed rows, guards mine links, prevent
   assert.equal(h.openInvitation({ ...h.invitations.value[0], attemptNo: attemptNo(99) }), false)
   assert.equal(h.openInvitation({ number: 'bad', attemptNo: app.attempt_no, version: 0 }), false)
   assert.equal(h.openAppointment({ ...h.invitations.value[0], kind: 'appointment' }), false)
-  assert.equal(h.openMineLink('/pages/staff/leave'), false)
+  assert.equal(h.openMineLink('/pages/staff/leave?attempt=1'), false)
   assert.equal(h.openMineLink('/pages/orders/review'), false)
   assert.equal(h.openMineLink('/pages/ucenter/account'), false)
   assert.equal(h.navigations.length, 0)
@@ -575,10 +575,10 @@ test('row navigation uses only currently listed rows, guards mine links, prevent
   })
   await linkHarness.settle()
   linkHarness.setFailNavigateTo(true)
-  for (const url of ['/pages/staff/schedule', '/pages/staff/skills', '/pages/staff/income']) {
+  for (const url of ['/pages/staff/schedule', '/pages/staff/leave', '/pages/staff/skills', '/pages/staff/income']) {
     assert.equal(linkHarness.openMineLink(url), true)
   }
-  assert.deepEqual(linkHarness.navigations, ['/pages/staff/schedule', '/pages/staff/skills', '/pages/staff/income'])
+  assert.deepEqual(linkHarness.navigations, ['/pages/staff/schedule', '/pages/staff/leave', '/pages/staff/skills', '/pages/staff/income'])
 })
 
 test('confirmed switch back calls switchSessionRole once, relaunches to ucenter, and handles uncertainty without duplicate writes', async () => {
@@ -906,7 +906,7 @@ test('live files enforce compile-time isolation, reuse work.scss, avoid preview/
   const combinedLive = logicText + '\n' + liveVueBlocks.join('\n') + '\n' + scssText
   assert.doesNotMatch(
     combinedLive,
-    /store\/local\.js|store\/orders\.js|store\/staff\.js|store\/catalog\.js|utils\/schedule\.js|@\/mock\/|mock\/|console\.|setStorage|getStorage|removeStorage|asBuyer|requestForUser|switchSessionRole\([^,]+,\s*'staff'\)|staff\/leave|orders\/review|ucenter\/account|custom-appearance-tab-bar/,
+    /store\/local\.js|store\/orders\.js|store\/staff\.js|store\/catalog\.js|utils\/schedule\.js|@\/mock\/|mock\/|console\.|setStorage|getStorage|removeStorage|asBuyer|requestForUser|switchSessionRole\([^,]+,\s*'staff'\)|staff\/service|orders\/review|ucenter\/account|custom-appearance-tab-bar/,
   )
   assert.match(vueText, /@import "\.\/work\.scss";/)
   assert.match(vueText, /@import "\.\/live-home\.scss";/)
@@ -914,7 +914,7 @@ test('live files enforce compile-time isolation, reuse work.scss, avoid preview/
   for (const label of ['工作台', '接单', '服务订单', '我的']) {
     assert.ok(logicText.includes("'" + label + "'"), `missing tab label ${label}`)
   }
-  for (const url of ['/pages/staff/schedule', '/pages/staff/skills', '/pages/staff/income']) {
+  for (const url of ['/pages/staff/schedule', '/pages/staff/leave', '/pages/staff/skills', '/pages/staff/income']) {
     assert.ok(logicText.includes("'" + url + "'"), `missing mine link ${url}`)
   }
   assert.match(logicText, /\/pages\/staff\/detail\?kind=/)

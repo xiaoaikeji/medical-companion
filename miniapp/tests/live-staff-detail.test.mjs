@@ -90,7 +90,7 @@ const ALL_EXPOSED = [
   'detail', 'expired', 'deadlineLabel', 'deadlineUrgent', 'canRespond', 'resting',
   'notice', 'noticeTone', 'confirming', 'declineReason', 'declineError', 'declineOptions',
   'submittedResult', 'reload', 'goBack', 'openAccept', 'openDecline', 'pickDeclineReason',
-  'cancelConfirm', 'submitDecision',
+  'cancelConfirm', 'submitDecision', 'openTask',
 ].join(', ')
 
 function createHarness({
@@ -137,6 +137,7 @@ function createHarness({
   const navCalls = []
   const toasts = []
   const navUni = {
+    navigateTo: opts => navCalls.push({ method: 'navigateTo', url: opts.url }),
     navigateBack: opts => navCalls.push({ method: 'navigateBack', delta: opts?.delta }),
     redirectTo: opts => navCalls.push({ method: 'redirectTo', url: opts?.url }),
     switchTab: opts => navCalls.push({ method: 'switchTab', url: opts?.url }),
@@ -679,6 +680,33 @@ test('stale reads, late writes, hide/unload cleanup, and role revocation never m
   h3.hide()
   assert.equal(h3.detail.value, null)
   assert.equal(h3.ready.value, false)
+})
+
+test('入口跟随服务状态，只带原订单和派单编号，重复、离开或撤权后均不可再打开', async () => {
+  for (const [status, task] of [['pending_confirmation', 'leave'], ['scheduled', 'leave'],
+    ['scheduled', 'arrival'], ['in_service', 'service']]) {
+    const h = createHarness({ roleStatus: 4, replies: [ok(makeAppointment({
+      status, started_at: status === 'in_service' ? ARRIVED_AT : null,
+    }))] })
+    h.loadQuery({ kind: 'appointment', no: ORDER_NO, attempt: ATTEMPT_NO })
+    assert.equal(h.openTask(task), false)
+    await h.show()
+    assert.equal(h.openTask('leave?next=0'), false)
+    assert.equal(h.openTask(status === 'in_service' ? 'leave' : 'service'), false)
+    if (status !== 'scheduled') assert.equal(h.openTask('arrival'), false)
+    assert.equal(h.openTask(task), true)
+    assert.equal(h.openTask(task), false)
+    h.hide()
+    assert.equal(h.openTask(task), false)
+    assert.deepEqual(h.navCalls, [{ method: 'navigateTo', url: '/pages/staff/' + task + '?no=' + ORDER_NO + '&attempt=' + ATTEMPT_NO }])
+    assert.equal(h.posts().length, 0)
+  }
+  const denied = createHarness({ replies: [ok(makeAppointment())] })
+  denied.loadQuery({ kind: 'appointment', no: ORDER_NO, attempt: ATTEMPT_NO })
+  await denied.show()
+  denied.revokeRole()
+  assert.equal(denied.openTask('arrival'), false)
+  assert.equal(denied.navCalls.length, 0)
 })
 
 test('appointments preserve real pending_confirmation, scheduled arrival states, and in_service displays', async () => {

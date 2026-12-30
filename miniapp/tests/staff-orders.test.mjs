@@ -75,6 +75,26 @@ test('rejects a mismatched status, missing fields, unchanged switch, non-eligibl
   await assert.rejects(runtime([], null).readSessionRole())
 })
 
+test('rapid page re-entry shares only a live read for the same app and account, not a cached role', async () => {
+  const wait = delayed(ok(working))
+  const rt = runtime([wait.handler, ok(working)])
+  const first = rt.readSessionRole()
+  await wait.started
+  const second = rt.readSessionRole()
+  rt.app.value = 'another'
+  await assert.rejects(rt.readSessionRole())
+  rt.app.value = 'testA'
+  rt.profile.value = { user_no: 'b' }
+  await assert.rejects(rt.readSessionRole())
+  rt.profile.value = { user_no: 'a' }
+  wait.release()
+  const snapshot = await first
+  assert.equal(await second, snapshot)
+  assert.equal(rt.calls.length, 1)
+  assert.notEqual(await rt.readSessionRole(), snapshot)
+  assert.equal(rt.calls.length, 2)
+})
+
 test('drops a late response when switching out or changing apps and blocks requests while a switch is pending', async () => {
   const late = delayed(ok(page))
   const switching = delayed(ok(again))
@@ -84,6 +104,7 @@ test('drops a late response when switching out or changing apps and blocks reque
   await late.started
   const first = rt.switchSessionRole(old, 'user')
   await switching.started
+  await assert.rejects(rt.readSessionRole())
   await assert.rejects(rt.switchSessionRole(old, 'user'))
   await assert.rejects(rt.readStaffAppointments(old))
   switching.release()

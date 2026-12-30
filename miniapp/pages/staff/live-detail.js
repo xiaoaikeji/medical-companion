@@ -303,6 +303,7 @@ export function useLiveStaffDetail() {
   const declineReason = ref('')
   const declineError = ref('')
   const submitting = ref(false)
+  const opening = ref(false)
   const writeLocked = ref(false)
 
   let routeTarget = null
@@ -345,6 +346,7 @@ export function useLiveStaffDetail() {
   }
 
   function reset() {
+    opening.value = false
     loadSeq += 1
     opSeq += 1
     stopTimer()
@@ -432,7 +434,7 @@ export function useLiveStaffDetail() {
   const canRetry = computed(() =>
     !invalidQuery.value && !terminalError.value && !submittedResult.value && !!scope.error.value,
   )
-  const busy = computed(() => scope.loading.value || submitting.value)
+  const busy = computed(() => scope.loading.value || submitting.value || opening.value)
   const canRespond = computed(() =>
     ready.value &&
     !loading.value &&
@@ -607,8 +609,28 @@ export function useLiveStaffDetail() {
   }
 
   function reload() {
-    if (submitting.value || scope.loading.value || invalidQuery.value) return Promise.resolve()
+    if (busy.value || invalidQuery.value) return Promise.resolve()
     return scope.reload()
+  }
+
+  function openTask(task) {
+    const ctx = loadedCtx
+    const row = detail.value
+    if (busy.value || !ready.value || !ctx || scope.current() !== ctx || !ctx.current() ||
+        row?.kind !== 'appointment') return false
+    const allowed = task === 'leave' ? ['scheduled', 'pending_confirmation'].includes(row.status) :
+      task === 'arrival' ? row.status === 'scheduled' : task === 'service' && row.status === 'in_service'
+    if (!allowed) return false
+    opening.value = true
+    uni.navigateTo({
+      url: '/pages/staff/' + task + '?no=' + row.number + '&attempt=' + row.attemptNo,
+      fail() {
+        if (ctx !== loadedCtx || !ctx.current()) return
+        opening.value = false
+        uni.showToast({ title: '页面未打开，请重试', icon: 'none' })
+      },
+    })
+    return true
   }
 
   function goBack() {
@@ -638,6 +660,7 @@ export function useLiveStaffDetail() {
     declineOptions: DECLINE_REASONS,
     submittedResult,
     reload,
+    openTask,
     goBack,
     openAccept,
     openDecline,

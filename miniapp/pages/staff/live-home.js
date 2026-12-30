@@ -25,6 +25,7 @@ const STAFF_TABS = Object.freeze([
 
 const MINE_LINKS = Object.freeze([
   Object.freeze({ key: 'schedule', label: '我的排班', url: '/pages/staff/schedule' }),
+  Object.freeze({ key: 'leave', label: '请假与接单状态', url: '/pages/staff/leave' }),
   Object.freeze({ key: 'skills', label: '技能与偏好', url: '/pages/staff/skills' }),
   Object.freeze({ key: 'income', label: '我的收入', url: '/pages/staff/income' }),
 ])

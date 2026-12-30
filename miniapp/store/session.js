@@ -144,13 +144,12 @@ function projection(data) {
   return Object.freeze({ role, role_version, can_enter, status })
 }
 
-async function resolveRole(target, previous) {
+async function resolveRole(target, previous, operation = {}) {
   const owner = profile.value?.user_no
   if (!roleAccount(owner) || roleRequest) throw changedRole()
   if (target && (!isRole(previous, target === 'staff' ? 'user' : 'staff') ||
       (target === 'staff' && !previous.can_enter))) throw changedRole()
   invalidateRole()
-  const operation = {}
   roleRequired = true
   roleRequest = operation
   const current = () => roleRequest === operation && roleAccount(owner)
@@ -178,7 +177,12 @@ export function currentStaffRole() {
 
 export async function readSessionRole() {
   if (arguments.length) throw changedRole()
-  return resolveRole(null)
+  // A rapid hide/show can request the same role while its GET is still pending.
+  // Share only that live read. A switch never supplies a role to another page.
+  if (roleRequest?.read && roleAccount(roleRequest.owner)) return roleRequest.read
+  const operation = { owner: profile.value?.user_no }
+  operation.read = resolveRole(null, null, operation)
+  return operation.read
 }
 
 export async function switchSessionRole(role, target) {

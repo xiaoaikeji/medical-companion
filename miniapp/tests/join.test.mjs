@@ -7,6 +7,7 @@ import { localTime } from '../utils/format.js'
 
 const read = (path) => readFileSync(new URL('../' + path, import.meta.url))
 const joinSource = read('pages/join/index.vue').toString('utf8')
+  .replace(/<!-- #ifndef PEIZHEN_PREVIEW -->[\s\S]*?<!-- #endif -->/g, '')
 
 function createSyncVue() {
   let activeEffect = null
@@ -125,7 +126,8 @@ function mountJoinScript({
 } = {}) {
   const scriptMatch = joinSource.match(/<script setup>([\s\S]*?)<\/script>/)
   assert.ok(scriptMatch, 'join/index.vue must contain <script setup>')
-  const body = scriptMatch[1].replace(/^import .*$/gm, '')
+  const body = scriptMatch[1]
+    .replace(/^[ \t]*\/\/ #ifndef PEIZHEN_PREVIEW[\s\S]*?^[ \t]*\/\/ #endif.*$/gm, '').replace(/^import .*$/gm, '')
   const { ref, reactive, computed, watch } = createSyncVue()
 
   const state = {

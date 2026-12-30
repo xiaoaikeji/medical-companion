@@ -2,21 +2,22 @@ import { ref, watch } from 'vue'
 import { onShow, onHide, onUnload } from '@dcloudio/uni-app'
 import { configurationStatus } from '@/store/app-configuration.js'
 import { checkAppAccess } from '@/utils/app-access.js'
-import { isSessionAppCurrent, profile, signedIn, readProfile, unverifiedRenewals, currentBuyerRole, currentStaffRole, readSessionRole, switchSessionRole } from '@/store/session.js'
-import { readStaffProfile } from '@/request/staff-self.js'
+import { asBuyer, isSessionAppCurrent, profile, signedIn, readProfile, unverifiedRenewals, currentBuyerRole, currentStaffRole, readSessionRole, switchSessionRole } from '@/store/session.js'
+import { readStaffApplication } from '@/request/staff-application.js'
 
-// The profile only controls whether the entry is visible. The session role
-// returned by the server is the sole authority for changing workspaces.
+// The role response already includes staff status. Only a first application
+// needs an extra check for an open application window.
 export function useStaffEntry() {
   const entryLabel = ref('')
   const switching = ref(false)
-  let account, renewal, shown = false, epoch = 0
+  let account, renewal, entryRole, shown = false, epoch = 0
 
   function reset() {
     epoch++
     entryLabel.value = ''
     switching.value = false
     account = null
+    entryRole = null
   }
   function available(id) {
     return shown && epoch === id && signedIn.value && isSessionAppCurrent() &&
@@ -45,12 +46,19 @@ export function useStaffEntry() {
       if (id !== epoch) return
       account = profile.value?.user_no
       if (!available(id)) return
-      const person = await readStaffProfile()
-      if (!available(id) || !person.can_enter) return
       const role = await readSessionRole()
-      if (!available(id) || !role.can_enter) return
+      if (!available(id)) return
       if (role === currentStaffRole()) return launch()
-      if (role === currentBuyerRole()) entryLabel.value = '切换身份'
+      if (role !== currentBuyerRole()) return
+      entryRole = role
+      if (role.can_enter) entryLabel.value = '切换身份'
+      else if (role.status !== null) entryLabel.value = '入驻进度'
+      else {
+        const application = await asBuyer(role, readStaffApplication)
+        if (!available(id) || role !== currentBuyerRole()) return
+        if (application.can_apply) entryLabel.value = '申请入驻'
+        else if (application.entry === 'existing') entryLabel.value = '重查身份'
+      }
     } catch {
       if (available(id)) entryLabel.value = '重查身份'
     }
@@ -61,9 +69,12 @@ export function useStaffEntry() {
     if (entryLabel.value === '重查身份') return refresh()
     if (currentStaffRole()) return launch()
     const role = currentBuyerRole()
-    if (!role?.can_enter) return refresh()
+    if (!role || role !== entryRole) return refresh()
     switching.value = true
     const release = () => { if (id === epoch) switching.value = false }
+    if (!role.can_enter) {
+      return uni.navigateTo({ url: '/pages/join/index', fail: release })
+    }
     uni.showModal({
       title: '切换到服务人员', content: '进入工作台查看接单和服务安排，当前接单状态不变。',
       confirmText: '进入工作台', cancelText: '取消',

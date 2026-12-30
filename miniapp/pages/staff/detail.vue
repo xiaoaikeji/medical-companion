@@ -110,6 +110,7 @@ const {
   declineOptions,
   submittedResult,
   reload,
+  openTask,
   goBack,
   openAccept,
   openDecline,
@@ -357,6 +358,7 @@ const {
     :decline-error="declineError"
     :decline-options="declineOptions"
     :submitted-result="submittedResult"
+    @task="openTask"
     @reload="reload"
     @back="goBack"
     @accept="openAccept"

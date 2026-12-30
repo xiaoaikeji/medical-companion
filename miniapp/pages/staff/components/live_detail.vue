@@ -28,6 +28,7 @@ const props = defineProps({
 })
 
 const emit = defineEmits([
+  'task',
   'reload',
   'back',
   'accept',
@@ -293,6 +294,11 @@ const heroSubtitle = computed(() => {
             <text class="field-label">服务反馈</text>
             <text class="bc-val">{{ detail.feedbackRequired ? '本单必填' : '选填' }}</text>
           </view>
+          <view v-if="detail.status !== 'in_service'" class="bc-row detail-row" aria-role="button"
+            hover-class="bc-press" @tap="emit('task', 'leave')">
+            <text class="field-label">无法按时服务</text>
+            <text class="bc-val">退单申请与进度 ›</text>
+          </view>
         </view>
 
         <view class="bc-bar action-bar">
@@ -303,7 +309,12 @@ const heroSubtitle = computed(() => {
             hover-class="bc-press"
             @tap="emit('reload')"
           >刷新状态</view>
+          <view v-if="detail.status === 'scheduled'" class="bc-primary bc-grow bar-btn" aria-role="button"
+            hover-class="bc-press" @tap="emit('task', 'arrival')">到场与开工</view>
+          <view v-else-if="detail.status === 'in_service'" class="bc-primary bc-grow bar-btn" aria-role="button"
+            hover-class="bc-press" @tap="emit('task', 'service')">继续服务</view>
           <view
+            v-else
             class="bc-primary bc-grow bar-btn"
             aria-role="button"
             hover-class="bc-press"

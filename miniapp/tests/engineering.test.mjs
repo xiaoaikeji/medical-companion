@@ -53,9 +53,10 @@ test('每页仅注册一次，展示组件不注册路由，底栏仅指向本�
       ])
       assert.deepEqual(routes.filter(route => route.startsWith('pages/staff/')), [
         'pages/staff/skills', 'pages/staff/schedule', 'pages/staff/edit',
-        'pages/staff/detail', 'pages/staff/home', 'pages/staff/income',
+        'pages/staff/leave', 'pages/staff/detail', 'pages/staff/arrival', 'pages/staff/service',
+        'pages/staff/home', 'pages/staff/income',
       ])
-      assert.ok(!routes.includes('pages/join/staff'))
+      assert.deepEqual(routes.filter(route => route.startsWith('pages/join/')), ['pages/join/index'])
       assert.ok(routes.includes('pages/ucenter/account') && routes.includes('pages/ucenter/closure'))
     }
   }

@@ -27,19 +27,15 @@
     { "path": "pages/family/documents", "style": { "navigationStyle": "custom" } },
     { "path": "pages/ucenter/saved", "style": { "navigationStyle": "custom" } },
     { "path": "pages/ucenter/account", "style": { "navigationStyle": "custom" } },
-    // #ifdef PEIZHEN_PREVIEW
     { "path": "pages/join/index", "style": { "navigationStyle": "custom" } },
-    // #endif
     { "path": "pages/staff/skills", "style": { "navigationStyle": "custom" } },
     { "path": "pages/staff/schedule", "style": { "navigationStyle": "custom" } },
     { "path": "pages/staff/edit", "style": { "navigationStyle": "custom" } },
-    // #ifdef PEIZHEN_PREVIEW
     { "path": "pages/staff/leave", "style": { "navigationStyle": "custom" } },
-    // #endif
     { "path": "pages/staff/detail", "style": { "navigationStyle": "custom" } },
-    // #ifdef PEIZHEN_PREVIEW
     { "path": "pages/staff/arrival", "style": { "navigationStyle": "custom" } },
     { "path": "pages/staff/service", "style": { "navigationStyle": "custom" } },
+    // #ifdef PEIZHEN_PREVIEW
     { "path": "pages/join/staff", "style": { "navigationStyle": "custom" } },
     // #endif
     // #ifndef PEIZHEN_PREVIEW

@@ -67,6 +67,7 @@ watch(avatarUrl, () => {
 
 const mineIcons = {
   schedule: careIcons.calendar,
+  leave: careIcons.clock,
   skills: careIcons.shield,
   income: careIcons.document,
 }

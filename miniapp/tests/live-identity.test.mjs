@@ -6,17 +6,18 @@ import { accountRuntime, delayed, ok } from './account-runtime.mjs'
 
 const user = { role: 'user', role_version: 'a'.repeat(64), can_enter: true, status: 1 }
 const staff = { role: 'staff', role_version: 'b'.repeat(64), can_enter: true, status: 4 }
-const person = { status: 4, can_enter: true, nickname: '小林' }
+const applicant = { ...user, status: null, can_enter: false }
+const application = entry => ok({ status: null, can_enter: false, can_apply: entry === 'open', can_resubmit: false, entry })
 const paths = page => page.calls.map(call => call.url.split('/testA/')[1])
 
 function page(answers, staffPage = false) {
-  const state = accountRuntime('staff-self', 'readStaffProfile', answers)
+  const state = accountRuntime('staff-application', 'readStaffApplication', answers)
   state.profile.value = { user_no: 'a' }
   const hooks = {}, modals = [], routes = [], watchers = []
   const source = staffPage ? 'staff/live-scope' : 'ucenter/staff-entry'
   const code = readFileSync(new URL('../pages/' + source + '.js', import.meta.url), 'utf8')
     .replace(/^import .*$/gm, '').replace(/^export /gm, '')
-  Object.assign(state.uni, { showModal: dialog => modals.push(dialog), reLaunch: opts => routes.push(opts) })
+  Object.assign(state.uni, { showModal: dialog => modals.push(dialog), reLaunch: opts => routes.push(opts), navigateTo: opts => routes.push(opts) })
   const use = runInNewContext(code + (staffPage ? '\nuseStaffScope' : '\nuseStaffEntry'), {
     ...state, ref: value => ({ value }), watch: (_, fn) => watchers.push(fn),
     checkAppAccess: async () => {}, onShow: fn => { hooks.show = fn }, onHide: fn => { hooks.hide = fn },
@@ -31,12 +32,22 @@ function page(answers, staffPage = false) {
 }
 
 test('普通账号、待审核、驳回、停用和未登录都不能发起切换', async () => {
-  for (const status of [null, 0, 2, 3]) {
-    const p = page([ok({ status, can_enter: false, nickname: null })])
+  for (const status of [0, 2, 3]) {
+    const p = page([ok({ ...applicant, status })])
+    await p.hooks.show()
+    p.enterWorkbench()
+    assert.equal(p.entryLabel.value, '入驻进度')
+    assert.deepEqual(paths(p), ['session/role'])
+    assert.deepEqual(p.routes.map(r => r.url), ['/pages/join/index'])
+    assert.equal(p.modals.length, 0)
+  }
+  for (const entry of ['closed', 'archived', 'agreement_unavailable', 'catalog_unavailable']) {
+    const p = page([ok(applicant), application(entry)])
     await p.hooks.show()
     p.enterWorkbench()
     assert.equal(p.entryLabel.value, '')
-    assert.deepEqual(paths(p), ['staff/profile'])
+    assert.deepEqual(paths(p), ['session/role', 'staff/application'])
+    assert.equal(p.routes.length, 0)
     assert.equal(p.modals.length, 0)
   }
   const p = page([])
@@ -45,8 +56,39 @@ test('普通账号、待审核、驳回、停用和未登录都不能发起切�
   assert.equal(p.calls.length, 0)
 })
 
+test('只对开放中的新申请展示入口，入驻前后都由当前身份决定，不代切换', async () => {
+  const p = page([ok(applicant), application('open'), ok(applicant), ok(applicant), application('closed')])
+  await p.hooks.show()
+  assert.equal(p.entryLabel.value, '申请入驻')
+  p.enterWorkbench()
+  p.enterWorkbench()
+  assert.deepEqual(p.routes.map(r => r.url), ['/pages/join/index'])
+  p.routes[0].fail()
+  await p.readSessionRole()
+  await p.enterWorkbench()
+  assert.equal(p.routes.length, 1)
+  assert.equal(p.entryLabel.value, '')
+  assert.equal(p.calls.some(r => r.method === 'POST'), false)
+  assert.equal(p.modals.length, 0)
+})
+
+test('申请入口迟到时，已离开或换号的用户看不到上一账号的入口', async () => {
+  for (const stop of [p => p.hooks.hide(), p => { p.profile.value = { user_no: 'b' }; p.change() }]) {
+    const pending = delayed(application('open'))
+    const p = page([ok(applicant), pending.handler])
+    const showing = p.hooks.show()
+    await pending.started
+    stop(p)
+    pending.release()
+    await showing
+    assert.equal(p.entryLabel.value, '')
+    p.enterWorkbench()
+    assert.equal(p.routes.length, 0)
+  }
+})
+
 test('切换前明确确认，重复点击只发一次，休息中可进入工作台，原用户角色作废', async () => {
-  const p = page([ok(person), ok(user), ok(staff)])
+  const p = page([ok(user), ok(staff)])
   await p.hooks.show()
   assert.equal(p.entryLabel.value, '切换身份')
   const original = p.currentBuyerRole()
@@ -54,11 +96,11 @@ test('切换前明确确认，重复点击只发一次，休息中可进入工�
   p.enterWorkbench()
   assert.equal(p.modals.length, 1)
   await p.modals[0].success({ confirm: false })
-  assert.equal(p.calls.length, 2)
+  assert.equal(p.calls.length, 1)
   p.enterWorkbench()
   await p.modals[1].success({ confirm: true })
-  assert.deepEqual(paths(p), ['staff/profile', 'session/role', 'session/role/staff'])
-  assert.equal(p.calls[2].data.role_version, user.role_version)
+  assert.deepEqual(paths(p), ['session/role', 'session/role/staff'])
+  assert.equal(p.calls[1].data.role_version, user.role_version)
   assert.equal(p.currentBuyerRole(), null)
   assert.equal(p.currentStaffRole()?.status, 4)
   assert.deepEqual(p.routes.map(r => r.url), ['/pages/staff/home'])
@@ -68,15 +110,15 @@ test('切换前明确确认，重复点击只发一次，休息中可进入工�
 test('隐藏、掉线换号、重登、应用切换后废弃确认，丢响应只查不重提', async () => {
   for (const retire of [p => p.hooks.hide(), p => { p.profile.value = { user_no: 'b' } },
     p => { p.unverifiedRenewals.value++ }, p => { p.app.value = 'another' }]) {
-    const p = page([ok(person), ok(user)])
+    const p = page([ok(user)])
     await p.hooks.show()
     p.enterWorkbench()
     retire(p)
     await p.modals[0].success({ confirm: true })
-    assert.equal(p.calls.length, 2)
+    assert.equal(p.calls.length, 1)
     assert.equal(p.routes.length, 0)
   }
-  const p = page([ok(person), ok(user), new Error('offline'), ok(person), ok(staff)])
+  const p = page([ok(user), new Error('offline'), ok(staff)])
   await p.hooks.show()
   p.enterWorkbench()
   await p.modals[0].success({ confirm: true })
