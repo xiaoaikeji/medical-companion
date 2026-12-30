@@ -1,18 +1,22 @@
 <script setup>
+import { ref } from 'vue'
+const edit = ref('')
+const value = ref('')
+const message = ref('')
+const labels = { identity: '身份证', medical: '医保卡' }
+
+// #ifdef PEIZHEN_PREVIEW
 import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
-import { computed, ref, watch } from 'vue'
+import { computed, watch } from 'vue'
 import { onLoad, onHide, onUnload } from '@dcloudio/uni-app'
 import { privatePage, user, back, consume, toast } from '@/store/local.js'
 import { familyHint, setDocument } from '@/utils/family.js'
 
 const valid = privatePage()
 const id = ref('')
-const edit = ref('')
 const panelMode = ref('')
 const visible = ref('')
 const revealedDoc = ref('')
-const value = ref('')
-const message = ref('')
 const panelError = ref('')
 const panelSnapshot = ref('')
 const panelAccountId = ref('')
@@ -21,7 +25,6 @@ const panelStale = ref(false)
 let busy = false
 
 const STALE_PANEL_ERROR = '该项证件已变化，请关闭后重新打开'
-const labels = { identity: '身份证', medical: '医保卡' }
 const SAMPLE_TAILS = {
   identity: ['A000', 'B000', 'C000'],
   medical: ['M000', 'N000', 'P000'],
@@ -293,9 +296,20 @@ function updateLegacy() {
     busy = false
   }
 }
+
+function useDocumentActions() {
+  return { openItem: openLegacyEdit, closeItem: clear, submitItem: updateLegacy }
+}
+// #endif
+// #ifndef PEIZHEN_PREVIEW
+import { useDocumentActions } from './document-form.js'
+// #endif
+const { openItem, closeItem, submitItem, selected, hint, states, status, failed, reload, clearing, toggleClear, invalid } =
+  useDocumentActions({ edit, value, message })
 </script>
 <template>
   <page-meta :page-style="edit ? 'overflow:hidden' : ''" />
+  <!-- #ifdef PEIZHEN_PREVIEW -->
   <view v-if="valid && secondAppearance" class="care-page care-second bc b-docs-page">
     <view class="care-header">
       <custom-page-header back title="证件管理" />
@@ -518,13 +532,13 @@ function updateLegacy() {
       </view>
       <view
         class="bc-row change"
-        @tap="openLegacyEdit(key)"
+        @tap="openItem(key)"
         >{{ person.documents[key] ? '更正或清空' : '补充' }}{{ label }}<text>›</text></view
       >
     </view>
     <view class="bc-note bc-spaced">保存不等于授权。更正或清空后，相关未完成订单的该项授权将失效。</view>
     <view class="bc-alert bc-spaced" v-if="message">{{ message }}</view>
-    <custom-panel :second="false" sensitive v-if="edit && panelMode === 'legacy'" :title="person.name + ' · ' + labels[edit]" @close="clear">
+    <custom-panel :second="false" sensitive v-if="edit && panelMode === 'legacy'" :title="person.name + ' · ' + labels[edit]" @close="closeItem">
       <input
         class="bc-input number"
         v-model="value"
@@ -536,15 +550,56 @@ function updateLegacy() {
         ><view class="bc-chip example" @tap="value = 'DEMO-' + id + '-A000'">使用模拟资料</view
         ><view class="bc-chip correction" @tap="value = 'DEMO-' + id + '-B000'">模拟更正</view></view
       >
-      <view class="bc-primary save" @tap="updateLegacy">{{ value ? '确认保存' : '确认清空' }}</view>
+      <view class="bc-primary save" @tap="submitItem(true)">{{ value ? '确认保存' : '确认清空' }}</view>
     </custom-panel>
   </view>
   <view v-else class="care-page bc" :class="{ 'care-third': thirdAppearance }">
     <view class="care-header"><custom-page-header :inverse="!thirdAppearance" back title="证件管理" /></view>
     <view class="bc-card">当前档案不可用，请返回原单核实。</view>
   </view>
+  <!-- #endif -->
+  <!-- #ifndef PEIZHEN_PREVIEW -->
+  <view class="care-page bc">
+    <view class="care-header"><custom-page-header inverse back title="证件管理" /></view>
+    <custom-page-status v-if="!selected" compact theme-class="care-state" :title="status"
+      :primary="failed ? '重新加载' : ''" @primary="reload" />
+    <template v-else>
+      <view class="bc-hero">
+        <view class="bc-head">{{ selected.name }}</view>
+        <view class="bc-sub">{{ hint }} · 仅显示保存状态</view>
+      </view>
+      <view class="bc-card" v-for="(label, key) in labels" :key="key">
+        <view class="bc-title">{{ label }}</view>
+        <view class="bc-row">{{ states[key] ? '已保存' : '未填写' }}</view>
+        <view class="bc-row change" @tap="openItem(key)">
+          {{ states[key] ? '更正或清空' : '补充' }}{{ label }}<text>›</text>
+        </view>
+      </view>
+      <view class="bc-note bc-spaced">保存不等于授权。更正或清空后，相关未完成订单的该项授权将失效。</view>
+      <view class="bc-alert bc-spaced" v-if="message">{{ message }}</view>
+      <custom-panel v-if="edit" :second="false" sensitive :title="selected.name + ' · ' + labels[edit]" @close="closeItem">
+        <view class="bc-note">{{ hint }}</view>
+        <view v-if="states[edit]" class="bc-options">
+          <view class="bc-chip" :class="{ 'bc-on': !clearing }" @tap="clearing && toggleClear()">更正</view>
+          <view class="bc-chip" :class="{ 'bc-on': clearing }" @tap="!clearing && toggleClear()">清空</view>
+        </view>
+        <input v-if="!clearing" class="bc-input number" v-model="value" password :maxlength="-1"
+          :cursor-spacing="100" :placeholder="'请输入' + labels[edit] + '号'" @input="invalid = ''" />
+        <view class="bc-note" v-if="states[edit]">
+          {{ clearing ? '清空' : '更正' }}此项将使相关未完成订单的该项授权失效，另一项不受影响。
+        </view>
+        <view class="bc-note" v-else>仅保存到此档案，订单授权需另行确认。</view>
+        <view class="bc-alert" v-if="invalid">{{ invalid }}</view>
+        <view class="bc-primary save" @tap="submitItem(true)">
+          {{ clearing ? '确认清空' : states[edit] ? '确认更正' : '确认保存' }}
+        </view>
+      </custom-panel>
+    </template>
+  </view>
+  <!-- #endif -->
 </template>
 <style scoped>
+/* #ifdef PEIZHEN_PREVIEW */
 .b-docs-page {
   --b-px: 30rpx;
   padding-bottom: calc(56rpx + constant(safe-area-inset-bottom));
@@ -953,4 +1008,5 @@ function updateLegacy() {
 .care-third .change { color:var(--care-link); font-weight:500; }
 .care-third .number { width:100%; min-height:48px; box-sizing:border-box; }
 .care-third .example, .care-third .correction { flex:1; min-height:44px; padding-inline:6px; }
+/* #endif */
 </style>

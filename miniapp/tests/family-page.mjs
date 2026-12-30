@@ -17,7 +17,10 @@ function evaluate(file, context, names) {
 
 // 多个页面共享同一份会话、请求和一次性选人状态。只替代导航、Vue 生命周期和网络。
 export function familySession(replies) {
-  const session = accountRuntime('patients', 'readPatientDirectory, createPatient, readPatientDetails, updatePatient', replies)
+  const session = accountRuntime('patient-actions',
+    'readPatientDocuments, savePatientDocument, archivePatient, readArchivedPatients, restorePatient', replies)
+  Object.assign(session, evaluate('request/patients.js', session,
+    'readPatientDirectory, createPatient, readPatientDetails, updatePatient'))
   session.profile.value = { user_no: 'a' }
   const routes = [], notices = []
   let hooks
@@ -48,6 +51,7 @@ export function familySession(replies) {
     },
   }
   Object.assign(context, evaluate('pages/family/directory.js', context, 'useFamilyDirectory'))
+  Object.assign(context, evaluate('pages/family/document-form.js', context, 'useDocumentActions'))
   function mount(page, query = {}) {
     hooks = {
       watches: [],
@@ -55,9 +59,12 @@ export function familySession(replies) {
         for (const w of this.watches) if (source === w.source || (!source && Array.isArray(w.source))) w.fn()
       },
     }
-    const keys = page === 'index' ? 'people, openEdit, canAdd, openAdd'
-      : 'form, panel, closePanel, message, expand, matches, previousSelf, extra, editing, editTitle, detail, save, togglePhone, toggleContact, phoneHint'
-    const script = evaluate('pages/family/' + page + '.vue', context, 'valid, failed, status, reload,' + keys)
+    const keys = {
+      index: 'valid, people, openEdit, openDocs, canAdd, openAdd',
+      edit: 'valid, form, panel, closePanel, message, expand, matches, previousSelf, extra, editing, editTitle, detail, save, togglePhone, toggleContact, phoneHint, openDocs, reason, remove',
+      documents: 'edit, value, message, openItem, closeItem, submitItem, selected, hint, states, clearing, toggleClear, invalid',
+    }
+    const script = evaluate('pages/family/' + page + '.vue', context, 'failed, status, reload,' + keys[page])
     hooks.load(query)
     return Object.assign(hooks, script)
   }

@@ -215,9 +215,10 @@ import { familyHint } from '@/utils/family-hint.js'
 const saveTitle = '保存档案'
 const sensitive = true
 const extra = reactive({ languages: [], needs: [], clearPhone: false, clearEmergency: false })
-const { valid, status, failed, reload, matches, previousSelf, people, save, detail, editing, editTitle } =
+const { valid, status, failed, reload, matches, previousSelf, people, save, detail, editing, editTitle, openDocs, reason, remove } =
   useFamilyDirectory({ form, extra, panel, message, expand })
 const hasPhone = computed(() => detail.value?.hasPhone)
+const reasons = { unused: '不再使用', duplicate: '重复建档', mistake: '建档有误' }
 
 function phoneHint(tail) {
   return (tail ? '尾号 ' + tail : '已保存') + '，留空保留'
@@ -614,6 +615,12 @@ function toggleContact() {
       ><view class="bc-row bc-bad remove" @tap="remove(false)">删除档案</view></view
     >
     <!-- #endif -->
+    <!-- #ifndef PEIZHEN_PREVIEW -->
+    <view v-if="detail" class="bc-card">
+      <view class="bc-row" @tap="openDocs(detail.id)">证件管理<text>›</text></view>
+      <view class="bc-row bc-bad remove" @tap="remove(false)">删除档案</view>
+    </view>
+    <!-- #endif -->
     <view v-if="message" class="bc-alert bc-spaced">{{ message }}</view>
     <view class="bc-bar"
       ><view class="bc-primary bc-grow save" @tap="save(false)">{{ saveTitle }}</view></view
@@ -646,14 +653,26 @@ function toggleContact() {
       }}</view>
       <!-- #endif -->
       <!-- #ifndef PEIZHEN_PREVIEW -->
-      <view v-for="person in matches" :key="person.id" class="bc-row existing">
-        <text class="bc-note">{{ person.name }} · {{ familyHint(person, people) }}</text>
-      </view>
-      <view class="bc-note" v-if="matches.length">新增会保留独立档案。</view>
-      <view class="bc-note" v-if="previousSelf">设为本人将取消「{{ previousSelf.name }}」的本人标记，不移动证件和订单。</view>
-      <view class="bc-primary confirm" @tap="save(true)">{{
-        panel === '重名' ? '仍要新增' : panel === '同名并更换本人' ? '仍要新增并设为本人' : '确认更换本人'
-      }}</view>
+      <template v-if="panel === '删除' && detail">
+        <view class="bc-row">{{ detail.name }} · {{ familyHint(detail, people) }}</view>
+        <view class="bc-note">删除后不再出现在家庭档案中，历史订单保留原资料。本次未保存的修改将丢弃。</view>
+        <view class="bc-row">请选择删除原因</view>
+        <view class="bc-options">
+          <view v-for="(label, key) in reasons" :key="key" class="bc-chip" :class="{ 'bc-on': reason === key }"
+            @tap="reason = key">{{ label }}</view>
+        </view>
+        <view v-if="reason" class="bc-primary confirm" @tap="remove(true)">确认删除</view>
+      </template>
+      <template v-else>
+        <view v-for="person in matches" :key="person.id" class="bc-row existing">
+          <text class="bc-note">{{ person.name }} · {{ familyHint(person, people) }}</text>
+        </view>
+        <view class="bc-note" v-if="matches.length">新增会保留独立档案。</view>
+        <view class="bc-note" v-if="previousSelf">设为本人将取消「{{ previousSelf.name }}」的本人标记，不移动证件和订单。</view>
+        <view class="bc-primary confirm" @tap="save(true)">{{
+          panel === '重名' ? '仍要新增' : panel === '同名并更换本人' ? '仍要新增并设为本人' : '确认更换本人'
+        }}</view>
+      </template>
       <!-- #endif -->
     </custom-panel>
   </view>

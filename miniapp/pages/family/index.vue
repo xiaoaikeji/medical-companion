@@ -69,7 +69,7 @@ const openEdit = choose
 import { useFamilyDirectory } from './directory.js'
 import { familyHint } from '@/utils/family-hint.js'
 
-const { valid, people, limit, canAdd, restriction, openAdd, openEdit, status, failed, reload } = useFamilyDirectory()
+const { valid, people, limit, canAdd, restriction, openAdd, openEdit, openDocs, status, failed, reload } = useFamilyDirectory()
 const listTitle = '家庭档案'
 const listNote = privacyNote
 // #endif
@@ -205,11 +205,9 @@ const listNote = privacyNote
         <!-- #endif -->
       </view>
       </view>
-      <!-- #ifdef PEIZHEN_PREVIEW -->
-      <view class="bc-row docs" @tap="go('family/documents', { id: p.id })"
+      <view v-if="limit" class="bc-row docs" @tap="openDocs(p.id)"
         >证件管理<text class="bc-link">查看或补充 ›</text></view
       >
-      <!-- #endif -->
     </view>
     <custom-page-status
       v-if="!people.length"
