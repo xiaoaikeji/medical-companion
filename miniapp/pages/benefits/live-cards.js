@@ -433,7 +433,7 @@ export function useLiveCards() {
     collapse()
     expandedId.value = id
     if (key !== 'cards') return
-    // 剩余次数还扣除了占用和退款。只有本卡明细能区分已用、占用和已退。
+    // 订单退次会恢复余额。refunded 只计购卡退款扣掉的次数。
     const ticket = detailTicket
     const current = () => ticket === detailTicket && usable()
     try {
@@ -446,7 +446,7 @@ export function useLiveCards() {
         term: (detail.activation === 'first' ? '首次使用激活' : '购卡时激活') + ' · 有效期 ' + detail.days + ' 天',
         groups: detail.groups.map(group => ({
           title: group.title,
-          counts: '已用 ' + group.used + ' 次 · 占用 ' + group.held + ' 次 · 已退 ' + group.refunded + ' 次',
+          counts: '已用 ' + group.used + ' 次 · 占用 ' + group.held + ' 次 · 退款扣减 ' + group.refunded + ' 次',
           services: group.services.map(s => s.name + ' ' + s.duration_minutes + ' 分钟').join('、'),
         })),
       }

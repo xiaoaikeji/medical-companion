@@ -463,6 +463,16 @@ test('verified buyer reads cards & purchases with all statuses, distinct times, 
   assert.doesNotMatch(JSON.stringify(ps), /当前持有|已赠出|本人持卡/)
 })
 
+test('单卡用量按分组原值读取，退款扣减与预约退回次数分开', async () => {
+  const scope = cardScope(3)
+  Object.assign(scope.groups[0], { units: 6, remaining: 1, used: 2, held: 1, refunded: 2 })
+  const p = mountLiveCards({ replies: [ok(buyer), pageReply([makeCard(3)]), ok(scope)] })
+  await p.initialShow
+  await p.liveToggleExpand('cards', 3)
+  assert.equal(p.liveScope.value.groups[0].counts, '已用 2 次 · 占用 1 次 · 退款扣减 2 次')
+  assert.equal(p.liveCards.value[0].groups[0].remaining, 1)
+})
+
 test('a late scope response cannot disclose holdings after switching to purchase history', async () => {
   const later = delayed(ok(cardScope(3)))
   const p = mountLiveCards({ replies: [ok(buyer), pageReply([makeCard(3)]), later.handler, pageReply([])] })
@@ -500,7 +510,7 @@ test('independent cursors, deduplication, error preservation, retry, truthful em
   p.liveToggleExpand('cards', 999)
   assert.equal(p.liveExpandedId.value, null)
   await p.liveToggleExpand('cards', 11)
-  assert.equal(p.liveScope.value.groups[0].counts, '已用 0 次 · 占用 1 次 · 已退 0 次')
+  assert.equal(p.liveScope.value.groups[0].counts, '已用 0 次 · 占用 1 次 · 退款扣减 0 次')
   assert.match(p.liveScope.value.groups[0].services, /门诊全程陪诊 240 分钟/)
   assert.equal(p.liveExpandedId.value, 11)
 

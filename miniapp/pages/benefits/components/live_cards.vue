@@ -139,23 +139,15 @@ const emit = defineEmits(['retry', 'select-tab', 'toggle', 'more'])
               </view>
 
               <view v-if="expandedId === item.id" class="lc-detail">
-                <view class="lc-detail-row">
-                  <text class="lc-detail-label">激活截止</text>
-                  <text class="lc-detail-val">{{ item.activateByLabel || '未设置' }}</text>
-                </view>
-                <view class="lc-detail-row">
+                <view v-if="item.activatedAtLabel" class="lc-detail-row">
                   <text class="lc-detail-label">激活时间</text>
-                  <text class="lc-detail-val">{{ item.activatedAtLabel || '未激活' }}</text>
-                </view>
-                <view class="lc-detail-row">
-                  <text class="lc-detail-label">到期时间</text>
-                  <text class="lc-detail-val">{{ item.expiresAtLabel || '暂未设置' }}</text>
+                  <text class="lc-detail-val">{{ item.activatedAtLabel }}</text>
                 </view>
                 <view v-if="!scope || scope.error" class="lc-detail-note">{{ scope ? scope.error : '正在查询使用明细…' }}</view>
                 <template v-else>
-                  <view class="lc-detail-note">{{ scope.term }}</view>
-                  <view v-for="g in scope.groups" :key="g.title" class="lc-detail-note">
-                    <view>{{ g.title }} · {{ g.services }}</view>
+                  <view class="lc-detail-row">有效期<text class="lc-detail-val">{{ scope.term }}</text></view>
+                  <view v-for="g in scope.groups" :key="g.title" class="lc-scope">
+                    <view class="lc-scope-title">{{ g.title }} · {{ g.services }}</view>
                     <view>{{ g.counts }}</view>
                   </view>
                 </template>
