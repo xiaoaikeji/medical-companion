@@ -578,7 +578,7 @@ function scenario(e) {
               <template v-if="!secondAppearance && !block.owned && ticket.action">
                 <view v-if="thirdAppearance" class="coupon-claim" aria-role="button" hover-class="bc-press"
                   @tap.stop="collect(ticket.id, ticket.version, ticket.visit)"><text>{{ ticket.action }}</text></view>
-                <view v-else class="bc-line claim" @tap="collect(ticket.id, ticket.version, ticket.visit)">{{ ticket.action }}</view>
+                <view v-else class="bc-line" aria-role="button" hover-class="bc-press" @tap="collect(ticket.id, ticket.version, ticket.visit)">{{ ticket.action }}</view>
               </template>
             </view>
             <view v-if="secondAppearance && !block.owned" class="ticket-foot">
