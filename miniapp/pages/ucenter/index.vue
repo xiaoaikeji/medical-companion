@@ -191,8 +191,10 @@ const benefitLinks = [
   { tab: 'coupons', title: '我的优惠券', icon: '/static/care/order-coupons.svg' },
   { tab: 'member', title: '会员中心', icon: '/static/care/order-crown.svg' },
   { tab: 'points', title: '我的积分', icon: '/static/care/order-points.svg' },
+  { tab: 'cards', title: '我的套餐', icon: '/static/care/order-card.svg' },
 ]
 function openBenefit(tab) {
+  if (tab === 'cards') return openPersonal('/pages/benefits/cards')
   if (benefitLinks.some(link => link.tab === tab)) openPersonal('/pages/benefits/index?tab=' + tab)
 }
 

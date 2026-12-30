@@ -10,8 +10,8 @@
       }
     },
     { "path": "pages/benefits/index", "style": { "navigationStyle": "custom" } },
-    // #ifdef PEIZHEN_PREVIEW
     { "path": "pages/benefits/cards", "style": { "navigationStyle": "custom" } },
+    // #ifdef PEIZHEN_PREVIEW
     { "path": "pages/benefits/purchase", "style": { "navigationStyle": "custom" } },
     // #endif
     { "path": "pages/service/index", "style": { "navigationStyle": "custom", "enablePullDownRefresh": true } },

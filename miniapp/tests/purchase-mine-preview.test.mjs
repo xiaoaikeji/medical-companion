@@ -14,6 +14,7 @@ import { applyRefund, refundEvent } from '../utils/refunds.js'
 
 const readPurchase = () => readFileSync(new URL('../pages/benefits/purchase.vue', import.meta.url), 'utf8')
 const readCards = () => readFileSync(new URL('../pages/benefits/cards.vue', import.meta.url), 'utf8')
+  .replace(/\/\/ #ifndef PEIZHEN_PREVIEW[\s\S]*?\/\/ #endif/g, '')
 const account = (id = 'demo', m = createMarket()) => benefits.initBenefits(localAccount(id), m)
 const serviceById = (id) => services.find((x) => x.id === id)
 
