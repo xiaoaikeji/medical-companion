@@ -3,7 +3,9 @@ export const careIcons = {
   person: '/static/care/tabbar/profile-active.png',
   // #ifdef PEIZHEN_PREVIEW
   swap: '/static/care/swap.svg',
+  // #endif
   work: '/static/care/tabbar/work-active.png',
+  // #ifdef PEIZHEN_PREVIEW
   payment: '/static/care/payment.svg',
   // #endif
   mobile: '/static/care/mobile.svg',
@@ -25,7 +27,9 @@ export const careIcons = {
   // #ifdef PEIZHEN_PREVIEW
   ticket: '/static/care/ticket.png',
   pass: '/static/care/pass.png',
+  // #endif
   settings: '/static/care/settings.svg',
+  // #ifdef PEIZHEN_PREVIEW
   orderPay: '/static/care/order-pay.svg',
   orderDate: '/static/care/order-date.svg',
   orderClock: '/static/care/order-clock.svg',

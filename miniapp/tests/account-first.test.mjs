@@ -24,6 +24,7 @@ function page(name, exports, overrides = {}) {
     onShow(fn) { hooks.show = fn }, onLoad(fn) { hooks.load = fn }, onHide(fn) { hooks.hide = fn },
     onUnload(fn) { hooks.unload = fn }, onTabItemTap(fn) { hooks.tap = fn },
     handleTabShow() {}, requestTabLogin() {}, retryEntryReports() {},
+    useStaffEntry: () => ({ switching: ref(false), entryLabel: ref('') }),
     openEnterpriseChat: () => calls.push('chat'),
     ...overrides,
   }
@@ -43,8 +44,11 @@ test('接口 A 使用定稿图位和原组件，未开放入口和体验代码�
   assert.match(login, /\.care-login \.permission \.login-button/)
   assert.doesNotMatch(login, /getPhoneNumber|bindPhone|本机体验|体验登录|重新注册/)
   for (const source of [mine, index, login, live('organization')]) {
-    assert.doesNotMatch(source, /@\/mock\/|store\/(local|catalog|account|orders)|开发预览|进入工作台|切换身份|我的卡券|我的收入|ucenter\/account/)
+    assert.doesNotMatch(source, /@\/mock\/|store\/(local|catalog|account|orders)|开发预览|进入工作台|切换身份|我的卡券|我的收入/)
   }
+  assert.match(index, /openPersonal\('\/pages\/ucenter\/account'\)/)
+  assert.match(mine, /live-settings.*emit\('settings'\)/)
+  assert.match(mine, /v-if="staffLabel".*emit\('identity'\)/)
   assert.match(mine, /careIcons.favorite.*我的收藏/)
   assert.match(index, /@saved="openSaved"/)
   assert.match(mine, /emit\('orders'\).*我的订单/)

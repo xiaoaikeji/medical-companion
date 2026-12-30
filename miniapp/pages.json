@@ -26,17 +26,24 @@
     { "path": "pages/family/edit", "style": { "navigationStyle": "custom" } },
     { "path": "pages/family/documents", "style": { "navigationStyle": "custom" } },
     { "path": "pages/ucenter/saved", "style": { "navigationStyle": "custom" } },
-    // #ifdef PEIZHEN_PREVIEW
     { "path": "pages/ucenter/account", "style": { "navigationStyle": "custom" } },
+    // #ifdef PEIZHEN_PREVIEW
     { "path": "pages/join/index", "style": { "navigationStyle": "custom" } },
+    // #endif
     { "path": "pages/staff/skills", "style": { "navigationStyle": "custom" } },
     { "path": "pages/staff/schedule", "style": { "navigationStyle": "custom" } },
     { "path": "pages/staff/edit", "style": { "navigationStyle": "custom" } },
+    // #ifdef PEIZHEN_PREVIEW
     { "path": "pages/staff/leave", "style": { "navigationStyle": "custom" } },
+    // #endif
     { "path": "pages/staff/detail", "style": { "navigationStyle": "custom" } },
+    // #ifdef PEIZHEN_PREVIEW
     { "path": "pages/staff/arrival", "style": { "navigationStyle": "custom" } },
     { "path": "pages/staff/service", "style": { "navigationStyle": "custom" } },
     { "path": "pages/join/staff", "style": { "navigationStyle": "custom" } },
+    // #endif
+    // #ifndef PEIZHEN_PREVIEW
+    { "path": "pages/staff/home", "style": { "navigationStyle": "custom", "enablePullDownRefresh": true } },
     // #endif
     { "path": "pages/booking/index", "style": { "navigationStyle": "custom" } },
     { "path": "pages/booking/pay", "style": { "navigationStyle": "custom" } },
@@ -44,10 +51,8 @@
     { "path": "pages/orders/after", "style": { "navigationStyle": "custom" } },
     { "path": "pages/orders/review", "style": { "navigationStyle": "custom" } },
     { "path": "pages/orders/complaint", "style": { "navigationStyle": "custom" } },
-    // #ifdef PEIZHEN_PREVIEW
     { "path": "pages/staff/income", "style": { "navigationStyle": "custom" } },
     { "path": "pages/ucenter/closure", "style": { "navigationStyle": "custom" } },
-    // #endif
     { "path": "pages/orders/detail", "style": { "navigationStyle": "custom" } },
     { "path": "pages/booking/place", "style": { "navigationStyle": "custom" } },
     { "path": "pages/orders/change", "style": { "navigationStyle": "custom" } },

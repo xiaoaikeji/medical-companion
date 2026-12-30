@@ -25,7 +25,7 @@ test('每页仅注册一次，展示组件不注册路由，底栏仅指向本�
     const config = pages(preview)
     const routes = config.pages.map(page => page.path)
     assert.equal(routes.length, new Set(routes).size)
-    if (preview) assert.deepEqual(routes.sort(), entries.sort())
+    if (preview) assert.deepEqual(routes.sort(), entries.filter(path => path !== 'pages/staff/home').sort())
     for (const route of routes) {
       assert.match(route, /^pages\/[a-z_]+\/[a-z_]+$/)
       assert.ok(entries.includes(route))
@@ -51,7 +51,12 @@ test('每页仅注册一次，展示组件不注册路由，底栏仅指向本�
       assert.deepEqual(routes.filter(route => route.startsWith('pages/booking/')), [
         'pages/booking/index', 'pages/booking/pay', 'pages/booking/result', 'pages/booking/place',
       ])
-      assert.doesNotMatch(JSON.stringify(config), /pages\/staff\//)
+      assert.deepEqual(routes.filter(route => route.startsWith('pages/staff/')), [
+        'pages/staff/skills', 'pages/staff/schedule', 'pages/staff/edit',
+        'pages/staff/detail', 'pages/staff/home', 'pages/staff/income',
+      ])
+      assert.ok(!routes.includes('pages/join/staff'))
+      assert.ok(routes.includes('pages/ucenter/account') && routes.includes('pages/ucenter/closure'))
     }
   }
 })

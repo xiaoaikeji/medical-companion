@@ -270,6 +270,7 @@ function mountUcenter(overrides = {}) {
     readProfile: async () => {},
     locationPoint: () => false,
     handleTabShow() {},
+    useStaffEntry: () => ({ switching: makeRef(false), entryLabel: makeRef('') }),
     requestTabLogin() {},
     watch() {},
     onShow() {},
