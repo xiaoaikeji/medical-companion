@@ -29,11 +29,11 @@ class Category < ApplicationRecord
 
   def valid_structure
     unless Catalog.kinds.key?(kind) && !(persisted? && will_save_change_to_kind?)
-      errors.add(:kind, "用途不可用或已变化")
+      errors.add(:kind, "不可用或已变化")
       return
     end
-    errors.add(:state, "归档分类须先恢复为停用，再手动启用") if state_in_database == "archived" && active?
-    errors.add(:position, "请选择已配置的展示位置") if position.present? && !Catalog.positions(kind).include?(position)
+    errors.add(:state, "不能从归档直接改为启用，请先恢复为停用") if state_in_database == "archived" && active?
+    errors.add(:position, "未配置，请重新选择") if position.present? && !Catalog.positions(kind).include?(position)
 
     Category.synchronize! if self.class.connection.transaction_open?
     if persisted? && (will_save_change_to_parent_id? || (will_save_change_to_state? && !active?))
@@ -50,6 +50,6 @@ class Category < ApplicationRecord
 
       ancestor = Category.find_by(id: ancestor.parent_id, kind: kind)
     end
-    errors.add(:parent_id, "请选择同用途的启用分类，不能指向本级或下级")
+    errors.add(:parent_id, "必须是同用途的启用分类，不能选择自身或下级")
   end
 end

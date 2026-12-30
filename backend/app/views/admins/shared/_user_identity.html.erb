@@ -10,6 +10,9 @@
       <h2 class="card-title mb-0"><%= render "admins/shared/list_text", text: user.display_name, multiline: true %></h2>
     <% else %>
       <%= render "admins/shared/list_text", text: user.display_name, url: local_assigns[:url] %>
+      <% if local_assigns[:fan] %>
+        <span class="d-block d-sm-none small text-secondary"><%= fan.subscribed? ? "已关注" : "已取关" %></span>
+      <% end %>
     <% end %>
   </div>
 </div>

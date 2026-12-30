@@ -204,6 +204,9 @@ class WithdrawalsTest < ActionDispatch::IntegrationTest
     get admins_withdrawal_settings_path
     assert_response :success
     assert_select "#withdrawal_compensation[placeholder='未设置']"
+    assert_select "form.settings-sheet.gap-3 > section.card > .card-header .card-title", count: 3
+    assert_select "form.settings-sheet > section.card:last-of-type .card-body #withdrawal_compensation"
+    assert_select "form.settings-sheet > div.card > .card-body [data-admin-submit]", count: 1
     assert_not Setting.exists?(key: "withdrawal")
     args = { minimum: "10", limit: "1", fee: "0", bank: "0", wechat: "0",
       revision: css_select("#withdrawal_revision").sole["value"] }

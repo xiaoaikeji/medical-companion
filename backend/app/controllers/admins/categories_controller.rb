@@ -56,7 +56,15 @@ module Admins
 
       @filters = { kind: @kind, state: params[:state].presence_in(Category::STATES.keys), q: user_list_query&.first(80) }.compact
       @context = @filters.merge(list_page_params)
-      @parents = Catalog.tree(@kind, admin: current_admin).options.reject { |_, id| id == @category&.id } unless action_name.in?(%w[index image status])
+      @parents = parent_options unless action_name.in?(%w[index image status])
+    end
+
+    def parent_options
+      tree = Catalog.tree(@kind, admin: current_admin)
+      return tree.options unless @category
+
+      excluded = tree.descendants(@category.id).to_set(&:id) << @category.id
+      tree.options.reject { |_, id| excluded.include?(id) }
     end
 
     def save

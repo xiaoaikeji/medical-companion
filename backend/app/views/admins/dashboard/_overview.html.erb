@@ -1,0 +1,55 @@
+<% kinds = home_kinds(%w[booking arrival leave complaint])
+   hints = { "booking" => "协调、派单与改期", "arrival" => "迟到、签到与补交", "leave" => "受影响的预约", "complaint" => "暂无超时投诉" }
+   date = "#{@day.month} 月 #{@day.day} 日　周#{"日一二三四五六"[@day.wday]}"
+   exceptions = { "booking" => %w[timeout reply], "arrival" => %w[late checkin absence materials] }.select { |key, _| @tasks[key].positive? } %>
+<section class="card" aria-label="陪诊待办">
+  <div class="card-body px-3 px-sm-4 py-3">
+    <div class="row g-0 align-items-center">
+      <div class="col-7 col-sm-8 col-md-auto order-1">
+        <div class="d-flex align-items-center gap-1 gap-md-2 flex-wrap">
+          <h2 class="card-title mb-0">陪诊待办</h2>
+          <%= home_help("陪诊待办", "按可办理的事项统计，含下方其他待办。每笔订单可能有多件待办，超时投诉包含在订单投诉内。") %>
+          <span class="text-secondary text-nowrap"><%= home_count %> 件</span>
+        </div>
+        <time class="small text-secondary d-md-none" datetime="<%= @day %>"><%= date %></time>
+      </div>
+      <div class="col-12 col-md d-flex justify-content-between justify-content-md-end align-items-center order-4 order-md-2 pt-2 pt-md-0 gap-3">
+        <time class="d-none d-md-flex align-items-center gap-2 text-secondary small" datetime="<%= @day %>"><%= home_icon(:calendar, "icon-sm") %><%= date %></time>
+        <% if exceptions.any? %>
+          <div class="dropdown">
+            <button type="button" class="btn btn-sm dropdown-toggle px-2" data-bs-toggle="dropdown" aria-expanded="false">
+              <svg class="icon icon-sm me-1" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M4 5h16l-6 8v6l-4-3v-3z"/></svg>异常筛选
+            </button>
+            <div class="dropdown-menu dropdown-menu-end">
+              <% exceptions.each do |kind, issues| %>
+                <h3 class="dropdown-header"><%= @kinds.fetch(kind) %></h3>
+                <% issues.each do |issue| %>
+                  <%= link_to Admins::SharedTasks::ISSUES.fetch(kind).fetch(issue), admins_tasks_path(desk: kind, issue: issue),
+                        class: "dropdown-item py-2 text-decoration-none" %>
+                <% end %>
+              <% end %>
+            </div>
+          </div>
+        <% end %>
+        <%= home_all(admins_tasks_path, "陪诊待办") %>
+      </div>
+      <div class="w-100 d-none d-md-block order-md-3"></div>
+      <div class="col-12 col-md-9 order-3 order-md-4 mt-3">
+        <div class="row g-0 gy-3">
+          <% kinds.each_with_index do |key, i| %>
+            <div class="<%= class_names("col-6 col-sm position-relative", "border-start ps-3 ps-xl-4" => i.odd?, "ps-sm-3 ps-xl-4" => i == 2) %>" data-task="<%= key %>">
+              <% if i == 2 %><span class="position-absolute start-0 top-0 bottom-0 border-start d-none d-sm-block"></span><% end %>
+              <%= link_to admins_tasks_path(desk: key), class: "text-body d-block text-decoration-none" do %>
+                <span class="d-flex align-items-center fw-medium"><%= @kinds[key] %><%= home_icon(:chevron_right, "icon-sm text-secondary ms-1") %></span>
+                <span class="d-block my-1"><strong class="<%= class_names("display-6 fw-semibold", "text-primary" => i.zero? && @tasks[key].positive?, "text-secondary" => @tasks[key].zero?) %>"><%= @tasks[key] %></strong><span class="text-secondary small ms-2">件</span></span>
+              <% end %>
+              <div class="small text-secondary"><%= (home_complaint_late if key == "complaint") || hints[key] %></div>
+            </div>
+          <% end %>
+        </div>
+      </div>
+      <div class="col-12 d-md-none order-3 border-top mt-3"></div>
+      <div class="col-5 col-sm-4 col-md-3 order-2 order-md-last d-flex justify-content-end align-items-center mt-md-3"><%= render "visit_art" %></div>
+    </div>
+  </div>
+</section>

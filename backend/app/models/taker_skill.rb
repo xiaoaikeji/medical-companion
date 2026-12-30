@@ -7,6 +7,8 @@ class TakerSkill < ApplicationRecord
   RESULTS = %w[待审核 已通过 已驳回 已停用].freeze
   RENEWALS = { "pending" => "续证待审核", "rejected" => "续证已驳回", "approved" => "续证已通过" }.freeze
 
+  ReviewResult = Data.define(:kind, :name, :result, :renewal_result)
+
   def self.review_results
     select(:skill_id, :status, :expires_at, Arel.sql(<<~SQL.squish)).includes(:skill).order(:id).map do |item|
       jsonb_build_object(
@@ -20,7 +22,7 @@ class TakerSkill < ApplicationRecord
         'renewal', jsonb_build_object('status', details#>'{renewal,status}')
       ) AS details
     SQL
-      [ item.skill.name, item.result, item.renewal_result ].compact.join(" · ")
+      ReviewResult.new(item.skill.kind, item.skill.name, item.result, item.renewal_result)
     end
   end
 

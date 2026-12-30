@@ -4,24 +4,15 @@
   <%= admin_action_link "查看公开评价", admins_orders_path(review: "public"), icon: :eye if user_access.coordinate_orders? %>
 <% end %>
 <%= form_with scope: :review_rules, url: admins_review_settings_path, method: :patch,
-      class: "card settings-sheet", data: { admin_form: true, unsaved: response.status >= 400 } do |f| %>
+      class: "card settings-sheet", html: { novalidate: true }, data: { admin_form: true, settings_error_focus: true, unsaved: response.status >= 400 } do |f| %>
   <%= f.hidden_field :revision, value: @revision %>
   <%= render layout: "admins/shared/configuration_card", locals: { title: "评价时限与提醒", settings: true,
         title_help: "已开始的评价和修改期限不随设置变化。没有评价的订单不自动计分。" } do %>
     <% { "submit_days" => ["首次评价期限", "天", "下单人从正式完单起算。加时不增加评价机会。"],
          "edit_hours" => ["评价修改期限", "小时", "下单人从首次公开起可修改一次。检测等待和纠正不重复占次数。"],
-         "low_stars" => ["差评提醒星级", "星及以下", "达到提醒条件仍按实际评分计算，不自动退款或暂停结算。"] }.each do |key, (label, unit, help)| %>
-      <% stars_input_error = key == "low_stars" && flash[:alert].to_s.start_with?("差评提醒请填写") %>
-      <%= render layout: "admins/shared/settings_row", locals: { form: f, field: key, label: label, required: true, help: help } do %>
-        <div class="input-group flex-nowrap">
-          <%= f.text_field key, value: @values[key], required: true, size: nil, inputmode: "numeric", autocomplete: "off", class: class_names("form-control", "is-invalid": stars_input_error),
-                aria: { invalid: (true if stars_input_error), describedby: [f.field_id(key, :unit), (f.field_id(key, :hint) if key == "low_stars")].compact.join(" ") } %>
-          <span id="<%= f.field_id(key, :unit) %>" class="input-group-text col-4 col-sm-2 justify-content-center px-1"><%= unit %></span>
-        </div>
-        <% if key == "low_stars" %>
-          <div id="<%= f.field_id(key, :hint) %>" class="<%= stars_input_error ? "invalid-feedback d-block" : "form-hint" %>">填 1 至 5 星。该星级及以下的评价会触发差评提醒。</div>
-        <% end %>
-      <% end %>
+         "low_stars" => ["差评提醒星级", "星及以下", "可填 1 至 5 星。该星级及以下的评价会触发差评提醒。仍按实际评分计算，不自动退款或暂停结算。"] }.each do |key, (label, unit, help)| %>
+      <%= render "admins/shared/review_rule", form: f, field: key, label: label, help: help, value: @values[key], unit: unit,
+            error: (@invalid_field.message if @invalid_field&.field == key) %>
     <% end %>
   <% end %>
 <% end %>

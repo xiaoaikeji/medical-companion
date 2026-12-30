@@ -20,9 +20,15 @@ class CommissionSettingsTest < ActionDispatch::IntegrationTest
       assert_equal [ "" ] * 5, draft.values_at(:cost, :reserve, :travel, :minutes, :hourly)
       assert_select "a[href=?]", admins_commission_settings_path, minimum: 1
       assert_includes response.body, "尚未设置"
+      assert_select "form.settings-sheet.gap-3 > section.card > .card-header .card-title", count: 2
+      assert_select "form.settings-sheet > section.card:first-of-type .settings-row input[required]", count: 3
+      assert_select "form.settings-sheet > section.card:last-of-type .settings-row input:not([required])", count: 5
+      assert_select "form.settings-sheet > div.card > .card-body [data-admin-submit]", count: 1
       submit(draft, forecast_preview: "1")
       assert_response :success
-      assert_select "[data-forecast] tr", text: /陪同问诊.*150\.4/m
+      assert_select "#commission-forecast.card > [data-forecast] tr", text: /陪同问诊.*150\.4/m
+      assert_select "#commission-forecast [role=region][tabindex='0'] thead.sticky-top"
+      assert_select "#commission-forecast .card-header", text: /共 [0-9]+ 项/
       assert_select "[data-forecast] .table-mobile-md td[data-label='应付佣金']", text: "150.4"
       assert_select "[data-forecast] .table-mobile-md td[data-label='扣成本后']", text: "—"
     end
@@ -223,6 +229,7 @@ class CommissionSettingsTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_content
     token = css_select("[name=subsidy_confirmation]").sole["value"]
     assert_select "[data-forecast] .table-mobile-md td[data-label='需补贴']", text: "12"
+    assert_select "[data-forecast] [aria-label='佣金收益测算明细']", count: 0
     assert_nil @service.reload.rules["commission"]
     patch admins_service_path(@service), params: { service: fixed.merge(reason: "特殊安排"), subsidy_confirmation: token }
     assert_response :see_other

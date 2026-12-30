@@ -69,10 +69,12 @@
             <span>本段未使用，须退清本段剩余实付，不计佣金。</span>
           </div>
         <% elsif slot == "choice" %>
-          <%= f.label :party, "责任归属", class: "form-label" %>
+          <div class="form-label d-flex align-items-center gap-1">
+            <%= f.label :party, "责任归属" %>
+            <%= render "admins/shared/field_help", label: "查看责任归属说明", text: "责任归属会影响本段佣金的处理。" %>
+          </div>
           <%= f.select :party, parties.invert, { selected: edits["party"].presence || data["party"] },
                 class: "form-select", data: { enhanced_select: "single", inline_dropdown: true } %>
-          <div class="form-hint">责任归属会影响本段佣金的处理。</div>
         <% end %>
       <% end %>
     <% elsif step == 2 %>

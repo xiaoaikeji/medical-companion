@@ -229,6 +229,7 @@ class AppointmentServiceReviewTest < ActionDispatch::IntegrationTest
     assert_select "#service-review .form-hint button[data-suggestion='100']"
     assert_select "#service-review [data-panel='1'] .bg-gray-50 .text-primary", count: 1
     assert_select "#service-review [data-panel='1'] #service_review_party[data-enhanced-select=single]"
+    assert_select "#service-review [data-panel='1'] [aria-label='查看责任归属说明'][title*='佣金结算']"
     assert_select "#service-review [data-panel='3'] aside", text: /原单与申请/
 
     url = service_review_admins_order_path(@row)

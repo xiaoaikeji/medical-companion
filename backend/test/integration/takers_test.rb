@@ -19,6 +19,41 @@ class TakersTest < ActionDispatch::IntegrationTest
       area_ids: [ "", @district.id.to_s ], note: "联络安排", years: "3", tags: "福州话、闽南语", intro: "熟悉门诊" }
   end
 
+  test "the same personnel fields show when a display name is required and keep compact rows readable" do
+    get new_admins_taker_path
+    assert_select "#taker_nickname[placeholder='留空自动生成']:not([required])"
+    form = "form[data-admin-form].d-flex.flex-column.gap-3"
+    titles = %w[基本信息 服务地区 个人资料]
+    assert_equal titles, css_select("#{form} > section.card > .card-header .card-title").map(&:text)
+    assert_select "#{form} > div.card [data-admin-submit]", count: 1
+    fields = css_select("#{form} [name^='taker[']").map { |field| field["name"] }
+    assert_includes fields, "taker[name]"
+    get edit_admins_taker_path(@row)
+    assert_select "#taker_nickname[required][placeholder='填写对外昵称']"
+    assert_equal titles, css_select("#{form} > section.card > .card-header .card-title").map(&:text)
+    assert_select "#{form} > div.card [data-admin-submit]", count: 1
+    assert_equal fields, css_select("#{form} [name^='taker[']").map { |field| field["name"] }
+    get admins_takers_path
+    assert_select ".list-name-wide a", text: @row.name
+    assert_select ".marketing-summary.flex-wrap", text: "139****6237"
+    assert_select "th", text: "对外昵称"
+    assert_select "td[data-label='对外昵称']", text: /小雅/
+  end
+
+  test "personnel status stays in the header and notes span the row on both forms" do
+    { new_admins_taker_path => "待审核", edit_admins_taker_path(@row) => "休息中" }.each do |path, status|
+      get path
+      assert_select "form[data-admin-form] > section.card:first-of-type" do
+        assert_select ".card-header .badge", text: status, count: 1
+        assert_select ".card-header button[aria-label='查看人员状态说明'][type=button]"
+        assert_select ".card-body .badge", count: 0
+        assert_select "label[for=taker_nickname]", text: "对外昵称"
+        assert_select ".card-body .row > .col-md-6", count: 4
+        assert_select ".card-body .row > .col-12:not(.col-md-6) > textarea#taker_note"
+      end
+    end
+  end
+
   test "offline recruitment protects identity, status and review fields, deduplicating forms only" do
     get new_admins_taker_path
     assert_response :success
@@ -90,6 +125,46 @@ class TakersTest < ActionDispatch::IntegrationTest
     assert_empty @row.reload.area_ids
   end
 
+  test "linked user actions stay together and long skill lists can be expanded" do
+    %w[门诊引导 报告代取 轮椅协助 复诊陪同].each do |name|
+      @row.taker_skills.create!(skill: Skill.create!(name: name, kind: 1, enabled: true), status: 0)
+    end
+    get admins_user_path(@user, page: 2)
+    assert_response :ok
+    assert_select ".page-header .flex-nowrap > .btn:not(.btn-sm)", count: 2
+    assert_select ".card-header .d-flex.gap-2 > a.btn:not(.btn-sm)", count: 2
+    assert_select ".card-header [aria-controls='user-skill-results'][aria-expanded=false]", count: 1
+    assert_select "#user-skill-results.collapse:not(.show)" do
+      assert_select "[role=group][aria-label='技能'] li [data-list-text]", count: 4
+      assert_select ".badge", text: "待审核", count: 1
+      assert_select "[role=group][aria-label='资质']", count: 0
+    end
+    assert_select "#benefits .row-cols-2 .col .btn", minimum: 1
+  end
+
+  test "short mixed skill results keep each status and renewal with the correct name" do
+    skill = Skill.create!(name: "门诊 · 陪同", kind: 1, enabled: true)
+    cert = Skill.create!(name: "培训合格证", kind: 2, enabled: true)
+    @row.taker_skills.create!(skill: cert, status: 1, details: { reviewed: true, renewal: { status: "pending", reason: "内部复核说明" } })
+    @row.taker_skills.create!(skill: skill, status: 1, details: { reviewed: true })
+    @row.taker_skills.create!(skill: Skill.create!(name: "取药", kind: 1, enabled: true), status: 2)
+
+    get admins_user_path(@user)
+    assert_response :ok
+    assert_select "[aria-controls='user-skill-results']", count: 0
+    assert_select "[role=group][aria-label='技能']" do
+      assert_select "li:first-child [data-list-text]", text: "门诊 · 陪同"
+      assert_select "li:first-child .badge.bg-success-lt", text: "审核通过"
+      assert_select "li:last-child .badge.bg-danger-lt", text: "已驳回"
+    end
+    assert_select "[role=group][aria-label='资质'] li", count: 1 do
+      assert_select "[data-list-text]", text: "培训合格证"
+      assert_select ".badge.bg-success-lt", text: "审核通过"
+      assert_select ".badge.bg-warning-lt", text: "续证待审核"
+    end
+    refute_includes response.body, "内部复核说明"
+  end
+
   test "only the live linked account reveals a result to support, with no profile endpoint or sensitive fields" do
     get admins_user_path(@user, q: "清风", page: 2)
     assert_select "a[href=?]", admins_taker_path(@row, from_user: @user.id, back: { q: "清风", page: 2 }), text: "查看档案"
@@ -101,6 +176,8 @@ class TakersTest < ActionDispatch::IntegrationTest
     get admins_user_path(@user)
     assert_response :success
     assert_includes response.body, "入驻审核 · 审核通过"
+    assert_select ".card-header a.btn", text: "查可约时段"
+    assert_select "#user-skill-results", count: 0
     [ @row.name, @row.phone, @row.nickname, @row.note, "审核意见原文", "/admins/takers", "人员管理" ].each { |value| refute_includes response.body, value }
     get admins_area_path(@city)
     refute_includes response.body, "主地区为此处"

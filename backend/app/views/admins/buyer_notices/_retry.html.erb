@@ -2,19 +2,21 @@
 <% kind = Directory::BuyerNoticeRules::RETRY %>
 <%# Only a field-specific server message marks this input. Version and permission failures stay at form level. %>
 <% interval_error = @error.to_s.include?("间隔的分钟数") %>
-<div class="mt-3 pt-2 border-top">
-  <%= render layout: "admins/shared/settings_row", locals: { label: "重试间隔（分钟）", multiline: true,
-        help: "所有公众号的下单人提醒共用。每个数字表示距离上次失败要等几分钟，填几个数字就最多重试几次。发送结果不明时不会自动重试。" } do %>
-    <% if form && fields.rule(kind).token %>
-      <%= hidden_field_tag "buyer_token[#{kind}]", fields.token(kind) %>
-      <%= text_field_tag "buyer_rule[#{kind}]", fields.value(kind), class: class_names("form-control", "is-invalid": interval_error), placeholder: fields.status(kind),
-            aria: { label: "重试间隔（分钟）", invalid: (true if interval_error), describedby: ["retry-help", ("retry-impact" if fields.rule(kind).published?)].compact.join(" ") }, autocomplete: "off" %>
-      <div id="retry-help" class="<%= interval_error ? "invalid-feedback d-block" : "form-hint" %>">依次填写，用逗号分隔。不重试填 0。</div>
-      <% if fields.rule(kind).published? %>
-        <div class="mt-1 text-warning" id="retry-impact">修改间隔后，正在等待重试的提醒将暂停自动重试，已用次数保留。</div>
-      <% end %>
-    <% else %>
-      <%= fields.status(kind) || Directory::BuyerNoticeRules.describe(kind, fields.rule(kind).value) %>
+<%= render layout: "admins/shared/settings_row", locals: { label: "重试间隔（分钟）", multiline: true,
+      help: "所有公众号共用。依次填写每次失败后等待的分钟数，用逗号分隔。填几个数就最多重试几次，不重试填 0。发送结果不明时不会自动重试。" } do %>
+  <% if form && fields.rule(kind).token %>
+    <%= hidden_field_tag "buyer_token[#{kind}]", fields.token(kind) %>
+    <%= text_field_tag "buyer_rule[#{kind}]", fields.value(kind), class: class_names("form-control", "is-invalid": interval_error), placeholder: fields.status(kind),
+          aria: { label: "重试间隔（分钟）", invalid: (true if interval_error), describedby: [
+            ("retry-help" if interval_error), ("retry-impact" if fields.rule(kind).published?)
+          ].compact.join(" ").presence }, autocomplete: "off" %>
+    <% if interval_error %>
+      <div id="retry-help" class="invalid-feedback d-block">依次填写，用逗号分隔。不重试填 0。</div>
     <% end %>
+    <% if fields.rule(kind).published? %>
+      <div class="mt-1 text-warning" id="retry-impact">修改间隔后，正在等待重试的提醒将暂停自动重试，已用次数保留。</div>
+    <% end %>
+  <% else %>
+    <%= fields.status(kind) || Directory::BuyerNoticeRules.describe(kind, fields.rule(kind).value) %>
   <% end %>
-</div>
+<% end %>

@@ -1,0 +1,22 @@
+<% colors = %w[orange azure blue teal gray] %>
+<%= render layout: "order_card", locals: { title: "今日服务进度", focus: "today", count: @progress.values.sum(&:first),
+      help: "按今天的预约时间统计已支付或权益结清的主订单，包含待确认、待服务、服务中、待确认完单和已完成。每笔只计一次。",
+      empty: "今天没有符合条件的服务订单" } do %>
+  <div class="list-group list-group-flush flex-fill">
+    <% @progress.each_with_index do |(stage, (count, alerts, issue)), index| %>
+      <div class="list-group-item py-0 px-0 flex-fill d-flex flex-wrap align-items-center gap-2 gap-xl-3 position-relative">
+        <%= link_to home_orders("today_#{stage}"), class: "d-flex align-items-center gap-2 gap-xl-3 text-body text-decoration-none py-3 stretched-link" do %>
+          <span class="status-dot bg-<%= colors[index] %>"></span>
+          <span class="fw-medium"><%= Admins::OrdersHelper::FULFILLMENT_LABELS.fetch(stage) %></span>
+          <span class="text-nowrap"><strong><%= count %></strong> <span class="small text-secondary">笔</span></span>
+        <% end %>
+        <% if alerts.positive? %>
+          <% reason = issue == "expired" ? "接单超时" : Admins::FulfillmentTasks::ARRIVAL.fetch(issue, "需跟进") %>
+          <%= link_to "其中 #{alerts} 笔#{reason}", home_orders("alert_#{stage}"),
+                class: "position-relative z-2 link-primary small ms-auto py-2 text-decoration-none" %>
+        <% end %>
+        <%= home_icon(:chevron_right, class_names("icon-sm text-secondary", "ms-auto" => alerts.zero?)) %>
+      </div>
+    <% end %>
+  </div>
+<% end %>

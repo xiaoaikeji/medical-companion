@@ -241,6 +241,10 @@ class AppointmentServiceRefundTest < ActionDispatch::IntegrationTest
     result = submit_request(refund_quote(15000), @a, "请再核实陪同安排")
     sign_in create_authorized_admin!(username: "finance_review")
     get admins_order_path(@row)
+    assert_select "#service-refunds.gap-3 > section.card > .card-header", text: /服务售后/
+    assert_select "#service-refunds > #service-refund-#{first['refund_no']}.card > .card-header", text: /下单人申请退款/
+    assert_select "#service-refunds > #service-refund-#{result['refund_no']}.card > .card-body", text: /请再核实陪同安排/
+    assert_select "#service-refunds .card-header .btn-sm", count: 0
     assert_select "#service-refund-#{first['refund_no']}", text: /当前上限\s*100 元/
     assert_select "#service-refund-#{result['refund_no']}", text: /其他占用\s*100 元/
     assert_select "#service-refund-#{result['refund_no']}", text: /当前上限\s*108 元/

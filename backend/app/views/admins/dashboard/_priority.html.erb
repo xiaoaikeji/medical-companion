@@ -1,0 +1,35 @@
+<%= render layout: "order_card", locals: { title: "优先跟进订单", focus: "priority", count: @priority_count,
+      more: @priorities.values.any? { |group| group.count > group.orders.length },
+      help: "到场异常按预约时间，超时投诉按最早超时的时限排列。每组展示前 3 笔，点组名查看全部。同一订单可在两组出现，合计只算一笔。",
+      empty: "暂无需要优先跟进的订单" } do %>
+  <% @priorities.each do |key, group| %>
+    <% missed = key == "missed" %>
+    <div class="<%= class_names("d-flex flex-column", "flex-fill" => group.count.positive?, "border-top mt-2" => missed) %>">
+      <%= link_to home_orders(key), class: "d-flex align-items-center flex-wrap gap-2 py-3 text-body text-decoration-none" do %>
+        <%= home_icon(missed ? :clock : :map_pin, "text-primary") %>
+        <h3 class="h4 mb-0"><%= Admins::DashboardOrders::FOCUS.fetch(key) %></h3>
+        <span class="text-secondary"><%= group.count %> 笔</span><%= home_icon(:chevron_right, "icon-sm text-secondary flex-shrink-0") %>
+      <% end %>
+      <div class="list-group list-group-flush flex-fill">
+        <% group.orders.each do |order| %>
+          <% label, hint = priority_description(order, key) %>
+          <%= link_to admins_order_path(order, from: "dashboard", focus: key, anchor: missed ? "complaint-#{order.task_no}" : "fulfillment"),
+                class: "list-group-item list-group-item-action d-flex flex-fill align-items-center gap-2 gap-sm-3 px-0 py-3 text-decoration-none" do %>
+            <div class="flex-fill min-w-0 overflow-hidden">
+              <div class="d-flex flex-column flex-sm-row gap-1 gap-sm-3">
+                <span class="text-truncate fw-medium" title="<%= order.service_name %>"><%= order.service_name %></span>
+                <span class="text-secondary text-nowrap flex-shrink-0"><%= order.order_no %></span>
+              </div>
+              <div class="text-secondary small mt-1"><%= hint %></div>
+            </div>
+            <div class="text-end flex-shrink-0">
+              <div class="<%= class_names("fw-medium", "text-danger" => missed) %>"><%= label %></div>
+              <div class="small text-secondary mt-1"><%= home_order_label(order) %></div>
+            </div>
+            <%= home_icon(:chevron_right, "icon-sm text-secondary flex-shrink-0") %>
+          <% end %>
+        <% end %>
+      </div>
+    </div>
+  <% end %>
+<% end %>

@@ -1,0 +1,37 @@
+<section class="card" aria-label="客服查询">
+  <div class="card-body px-3 px-sm-4 py-3">
+    <div class="row g-0 align-items-center">
+      <div class="col-12 col-lg-9 col-xl-8">
+        <div class="d-flex align-items-center justify-content-between gap-2 mb-3">
+          <div class="nav-segmented flex-shrink-0" role="tablist" aria-label="查询范围">
+            <% %w[预约订单 共享待办].each_with_index do |label, i| %>
+              <button type="button" class="<%= class_names("nav-link px-2 px-sm-3", "active" => i.zero?) %>"
+                role="tab" id="scope-<%= i %>" aria-selected="<%= i.zero? %>" aria-controls="lookup-<%= i %>"
+                data-bs-toggle="tab" data-bs-target="#lookup-<%= i %>"><%= label %></button>
+            <% end %>
+          </div>
+          <div class="d-lg-none min-w-0 d-flex justify-content-end"><%= render "support_art", compact: true %></div>
+        </div>
+        <div class="tab-content">
+          <% [[admins_orders_path, "查订单", "单号或用户", "订单号、补款号、完整投诉号、昵称或编号"],
+              [admins_tasks_path, "查待办", "订单号或事项编号", "按业务单号或事项编号查询共享待办"]].each_with_index do |(url, label, placeholder, hint), i| %>
+            <div class="<%= class_names("tab-pane", "active show" => i.zero?) %>" role="tabpanel" id="lookup-<%= i %>" aria-labelledby="scope-<%= i %>">
+              <%= form_with url: url, method: :get, html: { role: "search", autocomplete: "off" } do |form| %>
+                <%= hidden_field_tag :from, "dashboard" if i.zero? %>
+                <div class="d-flex gap-2 flex-column flex-sm-row">
+                  <%= form.search_field :q, id: "query-#{i}", required: true, maxlength: 100, size: 1, class: "form-control min-w-0 flex-fill",
+                        aria: { label: label, describedby: "hint-#{i}" }, placeholder: placeholder %>
+                  <%= button_tag type: "submit", name: nil, class: "btn btn-primary px-4 flex-shrink-0" do %>
+                    <%= home_icon(:search) %><%= label %>
+                  <% end %>
+                </div>
+                <p class="small text-secondary mt-2 mb-0" id="hint-<%= i %>"><%= hint %></p>
+              <% end %>
+            </div>
+          <% end %>
+        </div>
+      </div>
+      <div class="d-none d-lg-flex col-lg-3 col-xl-4 ps-3 justify-content-end"><%= render "support_art", compact: false %></div>
+    </div>
+  </div>
+</section>

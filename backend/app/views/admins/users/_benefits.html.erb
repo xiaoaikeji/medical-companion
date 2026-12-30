@@ -13,10 +13,12 @@
 <% end %>
 <% if links.any? %>
   <section class="card mb-3" id="benefits">
-    <div class="card-body d-flex align-items-center gap-3 flex-wrap">
+    <div class="card-body d-flex flex-column flex-md-row align-items-md-center gap-3 flex-wrap">
       <h2 class="card-title mb-0">个人权益</h2>
-      <div class="btn-list">
-        <% links.each do |label, path| %><%= admin_action_link label, path, icon: :eye, classes: "btn-outline-primary" %><% end %>
+      <div class="row row-cols-2 row-cols-md-auto g-2">
+        <% links.each do |label, path| %>
+          <div class="col"><%= admin_action_link label, path, icon: :eye, classes: "btn-outline-primary w-100 px-2 px-md-3" %></div>
+        <% end %>
       </div>
     </div>
   </section>

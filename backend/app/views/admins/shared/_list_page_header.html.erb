@@ -8,5 +8,8 @@
       <%= render "layouts/admins/icon", name: :info %>修改影响
     </button>
   <% end %>
-  <% if block_given? %><div class="d-flex flex-wrap flex-lg-nowrap align-items-center gap-2"><%= yield %></div><% end %>
+  <% if block_given? %>
+    <% action_layout = local_assigns[:single_row_actions] ? "flex-nowrap min-w-0" : "flex-wrap flex-lg-nowrap" %>
+    <div class="d-flex <%= action_layout %> align-items-center gap-2"><%= yield %></div>
+  <% end %>
 </div>

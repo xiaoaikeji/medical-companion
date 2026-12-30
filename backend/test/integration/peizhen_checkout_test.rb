@@ -877,6 +877,44 @@ class PeizhenCheckoutTest < ActionDispatch::IntegrationTest
     assert_response :forbidden
   end
 
+  test "service forms share section cards and keep separate disclosures on errors" do
+    [ new_admins_service_path, edit_admins_service_path(@regular) ].each do |url|
+      get url
+      assert_response :success
+      editing = url == edit_admins_service_path(@regular)
+      assert_select "form[data-admin-form].gap-3" do
+        assert_equal %w[服务信息 预约条件 服务佣金 积分规则 介绍与须知],
+          css_select("section.card > .card-header h2").map { |heading| heading.text.strip }
+        assert_select "section.card > .card-header.border-top", count: 0
+        assert_select "button[aria-controls=service-content][aria-expanded=false]"
+        assert_select "#service-content.collapse:not(.show) #service_intro"
+        assert_select "button[aria-controls=service-points]", count: 1
+        assert_select "#service-points.collapse #service_reward"
+        assert_select ".row > .col-md-3 #service_sort"
+        assert_select ".row > .col-md-3 #service_position"
+        assert_select ".row > .col-md-6 #service_note"
+        assert_select ".row > .col-md #service_commission_mode"
+        assert_select ".row > .col-md #service_overtime_rate"
+        assert_select ".row > [data-commission-input][hidden]", count: 2
+      end
+
+      attrs = { name: "复诊全程陪同", intro: "陪同取号与复诊", notice: "请带好上次病历", reward: "2",
+        price: "0", category_id: @category.id, lock_version: @regular.lock_version, state: "selling",
+        commission_revision: css_select("#service_commission_revision").sole["value"], commission_mode: "inherit" }
+      assert_no_difference "Service.count" do
+        if editing
+          patch admins_service_path(@regular), params: { service: attrs }
+        else
+          post admins_services_path, params: { service: attrs }
+        end
+      end
+      assert_response :unprocessable_content
+      assert_select "#service-content.show #service_intro", text: attrs[:intro]
+      assert_select "#service-content.show #service_notice", text: attrs[:notice]
+      assert_select "#service-points.show #service_reward[value='2']"
+    end
+  end
+
   test "service form keeps recommendation in the body and supports extra groups" do
     [ new_admins_service_path, edit_admins_service_path(@regular) ].each do |url|
       get url
@@ -909,8 +947,16 @@ class PeizhenCheckoutTest < ActionDispatch::IntegrationTest
     assert_select ".admin-detail-field dt", text: "所属分类"
     assert_select ".admin-detail-field dd", text: @regular.code
     assert_select "#estimate-result .alert-success"
-    assert_select "h2", text: /实付对比.*一禾/
-    assert_select "td", text: /visit-coupon/
+    assert_select "main .container-xl > section.card > .card-header.border-top", count: 0
+    %w[预约资料 技能与资质 适用权益].each do |heading|
+      assert_select "main .container-xl > section.card.mb-3 > .card-header h2", text: heading
+    end
+    assert_select "main .container-xl > section.card.mt-3 > .card-header h2", text: /实付对比.*一禾/
+    assert_select "form[action=?] .card-header h2", "#{url}#estimate-result", text: "预约与价格试算"
+    assert_select "table.table-mobile-md tr.flex-wrap", minimum: 1 do
+      assert_select "td[data-label='方案'] [data-list-text]", text: /visit-coupon/
+      assert_select "td[data-label='实付（元）'].fw-bold", minimum: 1
+    end
     assert_select ".divide-y", text: /会员.*银卡.*优惠券.*visit-coupon.*套餐.*门诊陪诊双次卡/m
 
     get url, params: { estimate: input.merge(date: "2026-02-30") }

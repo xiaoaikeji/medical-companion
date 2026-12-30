@@ -85,6 +85,38 @@ class NotificationTemplateMessagesTest < ActionDispatch::IntegrationTest
     assert_empty @sent
   end
 
+  test "retry dialog stays on the selected template account after a failed edit and only saves its own rule" do
+    get admins_template_messages_path(app_id: @b.id)
+    path = css_select("#notice-settings form").sole["action"]
+    token = css_select("#notice-settings input[name='buyer_token[notice_retry_minutes]']").sole["value"]
+    save = ->(value) do
+      patch path, xhr: true, params: { buyer_rule: { notice_retry_minutes: value }, buyer_token: { notice_retry_minutes: token } }
+    end
+    assert_no_difference [ "Notification.count", "Log.directory_changes.count" ] do
+      save.call("5，0")
+      assert_response :unprocessable_content
+      assert_equal "application/json", response.media_type
+      assert response.parsed_body.fetch("invalid")
+      assert_match(/间隔的分钟数/, response.parsed_body.fetch("error"))
+      assert_not response.parsed_body.key?("redirect")
+    end
+
+    assert_difference "Log.directory_changes.count", 1 do
+      save.call("5，15")
+      assert_response :success
+      assert_equal admins_template_messages_path(app_id: @b.id), response.parsed_body.fetch("redirect")
+      save.call("30")
+      assert_response :unprocessable_content
+      assert_not response.parsed_body.fetch("invalid")
+      assert_equal [ 5, 15 ], Setting.find_by!(key: "notifications").settings["retry_minutes"]
+      sign_in create_authorized_admin!(username: "retry_operator", role: "operator")
+      save.call("1")
+      assert_response :forbidden
+    end
+    assert_equal 1, @reads
+    assert_empty @sent
+  end
+
   test "stale tabs, borrowed tokens, mixed payloads and lost access cannot overwrite a row" do
     path = admins_buyer_notices_path(from_templates: 1, app_id: @a.id)
     key = "notice_accepted"
@@ -183,6 +215,25 @@ class NotificationTemplateMessagesTest < ActionDispatch::IntegrationTest
     assert_empty @sent
   end
 
+  test "only a nondefault account adds a reset beside retry settings in the template header" do
+    [ admins_template_messages_path, admins_template_messages_path(app_id: @a.id) ].each do |path|
+      get path
+      assert_response :success
+      assert_select "main a", text: "重置筛选", count: 0
+      assert_select ".page-header button[data-bs-target='#notice-settings']", count: 1
+    end
+
+    get admins_template_messages_path(app_id: @b.id)
+    assert_response :success
+    assert_equal %w[重置筛选 重试设置 回复内容], css_select(".page-header .btn").map { |action| action.text.strip }
+    assert_select "main a", text: "重置筛选", count: 1
+    assert_select ".page-header .btn-sm", count: 0
+    assert_select ".page-header .flex-nowrap > .btn", count: 3
+    assert_select ".page-header a.btn[href=?]", admins_template_messages_path, text: "重置筛选"
+    assert_select ".page-header a[href=?]", admins_reply_contents_path(app_id: @b.id)
+    assert_select "#notice-settings form[action=?]", admins_buyer_notices_path(from_templates: 1, app_id: @b.id)
+  end
+
   test "no account still allows the global reminder form without exposing a binding action" do
     App.where(id: [ @a.id, @b.id ]).update_all(app_type: "mini_program")
     get admins_template_messages_path
@@ -190,6 +241,7 @@ class NotificationTemplateMessagesTest < ActionDispatch::IntegrationTest
     assert_select "[data-notice-field]", count: 2 * Appointments::BuyerNotice::LABELS.size
     assert_select "#notice-settings [data-notice-field], #notice-settings select", count: 0
     assert_select "#template-binding, [data-template-edit]", count: 0
+    assert_select "main a", text: "重置筛选", count: 0
     assert_includes response.body, "还没有公众号"
     assert_equal 0, @reads
   end
@@ -208,7 +260,7 @@ class NotificationTemplateMessagesTest < ActionDispatch::IntegrationTest
     row = css_select("tr[data-template-event='appointment.accepted']").sole
     assert_equal %w[提醒事项 微信模板 本号绑定 提醒 重要性 操作], row.ancestors("table").first.css("th").map(&:text)
     assert_equal %w[修改 开启 设为重要 解除], row.css("td:last-child button").map { |button| button.text.strip }
-    assert_equal 4, row.css("td:last-child button svg").size
+    assert_equal 4, row.css("td:last-child button.btn-sm svg").size
     assert_empty row.css("td:not(:last-child) [data-notice-field]")
     assert_select "[data-notice-url] [data-template-feedback]", count: 1
     assert_select "#template-binding [data-template-choice]", count: 1
@@ -216,8 +268,9 @@ class NotificationTemplateMessagesTest < ActionDispatch::IntegrationTest
     assert_select "#template-binding .modal-dialog-scrollable [data-template-guide]"
     assert_select "a[href=?]", admins_booking_settings_path(anchor: "buyer-notices"), count: 0
     assert_equal [ "重试设置", "回复内容" ], css_select(".page-header button, .page-header a").map { |a| a.text.strip }
-    assert_select ".page-header a.btn-sm[href=?] svg", admins_reply_contents_path(app_id: @a.id)
-    assert_select ".page-header button.btn-sm[data-bs-target='#notice-settings'] svg"
+    assert_select ".page-header .btn-sm", count: 0
+    assert_select ".page-header a.btn[href=?] svg", admins_reply_contents_path(app_id: @a.id)
+    assert_select ".page-header button.btn[data-bs-target='#notice-settings'] svg"
     assert_select "#notice-settings .modal-dialog-scrollable", /重试间隔/
     assert_select "#notice-settings form[action=?]", admins_buyer_notices_path(from_templates: 1, app_id: @a.id)
     assert_select "[data-notice-field]", count: 2 * Appointments::BuyerNotice::LABELS.size

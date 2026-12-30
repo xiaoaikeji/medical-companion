@@ -17,6 +17,18 @@ class PatientsFlowTest < ActionDispatch::IntegrationTest
     @log = Patients::Audit.write!("create", @owner, @row, fields: %w[name id_number])
   end
 
+  test "an old family page does not hide matching records or expose other owners" do
+    sign_in @desk
+    get admins_user_patients_path(@owner, document: "insurance", page: 96, back: { status: "active" })
+    assert_response :ok
+    assert_select "tbody tr", count: 1
+    target = admins_user_patient_path(@owner, @row, document: "insurance", back: { status: "active" })
+    assert_select "tbody a[href=?]", target, count: 2
+    assert_select ".empty", count: 0
+    get admins_user_patients_path(@owner, document: "id", page: 96)
+    assert_select ".empty", count: 1
+  end
+
   test "every role can only see a scoped checklist, preserves filters, and has no write route" do
     [ @desk, @operator, @admin ].each do |actor|
       sign_in actor

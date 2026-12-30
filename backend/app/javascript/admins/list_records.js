@@ -21,7 +21,6 @@ window.addEventListener("resize", () => {
 // A touch on a linked name must still open its original detail page. Offer a
 // separate disclosure only when that particular link is actually clipped.
 const touchText = window.matchMedia("(any-pointer: coarse)");
-const listTexts = Array.from(document.querySelectorAll("[data-list-text]"));
 function syncListText(text) {
   const clipped = text.clientWidth > 0 && !listTextFits(text);
   if (!text.matches("a")) {
@@ -45,18 +44,22 @@ function syncListText(text) {
   button.textContent = "全文";
   button.setAttribute("aria-label", "查看全文");
   text.after(button);
-  const tip = window.tabler?.Tooltip.getOrCreateInstance(button, { title: () => text.textContent, trigger: "manual" });
+  // Keep the linked title tappable even when the disclosure wraps below it.
+  const tip = window.tabler?.Tooltip.getOrCreateInstance(button, {
+    title: () => text.textContent, trigger: "manual", placement: "bottom", fallbackPlacements: ["top"],
+    offset: ({ placement }) => {
+      const above = placement === "top" ? button.getBoundingClientRect().top - text.getBoundingClientRect().top : 0;
+      return [0, 6 + Math.max(0, above)];
+    }
+  });
   button.addEventListener("click", () => {
     window.tabler?.Tooltip.getInstance(text)?.hide();
     tip?.toggle();
   });
 }
 
-if (listTexts.length) {
-  const resize = new ResizeObserver(entries => entries.forEach(({ target }) => syncListText(target)));
-  listTexts.forEach(text => resize.observe(text));
-  touchText.addEventListener("change", () => listTexts.forEach(syncListText));
-}
+const listTextResize = new ResizeObserver(entries => entries.forEach(({ target }) => syncListText(target)));
+touchText.addEventListener("change", () => document.querySelectorAll("[data-list-text]").forEach(syncListText));
 
 const listHint = "[data-list-text], [data-list-text-more], [data-list-progress] > summary";
 function dismissListHints(except) {
@@ -186,11 +189,16 @@ document.querySelectorAll("form[data-date-search]").forEach((form) => {
   });
 });
 
-document.querySelectorAll("[data-record-toggle]").forEach((button) => {
-  button.hidden = false;
-  button.setAttribute("aria-expanded", "false");
-  button.addEventListener("click", () => {
-    const expanded = button.getAttribute("aria-expanded") === "true";
-    button.setAttribute("aria-expanded", String(!expanded));
+window.initializeAdminListRecords = () => {
+  listTextResize.disconnect();
+  document.querySelectorAll("[data-list-text]").forEach(text => listTextResize.observe(text));
+  document.querySelectorAll("[data-record-toggle][hidden]").forEach(button => {
+    button.hidden = false;
+    button.setAttribute("aria-expanded", "false");
+    button.addEventListener("click", () => {
+      const expanded = button.getAttribute("aria-expanded") === "true";
+      button.setAttribute("aria-expanded", String(!expanded));
+    });
   });
-});
+};
+window.initializeAdminListRecords();

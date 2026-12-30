@@ -1,5 +1,8 @@
 document.addEventListener("DOMContentLoaded", () => {
   const tabs = document.querySelector("[data-taker-tabs]");
+  const previous = document.referrer && new URL(document.referrer);
+  const fromSkill = previous && previous.origin === location.origin &&
+    ["qualification", "submit_skill", "review_skill"].some(action => previous.pathname === location.pathname + "/" + action);
   if (tabs) {
     const items = [...tabs.querySelectorAll("[role=tab]")];
     let synchronizing = false;
@@ -9,14 +12,7 @@ document.addEventListener("DOMContentLoaded", () => {
       try { target = document.getElementById(decodeURIComponent(location.hash.slice(1))); }
       catch (_) { return; }
       let pane = target?.closest("[data-taker-pane]");
-      if (!pane && initial && !location.hash && document.referrer) {
-        // The existing qualification return URLs carry the original list query.
-        // Recover the originating tab without changing any route or params.
-        const previous = new URL(document.referrer);
-        if (previous.origin === location.origin && previous.pathname === location.pathname + "/qualification") {
-          pane = document.getElementById("qualification-pane");
-        }
-      }
+      if (!pane && initial && !location.hash && fromSkill) pane = document.getElementById("qualification-pane");
       if (!pane && !initial && !location.hash) pane = document.getElementById("overview");
       const tab = items.find(item => item.dataset.bsTarget === "#" + pane?.id);
       if (!tab) return;
@@ -35,16 +31,52 @@ document.addEventListener("DOMContentLoaded", () => {
     showSection(true);
   }
 
-  const filters = document.querySelectorAll("#projects [data-project-filter]");
-  const rows = document.querySelectorAll("#projects [data-match]");
-  for (const button of filters) {
-    button.addEventListener("click", () => {
-      const key = button.dataset.projectFilter;
-      for (const filter of filters) {
-        filter.classList.toggle("active", filter === button);
-        filter.setAttribute("aria-pressed", String(filter === button));
-      }
-      for (const row of rows) row.hidden = key !== "all" && row.dataset.match !== key;
-    });
+  // Keep the original rows and their signed dialogs together. Only the visible slice changes.
+  for (const pager of document.querySelectorAll("[data-taker-pages]")) {
+    const card = pager.closest(".card");
+    const rows = [...card.querySelectorAll("[data-match], [data-skill-id]")];
+    const filters = card.querySelectorAll("[data-project-filter]");
+    const size = Number(pager.dataset.takerPages);
+    const back = pager.querySelector("[data-previous]");
+    const next = pager.querySelector("[data-next]");
+    const error = card.querySelector("[data-reopen]");
+    const skill = fromSkill && previous.searchParams.get("skill_id");
+    const target = rows.find(row => error ? row.querySelector('[data-bs-target="#' + error.id + '"]') :
+      skill && row.dataset.skillId === skill);
+    let matches = rows;
+    let start = 0;
+
+    function display(offset) {
+      start = Math.max(0, offset);
+      const visible = new Set(matches.slice(start, start + size));
+      for (const row of rows) row.hidden = !visible.has(row);
+      pager.hidden = matches.length <= size;
+      back.disabled = start === 0;
+      next.disabled = start + size >= matches.length;
+      pager.querySelector("span").textContent = (start + 1) + "–" + (start + visible.size) + " / " + matches.length;
+    }
+
+    for (const button of filters) {
+      button.addEventListener("click", () => {
+        const key = button.dataset.projectFilter;
+        for (const filter of filters) {
+          filter.classList.toggle("active", filter === button);
+          filter.setAttribute("aria-pressed", String(filter === button));
+        }
+        matches = rows.filter(row => key === "all" || row.dataset.match === key);
+        display(0);
+      });
+    }
+    function turn(offset) {
+      display(offset);
+      const row = matches[start];
+      row.tabIndex = -1;
+      row.focus({ preventScroll: true });
+      card.scrollIntoView({ block: "start", behavior: "instant" });
+    }
+    back.addEventListener("click", () => turn(start - size));
+    next.addEventListener("click", () => turn(start + size));
+    display(Math.floor(rows.indexOf(target) / size) * size);
+    if (target && error) error.addEventListener("hidden.bs.modal", () => target.scrollIntoView({ block: "center" }), { once: true });
   }
 });

@@ -1,38 +1,48 @@
-<% kinds = Admins::SharedTasks.kinds(user_access)
-   icons = { "complaint" => [:bell, "blue"], "low" => [:alert, "orange"], "appeal" => [:history, "purple"],
-             "booking" => [:calendar, "blue"], "arrival" => [:stethoscope, "teal"], "leave" => [:users, "azure"],
-             "aftercare" => [:wallet, "blue"], "compensation" => [:stethoscope, "orange"], "membership" => [:user, "purple"],
-             "collections" => [:wallet, "azure"], "refunds" => [:history, "orange"], "remedies" => [:alert, "teal"], "notice" => [:bell, "orange"] } %>
-<section class="card mb-3" aria-label="客服共享待办">
-  <div class="card-header gap-2 flex-wrap">
-    <h2 class="card-title mb-0">客服共享待办</h2>
-    <span class="text-secondary">共 <%= number_with_delimiter(@tasks.slice(*kinds.keys).values.sum) %> 件</span>
-    <%= render "admins/shared/field_help", label: "查看待办范围", text: "按你能办理的事项统计。同一订单可能有多件待办，无须领取。" %>
-    <%= link_to admins_tasks_path, class: "btn btn-sm ms-auto" do %>
-      <%= render "layouts/admins/icon", name: :eye %>查看全部
-    <% end %>
-  </div>
-  <div class="card-body">
-    <div class="row g-3">
-      <% kinds.each do |kind, label| %>
-        <% icon, color = icons.fetch(kind) %>
-        <div class="col-12 col-md-4">
-          <%= link_to admins_tasks_path(desk: kind), class: "card card-link", data: { task: kind } do %>
-            <div class="card-body d-flex align-items-center gap-2 p-3">
-              <span class="avatar avatar-sm bg-<%= color %>-lt"><%= render "layouts/admins/icon", name: icon %></span>
-              <span class="fw-medium"><%= label %></span>
-              <strong class="h2 mb-0 ms-auto"><%= number_with_delimiter(@tasks[kind]) %></strong>
-              <%= render "layouts/admins/icon", name: :chevron_right, icon_class: "text-secondary" %>
-            </div>
-          <% end %>
-        </div>
-      <% end %>
+<% support = @role == :support
+   title = support ? "共享待办" : "业务待办"
+   groups = [["投诉与评价", :help, %w[complaint low appeal]], ["预约与提醒", :calendar, %w[booking arrival leave notice]],
+             ["售后与款项", :wallet, %w[aftercare compensation collections refunds membership remedies]]]
+   groups = groups.filter_map do |label, icon, keys|
+     visible = home_kinds(keys).select { |key| @tasks[key].positive? }
+     [label, icon, visible] if visible.any?
+   end %>
+<section class="card flex-fill" aria-label="<%= title %>">
+  <div class="card-body px-3 px-sm-4 py-3 d-flex flex-column">
+    <div class="d-flex align-items-center gap-2 flex-wrap mb-2">
+      <h2 class="card-title mb-0"><%= title %></h2><%= home_help(title, "按可办理的事项统计，共享待办无须领取。一笔订单可以对应多件待办，超时投诉已包含在订单投诉内。") %>
+      <span class="text-secondary text-nowrap"><%= home_count %> 件</span>
+      <div class="d-flex flex-wrap align-items-center ms-auto gap-3">
+        <%= render "zero_switch", keys: @kinds.keys %><%= home_all(admins_tasks_path, title) %>
+      </div>
     </div>
-    <% if @tasks["overdue"].positive? %>
-      <%= link_to admins_tasks_path(desk: "complaint", delay: "overdue"), class: "d-inline-flex align-items-center gap-1 text-danger mt-3" do %>
-        <%= render "layouts/admins/icon", name: :clock %>其中 <%= number_with_delimiter(@tasks["overdue"]) %> 件投诉已超时
-        <%= render "layouts/admins/icon", name: :chevron_right %>
-      <% end %>
+    <% if groups.empty? %>
+      <p class="text-secondary m-auto py-4 text-center">暂无待办</p>
+    <% else %>
+      <div class="<%= support ? "d-flex flex-column flex-fill" : "row g-0" %>">
+        <% groups.each_with_index do |(label, icon, keys), index| %>
+          <% reviews = icon == :help %>
+          <div class="<%= class_names("d-flex flex-column", "flex-fill justify-content-center py-3" => support,
+                "col-12 pb-2" => !support && reviews,
+                "col-12 col-sm-6 pt-3" => !support && !reviews, "border-top" => (support ? index.positive? : !reviews && groups.first[1] == :help),
+                "ps-sm-4" => !support && !reviews && icon == :wallet && groups.any? { |group| group[1] == :calendar }) %>">
+            <h3 class="h4 mb-2 d-flex gap-2 align-items-center"><%= home_icon(icon, "text-primary") %><%= label %></h3>
+            <% if keys.include?("complaint") %>
+              <div class="d-flex align-items-center flex-wrap column-gap-3">
+                <%= render "task_link", key: "complaint" %>
+                <% if @tasks["overdue"].positive? %>
+                  <div class="border-start ps-3"><%= home_complaint_late %></div>
+                <% end %>
+              </div>
+            <% end %>
+            <div class="<%= class_names("row gx-3", "gy-2" => support) %>">
+              <% (keys - ["complaint"]).each do |key| %>
+                <div class="<%= support || reviews ? "col-12 col-sm-6" : "col-12" %>"><%= render "task_link", key: key %></div>
+              <% end %>
+            </div>
+          </div>
+        <% end %>
+      </div>
     <% end %>
+    <%= render "zeros", keys: @kinds.keys %>
   </div>
 </section>

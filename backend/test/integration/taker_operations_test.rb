@@ -23,12 +23,20 @@ class TakerOperationsTest < ActionDispatch::IntegrationTest
   test "exact lookup, confirmation and both app origins, with no phone inference or overwriting" do
     other = User.create!(platform: "wechat", nickname: "小蓉")
     other.verify_mobile!(@row.phone)
+    get account_admins_taker_path(@row)
+    titles = "main .gap-3 > section.card > .card-header .card-title"
+    assert_equal %w[核对档案 查找微信用户], css_select(titles).map(&:text)
+    assert_select "#binding_form_number.min-w-0 + button.flex-shrink-0"
     lookup(@row.phone)
     assert_select "#bind-form", count: 0
     lookup(@user.user_no)
     assert_select "#binding_form_number[readonly]"
-    assert_select "a", text: "重新查找"
-    assert_select "#bind-form"
+    assert_equal %w[核对档案 查找微信用户 核对账号], css_select(titles).map(&:text)
+    assert_select "#binding_form_number.min-w-0 + a.flex-shrink-0", text: "重新查找"
+    assert_select "#bind-account .modal-dialog-scrollable #bind-account-description", text: /核实本人身份/
+    assert_select "#bind-account .modal-footer .btn:not(.btn-lg)", count: 2
+    assert_select "main .gap-3 > div.card [data-bs-target='#bind-account']", count: 1
+    assert_select "#bind-account[data-action-dialog] #bind-form #binding_form_verified[required]:not([checked])"
     [ @row.phone, other.nickname, other.user_no ].each { |s| refute_includes response.body, s }
     form = { account_id: @user.id, token: css_select("#binding_form_token").first["value"], verified: "1" }
     bind(form.merge(verified: "0"))
@@ -123,13 +131,19 @@ class TakerOperationsTest < ActionDispatch::IntegrationTest
     review("approve", token: token)
     assert_response :forbidden
     get admins_user_path(@user)
-    assert_includes response.body, "急救员证 · 待审核"
+    assert_select "[role=group][aria-label='资质'] li", count: 1 do
+      assert_select "[data-list-text]", text: "急救员证"
+      assert_select ".badge", text: "待审核"
+    end
     [ "证明图片", "proof_id", "review_skill", @row.name, "人员管理" ].each { |word| refute_includes response.body, word }
     sign_in @actor
     review("reject", token: token, reason: "补右侧页")
     sign_in @support
     get admins_user_path(@user)
-    assert_includes response.body, "急救员证 · 已驳回"
+    assert_select "[role=group][aria-label='资质'] li", count: 1 do
+      assert_select "[data-list-text]", text: "急救员证"
+      assert_select ".badge", text: "已驳回"
+    end
     refute_includes response.body, "补右侧页"
     sign_in @actor
     revoke
@@ -145,10 +159,16 @@ class TakerOperationsTest < ActionDispatch::IntegrationTest
     item = @row.taker_skills.find_by!(skill: @cert)
     review("reject", reason: " ")
     assert_response :unprocessable_content
+    assert_select "#reject[data-action-dialog][data-reopen] [data-dialog-error]", text: "请填写驳回原因"
+    assert_select "#reject textarea[data-clear-on-cancel=true]"
+    assert_select "#approve[data-action-dialog]:not([data-reopen])"
     review("reject", reason: "需补背面")
     assert_equal 2, item.reload.status
     assert_equal "需补背面", item.history.last["reason"]
     refute_includes Log.where(category: "personnel").pluck(:details).to_json, "需补背面"
+    get qualification_admins_taker_path(@row, skill_id: @cert.id)
+    assert_select "section.card #current-qualification-reason", text: /需补背面/
+    assert_select "form.gap-3 > section.card .card-title", text: "补交材料"
     old_path = proof_path(item)
     submit(@cert, proofs: [ photo, photo ], expires_at: @future)
     get old_path
@@ -156,6 +176,8 @@ class TakerOperationsTest < ActionDispatch::IntegrationTest
     token = skill_token(@cert)
     review("approve", verified: "0", token: token)
     assert_response :unprocessable_content
+    assert_select "#approve[data-action-dialog][data-reopen] [data-dialog-error]"
+    assert_select "#reject[data-reopen]", count: 0
     review("approve", token: token)
     assert_equal "审核通过", item.reload.result
     assert_no_difference("Log.count") { review("reject", token: token, reason: "晚到的审批") }
@@ -163,6 +185,16 @@ class TakerOperationsTest < ActionDispatch::IntegrationTest
     later = 5.months.from_now.strftime("%Y-%m-%dT15:00")
     submit(@cert, proofs: [ photo ], expires_at: later)
     assert_equal "续证待审核", item.reload.renewal_result
+    get admins_taker_path(@row)
+    %w[qualifications review-history].each do |id|
+      assert_equal %w[审核通过 续证待审核], css_select("##{id} [data-skill-id='#{@cert.id}'] .badge").map(&:text)
+    end
+    get qualification_admins_taker_path(@row, skill_id: @cert.id)
+    column = "main .col-xl-8.gap-3"
+    assert_equal [ @row.name, "当前记录", "本次续证" ], css_select("#{column} > section.card .card-title").map(&:text)
+    assert_select ".page-header a[aria-label='返回档案']"
+    assert_select "#{column} > div.card [data-bs-target='#approve']", count: 1
+    assert_select "main aside > section.card .card-title", text: "办理记录"
     assert_equal old, [ item.proof_ids, item.expires_at ]
     assert item.effective_at?(item.expires_at - 1.second)
     refute item.effective_at?(item.expires_at)
@@ -197,7 +229,7 @@ class TakerOperationsTest < ActionDispatch::IntegrationTest
     submit(@cert, proofs: [ photo ], expires_at: @future)
     review("approve")
     item = @row.taker_skills.sole
-    assert_includes @row.taker_skills.review_results.first, "审核通过"
+    assert_equal "审核通过", @row.taker_skills.review_results.first.result
     get admins_taker_path(@row)
     token = css_select("#personnel-admit input[name='personnel_review[token]']").first["value"]
     item.proofs_attachments.delete_all
@@ -205,7 +237,7 @@ class TakerOperationsTest < ActionDispatch::IntegrationTest
       post decide_admins_taker_path(@row), params: { personnel_review: { token: token, decision: "admit", verified: "1" } }
     end
     assert_equal 0, @row.reload.status
-    assert_includes @row.taker_skills.review_results.first, "待补核"
+    assert_equal "待补核", @row.taker_skills.review_results.first.result
     get admins_taker_path(@row)
     assert_select "#personnel-admit", count: 0
     assert_includes response.body, "待补核"
@@ -249,6 +281,38 @@ class TakerOperationsTest < ActionDispatch::IntegrationTest
     @cert.update!(enabled: false)
     assert_no_difference("Log.count") { review("approve", token: review_token) }
     assert_equal 0, @row.taker_skills.sole.status
+  end
+
+  test "blank records fill their tab without stretching the overview or removing registration" do
+    get admins_taker_path(@row)
+    assert_select ".tab-content.d-grid.flex-fill" do
+      assert_select "#qualifications.flex-fill #skill_id"
+      assert_select "#qualifications .empty-title", text: "暂无技能与资质登记记录"
+      assert_select "#review-history .card.h-100 .empty-title", text: "暂无单项办理记录"
+      assert_select "#overview .card.h-100", count: 0
+      assert_select "[data-taker-pages]", count: 0
+    end
+    submit(@skill)
+    get admins_taker_path(@row)
+    assert_select "#qualifications .empty, #review-history .empty, #qualifications.flex-fill", count: 0
+    assert_select "#review-history .card-header a.btn:not(.btn-sm)[href='#admission']"
+    assert_select "[data-skill-id=?]", @skill.id.to_s, count: 2
+  end
+
+  test "opening an item from review history preserves the tab and list context" do
+    submit(@cert, proofs: [ photo ], expires_at: @future)
+    context = { q: "杨", page: 2 }
+    get admins_taker_path(@row, context)
+    item = context.merge(skill_id: @cert.id, via: "history")
+    assert_select "#review-history a[href=?]", qualification_admins_taker_path(@row, item)
+    assert_select "#qualifications [data-taker-pages], #review-history [data-taker-pages]", count: 2
+    get qualification_admins_taker_path(@row, item)
+    back = admins_taker_path(@row, context.merge(anchor: "review-history"))
+    assert_select "a[href=?]", back
+    assert_select "#approve-form[action=?]", review_skill_admins_taker_path(@row, item)
+    post review_skill_admins_taker_path(@row, item),
+      params: { qualification: { token: css_select("#approve-form input[name='qualification[token]']").first["value"], decision: "approve", verified: "1" } }
+    assert_redirected_to back
   end
 
   test "nested qualification pages preserve the original user filters and pagination" do
@@ -331,6 +395,9 @@ class TakerOperationsTest < ActionDispatch::IntegrationTest
 
   test "the time field uses the themed picker and round-trips exact minutes including midnight" do
     get qualification_admins_taker_path(@row, skill_id: @cert.id)
+    assert_select "form.gap-3 > section.card .card-title", text: "登记材料"
+    assert_select "form.gap-3 > section.card [data-proof-upload]", count: 1
+    assert_select "form.gap-3 > div.card [data-admin-submit]", count: 1
     assert_select "#qualification_expiry_time[type=text][data-bs-toggle=dropdown][required]"
     assert_select "#qualification_expiry_time_picker.dropdown-menu.w-100.min-w-0"
     assert_select "#qualification_expiry_time_picker [data-time-column]", count: 2

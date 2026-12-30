@@ -15,103 +15,105 @@
    end
    text_check = { "reject" => "文字未通过", "pending" => "文字待检测" }[item.dig("checks", "text")]
    photos = item["photos"].pluck("id") %>
-<section class="card mb-3" id="review-<%= review.id %>">
-  <div class="card-header gap-2 flex-wrap">
-    <h2 class="card-title mb-0"><%= public_direction ? "下单人评价" : "服务人员评价 · 仅内部可见" %></h2>
-    <span class="badge bg-<%= status_color[review.status] %>-lt"><%= review.label %></span>
-    <%= render "admins/shared/field_help", label: "查看计分说明", text: hint %>
-    <div class="ms-sm-auto d-flex align-items-center gap-3 flex-wrap">
-      <% if info.history.any? %>
-        <button type="button" class="btn btn-sm" data-bs-toggle="collapse" data-bs-target="#review-history-<%= review.id %>"
-                aria-expanded="false" aria-controls="review-history-<%= review.id %>">
-          <%= render "layouts/admins/icon", name: :history %>历史评价
-        </button>
-      <% end %>
-      <% if permitted %>
-        <button type="button" class="btn btn-sm" data-bs-toggle="modal" data-bs-target="#<%= modal %>">
-          <%= render "layouts/admins/icon", name: restore ? :check : :alert %><%= action %>
-        </button>
-      <% end %>
+<div class="d-flex flex-column gap-3 mb-3" id="review-<%= review.id %>">
+  <section class="card">
+    <div class="card-header gap-2 flex-wrap">
+      <h2 class="card-title mb-0"><%= public_direction ? "下单人评价" : "服务人员评价 · 仅内部可见" %></h2>
+      <span class="badge bg-<%= status_color[review.status] %>-lt"><%= review.label %></span>
+      <%= render "admins/shared/field_help", label: "查看计分说明", text: hint %>
+      <div class="ms-sm-auto d-flex align-items-center gap-2 flex-wrap">
+        <% if info.history.any? %>
+          <button type="button" class="btn px-2 px-sm-3" data-bs-toggle="collapse" data-bs-target="#review-history-<%= review.id %>"
+                  aria-expanded="false" aria-controls="review-history-<%= review.id %>">
+            <%= render "layouts/admins/icon", name: :history %>历史评价
+          </button>
+        <% end %>
+        <% if permitted %>
+          <button type="button" class="btn px-2 px-sm-3" data-bs-toggle="modal" data-bs-target="#<%= modal %>">
+            <%= render "layouts/admins/icon", name: restore ? :check : :alert %><%= action %>
+          </button>
+        <% end %>
+      </div>
     </div>
-  </div>
-  <div class="card-body">
-    <% if info.history.any? %>
-      <div class="collapse" id="review-history-<%= review.id %>">
-        <div class="border-bottom pb-3 mb-3">
-          <% info.history.reverse_each do |past| %>
-            <div class="d-flex gap-2 align-items-center flex-wrap">
-              <%= render "layouts/admins/icon", name: :history %>
-              <span class="text-secondary"><%= commission_time(past["published_at"]) %> 公开</span>
-              <strong><%= past["rating"] %> 星</strong>
+    <div class="card-body">
+      <% if info.history.any? %>
+        <div class="collapse" id="review-history-<%= review.id %>">
+          <div class="border-bottom pb-3 mb-3">
+            <% info.history.reverse_each do |past| %>
+              <div class="d-flex gap-2 align-items-center flex-wrap">
+                <%= render "layouts/admins/icon", name: :history %>
+                <span class="text-secondary"><%= commission_time(past["published_at"]) %> 公开</span>
+                <strong><%= past["rating"] %> 星</strong>
+              </div>
+            <% end %>
+          </div>
+        </div>
+      <% end %>
+      <div class="d-flex flex-wrap gap-2 align-items-center">
+        <% unless info.changes.include?("评分") %><strong class="h3 text-primary mb-0"><%= review.rating %> 星</strong><% end %>
+        <span class="text-break"><%= public_direction ? "服务人员" : "评价人" %> · <%= fields["实际服务人员"] %></span>
+        <span class="text-secondary">评价 #<%= review.id %></span>
+        <span class="text-secondary ms-sm-auto"><%= stamp %> 提交</span>
+      </div>
+      <% if info.changes.any? %>
+        <div class="row g-3 mt-0" aria-label="申诉前后对照">
+          <% ["申诉时的评价", "当前评价"].each_with_index do |title, index| %>
+            <% before = index.zero?
+               entry = before ? info.original : item
+               body = before ? info.previous_text : info.text %>
+            <div class="col-12 col-md-6">
+              <div class="border rounded p-3 h-100 text-break">
+                <div class="d-flex flex-wrap gap-2 align-items-center">
+                  <h3 class="mb-0"><%= title %></h3>
+                  <% if !before && info.changes.include?("图片") %><span class="text-secondary">图片有变动</span><% end %>
+                  <% if info.changes.include?("评分") %><strong class="text-primary"><%= entry["rating"] %> 星</strong><% end %>
+                </div>
+                <% if info.changes.include?("文字") %>
+                  <div class="mt-2"><% if !before && text_check %><span class="text-secondary me-2"><%= text_check %></span><% end %><%= body.presence || "未写文字" %></div>
+                <% end %>
+                <% if info.changes.include?("图片") %>
+                  <% if entry["photos"].empty? %>
+                    <div class="text-secondary mt-2">未附图片</div>
+                  <% else %>
+                    <%= render "review_pictures", review: review, order: order, kind: (before ? "original" : "current"), ids: entry["photos"].pluck("id") %>
+                  <% end %>
+                <% end %>
+              </div>
             </div>
           <% end %>
         </div>
-      </div>
-    <% end %>
-    <div class="d-flex flex-wrap gap-2 align-items-center">
-      <% unless info.changes.include?("评分") %><strong class="h3 text-primary mb-0"><%= review.rating %> 星</strong><% end %>
-      <span class="text-break"><%= public_direction ? "服务人员" : "评价人" %> · <%= fields["实际服务人员"] %></span>
-      <span class="text-secondary">评价 #<%= review.id %></span>
-      <span class="text-secondary ms-sm-auto"><%= stamp %> 提交</span>
-    </div>
-    <% if info.changes.any? %>
-      <div class="row g-3 mt-0" aria-label="申诉前后对照">
-        <% ["申诉时的评价", "当前评价"].each_with_index do |title, index| %>
-          <% before = index.zero?
-             entry = before ? info.original : item
-             body = before ? info.previous_text : info.text %>
-          <div class="col-12 col-md-6">
-            <div class="border rounded p-3 h-100 text-break">
-              <div class="d-flex flex-wrap gap-2 align-items-center">
-                <h3 class="mb-0"><%= title %></h3>
-                <% if !before && info.changes.include?("图片") %><span class="text-secondary">图片有变动</span><% end %>
-                <% if info.changes.include?("评分") %><strong class="text-primary"><%= entry["rating"] %> 星</strong><% end %>
+      <% end %>
+      <% if info.text && !info.changes.include?("文字") %>
+        <div class="mt-2 text-break"><% if text_check %><span class="text-secondary me-2"><%= text_check %></span><% end %><%= info.text %></div>
+      <% end %>
+      <% unless info.changes.include?("图片") %>
+        <%= render "review_pictures", review: review, order: order, kind: "current", ids: photos %>
+      <% end %>
+      <% moderation = review.control.fetch("moderation", []).reject do |event|
+           a = review.appeal
+           a && a["decision"] == "hide" && a["closed_at"] == event["at"] && a["operator_id"] == event["actor_id"] &&
+             event["action"] == "hidden" && event["version"] == a["decided_version"]
+         end %>
+      <% if moderation.any? %>
+        <ol class="timeline mt-3 mb-0">
+          <% moderation.reverse_each do |event| %>
+            <li class="timeline-event">
+              <div class="timeline-event-icon rounded-circle bg-blue-lt"><%= render "layouts/admins/icon", name: :history %></div>
+              <div class="timeline-event-card text-break">
+                <strong><%= event["action"] == "hidden" ? "隐藏评价" : "恢复评价" %></strong>
+                <span class="text-secondary">经办人 #<%= event["actor_id"] %> · <%= commission_time(event["at"]) %></span>
+                <div><%= review.read(event["reason"], "reason", event["version"]) %></div>
               </div>
-              <% if info.changes.include?("文字") %>
-                <div class="mt-2"><% if !before && text_check %><span class="text-secondary me-2"><%= text_check %></span><% end %><%= body.presence || "未写文字" %></div>
-              <% end %>
-              <% if info.changes.include?("图片") %>
-                <% if entry["photos"].empty? %>
-                  <div class="text-secondary mt-2">未附图片</div>
-                <% else %>
-                  <%= render "review_pictures", review: review, order: order, kind: (before ? "original" : "current"), ids: entry["photos"].pluck("id") %>
-                <% end %>
-              <% end %>
-            </div>
-          </div>
-        <% end %>
-      </div>
-    <% end %>
-    <% if info.text && !info.changes.include?("文字") %>
-      <div class="mt-2 text-break"><% if text_check %><span class="text-secondary me-2"><%= text_check %></span><% end %><%= info.text %></div>
-    <% end %>
-    <% unless info.changes.include?("图片") %>
-      <%= render "review_pictures", review: review, order: order, kind: "current", ids: photos %>
-    <% end %>
-    <% if review.follow_up || review.appeal %>
-      <%= render "review_cases", review: review, order: order, info: info %>
-    <% end %>
-    <% moderation = review.control.fetch("moderation", []).reject do |event|
-         a = review.appeal
-         a && a["decision"] == "hide" && a["closed_at"] == event["at"] && a["operator_id"] == event["actor_id"] &&
-           event["action"] == "hidden" && event["version"] == a["decided_version"]
-       end %>
-    <% if moderation.any? %>
-      <ol class="timeline mt-3 mb-0">
-        <% moderation.reverse_each do |event| %>
-          <li class="timeline-event">
-            <div class="timeline-event-icon rounded-circle bg-blue-lt"><%= render "layouts/admins/icon", name: :history %></div>
-            <div class="timeline-event-card text-break">
-              <strong><%= event["action"] == "hidden" ? "隐藏评价" : "恢复评价" %></strong>
-              <span class="text-secondary">经办人 #<%= event["actor_id"] %> · <%= commission_time(event["at"]) %></span>
-              <div><%= review.read(event["reason"], "reason", event["version"]) %></div>
-            </div>
-          </li>
-        <% end %>
-      </ol>
-    <% end %>
-  </div>
-</section>
+            </li>
+          <% end %>
+        </ol>
+      <% end %>
+    </div>
+  </section>
+  <% if review.follow_up || review.appeal %>
+    <%= render "review_cases", review: review, order: order, info: info %>
+  <% end %>
+</div>
 <% if permitted %>
   <%= render layout: "admins/shared/action_dialog", locals: { modal_id: modal, title: action, scope: :review_visibility,
         url: review_visibility_admins_order_path(order, @context), submit_label: restore ? "确认恢复" : "确认隐藏",

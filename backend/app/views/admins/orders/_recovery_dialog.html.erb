@@ -21,7 +21,7 @@
          "核准后累计" => financial_amount(book.approved + source["amount"]), "提交依据" => Appointments::RecoveryBook.note(row, source))
      end
    end %>
-<button type="button" class="btn btn-sm mt-2" data-bs-toggle="modal" data-bs-target="#<%= dialog %>">
+<button type="button" class="btn mt-2" data-bs-toggle="modal" data-bs-target="#<%= dialog %>">
   <%= render "layouts/admins/icon", name: icon %><%= title %>
 </button>
 <%= render "admins/shared/enhanced_select_assets" if review %>

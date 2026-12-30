@@ -28,7 +28,7 @@ module Admins
       rows = rows.matching_identity(@filters[:q], verified_mobile: user_access.mobile?) if @filters[:q]
 
       rows = rows.order(User.arel_table[:last_login_at].desc.nulls_last) if user_access.profile?
-      @pagy, @users = pagy(rows.order(id: :desc))
+      @pagy, @users = paged_list(rows.order(id: :desc))
       @identities_by_user = identities.where(user_id: @users.map(&:id)).preload(:official_account_fan).group_by(&:user_id)
       @list_context = @filters.merge(page: (@pagy.page if @pagy.page > 1)).compact
 
@@ -90,7 +90,8 @@ module Admins
       if user_access.visits?
         owner = Log.where(source: "user", actor_type: "User", actor_id: @user.id)
         visits = owner.where(category: "mini_program", action: "mini_program.entry", target_type: "UserApp", target_id: @identities.map(&:id))
-        @history_pagy, @history = pagy(visits.order(created_at: :desc, id: :desc), page_key: "history_page")
+        history_page = params[:history_page] if params[:history_page].to_s.match?(/\A[1-9]\d{0,8}\z/)
+        @history_pagy, @history = paged_list(visits.order(created_at: :desc, id: :desc), page: history_page, page_key: "history_page")
       end
       @list_context = list_page_params.merge(
         status: params[:status].presence_in(STATUSES.keys),

@@ -38,7 +38,7 @@
          "redemption" => "按保留核销核对", "returned" => "退次，不计进度" }[benefits["state"]]
        fields["权益计算金额"] = order_amount(benefits["net"]) if benefits["net"]
      end
-     fields.merge!(commission_fields(order))
+     fields.merge!(commission_fields(order)) unless order.details["commission"]
    end %>
 <section class="card mb-3" id="completion">
   <div class="card-header flex-wrap gap-2">
@@ -64,7 +64,6 @@
       <div class="text-warning mb-3"><%= Appointments::CompletionClock::LABELS.values_at(*data["completion_blocks"]).join("、") %>，暂不完单</div>
     <% end %>
     <%= render "admins/shared/field_rows", spacious: true, columns: 3, fields: fields.compact %>
-    <%= render "commission", order: order, row: order if user_access.coordinate_orders? && order.details["commission"] %>
   </div>
   <% if events.any? %>
     <details class="card-body border-top">
@@ -89,3 +88,4 @@
     </details>
   <% end %>
 </section>
+<%= render "commission", order: order, row: order if user_access.coordinate_orders? && order.details["commission"] %>

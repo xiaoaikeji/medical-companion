@@ -18,6 +18,56 @@ class BookingSettingsFlowTest < ActionDispatch::IntegrationTest
     })
   end
 
+  test "settings keep instructions in the field tooltip and use the reminder entry for the current role" do
+    sign_in @writer
+    get admins_review_settings_path
+    assert_select "#review_rules_low_stars[aria-describedby=review_rules_low_stars_unit]"
+    assert_select "form.settings-sheet .form-hint, #review_rules_low_stars_hint", count: 0
+    assert_select "button[data-bs-toggle=tooltip][aria-label='查看差评提醒星级说明']" do |buttons|
+      assert_match(/1 至 5 星.*该星级及以下.*不自动退款或暂停结算/, buttons.sole["title"])
+    end
+
+    get admins_buyer_notices_path
+    assert_select "#retry-help", count: 0
+    assert_select "#buyer-notices button[data-bs-toggle=tooltip][title*='不重试填 0']"
+
+    { @writer => "订单提醒", create_authorized_admin!(username: "booking_owner") => "微信模板绑定" }.each do |actor, entry|
+      sign_in actor
+      get admins_booking_settings_path
+      assert_select "#booking-max-days-hint, #booking-leads-hint", count: 0
+      assert_select "#booking_settings_max_days[placeholder='留空会暂停新预约']"
+      assert_select "#booking-settings-form button[title*='多个时间用逗号分隔'][title*='#{entry}']"
+    end
+  end
+
+  test "invalid review and complaint settings identify only the rejected field and keep other drafts" do
+    sign_in @writer
+    [
+      [ admins_review_settings_path, :review_rules, Appointments::ReviewRules ],
+      [ admins_complaint_settings_path, :complaint_rules, Appointments::ComplaintRules ]
+    ].each do |path, scope, rules|
+      values = rules::DEFAULTS.transform_values(&:to_s).merge(revision: rules.version(nil))
+      rules::DEFAULTS.each_key do |field|
+        invalid = field == "low_stars" ? "6" : "0"
+        patch path, params: { scope => values.merge(field => invalid) }
+        assert_response :unprocessable_content
+        assert_select "form[data-settings-error-focus][data-unsaved=true] input.is-invalid", count: 1
+        id = "#{scope}_#{field}"
+        assert_select "##{id}[aria-invalid=true][value=?]", invalid
+        assert_select "##{id}[aria-describedby=?]", "#{id}_unit #{id}_hint"
+        assert_select "##{id}_hint.invalid-feedback", text: (field == "low_stars" ? "差评提醒请填写 1 至 5 星" : "请填写正整数")
+        (rules::DEFAULTS.keys - [ field ]).each do |other|
+          assert_select "##{scope}_#{other}[value=?]", values[other]
+        end
+      end
+      patch path, params: { scope => values.merge(revision: "stale") }
+      assert_response :unprocessable_content
+      assert_select ".alert", text: /设置已更新/
+      assert_select "input.is-invalid", count: 0
+    end
+    assert_nil Setting.find_by(key: "reviews")
+  end
+
   test "a signed reminder field must be submitted, while older forms omit both value and token" do
     state = form(@writer)
     assert_equal "1440，60", state[:values].delete("booking_leads")
@@ -111,6 +161,9 @@ class BookingSettingsFlowTest < ActionDispatch::IntegrationTest
 
   test "only appointment settings edits global defaults and openings, clerk only sees effective values" do
     state = form(@writer)
+    titles = %w[地区与预约 履约时限 材料与预约提醒 档案、行程与展示]
+    assert_equal titles, css_select("form#booking-settings-form.settings-sheet.gap-3 > section.card > .card-header h2").map(&:text)
+    assert_select "#booking-settings-form > div.card > .card-body [data-admin-submit]", count: 1
     assert_select "#booking-settings-form [data-admin-submit]", count: 1
     assert_select "#booking-settings-form #booking_settings_hospital_enabled_1[checked]", count: 1
     assert_select "#booking-settings-form .input-group > #booking_settings_default_area_id + button[type=button][data-clear-directory]", text: /清空/
@@ -130,6 +183,8 @@ class BookingSettingsFlowTest < ActionDispatch::IntegrationTest
     sign_in @desk
     get admins_booking_settings_path
     assert_response :ok
+    assert_equal titles, css_select("#booking-settings-readonly.settings-sheet.gap-3 > section.card > .card-header h2").map(&:text)
+    assert_select "#booking-settings-readonly > section.card:first-of-type", text: /默认地区.*杭州市/m
     assert_select "#booking-settings-readonly", text: /杭州市.*已开启/m
     assert_select "#booking-settings-form, #booking-settings-readonly [data-admin-submit], #booking-settings-readonly a", count: 0
     get admins_booking_area_options_path(q: "杭州市")

@@ -30,12 +30,12 @@
       <%= form_with url: admins_order_path(order, anchor: "coordination"), method: :get, class: "row g-2 mt-2 align-items-end" do %>
         <% @context.except(:back).each do |key, value| %><%= hidden_field_tag key, value %><% end %>
         <% @context[:back]&.each do |key, value| %><%= hidden_field_tag "back[#{key}]", value %><% end %>
-        <div class="col-12 col-sm-5 col-lg-3">
-          <%= label_tag :plan_date, "计划日期", class: "form-label" %>
+        <div class="col-12 col-sm">
+          <%= label_tag :plan_date, "计划日期", class: "form-label required" %>
           <%= render "admins/shared/date_field", id: "plan_date", name: "plan_date", label: "计划日期", value: @date, required: true, clearable: false %>
         </div>
-        <div class="col-12 col-sm-4 col-lg-3">
-          <%= label_tag :plan_time, "开始时间", class: "form-label" %>
+        <div class="col-12 col-sm">
+          <%= label_tag :plan_time, "开始时间", class: "form-label required" %>
           <%= render "admins/shared/time_field", id: "plan_time", name: "plan_time", label: "开始时间", value: @time, required: true %>
         </div>
         <div class="col-auto">
@@ -84,20 +84,23 @@
 </section>
 <% if @choices.present? %>
   <%= render "admins/shared/enhanced_select_assets" %>
-  <%= render layout: "admins/shared/action_dialog", locals: { modal_id: "offer-coordination", title: "提出协调方案", url: url,
+  <%= render layout: "admins/shared/action_dialog", locals: { scrollable: true, modal_id: "offer-coordination", title: "提出协调方案", url: url,
         submit_label: "保存方案", icon: :check, fields: { "订单编号" => order.order_no, "计划开始" => admin_list_time(@start),
-          "原项目售价" => order_amount(order.item["price"]), "售价变化" => order_amount(0), "最终应付" => "待确定",
-          "答复时限" => "收到后 #{@minutes} 分钟内，最晚到计划开始时间", "逾期未答复" => "关闭本次申请" } } do |f| %>
+          "原项目售价" => order_amount(order.item["price"]), "售价变化" => order_amount(0), "最终应付" => "待确定" } } do |f| %>
     <%= hidden_field_tag :operation, "propose" %>
     <%= hidden_field_tag :version, order.lock_version %>
     <% if plan["taker_id"] %><div class="mb-2 text-danger">保存后原方案失效，需重新通知下单人。</div><% end %>
     <%= f.label :ticket, "可接人员", class: "form-label required" %>
     <%= f.select :ticket, @choices.map { |choice| [choice.label, choice.ticket] }, { include_blank: true },
           class: "form-select", required: true, placeholder: "请选择服务人员", data: { enhanced_select: "search", inline_dropdown: true } %>
+    <div class="mt-3">
+      <%= render "admins/shared/field_rows", full: ["答复时限", "逾期未答复"], fields: {
+            "答复时限" => "收到后 #{@minutes} 分钟内，最晚到计划开始时间", "逾期未答复" => "关闭本次申请" } %>
+    </div>
   <% end %>
 <% end %>
 <% if @editable %>
-  <%= render layout: "admins/shared/action_dialog", locals: { modal_id: "close-coordination", title: "确认无法安排？", url: url,
+  <%= render layout: "admins/shared/action_dialog", locals: { scrollable: true, modal_id: "close-coordination", title: "确认无法安排？", url: url,
         submit_label: "关闭协调申请", icon: :close, danger: true, fields: { "订单编号" => order.order_no, "服务项目" => order.item["name"] } } do %>
     <%= hidden_field_tag :operation, "unable" %>
     <%= hidden_field_tag :version, order.lock_version %>

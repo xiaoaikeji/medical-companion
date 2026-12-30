@@ -1,0 +1,8 @@
+<% empty = keys.select { |key| @tasks[key].zero? } %>
+<% if empty.any? %>
+  <div class="row gx-3 border-top mt-2 pt-2" id="empty-kinds" hidden>
+    <% empty.each do |key| %>
+      <div class="col-12 col-sm-6 <%= "col-xl-3" if @role == :operations %>"><%= render "task_link", key: key %></div>
+    <% end %>
+  </div>
+<% end %>

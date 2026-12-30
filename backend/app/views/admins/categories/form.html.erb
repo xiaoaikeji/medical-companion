@@ -16,7 +16,8 @@
     </div>
     <div class="col-12 col-md-6">
       <%= f.label :parent_id, "上级分类", class: "form-label" %>
-      <%= f.select :parent_id, @parents, { include_blank: "作为一级分类" }, class: "form-select", data: { enhanced_select: @parents.size >= 50 ? "search" : "single" } %><%= admin_field_errors(@category, :parent_id) %>
+      <% parent = @category.errors[:parent_id].any? ? @category.parent_id_in_database : @category.parent_id %>
+      <%= f.select :parent_id, @parents, { include_blank: "作为一级分类", selected: parent }, class: "form-select", data: { enhanced_select: @parents.size >= 50 ? "search" : "single" } %><%= admin_field_errors(@category, :parent_id) %>
     </div>
     <div class="<%= class_names("col-12", "col-md-6" => positions.any?) %>">
       <%= f.label :sort_order, "排序", class: "form-label required" %>
@@ -26,6 +27,7 @@
       <div class="col-12 col-md-6">
         <%= f.label :position, "展示位置", class: "form-label" %>
         <%= f.select :position, positions, { include_blank: "未指定" }, class: "form-select", data: { enhanced_select: "single" } %>
+        <%= admin_field_errors(@category, :position) %>
       </div>
     <% end %>
     <div class="col-12 col-md-6">
@@ -56,6 +58,7 @@
         </div>
         <div class="col">
           <%= f.label :description, "简介", class: "form-label mb-3" %><%= f.text_area :description, rows: 3, maxlength: 500, class: "form-control" %>
+          <%= admin_field_errors(@category, :description) %>
         </div>
       </div>
     </div>

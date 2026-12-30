@@ -1,0 +1,35 @@
+<%# locals: (results:) %>
+<% groups = results.group_by(&:kind) %>
+<% Skill::KINDS.each do |kind, label| %>
+  <% items = groups[kind] %>
+  <% next unless items %>
+  <% shared_status = kind == 1 && items.many? && items.all? { |item| item.result == items.first.result && !item.renewal_result } %>
+  <div class="<%= class_names("col-12", "col-lg-6" => groups.many?) %>" role="group" aria-label="<%= label %>">
+    <div class="d-flex align-items-center gap-2 border-bottom pb-2">
+      <h3 class="h4 mb-0"><%= label %></h3>
+      <span class="text-secondary"><%= items.size %> 项</span>
+      <% if shared_status %><%= qualification_status_badge(items.first.result) %><% end %>
+    </div>
+    <% if shared_status %>
+      <ul class="grid column-gap-3 row-gap-2 list-unstyled pt-2 mb-0">
+        <% items.each_with_index do |item, index| %>
+          <li class="<%= index.even? && index == items.size - 1 ? "g-col-12" : "g-col-6" %>">
+            <%= render "admins/shared/list_text", text: item.name, multiline: true %>
+          </li>
+        <% end %>
+      </ul>
+    <% else %>
+      <ul class="list-group list-group-flush">
+        <% items.each do |item| %>
+          <li class="list-group-item d-flex align-items-center justify-content-between gap-2 px-0 py-2">
+            <div class="min-w-0"><%= render "admins/shared/list_text", text: item.name, multiline: true %></div>
+            <div class="d-flex flex-shrink-0 flex-column flex-xl-row align-items-end gap-1">
+              <%= qualification_status_badge(item.result) %>
+              <% if item.renewal_result %><%= qualification_status_badge(item.renewal_result) %><% end %>
+            </div>
+          </li>
+        <% end %>
+      </ul>
+    <% end %>
+  </div>
+<% end %>

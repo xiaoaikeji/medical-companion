@@ -1,0 +1,6 @@
+<% if keys.any? { |key| @tasks[key].zero? } %>
+  <label class="form-check form-switch mb-0 small text-secondary">
+    <input class="form-check-input" type="checkbox" aria-controls="empty-kinds" data-empty-kinds>
+    <span class="form-check-label">显示空分类</span>
+  </label>
+<% end %>

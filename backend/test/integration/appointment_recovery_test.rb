@@ -257,6 +257,9 @@ class AppointmentRecoveryTest < ActionDispatch::IntegrationTest
     get admins_order_path(row)
     assert_response :ok
     assert_select "#recovery-#{row.id}", text: /提交追回依据/
+    assert_select "#commission-#{row.id}.card > .card-header", text: /本单佣金/
+    assert_select "#recovery-#{row.id}.card > .card-header", text: /佣金追回/
+    assert_select "#completion #recovery-#{row.id}", count: 0
     path = recovery_review_admins_order_path(row, page: 3, payment_status: "paid")
     fields = { row_id: row.id, version: row.lock_version, decision: "proposed", amount: "20",
       reference: @number, reason: "核对原始记录与责任", checked: "1" }

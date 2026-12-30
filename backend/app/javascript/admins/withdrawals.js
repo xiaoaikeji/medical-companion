@@ -3,6 +3,14 @@
   const dialog = document.querySelector("#withdrawal-handling");
   if (!dialog) return;
   const form = dialog.querySelector("form");
+  // Escape dismisses an open field hint before cancelling the transfer draft.
+  dialog.addEventListener("keydown", event => {
+    if (event.key !== "Escape" || event.isComposing || form.querySelector(".ts-wrapper.dropdown-active")) return;
+    const hints = form.querySelectorAll("[data-bs-toggle='tooltip'][aria-describedby]");
+    if (!hints.length) return;
+    event.stopImmediatePropagation();
+    hints.forEach(button => window.tabler.Tooltip.getInstance(button)?.hide());
+  }, true);
   // Refresh and history navigation return to the original filtered list.
   // Never restore a handled form, account or proof from the back/forward cache.
   const list = form.querySelector("[data-return-url]").dataset.returnUrl;

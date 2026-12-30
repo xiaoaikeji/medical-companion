@@ -13,6 +13,46 @@ zh-CN:
         password: 密码
         password_confirmation: 确认密码
         current_password: 当前密码
+      service:
+        name: 服务名称
+        price: 售价
+        original_price: 划线价
+        duration: 预计时长
+      skill:
+        name: 名称
+        kind: 类型
+        sort: 排序
+        note: 内部备注
+        rules: 认定要求
+      category:
+        name: 分类名称
+        kind: 分类用途
+        parent_id: 上级分类
+        sort_order: 排序
+        state: 分类状态
+        position: 展示位置
+        note: 内部备注
+        description: 简介
+    errors:
+      models:
+        service:
+          attributes:
+            price:
+              in: "必须大于 0 元"
+            original_price:
+              in: "必须大于 0 元"
+            duration:
+              in: "必须大于 0 分钟"
+        skill:
+          attributes:
+            name:
+              taken: "在同一类型中已存在，请换一个名称"
+            sort:
+              in: "必须是 -2147483648 至 2147483647 之间的整数"
+        category:
+          attributes:
+            sort_order:
+              in: "必须是 -2147483648 至 2147483647 之间的整数"
   devise:
     failure:
       already_authenticated: 已登录

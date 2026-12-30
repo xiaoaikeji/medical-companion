@@ -24,10 +24,14 @@ module Admins
         rows = rows.where(user_id: buyers).or(rows.where("orders.order_no ILIKE ?", "%#{Order.sanitize_sql_like(q)}%")).or(matching)
       end
       rows = rows.where(@filters.slice(:app_id)).by_payment(@filters[:payment_status])
-      rows = OrderList.filter(rows, status: @filters[:status], material: @filters[:material])
+      now = Time.current
+      rows = OrderList.filter(rows, status: @filters[:status], material: @filters[:material], now: now)
+      if @filters[:focus]
+        rows = DashboardOrders.new(user_access, now).filter(rows, @filters[:focus])
+      end
       rows = rows.where(created_at: days.begin.in_time_zone..) if days.begin
       rows = rows.where(created_at: ...days.end.tomorrow.in_time_zone) if days.end
-      @pagy, @orders = pagy(rows.order(id: :desc))
+      @pagy, @orders = paged_list(rows.order(id: :desc))
       @review_links = reviews.where(order_id: @orders.map(&:id)).group(:order_id).minimum(:id) if reviews
       @segments = @scope.for_parents(@orders.map(&:id)).order(:id).group_by(&:parent_order_id)
       @buyers = buyers_for(@orders.map(&:user_id)).index_by(&:id)
@@ -862,6 +866,16 @@ module Admins
         @origin = SharedTasks.filters(params)
         @scope = @scope.where(app_id: source) if source
         @desk_path = admins_tasks_path(@origin.merge(@filters.slice(:app_id, :q)).merge(list_page_params))
+      end
+      if params.key?(:focus) || params[:from] == "dashboard"
+        raise ActiveRecord::RecordNotFound if @origin.any? || !user_access.coordinate_orders?
+        if params.key?(:focus)
+          focus = params[:focus].presence_in(DashboardOrders::FOCUS.keys)
+          raise ActiveRecord::RecordNotFound unless focus
+          @filters[:focus] = focus
+        end
+        @origin = { from: "dashboard" }
+        @return = [ "返回工作台", admins_root_path ]
       end
       @base = @origin.merge(@filters)
     end

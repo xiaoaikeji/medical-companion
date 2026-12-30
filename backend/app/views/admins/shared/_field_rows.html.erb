@@ -1,5 +1,5 @@
 <% column_classes = local_assigns[:columns] == 3 ? "g-col-md-6 g-col-xl-4" : "g-col-md-6" %>
-<dl class="<%= class_names("admin-detail-fields grid column-gap-4 mb-0", local_assigns[:spacious] ? "row-gap-3" : "row-gap-2", "admin-detail-fields-with-help" => local_assigns[:hints].present?) %>">
+<dl class="<%= class_names("admin-detail-fields grid column-gap-3 mb-0", local_assigns[:spacious] ? "row-gap-3" : "row-gap-2", "admin-detail-fields-with-help" => local_assigns[:hints].present?) %>">
   <% fields.each do |label, value| %>
     <div class="<%= class_names("admin-detail-field g-col-12 d-grid column-gap-2 align-items-baseline", column_classes => !Array(local_assigns[:full]).include?(label)) %>">
       <% help = local_assigns[:hints]&.[](label) %>

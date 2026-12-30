@@ -10,7 +10,7 @@ class TakerChange
     "taker.bind" => "首次绑定本人账号", "taker.submit" => "登记技能资质", "taker.renew" => "提交续证",
     "taker.resubmit" => "补交技能资质", "taker.approve" => "通过技能资质", "taker.reject" => "驳回技能资质",
     "taker.preview" => "预览人员证明", "taker.download" => "下载人员证明" }.merge(DECISIONS, PROJECT_ACTIONS, "taker.schedule" => "调整人员排班").freeze
-  FIELDS = { "name" => "姓名", "nickname" => "展示名称", "phone" => "联系电话", "gender" => "性别",
+  FIELDS = { "name" => "姓名", "nickname" => "对外昵称", "phone" => "联系电话", "gender" => "性别",
     "area_id" => "主地区", "area_ids" => "服务范围", "title" => "头衔", "years" => "从业年数",
     "tags" => "个人标签", "intro" => "个人介绍", "note" => "内部备注" }.freeze
   PROFILE = %w[title years intro tags area_ids].freeze

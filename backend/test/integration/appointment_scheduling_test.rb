@@ -198,6 +198,7 @@ class AppointmentSchedulingTest < ActionDispatch::IntegrationTest
     order = covered
     get admins_order_path(order, slot_date: "2026-02-30", slot_time: "24:00")
     assert_select "#schedule [role=alert]", text: /有效日期/
+    assert_select "#schedule form .col-sm label.required", count: 2
     assert_select "#confirm-time", count: 0
     post schedule_admins_order_path(order), params: { version: order.lock_version, slot_time: "10:00" }
     assert flash[:alert].present?

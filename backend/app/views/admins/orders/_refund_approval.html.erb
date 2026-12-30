@@ -13,8 +13,14 @@
    if basis["coupon"]
      fields["优惠券"] = "建议#{choices[defaults['coupon_action']]}，核准#{choices[actions['coupon_action']]}"
    end
-   fields["核准理由"] = Appointments::RefundReview.note_for(order, item) %>
-<div class="mt-3 pt-3 border-top" id="<%= item == order.cancellation_request ? "refund-approval" : "approval-#{item.fetch('refund_no')}" %>">
-  <h3>退款核准记录<% if item["status"] == "approved" %><span class="badge bg-warning-lt ms-2">待出款</span><% end %></h3>
-  <%= render "admins/shared/field_rows", fields: fields, columns: 3, full: %w[核准理由] %>
-</div>
+   fields["核准理由"] = Appointments::RefundReview.note_for(order, item)
+   current = item == order.cancellation_request %>
+<section class="<%= current ? "card" : "mt-3 pt-3 border-top" %>" id="<%= current ? "refund-approval" : "approval-#{item.fetch('refund_no')}" %>">
+  <div class="<%= current ? "card-header" : "mb-3" %> d-flex flex-wrap align-items-center gap-2">
+    <h3 class="card-title mb-0">退款核准记录</h3>
+    <% if item["status"] == "approved" %><span class="badge bg-warning-lt">待出款</span><% end %>
+  </div>
+  <div class="<%= "card-body" if current %>">
+    <%= render "admins/shared/field_rows", fields: fields, columns: 3, full: %w[核准理由] %>
+  </div>
+</section>

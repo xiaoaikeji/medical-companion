@@ -1,0 +1,37 @@
+<%= render layout: "order_card", locals: { title: "待安排订单", focus: "plan", count: @arrangements.values.sum(&:count),
+      help: "今明两天待派单、待接单、接单超时或待核实的预约按服务时间显示前 4 笔。时间未定的待协调或待确认预约按下单先后显示前 2 笔。",
+      empty: "暂无待安排的订单" } do %>
+  <div class="d-flex flex-wrap gap-2 gap-sm-4 mb-2">
+    <% @arrangements.each do |key, group| %>
+      <%= link_to home_orders(key), class: "link-primary small text-decoration-none d-inline-flex align-items-center gap-1" do %>
+        <%= key == "assign" ? "今明两天" : "时间未定" %> <%= group.count %> 笔 <%= home_icon(:chevron_right, "icon-sm") %>
+      <% end %>
+    <% end %>
+  </div>
+  <div class="list-group list-group-flush flex-fill">
+    <% @arrangements.each_value do |group| %>
+      <% group.orders.each do |order| %>
+        <%= link_to admins_order_path(order, from: "dashboard", focus: "plan"),
+              class: "list-group-item list-group-item-action d-flex align-items-center gap-2 gap-xl-3 px-0 py-3 flex-fill text-decoration-none" do %>
+          <span class="d-flex flex-fill flex-column flex-sm-row align-items-sm-center gap-1 gap-sm-3 gap-xl-4 min-w-0 overflow-hidden">
+            <span class="d-flex align-items-center gap-2 text-nowrap col-sm-4 flex-shrink-0">
+              <% if order.scheduled_at %>
+                <span class="text-secondary"><%= order.scheduled_at.to_date == @day ? "今天" : "明天" %></span>
+                <span class="h3 mb-0"><%= order.scheduled_at.strftime("%H:%M") %></span>
+              <% else %>
+                <%= home_icon(:clock, "icon-sm text-secondary") %><span class="text-secondary">时间未定</span>
+              <% end %>
+            </span>
+            <span class="d-flex flex-column min-w-0 overflow-hidden">
+              <span class="fw-medium text-truncate" title="<%= order.service_name %>"><%= order.service_name %></span>
+              <span class="small text-secondary mt-1"><%= order.order_no %></span>
+            </span>
+          </span>
+          <% color = order.scheduled_at.nil? ? "secondary" : (order.fulfillment_key == "expired" ? "red" : "primary") %>
+          <span class="col-sm-2 flex-shrink-0 text-end"><span class="badge bg-<%= color %>-lt"><%= home_order_label(order) %></span></span>
+          <%= home_icon(:chevron_right, "icon-sm text-secondary flex-shrink-0") %>
+        <% end %>
+      <% end %>
+    <% end %>
+  </div>
+<% end %>

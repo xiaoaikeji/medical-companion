@@ -1,5 +1,14 @@
 module Appointments
   class ReviewSettings
+    class InvalidField < Catalog::Error
+      attr_reader :field
+
+      def initialize(field, message)
+        @field = field
+        super(message)
+      end
+    end
+
     def self.read(record)
       self::DEFAULTS.merge(record&.settings.to_h.slice(*self::DEFAULTS.keys))
     end
@@ -19,9 +28,9 @@ module Appointments
           raise Catalog::Error, "设置已更新，请刷新后核对" unless version(record) == revision
           values_set = self::DEFAULTS.keys.index_with do |key|
             value = values[key]
-            raise Catalog::Error, "请填写正整数" unless value.is_a?(String) && value.match?(/\A[1-9]\d{0,7}\z/)
-            raise Catalog::Error, "截止时间超出可记录的日期范围" if (Time.current + (key == "submit_days" ? value.to_i.days : value.to_i.hours)).year > 9999
-            raise Catalog::Error, "差评提醒请填写 1 至 5 星" if key == "low_stars" && value.to_i > 5
+            raise InvalidField.new(key, "请填写正整数") unless value.is_a?(String) && value.match?(/\A[1-9]\d{0,7}\z/)
+            raise InvalidField.new(key, "截止时间超出可记录的日期范围") if (Time.current + (key == "submit_days" ? value.to_i.days : value.to_i.hours)).year > 9999
+            raise InvalidField.new(key, "差评提醒请填写 1 至 5 星") if key == "low_stars" && value.to_i > 5
             value.to_i
           end
           before = read(record)

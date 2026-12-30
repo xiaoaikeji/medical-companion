@@ -213,6 +213,8 @@ class AppointmentComplaintTest < ActionDispatch::IntegrationTest
     assert_response :ok
     assert_select "a[href=?]", admins_orders_path(context), text: "返回预约订单"
     assert_select "#complaint-#{claim['no']}", text: /首次回应超时，请尽快回复用户/
+    assert_select ".page-header a.btn[aria-label='返回预约订单'] .d-sm-inline", text: "预约订单"
+    assert_select "#complaint-#{claim['no']} > .card-header .btn:not(.btn-sm)", count: 3
     photo = complaint_photo_admins_order_path(@row)
     proof = { no: claim["no"], attachment_id: claim["attachment_ids"].first, mode: "view" }
     post photo, params: proof

@@ -16,7 +16,11 @@ module Admins
       head :forbidden
     rescue Catalog::Error => error
       @revision, @values = input[:revision], input
-      flash.now[:alert] = error.message
+      if error.is_a?(Appointments::ReviewSettings::InvalidField)
+        @invalid_field = error
+      else
+        flash.now[:alert] = error.message
+      end
       render :show, status: :unprocessable_content
     end
   end

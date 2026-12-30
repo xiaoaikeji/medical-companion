@@ -32,12 +32,12 @@
       <%= form_with url: admins_order_path(order, anchor: "schedule"), method: :get, class: "row g-2 mt-2 align-items-end" do %>
         <% @context.except(:back).each do |key, value| %><%= hidden_field_tag key, value %><% end %>
         <% @context[:back]&.each do |key, value| %><%= hidden_field_tag "back[#{key}]", value %><% end %>
-        <div class="col-12 col-sm-5 col-lg-3">
+        <div class="col-12 col-sm">
           <%= label_tag :slot_date, "服务日期", class: "form-label required" %>
           <%= render "admins/shared/date_field", id: "slot_date", name: "slot_date", label: "服务日期", value: @slot_date,
                 required: true, clearable: false, min_date: @earliest.to_date.iso8601, max_date: @latest.iso8601 %>
         </div>
-        <div class="col-12 col-sm-4 col-lg-3">
+        <div class="col-12 col-sm">
           <%= label_tag :slot_time, "开始时间", class: "form-label required" %>
           <%= render "admins/shared/time_field", id: "slot_time", name: "slot_time", label: "开始时间", value: @slot_time, required: true %>
         </div>
@@ -57,7 +57,7 @@
   </div>
 </section>
 <% if @slot %>
-  <%= render layout: "admins/shared/action_dialog", locals: { modal_id: "confirm-time", title: "确定服务时间",
+  <%= render layout: "admins/shared/action_dialog", locals: { scrollable: true, modal_id: "confirm-time", title: "确定服务时间",
         url: schedule_admins_order_path(order, @context), submit_label: "确认保存", icon: :check,
         fields: { "订单编号" => order.order_no, "服务项目" => order.item["name"], "服务地点" => (order.hospital_id ? order.location["hospital"] : "#{order.location["area"]} · 手填医院") }.merge(fields) } do %>
     <%= hidden_field_tag :version, order.lock_version %>

@@ -61,6 +61,8 @@ class ServiceCoversTest < ActionDispatch::IntegrationTest
       patch admins_service_path(@service), params: { service: input.merge(image: png), forecast_preview: "1" }
       assert_response :ok
       assert_includes response.body, "封面未保存"
+      assert_select "#service-forecast [data-forecast]"
+      assert_select 'button[name="forecast_preview"][formaction$="#service-forecast"]'
       patch admins_service_path(@service), params: { service: input.merge(remove_image: "1"), forecast_preview: "1" }
       assert_response :ok
       update_with(image: fixture_file_upload("storage.png", "image/jpeg"))
@@ -88,6 +90,25 @@ class ServiceCoversTest < ActionDispatch::IntegrationTest
     assert_equal version, @service.reload.lock_version
     assert_equal original.id, @service.image.blob.id
     assert_equal original.download, @service.image.download
+  end
+
+  test "zero service prices stay in yuan beside the field on both forms" do
+    assert_no_difference "Service.count" do
+      post admins_services_path, params: { service: input.merge(price: "0") }
+    end
+    assert_response :unprocessable_content
+    assert_select "#service_price.is-invalid[aria-describedby='price-error'][value='0']"
+    assert_select "#price-error", text: "必须大于 0 元"
+    assert_select "#service-forecast", count: 0
+
+    create_with_cover
+    update_with(price: "0", original_price: "0", duration: "0")
+    assert_response :unprocessable_content
+    assert_select "#service_price.is-invalid[aria-invalid=true][value='0']"
+    assert_select "#price-error", text: "必须大于 0 元"
+    assert_select "#original_price-error", text: "必须大于 0 元"
+    assert_select "#duration-error", text: "必须大于 0 分钟"
+    assert_equal 29_800, @service.reload.price
   end
 
   test "readers may see the image but cannot upload, and losing catalog access blocks direct requests" do

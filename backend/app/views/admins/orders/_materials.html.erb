@@ -56,7 +56,7 @@
   </div>
 </section>
 <% if needed && user_access.coordinate_orders? %>
-  <%= render layout: "admins/shared/action_dialog", locals: { modal_id: "confirm-materials", title: title,
+  <%= render layout: "admins/shared/action_dialog", locals: { scrollable: true, modal_id: "confirm-materials", title: title,
         url: materials_admins_order_path(order, @context), submit_label: "确认清单", icon: :check,
         fields: { "订单编号" => order.order_no, "服务项目" => order.item["name"], "项目预设" => summary } } do %>
     <%= hidden_field_tag :version, order.lock_version %>

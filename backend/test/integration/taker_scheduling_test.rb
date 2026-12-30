@@ -83,6 +83,7 @@ class TakerSchedulingTest < ActionDispatch::IntegrationTest
     calendar = css_select("#taker-calendar").sole
     assert_equal({ "adjusted" => true, "periods" => [] }, JSON.parse(calendar["data-days"]).fetch(@day.iso8601))
     assert_includes calendar["data-url"], "page=2"
+    assert_select "a[href=?]", admins_taker_path(@taker, q: "小韩", page: 2, anchor: "schedule-pane"), text: "返回人员详情"
     assert_equal 2, on(@day + 7).size
     save(form(@day.iso8601), [ @slot.merge("start" => "14:00", "end" => "16:00") ])
     assert_equal "14:00", on(@day).sole["start"]
@@ -187,6 +188,10 @@ class TakerSchedulingTest < ActionDispatch::IntegrationTest
     assert_no_difference("Log.count") { batch(ticket, shifts.merge("1" => { mode: "rest" })) }
     assert_nil @taker.reload.schedule.dig("weekly", "1")
     get admins_taker_path(@taker)
+    panels = "#schedule-pane > .gap-3 > section.card"
+    assert_equal [ "每周排班", "近 30 天调班" ], css_select("#{panels} .card-title").map(&:text)
+    assert_select "#{panels}:first-of-type a.btn:not(.btn-sm)", text: "查看月历", count: 1
+    assert_select "#{panels}:last-of-type", text: /暂无调班/
     assert_includes response.body, "周三至周四"
     assert_select "button[title=?]", @service.name
     assert_no_difference("Log.count") { batch(form("4"), shifts) }
@@ -251,6 +256,7 @@ class TakerSchedulingTest < ActionDispatch::IntegrationTest
     get admins_availability_path(args)
     assert_select "input[name='skills[]'][type=checkbox]"
     assert_select "#available-starts .badge", text: "当天可约"
+    assert_select "#available-starts .row > .flex-grow-1 .font-monospace"
     assert_preview_help
     refute_includes response.body, "排班无法连续覆盖"
     ServiceSkill.replace!(@service, [ [ a.id, b.id ] ])

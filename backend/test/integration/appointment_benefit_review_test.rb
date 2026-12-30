@@ -259,6 +259,7 @@ class AppointmentBenefitReviewTest < ActionDispatch::IntegrationTest
       get admins_order_path(@row, origin.merge(benefit_number: @number, benefit_decision: "approve"))
       assert_response :success
       assert_select "#benefit-review select[data-enhanced-select]", count: 2
+      assert_select "#benefit-reviews > #benefit-#{@number}.card > .card-header .btn:not(.btn-sm)", count: 2
       assert_select "#benefit-review", text: /返还 5000 分/
       assert_select "#benefit-review", text: /#{NOTE}/
       assert_select "#service-review", count: 0

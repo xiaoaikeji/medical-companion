@@ -1,22 +1,24 @@
 <% row = @taker; content_for :title, "服务人员详情" %>
 <% content_for :head do %><%= javascript_include_tag "admins/taker_projects", defer: true %><% end %>
 <% public_score = Review.scores([row.id]).fetch(row.id, "暂无评价") %>
-<%= render layout: "admins/shared/list_page_header", locals: { title: "服务人员详情", icon: :user } do %>
-  <%= admin_action_link(*@back, icon: :arrow_left, classes: "px-2 px-sm-3") %>
-  <%= admin_action_link "查可约时段", admins_availability_path(person: row.id, back: @context), icon: :search, classes: "px-2 px-sm-3" %>
-  <%= admin_action_link "编辑", edit_admins_taker_path(row, @context.merge(via: "detail")), icon: :edit, classes: "btn-primary px-2 px-sm-3" %>
+<%= render layout: "admins/shared/list_page_header", locals: { title: "服务人员详情", icon: :user, single_row_actions: true } do %>
+  <%= link_to @back.last, class: "btn text-nowrap min-w-0 px-2 px-sm-3", aria: { label: @back.first } do %>
+    <%= render "layouts/admins/icon", name: :arrow_left %>返回<span class="d-none d-sm-inline"><%= @back.first.delete_prefix("返回") %></span>
+  <% end %>
+  <%= admin_action_link "查可约时段", admins_availability_path(person: row.id, back: @context), icon: :search, classes: "min-w-0 px-2 px-sm-3" %>
+  <%= admin_action_link "编辑", edit_admins_taker_path(row, @context.merge(via: "detail")), icon: :edit, classes: "btn-primary min-w-0 px-2 px-sm-3" %>
 <% end %>
 <% finance_actions = capture do %>
   <% if user_access.read_withdrawals? && user_access.taker_withdrawals(row.id).exists? %>
-    <%= admin_action_link "提现记录", admins_withdrawals_path(taker_id: row.id, back: @context), icon: :wallet, classes: "btn-sm" %>
+    <%= admin_action_link "提现记录", admins_withdrawals_path(taker_id: row.id, back: @context), icon: :wallet, classes: "px-2 px-sm-3" %>
   <% end %>
   <% if user_access.read_commissions? && user_access.compensation_orders.where("details#>>'{cancellation,taker_id}' = ?", row.id.to_s).exists? %>
-    <%= admin_action_link "补偿明细", admins_commissions_path(income: "compensation", taker_id: row.id, back: @context), icon: :wallet, classes: "btn-sm" %>
+    <%= admin_action_link "补偿明细", admins_commissions_path(income: "compensation", taker_id: row.id, back: @context), icon: :wallet, classes: "px-2 px-sm-3" %>
   <% end %>
   <% if user_access.read_commissions? && user_access.commission_orders.where("details#>>'{commission,taker_id}' = ?", row.id.to_s).exists? %>
-    <%= admin_action_link "佣金明细", admins_commissions_path(taker_id: row.id, back: @context), icon: :wallet, classes: "btn-sm" %>
+    <%= admin_action_link "佣金明细", admins_commissions_path(taker_id: row.id, back: @context), icon: :wallet, classes: "px-2 px-sm-3" %>
     <% if user_access.commission_orders.where("details#>>'{commission,taker_id}' = ?", row.id.to_s).where(id: Fund.where(kind: [ Fund::RECOVERY, Fund::CORRECTION ]).select(:order_id)).exists? %>
-      <%= admin_action_link "追回明细", admins_commissions_path(income: "recovery", taker_id: row.id, back: @context), icon: :wallet, classes: "btn-sm" %>
+      <%= admin_action_link "追回明细", admins_commissions_path(income: "recovery", taker_id: row.id, back: @context), icon: :wallet, classes: "px-2 px-sm-3" %>
     <% end %>
   <% end %>
 <% end %>
@@ -32,7 +34,7 @@
         <div class="small text-secondary text-break mt-1">档案编号 #<%= row.id %><%= " · #{row.profile["title"]}" if row.profile["title"].present? %></div>
       </div>
     </div>
-    <div class="row row-cols-2 row-cols-md-auto g-3 flex-grow-1 flex-xl-grow-0 pe-0 ms-xl-auto">
+    <div class="row row-cols-auto justify-content-between g-2 g-md-3 flex-grow-1 flex-xl-grow-0 pe-0 ms-xl-auto">
       <% if @responses %>
         <div class="col"><div class="text-secondary small">接单</div><div class="fw-semibold mt-1"><%= @responses[:accepted] %> 次</div></div>
       <% end %>
@@ -57,13 +59,22 @@
     <% end %>
   <% end %>
   <section class="card mb-3" id="personnel-tasks" aria-labelledby="personnel-tasks-title">
-    <div class="card-header gap-2"><h2 class="card-title mb-0" id="personnel-tasks-title">待处理事项</h2><span class="badge bg-warning-lt"><%= tasks.size %></span></div>
-    <div class="list-group list-group-flush"><% task_rows.call(tasks.first(3)) %></div>
+    <div class="card-header gap-2">
+      <h2 class="card-title mb-0" id="personnel-tasks-title">待处理事项</h2>
+      <span class="badge bg-warning-lt"><%= tasks.size %></span>
+      <% if tasks.size > 3 %>
+        <button type="button" class="btn btn-sm ms-auto" data-bs-toggle="collapse" data-bs-target="#more-personnel-tasks"
+                aria-controls="more-personnel-tasks" aria-expanded="false">
+          <span data-collapse-label="collapsed"><%= render "layouts/admins/icon", name: :chevron_down %>展开</span>
+          <span data-collapse-label="expanded"><%= render "layouts/admins/icon", name: :chevron_up %>收起</span>
+        </button>
+      <% end %>
+    </div>
+    <div class="list-group list-group-flush border-0"><% task_rows.call(tasks.first(3)) %></div>
     <% if tasks.size > 3 %>
-      <details class="border-top">
-        <summary class="px-3 py-2 text-primary fw-medium cursor-pointer">查看其余 <%= tasks.size - 3 %> 项</summary>
+      <div class="collapse" id="more-personnel-tasks">
         <div class="list-group list-group-flush border-top"><% task_rows.call(tasks.drop(3)) %></div>
-      </details>
+      </div>
     <% end %>
   </section>
 <% end %>
@@ -80,7 +91,13 @@
     <% end %>
   </div>
 </div>
-<div class="tab-content">
+<% show_projects = @review.previous || row.status.in?([1, 4]) %>
+<% items = @items.partition { |item| item.reviewable? || item.submittable? }.flatten(1) %>
+<% history_items = items.select { |item| item.history.any? } %>
+<% empty_last = show_projects ? @review.projects.empty? : items.empty? %>
+<% fill_tabs = empty_last || history_items.empty? %>
+<% content_for :fill_content, "true" if fill_tabs %>
+<div class="<%= class_names("tab-content", "d-grid flex-fill" => fill_tabs) %>">
   <section id="overview" class="<%= class_names("tab-pane", "active show" => active_section == "overview") %>" data-taker-pane role="tabpanel" aria-labelledby="taker-tab-overview">
     <div class="row g-3">
       <div class="col-12 col-xl-8">
@@ -89,7 +106,7 @@
                 actions: (tag.div(finance_actions, class: "d-flex flex-wrap gap-2") if finance_actions.present?) } do %>
             <% account = @account ? "#{@account.display_name} · #{@account.user_no}（#{Admins::UsersController::STATUSES[@account.status]}）" : (row.user_id ? "已绑定，账号详情不可见" : "未绑定") %>
             <%= render "admins/shared/field_rows", spacious: true, fields: {
-                  "展示名称" => row.nickname, "性别" => Taker::GENDERS[row.gender], "联系电话" => row.phone,
+                  "对外昵称" => row.nickname, "性别" => Taker::GENDERS[row.gender], "联系电话" => row.phone,
                   "主地区" => @areas.fetch(row.area_id).full_path, "服务范围" => row.range_label(@areas, full: true),
                   "关联账号" => account, "建档时间" => admin_list_time(row.created_at), "最近修改" => admin_list_time(row.updated_at)
                 }, hints: { "服务范围" => "包含所选地区及其下级。地区入口是否开放、人员能否接单需另行核对。" } %>
@@ -141,45 +158,49 @@
     </div>
   </section>
   <section id="qualification-pane" class="<%= class_names("tab-pane", "active show" => active_section == "qualification-pane") %>" data-taker-pane role="tabpanel" aria-labelledby="taker-tab-qualification-pane">
-    <div class="card mb-3" id="qualifications"><%= render "qualifications", first_section: true %></div>
-    <% if @review.previous || row.status.in?([1, 4]) %>
-      <div class="card" id="projects">
-        <%= render layout: "admins/shared/form_section", locals: { title: @review.previous ? "服务项目复核" : "可接项目", first: true,
-              help: "按有效技能和资质自动匹配。仅个别项目需要平台单独授权，授权不能代替能力。实际接单请再查地点和时段。" } do %>
-          <div class="col-12">
-            <% issues = @review.eligibility.identity_issues %>
-            <% if issues.any? %><div class="text-warning mb-2"><%= issues.join("、") %>，暂不能接新单。</div><% end %>
-            <%= render "project_review" %>
-          </div>
-        <% end %>
+    <div class="<%= class_names("d-flex flex-column gap-3", "h-100" => empty_last) %>">
+      <div id="qualifications" class="<%= class_names("card", "flex-fill" => !show_projects && items.empty?) %>">
+        <%= render "qualifications", items: items %>
       </div>
-    <% end %>
+      <% if show_projects %>
+        <div id="projects" class="<%= class_names("card", "flex-fill" => @review.projects.empty?) %>">
+          <div class="card-header gap-1">
+            <h2 class="card-title mb-0"><%= @review.previous ? "服务项目复核" : "可接项目" %></h2>
+            <%= render "admins/shared/field_help", label: "查看项目匹配说明",
+                  text: "按有效技能和资质自动匹配。仅个别项目需要平台单独授权，授权不能代替能力。实际接单请再查地点和时段。" %>
+          </div>
+          <%= render "project_review" %>
+        </div>
+      <% end %>
+    </div>
   </section>
   <section id="schedule-pane" class="<%= class_names("tab-pane", "active show" => active_section == "schedule-pane") %>" data-taker-pane role="tabpanel" aria-labelledby="taker-tab-schedule-pane">
     <%= render "schedule_summary" %>
   </section>
   <section id="review-history" class="<%= class_names("tab-pane", "active show" => active_section == "review-history") %>" data-taker-pane role="tabpanel" aria-labelledby="taker-tab-review-history">
-    <div class="card">
-      <div class="card-header d-flex flex-wrap justify-content-between gap-2">
-        <h2 class="card-title mb-0">单项资质办理记录</h2>
-        <%= admin_action_link "查看入驻审核", "#admission", icon: :eye, classes: "btn-sm" %>
+    <div class="<%= class_names("card", "h-100" => history_items.empty?) %>">
+      <div class="card-header flex-wrap justify-content-between gap-2">
+        <h2 class="card-title mb-0">单项办理记录</h2>
+        <%= admin_action_link "查看入驻审核", "#admission", icon: :eye, classes: "px-2 px-sm-3" %>
       </div>
-      <% history_items = @items.select { |item| item.history.any? } %>
       <% if history_items.empty? %>
-        <div class="card-body text-secondary">暂无单项办理记录。</div>
+        <%= render "admins/shared/list_empty", icon: :history, title: "暂无单项办理记录" %>
       <% else %>
         <div class="list-group list-group-flush">
           <% history_items.each do |item| %>
-            <div class="list-group-item d-flex flex-wrap align-items-center justify-content-between gap-2">
-              <div class="flex-fill min-w-0">
-                <%= render "admins/shared/list_text", text: item.skill.name, multiline: true %>
-                <div class="small text-secondary mt-1"><%= item.history.size %> 条办理记录</div>
+            <div class="list-group-item" data-skill-id="<%= item.skill_id %>">
+              <div class="d-flex flex-wrap align-items-center justify-content-between gap-2">
+                <div class="col-12 col-sm min-w-0">
+                  <%= render "admins/shared/list_text", text: item.skill.name, multiline: true %>
+                  <div class="small text-secondary mt-1"><%= item.history.size %> 条办理记录</div>
+                </div>
+                <div class="d-flex flex-wrap gap-1"><%= qualification_badges(item) %></div>
+                <%= admin_action_link "查看记录", qualification_admins_taker_path(row, @context.merge(skill_id: item.skill_id, via: "history")), icon: :eye, classes: "btn-sm" %>
               </div>
-              <%= qualification_badge(item) %>
-              <%= admin_action_link "查看记录", qualification_admins_taker_path(row, @context.merge(skill_id: item.skill_id)), icon: :eye, classes: "btn-sm" %>
             </div>
           <% end %>
         </div>
+        <%= render "record_pages", label: "单项办理记录" %>
       <% end %>
     </div>
   </section>

@@ -8,7 +8,7 @@
      fields[label] = admin_list_time(Time.zone.iso8601(row.fulfillment[key])) if row.fulfillment[key]
    end
    fields["正式完单"] = admin_list_time(row.completed_at) if row.completed_at
-   fields.merge!(commission_fields(row))
+   fields.merge!(commission_fields(row)) unless row.details["commission"]
    if review && row.overtime_refunds.empty?
      due = review["refund_due"]
      fields["退款进度"] = due.nil? ? "按实际履行协商定额，待办理" : (due > row.refunded ? "待办理 #{order_amount(due - row.refunded)}" : "无待退金额")
@@ -34,46 +34,50 @@
    available = user_access.coordinate_orders? && !review && row.payment_status == "paid" && !row.payment_review? && row.refund_status == "none"
    unused = row.status == "scheduled"
    action = unused ? "核实未使用" : "核实部分履行" %>
-<div class="card-body border-top" id="extra-<%= row.id %>">
-  <div class="d-flex flex-wrap align-items-center gap-2 mb-3">
-    <h3 class="mb-0">第 <%= index + 1 %> 段 · <%= row.details["extra_minutes"] %> 分钟</h3>
-    <%= order_badge(row.payment_label_key, Order::PAYMENT_LABELS) %>
-    <span class="fw-medium"><%= segment_status(row) %></span>
-    <div class="d-flex flex-wrap gap-2 ms-sm-auto">
-      <% if current_admin.view_financial_records? && row.payment["transaction_no"] %>
-        <%= link_to admins_payment_records_path(q: row.order_no), target: "_blank", rel: "noopener", class: "btn btn-info btn-sm" do %>
-          <%= render "layouts/admins/icon", name: :wallet %>收款记录
-        <% end %>
-      <% end %>
-      <% if user_access.coordinate_orders? && order.status == "pending_completion" && review && review["decision"] == "partial" && !review.key?("commission_cents") %>
-        <%= render "termination_dialog", order: order, row: row, decision: "extra", title: "核定分段金额" %>
-      <% end %>
-      <% if available && ((unused && !later) || row.details["partial"]) %>
-        <button class="btn btn-sm" type="button" data-bs-toggle="modal" data-bs-target="#usage-<%= row.id %>">
-          <%= render "layouts/admins/icon", name: :edit %><%= action %>
-        </button>
-        <%= render layout: "admins/shared/action_dialog", locals: { modal_id: "usage-#{row.id}", title: action,
-              url: overtime_review_admins_order_path(order, @context), icon: :edit, submit_label: "登记结果", fields: fields.compact } do %>
-          <%= hidden_field_tag :version, order.lock_version %>
-          <%= hidden_field_tag :segment, row.id %>
-          <%= hidden_field_tag :decision, unused ? "unused" : "partial" %>
-          <p><%= unused ? "取消本段，释放相应时间，原路全退本笔待办理。" : "保留实际起止，退费金额由客服协商核定。" %>本次不执行退款。</p>
-          <% { "receipt" => "已核对本笔补款和原交易", "usage" => (unused ? "已向双方确认本段未履行" : "已向双方确认实际使用情况") }.each do |key, text| %>
-            <label class="form-check">
-              <%= check_box_tag "checks[]", key, false, required: true, class: "form-check-input", id: "usage-#{row.id}-#{key}" %>
-              <span class="form-check-label"><%= text %></span>
-            </label>
+<div class="d-flex flex-column gap-3" id="extra-<%= row.id %>">
+  <section class="card">
+    <div class="card-header flex-wrap gap-2">
+      <h3 class="card-title mb-0">第 <%= index + 1 %> 段 · <%= row.details["extra_minutes"] %> 分钟</h3>
+      <%= order_badge(row.payment_label_key, Order::PAYMENT_LABELS) %>
+      <span class="fw-medium"><%= segment_status(row) %></span>
+      <div class="d-flex flex-wrap gap-2 ms-sm-auto">
+        <% if current_admin.view_financial_records? && row.payment["transaction_no"] %>
+          <%= link_to admins_payment_records_path(q: row.order_no), target: "_blank", rel: "noopener", class: "btn btn-info" do %>
+            <%= render "layouts/admins/icon", name: :wallet %>收款记录
           <% end %>
-          <%= render "admins/shared/arrangement_note", id: "usage-note-#{row.id}" %>
         <% end %>
-      <% end %>
+        <% if user_access.coordinate_orders? && order.status == "pending_completion" && review && review["decision"] == "partial" && !review.key?("commission_cents") %>
+          <%= render "termination_dialog", order: order, row: row, decision: "extra", title: "核定分段金额" %>
+        <% end %>
+        <% if available && ((unused && !later) || row.details["partial"]) %>
+          <button class="btn" type="button" data-bs-toggle="modal" data-bs-target="#usage-<%= row.id %>">
+            <%= render "layouts/admins/icon", name: :edit %><%= action %>
+          </button>
+          <%= render layout: "admins/shared/action_dialog", locals: { modal_id: "usage-#{row.id}", title: action,
+                url: overtime_review_admins_order_path(order, @context), icon: :edit, submit_label: "登记结果", fields: fields.compact } do %>
+            <%= hidden_field_tag :version, order.lock_version %>
+            <%= hidden_field_tag :segment, row.id %>
+            <%= hidden_field_tag :decision, unused ? "unused" : "partial" %>
+            <p><%= unused ? "取消本段，释放相应时间，原路全退本笔待办理。" : "保留实际起止，退费金额由客服协商核定。" %>本次不执行退款。</p>
+            <% { "receipt" => "已核对本笔补款和原交易", "usage" => (unused ? "已向双方确认本段未履行" : "已向双方确认实际使用情况") }.each do |key, text| %>
+              <label class="form-check">
+                <%= check_box_tag "checks[]", key, false, required: true, class: "form-check-input", id: "usage-#{row.id}-#{key}" %>
+                <span class="form-check-label"><%= text %></span>
+              </label>
+            <% end %>
+            <%= render "admins/shared/arrangement_note", id: "usage-note-#{row.id}" %>
+          <% end %>
+        <% end %>
+      </div>
     </div>
-  </div>
-  <%= render "admins/shared/field_rows", fields: fields.compact, columns: 3, spacious: true %>
-  <%= render "commission", order: order, row: row if user_access.coordinate_orders? && row.details["commission"] %>
+    <div class="card-body">
+      <%= render "admins/shared/field_rows", fields: fields.compact, columns: 3, spacious: true %>
+      <% if warning %><div class="text-danger mt-2"><%= warning %>。请核实原交易。</div><% end %>
+      <% if available && unused && later %><div class="text-secondary mt-2">有后续加时，退费前请从最后一段核实。</div><% end %>
+    </div>
+  </section>
+  <%= render "commission", order: order, row: row, segment: index + 1 if user_access.coordinate_orders? && row.details["commission"] %>
   <% if row.overtime_refunds.any? && user_access.coordinate_orders? %>
     <%= render "overtime_refunds", order: order, row: row, index: index %>
   <% end %>
-  <% if warning %><div class="text-danger mt-2"><%= warning %>。请核实原交易。</div><% end %>
-  <% if available && unused && later %><div class="text-secondary mt-2">有后续加时，退费前请从最后一段核实。</div><% end %>
 </div>

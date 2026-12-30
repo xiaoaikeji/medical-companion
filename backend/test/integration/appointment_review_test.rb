@@ -505,6 +505,8 @@ class AppointmentReviewTest < ActionDispatch::IntegrationTest
     pending
     complete
     sign_in @desk
+    get admins_order_path(@row)
+    assert_select "main > .flex-fill [data-order-sections].d-grid.flex-fill > #order-reviews > .card.h-100 .empty.flex-fill", text: /暂无评价/
     a = submit_review(rating: 2, content: "此前未通过的草稿")
     detection do
       Scan.dispatch(a[:id])
@@ -540,6 +542,11 @@ class AppointmentReviewTest < ActionDispatch::IntegrationTest
     get admins_order_path(@row)
     assert_select "[aria-label=申诉前后对照]", count: 0
     assert_select "#review-history-#{a[:id]}", count: 0
+    assert_select "#order-reviews .empty", count: 0
+    assert_select "#review-#{a[:id]}.gap-3 > section.card", count: 3
+    assert_select "#review-#{a[:id]} > #low-#{a[:id]}.card > .card-header", text: /差评跟进/
+    assert_select "#review-#{a[:id]} > #appeal-#{claim['no']}.card > .card-header", text: /评价申诉/
+    assert_select "#review-#{a[:id]} .card-header .btn-sm", count: 0
     assert_equal 1, response.body.scan("需要核实路程").size
     assert_plain_copy
     travel 5.minutes

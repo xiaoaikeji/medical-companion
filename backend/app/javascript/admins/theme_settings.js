@@ -13,7 +13,7 @@
   }
 
   function updateFavicon() {
-    const brand = document.querySelector('[data-starter-brand-mark]')
+    const brand = document.querySelector('[data-peizhen-brand-mark]')
     if (!brand) return // The first theme application runs before the body is parsed.
 
     const favicon = document.querySelector('[data-theme-favicon]')

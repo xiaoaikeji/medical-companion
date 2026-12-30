@@ -331,7 +331,8 @@
   }
 }
 @media (max-width: 575.98px) {
-  .marketing-table > tbody > tr:has(.list-id-wide, .list-id-long, .list-id-bigint) {
+  // Long paths need their own line even when the record ID is short.
+  .marketing-table > tbody > tr:has(.list-id-wide, .list-id-long, .list-id-bigint, .list-name-wide) {
     grid-template-columns: auto 1fr auto auto;
     > td:first-child { grid-column: 1 / 3; }
     > td:nth-child(2) { grid-area: 2 / 1 / 3 / -1; }

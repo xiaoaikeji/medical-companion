@@ -2,12 +2,13 @@
 <% empty = @records&.empty? %>
 <% content_for :fill_content, "true" if empty %>
 <%= render layout: "admins/shared/list_page_header", locals: { title: @title, icon: :wallet } do %>
+  <% spacing = "px-1 px-sm-3" unless @return %>
   <% { nil => "佣金明细", "compensation" => "补偿明细", "recovery" => "追回明细" }.each do |mode, label| %>
     <% next if mode == @origin[:income] %>
-    <%= admin_action_link label, admins_commissions_path(@origin.merge(income: mode)), icon: :wallet %>
+    <%= admin_action_link label, admins_commissions_path(@origin.merge(income: mode)), icon: :wallet, classes: spacing %>
   <% end %>
   <% if user_access.read_withdrawals? %>
-    <%= admin_action_link "提现记录", admins_withdrawals_path(@origin.except(:income)), icon: :wallet %>
+    <%= admin_action_link "提现记录", admins_withdrawals_path(@origin.except(:income)), icon: :wallet, classes: spacing %>
   <% end %>
   <% if @return %><%= admin_action_link(*@return, icon: :arrow_left) %><% end %>
 <% end %>

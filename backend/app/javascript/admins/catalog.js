@@ -205,7 +205,10 @@ window.adminCatalog = (() => {
       accepted = true;
       panel.hide();
     };
-    dialog.querySelector("[data-stay]").onclick = () => discard(false);
+    dialog.querySelector("[data-stay]").onclick = () => {
+      discard(false);
+      controls.querySelector("[data-bs-dismiss]").focus({ preventScroll: true });
+    };
     dialog.querySelector("[data-abandon]").onclick = () => { abandoned = true; panel.hide(); };
     dialog.addEventListener("hide.bs." + type, event => {
       if (!accepted && !abandoned && changed()) { event.preventDefault(); discard(true); }

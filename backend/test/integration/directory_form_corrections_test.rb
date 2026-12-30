@@ -12,6 +12,47 @@ class DirectoryFormCorrectionsTest < ActionDispatch::IntegrationTest
     @hospital = Hospital.create!(area: @city, name: "复验医院", address: "演示地址", enabled: true, longitude: 120.12, latitude: 30.28)
   end
 
+  test "campus dialogs reset only the transition reason on list and editor" do
+    [ false, true ].each do |archived|
+      @hospital.update!(deleted_at: Time.current, enabled: false) if archived
+      get admins_hospitals_path
+      assert_select "#archive_hospital_#{@hospital.id}[data-action-dialog] form textarea[name=directory_reason][required]", count: 1
+      get edit_admins_hospital_path(@hospital)
+      assert_select "#archive-campus[data-action-dialog] #transition-form textarea[name=directory_reason][required]", count: 1
+      assert_select "[data-action-dialog] #entry-form", count: 0
+      assert_select "#entry-form", count: archived ? 0 : 1
+    end
+  end
+
+  test "campus information and opening settings stay separate when archived" do
+    get admins_hospital_path(@hospital)
+    assert_select "main .page-header a[href=?]", edit_admins_hospital_path(@hospital), text: "编辑"
+    assert_select "main section.card.mb-3 .card-title", text: @hospital.name
+    assert_select "main section.card.mb-3 + section.card .card-title", text: "开放设置"
+    @hospital.update!(deleted_at: Time.current, enabled: false)
+    get edit_admins_hospital_path(@hospital, status: "archived")
+    assert_select "main .page-header a[href=?]", admins_hospitals_path(status: "archived"), text: "返回列表"
+    assert_select "main section.card.mb-3 .badge", text: "已归档"
+    assert_select "main section.card.mb-3 + section.card .card-title", text: "开放设置"
+    assert_select "#entry-form", count: 0
+  end
+
+  test "new and edited campuses share fields and responsive columns" do
+    layouts = [ new_admins_hospital_path, edit_admins_hospital_path(@hospital) ].map do |path|
+      get path
+      assert_response :ok
+      assert_equal %w[院区信息 开放设置], css_select("#entry-form.gap-3 > section.card .card-title").map(&:text)
+      assert_select "#entry-form > section.card:first-of-type #hospital_address"
+      assert_select "#entry-form > section.card:last-of-type #hospital_enabled"
+      assert_select "#entry-form button[data-admin-submit]", count: 1
+      assert_select "#hospital_name[placeholder=?]", "填写医院名称和院区"
+      assert_select "#hospital_address[placeholder=?]", "门牌与入口"
+      css_select("#entry-form .row > div").map { |node| node["class"] }
+    end
+    assert_equal %w[col-md-6 col-md-6 col-12 col-md-6 col-md-6 col-12], layouts.first
+    assert_equal layouts.first, layouts.last
+  end
+
   test "L11 reopening an out-of-range region page goes to last valid filtered page not empty" do
     areas = (1..21).map { |i| area(100+i, "末页地区 #{i}", parent: @city) }
     context = { q: "末页地区", status: "enabled", location_id: @city.id, page: 2 }
@@ -83,11 +124,29 @@ class DirectoryFormCorrectionsTest < ActionDispatch::IntegrationTest
     assert_equal %w[核对后归档 复核完成], Directory::Change.history("hospital", last).order(:id).map { |l| l.details["reason"] }
   end
 
+  test "area detail and edit share current values and keep staff and settings separate" do
+    context = { q: "杭州", status: "enabled", page: 2 }
+    get admins_area_path(@city, context)
+    assert_select "main .page-header a[href=?]", admins_areas_path(context), text: "返回列表"
+    assert_select "main .page-header a[href=?]", edit_admins_area_path(@city, context), text: "编辑"
+    assert_select "[data-directory-effective] .card-title", text: "杭州市"
+    assert_select "[data-directory-effective] .admin-detail-field", count: 7
+    assert_select "[data-directory-effective] + section.card .card-title", text: "服务人员"
+    assert_select "[data-directory-effective] + section.card a[href*='/admins/takers']", count: 2
+    get edit_admins_area_path(@city, context)
+    assert_select "[data-directory-effective] .card-title", text: "杭州市"
+    assert_select "[data-directory-effective] .admin-detail-field", count: 3
+    assert_select "#entry-form .card-title", text: "开放设置"
+    assert_select "#entry-form .row > .col-lg-4", count: 3
+    assert_select "#entry-form [data-admin-submit]", count: 1
+    assert_select "#entry-form a[href=?]", admins_areas_path(context), text: "取消"
+  end
+
   test "L10 rejected default closure retains submitted fields while showing committed coverage and default" do
     token = area_revision(@city)
     patch admins_area_path(@city), params: { revision: token, area: { enabled: "false", sort: "-1", note: "未保存草稿" } }
     assert_response :unprocessable_content
-    assert_select "[data-directory-effective]", text: /当前生效：已开放.*独立开放.*当前默认/m
+    assert_select "[data-directory-effective]", text: /当前生效\s*已开放.*独立开放.*当前默认\s*是/m
     assert_select "#area_enabled_false[checked] + label", text: "关闭"
     assert_select "input#area_sort[value='-1']"
     assert_select "#sort-error"

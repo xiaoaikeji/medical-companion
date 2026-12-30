@@ -1,4 +1,20 @@
 module Admins::ServicesHelper
+  def service_category_filters(tree, selected)
+    active = tree.rows.select(&:active?)
+    children = active.group_by(&:parent_id)
+    path = active.any? { |row| row.id == selected } ? tree.ancestors(selected).map(&:id) : []
+
+    [ nil, *path ].each_with_index.filter_map do |parent_id, depth|
+      siblings = children[parent_id]
+      next unless siblings
+
+      level = "一二三四五六七八九十"[depth] || depth + 1
+      label = depth.zero? ? "服务分类" : "#{level}级分类"
+      choices = siblings.map { |row| [ row.name, row.id ] }
+      admin_category_filter(label, choices, path[depth] || parent_id).merge(all_value: parent_id, pill_limit: 20)
+    end
+  end
+
   def service_cover(service)
     { asset: image_admins_service_path(service), title: "项目封面" } if service.image.attached?
   end

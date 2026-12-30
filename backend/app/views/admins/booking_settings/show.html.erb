@@ -2,13 +2,14 @@
 <%= render "admins/shared/list_page_header", title: "预约设置", icon: :settings %>
 <% if @form %>
   <%= render "admins/shared/enhanced_select_assets" %>
-  <% content_for :head do %><%= javascript_include_tag "admins/directory", defer: true %><% end %>
+  <% content_for :head do %><%= javascript_include_tag "admins/directory", "admins/settings", defer: true %><% end %>
   <%= form_with model: @form, scope: :booking_settings, url: admins_booking_settings_path, method: :patch,
-        id: "booking-settings-form", class: "card settings-sheet", data: { admin_form: true,
+        id: "booking-settings-form", class: "settings-sheet d-flex flex-column gap-3", data: { admin_form: true, unsaved: response.status >= 400,
         disable_confirmation: ("close-directory" if @effective_hospital), disable_field: "booking_settings[hospital_enabled]", disable_value: "0" } do |form| %>
     <%= hidden_field_tag :confirm_close, "0" %>
     <% @form.tokens.each do |kind, token| %><%= hidden_field_tag "setting_token[#{kind}]", token %><% end %>
-    <%= render layout: "admins/shared/configuration_card", locals: { title: "地区与预约", record: @form, focusable: true, settings: true } do %>
+    <%= render layout: "admins/booking_settings/section", locals: { title: "地区与预约" } do %>
+      <%= render "admins/shared/form_errors", record: @form, focusable: true %>
       <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :default_area_id, label: "默认地区",
             help: "各小程序共用。没有有效的上次手选时才用默认地区；只可设置已开放入口。", help_trigger: "hover focus click" } do %>
         <div class="input-group flex-nowrap">
@@ -20,12 +21,11 @@
         </div>
         <% if @form.errors.any? %><div class="form-hint">当前生效：<%= @effective_default&.full_path || "未设置" %></div><% end %>
       <% end %>
-      <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :max_days, label: "最远可约", help: "今天另算，最远天数从明天起计。", help_trigger: "hover focus click" } do %>
+      <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :max_days, label: "最远可约", help: "今天另算，最远天数从明天起计。留空会暂停新预约，不影响已约订单。", help_trigger: "hover focus click" } do %>
         <div class="input-group flex-nowrap">
-          <%= form.number_field :max_days, min: 1, max: 99999, class: "form-control", placeholder: "未设置", aria: { describedby: "booking-max-days-hint" } %>
+          <%= form.number_field :max_days, min: 1, max: 99999, class: "form-control", placeholder: "留空会暂停新预约" %>
           <span class="input-group-text col-3 col-sm-2 px-1 justify-content-center">天</span>
         </div>
-        <div class="form-hint" id="booking-max-days-hint">留空会暂停新预约，不影响已约订单。</div>
       <% end %>
       <%= render layout: "admins/shared/settings_row", locals: { label: "下单时验证手机号",
             help: "只核对下单账号是否已验证手机号。每单仍要填写联系人电话，可以和账号手机号不同。", help_trigger: "hover focus click" } do %>
@@ -33,7 +33,8 @@
               choices: { "1" => "必须验证", "0" => "无需验证" }, value: @form.verify_mobile %>
         <% if @form.verify_mobile.blank? %><div class="form-hint">尚未设置，提交预约前请明确选择。</div><% end %>
       <% end %>
-      <h3 class="h4 mt-3 mb-1 pt-3 border-top">履约时限</h3>
+    <% end %>
+    <%= render layout: "admins/booking_settings/section", locals: { title: "履约时限" } do %>
       <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :reply_minutes, label: "协调答复时限",
             help: "下单人收到方案后开始计时，最晚到计划开始时间。超时未答复会关闭未付的协调申请。付款另行计时。", help_trigger: "hover focus click" } do %>
         <div class="input-group flex-nowrap">
@@ -69,7 +70,8 @@
           <span class="input-group-text col-3 col-sm-2 px-1 justify-content-center">小时</span>
         </div>
       <% end %>
-      <h3 class="h4 mt-3 mb-1 pt-3 border-top">材料与预约提醒</h3>
+    <% end %>
+    <%= render layout: "admins/booking_settings/section", locals: { title: "材料与预约提醒" } do %>
       <% { material_minutes: "从客服确认清单起算。未设置时由客服跟进。超时保留原单，不自动取消或退款。修改不影响已有截止时间。",
            material_lead: "距截止时间还有多少分钟时提醒下单人。留空或本单没有截止时间时不自动提醒。" }.each do |field, help| %>
         <%= render layout: "admins/shared/settings_row", locals: { form: form, field: field, label: Directory::Change::LABELS.fetch(field.to_s),
@@ -82,16 +84,19 @@
       <% end %>
       <% lead_input_error = @form.errors[:base].any? { |message| message.start_with?("请填写预约开始前的分钟数") } %>
       <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :booking_leads, label: "预约开始前提醒时间",
-            help: "仅用于新确认或改期的预约，已错过的时间不补发。是否发送在订单提醒中另行设置。",
+            help: "多个时间用逗号分隔，不能重复或填 0。仅用于新确认或改期的预约，错过不补发。发送开关在「#{user_access.global_admin? ? "微信模板绑定" : "订单提醒"}」中设置。",
             help_trigger: "hover focus click" } do %>
         <div class="input-group flex-nowrap">
           <%= form.text_field :booking_leads, class: class_names("form-control", "is-invalid": lead_input_error), placeholder: "原设置待核实",
-                aria: { invalid: (true if lead_input_error), describedby: "booking-leads-hint" } %>
+                aria: { invalid: (true if lead_input_error), describedby: ("booking-leads-hint" if lead_input_error) } %>
           <span class="input-group-text col-3 col-sm-2 px-1 justify-content-center">分钟</span>
         </div>
-        <div class="<%= lead_input_error ? "invalid-feedback d-block" : "form-hint" %>" id="booking-leads-hint">多个时间用逗号分隔，如 1440，60。不能重复或填 0。</div>
+        <% if lead_input_error %>
+          <div class="invalid-feedback d-block" id="booking-leads-hint">多个时间用逗号分隔，如 1440，60。不能重复或填 0。</div>
+        <% end %>
       <% end %>
-      <h3 class="h4 mt-3 mb-1 pt-3 border-top">档案、行程与展示</h3>
+    <% end %>
+    <%= render layout: "admins/booking_settings/section", locals: { title: "档案、行程与展示" } do %>
       <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :patient_limit, required: true, label: "家庭档案上限",
             help: "每个账号最多保存的有效档案数，含本人。新增和恢复共用额度。调低上限不会删除已有档案，低于新上限后才能再增加。" } do %>
         <div class="input-group flex-nowrap">
@@ -114,6 +119,11 @@
         <% if @form.errors.any? %><div class="form-hint">当前生效：<%= @effective_hospital ? "已开启" : "已关闭" %></div><% end %>
       <% end %>
     <% end %>
+    <div class="card">
+      <div class="<%= admin_form_actions_class("card-body") %>">
+        <%= render "admins/shared/submit_button", label: "保存设置", icon: :save %>
+      </div>
+    </div>
   <% end %>
   <% if @effective_hospital %>
     <%= render "admins/shared/confirmation_modal", modal_id: "close-directory", title: "确认关闭小程序医院列表",
@@ -121,16 +131,19 @@
           confirm_label: "确认并保存", color: "warning", confirm_icon: :alert, form_id: "booking-settings-form", confirm_data: { confirm_input: "confirm_close" } %>
   <% end %>
 <% else %>
-  <section class="card settings-sheet" id="booking-settings-readonly">
-    <div class="card-header"><h2 class="card-title">地区与预约</h2></div>
-    <div class="card-body">
+  <div class="settings-sheet d-flex flex-column gap-3" id="booking-settings-readonly">
+    <%= render layout: "admins/booking_settings/section", locals: { title: "地区与预约" } do %>
+      <%= render layout: "admins/shared/settings_row", locals: { label: "默认地区" } do %>
+        <span class="text-break"><%= @effective_default&.full_path || "未设置" %></span>
+      <% end %>
       <%= render layout: "admins/shared/settings_row", locals: { label: "最远可约" } do %>
         <%= @booking.settings["max_days"] ? "今天起再加 #{@booking.settings['max_days']} 天" : "未开放预约" %>
       <% end %>
       <%= render layout: "admins/shared/settings_row", locals: { label: "下单时验证手机号" } do %>
         <%= { true => "必须验证", false => "无需验证" }.fetch(@booking.settings["verify_mobile"], "未设置") %>
       <% end %>
-      <h3 class="h4 mt-3 mb-1 pt-3 border-top">履约时限</h3>
+    <% end %>
+    <%= render layout: "admins/booking_settings/section", locals: { title: "履约时限" } do %>
       <%= render layout: "admins/shared/settings_row", locals: { label: "协调答复时限" } do %>
         <%= @booking.settings["reply_minutes"] ? "#{@booking.settings['reply_minutes']} 分钟" : "未设置，由客服跟进" %>
       <% end %>
@@ -146,7 +159,8 @@
       <%= render layout: "admins/shared/settings_row", locals: { label: "自动完单时限" } do %>
         <%= @booking.settings.fetch("complete_hours", 24) %> 小时
       <% end %>
-      <h3 class="h4 mt-3 mb-1 pt-3 border-top">材料与预约提醒</h3>
+    <% end %>
+    <%= render layout: "admins/booking_settings/section", locals: { title: "材料与预约提醒" } do %>
       <%= render layout: "admins/shared/settings_row", locals: { label: "材料补交时限" } do %>
         <%= @booking.settings["material_minutes"] ? "#{@booking.settings['material_minutes']} 分钟" : "未设置，由客服跟进" %>
       <% end %>
@@ -158,7 +172,8 @@
         <% leads = Appointments::BookingReminder.leads %>
         <%= leads ? "提前 #{leads.join("、")} 分钟" : "原设置待核实" %>
       <% end %>
-      <h3 class="h4 mt-3 mb-1 pt-3 border-top">档案、行程与展示</h3>
+    <% end %>
+    <%= render layout: "admins/booking_settings/section", locals: { title: "档案、行程与展示" } do %>
       <%= render layout: "admins/shared/settings_row", locals: { label: "家庭档案上限" } do %>
         每账号 <%= Directory.patient_limit(@booking) %> 份，含本人
       <% end %>
@@ -167,12 +182,9 @@
           <%= @booking.settings.fetch(key, Directory::TRAVEL.fetch(key)) %> 分钟
         <% end %>
       <% end %>
-      <%= render layout: "admins/shared/settings_row", locals: { label: "默认地区" } do %>
-        <span class="text-break"><%= @effective_default&.full_path || "未设置" %></span>
-      <% end %>
       <%= render layout: "admins/shared/settings_row", locals: { label: "小程序医院列表" } do %>
         <span class="badge <%= @effective_hospital ? "bg-success-lt" : "bg-secondary-lt" %>"><%= @effective_hospital ? "已开启" : "已关闭" %></span>
       <% end %>
-    </div>
-  </section>
+    <% end %>
+  </div>
 <% end %>

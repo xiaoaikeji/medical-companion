@@ -3,12 +3,13 @@
   <div class="row g-2 align-items-md-start">
     <div class="<%= class_names("col-12 col-md-2 col-xl-1 py-md-2", text_color_class || "text-secondary") %>"><%= label %></div>
     <div class="col min-w-0">
-      <% choices = local_assigns.fetch(:include_all, true) ? { nil => "全部" }.merge(options) : options %>
-      <% if local_assigns[:display] != :pills && options.count { |value, _| !value.nil? } > AdminsHelper::LIST_FILTER_LIMIT %>
+      <% all_value = local_assigns[:all_value] %>
+      <% choices = local_assigns.fetch(:include_all, true) ? { all_value => "全部" }.merge(options) : options %>
+      <% if local_assigns[:display] != :pills && options.count { |value, _| !value.nil? } > local_assigns.fetch(:pill_limit, AdminsHelper::LIST_FILTER_LIMIT) %>
         <%= render "admins/shared/enhanced_select_assets" %>
         <% destinations = choices.map { |value, title| [title, filter_url.call(key => value)] } %>
         <div class="col-12 col-md-6 col-xl-4">
-          <%= select_tag "filter_#{key}", options_for_select(destinations, filter_url.call(key => selected)),
+          <%= select_tag [ "filter", key, all_value ].compact.join("_"), options_for_select(destinations, filter_url.call(key => selected)),
                 class: "form-select", aria: { label: label }, data: { enhanced_select: "search", filter_links: true } %>
         </div>
         <%= local_assigns[:after_options] %>

@@ -5,7 +5,7 @@
 <% end %>
 <% calendar_path = ->(day) { schedule_admins_taker_path(@taker, @context.merge(month: day.beginning_of_month.iso8601)) } %>
 <%= render layout: "admins/shared/list_page_header", locals: { title: title, icon: :calendar } do %>
-  <%= admin_action_link "返回人员详情", admins_taker_path(@taker, @context), icon: :arrow_left %>
+  <%= admin_action_link "返回人员详情", admins_taker_path(@taker, @context.merge(anchor: "schedule-pane")), icon: :arrow_left %>
   <% if Appointments::Leave.permitted?(user_access) %>
     <%= link_to admins_leaves_path(taker_id: @taker.id), target: "_blank", rel: "noopener", class: "btn" do %>
       <%= render "layouts/admins/icon", name: :calendar %>请假申请

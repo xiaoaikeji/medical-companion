@@ -19,7 +19,7 @@ document.addEventListener("DOMContentLoaded", () => {
     update();
   }
 
-  const error = form.querySelector(".is-invalid, [role='alert']");
+  const error = form.querySelector(".is-invalid") || form.querySelector("[role='alert']");
   if (error) {
     const target = error.tomselect?.focus_node || (error.closest(".ts-wrapper") ? error.querySelector(".ts-control") : error);
     target?.focus();

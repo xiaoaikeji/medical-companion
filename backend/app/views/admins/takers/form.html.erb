@@ -6,82 +6,88 @@
 <% back = via_detail ? ["返回详情", admins_taker_path(row, @context)] : @back %>
 <% impact = "更换主地区会清空原服务范围。留空将覆盖新主地区及其全部下级。修改资料不改变账号绑定、入驻结果或单项审核。被驳回后需在详情重新提交。" if row.persisted? %>
 <%= render layout: "admins/shared/list_page_header", locals: { title: title, icon: :user, impact: impact } do %>
-  <%= admin_action_link(*back, icon: :arrow_left) %>
+  <%= admin_action_link(*back, icon: :arrow_left, classes: "px-1 px-sm-3") %>
 <% end %>
 <% endpoint = row.persisted? ? admins_taker_path(row, @context.merge(via: ("detail" if via_detail))) : admins_takers_path(@context) %>
-<%= form_with model: row, url: endpoint, class: "card", data: { admin_form: true }, autocomplete: "off" do |f| %>
+<%= form_with model: row, url: endpoint, class: "d-flex flex-column gap-3", data: { admin_form: true }, autocomplete: "off" do |f| %>
   <%= f.hidden_field :token, value: @token %>
-  <%= render layout: "admins/shared/form_section", locals: { title: "基本信息", first: true } do %>
-    <div class="col-12 col-md-6">
-      <%= taker_label f, :name, required: true %>
-      <%= f.text_field :name, size: nil, class: admin_field_class(row, :name), required: true, maxlength: 100, placeholder: "填写真实姓名" %>
-      <%= admin_field_errors(row, :name) %>
-    </div>
-    <div class="col-12 col-md-6">
-      <%= taker_label f, :phone, required: true, help: "仅供联系。同一号码可以用于多份档案，不能用来确认账号归属。" %>
-      <%= f.telephone_field :phone, size: nil, class: admin_field_class(row, :phone), required: true, maxlength: 30, placeholder: "填写联系手机" %>
-      <%= admin_field_errors(row, :phone) %>
-    </div>
-    <div class="col-12 col-md-6">
-      <%= taker_label f, :nickname, required: row.persisted?, help: "用于对外展示。建档时留空会生成不包含真实姓名的展示名。" %>
-      <%= f.text_field :nickname, size: nil, class: admin_field_class(row, :nickname), required: row.persisted?, maxlength: 100, placeholder: "留空自动生成" %>
-      <%= admin_field_errors(row, :nickname) %>
-    </div>
-    <div class="col-12 col-md-6">
-      <%= taker_label f, :gender %>
-      <%= f.select :gender, Taker::GENDERS.invert, { include_blank: "未填写" }, class: "form-select", data: { enhanced_select: "single" } %>
-      <%= admin_field_errors(row, :gender) %>
-    </div>
-    <div class="col-12 col-md-6">
-      <div class="form-label">人员状态</div>
-      <div class="d-flex gap-2 flex-wrap align-items-center">
-        <%= taker_badge(row) %>
-        <span class="text-secondary"><%= row.persisted? ? "在档案详情办理入驻审核和停用、恢复。" : "建档后暂不绑定账号，不能接单。" %></span>
+  <section class="card">
+    <% status = capture do %>
+      <%= taker_badge(row) %>
+      <%= render "admins/shared/field_help", label: "查看人员状态说明",
+            text: (row.persisted? ? "入驻审核、停用和恢复请在人员详情页办理。" : "新建档案默认为待审核，尚未绑定账号，不能接单。") %>
+    <% end %>
+    <%= render layout: "admins/shared/form_section", locals: { title: "基本信息", first: true, actions: status } do %>
+      <div class="col-12 col-md-6">
+        <%= taker_label f, :name, required: true %>
+        <%= f.text_field :name, size: nil, class: admin_field_class(row, :name), required: true, maxlength: 100, placeholder: "填写真实姓名" %>
+        <%= admin_field_errors(row, :name) %>
       </div>
-    </div>
-    <div class="col-12 col-md-6">
-      <%= taker_label f, :note, help: "仅供有权限的后台人员查看，不对外展示。" %>
-      <%= f.text_area :note, rows: 2, class: "form-control", placeholder: "记录招募来源、联系安排等" %>
-    </div>
-  <% end %>
-  <%= render layout: "admins/shared/form_section", locals: { title: "服务地区" } do %>
-    <div class="col-12 col-md-6">
-      <%= taker_label f, :area_id, required: true, help: "每人选择一个主地区。更换后需要清空或重选服务范围。" %>
-      <%= render "admins/shared/area_select", id: f.field_id(:area_id), name: f.field_name(:area_id), label: "主地区", area: row.area, required: true, error: row.errors[:area_id] %>
-      <%= admin_field_errors(row, :area_id) %>
-    </div>
-    <div class="col-12 col-md-6">
-      <%= taker_label f, :area_ids, help: "仅可选择主地区下的地区，可多选。选定后只覆盖这些地区及其下级。" %>
-      <%= f.hidden_field :range_parent, value: row.area_id %>
-      <%= f.select :area_ids, @areas.values_at(*row.area_ids).compact.map { |a| [a.full_path, a.id] }, { selected: row.area_ids },
-            multiple: true, class: "form-select", aria: { label: "服务范围" },
-            data: { lookup: admins_area_options_path, placeholder: "不限定下级地区" } %>
-      <%= admin_field_errors(row, :area_ids) %>
-      <div class="d-flex align-items-center gap-2 mt-2">
-        <small class="text-secondary" role="status" id="range-summary">留空覆盖主地区及全部下级</small>
-        <button type="button" class="btn btn-sm btn-link p-0" id="clear-range" hidden>清空范围</button>
+      <div class="col-12 col-md-6">
+        <%= taker_label f, :phone, required: true, help: "仅供联系。同一号码可以用于多份档案，不能用来确认账号归属。" %>
+        <%= f.telephone_field :phone, size: nil, class: admin_field_class(row, :phone), required: true, maxlength: 30, placeholder: "填写联系电话" %>
+        <%= admin_field_errors(row, :phone) %>
       </div>
-    </div>
-  <% end %>
-  <%= render layout: "admins/shared/form_section", locals: { title: "个人资料" } do %>
-    <% { title: "例如，资深陪诊员", years: "填写年数", tags: "例如，熟悉门诊流程、闽南语" }.each do |field, hint| %>
-      <div class="<%= field == :tags ? 'col-12' : 'col-12 col-md-6' %>">
-        <%= taker_label f, field, help: ("用顿号分隔多个标签，仅用于介绍，不能作为技能或资质证明。" if field == :tags) %>
-        <% if field == :years %>
-          <%= f.number_field field, value: @years || row.profile["years"], min: 0, step: 1, class: admin_field_class(row, field), placeholder: hint %>
-        <% else %>
-          <%= f.text_field field, value: Array(row.profile[field.to_s]).join("、"), class: "form-control", placeholder: hint %>
-        <% end %>
-        <%= admin_field_errors(row, field) %>
+      <div class="col-12 col-md-6">
+        <%= taker_label f, :nickname, required: row.persisted?, help: "用户预约时看到的称呼，与微信昵称分开。建档时留空，系统会自动生成不含真实姓名的昵称。" %>
+        <%= f.text_field :nickname, size: nil, class: admin_field_class(row, :nickname), required: row.persisted?, maxlength: 100, placeholder: (row.persisted? ? "填写对外昵称" : "留空自动生成") %>
+        <%= admin_field_errors(row, :nickname) %>
+      </div>
+      <div class="col-12 col-md-6">
+        <%= taker_label f, :gender %>
+        <%= f.select :gender, Taker::GENDERS.invert, { include_blank: "未填写" }, class: "form-select", data: { enhanced_select: "single" } %>
+        <%= admin_field_errors(row, :gender) %>
+      </div>
+      <div class="col-12">
+        <%= taker_label f, :note, help: "仅供有权限的后台人员查看，不对外展示。" %>
+        <%= f.text_area :note, rows: 2, class: "form-control", placeholder: "记录招募来源、联系安排等" %>
       </div>
     <% end %>
-    <div class="col-12">
-      <%= taker_label f, :intro %>
-      <%= f.text_area :intro, value: row.profile["intro"], rows: 3, class: "form-control", placeholder: "介绍从业经历和服务特点" %>
+  </section>
+  <section class="card">
+    <%= render layout: "admins/shared/form_section", locals: { title: "服务地区", first: true } do %>
+      <div class="col-12 col-md-6">
+        <%= taker_label f, :area_id, required: true, help: "每人选择一个主地区。更换后需要清空或重选服务范围。" %>
+        <%= render "admins/shared/area_select", id: f.field_id(:area_id), name: f.field_name(:area_id), label: "主地区", area: row.area, required: true, error: row.errors[:area_id] %>
+        <%= admin_field_errors(row, :area_id) %>
+      </div>
+      <div class="col-12 col-md-6">
+        <%= taker_label f, :area_ids, help: "仅可选择主地区下的地区，可多选。选定后只覆盖这些地区及其下级。" %>
+        <%= f.hidden_field :range_parent, value: row.area_id %>
+        <%= f.select :area_ids, @areas.values_at(*row.area_ids).compact.map { |a| [a.full_path, a.id] }, { selected: row.area_ids },
+              multiple: true, class: "form-select", aria: { label: "服务范围" },
+              data: { lookup: admins_area_options_path, placeholder: "不限定下级地区" } %>
+        <%= admin_field_errors(row, :area_ids) %>
+        <div class="d-flex align-items-center gap-2 mt-2">
+          <small class="text-secondary" role="status" id="range-summary">留空覆盖主地区及全部下级</small>
+          <button type="button" class="btn btn-sm btn-link p-0" id="clear-range" hidden>清空范围</button>
+        </div>
+      </div>
+    <% end %>
+  </section>
+  <section class="card">
+    <%= render layout: "admins/shared/form_section", locals: { title: "个人资料", first: true } do %>
+      <% { title: "例如，资深陪诊员", years: "填写年数", tags: "例如，熟悉门诊流程、闽南语" }.each do |field, hint| %>
+        <div class="<%= field == :tags ? 'col-12' : 'col-12 col-md-6' %>">
+          <%= taker_label f, field, help: ("用顿号分隔多个标签，仅用于介绍，不能作为技能或资质证明。" if field == :tags) %>
+          <% if field == :years %>
+            <%= f.number_field field, value: @years || row.profile["years"], min: 0, step: 1, class: admin_field_class(row, field), placeholder: hint %>
+          <% else %>
+            <%= f.text_field field, value: Array(row.profile[field.to_s]).join("、"), class: "form-control", placeholder: hint %>
+          <% end %>
+          <%= admin_field_errors(row, field) %>
+        </div>
+      <% end %>
+      <div class="col-12">
+        <%= taker_label f, :intro %>
+        <%= f.text_area :intro, value: row.profile["intro"], rows: 3, class: "form-control", placeholder: "介绍从业经历和服务特点" %>
+      </div>
+    <% end %>
+  </section>
+  <div class="card">
+    <div class="<%= admin_form_actions_class("card-body") %>">
+      <%= admin_action_link "取消", back.last, icon: :close %>
+      <%= render "admins/shared/submit_button", label: "保存", icon: :save, disabled: @conflict %>
     </div>
-  <% end %>
-  <div class="<%= admin_form_actions_class("card-footer bg-transparent") %>">
-    <%= admin_action_link "取消", back.last, icon: :close %>
-    <%= render "admins/shared/submit_button", label: "保存", icon: :save, disabled: @conflict %>
   </div>
 <% end %>

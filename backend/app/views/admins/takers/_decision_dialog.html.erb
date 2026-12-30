@@ -14,11 +14,11 @@
     <% if action.in?(%w[suspend decline]) %><%= render "layouts/admins/icon", name: :alert, icon_class: "flex-shrink-0" %><% end %>
     <span><%= decision_impact(action, destination) %></span>
   </div>
-  <% if failed %><div class="text-danger mb-2" role="alert"><%= @issue %></div><% end %>
+  <% if failed %><div class="text-danger mb-2" role="alert" data-dialog-error><%= @issue %></div><% end %>
   <% if reason_label %>
     <div class="mb-3">
       <%= f.label :reason, "#{reason_label}原因", for: "#{dialog}-reason", class: "form-label required" %>
-      <%= f.text_area :reason, id: "#{dialog}-reason", value: (failed ? @reason : nil), rows: 3, required: true, class: "form-control",
+      <%= f.text_area :reason, id: "#{dialog}-reason", value: (failed ? @reason : nil), data: { clear_on_cancel: failed }, rows: 3, required: true, class: "form-control",
             placeholder: "请填写#{reason_label}原因，不含联系方式、证件号码或附件地址" %>
     </div>
   <% end %>

@@ -2,6 +2,69 @@ document.addEventListener("DOMContentLoaded", () => {
   const root = document.querySelector("[data-notice-url]");
   if (!root) return;
 
+  // A failed retry edit belongs to the current account dialog. Only a saved edit reloads the list.
+  const retryDialog = document.getElementById("notice-settings");
+  const interval = retryDialog?.querySelector("#buyer_rule_notice_retry_minutes");
+  if (interval) {
+    const form = interval.form;
+    const originalDescription = interval.getAttribute("aria-describedby");
+    const clearError = () => {
+      form.querySelector("[data-dialog-error]")?.remove();
+      interval.removeAttribute("aria-invalid");
+      interval.classList.remove("is-invalid");
+      if (originalDescription) interval.setAttribute("aria-describedby", originalDescription);
+      else interval.removeAttribute("aria-describedby");
+    };
+    const showError = (message, invalid = false) => {
+      const error = document.createElement("div");
+      error.setAttribute("data-dialog-error", "");
+      error.setAttribute("role", "alert");
+      error.textContent = message;
+      if (invalid) {
+        error.id = "retry-help";
+        error.className = "invalid-feedback d-block";
+        interval.after(error);
+        interval.classList.add("is-invalid");
+        interval.setAttribute("aria-invalid", "true");
+        interval.setAttribute("aria-describedby", [error.id, originalDescription].filter(Boolean).join(" "));
+        interval.focus();
+      } else {
+        error.className = "alert alert-danger";
+        error.tabIndex = -1;
+        form.querySelector(".modal-body").prepend(error);
+        error.focus();
+      }
+    };
+    retryDialog.addEventListener("hidden.bs.modal", clearError);
+    retryDialog.addEventListener("hide.bs.modal", event => {
+      if (form.hasAttribute("aria-busy")) event.preventDefault();
+    });
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      if (form.hasAttribute("aria-busy")) return;
+      clearError();
+      window.adminForms.setBusy(form, true);
+      interval.readOnly = true;
+      try {
+        const response = await fetch(form.action, {
+          method: "POST", body: new FormData(form), signal: AbortSignal.timeout(15000),
+          headers: { "X-Requested-With": "XMLHttpRequest", "X-CSRF-Token": document.querySelector("meta[name=csrf-token]")?.content || "" }
+        });
+        if (response.status === 403) return showError("无权修改提醒设置，请刷新后核对权限。");
+        const result = await response.json();
+        if (window.handleStarterDemoResponse?.(result)) return;
+        if (response.ok && result.redirect) location.assign(result.redirect);
+        else if (result.error) showError(result.error, result.invalid);
+        else throw new Error();
+      } catch {
+        showError("保存结果未确认，请刷新页面核对重试间隔。");
+      } finally {
+        interval.readOnly = false;
+        window.adminForms.setBusy(form, false);
+      }
+    });
+  }
+
   const feedback = root.querySelector("[data-template-feedback]");
   let timer, action = 0;
   function placeFeedback() {
