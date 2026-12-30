@@ -232,16 +232,19 @@ function familyPage(replies, name = 'edit', query = {}) {
   }
 }
 
-test('接口家庭档案只注册名单与新增，原图位没有模拟操作，旧参数、非 A、游客不读档', async () => {
+test('接口家庭档案注册名单、编辑和证件，保留原图位，旧参数、非 A、游客不读档', async () => {
   const live = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8')
     .replace(/^[ \t]*(?:\/\/|<!--|\/\*) #ifdef PEIZHEN_PREVIEW[\s\S]*?^[ \t]*(?:\/\/|<!--|\/\*) #endif.*$/gm, '')
   const config = JSON.parse(live('pages.json').replace(/^\s*\/\/.*$/gm, ''))
   assert.deepEqual(config.pages.map(p => p.path).filter(p => p.startsWith('pages/family/')),
-    ['pages/family/index', 'pages/family/edit'])
+    ['pages/family/index', 'pages/family/edit', 'pages/family/documents'])
   const index = live('pages/family/index.vue'), edit = live('pages/family/edit.vue')
   assert.match(index, /bc-default-avatar[\s\S]*familyHint[\s\S]*新建档案/)
   assert.match(edit, /基础信息[\s\S]*照护与紧急联系人[\s\S]*custom-panel[\s\S]*familyHint/)
-  assert.doesNotMatch(index + edit, /store\/local|utils\/family\.js|@\/mock|编辑档案|证件管理|删除档案|保存并选择|选择此人|pickExisting|@tap="choose|\.id\s*}}/)
+  assert.match(index, /openEdit\(p.id\)/)
+  assert.match(index, /openDocs\(p.id\)/)
+  assert.match(edit, /remove\(true\)/)
+  assert.doesNotMatch(index + edit + live('pages/family/documents.vue'), /store\/local|utils\/family\.js|@\/mock|保存并选择|选择此人|pickExisting|@tap="choose|\.id\s*}}/)
   for (const page of ['index', 'edit']) {
     for (const query of [{ id: '12' }, { pick: 'x' }, {}]) {
       const v = familyPage([directory], page, query)
