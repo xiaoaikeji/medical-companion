@@ -14,7 +14,7 @@
 <% end %>
 <%= render layout: "admins/shared/action_dialog", locals: { modal_id: "pass-review", title: reject ? "驳回退次申请" : "审核退次",
       scope: :pass_return, reopen: true, scrollable: true, url: pass_return_admins_order_path(order, @context),
-      icon: reject ? :close : :check, danger: reject, submit_label: reject ? "确认驳回" : "核准并退回一次" } do |f| %>
+      icon: reject ? :close : :check, danger: reject, submit_label: reject ? "确认驳回" : "核准退次" } do |f| %>
   <%= f.hidden_field :ticket, value: quote.ticket %>
   <%= f.hidden_field :number, value: item["number"] %>
   <%= f.hidden_field :decision, value: @pass_decision %>

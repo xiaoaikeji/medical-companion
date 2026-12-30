@@ -170,6 +170,16 @@ class AppointmentComplaintTest < ActionDispatch::IntegrationTest
     assert_no_difference("Fund.count") { withdraw(submit_case("after", row_ids: [ @row.id, @segment.id ])) }
   end
 
+  test "a title-only withdrawal event is padded so its timeline icon stays separate" do
+    @row = booked
+    claim = submit_case
+    withdraw(claim)
+    sign_in @desk
+    get admins_order_path(@row)
+    events = "#complaint-#{claim['no']} .timeline-event-card"
+    assert_select "#{events}.py-2", count: 1, text: /下单人撤销/
+    assert_select "#{events}:not(.py-2)", count: 1, text: /下单人提交/
+  end
   test "overdue notices distinguish the first reply from an update on the complaint" do
     @row = booked
     claim = submit_case

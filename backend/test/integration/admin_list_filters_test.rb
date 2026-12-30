@@ -32,7 +32,8 @@ class AdminListFiltersTest < ActionDispatch::IntegrationTest
       assert_response :success
       assert_select ".card-header > form.list-search.d-flex.flex-wrap.w-100[role=search]", count: 1 do
         assert_select ".list-keyword > input[type=search][name=q]:not([size])", count: filters.key?(:q) ? 1 : 0
-        assert_select ".list-date > .input-group > label + input[name=date_range]", count: dated.include?(path) ? 1 : 0
+        assert_select ".list-date > .input-group > label + .input-icon > input[name=date_range]", count: dated.include?(path) ? 1 : 0
+        assert_select ".list-date .admin-date > .input-icon-addon svg", count: dated.include?(path) ? 1 : 0
         assert_select ".list-search-actions button[type=submit]", text: "搜索"
         assert_select ".list-search-actions a[href=?]", path, text: "重置筛选"
         assert_select ".list-search-actions a svg", count: 1

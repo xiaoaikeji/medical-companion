@@ -5,8 +5,9 @@
    input = @compensation_input || {}
    arrival = Appointments::CompensationCase.new(order).arrival
    fields = { "承接人员" => "人员 ##{claim['taker_id']}", "接单轮次" => claim["attempt_no"],
-     "取消时间" => commission_time(order.cancellation["closed_at"]), "出发时间" => commission_time(claim["departed_at"]),
+     "出发时间" => commission_time(claim["departed_at"]),
      "到场时间" => (arrival&.dig("arrived_at") ? commission_time(arrival["arrived_at"]) : "无已核实到场记录"),
+     "取消时间" => commission_time(order.cancellation["closed_at"]),
      "参考金额" => financial_amount(claim["reference_cents"], fallback: "未设置") }
    proof_action = "d-inline-flex align-items-center gap-1 p-0 link-primary text-decoration-none bg-transparent border-0 rounded-1 focus-ring" %>
 <section class="card mb-3" id="compensation">
@@ -30,7 +31,7 @@
     </div>
   </div>
   <div class="card-body">
-    <%= render "admins/shared/field_rows", fields: fields, columns: 3, spacious: true,
+    <%= render "admins/shared/field_rows", fields: fields, spacious: true,
           hints: { "参考金额" => "申请时的规则参考值。核准金额由经办人结合实际行程确定。" } %>
     <ol class="timeline mt-3 mb-0">
       <% if claim["reviewed_at"] %>
@@ -41,7 +42,10 @@
               <strong><%= claim["status"] == "approved" ? "核准补偿 #{financial_amount(claim['amount_cents'])}" : "驳回申请" %></strong>
               <span class="text-secondary">经办人 #<%= claim["reviewer_id"] %> · <%= commission_time(claim["reviewed_at"]) %></span>
             </div>
-            <%= flow.text(order, "reason") || "办理依据待核实" %>
+            <div class="mt-2">
+              <%= render "admins/shared/field_rows", full: ["办理依据"],
+                    fields: { "办理依据" => flow.text(order, "reason") || "办理依据待核实" } %>
+            </div>
           </div>
         </li>
       <% end %>
@@ -51,8 +55,11 @@
           <div class="d-flex flex-wrap gap-2 justify-content-between">
             <strong>本人申请</strong><span class="text-secondary"><%= commission_time(claim["requested_at"]) %></span>
           </div>
-          <div class="my-2">申请原因 · <%= flow.text(order, "application_reason") || "待核实" %></div>
-          <div>实际行程 · <%= flow.text(order, "journey") || "待核实" %></div>
+          <div class="mt-2">
+            <%= render "admins/shared/field_rows", full: %w[申请原因 实际行程],
+                  fields: { "申请原因" => flow.text(order, "application_reason") || "待核实",
+                            "实际行程" => flow.text(order, "journey") || "待核实" } %>
+          </div>
           <% claim["attachment_ids"].each_with_index do |id, index| %>
             <div class="d-flex gap-3 flex-wrap align-items-center mt-2">
               <span>凭证 <%= index + 1 %></span>

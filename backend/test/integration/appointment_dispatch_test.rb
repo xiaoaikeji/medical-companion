@@ -143,12 +143,15 @@ class AppointmentDispatchTest < ActionDispatch::IntegrationTest
       assert_equal 15.minutes.from_now, order.reload.invitation_due
       Flow.expire!(order.id, first)
       assert_equal @taker.id, order.reload.taker_id
+      get admins_order_path(order)
+      assert_select "#change form"
     end
     travel_to(order.invitation_due) do
       first = order.assignment["attempt_no"]
       assert_not order.active_invitation?(first)
       get admins_order_path(order)
       assert_select "#dispatch .card-header .badge.bg-danger-lt", text: "接单超时"
+      assert_select "#change", count: 0
       assert_select "#withdraw-invitation, [data-bs-target='#withdraw-invitation'], [aria-label='查看通知说明']", count: 0
       assert_raises(Catalog::Error) { withdraw(order) }
       assert_empty Appointments::Calendar.for(taker_ids: [ @taker.id ])

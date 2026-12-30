@@ -16,27 +16,16 @@
     <span class="ms-sm-auto text-secondary text-nowrap">订单编号 <%= order.order_no %></span>
   </div>
   <div class="card-body">
-    <dl class="row g-3 mb-0">
-      <div class="col-12 col-sm-6 col-xl-3 min-w-0 text-break">
-        <dt class="text-secondary fw-normal">预约时间</dt>
-        <dd class="fw-medium mt-1 mb-0"><%= admin_list_time(order.scheduled_at, fallback: "待确定") %></dd>
-      </div>
-      <div class="col-6 col-xl-3 min-w-0 text-break">
-        <dt class="text-secondary fw-normal">下单用户</dt>
-        <dd class="fw-medium mt-1 mb-0"><%= @buyer.display_name %></dd>
-      </div>
-      <div class="col-6 col-xl-3 min-w-0 text-break">
-        <dt class="text-secondary fw-normal">当前派单</dt>
-        <dd class="fw-medium mt-1 mb-0"><%= [ (@invited_name if order.assignment["status"] == "accepted"), order_staff(order) ].compact_blank.join(" · ") %></dd>
-      </div>
-      <div class="col-12 col-sm-6 col-xl-3 min-w-0 text-break">
-        <dt class="text-secondary fw-normal">原单实付</dt>
-        <dd class="fw-medium mt-1 mb-0 d-flex align-items-center gap-2 flex-wrap">
-          <span><%= financial_amount(order.reported_paid, fallback: "待核实") %></span>
-          <%= order_badge(order.payment_label_key, Order::PAYMENT_LABELS) %>
-        </dd>
-      </div>
-    </dl>
+    <%# Long names clamp to two lines with full text on hover, focus and tap. The staff number stays outside the clamp. %>
+    <% staff_name = @invited_name if order.assignment["status"] == "accepted" %>
+    <%= render "admins/shared/field_rows", spacious: true, fields: {
+          "预约时间" => admin_list_time(order.scheduled_at, fallback: "待确定"),
+          "下单用户" => render("admins/shared/list_text", text: @buyer.display_name, multiline: true),
+          "当前派单" => safe_join([ (render("admins/shared/list_text", text: staff_name, multiline: true) if staff_name.present?),
+                                    tag.span(order_staff(order), class: "d-block") ].compact),
+          "原单实付" => tag.span(safe_join([ tag.span(financial_amount(order.reported_paid, fallback: "待核实")),
+                                           order_badge(order.payment_label_key, Order::PAYMENT_LABELS) ]),
+                             class: "d-inline-flex align-items-baseline flex-wrap gap-2") } %>
     <% if order.payment["issue"] %>
       <div class="text-danger mt-3"><%= Appointments::PaymentReceiver::ISSUES.fetch(order.payment["issue"]) %>。
         <a href="#amount">核对收款记录</a>
@@ -118,7 +107,8 @@
   <%= render "fulfillment", order: order %>
 <% end %>
 <%= render "completion", order: order if order.fulfillment["started_at"] %>
-<%= render "change", order: order if @change_visible %>
+<%# An expired invitation leaves nothing to arrange until it is withdrawn. %>
+<%= render "change", order: order if @change_visible && (@serving || @exit_pending || @review || @time_change || @plan["state"].present? || @events.any?) %>
 <%= render "materials", order: order if Appointments::Materials.open?(order) && (Appointments::Materials.needed?(order) || order.assignment["status"] == "accepted") %>
 <%= render "coordination", order: order if @history %>
 <% end %>

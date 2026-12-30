@@ -247,6 +247,32 @@ class AppointmentBenefitReviewTest < ActionDispatch::IntegrationTest
     Log.skip_callback(:create, :before, callback) if callback
   end
 
+  test "current and earlier applications share one layout, with stage headings and long text controls" do
+    complete
+    claim
+    first = @number
+    decide(Review.preview(@desk, @row.id, number: first, decision: "reject"), decision: "reject", note: NOTE)
+    claim
+    sign_in @desk
+    get admins_order_path(@row)
+    past, current = "#benefit-#{first}", "#benefit-#{@number}"
+    assert_select "#benefit-reviews > details.record-history:not([open]) > summary", text: /退分退券历史\s*1 笔/
+    assert_select "details.record-history #{past}"
+    assert_equal %w[申请信息], css_select("#{current} [data-field-group]").map { _1["data-field-group"] }
+    assert_select "#{current} h4", count: 0
+    assert_equal %w[申请信息 审核处理], css_select("#{past} [data-field-group]").map { _1["data-field-group"] }
+    assert_select "#{past} h4", count: 2
+    [ past, current ].each do |card|
+      assert_select "#{card} dt", text: "积分抵扣"
+      assert_select "#{card} dt", text: "优惠券抵扣"
+      assert_select "#{card} dd a", text: /原券记录/
+      assert_select "#{card} [data-long-text-body]#long-#{card.delete_prefix('#benefit-')}-reason", text: NOTE
+    end
+    assert_select "#{past} [data-long-text]", count: 2
+    assert_select "#{current} [data-long-text]", count: 1
+    assert_select "[data-long-text] > button[hidden][aria-expanded=false]", count: 3
+    assert_select "script[src*='admins/long_text']", count: 1
+  end
   test "all three order entrances retain list scope, enforce fresh estimates and link only real operations" do
     complete
     claim
@@ -280,6 +306,7 @@ class AppointmentBenefitReviewTest < ActionDispatch::IntegrationTest
     follow_redirect!
     assert_select "#benefit-reviews", text: /实际返分\s*1800 分/
     assert_select "#benefit-reviews", text: /已退回原券/
+    assert_select "#benefit-reviews [data-field-group='返还结果'] dd a", text: /返分明细/
     assert_select "#benefit-reviews form", count: 0
     assert_empty @row.reload.refund_items
     post submit, params: { benefit_review: changes }

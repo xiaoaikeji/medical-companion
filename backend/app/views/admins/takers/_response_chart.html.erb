@@ -1,0 +1,22 @@
+<% parts = [ [ "接单", :accepted, "success" ], [ "主动拒接", :declined, "danger" ], [ "接单超时", :expired, "warning" ] ]
+   total = @responses.values_at(*parts.map(&:second)).sum %>
+<div class="col-12">
+  <div class="d-flex flex-wrap justify-content-between align-items-baseline gap-2 mb-2">
+    <div><span class="text-secondary">合计</span> <strong><%= number_with_delimiter(total) %> 次</strong></div>
+    <div><span class="text-secondary">拒接率</span> <strong class="h3 mb-0 ms-1"><%= @responses[:rate] ? number_to_percentage(@responses[:rate], precision: 2, strip_insignificant_zeros: true) : "暂无数据" %></strong></div>
+  </div>
+  <div class="progress progress-lg progress-separated mb-3" role="img"
+       aria-label="<%= total.zero? ? "暂无接单统计" : parts.map { |label, key, _| "#{label} #{@responses[key]} 次" }.join("，") %>">
+    <% parts.each do |_, key, tone| %>
+      <% if @responses[key].positive? %><div class="progress-bar bg-<%= tone %>" data-outcome="<%= key %>" style="width: <%= (@responses[key] * 100.0 / total).round(4) %>%"></div><% end %>
+    <% end %>
+  </div>
+  <dl class="row g-2 mb-0">
+    <% parts.each do |label, key, tone| %>
+      <div class="col-12 col-sm-4 d-flex align-items-center justify-content-between justify-content-sm-start gap-2" data-outcome-label="<%= key %>">
+        <dt class="d-flex align-items-center gap-2 fw-normal"><span class="status-dot bg-<%= tone %>"></span><%= label %></dt>
+        <dd class="mb-0 fw-semibold"><%= number_with_delimiter(@responses[key]) %> 次</dd>
+      </div>
+    <% end %>
+  </dl>
+</div>

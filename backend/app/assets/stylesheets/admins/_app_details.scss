@@ -2,6 +2,10 @@
 // Keep the value start aligned even when a field label includes a help button.
 .admin-detail-field { grid-template-columns: 6.5rem minmax(0, 1fr); }
 .admin-detail-fields-with-help .admin-detail-field { grid-template-columns: 7.75rem minmax(0, 1fr); }
+// Record history rows drop the browser triangle. The chevron on the right shows the open state.
+.record-history > summary { list-style: none; }
+.record-history > summary::-webkit-details-marker { display: none; }
+.record-history[open] > summary > .icon { rotate: 180deg; }
 @media (max-width: 991.98px) {
   .plugin-table tbody { display: block; }
   .plugin-table thead { display: none; }

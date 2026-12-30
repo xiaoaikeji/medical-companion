@@ -80,16 +80,17 @@ module Admins::OrdersHelper
     events = book.events.map do |event|
       title = Appointments::CommissionRecovery::ACTIONS.fetch("appointment.commission_#{event['action']}")
       title += " #{financial_amount(event['amount'])}" if event["amount"]
-      detail = [ "经办人 ##{event['actor_id']}" ]
-      detail << "退款单 #{event['refund_no']}" if event["refund_no"]
-      detail << "争议 #{commission_time(event['disputed_at'])}" if event["disputed_at"]
-      detail << "原扣款 ##{event['debit_id']} · 冲正 ##{event['fund_id']}" if event["debit_id"]
-      detail << Appointments::RecoveryBook.note(book.row, event)
-      [ Time.iso8601(event["at"]), title, detail.join(" · "), nil ]
+      facts = { "经办人" => "##{event['actor_id']}" }
+      facts["退款单号"] = event["refund_no"] if event["refund_no"]
+      facts["争议时间"] = commission_time(event["disputed_at"]) if event["disputed_at"]
+      facts.merge!("原扣款" => "##{event['debit_id']}", "冲正记录" => "##{event['fund_id']}") if event["debit_id"]
+      note = Appointments::RecoveryBook.note(book.row, event)
+      facts["办理依据"] = note if note.present?
+      [ Time.iso8601(event["at"]), title, facts, nil ]
     end
     book.changes.each do |fund|
       next unless fund.kind == Fund::RECOVERY
-      events << [ fund.created_at, "系统扣回 #{financial_amount(-fund.amount)}", "本笔扣款 ##{fund.id}", fund ]
+      events << [ fund.created_at, "系统扣回 #{financial_amount(-fund.amount)}", { "本笔扣款" => "##{fund.id}" }, fund ]
     end
     events.sort_by(&:first).reverse
   end

@@ -9,56 +9,68 @@
    operation = "benefits" if request && request["status"] == "succeeded" && request["follow_up"].present? && !request["issue"]
    review = facts["closed_at"] && facts["party"] == "unknown"
    initiator = facts["initiator_type"] == "admin" ? "后台经办" : "下单人"
-   fields = { "发起人" => "#{initiator} ##{facts['initiator_id']}", "取消原因" => flow::LABELS[facts["reason"]],
+   application = { "发起人" => "#{initiator} ##{facts['initiator_id']}", "取消原因" => flow::LABELS[facts["reason"]],
      "发起时间" => admin_list_time(Time.zone.iso8601(facts["requested_at"])),
-     "核定责任" => flow::PARTIES[facts["party"]], "取消时间" => (admin_list_time(Time.zone.iso8601(facts["closed_at"])) if facts["closed_at"]),
-     "补充说明" => facts["note"] }
-   if facts["notice"] == "pending"
-     fields["人员提醒"] = "取消待通知"
-   end
-   if facts["reviewer_id"]
-     fields.merge!("核实人" => "管理员 ##{facts['reviewer_id']}", "责任核实时间" => admin_list_time(Time.zone.iso8601(facts["reviewed_at"])),
-       "核实依据" => facts["basis"])
-   end
-   if facts["benefits_returned_at"]
-     fields["抵扣权益"] = "已按原单处理"
-   elsif order.payment_status == "covered" && order.details.dig("unfulfilled", "benefits_pending")
-     fields["抵扣权益"] = "待核实返还"
-   end
+     "取消时间" => (admin_list_time(Time.zone.iso8601(facts["closed_at"])) if facts["closed_at"]) }
+   handling = {}
+   result = {}
    if order.paid.positive?
-     fields.merge!("原实付" => order_amount(order.paid), "累计已退" => order_amount(order.refunded),
-       "其他在途" => (order_amount(facts["reserved_elsewhere"]) if facts["reserved_elsewhere"]))
+     handling.merge!("原实付" => order_amount(order.paid))
      if request
-       fields["退款单号"] = request["refund_no"]
-       fields["申请时占用"] = order_amount(request.dig("suggestion", "basis", "applied_cents") || request["amount_cents"])
-       fields["办理方式"] = if Appointments::CompensationReview.refund_pending?(order)
+       application["退款单号"] = request["refund_no"]
+       application["前次退款单号"] = request["previous_refund_no"]
+       handling["申请时占用"] = order_amount(request.dig("suggestion", "basis", "applied_cents") || request["amount_cents"])
+       prior = request.dig("suggestion", "basis", "refunded_cents")
+       handling["此前已退"] = order_amount(prior) if prior.to_i.positive?
+     end
+     handling.merge!("累计已退" => order_amount(order.refunded),
+       "其他在途" => (order_amount(facts["reserved_elsewhere"]) if facts["reserved_elsewhere"]))
+   end
+   application["补充说明"] = facts["note"]
+   handling["核定责任"] = flow::PARTIES[facts["party"]]
+   if facts["reviewer_id"]
+     handling.merge!("核实人" => "管理员 ##{facts['reviewer_id']}", "责任核实时间" => admin_list_time(Time.zone.iso8601(facts["reviewed_at"])))
+   end
+   handling["人员提醒"] = "取消待通知" if facts["notice"] == "pending"
+   if order.paid.positive?
+     if request
+       handling["办理方式"] = if Appointments::CompensationReview.refund_pending?(order)
          "全退待人工核实"
        elsif facts["full_refund_check"] && facts.dig("full_refund_check", "refund_no") == request["refund_no"]
          "已人工核实全退"
        else
          request["decision"] == "auto_service" ? "自动全退" : "人工审核"
        end
-       fields["微信退款号"] = request["channel_refund_no"]
-       fields["前次退款单号"] = request["previous_refund_no"]
-       prior = request.dig("suggestion", "basis", "refunded_cents")
-       fields["此前已退"] = order_amount(prior) if prior.to_i.positive?
+       handling["核实事项"] = reasons[request["review_reason"]] unless request["approval"]
+       result["微信退款号"] = request["channel_refund_no"]
+       result["退款成功时间"] = admin_list_time(Time.zone.iso8601(request["refunded_at"])) if request["refunded_at"]
+       result["结果核实时间"] = admin_list_time(Time.zone.iso8601(request["verified_at"])) if request["verified_at"]
        if request["status"] == "succeeded"
-         fields["本次实退现金"] = financial_amount(request["payer_refund_cents"], fallback: "待核实")
+         result["本次实退现金"] = financial_amount(request["payer_refund_cents"], fallback: "待核实")
          settled = order.refund_items.select { |entry| entry["status"] == "succeeded" }
          if settled.many?
            cash = settled.pluck("payer_refund_cents")
-           fields["累计实退现金"] = cash.all?(Integer) ? order_amount(cash.sum) : "待核实"
+           result["累计实退现金"] = cash.all?(Integer) ? order_amount(cash.sum) : "待核实"
          end
        end
-       fields["退款成功时间"] = admin_list_time(Time.zone.iso8601(request["refunded_at"])) if request["refunded_at"]
-       fields["结果核实时间"] = admin_list_time(Time.zone.iso8601(request["verified_at"])) if request["verified_at"]
-       fields["返还积分"] = "#{request.dig('applied', 'points', 'credited')} 分" if request.dig("applied", "points")
-       fields["优惠券"] = request["replacement_coupon_id"] ? "已补发新券" : "已退回原券" if request.dig("applied", "coupon")
-       fields["核实事项"] = reasons[request["review_reason"]] unless request["approval"]
+       result["返还积分"] = "#{request.dig('applied', 'points', 'credited')} 分" if request.dig("applied", "points")
+       result["优惠券"] = request["replacement_coupon_id"] ? "已补发新券" : "已退回原券" if request.dig("applied", "coupon")
      else
-       fields["剩余额度"] = order_amount(facts["available_cents"]) if facts["available_cents"]
-       fields["退款跟进"] = reasons[facts["route"]]
+       handling["剩余额度"] = order_amount(facts["available_cents"]) if facts["available_cents"]
+       result["退款跟进"] = reasons[facts["route"]]
      end
+   end
+   handling["核实依据"] = facts["basis"] if facts["reviewer_id"]
+   if facts["benefits_returned_at"]
+     result["抵扣权益"] = "已按原单处理"
+   elsif order.payment_status == "covered" && order.details.dig("unfulfilled", "benefits_pending")
+     result["抵扣权益"] = "待核实返还"
+   end
+   # An unpaid cancellation has only a few facts and stays one flat list.
+   groups = if order.paid.positive?
+     { "申请信息" => application, "审核处理" => handling, "退款结果" => result }
+   else
+     { "取消信息" => application.merge(handling, result) }
    end %>
 <div class="d-flex flex-column gap-3 mb-3" id="cancellation">
   <section class="card">
@@ -103,7 +115,7 @@
       <% unless facts["closed_at"] %>
         <div class="alert alert-warning mb-3">已停止付款，保留时段和冻结权益。核实未付并关单后释放，已付则按实付办理。</div>
       <% end %>
-      <%= render "admins/shared/field_rows", spacious: true, columns: 3, fields: fields.compact, full: %w[补充说明 核实依据] %>
+      <%= render "field_groups", groups: groups, full: %w[补充说明 核实依据] %>
       <% if request && current_admin.view_financial_records? %>
         <div class="mt-3">
           <%= link_to admins_refund_records_path(q: request["refund_no"]), class: "btn", target: "_blank", rel: "noopener" do %>
@@ -142,7 +154,7 @@
   <%= render "admins/shared/enhanced_select_assets" %>
   <%= render layout: "admins/shared/action_dialog", locals: { modal_id: "cancel-review", title: "核实取消责任", icon: :check, scrollable: true,
         submit_label: "确认核实结果", url: cancellation_review_admins_order_path(order, @context),
-        fields: { "订单编号" => order.order_no, "取消原因" => fields["取消原因"] } } do %>
+        fields: { "订单编号" => order.order_no, "取消原因" => application["取消原因"] } } do %>
     <%= hidden_field_tag :version, order.lock_version %>
     <p>请核对原安排和双方沟通记录。下单人提出取消不代表用户有责。核实结果可能影响过期权益的返还。</p>
     <div class="mb-3">

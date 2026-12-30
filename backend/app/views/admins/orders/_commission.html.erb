@@ -29,7 +29,12 @@
   </div>
   <div class="card-body">
     <% if hints.any? %><div class="text-warning mb-3"><%= hints.join("、") %></div><% end %>
-    <%= render "admins/shared/field_rows", fields: commission_fields(row), columns: 3, spacious: true %>
+    <%# The change reason is a sentence, so it takes the last full row instead of splitting the amounts. %>
+    <% facts = commission_fields(row)
+       if (change_reason = facts.delete("变更依据"))
+         facts["变更依据"] = change_reason
+       end %>
+    <%= render "admins/shared/field_rows", fields: facts, full: ["变更依据"], spacious: true %>
     <% if history.any? %>
       <details class="mt-3">
         <summary class="text-secondary">佣金复核记录（<%= history.size %>）</summary>
@@ -42,7 +47,10 @@
                   <strong><%= Appointments::CommissionReview::DECISIONS[change["decision"]] %> · <%= financial_amount(change["before_cents"]) %> → <%= financial_amount(change["amount_cents"]) %></strong>
                   <span class="text-secondary">经办人 #<%= change["reviewer_id"] %> · <%= commission_time(change["at"]) %></span>
                 </div>
-                <%= Appointments::CommissionReview.reason(row, change) || "复核依据待核实" %>
+                <div class="mt-2">
+                  <%= render "admins/shared/field_rows", full: ["复核依据"],
+                        fields: { "复核依据" => Appointments::CommissionReview.reason(row, change) || "复核依据待核实" } %>
+                </div>
               </div>
             </li>
           <% end %>

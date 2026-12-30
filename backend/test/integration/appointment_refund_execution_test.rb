@@ -349,6 +349,7 @@ class AppointmentRefundExecutionTest < ActionDispatch::IntegrationTest
       assert_select "#cancellation > .card > details#refund-history.card-body > summary", text: /退款办理记录/
       assert_select "#refund-follow-up .modal-dialog-scrollable"
       assert_select "#cancellation > .card > .card-body dt", text: "结果核实时间", count: 1
+      assert_select "#cancellation [data-field-group='退款结果'] dt", text: "结果核实时间"
       assert_select "#cancellation > .card > .card-header > .d-flex.flex-wrap.gap-2 > [data-bs-target='#refund-follow-up']"
       assert_select "#cancellation a", text: /查看退款记录/, count: 0
     end

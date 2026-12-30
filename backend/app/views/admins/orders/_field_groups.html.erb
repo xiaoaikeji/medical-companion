@@ -1,0 +1,12 @@
+<%# locals: (groups:, full: [], hints: nil) %>
+<%# Empty stages are dropped and a single stage needs no heading. Two equal columns (one when narrow) line up across
+    stages, and every list gets the same hints so label widths match. %>
+<% shown = groups.transform_values(&:compact).reject { |_, fields| fields.empty? } %>
+<div class="d-flex flex-column gap-3">
+  <% shown.each do |title, fields| %>
+    <div data-field-group="<%= title %>">
+      <% if shown.size > 1 %><h4 class="subheader mb-2"><%= title %></h4><% end %>
+      <%= render "admins/shared/field_rows", fields: fields, full: full, hints: hints %>
+    </div>
+  <% end %>
+</div>

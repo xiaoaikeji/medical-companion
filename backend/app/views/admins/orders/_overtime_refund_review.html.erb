@@ -83,7 +83,7 @@
             actual: facts["实际履行"], finding: finding, adjustable: adjustable %>
     <% else %>
       <%= render "admins/shared/review_confirmation", common.merge(f: f, project: segment, times: facts,
-            origin_title: "本段与申请", detail_title: "履行与单号", held: held, note: @extra_note,
+            origin_title: "本段与申请", detail_title: "履行与单号", held: held, note: @extra_note, inline_reason: true,
             mandatory: quote.suggestion["actions"] != plan, edit_label: unused ? "查看退款金额" : "修改金额与责任",
             edit_icon: unused ? :eye : :edit, choice_label: unused ? "履行情况" : "责任归属", choice: choice,
             impacts_label: adjustable ? "调整本段佣金" : "查看履行与佣金", impacts_icon: adjustable ? :edit : :eye,

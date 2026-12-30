@@ -629,7 +629,107 @@ class AppointmentReviewTest < ActionDispatch::IntegrationTest
     assert_empty summary.changes
   end
 
+  test "taker detail charts the public stars and links only current public reviews on authorized originals" do
+    sign_in @operator
+    get admins_taker_path(@taker)
+    assert_select "#public-rating", text: /暂无评价/
+    assert_select "#public-rating [role=progressbar], #public-rating [role=img], a[data-public-review], #public-review-list", count: 0
+    assert_no_match(/0 星/, css_select("#public-rating").text)
+
+    pending
+    complete
+    submit_review
+    original = review
+    four = copy_review(4)
+    two = copy_review(2)
+    hidden = copy_review(1, status: 3)
+    unapproved = copy_review(1, status: 0)
+    reverse = copy_review(1, direction: 2)
+
+    get admins_taker_path(@taker)
+    assert_select "a[data-taker-metric][href='#public-rating']", text: /3\.67 星 · 3 条/
+    assert_select "#public-rating [role=img][aria-label='平均 3.67 星，满分 5 星']"
+    assert_equal [ 1, 1, 0, 1, 0 ], css_select("#public-rating [role=progressbar]").map { |node| node["aria-valuenow"].to_i }
+    assert_select "[data-rating='5'] [role=progressbar][aria-valuetext='1 条，占 33.33%']"
+    assert_select "[data-rating-filter]", count: 3
+    assert_select "button[aria-controls='public-review-list'][aria-expanded='false']", text: /查看评价/
+    assert_select "#public-review-list.collapse:not(.show)"
+    assert_equal review_paths(original, four, two).sort, review_links.sort
+    [ hidden, unapproved, reverse ].each { |row| assert_not_includes response.body, row.order.order_no }
+
+    get admins_order_path(@row, anchor: "review-#{original.id}")
+    assert_select "#order-reviews #review-#{original.id}"
+
+    get admins_taker_path(@taker, review_stars: 4)
+    assert_select "#public-review-list.collapse.show"
+    assert_equal review_paths(four), review_links
+
+    official = App.create!(provider: "wechat", app_type: "official_account", status: "active", nickname: "公众号", appid: "wx#{SecureRandom.hex(8)}")
+    Order.where(id: two.order_id).update_all(app_id: official.id)
+    get admins_taker_path(@taker)
+    assert_select "#public-rating", text: /3\.67 星 · 3 条/
+    assert_equal review_paths(original, four).sort, review_links.sort
+    assert_not_includes response.body, two.order.order_no
+    get admins_taker_path(@taker, review_stars: 2)
+    assert_select "#public-review-list", text: /可查看的 2 星原单评价 0 条/
+    assert_select "#public-review-list a", text: "查看全部星级"
+    assert_empty review_links
+
+    App.wechat_mini_programs.update_all(app_type: "official_account")
+    get admins_taker_path(@taker)
+    assert_response :success
+    assert_select "#public-rating", text: /当前权限下没有可查看的原单评价/
+    assert_select "#public-rating [role=progressbar]", count: 5
+    assert_select "[data-rating-filter], a[data-public-review], #public-review-list", count: 0
+  end
+
+  test "many public reviews are paged without per-row queries" do
+    sign_in @operator
+    pending
+    complete
+    submit_review
+    get admins_taker_path(@taker)
+    few = query_count { get admins_taker_path(@taker) }
+    assert_operator few, :>, 0
+    22.times { copy_review(5) }
+    assert_equal few, query_count { get admins_taker_path(@taker) }
+    assert_equal 20, review_links.size
+    assert_equal [ 23, 0, 0, 0, 0 ], css_select("#public-rating [role=progressbar]").map { |node| node["aria-valuenow"].to_i }
+    first = review_links
+    get admins_taker_path(@taker, review_page: 2)
+    assert_select "#public-review-list.collapse.show"
+    assert_equal 3, review_links.size
+    assert_empty first & review_links
+    get admins_taker_path(@taker, review_page: 99, review_stars: "bad")
+    assert_equal 3, review_links.size
+  end
+
   private
+
+  # Distribution fixtures: copy the genuinely completed and reviewed original.
+  def copy_review(rating, status: 1, direction: 1)
+    origin = @row.reload
+    number = (@copies = @copies.to_i + 1)
+    attributes = origin.attributes.except("id").merge("order_no" => "#{origin.order_no}-#{number}",
+      "idempotency_key" => "copy-#{number}", "payment_no" => format("%020d", number),
+      "payment" => origin.payment.merge("transaction_no" => "990000#{number}"))
+    order_id = Order.insert_all!([ attributes ], returning: :id).rows.sole.sole
+    id = Review.insert_all!([ review.attributes.except("id").merge("order_id" => order_id, "rating" => rating,
+      "status" => status, "direction" => direction) ], returning: :id).rows.sole.sole
+    Review.find(id)
+  end
+
+  def review_links = css_select("a[data-public-review]").map { |node| node["href"] }
+
+  def review_paths(*rows) = rows.map { |row| admins_order_path(row.order_id, anchor: "review-#{row.id}") }
+
+  def query_count
+    count = 0
+    # Cache hits count too: they still reveal a query issued for each row.
+    counter = ->(*, payload) { count += 1 unless payload[:name].in?(%w[SCHEMA TRANSACTION]) }
+    ActiveSupport::Notifications.subscribed(counter, "sql.active_record") { yield }
+    count
+  end
 
   def pass_review(a)
     detection do

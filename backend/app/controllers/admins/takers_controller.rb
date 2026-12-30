@@ -35,6 +35,7 @@ module Admins
       if user_access.read_orders? && user_access.statistics?
         @responses = Appointments::Dispatch.statistics(user_access.orders, @taker)
       end
+      load_public_reviews
       @review = TakerReview.new(@taker, user_access)
       @project_change = TakerProjectChange.new(current_admin, @taker)
       @decision = TakerDecision.new(current_admin, @taker)
@@ -106,6 +107,23 @@ module Admins
     end
 
     private
+
+    # The distribution covers the same reviews as the public score. Links to
+    # originals also need the order scope and the order page's review permission.
+    def load_public_reviews
+      published = Review.published.where(taker_id: @taker.id)
+      @rating_counts = published.group(:rating).count
+      return unless user_access.coordinate_orders? && @rating_counts.any?
+
+      @review_stars = params[:review_stars].presence_in(%w[1 2 3 4 5])&.to_i
+      originals = user_access.orders.appointments.where.not(completed_at: nil)
+      rows = published.joins(:order).where(order_id: originals.select(:id))
+      rows = rows.where(rating: @review_stars) if @review_stars
+      submitted = Arel.sql("#{Review::CONTROL}#>>'{history,-1,at}'")
+      @review_pager, rows = paged_list(rows.order(Arel.sql("#{submitted} DESC NULLS LAST"), id: :desc),
+        page: params[:review_page].to_s[/\A[1-9]\d{0,8}\z/], page_key: "review_page")
+      @public_reviews = rows.pluck(:id, :order_id, "orders.order_no", :rating, submitted)
+    end
 
     def project_path = admins_taker_path(@taker, @context.merge(anchor: "projects"))
 

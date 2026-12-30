@@ -1,15 +1,16 @@
 .list-search {
   .list-keyword, > input[type="search"] { width: min(100%, 180px); }
   .list-keyword input { padding-inline: .625rem; }
-  .list-date, .list-area, > select[data-area-options]:not(.tomselected),
+  .list-area, > select[data-area-options]:not(.tomselected),
   > select[data-area-options] + .ts-wrapper { width: min(100%, 256px); }
+  .list-date { width: min(100%, 284px); }
   .list-date input { padding-inline: .375rem; font-size: .8125rem; }
 }
 
 @container (min-width: 620px) and (max-width: 930px) {
   .list-search:not(:where(.appointment-list *)) {
-    .list-keyword { width: clamp(140px, calc(100cqw - 520px), 180px); }
-    .list-date { width: 170px; }
+    .list-keyword { width: clamp(140px, calc(100cqw - 542px), 180px); }
+    .list-date { width: 192px; }
     .list-date .input-group { display: block; }
     .list-date label {
       padding-inline: 0 !important;
@@ -189,7 +190,7 @@
 }
 [data-date-search] .list-date input.is-invalid {
   background-image: none;
-  padding-inline: .25rem !important;
+  padding-inline: .25rem 1.5rem !important;
 }
 @media (max-width: 575.98px) {
   .list-feedback .feedback-item a { min-height: 2.25rem; }
@@ -252,47 +253,106 @@
   }
 }
 
-// The sidebar can leave less room on a desktop than on a tablet.
-.receipt-table {
-  th.receipt-payment { width: 11.5rem; }
-  th.receipt-duration, th.financial-amount { width: 5.25rem; }
-  th.receipt-time { width: 8.75rem; }
-  td.financial-amount, td.receipt-duration { overflow-wrap: anywhere; }
-}
-@container (width >= 67.25rem) {
-  .receipt-table {
-    th:nth-child(2) { width: 10.25%; }
-    th.receipt-payment { width: 16.3%; }
-    th.receipt-duration, th.financial-amount { width: 6.8%; }
+// Listed identifiers stay complete: columns size to their contents, and
+// narrower cards regroup the same fields instead of cutting a number.
+@mixin record-grid {
+  @include compact-records;
+  .record-line::before { display: block; }
+  .record-time { font-size: var(--tblr-font-size-h5); }
+  // Real numbers and IDs stay on one line. An unusually long one wraps inside its own track.
+  .record-line > span, .list-id-wide, .list-id-long, .list-id-bigint {
+    white-space: normal !important;
+    overflow-wrap: anywhere;
+  }
+  td[data-label]::before {
+    content: attr(data-label);
+    display: block;
+    color: var(--tblr-secondary);
+    font-size: var(--tblr-font-size-h5);
   }
 }
-@container (width < 67.25rem) {
-  .receipt-transaction { display: none; }
+.record-table {
+  th, .record-time, .financial-amount, .receipt-duration, .receipt-issue { white-space: nowrap; }
+  .record-line::before {
+    content: attr(data-label);
+    display: none;
+    color: var(--tblr-secondary);
+    font-size: var(--tblr-font-size-h5);
+  }
+  .record-extra, .record-summary { display: none; }
 }
-@container (max-width: 58.5rem) {
-  .receipt-payment { display: none; }
-}
-@container (max-width: 47rem) {
-  .receipt-due { display: none; }
-}
-@container (max-width: 42rem) {
+@container (56rem <= width < 66rem) {
   .receipt-table {
-    @include compact-records;
-    tr { grid-template-columns: minmax(0, var(--list-id-width)) minmax(0, 1fr) 6.25rem; }
-    &:has(.list-id-long, .list-id-bigint) {
-      td:first-child, .financial-amount { grid-column: 1 / 3; }
-    }
-    td:nth-child(2) { grid-area: 2 / 1 / 3 / 3; }
-    td:last-child { grid-area: 1 / 3; }
-    .receipt-issue { grid-area: 2 / 3; }
+    .receipt-transaction { display: none; }
+    .record-extra { display: block; margin-top: .25rem; }
+    .record-extra::before { display: block; }
+  }
+}
+// Just under 56rem, so a 1200px window with a classic scrollbar keeps one-line refund rows.
+@container (width < 55.5rem) {
+  .financial-list .refund-record-table {
+    @include record-grid;
+    .record-type, .record-state { display: none; }
+    .record-summary { display: flex; flex-wrap: wrap; gap: .25rem; margin-top: .375rem; }
+    tr { grid-template-columns: 4rem minmax(0, 1fr) 11.5rem 6rem auto; }
+    td:first-child { grid-area: 1 / 1; }
+    td:nth-child(2) { grid-area: 1 / 2 / 3 / 3; }
+    .record-number { grid-area: 1 / 3; }
+    .record-cash { grid-area: 1 / 4; }
+    td:last-child { grid-area: 1 / 5; }
+    .record-time { grid-area: 2 / 3; }
+    .record-requested { grid-area: 2 / 4; }
+  }
+}
+@container (width < 56rem) {
+  .financial-list .receipt-table {
+    @include record-grid;
     .receipt-issue .text-secondary { display: none; }
-    .receipt-time { grid-area: 3 / 1 / 4 / 3; }
-    .receipt-duration { grid-area: 3 / 3; }
-    .receipt-time, .receipt-duration { font-size: var(--tblr-font-size-h5); }
-    [data-label]::before { content: attr(data-label) " "; color: var(--tblr-secondary); }
+    // The flexible track holds the transaction number.
+    tr { grid-template-columns: 4rem 7.75rem 11.5rem minmax(0, 1fr) auto; }
+    td:first-child { grid-area: 1 / 1; }
+    td:nth-child(2) { grid-area: 1 / 2; }
+    .receipt-payment { grid-area: 1 / 3; }
+    .receipt-transaction { grid-area: 1 / 4; }
+    td:last-child { grid-area: 1 / 5; }
+    .receipt-issue { grid-area: 2 / 1; }
+    .record-time { grid-area: 2 / 2; }
+    .record-cash { grid-area: 2 / 3; }
+    .receipt-due { grid-area: 2 / 4; }
+    .receipt-duration { grid-area: 2 / 5; }
   }
 }
-
+@container (width < 43.75rem) {
+  .financial-list .record-table {
+    tr { grid-template-columns: minmax(0, var(--list-id-width)) minmax(0, 1fr) auto; }
+    td:first-child { grid-area: 1 / 1; }
+    .record-cash { grid-area: 1 / 2; }
+    td:last-child { grid-area: 1 / 3; }
+    td:nth-child(2) { grid-area: 2 / 1 / 3 / -1; }
+    td[data-label]::before { content: attr(data-label) " "; display: inline; }
+    // The repeated transaction line stays hidden; its own cell is visible here.
+    .record-line:not(.record-extra) { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: .25rem; }
+    .record-line::before { flex: 0 0 4.5rem; }
+  }
+  .financial-list .refund-record-table {
+    .record-number { grid-area: 3 / 1 / 4 / -1; }
+    .record-time { grid-area: 4 / 1 / 5 / 3; }
+    .record-requested { grid-area: 4 / 3; }
+  }
+  .financial-list .receipt-table {
+    td:nth-child(2) { grid-area: 2 / 1 / 3 / 3; }
+    .receipt-issue { grid-area: 2 / 3; }
+    .receipt-payment { grid-area: 3 / 1 / 4 / -1; }
+    .receipt-transaction { grid-area: 4 / 1 / 5 / -1; }
+    .record-time { grid-area: 5 / 1 / 6 / 3; }
+    .receipt-duration { grid-area: 5 / 3; }
+    .receipt-due { display: none; }
+  }
+  .financial-list .record-table tr:has(.list-id-long, .list-id-bigint) {
+    td:first-child { grid-column: 1 / 3; }
+    .record-cash { grid-area: 7 / 1 / 8 / -1; }
+  }
+}
 .membership-transactions {
   tr:has([data-record-toggle][aria-expanded="false"]) + .transaction-details { display: none; }
 }

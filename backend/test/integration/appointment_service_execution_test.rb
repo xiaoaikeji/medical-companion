@@ -191,6 +191,31 @@ class AppointmentServiceExecutionTest < ActionDispatch::IntegrationTest
     assert_equal 1, @sent
   end
 
+  test "service refund cards group facts by stage and keep only the stages that have them" do
+    service
+    paid = claim(3800)
+    approve(nil, number: paid)
+    send_once
+    settle_refund
+    rejected = claim(1800)
+    quote = Review.preview(@desk, @row.id, number: rejected, decision: "reject")
+    Review.decide!(@desk, @row.id, number: rejected, ticket: quote.ticket, decision: "reject", note: "核对实际服务后确认")
+    pending = claim(2000)
+    sign_in @desk
+    get admins_order_path(@row)
+    stages = ->(number) { css_select("#service-refund-#{number} [data-field-group]").map { _1["data-field-group"] } }
+    assert_equal %w[申请信息 审核处理], stages.call(pending)
+    assert_equal %w[申请信息 审核处理], stages.call(rejected)
+    assert_equal %w[申请信息 审核处理 退款结果], stages.call(paid)
+    assert_select "#service-refund-#{pending} [data-field-group='审核处理'] dt", text: "当前上限"
+    assert_select "#service-refund-#{rejected} dt", text: "核准金额", count: 0
+    assert_select "#service-refund-#{paid} [data-field-group='审核处理'] dt", text: "核准金额"
+    %w[微信退款号 本次实退现金].each { |label| assert_select "#service-refund-#{paid} [data-field-group='退款结果'] dt", text: label }
+    [ pending, rejected, paid ].each do |number|
+      labels = css_select("#service-refund-#{number} dt").map { _1.text.strip }
+      assert_equal labels.uniq, labels
+    end
+  end
   test "two adjusted applications serialize even after an ambiguous attempt" do
     service
     first = claim(6000)

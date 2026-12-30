@@ -36,10 +36,20 @@
     </div>
     <div class="row row-cols-auto justify-content-between g-2 g-md-3 flex-grow-1 flex-xl-grow-0 pe-0 ms-xl-auto">
       <% if @responses %>
-        <div class="col"><div class="text-secondary small">接单</div><div class="fw-semibold mt-1"><%= @responses[:accepted] %> 次</div></div>
+        <div class="col">
+          <a href="#responses" class="d-block text-reset text-decoration-none" data-taker-metric>
+            <div class="text-secondary small">接单<%= render "layouts/admins/icon", name: :chevron_right, icon_class: "icon-sm" %></div>
+            <div class="fw-semibold mt-1"><%= @responses[:accepted] %> 次</div>
+          </a>
+        </div>
       <% end %>
       <div class="col"><div class="text-secondary small">有效能力</div><div class="fw-semibold mt-1"><%= @review.effective_ids.size %> / <%= @items.size %> 项</div></div>
-      <div class="col"><div class="text-secondary small">公开评价</div><div class="fw-semibold mt-1"><%= public_score %></div></div>
+      <div class="col">
+        <a href="#public-rating" class="d-block text-reset text-decoration-none" data-taker-metric>
+          <div class="text-secondary small">公开评价<%= render "layouts/admins/icon", name: :chevron_right, icon_class: "icon-sm" %></div>
+          <div class="fw-semibold mt-1"><%= public_score %></div>
+        </a>
+      </div>
     </div>
   </div>
 </section>
@@ -138,10 +148,7 @@
       <% if @responses %>
         <%= render layout: "admins/shared/form_section", locals: { title: "接单统计", first: true,
               help: "按可见订单的派单编号逐轮统计。拒接率是主动拒接占接单、主动拒接和超时总次数的比例。未答复就被撤回或取消的不计入。" } do %>
-          <%= render "admins/shared/field_rows", spacious: true, fields: {
-                "接单" => "#{@responses[:accepted]} 次", "主动拒接" => "#{@responses[:declined]} 次",
-                "接单超时" => "#{@responses[:expired]} 次",
-                "拒接率" => (@responses[:rate] ? number_to_percentage(@responses[:rate], precision: 2, strip_insignificant_zeros: true) : "暂无数据") } %>
+          <%= render "response_chart" %>
         <% end %>
       <% else %>
         <div class="card-body text-secondary">当前没有可显示的接单统计。</div>
@@ -149,13 +156,7 @@
     </div>
   </section>
   <section id="public-rating" class="<%= class_names("tab-pane", "active show" => active_section == "public-rating") %>" data-taker-pane role="tabpanel" aria-labelledby="taker-tab-public-rating">
-    <div class="card">
-      <div class="card-header"><h2 class="card-title mb-0">公开评价</h2></div>
-      <div class="card-body py-4 text-center">
-        <div class="h1 mb-2"><%= public_score %></div>
-        <span class="text-secondary">下单人公开评分</span>
-      </div>
-    </div>
+    <%= render "public_rating", score: public_score %>
   </section>
   <section id="qualification-pane" class="<%= class_names("tab-pane", "active show" => active_section == "qualification-pane") %>" data-taker-pane role="tabpanel" aria-labelledby="taker-tab-qualification-pane">
     <div class="<%= class_names("d-flex flex-column gap-3", "h-100" => empty_last) %>">

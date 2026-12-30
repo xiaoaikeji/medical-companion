@@ -24,6 +24,9 @@ class SharedTasksTest < ActionDispatch::IntegrationTest
     get admins_tasks_path(filters)
     assert_response :ok
     assert_select "tbody tr", count: 3
+    # Business numbers never split in the middle; the cell may wrap below its label instead.
+    assert_select "tbody td:nth-child(4) > span.text-nowrap", text: @row.order_no, count: 3
+    assert_select "tbody td:nth-child(4).text-break", count: 0
     assert_match "no-store", response.headers["Cache-Control"]
     assert_no_secrets
     ids = [ "complaint-#{@claim['no']}", "low-#{@review[:id]}", "appeal-#{@appeal['no']}" ]

@@ -271,6 +271,7 @@ class AppointmentPassReturnTest < ActionDispatch::IntegrationTest
       get admins_order_path(@row, origin.merge(pass_number: @number, pass_decision: "approve"))
       assert_response :success
       assert_select "#pass-review select[data-enhanced-select]", count: 1
+      assert_select "#pass-review .modal-footer [data-admin-submit]", text: "核准退次"
       assert_select "#pass-returns > #return-#{@number}.card > .card-header .btn:not(.btn-sm)", count: 2
       assert_select "#pass-review", text: /按建议 · 普通会员/
       assert_select "#pass-review", text: /#{NOTE}/
@@ -291,6 +292,7 @@ class AppointmentPassReturnTest < ActionDispatch::IntegrationTest
     follow_redirect!
     assert_select "#pass-returns", text: /已退回一次/
     assert_select "#pass-returns", text: /已冲回 1 次/
+    assert_equal %w[申请信息 审核处理 办理结果], css_select("#return-#{@number} [data-field-group]").map { _1["data-field-group"] }
     assert_select "#pass-returns form", count: 0
     post submit, params: { pass_return: changes }
     assert_response :unprocessable_content

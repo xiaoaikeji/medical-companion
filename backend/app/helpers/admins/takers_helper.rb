@@ -93,6 +93,23 @@ module Admins::TakersHelper
     end
   end
 
+  # Tabler stars; a partial star clips a filled copy across the glyph (x 2–22 of 24).
+  def taker_rating_stars(value, label: nil)
+    stars = (0..4).map do |index|
+      part = (value - index).clamp(0, 1)
+      filled = render("layouts/admins/icon", name: :star, icon_class: "icon-filled")
+      next filled if part >= 1
+
+      empty = render("layouts/admins/icon", name: :star, icon_class: "text-secondary")
+      next empty if part <= 0
+
+      right = (100 - (2 + 20 * part) * 100 / 24.0).round(2)
+      overlay = tag.span(filled, class: "position-absolute top-0 start-0 d-inline-flex", style: "clip-path: inset(0 #{right}% 0 0)")
+      tag.span(safe_join([ empty, overlay ]), class: "position-relative d-inline-flex")
+    end
+    tag.span(safe_join(stars), class: "d-inline-flex", style: "color: var(--tblr-yellow)", role: ("img" if label), aria: { label: label, hidden: (true unless label) })
+  end
+
   def taker_badge(record)
     tone = %w[warning success danger secondary info].fetch(record.status)
     tag.span(record.status_label, class: "badge bg-#{tone}-lt")

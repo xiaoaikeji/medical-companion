@@ -11,9 +11,14 @@
         <%= render "layouts/admins/icon", name: :eye, icon_class: "icon-sm" %><span>展开明细</span>
       </button>
     </div>
-    <div class="text-secondary small mb-1">申请理由</div>
-    <p class="h3"><%= reason %></p>
-    <div class="d-flex align-items-center justify-content-between gap-2"><%= covered ? "办理内容" : "申请金额" %><strong class="h2 mb-0"><%= applied %></strong></div>
+    <% if local_assigns[:inline_reason] %>
+      <%= render "admins/shared/field_rows", full: ["申请理由", "申请金额"],
+            fields: { "申请理由" => reason, "申请金额" => tag.strong(applied, class: "h2 mb-0") } %>
+    <% else %>
+      <div class="text-secondary small mb-1">申请理由</div>
+      <p class="h3"><%= reason %></p>
+      <div class="d-flex align-items-center justify-content-between gap-2"><%= covered ? "办理内容" : "申请金额" %><strong class="h2 mb-0"><%= applied %></strong></div>
+    <% end %>
     <div id="review-details" class="d-none d-md-block">
       <hr class="my-3">
       <% unless covered %>

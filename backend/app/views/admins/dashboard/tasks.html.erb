@@ -40,7 +40,7 @@
       <thead><tr>
         <th scope="col" class="list-column-id px-2 text-nowrap">ID</th>
         <% %w[待办事项 事项编号 业务单号 来源应用 办理进度 相关时限 发生时间].each do |label| %>
-          <th scope="col" class="px-2"><%= label %></th>
+          <th scope="col" class="px-2 px-xl-1 px-xxl-2"><%= label %></th>
         <% end %>
         <th scope="col" class="px-2 w-1">操作</th>
       </tr></thead>
@@ -65,13 +65,13 @@
               <% if late %><span class="d-xl-none text-danger">投诉超时</span><% end %>
               <span class="<%= class_names(kind == "notice" ? "text-sm-nowrap" : "text-nowrap", "d-none d-xl-inline" => late) %>"><%= label %></span>
             </td>
-            <td class="<%= class_names("px-2", "marketing-summary" => !summarize_order) %>" data-label="编号"><span class="<%= number.to_s.size > 12 ? 'text-break text-xxl-nowrap' : 'text-nowrap' %>"><%= number || "—" %></span></td>
-            <td class="<%= class_names("ps-1 pe-0 px-sm-2 gap-1 text-break text-xxl-nowrap", "marketing-summary" => summarize_order) %>" data-label="<%= kind == "notice" ? "" : "订单" %>"><span class="<%= 'text-nowrap' if kind == 'notice' %>"><%= row.related_count > 1 ? "—" : row.order_no %></span></td>
-            <td class="px-2 col-xl-1 col-xxl-2" data-label="来源应用"><div class="flex-fill min-w-0"><%= render "admins/shared/list_text", fit: true, text: row.app_id ? @apps[row.app_id] : "多个应用" %></div></td>
-            <td class="<%= class_names("marketing-status", row.task_progress ? "px-0 px-sm-2" : "px-2") %>">
+            <td class="<%= class_names("px-2 px-xl-1 px-xxl-2", "marketing-summary" => !summarize_order) %>" data-label="编号"><span class="<%= number.to_s.size > 12 ? 'text-break text-xxl-nowrap' : 'text-nowrap' %>"><%= number || "—" %></span></td>
+            <td class="<%= class_names("ps-1 pe-0 px-sm-2 px-xl-1 px-xxl-2 flex-wrap gap-1", "marketing-summary" => summarize_order) %>" data-label="<%= kind == "notice" ? "" : "订单" %>"><span class="text-nowrap"><%= row.related_count > 1 ? "—" : row.order_no %></span></td>
+            <td class="px-2 px-xl-1 px-xxl-2 col-xl-1" data-label="来源应用"><div class="flex-fill min-w-0"><%= render "admins/shared/list_text", fit: true, text: row.app_id ? @apps[row.app_id] : "多个应用" %></div></td>
+            <td class="<%= class_names("marketing-status px-xl-1 px-xxl-2", row.task_progress ? "px-0 px-sm-2" : "px-2") %>">
               <span class="<%= class_names("badge", "bg-#{color}-lt", "px-1 px-sm-2" => row.task_progress.present?) %>"><%= state %></span>
             </td>
-            <td class="px-2" data-label="<%= row.deadline ? '原截止时间' : '办理时限' %>">
+            <td class="px-2 px-xl-1 px-xxl-2" data-label="<%= row.deadline ? '原截止时间' : '办理时限' %>">
               <% if row.deadline %>
                 <span class="text-nowrap text-danger"><%= admin_list_time(Time.zone.iso8601(row.deadline)) %></span>
               <% elsif kind != "complaint" %>
@@ -87,7 +87,7 @@
                 </div>
               <% end %>
             </td>
-            <td class="px-2 text-nowrap" data-label="发生时间"><%= row.opened_at ? admin_list_time(Time.zone.iso8601(row.opened_at)) : "—" %></td>
+            <td class="px-2 px-xl-1 px-xxl-2 text-nowrap" data-label="发生时间"><%= row.opened_at ? admin_list_time(Time.zone.iso8601(row.opened_at)) : "—" %></td>
             <td class="px-2 marketing-actions">
               <%= task_detail_link(row, @context.merge(anchor: anchor)) %>
             </td>

@@ -59,6 +59,11 @@ class AppointmentResponseTest < ActionDispatch::IntegrationTest
   test "decline releases only one round, manual re-invites and unique outcomes count independently" do
     row = issued(manual: true)
     assert_nil Flow.statistics(Order.all, @taker)[:rate]
+    sign_in create_authorized_admin!(username: "chartops", role: "operator")
+    get admins_taker_path(@taker)
+    assert_select "#responses", text: /暂无数据/
+    assert_select "#responses [role=img][aria-label='暂无接单统计']"
+    assert_select "#responses .progress-bar", count: 0
     old = round(row)
     as_worker do
       assert_raises(Catalog::Error) { respond(row, :decline, "phone") }
@@ -81,6 +86,12 @@ class AppointmentResponseTest < ActionDispatch::IntegrationTest
     assert_equal [ 1, 1, 1 ], stats.values_at(:accepted, :declined, :expired)
     assert_in_delta 33.333, stats[:rate], 0.01
     assert_nil Flow.statistics(Order.none, @taker)[:rate]
+    get admins_taker_path(@taker)
+    assert_select "a[data-taker-metric][href='#responses']", text: /接单.*1 次/m
+    assert_select "#responses [role=img][aria-label='接单 1 次，主动拒接 1 次，接单超时 1 次']"
+    assert_select "#responses .progress-bar[style='width: 33.3333%']", count: 3
+    assert_select "#responses [data-outcome-label=expired] dd", text: "1 次"
+    assert_select "#responses", text: /合计\s*3 次.*拒接率\s*33\.33%/m
     assert_equal "pending_confirmation", row.reload.status
     assert_equal "unconfirmed", Materials.state(row)
   end
@@ -96,6 +107,11 @@ class AppointmentResponseTest < ActionDispatch::IntegrationTest
     assert_equal "held", card.pass_entries.sole.state
     assert_nil card.reload.activated_at
     assert_raises(Catalog::Error) { invite(row) }
+    sign_in create_authorized_admin!(username: "singleops", role: "operator")
+    get admins_taker_path(@taker)
+    assert_select "#responses .progress-bar", count: 1
+    assert_select "#responses .progress-bar.bg-danger[data-outcome=declined][style='width: 100.0%']"
+    assert_select "#responses", text: /拒接率\s*100%/m
   end
 
   test "a real accepted round gates each document and saving missing data does not grant it" do
