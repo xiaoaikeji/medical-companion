@@ -91,6 +91,7 @@ function mountSkills(options = {}) {
 
   const storeSource = stripModule('store/staff.js')
   const pageSource = read('pages/staff/skills.vue')
+    .replace(/^[ \t]*\/\/ #ifndef PEIZHEN_PREVIEW[\s\S]*?^[ \t]*\/\/ #endif.*$/gm, '')
     .split('</script>')[0]
     .replace('<script setup>', '')
     .replace(/^import [\s\S]*? from '[^']+'\s*$/gm, '')

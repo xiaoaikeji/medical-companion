@@ -1,9 +1,10 @@
 <script setup>
+import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
+// #ifdef PEIZHEN_PREVIEW
 import { ref, computed, watch } from 'vue'
 import { onLoad, onHide } from '@dcloudio/uni-app'
 import { useStaff, nameFor, shortTime } from '@/store/staff.js'
 import { records, back, toast } from '@/store/local.js'
-import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
 import { scheduleChange, copy, dateKey, ranges, weekday, hm, parseTime, midnight, heldBy, workEnd } from '@/utils/schedule.js'
 import { day, localTime } from '@/utils/format.js'
 import { finish } from '@/utils/booking.js'
@@ -149,8 +150,52 @@ function check(restore = false, token) {
 function confirm(event) {
   if (preview.value) check(preview.value.restore, Number(event.currentTarget.dataset.id))
 }
+// #endif
+// #ifndef PEIZHEN_PREVIEW
+import LiveEditor from './components/live_editor.vue'
+import { useLiveShiftEditor } from './live-shifts.js'
+const {
+  ready,
+  loading,
+  error,
+  reload,
+  routeDay,
+  routeInvalid,
+  editorView,
+  draftMode,
+  draftSlots,
+  previewView,
+  confirmOpen,
+  formError,
+  notice,
+  noticeTone,
+  needsVerification,
+  readbackWarning,
+  previewing,
+  submitting,
+  reloading,
+  busy,
+  canEdit,
+  setMode,
+  addSlot,
+  removeSlot,
+  setSlotStart,
+  setSlotEnd,
+  setSlotRestriction,
+  toggleSlotService,
+  removeUnknownService,
+  requestPreview,
+  openConfirm,
+  cancelConfirm,
+  confirmSave,
+  acknowledgeVerification,
+  reloadEditor,
+  goBack,
+} = useLiveShiftEditor()
+// #endif
 </script>
 <template>
+  <!-- #ifdef PEIZHEN_PREVIEW -->
   <page-meta :page-style="preview ? 'overflow:hidden' : ''" />
   <view v-if="secondAppearance" class="care-page bc care-second">
     <view class="care-header"><custom-page-header back title="编辑时段" /></view>
@@ -248,8 +293,85 @@ function confirm(event) {
     <view class="care-header"><custom-page-header back title="编辑时段" /></view>
     <custom-page-status compact theme-class="care-state" kind="empty" title="当前无法编辑，请从我的排班重新进入。" />
   </view>
+  <!-- #endif -->
+  <!-- #ifndef PEIZHEN_PREVIEW -->
+  <page-meta :page-style="confirmOpen ? 'overflow:hidden' : ''" />
+  <view class="care-page bc" :class="{ 'care-second': secondAppearance, 'care-third': thirdAppearance }">
+    <view class="care-header">
+      <custom-page-header :inverse="!secondAppearance && !thirdAppearance" back title="编辑排班" />
+    </view>
+    <view v-if="readbackWarning && !ready && error" class="bc-alert bc-spaced" role="alert">{{ readbackWarning }}</view>
+    <custom-page-status
+      v-if="loading"
+      compact
+      theme-class="care-state"
+      kind="loading"
+      title="正在读取排班…"
+    />
+    <custom-page-status
+      v-else-if="error"
+      compact
+      theme-class="care-state"
+      kind="error"
+      :title="error"
+      primary="重新加载"
+      @primary="reloadEditor"
+    />
+    <custom-page-status
+      v-else-if="routeInvalid"
+      compact
+      theme-class="care-state"
+      kind="empty"
+      title="排班参数无效"
+      description="请从我的排班页面选择有效日期或每周星期后重新进入。"
+      primary="返回排班"
+      @primary="goBack"
+    />
+    <live-editor class="live-edit-content"
+      v-else-if="ready && editorView"
+      :editor="editorView"
+      :draft-mode="draftMode"
+      :draft-slots="draftSlots"
+      :preview="previewView"
+      :confirm-open="confirmOpen"
+      :form-error="formError"
+      :notice="notice"
+      :notice-tone="noticeTone"
+      :needs-verification="needsVerification"
+      :previewing="previewing"
+      :submitting="submitting"
+      :reloading="reloading"
+      :can-edit="canEdit"
+      :second-appearance="!!secondAppearance"
+      @mode="setMode"
+      @add-slot="addSlot"
+      @remove-slot="removeSlot"
+      @start="setSlotStart"
+      @end="setSlotEnd"
+      @restrict="setSlotRestriction"
+      @toggle-service="toggleSlotService"
+      @remove-unknown="removeUnknownService"
+      @preview="requestPreview"
+      @open-confirm="openConfirm"
+      @cancel-confirm="cancelConfirm"
+      @confirm-save="confirmSave"
+      @acknowledge="acknowledgeVerification"
+      @reload="reloadEditor"
+    />
+    <custom-page-status
+      v-else
+      compact
+      theme-class="care-state"
+      kind="empty"
+      title="当前暂不可编辑排班"
+      primary="重新加载"
+      @primary="reloadEditor"
+    />
+  </view>
+  <!-- #endif -->
 </template>
 <style scoped>
+/* #ifdef PEIZHEN_PREVIEW */
 .review { overflow-wrap:anywhere; line-height:1.6; font-size:max(14px,27rpx); font-variant-numeric:tabular-nums; }
 .summary { font-weight:650; font-size:max(15px,30rpx); }
 .summary-slot { padding:14rpx 0; }
@@ -266,4 +388,5 @@ function confirm(event) {
 }
 .care-third .bc-row .bc-link { display:flex; align-items:center; min-height:44px; white-space:nowrap; }
 .care-third .summary-slot { border-color:var(--care-border); }
+/* #endif */
 </style>

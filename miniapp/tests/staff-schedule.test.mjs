@@ -10,6 +10,7 @@ import { day, minute, localTime } from '../utils/format.js'
 import { services } from '../mock/services.js'
 
 const script = (file) => readFileSync(new URL('../' + file, import.meta.url), 'utf8')
+  .replace(/^[ \t]*\/\/ #ifndef PEIZHEN_PREVIEW[\s\S]*?^[ \t]*\/\/ #endif.*$/gm, '')
   .split('</script>')[0].replace('<script setup>', '')
   .replace(/^import [\s\S]*? from '[^']+'\s*$/gm, '').replace(/^export /gm, '')
 const plain = (value) => JSON.parse(JSON.stringify(value))

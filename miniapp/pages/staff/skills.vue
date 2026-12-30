@@ -1,7 +1,8 @@
 <script setup>
+import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
+// #ifdef PEIZHEN_PREVIEW
 import { computed, ref, watch } from 'vue'
 import { onUnload } from '@dcloudio/uni-app'
-import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
 import { demoMode } from '@/store/session.js'
 import { useStaff, nameFor } from '@/store/staff.js'
 import { renew, reviewProof, dateKey, toMs } from '@/utils/schedule.js'
@@ -570,8 +571,59 @@ function previewBlock(index) {
   p.value.blocked = i ? [] : [p.value.projects[0]]
   toast(i ? '开发预览：已恢复平台权限' : '开发预览：已模拟平台限制第一项')
 }
+// #endif
+// #ifndef PEIZHEN_PREVIEW
+import { useLiveSkills } from './live-skills.js'
+import LiveSkills from './components/live_skills.vue'
+const {
+  loading,
+  error,
+  canView,
+  statusTitle,
+  needsReload,
+  busy,
+  modalOpen,
+  profile,
+  summary,
+  skills,
+  projects,
+  projectsHasMore,
+  loadingMoreProjects,
+  projectsMoreError,
+  notice,
+  noticeTone,
+  activeSkill,
+  draftPhoto,
+  draftPhotoBroken,
+  draftExpiryDate,
+  draftExpiryPreview,
+  draftExpiryPast,
+  todayKey,
+  skillFormError,
+  skillErrorField,
+  pickingPhoto,
+  submittingSkill,
+  pendingProjectConfirm,
+  submittingProject,
+  busyProjectId,
+  reloadPage,
+  loadMoreProjects,
+  openSkillSubmit,
+  closeSkillModal,
+  chooseSkillPhoto,
+  clearSkillPhoto,
+  markDraftPhotoBroken,
+  setSkillExpiry,
+  clearSkillExpiry,
+  submitSkill,
+  requestProjectPreference,
+  cancelProjectConfirm,
+  confirmProjectPreference,
+} = useLiveSkills()
+// #endif
 </script>
 <template>
+  <!-- #ifdef PEIZHEN_PREVIEW -->
   <page-meta :page-style="(secondAppearance ? bCertId : cert) ? 'overflow:hidden' : ''" />
   <view v-if="secondAppearance" class="care-page care-second bc care-work b-skills-page">
     <view class="care-header"><custom-page-header back title="技能与接单偏好" /></view>
@@ -771,8 +823,72 @@ function previewBlock(index) {
     <view class="care-header"><custom-page-header back title="技能与接单偏好" /></view>
     <custom-page-status compact theme-class="care-state" kind="empty" title="当前无法查看，请返回核对服务人员身份。" />
   </view>
+  <!-- #endif -->
+  <!-- #ifndef PEIZHEN_PREVIEW -->
+  <page-meta :page-style="modalOpen ? 'overflow:hidden' : ''" />
+  <view
+    class="care-page bc live-skills-page"
+    :class="{ 'care-second': secondAppearance, 'care-third': thirdAppearance }"
+  >
+    <view class="care-header">
+      <custom-page-header :inverse="!secondAppearance && !thirdAppearance" back title="技能与接单偏好" />
+    </view>
+    <LiveSkills class="live-skills-content"
+      v-if="canView"
+      :profile="profile"
+      :summary="summary"
+      :skills="skills"
+      :projects="projects"
+      :projects-has-more="projectsHasMore"
+      :loading-more-projects="loadingMoreProjects"
+      :projects-more-error="projectsMoreError"
+      :notice="notice"
+      :notice-tone="noticeTone"
+      :needs-reload="needsReload"
+      :busy="busy"
+      :second="secondAppearance"
+      :active-skill="activeSkill"
+      :draft-photo="draftPhoto"
+      :draft-photo-broken="draftPhotoBroken"
+      :draft-expiry-date="draftExpiryDate"
+      :draft-expiry-preview="draftExpiryPreview"
+      :draft-expiry-past="draftExpiryPast"
+      :today-key="todayKey"
+      :skill-form-error="skillFormError"
+      :skill-error-field="skillErrorField"
+      :picking-photo="pickingPhoto"
+      :submitting-skill="submittingSkill"
+      :pending-project-confirm="pendingProjectConfirm"
+      :submitting-project="submittingProject"
+      :busy-project-id="busyProjectId"
+      @reload="reloadPage"
+      @load-more-projects="loadMoreProjects"
+      @open-skill="openSkillSubmit"
+      @close-skill="closeSkillModal"
+      @choose-photo="chooseSkillPhoto"
+      @clear-photo="clearSkillPhoto"
+      @photo-error="markDraftPhotoBroken"
+      @change-expiry="setSkillExpiry"
+      @clear-expiry="clearSkillExpiry"
+      @submit-skill="submitSkill"
+      @request-project="requestProjectPreference"
+      @cancel-project="cancelProjectConfirm"
+      @confirm-project="confirmProjectPreference"
+    />
+    <custom-page-status
+      v-else
+      compact
+      theme-class="care-state"
+      :kind="loading ? 'loading' : error ? 'error' : 'page'"
+      :title="statusTitle"
+      :primary="!loading && error ? '重新加载' : ''"
+      @primary="reloadPage"
+    />
+  </view>
+  <!-- #endif -->
 </template>
 <style scoped>
+/* #ifdef PEIZHEN_PREVIEW */
 .care-work .footnote { text-align:center; margin-top:22px; color:#516f60; font-size:13px; }
 .validity { display:flex; align-items:center; flex-wrap:wrap; gap:6px; margin:5px 0 0; }
 .validity .expired { color:#a24328; background:#fff0e7; }
@@ -1089,4 +1205,10 @@ function previewBlock(index) {
 .care-third .validity .expired { color:#a13d1c; background:#fff0df; }
 .care-third .proof { color:var(--care-link); padding:0 16rpx; border-radius:44rpx; background:#edf9f8; }
 .care-third .bc-row .field-title { font-size:15px; }
+/* #endif */
+/* #ifndef PEIZHEN_PREVIEW */
+.live-skills-page {
+  padding-bottom: 0;
+}
+/* #endif */
 </style>
