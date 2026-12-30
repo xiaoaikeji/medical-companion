@@ -1,5 +1,6 @@
 <script setup>
 import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
+// #ifdef PEIZHEN_PREVIEW
 import { computed, ref, watch } from 'vue'
 import { demoMode } from '@/store/session.js'
 import { currentOrder } from '@/store/booking.js'
@@ -165,11 +166,46 @@ function send() {
   panel.value = false
   toast('已提交，进度以原笔记录为准')
 }
+// #endif
+// #ifndef PEIZHEN_PREVIEW
+import { useAfterSales } from './live-after.js'
+
+const {
+  tabs,
+  order,
+  tab,
+  originalRefunds,
+  benefitRequests,
+  passReturns,
+  supplements,
+  sectionLoading,
+  sectionError,
+  hasMoreSupplements,
+  supplementsLoadingMore,
+  supplementsMoreError,
+  selectedSegment,
+  segmentRefunds,
+  segmentLoaded,
+  segmentLoading,
+  segmentError,
+  message: statusText,
+  failed,
+  reload,
+  selectTab,
+  retrySection,
+  loadMoreSupplements,
+  selectSegment,
+  retrySegmentRefunds,
+} = useAfterSales()
+// #endif
 </script>
 <template>
+  <!-- #ifdef PEIZHEN_PREVIEW -->
   <page-meta :page-style="panel ? 'overflow:hidden' : ''" />
+  <!-- #endif -->
   <view class="care-page bc care-equity" :class="{ 'care-second': secondAppearance, 'adjust-third': thirdAppearance, 'case-third': thirdAppearance }">
     <view class="care-header"><custom-page-header :inverse="!secondAppearance && !thirdAppearance" back title="售后与退款" /></view>
+    <!-- #ifdef PEIZHEN_PREVIEW -->
     <template v-if="x && !o.legacy && ['已付款','权益结清'].includes(o.payment) && (o.kind || o.started || o.status === '已取消')">
       <view v-if="thirdAppearance" class="current">
         <view class="lead">{{ o.name }}<text>{{ o.status }}</text></view>
@@ -378,8 +414,160 @@ function send() {
         <view v-if="error" class="bc-alert">{{ error }}</view
         ><view class="bc-primary send" @tap="send">提交申请</view></custom-panel
       > </template
-    ><view v-else class="bc-card">未找到本人原交易</view></view
-  >
+    ><view v-else class="bc-card">未找到本人原交易</view>
+    <!-- #endif -->
+    <!-- #ifndef PEIZHEN_PREVIEW -->
+    <template v-if="order">
+      <view v-if="thirdAppearance" class="current">
+        <view class="lead">{{ order.name }}<text>{{ order.status }}</text></view>
+        <view>订单号 {{ order.no }}</view>
+      </view>
+      <view v-else class="bc-hero">
+        <view class="bc-between">
+          <text class="bc-head">{{ order.name }}</text>
+          <text class="gold">{{ order.status }}</text>
+        </view>
+        <view class="bc-sub">订单号 {{ order.no }}</view>
+      </view>
+      <view class="bc-card">
+        <view class="bc-title">原单概况</view>
+        <view class="bc-row">原单应付<text>{{ order.due }}</text></view>
+        <view class="bc-row">原单实付<text>{{ order.paid }}</text></view>
+        <view class="bc-row">原单已退<text>{{ order.refunded }}</text></view>
+        <view class="bc-row">退款状态<text class="bc-link status">{{ order.refundStatus }}</text></view>
+      </view>
+      <view class="bc-card">
+        <view class="bc-options live-tabs">
+          <view
+            v-for="item in tabs"
+            :key="item.key"
+            class="bc-chip bill live-tab"
+            :class="{ 'bc-on': tab === item.key }"
+            aria-role="button"
+            :aria-pressed="tab === item.key"
+            @tap="selectTab(item.key)"
+          >{{ item.label }}</view>
+        </view>
+      </view>
+      <view v-if="tab === 'original'" class="bc-card">
+        <view class="bc-title">原单退款记录</view>
+        <view class="bc-note">以下展示每笔申请金额，实际退款以原单已退及渠道结果为准。</view>
+        <view v-if="sectionLoading" class="bc-note">正在读取原单退款记录…</view>
+        <template v-else-if="sectionError">
+          <view class="bc-note">{{ sectionError }}</view>
+          <view class="bc-line live-retry" aria-role="button" @tap="retrySection">重新加载</view>
+        </template>
+        <view v-else-if="!originalRefunds.length" class="bc-note">暂无原单退款记录</view>
+        <view v-for="item in originalRefunds" :key="item.refundNo" class="bc-case">
+          <view class="bc-between" :class="{ 'case-head': thirdAppearance }">
+            <text :class="{ meta: thirdAppearance }">退款单 {{ item.refundNo }}</text>
+            <text class="bc-link status">{{ item.statusLabel }}</text>
+          </view>
+          <view class="bc-note">申请金额 {{ item.requestedLabel }}</view>
+          <view :class="thirdAppearance ? 'meta' : 'bc-note'">{{ item.requestedAt }} 提交</view>
+        </view>
+      </view>
+      <view v-else-if="tab === 'benefits'" class="bc-card">
+        <view class="bc-title">退分退券记录</view>
+        <view v-if="sectionLoading" class="bc-note">正在读取退分退券记录…</view>
+        <template v-else-if="sectionError">
+          <view class="bc-note">{{ sectionError }}</view>
+          <view class="bc-line live-retry" aria-role="button" @tap="retrySection">重新加载</view>
+        </template>
+        <view v-else-if="!benefitRequests.length" class="bc-note">暂无退分退券记录</view>
+        <view v-for="(item, idx) in benefitRequests" :key="idx" class="bc-case">
+          <view class="bc-between" :class="{ 'case-head': thirdAppearance }">
+            <text :class="{ meta: thirdAppearance }">{{ item.requestedAt }} 提交</text>
+            <text class="bc-link status">{{ item.statusLabel }}</text>
+          </view>
+          <view class="bc-note">退还积分 {{ item.creditedLabel }} · 优惠券 {{ item.couponLabel }}</view>
+          <view v-if="item.reviewedAt" :class="thirdAppearance ? 'meta' : 'bc-note'">审核时间 {{ item.reviewedAt }}</view>
+        </view>
+      </view>
+      <view v-else-if="tab === 'pass'" class="bc-card">
+        <view class="bc-title">退次记录</view>
+        <view v-if="sectionLoading" class="bc-note">正在读取退次记录…</view>
+        <template v-else-if="sectionError">
+          <view class="bc-note">{{ sectionError }}</view>
+          <view class="bc-line live-retry" aria-role="button" @tap="retrySection">重新加载</view>
+        </template>
+        <view v-else-if="!passReturns.length" class="bc-note">暂无退次记录</view>
+        <view v-for="(item, idx) in passReturns" :key="idx" class="bc-case">
+          <view class="bc-between" :class="{ 'case-head': thirdAppearance }">
+            <text>{{ item.name }}</text>
+            <text class="bc-link status">{{ item.statusLabel }}</text>
+          </view>
+          <view class="bc-note">服务分组 {{ item.group }}</view>
+          <view :class="thirdAppearance ? 'meta' : 'bc-note'">{{ item.requestedAt }} 提交</view>
+          <view v-if="item.reviewedAt" :class="thirdAppearance ? 'meta' : 'bc-note'">审核时间 {{ item.reviewedAt }}</view>
+        </view>
+      </view>
+      <template v-else-if="tab === 'supplements'">
+        <view class="bc-card">
+          <view class="bc-title">加时补款分段</view>
+          <view v-if="sectionLoading" class="bc-note">正在读取加时补款记录…</view>
+          <template v-else-if="sectionError">
+            <view class="bc-note">{{ sectionError }}</view>
+            <view class="bc-line live-retry" aria-role="button" @tap="retrySection">重新加载</view>
+          </template>
+          <view v-else-if="!supplements.length" class="bc-note">暂无加时补款记录</view>
+          <template v-else>
+            <view
+              v-for="seg in supplements"
+              :key="seg.number"
+              class="bc-case live-seg"
+              :class="{ 'live-seg-on': selectedSegment && selectedSegment.number === seg.number }"
+              aria-role="button"
+              @tap="selectSegment(seg.number)"
+            >
+              <view class="bc-between" :class="{ 'case-head': thirdAppearance }">
+                <text>补款单 {{ seg.number }}</text>
+                <text class="bc-link status">{{ seg.statusLabel }}</text>
+              </view>
+              <view class="bc-note">加时 {{ seg.minutes }} 分钟 · 应付 {{ seg.dueLabel }}</view>
+              <view class="bc-note">支付 {{ seg.paymentLabel }} · 退款 {{ seg.refundLabel }}</view>
+              <view class="bc-note">{{ seg.extensionReview ? '时长待核实' : seg.counted ? '已计入服务时长' : '未计入服务时长' }}</view>
+              <view :class="thirdAppearance ? 'meta' : 'bc-note'">创建 {{ seg.createdAt }}<text v-if="seg.scheduledAt"> · 预约 {{ seg.scheduledAt }}</text></view>
+              <view class="bc-note bc-link">{{ selectedSegment && selectedSegment.number === seg.number ? '已选中 · 下方查看本段退款' : '查看本段退款记录 ›' }}</view>
+            </view>
+            <view v-if="supplementsLoadingMore" class="bc-note">正在加载更多加时分段…</view>
+            <template v-else-if="supplementsMoreError">
+              <view class="bc-note">{{ supplementsMoreError }}</view>
+              <view class="bc-line live-retry" aria-role="button" @tap="loadMoreSupplements">重试加载更多</view>
+            </template>
+            <view v-else-if="hasMoreSupplements" class="bc-line live-retry" aria-role="button" @tap="loadMoreSupplements">加载更多加时分段</view>
+          </template>
+        </view>
+        <view v-if="selectedSegment" class="bc-card">
+          <view class="bc-title">加时分段退款记录</view>
+          <view class="bc-note">补款单 {{ selectedSegment.number }} · 加时 {{ selectedSegment.minutes }} 分钟 · 以下金额为本段申请金额</view>
+          <view v-if="segmentLoading" class="bc-note">正在读取本段退款记录…</view>
+          <template v-else-if="segmentError">
+            <view class="bc-note">{{ segmentError }}</view>
+            <view class="bc-line live-retry" aria-role="button" @tap="retrySegmentRefunds">重新加载</view>
+          </template>
+          <view v-else-if="segmentLoaded && !segmentRefunds.length" class="bc-note">该加时分段暂无退款记录</view>
+          <view v-for="item in segmentRefunds" :key="item.refundNo" class="bc-case">
+            <view class="bc-between" :class="{ 'case-head': thirdAppearance }">
+              <text :class="{ meta: thirdAppearance }">退款单 {{ item.refundNo }}</text>
+              <text class="bc-link status">{{ item.statusLabel }}</text>
+            </view>
+            <view class="bc-note">申请金额 {{ item.requestedLabel }}</view>
+            <view :class="thirdAppearance ? 'meta' : 'bc-note'">{{ item.requestedAt }} 提交</view>
+          </view>
+        </view>
+      </template>
+    </template>
+    <custom-page-status
+      v-else
+      compact
+      theme-class="care-state"
+      :title="statusText"
+      :primary="failed ? '重新加载' : ''"
+      @primary="reload"
+    />
+    <!-- #endif -->
+  </view>
 </template>
 
 <style scoped lang="scss">
@@ -399,4 +587,12 @@ function send() {
   .bc-title + .bc-case { padding-top:0; }
   .bc-case:last-child { padding-bottom:0; }
 }
+/* #ifndef PEIZHEN_PREVIEW */
+.care-page.bc { padding-bottom:calc(24rpx + env(safe-area-inset-bottom)); overflow-wrap:anywhere; }
+.live-tabs { flex-wrap:wrap; gap:12rpx; }
+.live-tab { flex:1 1 auto; text-align:center; padding:12rpx 18rpx; min-height:44px; display:flex; align-items:center; justify-content:center; }
+.live-retry { margin-top:16rpx; text-align:center; }
+.live-seg { border-radius:12rpx; padding:18rpx 16rpx; }
+.live-seg-on { background:var(--care-tint); }
+/* #endif */
 </style>

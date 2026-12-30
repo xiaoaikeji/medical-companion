@@ -42,7 +42,9 @@
     // #ifdef PEIZHEN_PREVIEW
     { "path": "pages/booking/pay", "style": { "navigationStyle": "custom" } },
     { "path": "pages/booking/result", "style": { "navigationStyle": "custom" } },
+    // #endif
     { "path": "pages/orders/after", "style": { "navigationStyle": "custom" } },
+    // #ifdef PEIZHEN_PREVIEW
     { "path": "pages/orders/review", "style": { "navigationStyle": "custom" } },
     { "path": "pages/orders/complaint", "style": { "navigationStyle": "custom" } },
     { "path": "pages/staff/income", "style": { "navigationStyle": "custom" } },
@@ -50,8 +52,8 @@
     // #endif
     { "path": "pages/orders/detail", "style": { "navigationStyle": "custom" } },
     { "path": "pages/booking/place", "style": { "navigationStyle": "custom" } },
-    // #ifdef PEIZHEN_PREVIEW
     { "path": "pages/orders/change", "style": { "navigationStyle": "custom" } },
+    // #ifdef PEIZHEN_PREVIEW
     { "path": "pages/orders/extra", "style": { "navigationStyle": "custom" } },
     // #endif
     {

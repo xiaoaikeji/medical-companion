@@ -37,23 +37,28 @@ function open(replies, { query = { no: number }, appearance = 'A', role = buyer,
   const initial = profile ? [] : [ok({ user_no: 'a' })]
   const session = accountRuntime('appointments', 'readAppointment', [...initial, ok(role), ...replies], saved)
   session.profile.value = profile
-  const hooks = {}, changes = []
+  const hooks = {}, changes = [], routes = []
   const ref = value => ({ value })
   const context = {
     ...session, ...display, localTime, ref, shallowRef: ref, computed: get => ({ get value() { return get() } }),
+    uni: { navigateTo: options => routes.push(options), showToast() {} },
     watch: (_, handler) => changes.push(handler), checkAppAccess: async () => {},
     secondAppearance: ref(appearance === 'B'), thirdAppearance: ref(appearance === 'C'),
     onLoad: fn => { hooks.load = fn }, onShow: fn => { hooks.show = fn },
     onHide: fn => { hooks.hide = fn }, onUnload: fn => { hooks.unload = fn },
   }
-  Object.assign(context, evaluate('request/account-page.js', context, 'readAccountItem,nonEmptyText,nonNegativeInt,parseTimestamp'))
+  Object.assign(context, evaluate('request/account-page.js', context, 'readAccountItem,postAppointmentAction,nonEmptyText,nonNegativeInt,parseTimestamp'))
   Object.assign(context, evaluate('request/appointment-progress.js', context, 'readAppointmentMaterials,readAppointmentCompletion'))
   Object.assign(context, evaluate('request/appointment-feedback-status.js', context, 'readAppointmentFeedbackStatus'))
+  Object.assign(context, evaluate('request/appointment-cancellation.js', context, 'cancelAppointment'))
+  Object.assign(context, evaluate('request/appointment-completion.js', context, 'confirmAppointmentCompletion'))
+  Object.assign(context, evaluate('pages/orders/live-actions.js', context, 'useBuyerActions'))
   const { useAppointmentDetail } = evaluate(logic, context, 'useAppointmentDetail')
   const ui = evaluate(page, { ...context, currentOrder: useAppointmentDetail },
-    'order,journey,progress,progressError,statusText,failed,reload,itemized,showDetails,joinedQuote')
+    'order,journey,progress,progressError,statusText,failed,reload,itemized,showDetails,joinedQuote,' +
+    'buyerView,begin,dismiss,pick,write,submit,check,canChange,openSection')
   hooks.load(query)
-  return { ...session, ...ui, ...hooks, changed: () => changes.forEach(fn => fn()),
+  return { ...session, ...ui, ...hooks, routes, changed: () => changes.forEach(fn => fn()),
     paths: () => session.calls.map(call => call.url.split('/testA/')[1]) }
 }
 
@@ -231,8 +236,11 @@ test('三套外观复用定稿和原图位，预览保留原操作，正式只�
   assert.doesNotMatch(preview, /live-detail|progressError/)
   assert.match(live, /useAppointmentDetail as currentOrder/)
   assert.match(live, /:trip="journey"/)
-  assert.doesNotMatch(live, /store\/(?:local|booking|orders)|\/mock\/|navigateTo|switchTab|requestPayment|setStorage|待补时间|待确认地点/)
-  assert.deepEqual(live.match(/@tap="[^"]+"/g), ['@tap="reload"'])
+  assert.doesNotMatch(live, /store\/(?:local|booking|orders)|\/mock\/|switchTab|requestPayment|setStorage|待补时间|待确认地点/)
+  assert.equal(live.match(/uni\.navigateTo\(/g)?.length, 1)
+  assert.deepEqual(live.match(/@tap="[^"]+"/g), [
+    '@tap="reload"', `@tap="openSection('change')"`, `@tap="openSection('after')"`,
+  ])
   for (const path of new Set(live.match(/\/static\/care\/[\w./-]+\.(?:svg|png)/g))) {
     assert.ok(readFileSync(new URL('..' + path, import.meta.url)).length, path)
   }
@@ -243,6 +251,31 @@ test('三套外观复用定稿和原图位，预览保留原操作，正式只�
 
 const paid = { payment_status: 'paid', paid: 15901, version: 7 }
 const waiting = { ...paid, status: 'pending_confirmation' }
+test('本单入口只携带原编号，防止重复跳转、失权或旧弹层下修改资料', async () => {
+  const ui = open([row(waiting), ok(materials), row({})])
+  ui.openSection('change')
+  await ui.show()
+  assert.equal(ui.canChange.value, true)
+  ui.openSection('change?no=000000000000')
+  ui.begin('cancel')
+  ui.openSection('after')
+  assert.equal(ui.routes.length, 0)
+  ui.dismiss()
+  ui.openSection('change')
+  ui.openSection('after')
+  assert.deepEqual(ui.routes.map(r => r.url), ['/pages/orders/change?no=' + number])
+  ui.hide()
+  await ui.show()
+  assert.equal(ui.canChange.value, false)
+  ui.openSection('change')
+  ui.openSection('after')
+  assert.deepEqual(ui.routes.map(r => r.url), ['/pages/orders/change?no=' + number, '/pages/orders/after?no=' + number])
+  ui.routes[1].fail()
+  ui.profile.value = { user_no: 'another' }
+  ui.openSection('after')
+  assert.equal(ui.routes.length, 2)
+  assert.equal(ui.order.value, null)
+})
 const due = '2026-12-31T01:00:00.000Z'
 const materials = { number, version: 7, progress: 'missing', required: [1, 2], missing: [1], pending: [1, 2], due_at: due }
 const submitted = { ...paid, status: 'pending_completion' }
@@ -396,4 +429,190 @@ test('入口状态失去确认立即收回旧单，恢复后重新读，履约�
   assert.match(denied.statusText.value, /身份已变化/)
   await denied.reload()
   assert.equal(denied.calls.length, 4)
+})
+
+const closing = { number, version: 1, state: 'closing', requested_at: '2026-12-30T01:00:00.000Z', closed_at: null }
+const confirmed = {
+  number, version: 8, state: 'completed',
+  completed_at: completed.completed_at, review_due_at: '2027-01-06T08:00:00.000Z',
+}
+const posts = ui => ui.calls.filter(call => call.method === 'POST')
+const view = ui => ui.buyerView.value
+function chooseCancel(ui, note = '') {
+  ui.begin('cancel')
+  ui.pick('time')
+  ui.write(note)
+}
+const pendingCompletion = (...replies) => open([row(submitted), ok(completion), ok(feedback), ...replies])
+
+test('取消入口只对可核实的未开始原单开放，不兼容的款项与退款状态关闭', async () => {
+  const paidRow = { payment_status: 'paid', paid: 15901 }
+  for (const [fields, expected] of [
+    [{ status: 'coordinating', amount_due: null, scheduled_at: null }, true],
+    [{}, true],
+    [{ payment_status: 'paying' }, true],
+    [{ status: 'pending_settlement', payment_status: 'settling' }, true],
+    [{ status: 'pending_confirmation', ...paidRow }, true],
+    [{ status: 'scheduled', payment_status: 'covered', amount_due: 0 }, true],
+    [{ payment_status: 'paying', paid: null }, false],
+    [{ payment_status: 'review' }, false],
+    [{ status: 'scheduled' }, false],
+    [{ status: 'scheduled', ...paidRow, paid: null }, false],
+    [{ status: 'scheduled', ...paidRow, refund_status: 'processing' }, false],
+    [{ status: 'in_service', ...paidRow }, false],
+    [{ status: 'pending_completion', ...paidRow }, false],
+    [{ status: 'completed', ...paidRow }, false],
+    [{ status: 'cancelled', payment_status: 'closed' }, false],
+  ]) {
+    const ui = open([row(fields)])
+    await ui.show()
+    assert.equal(view(ui).canCancel, expected, JSON.stringify(fields))
+    assert.equal(view(ui).canConfirm, false)
+  }
+})
+
+test('取消需选原因并最终确认，连点只写一次，closing 回执后重读原单且不再重复取消', async () => {
+  const wait = delayed(ok(closing))
+  const ui = open([row(), wait.handler, row({ version: 1 }), row({ version: 1 })])
+  await ui.show()
+  await ui.submit()
+  chooseCancel(ui, '电话 13800000000')
+  await ui.submit()
+  assert.ok(view(ui).error)
+  ui.write('  改天  ')
+  assert.equal(posts(ui).length, 0)
+  const first = ui.submit()
+  const second = ui.submit()
+  await wait.started
+  ui.begin('cancel')
+  assert.equal(view(ui).panel, null)
+  wait.release()
+  await Promise.all([first, second])
+  assert.equal(posts(ui).length, 1)
+  assert.deepEqual(plain(posts(ui)[0].data), { reason: 'time', note: '改天', version: 0 })
+  assert.equal(posts(ui)[0].header['X-Role-Version'], buyer.role_version)
+  assert.deepEqual(ui.paths(), ['session/role', path, path + '/cancellation', path])
+  assert.equal(ui.order.value.status, '待支付')
+  assert.equal(view(ui).canCancel, false)
+  assert.match(view(ui).notice, /待核实/)
+  await ui.check()
+  assert.equal(view(ui).canCancel, false)
+})
+
+test('断网、冲突和矛盾回执不自动重试，须手动核对新读取的原单', async () => {
+  for (const bad of [Error('offline'), { statusCode: 409, data: { message: '隐私' } },
+    ok({ ...closing, number: '111122223333' }), ok({ ...closing, version: 0 })]) {
+    const ui = open([row(), bad, row({ version: 2 })])
+    await ui.show()
+    chooseCancel(ui)
+    await ui.submit()
+    assert.equal(posts(ui).length, 1)
+    assert.equal(view(ui).canCancel, false)
+    assert.equal(view(ui).canCheck, true)
+    assert.doesNotMatch(view(ui).notice, /隐私/)
+    ui.begin('cancel')
+    assert.equal(view(ui).panel, null)
+    await ui.check()
+    assert.equal(view(ui).canCancel, true)
+    assert.equal(view(ui).notice, '')
+    assert.equal(posts(ui).length, 1)
+  }
+  for (const statusCode of [403, 404]) {
+    const ui = open([row(), { statusCode, data: {} }])
+    await ui.show()
+    chooseCancel(ui)
+    await ui.submit()
+    assert.equal(ui.order.value, null)
+    assert.equal(ui.statusText.value, '当前订单不可访问')
+  }
+})
+
+test('最终确认前身份、账号、应用或配置变化时不发送写请求', async () => {
+  for (const change of [ui => ui.hide(), ui => ui.unload(), ui => { ui.unverifiedRenewals.value++ },
+    ui => { ui.profile.value = { user_no: 'b' } }, ui => { ui.app.value = 'testB' },
+    ui => { ui.configurationStatus.value = 'loading' }, ui => ui.switchSessionRole(ui.currentBuyerRole(), 'staff')]) {
+    const ui = open([row(), ok(staff)])
+    await ui.show()
+    chooseCancel(ui, '改天')
+    await change(ui)
+    await ui.submit()
+    assert.equal(posts(ui).filter(call => call.url.endsWith('/cancellation')).length, 0)
+    assert.equal(view(ui).panel, null)
+    assert.equal(view(ui).note, '')
+    assert.equal(view(ui).canCancel, false)
+  }
+})
+
+test('写入途中隐藏或配置复核，迟到结果不回填并要求核对', async () => {
+  for (const interrupt of [
+    async ui => { ui.hide(); await ui.show() },
+    async ui => {
+      ui.configurationStatus.value = 'loading'
+      ui.changed()
+      ui.configurationStatus.value = 'ready'
+      await ui.reload()
+    },
+  ]) {
+    const wait = delayed(Error('offline'))
+    const ui = open([row(), wait.handler, row(), row()])
+    await ui.show()
+    chooseCancel(ui)
+    const pending = ui.submit()
+    await wait.started
+    await interrupt(ui)
+    assert.equal(view(ui).canCancel, false)
+    wait.release()
+    await pending
+    assert.equal(view(ui).canCancel, false)
+    assert.equal(view(ui).canCheck, true)
+    await ui.check()
+    assert.equal(view(ui).canCancel, true)
+    assert.equal(posts(ui).length, 1)
+  }
+})
+
+test('仅同版本、未暂停且有截止时间的完成进度可确认，成功后重读原单', async () => {
+  for (const progress of [ok({ ...completion, paused: true, due_at: null }), ok({ ...completion, version: 8 }),
+    { statusCode: 404 }, Error('offline')]) {
+    const ui = open([row(submitted), progress, hidden])
+    await ui.show()
+    assert.equal(view(ui).canConfirm, false)
+  }
+  const ui = pendingCompletion(ok(confirmed), row({ ...completed, version: 8 }),
+    ok({ ...done, version: 8 }), ok({ ...feedback, version: 8 }))
+  await ui.show()
+  assert.equal(view(ui).canConfirm, true)
+  ui.begin('confirm')
+  assert.equal(posts(ui).length, 0)
+  await Promise.all([ui.submit(), ui.submit()])
+  assert.equal(posts(ui).length, 1)
+  assert.ok(posts(ui)[0].url.endsWith(path + '/completion/confirm'))
+  assert.deepEqual(plain(posts(ui)[0].data), { version: 7 })
+  assert.equal(ui.order.value.status, '已完成')
+  assert.equal(view(ui).canConfirm, false)
+  assert.equal(view(ui).notice, '')
+})
+
+test('确认完成结果未知或重读矛盾时不重复提交；途中换身份收回页面', async () => {
+  for (const reply of [Error('offline'), ok(confirmed)]) {
+    const ui = pendingCompletion(reply, row(submitted), ok(completion), ok(feedback))
+    await ui.show()
+    ui.begin('confirm')
+    await ui.submit()
+    assert.equal(view(ui).canConfirm, false)
+    assert.equal(view(ui).canCheck, true)
+    assert.equal(posts(ui).length, 1)
+  }
+  const wait = delayed(ok(confirmed))
+  const ui = pendingCompletion(wait.handler, ok(staff))
+  await ui.show()
+  ui.begin('confirm')
+  const pending = ui.submit()
+  await wait.started
+  await ui.switchSessionRole(ui.currentBuyerRole(), 'staff')
+  wait.release()
+  await pending
+  assert.equal(ui.order.value, null)
+  assert.equal(view(ui).canConfirm, false)
+  assert.match(ui.statusText.value, /身份已变化/)
 })

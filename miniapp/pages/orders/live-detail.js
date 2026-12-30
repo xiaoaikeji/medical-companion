@@ -8,6 +8,7 @@ import { readAppointment } from '@/request/appointments.js'
 import { readAppointmentMaterials, readAppointmentCompletion } from '@/request/appointment-progress.js'
 import { readAppointmentFeedbackStatus } from '@/request/appointment-feedback-status.js'
 import { states, payments, refunds, amount } from './display.js'
+import { useBuyerActions } from './live-actions.js'
 
 const materials = { none: '无需材料', missing: '待补材料', waiting: '接单后授权', consent: '待逐项授权', ready: '材料已齐' }
 const time = value => localTime(Date.parse(value))
@@ -41,6 +42,8 @@ export function useAppointmentDetail() {
   })
   const progress = shallowRef([])
   const progressError = ref('')
+  const canChange = ref(false)
+  let opening = false
   const blocked = ref('')
   const problem = ref('')
   const failed = computed(() => !!problem.value)
@@ -49,9 +52,16 @@ export function useAppointmentDetail() {
   let owner = profile.value?.user_no
   let role = currentBuyerRole()
   let number, visible = false, epoch = 0
+  const actions = useBuyerActions({
+    ticket: () => epoch, current, reload, stop,
+    asBuyer: (action, ...args) => asBuyer(role, action, ...args),
+  })
 
   function clear() {
     epoch++
+    opening = false
+    canChange.value = false
+    actions.reset()
     order.value = null
     progress.value = []
     progressError.value = problem.value = ''
@@ -114,7 +124,10 @@ export function useAppointmentDetail() {
       role = buyer
       const row = await asBuyer(role, readAppointment, number)
       if (!current(ticket)) return
+      if (row.number !== number || !Number.isSafeInteger(row.version) || row.version < 0) throw Error()
+      canChange.value = canCheckMaterials(row)
       order.value = summary(row)
+      actions.read(row, { owner, number, version: row.version })
       await readProgress(row, ticket)
     } catch (error) {
       if (!current(ticket)) return
@@ -135,6 +148,7 @@ export function useAppointmentDetail() {
           (!checklist && (result.state !== row.status || result.completed_at !== row.completed_at))) {
         return retry('订单已变化，请重新加载')
       }
+      if (!checklist) actions.completion(result)
       if (checklist) {
         const lines = [{ label: '本单材料', value: materials[result.progress] }]
         if (result.due_at && ['missing', 'consent'].includes(result.progress)) {
@@ -169,5 +183,19 @@ export function useAppointmentDetail() {
       progressError.value = section + '暂时无法核实'
     }
   }
-  return { order, journey, progress, progressError, message, failed, reload }
+  function openSection(section) {
+    const ticket = epoch
+    if (opening || !order.value || !current(ticket) || actions.view.value.panel || actions.view.value.notice) return
+    if (section !== 'after' && !(section === 'change' && canChange.value)) return
+    opening = true
+    uni.navigateTo({
+      url: '/pages/orders/' + section + '?no=' + number,
+      fail() {
+        if (!current(ticket)) return
+        opening = false
+        uni.showToast({ title: '暂时无法打开，请稍后重试', icon: 'none' })
+      },
+    })
+  }
+  return { order, journey, progress, progressError, message, failed, reload, actions, canChange, openSection }
 }

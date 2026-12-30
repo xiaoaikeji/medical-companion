@@ -1,0 +1,87 @@
+.live-contact.bc {
+  padding-bottom: calc(120px + env(safe-area-inset-bottom));
+  overflow-wrap: anywhere;
+}
+.live-contact .summary-title {
+  margin-bottom: 0;
+}
+.live-contact .order-no,
+.live-contact .phone-mask {
+  font-variant-numeric: tabular-nums;
+}
+.live-contact .field-label {
+  flex: none;
+  white-space: nowrap;
+}
+.live-contact .notice-success {
+  background: #e7f6ed;
+  color: #19684d;
+}
+.live-contact .remark-head {
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+.live-contact .remark-head .bc-title {
+  margin-bottom: 0;
+}
+.live-contact .remark-action {
+  flex: none;
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  padding: 0 4px;
+}
+.live-contact .remark-input {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 88px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  background: var(--care-background);
+  color: var(--care-text);
+  font-size: 14px;
+  line-height: 1.55;
+  margin: 4px 0 8px;
+}
+.live-contact .remark-meta {
+  align-items: flex-start;
+  gap: 12px;
+}
+.live-contact .clear-remark-tip {
+  margin: 8px 0;
+}
+.live-contact .verify-actions,
+.live-contact .confirm-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 16px;
+}
+.live-contact .verify-btn,
+.live-contact .confirm-btn {
+  flex: 1 1 120px;
+  min-height: 44px;
+  text-align: center;
+}
+.live-contact .confirm-body {
+  padding: 4px 2px 12px;
+}
+.live-contact .confirm-row {
+  align-items: flex-start;
+}
+.care-second.live-contact .remark-input {
+  background: #faf8f6;
+}
+.adjust-third.live-contact .remark-input {
+  background: #f4f5f9;
+  border-radius: 18rpx;
+}
+.adjust-third.live-contact .bc-alert.notice-success {
+  background: #e7f6ed;
+  color: #19684d;
+}
+.adjust-third.live-contact .bc-alert.notice-warning,
+.adjust-third.live-contact .bc-alert.clear-remark-tip {
+  background: #fff4e6;
+  color: #85400d;
+}

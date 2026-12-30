@@ -14,7 +14,9 @@ const noop = () => {}
 const base = Date.parse('2026-12-17T09:00:00+08:00')
 function mount(name, row, exports) {
   const script = readFileSync(new URL('../pages/orders/' + name + '.vue', import.meta.url), 'utf8')
-    .split('<script setup>')[1].split('</script>')[0].replace(/^import .*$/gm, '')
+    .split('<script setup>')[1].split('</script>')[0]
+    .replace(/\/\/ #ifndef PEIZHEN_PREVIEW[\s\S]*?\/\/ #endif/g, '')
+    .replace(/^import .*$/gm, '')
   const account = { id:'mine', orders:[row] }
   const context = {
     currentOrder: () => ({ order: ref(row) }), user: ref(account), ref, computed, reactive: x => x,

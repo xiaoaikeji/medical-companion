@@ -1,9 +1,10 @@
 <script setup>
+import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
+// #ifdef PEIZHEN_PREVIEW
 import { computed, ref, reactive } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import { user, back, go, selection, businessTime, selectableWorkers } from '@/store/local.js'
 import { currentOrder, place } from '@/store/booking.js'
-import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
 import { midnight } from '@/utils/schedule.js'
 import { day, localTime, minute } from '@/utils/format.js'
 import { mayAmend, amend, changeRequest } from '@/utils/arrangements.js'
@@ -110,8 +111,42 @@ function save() {
     back()
   }
 }
+// #endif
+// #ifndef PEIZHEN_PREVIEW
+import { useLiveContact } from './live-contact.js'
+const {
+  order,
+  contact,
+  ineligible,
+  canEdit,
+  maskedPhone,
+  hasSavedRemark,
+  willClearRemark,
+  remarkLength,
+  form,
+  clearingRemark,
+  pendingConfirm,
+  formError,
+  notice,
+  noticeTone,
+  needsVerification,
+  verificationMessage,
+  submitting,
+  reloading,
+  statusText,
+  failed,
+  canSave,
+  toggleClearRemark,
+  requestSave,
+  cancelConfirm,
+  confirmSave,
+  acknowledgeVerification,
+  reload,
+} = useLiveContact()
+// #endif
 </script>
 <template>
+  <!-- #ifdef PEIZHEN_PREVIEW -->
   <view v-if="canEdit" class="care-page bc" :class="{ 'care-second': secondAppearance, 'adjust-third': thirdAppearance }">
     <view class="care-header"><custom-page-header :inverse="!secondAppearance && !thirdAppearance" back title="修改预约" /></view>
     <view v-if="thirdAppearance" class="current">
@@ -214,6 +249,205 @@ function save() {
     <view class="care-header"><custom-page-header :inverse="!secondAppearance && !thirdAppearance" back title="修改预约" /></view>
     <view class="bc-card">当前订单不可修改，请返回查看最新状态。</view>
   </view>
+  <!-- #endif -->
+  <!-- #ifndef PEIZHEN_PREVIEW -->
+  <page-meta :page-style="pendingConfirm ? 'overflow:hidden' : ''" />
+  <view
+    v-if="canEdit"
+    class="care-page bc live-contact"
+    :class="{ 'care-second': secondAppearance, 'adjust-third': thirdAppearance }"
+  >
+    <view class="care-header">
+      <custom-page-header :inverse="!secondAppearance && !thirdAppearance" back title="联系人与备注" />
+    </view>
+    <view v-if="thirdAppearance && order" class="current">
+      <view class="lead">{{ order.name }}<text>{{ order.status }}</text></view>
+      <view v-if="order.time">{{ order.time }} · {{ order.payment }}</view>
+      <view v-else>{{ order.payment }}</view>
+      <view class="order-no">订单号 {{ order.no }}</view>
+    </view>
+    <view v-else-if="order" class="bc-card change-summary">
+      <view class="bc-title summary-title">{{ order.name }} · {{ order.status }}</view>
+      <view class="bc-note">{{ order.time ? order.time + ' · ' : '' }}{{ order.payment }}</view>
+      <view class="bc-note order-no">订单号 {{ order.no }}</view>
+    </view>
+
+    <view
+      v-if="notice && !needsVerification"
+      class="bc-alert bc-spaced"
+      :class="{ 'notice-success': noticeTone === 'success', 'notice-warning': noticeTone === 'warning' }"
+      role="status"
+    >{{ notice }}</view>
+
+    <template v-if="needsVerification">
+      <view class="bc-alert bc-spaced notice-warning" role="alert">{{ verificationMessage }}</view>
+      <view class="bc-card">
+        <view class="bc-title">本单最新信息</view>
+        <view class="bc-note">请核对姓名、电话尾号和备注。</view>
+        <view class="bc-row">
+          <text class="field-label">联系人</text>
+          <text class="bc-val">{{ contact.name }}</text>
+        </view>
+        <view class="bc-row">
+          <text class="field-label">原联系电话</text>
+          <text class="bc-val phone-mask">{{ maskedPhone }}</text>
+        </view>
+        <view class="bc-row confirm-row">
+          <text class="field-label">预约备注</text>
+          <text class="bc-val">{{ contact.remark || '未填写' }}</text>
+        </view>
+        <view class="verify-actions">
+          <view class="bc-line verify-btn" aria-role="button" @tap="reload">重新读取</view>
+          <view class="bc-primary verify-btn" aria-role="button" @tap="acknowledgeVerification">已核对，继续修改</view>
+        </view>
+      </view>
+    </template>
+
+    <template v-else>
+      <view class="bc-card">
+        <view class="bc-title">本单联系人</view>
+        <view class="bc-note">修改仅对本单生效，账号和档案不变。</view>
+        <view class="bc-row">
+          <text class="field-label">当前联系人</text>
+          <text class="bc-val">{{ contact.name }}</text>
+        </view>
+        <view class="bc-row">
+          <text class="field-label">原联系电话</text>
+          <text class="bc-val phone-mask">{{ maskedPhone }}</text>
+        </view>
+        <view class="bc-row">
+          <text class="field-label">新联系人</text>
+          <input
+            class="name"
+            v-model="form.name"
+            :maxlength="-1"
+            :disabled="!canSave"
+            placeholder="填写本单联系人姓名"
+            :cursor-spacing="120"
+          />
+        </view>
+        <view class="bc-row">
+          <text class="field-label">新联系电话</text>
+          <input
+            class="phone"
+            type="text"
+            v-model="form.phone"
+            :maxlength="-1"
+            :disabled="!canSave"
+            placeholder="留空则保持原号码不变"
+            :cursor-spacing="120"
+          />
+        </view>
+        <view class="bc-note">如需换号，请填写完整的新号码。</view>
+      </view>
+
+      <view class="bc-card">
+        <view class="bc-between remark-head">
+          <view class="bc-title">预约备注</view>
+          <view
+            v-if="hasSavedRemark"
+            class="bc-link remark-action"
+            aria-role="button"
+            @tap="toggleClearRemark"
+          >{{ clearingRemark || !form.remark.trim() ? '恢复原备注' : '清空备注' }}</view>
+        </view>
+        <view v-if="clearingRemark" class="bc-alert clear-remark-tip">
+          保存后将清空本单备注。
+        </view>
+        <template v-else>
+          <textarea
+            class="remark-input"
+            v-model="form.remark"
+            :maxlength="-1"
+            auto-height
+            :disabled="!canSave"
+            placeholder="可填写会合方式等补充说明"
+            :cursor-spacing="120"
+          />
+          <view v-if="willClearRemark" class="bc-alert clear-remark-tip">
+            保存后将清空本单备注。
+          </view>
+        </template>
+        <view class="bc-between remark-meta">
+          <view class="bc-note bc-grow">请勿填写电话、证件号等隐私信息。</view>
+          <text class="bc-note bc-nowrap">{{ remarkLength }}/300</text>
+        </view>
+      </view>
+
+      <view v-if="formError" class="bc-alert bc-spaced notice-warning" role="alert">{{ formError }}</view>
+
+      <view class="bc-bar">
+        <view
+          class="bc-primary bc-grow save"
+          :class="{ 'bc-muted': !canSave }"
+          aria-role="button"
+          @tap="requestSave"
+        >{{ submitting ? '正在保存…' : '保存修改' }}</view>
+      </view>
+    </template>
+
+    <custom-panel
+      v-if="pendingConfirm"
+      sensitive
+      :second="!!secondAppearance"
+      title="确认修改本单信息"
+      @close="cancelConfirm"
+    >
+      <view class="confirm-body">
+        <view class="bc-note">仅更新当前订单。</view>
+        <view v-for="item in pendingConfirm.items" :key="item.label" class="bc-row confirm-row">
+          <text class="field-label">{{ item.label }}</text>
+          <text class="bc-val" :class="{ 'bc-bad': item.warn }">{{ item.value }}</text>
+        </view>
+        <view v-if="pendingConfirm.clearingRemark" class="bc-alert clear-remark-tip">确认后将清空本单原有备注。</view>
+        <view class="confirm-actions">
+          <view class="bc-line confirm-btn" aria-role="button" @tap="cancelConfirm">返回修改</view>
+          <view class="bc-primary confirm-btn" aria-role="button" @tap="confirmSave">确认保存</view>
+        </view>
+      </view>
+    </custom-panel>
+  </view>
+  <view
+    v-else-if="ineligible"
+    class="care-page bc live-contact"
+    :class="{ 'care-second': secondAppearance, 'adjust-third': thirdAppearance }"
+  >
+    <view class="care-header">
+      <custom-page-header :inverse="!secondAppearance && !thirdAppearance" back title="联系人与备注" />
+    </view>
+    <view v-if="notice" class="bc-alert bc-spaced notice-warning" role="alert">{{ notice }}</view>
+    <view v-if="order" class="bc-card change-summary">
+      <view class="bc-title summary-title">{{ order.name }} · {{ order.status }}</view>
+      <view class="bc-note">{{ order.time ? order.time + ' · ' : '' }}{{ order.payment }}</view>
+      <view class="bc-note order-no">订单号 {{ order.no }}</view>
+    </view>
+    <custom-page-status
+      compact
+      theme-class="care-state"
+      title="当前订单不可修改"
+      description="仅待确认或待服务，且已支付或权益结清、无退款的订单支持修改本单联系信息与备注。"
+      primary="重新加载"
+      @primary="reload"
+    />
+  </view>
+  <view
+    v-else
+    class="care-page bc live-contact"
+    :class="{ 'care-second': secondAppearance, 'adjust-third': thirdAppearance }"
+  >
+    <view class="care-header">
+      <custom-page-header :inverse="!secondAppearance && !thirdAppearance" back title="联系人与备注" />
+    </view>
+    <custom-page-status
+      compact
+      theme-class="care-state"
+      :kind="reloading ? 'loading' : failed ? 'error' : 'page'"
+      :title="statusText"
+      :primary="failed ? '重新加载' : ''"
+      @primary="reload"
+    />
+  </view>
+  <!-- #endif -->
 </template>
 <style scoped lang="scss">
 @import "./case.scss";
@@ -235,4 +469,7 @@ function save() {
   .new-task { background:#f4f6f9; border-radius:18rpx; width:100%; height:180rpx; padding:16rpx; box-sizing:border-box; }
   .bc-alert:not(.bc-spaced) { color:var(--care-link); background:var(--care-tint); }
 }
+/* #ifndef PEIZHEN_PREVIEW */
+@import "./live-contact.scss";
+/* #endif */
 </style>
