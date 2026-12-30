@@ -46,6 +46,33 @@ class DirectoryOperationLogsTest < ActionDispatch::IntegrationTest
       @directory.fetch("hospital").reload.details.values_at("before", "after").map { |s| s["address"] }
   end
 
+  test "only private directory history keeps the saved notes while requests and ordinary logs redact them" do
+    sign_in @manager
+    @area.reload
+    patch admins_area_path(@area), params: { revision: Directory::Change.revision("area", @area, Directory.booking),
+      area: { note: " 地区留档新值 " } }
+    assert_response :see_other
+    refute_includes request.filtered_parameters.to_s, "地区留档新值"
+    area_log = Directory::Change.history("area", @area).order(:id).last
+    assert_equal [ "内部留档测试值-061", "地区留档新值" ], area_log.details.values_at("before", "after").map { |row| row["note"] }
+
+    @campus.reload
+    change("hospital", @campus).hospital(@campus.id, { area_id: @area.id, note: " 院区留档新值 " })
+    hospital_log = Directory::Change.history("hospital", @campus).order(:id).last
+    assert_nil hospital_log.details.dig("before", "note")
+    assert_equal "院区留档新值", hospital_log.details.dig("after", "note")
+    [ area_log, hospital_log ].each do |log|
+      get admins_operation_log_path(log)
+      assert_response :ok
+      refute_includes response.body, "留档新值"
+      refute_includes response.body, "内部留档测试值-061"
+    end
+
+    ordinary = Log.record!(category: "settings", action: "other", actor: @manager, target: @area,
+      details: { after: { note: "不可写入" } })
+    assert_equal "[FILTERED]", ordinary.reload.details.dig("after", "note")
+  end
+
   test "same names, renames, archive and missing snapshots keep event identity" do
     sign_in @manager
     attrs = { area_id: @other.id, address: "绝不回显", name: @campus.name, enabled: true }

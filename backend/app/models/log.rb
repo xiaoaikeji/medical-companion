@@ -172,6 +172,14 @@ class Log < ApplicationRecord
     create!(source: source, category: category, action: action, status: status,
       actor_type: actor&.class&.name, actor_id: actor&.id, target_type: target&.class&.name, target_id: target&.id,
       details: safe_details, request_id: request&.request_id, correlation_id: correlation_id || request&.request_id,
-      ip_address: request&.remote_ip, user_agent: request&.user_agent&.truncate(2000))
+      ip_address: request&.remote_ip, user_agent: request&.user_agent&.truncate(2000)) do |log|
+      next unless (target.is_a?(Area) || target.is_a?(Hospital)) && log.directory_change?
+
+      # Only persisted directory values belong in private history. Request and SQL logs still filter note.
+      { "before" => target.note_before_last_save, "after" => target.note_in_database }.each do |side, note|
+        snapshot = log.details[side]
+        snapshot["note"] = note if snapshot.is_a?(Hash) && snapshot.key?("note")
+      end
+    end
   end
 end
