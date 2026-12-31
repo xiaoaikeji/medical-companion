@@ -42,6 +42,8 @@ namespace :api do
     get "membership_purchases/:id/refunds", to: "purchase_refunds#fees", format: false
     post "membership_purchases/:id/refunds/preview", to: "purchase_refund_actions#fee_preview", format: false
     post "membership_purchases/:id/refunds", to: "purchase_refund_actions#fee_request", format: false
+    get "appointments/status/:status", to: "appointments#index", format: false,
+      constraints: { status: /pending_payment|scheduled|in_service|completed/ }
     resources :appointments, only: %i[index show], param: :number, format: false
     post "appointments/options", to: "appointment_intakes#options", format: false
     post "appointments/preview", to: "appointment_intakes#preview", format: false

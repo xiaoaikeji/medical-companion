@@ -11,7 +11,9 @@ module Api
       end
 
       def index
-        render_account_page(appointments, "预约订单") do |page|
+        status = request.path_parameters[:status]
+        scope = status ? appointments.where(status: status) : appointments
+        render_account_page(scope, "预约订单") do |page|
           page.map { |order| summary(order) }
         end
       end

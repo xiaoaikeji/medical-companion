@@ -51,7 +51,7 @@ const emit = defineEmits(['more', 'retry', 'visit'])
   </view>
   <view v-else-if="!rows.length" class="blank">
     <image class="receipt" src="/static/care/order-blank.svg" aria-hidden="true" />
-    <view>暂无订单</view>
+    <view>{{ filter ? '暂无' + filter + '订单' : '暂无订单' }}</view>
   </view>
   <view v-else class="records">
     <view v-for="(o,i) in rows" :id="'order-' + i" :key="o.no" class="record" hover-class="pressed" :hover-stay-time="65" @tap="emit('visit', o)">

@@ -67,8 +67,8 @@ const emit = defineEmits(['login', 'more', 'retry', 'visit'])
       <image class="sky" src="/static/care/c-clinic.svg" />
       <image class="guide" src="/static/care/guide.png" mode="aspectFit" />
     </view>
-    <view class="heading">{{ state === 'ready' ? '暂无订单' : message || '订单加载失败' }}</view>
-    <view v-if="state === 'ready' || hint" class="hint">{{ state === 'ready' ? '当前账号暂无预约订单' : hint }}</view>
+    <view class="heading">{{ state === 'ready' ? '暂无' + (filter || '') + '订单' : message || '订单加载失败' }}</view>
+    <view v-if="(state === 'ready' && !filter) || hint" class="hint">{{ state === 'ready' ? '当前账号暂无预约订单' : hint }}</view>
     <button v-if="retryable && state === 'error'" class="start retry" hover-class="pressed" @tap="emit('retry')">重新加载</button>
   </view>
   <view v-else class="records">

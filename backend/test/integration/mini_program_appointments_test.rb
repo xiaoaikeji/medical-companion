@@ -88,6 +88,34 @@ class MiniProgramAppointmentsTest < ActionDispatch::IntegrationTest
     assert_operator response.parsed_body["server_time"], :>, first["server_time"]
   end
 
+  test "profile shortcuts scope each status to the buyer before pagination" do
+    record(@b, "coordinating", at: @at + 3.hours, accept_coordination: true)
+    assert_equal "pending_payment", @order.status
+    path = "#{@path}/status/pending_payment"
+    assert_no_queries_match(/\A\s*(?:INSERT|UPDATE|DELETE)\b/i) do
+      get path, headers: @primary
+      assert_response :ok
+      assert_equal [ @order.id ], response.parsed_body["items"].pluck("id")
+      get path, params: { before_id: @order.id }, headers: @primary
+      assert_response :ok
+      assert_empty response.parsed_body["items"]
+      get path, headers: @foreign_token
+      assert_response :ok
+      assert_empty response.parsed_body["items"]
+      %w[scheduled in_service completed].each do |status|
+        get "#{@path}/status/#{status}", headers: @primary
+        assert_response :ok
+        assert_empty response.parsed_body["items"]
+      end
+      get path, headers: @primary, params: { user_id: @other.id }
+      assert_response :bad_request
+      get path, headers: @primary, params: { status: "completed" }
+      assert_response :bad_request
+    end
+    get "#{@path}/status/unknown", headers: @primary
+    assert_response :not_found
+  end
+
   test "preserves zero vs null amounts, payment review hiding paid, cursor pagination, and query/body rejection" do
     intake = Appointments::Intake.new(@b)
     input = { key: "card", values: @values.merge(at: @at + 1.hour) }

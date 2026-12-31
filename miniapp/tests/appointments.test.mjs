@@ -194,3 +194,19 @@ test('拦截权限异常及列表与详情在途退登、换号和切应用的�
   await assert.rejects(pendingApp)
   assert.equal(vApp.writes.length, 0)
 })
+
+test('profile status shortcuts use the same private cursor and reject other states', async () => {
+  for (const state of ['pending_payment', 'scheduled', 'in_service', 'completed']) {
+    const v = runtime([
+      ok({ items: [summary(10, { status: state })], next_before_id: null }),
+      ok({ items: [summary(9, { status: 'cancelled' })], next_before_id: null }),
+    ])
+    const page = await v.readAppointments(12, state)
+    assert.equal(page.items[0].status, state)
+    assert.equal(v.calls[0].url, 'https://appointments.invalid/api/apps/wechat/testA/appointments/status/' + state)
+    assert.deepEqual(plain(v.calls[0].data), { before_id: 12 })
+    await assert.rejects(v.readAppointments(10, state), /未获确认/)
+    await assert.rejects(v.readAppointments(null, '../other'), /订单状态无效/)
+    assert.equal(v.calls.length, 2)
+  }
+})

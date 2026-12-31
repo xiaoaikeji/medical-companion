@@ -58,6 +58,13 @@ function notify(title) {
 }
 
 export function useLiveOrders() {
+  const orderStatus = ref('')
+  const filterTitle = computed(() => orderStatus.value ? states[orderStatus.value] : '')
+  function selectStatus(value) {
+    if (!visible && ['pending_payment', 'scheduled', 'in_service', 'completed'].includes(value)) {
+      orderStatus.value = value
+    }
+  }
   const list = shallowRef(null)
   const phase = ref('idle')
   const statusTitle = ref('')
@@ -145,7 +152,7 @@ export function useLiveOrders() {
       moreError.value = ''
     }
     try {
-      const page = await asBuyer(role, readAppointments, beforeId)
+      const page = await asBuyer(role, readAppointments, beforeId, orderStatus.value)
       if (gen !== generation || ticket !== loadTicket || !visible || !sessionMatches(true)) return
       if (!page || !Array.isArray(page.items) || (page.next_before_id !== null && !positiveInt(page.next_before_id))) {
         throw new Error('invalid_page')
@@ -306,6 +313,8 @@ export function useLiveOrders() {
 
   return {
     rows,
+    selectStatus,
+    filterTitle,
     state: phase,
     statusTitle,
     statusHint,

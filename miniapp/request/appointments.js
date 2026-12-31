@@ -54,8 +54,11 @@ function projectDetail(row, expectedNumber) {
   }
 }
 
-export function readAppointments(beforeId = null) {
-  return readAccountPage('appointments', '预约订单', beforeId, projectSummary)
+export async function readAppointments(beforeId = null, status = '') {
+  if (!status) return readAccountPage('appointments', '预约订单', beforeId, projectSummary)
+  if (!['pending_payment', 'scheduled', 'in_service', 'completed'].includes(status)) throw new Error('订单状态无效')
+  return readAccountPage('appointments/status/' + status, '预约订单', beforeId, row =>
+    row.status === status ? projectSummary(row) : null)
 }
 
 export async function readAppointment(number) {

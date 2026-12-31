@@ -65,13 +65,14 @@ import { appearanceTabBar } from '@/store/appearance.js'
 import { requestTabLogin } from '@/utils/guest-tab.js'
 import { useLiveOrders } from './live-list.js'
 const { rows, state, statusTitle, statusHint, canRetry, more, loadingMore, moreError,
-  refresh, retry, nextPage, retryMore, visit } = useLiveOrders()
+  refresh, retry, nextPage, retryMore, visit, selectStatus, filterTitle } = useLiveOrders()
 // 经底栏进入且当前配置仍含本页，才显示底栏，游客按标签页规则引导登录。
 const fromTab = ref(false)
 const showBar = computed(() => fromTab.value && appearanceTabBar.value.some(tab => tab.url === '/pages/orders/index'))
 onLoad(options => {
   fromTab.value = options?.tab === '1'
   if (showBar.value) requestTabLogin('/pages/orders/index')
+  else if (options?.status) selectStatus(options.status)
 })
 onPullDownRefresh(async () => {
   try { await refresh() } finally { uni.stopPullDownRefresh() }
@@ -141,11 +142,11 @@ onPullDownRefresh(async () => {
   <!-- #ifndef PEIZHEN_PREVIEW -->
   <view class="care-page" :class="{ 'care-second': secondAppearance, 'orders-third': thirdAppearance }">
     <view class="care-header">
-      <custom-page-header title="我的订单" :inverse="!secondAppearance && !thirdAppearance" back />
+      <custom-page-header :title="filterTitle ? filterTitle + '订单' : '我的订单'" :inverse="!secondAppearance && !thirdAppearance" back />
     </view>
-    <list-third v-if="thirdAppearance" :rows="rows" :state="state" :message="statusTitle" :hint="statusHint"
+    <list-third v-if="thirdAppearance" :rows="rows" :state="state" :filter="filterTitle" :message="statusTitle" :hint="statusHint"
       :retryable="canRetry" @visit="visit" @retry="retry" />
-    <list-second v-else-if="secondAppearance" :rows="rows" :state="state" :message="statusTitle" :hint="statusHint"
+    <list-second v-else-if="secondAppearance" :rows="rows" :state="state" :filter="filterTitle" :message="statusTitle" :hint="statusHint"
       :retryable="canRetry" @visit="visit" @retry="retry" />
     <custom-page-status v-else-if="state === 'guest' || state === 'role_denied'" theme-class="care-state" kind="lock"
       :title="statusTitle" :description="statusHint" />
@@ -154,7 +155,7 @@ onPullDownRefresh(async () => {
       :title="statusTitle || '订单加载失败'" :description="statusHint || '请稍后重试'" primary="重新加载" @primary="retry" />
     <custom-page-status v-else-if="state === 'loading' || state === 'idle'" theme-class="care-state" kind="loading" title="正在加载订单…" />
     <custom-page-status v-else-if="!rows.length" theme-class="care-state" kind="empty"
-      title="暂无订单" description="当前账号暂无预约订单" />
+      :title="filterTitle ? '暂无' + filterTitle + '订单' : '暂无订单'" :description="filterTitle ? '' : '当前账号暂无预约订单'" />
     <view v-else>
       <view v-for="order in rows" :key="order.no" class="bc-panel ocard" @tap="visit(order)">
         <view class="ohead">
