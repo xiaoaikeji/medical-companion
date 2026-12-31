@@ -75,7 +75,7 @@ export const appName = computed(() => {
   return (typeof nickname === 'string' && nickname.trim()) || defaultAppName
 })
 
-const emptyPageLinks = { home_banner: [], profile_menu: [] }
+const emptyPageLinks = { home_banner: [], profile_menu: [], staff_menu: [] }
 export const pageLinks = computed(() => {
   return appConfiguration.value?.links ?? emptyPageLinks
 })

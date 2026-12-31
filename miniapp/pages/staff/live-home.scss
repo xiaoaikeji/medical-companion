@@ -421,6 +421,9 @@
 .live-staff-home .mine-avatar-img {
   width: 100%;
   height: 100%;
+}
+
+.live-staff-home image.mine-avatar-img {
   display: block;
 }
 
@@ -439,6 +442,27 @@
 }
 
 .live-staff-home .mine-link:last-child {
+  border-bottom: none;
+}
+
+.live-staff-home .custom-menu {
+  position: relative;
+}
+
+.live-staff-home .menu-lock {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 1;
+}
+
+.live-staff-home .custom-link .mine-link {
+  border-bottom: 1px solid var(--care-border);
+}
+
+.live-staff-home .custom-link:last-child .mine-link {
   border-bottom: none;
 }
 

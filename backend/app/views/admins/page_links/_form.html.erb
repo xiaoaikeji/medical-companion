@@ -20,19 +20,21 @@
   <div class="card-body">
     <%= render "admins/shared/form_errors", record: @link, focusable: true %>
     <div class="row g-3">
-      <div class="col-md-6">
+      <% builtin = @link.builtin? %>
+      <% logout = @link.link_type == "logout" %>
+      <fieldset class="col-md-6" data-page-link-hide="<%= Link::BUILTIN_TYPES.keys.join(" ") %>" <%= tag.attributes(hidden: builtin, disabled: builtin) %>>
         <%= f.label :name, "名称", class: "form-label required" %>
         <%= f.text_field :name, required: true, maxlength: 120, size: nil, class: admin_field_class(@link, :name), aria: { describedby: ("name-error" if @link.errors[:name].any?) } %>
         <%= admin_field_errors(@link, :name) %>
-      </div>
-      <div class="col-md-6">
+      </fieldset>
+      <fieldset class="col-md-6" data-page-link-hide="logout" <%= tag.attributes(hidden: logout, disabled: logout) %>>
         <div class="d-flex align-items-center gap-1 mb-2">
           <%= f.label :sort_order, "排序", class: "form-label required mb-0" %>
           <%= render "admins/shared/field_help", label: "查看排序规则", text: "数值越小越靠前，数值相同时按 ID 从小到大排列。" %>
         </div>
         <%= f.number_field :sort_order, required: true, step: 1, class: admin_field_class(@link, :sort_order), aria: { describedby: ("sort_order-error" if @link.errors[:sort_order].any?) } %>
         <%= admin_field_errors(@link, :sort_order) %>
-      </div>
+      </fieldset>
       <div class="col-md-6">
         <div class="d-flex align-items-center gap-1 mb-2">
           <%= f.label :link_type, "点击行为", class: "form-label required mb-0" %>
@@ -40,7 +42,14 @@
             <%= render "admins/shared/field_help", label: "查看客服使用说明", text: "打开当前小程序的客服会话。请先在微信公众平台配置小程序客服。" %>
           </span>
         </div>
-        <%= f.select :link_type, Link::TYPES.invert, {}, class: admin_field_class(@link, :link_type, "form-select"), required: true,
+        <% type_options = Link.types_for(@position) %>
+        <% saved_type = @link.link_type_in_database if @link.persisted? %>
+        <% saved_builtin = Link::BUILTIN_TYPES.key?(saved_type) %>
+        <% if saved_type %>
+          <% type_options = saved_builtin ? type_options.slice(saved_type) : type_options.except(*Link::BUILTIN_TYPES.keys) %>
+        <% end %>
+        <%# A required single select gets a blank option from Rails, so the one-value built-in select is not required. %>
+        <%= f.select :link_type, type_options.invert, {}, class: admin_field_class(@link, :link_type, "form-select"), required: !saved_builtin,
           data: { enhanced_select: "single", page_link_type: true }, aria: { describedby: ("link_type-error" if @link.errors[:link_type].any?) } %>
         <%= admin_field_errors(@link, :link_type) %>
       </div>
@@ -54,7 +63,7 @@
           <%= admin_field_errors(@link, :status) %>
         </div>
       <% end %>
-      <div class="col-12">
+      <fieldset class="col-12" data-page-link-hide="<%= Link::BUILTIN_TYPES.keys.join(" ") %>" <%= tag.attributes(hidden: builtin, disabled: builtin) %>>
         <% if banner %>
           <div class="row"><div class="col-12 col-md-6 position-relative overflow-hidden pb-1">
             <%= render "admins/shared/single_image_field", form: f, image: image, label: "轮播图片",
@@ -65,7 +74,7 @@
           <%= render "admins/shared/avatar_upload", form: f, image: image, label: "菜单图标",
             limit: 10, stacked: true, shape: :square, padded: true %>
         <% end %>
-      </div>
+      </fieldset>
     </div>
   </div>
   <div class="<%= admin_form_actions_class("card-footer") %>">

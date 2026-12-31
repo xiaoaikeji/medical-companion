@@ -10,6 +10,7 @@ import { useLiveStaffHome } from './live-home.js'
 const {
   tabs,
   mineLinks,
+  staffLinks,
   phase,
   activeTab,
   canView,
@@ -430,6 +431,25 @@ onPullDownRefresh(async () => {
             <image class="mine-icon" :src="mineIcons[link.key]" mode="aspectFit" aria-hidden="true" />
             <text class="mine-label">{{ link.label }}</text>
             <image class="mine-arrow" :src="careIcons.arrow" mode="aspectFit" aria-hidden="true" />
+          </view>
+        </view>
+
+        <view v-if="staffLinks.length" class="bc-card mine-menu custom-menu">
+          <!-- 确认或正在切换身份时遮住点击，不改变布局。 -->
+          <view v-if="switchConfirmOpen || switchingRole" class="menu-lock" aria-hidden="true" @tap.stop />
+          <view v-for="link in staffLinks" :key="link.id" class="custom-link">
+            <custom-page-link :link="link">
+              <view class="mine-link">
+                <image
+                  class="mine-icon"
+                  :src="link.image_url || (link.link_type === 'contact' ? careIcons.support : link.link_type === 'location' ? careIcons.pin : careIcons.document)"
+                  mode="aspectFit"
+                  aria-hidden="true"
+                />
+                <text class="mine-label">{{ link.name }}</text>
+                <image v-if="link.link_type !== 'none'" class="mine-arrow" :src="careIcons.arrow" mode="aspectFit" aria-hidden="true" />
+              </view>
+            </custom-page-link>
           </view>
         </view>
 

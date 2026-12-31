@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[8.1].define(version: 2026_12_29_170600) do
+ActiveRecord::Schema[8.1].define(version: 2026_12_31_121500) do
   # These are extensions that must be enabled in order to support this database
   enable_extension "pg_catalog.plpgsql"
 
@@ -274,9 +274,11 @@ ActiveRecord::Schema[8.1].define(version: 2026_12_29_170600) do
     t.string "status", default: "active", null: false
     t.datetime "updated_at", null: false
     t.text "url"
+    t.index ["app_id", "link_type"], name: "index_links_unique_app_builtin", unique: true, where: "((app_id IS NOT NULL) AND ((link_type)::text = ANY ((ARRAY['bind_phone'::character varying, 'settings'::character varying, 'logout'::character varying])::text[])))"
     t.index ["app_id", "position", "status", "sort_order", "id"], name: "index_links_on_app_position_status_and_order"
+    t.index ["link_type"], name: "index_links_unique_shared_builtin", unique: true, where: "((app_id IS NULL) AND ((link_type)::text = ANY ((ARRAY['bind_phone'::character varying, 'settings'::character varying, 'logout'::character varying])::text[])))"
     t.check_constraint "jsonb_typeof(params) = 'object'::text", name: "links_params_object"
-    t.check_constraint "link_type::text = ANY (ARRAY['none'::character varying::text, 'page'::character varying::text, 'tab'::character varying::text, 'webview'::character varying::text, 'miniprogram'::character varying::text, 'contact'::character varying::text])", name: "links_type_valid"
+    t.check_constraint "link_type::text = ANY (ARRAY['none'::character varying, 'page'::character varying, 'tab'::character varying, 'webview'::character varying, 'miniprogram'::character varying, 'contact'::character varying, 'location'::character varying, 'bind_phone'::character varying, 'settings'::character varying, 'logout'::character varying]::text[])", name: "links_type_valid"
     t.check_constraint "status::text = ANY (ARRAY['active'::character varying::text, 'disabled'::character varying::text])", name: "links_status_valid"
   end
 

@@ -193,6 +193,7 @@ function createHarness({
   showOnMount = true,
   mountVuePage = false,
   appearance = 'A',
+  pageLinksValue = {},
 } = {}) {
   const rx = makeReactiveSystem()
   const rt = accountRuntime(
@@ -278,6 +279,9 @@ function createHarness({
     readStaffInvitations: readInv,
     readStaffAppointments: readApp,
     configurationStatus: configRef,
+    pageLinks: rx.ref(pageLinksValue),
+    organizationProfile: rx.ref({}),
+    locationPoint: () => null,
     demoMode: demo,
     isSessionAppCurrent: rt.isSessionAppCurrent,
     profile: profileRef,
@@ -558,6 +562,48 @@ test('never auto-switches from user role, handles invalid statuses/403/guest/dem
   assert.equal(flipped.phase.value, 'user_role')
   assert.equal(flipped.invitations.value.length, 0)
   assert.equal(flipped.appointments.value.length, 0)
+})
+
+test('服务者端菜单只显示公开目标，身份未确认或页面隐藏时为空', async () => {
+  const menu = ['contact', 'none', 'webview', 'miniprogram', 'location', 'page', 'tab', 'settings', 'logout', 'bind_phone']
+    .map((link_type, i) => ({
+      id: i + 1, name: '菜单' + i, link_type,
+      url: link_type === 'webview' ? 'https://example.invalid' : '/pages/ucenter/account',
+      params: { target_appid: 'wx-target' },
+    }))
+  const h = createHarness({
+    replies: [ok(STAFF_ACTIVE), ok(pageOf([])), ok(pageOf([]))],
+    pageLinksValue: { staff_menu: menu },
+  })
+  assert.equal(h.staffLinks.value.length, 0)
+  await h.settle()
+  assert.deepEqual(Array.from(h.staffLinks.value, row => row.link_type), ['contact', 'none', 'webview', 'miniprogram'])
+  // 弹出确认时保留布局，由遮罩拦截点击。
+  assert.equal(h.requestSwitchBack(), true)
+  assert.equal(h.staffLinks.value.length, 4)
+  assert.match(readFileSync(new URL('../' + pagePath, import.meta.url), 'utf8'),
+    /v-if="switchConfirmOpen \|\| switchingRole" class="menu-lock"[^>]*@tap\.stop/)
+  h.hooks.hide()
+  assert.equal(h.staffLinks.value.length, 0)
+
+  for (const pageLinksValue of [null, {}, { staff_menu: null }, { staff_menu: 'x' }, { staff_menu: { id: 1 } }]) {
+    const bad = createHarness({ replies: [ok(STAFF_ACTIVE), ok(pageOf([])), ok(pageOf([]))], pageLinksValue })
+    await bad.settle()
+    assert.equal(bad.canView.value, true)
+    assert.equal(bad.staffLinks.value.length, 0)
+  }
+  for (const mutate of [m => { m.profileRef.value = { user_no: 'other' } }, m => { m.rt.app.value = 'otherApp' }]) {
+    const moved = createHarness({ replies: [ok(STAFF_ACTIVE), ok(pageOf([])), ok(pageOf([]))], pageLinksValue: { staff_menu: menu } })
+    await moved.settle()
+    assert.equal(moved.staffLinks.value.length, 4)
+    mutate(moved)
+    moved.flush()
+    assert.equal(moved.staffLinks.value.length, 0)
+  }
+
+  const buyer = createHarness({ replies: [ok(BUYER_CAN_ENTER)], pageLinksValue: { staff_menu: menu } })
+  await buyer.settle()
+  assert.equal(buyer.staffLinks.value.length, 0)
 })
 
 test('row navigation uses only currently listed rows, guards mine links, prevents double taps and resets on failure/hide', async () => {

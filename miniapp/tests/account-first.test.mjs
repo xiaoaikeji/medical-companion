@@ -199,6 +199,105 @@ test('收藏入口校验账号和应用，打开失败允许重试，连点只�
   assert.deepEqual(urls.map(o => o.url), ['/pages/ucenter/saved', '/pages/ucenter/saved'])
 })
 
+test('账号固定功能完全按后台返回显示，设置隐藏时仍可从头部进入账号页', () => {
+  const p = page('index', 'accountActions, accountLinks')
+  p.pageLinks.value = { profile_menu: ['settings', 'bind_phone', 'logout'].map((link_type, i) => ({ id: i + 1, name: link_type, link_type })) }
+  assert.deepEqual(Array.from(p.accountActions.value), ['settings', 'bind_phone', 'logout'])
+  assert.equal(p.accountLinks.value.length, 0)
+  p.configurationStatus.value = 'error'
+  assert.equal(p.accountActions.value.length, 0)
+
+  const source = live('components/personal_center')
+  const script = source.split('</script>')[0].replace('<script setup>', '').replace(/^import .*$/gm, '')
+  const rows = props => Array.from(runInNewContext(script + '\n;accountRows.value', {
+    computed, careIcons, defineEmits: () => {}, defineProps: () => ({ benefits: [], actions: [], ...props }),
+  }))
+  const staff = { walletEntry: true, staffLabel: '切换身份' }
+  assert.deepEqual(rows({ ...staff, actions: ['bind_phone', 'settings'] }), ['bind_phone', 'wallet', 'identity', 'settings'])
+  assert.deepEqual(rows({ ...staff, actions: ['settings', 'bind_phone'] }), ['wallet', 'identity', 'settings', 'bind_phone'])
+  assert.deepEqual(rows({}), [])
+  assert.match(source, /v-if="ready && !actions\.includes\('settings'\)" class="settings-entry"[^]*?aria-label="账号设置"/)
+  assert.match(source, /v-if="ready && accountRows\.length" class="section account-section"/)
+  const condition = source.match(/<view v-if="([^"]+)" class="logout"/)[1]
+  const logout = state => !!runInNewContext(condition, { ready: true, actions: ['logout'], recovery: false, ...state })
+  assert.equal(logout({}), true)
+  assert.equal(logout({ ready: false }), false)
+  assert.equal(logout({ actions: [] }), false)
+  assert.equal(logout({ ready: false, actions: [], recovery: true }), true)
+})
+
+test('退出恢复仅在本应用已登录且账号设置进不去时出现，正常刷新不闪现', async () => {
+  let current = true, fail = true
+  const p = page('index', 'logoutRecovery', {
+    isSessionAppCurrent: () => current,
+    readProfile: async () => { if (fail) throw Error('offline') },
+  })
+  const show = async () => { p.hooks.show(); await new Promise(resolve => setImmediate(resolve)) }
+  p.configurationStatus.value = 'error'
+  assert.equal(p.logoutRecovery.value, false)
+  p.signedIn.value = true
+  assert.equal(p.logoutRecovery.value, true)
+  p.configurationStatus.value = 'ready'
+  assert.equal(p.logoutRecovery.value, false)
+  await show()
+  assert.equal(p.logoutRecovery.value, true)
+  current = false
+  assert.equal(p.logoutRecovery.value, false)
+  current = true
+  p.profile.value = { user_no: 'a' }
+  for (const [status, expected] of [['ready', false], ['loading', false], ['error', true], ['disabled', false]]) {
+    p.configurationStatus.value = status
+    assert.equal(p.logoutRecovery.value, expected, status)
+  }
+  fail = false
+  p.profile.value = null
+  p.configurationStatus.value = 'ready'
+  await show()
+  assert.equal(p.logoutRecovery.value, false)
+  assert.match(live('index'), /:recovery="logoutRecovery"/)
+})
+
+test('设置图标与切换身份同时出现时上下分开，其他情况保持原样', () => {
+  const source = live('components/personal_center')
+  const condition = source.match(/class="person" :class="\{ stacked: ([^}]+) \}"/)[1]
+  const stacked = state => !!runInNewContext(condition, state)
+  const dual = { staffLabel: '切换身份', roleShortcut: true, ready: true, actions: [] }
+  assert.equal(stacked(dual), true)
+  for (const change of [{ staffLabel: '' }, { roleShortcut: false }, { ready: false }, { actions: ['settings'] }]) {
+    assert.equal(stacked({ ...dual, ...change }), false)
+  }
+
+  const px = pattern => {
+    const found = source.match(pattern)
+    assert.ok(found, String(pattern))
+    return Number(found[1])
+  }
+  const height = px(/\.person \{[^}]*min-height:(\d+)px/)
+  const switchHeight = px(/\.switch \{[^}]*min-height:(\d+)px/)
+  const shift = px(/\n\.person\.stacked \.switch \{ top:(\d+)px; \}/)
+  const gearHeight = px(/\n\.person\.stacked \.settings-entry \{[^}]*height:(\d+)px/)
+  const offset = px(/\n\.person\.stacked \.settings-entry \{ top:calc\(50% - (\d+)px\)/)
+  const offsetB = px(/\.theme-B \.person\.stacked \.settings-entry \{ top:calc\(50% - (\d+)px\)/)
+  const paddingB = px(/\.theme-B \.person \{ padding-bottom:(\d+)px/)
+  for (const [gearOffset, padding] of [[offset, 0], [offsetB, paddingB]]) {
+    const gearTop = height / 2 - gearOffset
+    const switchTop = (height - padding - switchHeight) / 2 + shift
+    assert.ok(gearTop >= 0 && gearHeight >= 40 && switchHeight >= 44)
+    assert.equal(switchTop - (gearTop + gearHeight), 4)
+    assert.ok(switchTop + switchHeight <= height)
+  }
+})
+
+test('游客的 account 为 null，模板中的账号字段一律安全访问', () => {
+  // 小程序编译器可能把 v-else-if 里的取值提到分支判断之外，不能依赖前一分支挡住 null。
+  const template = live('components/personal_center').match(/<template>[\s\S]*<\/template>/)[0]
+  assert.doesNotMatch(template, /\baccount\.[A-Za-z_]/)
+  for (const field of ['ready', 'nickname', 'hasMobile', 'avatar']) {
+    assert.ok(template.includes('account?.' + field), field)
+    assert.equal(runInNewContext('account?.' + field, { account: null }), undefined)
+  }
+})
+
 test('仅已确认的账号能从我的进入四类权益，不传入账号、金额或未开放的购买动作', () => {
   assert.match(live('components/personal_center'), /emit\('member', link\.tab\)/)
   assert.match(live('index'), /@member="openBenefit"/)

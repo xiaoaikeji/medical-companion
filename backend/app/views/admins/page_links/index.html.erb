@@ -68,7 +68,7 @@ end %>
               </div>
             </td>
             <td class="page-link-type px-2"><%= Link::TYPES.fetch(link.link_type) %></td>
-            <td class="px-2"><%= render "admins/shared/list_text", text: link.sort_order.to_s %></td>
+            <td class="px-2"><%= render "admins/shared/list_text", text: (link.link_type == "logout" ? "固定末尾" : link.sort_order.to_s) %></td>
             <td class="px-2"><span class="badge <%= link.active? ? 'bg-success-lt' : 'bg-warning-lt' %>"><%= Link::STATUSES.fetch(link.status) %></span></td>
             <% if @managed %>
               <td class="page-link-action-cell grid-cols-fill px-2"><div class="d-flex flex-wrap flex-md-nowrap gap-1">

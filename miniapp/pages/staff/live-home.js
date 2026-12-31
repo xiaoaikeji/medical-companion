@@ -1,7 +1,8 @@
 import { computed, ref, shallowRef, watch } from 'vue'
 import { onHide, onReachBottom, onShow, onUnload } from '@dcloudio/uni-app'
 import { readStaffAppointments, readStaffInvitations } from '@/request/staff-orders.js'
-import { configurationStatus } from '@/store/app-configuration.js'
+import { configurationStatus, organizationProfile, pageLinks } from '@/store/app-configuration.js'
+import { locationPoint } from '@/utils/location.js'
 import { demoMode, isSessionAppCurrent, profile, readProfile, readSessionRole, signedIn, switchSessionRole, unverifiedRenewals } from '@/store/session.js'
 import { checkAppAccess } from '@/utils/app-access.js'
 import { localTime } from '@/utils/format.js'
@@ -29,6 +30,19 @@ const MINE_LINKS = Object.freeze([
   Object.freeze({ key: 'skills', label: '技能与偏好', url: '/pages/staff/skills' }),
   Object.freeze({ key: 'income', label: '我的收入', url: '/pages/staff/income' }),
 ])
+
+// 后台配置的服务者端菜单只接受不进入用户端页面的公开目标。
+function isStaffMenuLink(link, organization) {
+  if (!link?.id || typeof link.name !== 'string' || !link.name.trim()) return false
+  switch (link.link_type) {
+    case 'none':
+    case 'contact': return true
+    case 'location': return !!locationPoint(organization)
+    case 'webview': return typeof link.url === 'string' && /^https:\/\//i.test(link.url)
+    case 'miniprogram': return !!link.params?.target_appid
+    default: return false
+  }
+}
 
 const ASSIGNMENT_STATUS_LABELS = Object.freeze({
   pending_confirmation: '待确认',
@@ -871,6 +885,11 @@ export function useLiveStaffHome() {
 
   const canView = computed(() => phase.value === 'ready' && [1, 4].includes(staffStatus.value))
   const isResting = computed(() => staffStatus.value === 4)
+  const staffLinks = computed(() => {
+    if (!canView.value || !sessionMatches(true)) return EMPTY_LIST
+    const menu = pageLinks.value?.staff_menu
+    return Array.isArray(menu) ? menu.filter(link => isStaffMenuLink(link, organizationProfile.value)) : EMPTY_LIST
+  })
   const statusLabel = computed(() => staffStatus.value === 4 ? '休息中' : staffStatus.value === 1 ? '接单中' : '')
   const statusSubtext = computed(() =>
     staffStatus.value === 4
@@ -1009,6 +1028,7 @@ export function useLiveStaffHome() {
   return {
     tabs: STAFF_TABS,
     mineLinks: MINE_LINKS,
+    staffLinks,
     phase,
     activeTab,
     staffStatus,

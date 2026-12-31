@@ -93,11 +93,15 @@ module Admins
 
     def save_link(action, template)
       input = params.require(:link).permit(:name, :link_type, :url, :sort_order, :status, :target_appid, :page_query, :image, :remove_image)
+      # 在清除链接和图标之前拒绝固定功能与其他类型的转换。
+      return reject_conversion if action == :update && converts_builtin?(input)
+
       attributes = link_attributes(input, action)
-      if input[:image].present?
+      builtin = Link::BUILTIN_TYPES.key?(input[:link_type] || @link.link_type)
+      if input[:image].present? && !builtin
         MediaUpload.attach(input[:image], as: :link_image) { |blob| persist_link(action, attributes, blob:) }
       else
-        persist_link(action, attributes, remove_image: !@link.banner? && input[:remove_image] == "1")
+        persist_link(action, attributes, remove_image: builtin || (!@link.banner? && input[:remove_image] == "1"))
       end
       redirect_to list_path, notice: "#{@link.item_label}已保存", status: :see_other
     rescue MediaUpload::Invalid, MediaUpload::Failed, ActiveRecord::RecordInvalid, ActiveRecord::StatementInvalid => error
@@ -113,10 +117,28 @@ module Admins
       render template, status: :unprocessable_content
     end
 
+    def converts_builtin?(input)
+      input.key?(:link_type) && input[:link_type] != @link.link_type &&
+        (@link.builtin? || Link::BUILTIN_TYPES.key?(input[:link_type]))
+    end
+
+    def reject_conversion
+      @link.errors.add(:link_type, "固定功能的点击行为不能转换")
+      @page_query = URI.encode_www_form(@link.params.fetch("query", {}))
+      audit(:update, status: "failed", reason: "保存失败", fields: [ :link_type ])
+      render :edit, status: :unprocessable_content
+    end
+
     def link_attributes(input, action)
       values = input.slice(:name, :link_type, :url, :sort_order).to_h
       values[:status] = input[:status] if action == :create && input.key?(:status)
       values[:url] = nil if %w[none contact location].include?(input[:link_type])
+      if Link::BUILTIN_TYPES.key?(input[:link_type])
+        values[:name] = Link::BUILTIN_TYPES[input[:link_type]]
+        values[:url] = nil
+        # 退出登录固定在末尾，不参与排序。
+        values[:sort_order] = 0 if input[:link_type] == "logout"
+      end
       values[:params] = {}
       if input[:link_type] == "miniprogram"
         @page_query = input[:page_query].to_s.strip

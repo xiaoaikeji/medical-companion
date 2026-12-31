@@ -15,9 +15,11 @@ module Api
       config.merge!(MiniProgramPresentation.for(@app).public_values) if @app.code_capable?
       config[:links] = link_groups.transform_values do |group|
         group.effective.map do |link|
-          link.slice(:id, :name, :link_type, :url, :params).merge(
+          data = link.slice(:id, :name, :link_type, :url, :params).merge(
             image_url: (api_app_configuration_image_url(@app.provider, @app.appid, link.id, link.image.blob.key) if link.image.attached?)
           )
+          data.merge!(name: Link::BUILTIN_TYPES.fetch(link.link_type), url: nil, params: {}, image_url: nil) if link.builtin?
+          data
         end
       end
       profile = OrganizationProfile.new

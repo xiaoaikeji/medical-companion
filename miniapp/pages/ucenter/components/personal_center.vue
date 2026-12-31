@@ -7,12 +7,28 @@ const props = defineProps({
   account: Object, epoch: String, ready: Boolean, familyReady: Boolean,
   benefits: Array, links: Array, walletEntry: Boolean, staffLabel: String, roleShortcut: Boolean,
   back: Boolean, showBar: Boolean, saving: Boolean, binding: Boolean,
+  actions: { type: Array, default: () => [] }, recovery: Boolean,
 })
 const emit = defineEmits([
   'login', 'logout', 'edit', 'avatar', 'phone', 'denied', 'failed', 'orders',
   'family', 'saved', 'member', 'wallet', 'identity', 'settings',
 ])
 
+// 账号区的显示顺序：收入与身份切换位置不变，手机和设置按后台顺序排列。
+const accountRows = computed(() => {
+  const rows = []
+  if (props.walletEntry) rows.push('wallet')
+  if (props.staffLabel && !props.roleShortcut) rows.push('identity')
+  const settings = props.actions.indexOf('settings')
+  const phone = props.actions.indexOf('bind_phone')
+  if (settings >= 0) rows.push('settings')
+  if (phone >= 0) {
+    if (settings >= 0 && phone > settings) rows.push('bind_phone')
+    else rows.unshift('bind_phone')
+  }
+  return rows
+})
+const lastRow = computed(() => accountRows.value[accountRows.value.length - 1])
 const member = computed(() => props.benefits.find(link => link.tab === 'member'))
 const perks = computed(() => ['coupons', 'cards', 'points']
   .map(key => props.benefits.find(link => link.tab === key)).filter(Boolean))
@@ -28,7 +44,7 @@ const orderLinks = [
   <view class="care-page center" :class="'theme-' + theme">
     <view class="care-header"><custom-page-header title="我的" :inverse="theme === 'A'" :back="back" /></view>
     <view class="hero">
-      <view class="person">
+      <view class="person" :class="{ stacked: staffLabel && roleShortcut && ready && !actions.includes('settings') }">
         <image v-if="theme === 'A'" class="scene lake" src="/static/care/profile/lake.svg" aria-hidden="true" />
         <template v-else-if="theme === 'B'">
           <image class="scene" src="/static/care/profile/dawn.svg" mode="aspectFit" aria-hidden="true" />
@@ -42,7 +58,7 @@ const orderLinks = [
           </view>
           <view class="profile-title">
             <view class="name-row" aria-role="button">
-              <text class="profile-name">{{ account ? account.nickname : '点击登录' }}</text>
+              <text class="profile-name">{{ account ? account?.nickname : '点击登录' }}</text>
               <text v-if="account?.ready" class="edit" aria-label="修改昵称"></text>
             </view>
             <view v-if="member && theme !== 'B'" class="ustat vip perk-member" hover-class="touch"
@@ -50,12 +66,16 @@ const orderLinks = [
               <image :src="member.icon" />{{ member.title }}<text class="chev"></text>
             </view>
             <text v-else-if="!account" class="sub">查看订单和会员权益</text>
-            <text v-else-if="account.ready" class="sub">{{ roleShortcut ? '用户端' : '编辑昵称' }}</text>
+            <text v-else-if="account?.ready" class="sub">{{ roleShortcut ? '用户端' : '编辑昵称' }}</text>
           </view>
         </view>
         <view v-if="staffLabel && roleShortcut" class="live-identity switch" aria-role="button" hover-class="touch"
           @tap="emit('identity')">
           <view class="switch-face"><image src="/static/care/profile/swap.svg" />{{ staffLabel }}</view>
+        </view>
+        <view v-if="ready && !actions.includes('settings')" class="settings-entry" aria-role="button" aria-label="账号设置"
+          hover-class="touch" @tap="emit('settings')">
+          <image :src="careIcons.settings" />
         </view>
       </view>
       <view v-if="benefits.length" class="wallet">
@@ -111,28 +131,28 @@ const orderLinks = [
         </view>
       </view>
 
-      <view v-if="account && account.ready" class="section">
+      <view v-if="ready && accountRows.length" class="section account-section">
         <view class="items">
-          <view class="menu-item">
+          <view v-if="actions.includes('bind_phone')" class="menu-item" :style="{ order: accountRows.indexOf('bind_phone') }">
             <custom-phone-authorization :key="epoch" label="验证账号手机" :disabled="binding" @authorized="emit('phone', $event)"
               @denied="emit('denied')" @failed="emit('failed')">
-              <view class="mi phone" hover-class="touch">
-                <image class="art" :src="careIcons.mobile" /><text class="mn">{{ binding ? '正在验证…' : account.hasMobile ? '更换手机号' : '绑定手机号' }}</text>
+              <view class="mi phone" :class="{ end: lastRow === 'bind_phone' }" hover-class="touch">
+                <image class="art" :src="careIcons.mobile" /><text class="mn">{{ binding ? '正在验证…' : account?.hasMobile ? '更换手机号' : '绑定手机号' }}</text>
               </view>
             </custom-phone-authorization>
           </view>
-          <view v-if="walletEntry" class="mi live-wallet" aria-role="button" hover-class="touch" @tap="emit('wallet')">
+          <view v-if="walletEntry" class="mi live-wallet" :class="{ end: lastRow === 'wallet' }" :style="{ order: accountRows.indexOf('wallet') }" aria-role="button" hover-class="touch" @tap="emit('wallet')">
             <image class="art" src="/static/care/order-card.svg" /><text class="mn">我的收入</text>
           </view>
-          <view v-if="staffLabel && !roleShortcut" class="mi live-identity" aria-role="button" hover-class="touch" @tap="emit('identity')">
+          <view v-if="staffLabel && !roleShortcut" class="mi live-identity" :class="{ end: lastRow === 'identity' }" :style="{ order: accountRows.indexOf('identity') }" aria-role="button" hover-class="touch" @tap="emit('identity')">
             <image class="art" :src="careIcons.work" /><text class="mn">{{ staffLabel }}</text>
           </view>
-          <view class="mi live-settings end" aria-role="button" hover-class="touch" @tap="emit('settings')">
+          <view v-if="actions.includes('settings')" class="mi live-settings" :class="{ end: lastRow === 'settings' }" :style="{ order: accountRows.indexOf('settings') }" aria-role="button" hover-class="touch" @tap="emit('settings')">
             <image class="art" :src="careIcons.settings" /><text class="mn">账号设置</text>
           </view>
         </view>
       </view>
-      <view v-if="account" class="logout" aria-role="button" hover-class="touch" @tap="emit('logout')">退出登录</view>
+      <view v-if="(ready && actions.includes('logout')) || recovery" class="logout" aria-role="button" hover-class="touch" @tap="emit('logout')">退出登录</view>
     </view>
     <custom-appearance-tab-bar v-if="showBar" current="/pages/ucenter/index" />
   </view>
@@ -177,6 +197,15 @@ const orderLinks = [
 .oentry { color:var(--ink); }
 .oentry image,.art:not(.original) { filter:var(--tone); }
 .items { padding:0 16px; }
+.account-section .items { display:flex; flex-direction:column; }
+.settings-entry { position:absolute; top:0; right:4px; width:44px; height:36px; display:flex; align-items:center; justify-content:center; }
+.settings-entry image { width:18px; height:18px; filter:var(--tone); }
+.theme-A .settings-entry image { filter:brightness(0) invert(1); }
+/* 设置和身份入口同时出现：以原居中线上下排开，40px + 4px 间隔 + 44px，不占用昵称宽度。 */
+.person.stacked .switch { top:22px; }
+.person.stacked .settings-entry { top:calc(50% - 44px); height:40px; }
+/* B 外观底部留白 10px，居中线上移 5px。 */
+.theme-B .person.stacked .settings-entry { top:calc(50% - 49px); }
 .mi { display:flex; min-height:48px; align-items:center; gap:11px; font-size:15px; padding:10px 2px 10px 0; }
 .items .mi { border-bottom:1px solid var(--line,#edf2ef); }
 .items .mi.end { border-bottom:0; }

@@ -15,6 +15,12 @@ document.addEventListener("DOMContentLoaded", () => {
         }
       });
     });
+    // A disabled fieldset is neither submitted nor validated, including its required fields.
+    form.querySelectorAll("[data-page-link-hide]").forEach((group) => {
+      const hidden = group.dataset.pageLinkHide.split(" ").includes(type.value);
+      group.hidden = hidden;
+      group.disabled = hidden;
+    });
   }
   type.addEventListener("change", updateDestinations);
   updateDestinations();

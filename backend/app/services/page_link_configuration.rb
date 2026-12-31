@@ -19,7 +19,11 @@ class PageLinkConfiguration
         options = by_position.fetch(position, [])
         overrides, shared = options.partition { |link| link.app_id.present? }
         source, selected = overrides.any? ? [ :app, overrides ] : [ :shared, shared ]
-        effective = selected.select { |link| link.active? && allowed_types.include?(link.link_type) }
+        selected = selected.partition { |link| link.link_type != "logout" }.flatten(1)
+        position_types = Link.types_for(position)
+        effective = selected.select do |link|
+          link.active? && allowed_types.include?(link.link_type) && position_types.key?(link.link_type)
+        end
         Group.new(source:, records: selected, effective:)
       end
     end

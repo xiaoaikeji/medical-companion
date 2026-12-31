@@ -129,6 +129,7 @@ import { configurationStatus } from '@/store/app-configuration.js'
 import { careIcons } from '@/config/care-icons.js'
 import { useStaffEntry } from './staff-entry.js'
 const { entryLabel, roleShortcut, incomeEntry, switching, enterWorkbench } = useStaffEntry()
+const profileFailed = ref(false)
 // #endif
 const myPage = '/pages/ucenter/index'
 const choosingNickname = ref(false)
@@ -156,7 +157,13 @@ onShow(() => {
   handleTabShow(myPage)
   checkAppAccess()
   if (canEdit.value) {
+    // #ifdef PEIZHEN_PREVIEW
     readProfile().catch(() => {}) // An offline refresh keeps the last confirmed profile.
+    // #endif
+    // #ifndef PEIZHEN_PREVIEW
+    // An offline refresh keeps the last confirmed profile.
+    readProfile().then(() => { profileFailed.value = false }, () => { profileFailed.value = true })
+    // #endif
   }
 })
 onTabItemTap(() => requestTabLogin(myPage))
@@ -178,6 +185,10 @@ const account = computed(() => signedIn.value ? {
 
 const personalReady = computed(() => account.value?.ready &&
   configurationStatus.value === 'ready' && isSessionAppCurrent())
+// 账号设置进不去时仍可退出：仅限本应用已登录，且配置读取失败或本人资料读取失败。
+const logoutRecovery = computed(() => signedIn.value &&
+  (configurationStatus.value === 'error' || (profileFailed.value && !profile.value?.user_no)) &&
+  isSessionAppCurrent())
 const familyReady = computed(() => firstAppearance.value && personalReady.value)
 function openPersonal(url) {
   if (openingPersonal || switching.value || !personalReady.value || !isSessionAppCurrent()) return
@@ -249,6 +260,12 @@ const accountLinks = computed(() => {
     } else if (type !== 'none') return []
     return [{ ...link, icon: link.image_url || icon }]
   })
+})
+// 固定功能只取类型和后台顺序，动作仍走原有的登录校验与确认。
+const accountActionTypes = ['bind_phone', 'settings', 'logout']
+const accountActions = computed(() => {
+  if (configurationStatus.value !== 'ready') return []
+  return pageLinks.value.profile_menu.map(link => link?.link_type).filter(type => accountActionTypes.includes(type))
 })
 // #endif
 const binding = ref(false)
@@ -399,7 +416,7 @@ function confirmLogout() {
     :wallet-entry="personalReady && !!incomeEntry" @wallet="openIncome"
     :family-ready="familyReady" @family="openFamily" @saved="openSaved"
     :benefits="personalReady ? benefitLinks : []" @member="openBenefit" @orders="openMyOrders"
-    :links="accountLinks" :back="homeTabHidden" :show-bar="customTabBar"
+    :links="accountLinks" :actions="accountActions" :recovery="logoutRecovery" :back="homeTabHidden" :show-bar="customTabBar"
     :saving="saving || !profile" :binding="binding" @login="requestTabLogin(myPage)" @logout="confirmLogout"
     @edit="editNickname" @avatar="chooseAvatar" @phone="authorizePhone" @failed="phoneError" @denied="phoneError" />
   <!-- #endif -->

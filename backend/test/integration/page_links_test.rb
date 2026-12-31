@@ -80,7 +80,54 @@ class PageLinksTest < ActionDispatch::IntegrationTest
     first.update!(status: "active")
     assert_equal [ common_two.id, common_one.id ], ids(config(first), "home_banner")
     douyin = App.create!(provider: "douyin", appid: "tt-page-a", status: "active")
-    assert_equal({ "home_banner" => [], "profile_menu" => [] }, config(douyin).fetch("links"))
+    assert_equal({ "home_banner" => [], "profile_menu" => [], "staff_menu" => [] }, config(douyin).fetch("links"))
+  end
+
+  test "staff menus and built-in account actions stay restricted, unique and independently overridden" do
+    sign_in_as("super_admin")
+    app = App.create!(provider: "wechat", appid: "wx-menu-a", status: "active")
+    other = App.create!(provider: "wechat", appid: "wx-menu-b", status: "active")
+
+    post admins_page_links_path(position: "profile_menu"), params: { link: { link_type: "logout" } }
+    assert_response :see_other
+    post admins_page_links_path(position: "profile_menu"),
+      params: { link: { name: "改名", link_type: "settings", url: "/pages/ucenter/feedback", sort_order: 9 } }
+    assert_response :see_other
+    post admins_page_links_path(position: "profile_menu"), params: { link: { link_type: "bind_phone", sort_order: 1 } }
+    assert_response :see_other
+    rows = config(app).dig("links", "profile_menu")
+    assert_equal %w[bind_phone settings logout], rows.pluck("link_type")
+    assert_equal %w[绑定手机号 账号设置 退出登录], rows.pluck("name")
+    assert rows.all? { |row| row["url"].nil? && row["params"] == {} && row["image_url"].nil? }
+
+    assert_no_difference "Link.count" do
+      post admins_page_links_path(position: "profile_menu"), params: { link: { link_type: "logout" } }
+      assert_response :unprocessable_content
+      %w[home_banner staff_menu].each do |position|
+        post admins_page_links_path(position:), params: { link: { name: "越权", link_type: "logout" } }
+        assert_response :unprocessable_content
+      end
+      %w[page tab].each do |type|
+        url = type == "page" ? "/pages/ucenter/feedback" : "/pages/ucenter/index"
+        post admins_page_links_path(position: "staff_menu"), params: { link: { name: "页面", link_type: type, url:, sort_order: 0 } }
+        assert_response :unprocessable_content
+      end
+    end
+    refute Link.new(position: "profile_menu", name: "改名", link_type: "settings").valid?
+
+    shared = Link.create!(position: "staff_menu", name: "客服", link_type: "contact")
+    Link.create!(position: "staff_menu", name: "停用专属", app:, status: "disabled")
+    assert_empty ids(config(app), "staff_menu")
+    assert_equal 3, ids(config(app), "profile_menu").size
+    assert_equal [ shared.id ], ids(config(other), "staff_menu")
+
+    Link.create!(position: "profile_menu", name: "账号设置", link_type: "settings", app:)
+    assert_equal %w[settings], config(app).dig("links", "profile_menu").pluck("link_type")
+    assert_equal %w[bind_phone settings logout], config(other).dig("links", "profile_menu").pluck("link_type")
+
+    # A row that bypassed validation still never reaches the staff client.
+    shared.update_columns(link_type: "page", url: "/pages/ucenter/feedback")
+    assert_empty ids(config(other), "staff_menu")
   end
 
   test "appearance and navigation belong to the selected WeChat app across appearances" do
@@ -723,6 +770,51 @@ class PageLinksTest < ActionDispatch::IntegrationTest
     post admins_page_links_path, params: { link: { name: "无图轮播", link_type: "none" } }
     assert_response :unprocessable_content
     assert_select "#image-error", text: "请上传轮播图"
+  end
+
+  test "saved built-in actions keep their type while normal edits still work" do
+    sign_in_as("super_admin")
+    phone = Link.create!(position: "profile_menu", name: "绑定手机号", link_type: "bind_phone", sort_order: 1)
+    Link.create!(position: "profile_menu", name: "账号设置", link_type: "settings")
+    image = fixture_file_upload("storage.png", "image/png")
+    post admins_page_links_path(position: "profile_menu"),
+      params: { link: { name: "常见问题", link_type: "webview", url: "https://example.com/faq", sort_order: 2, image: } }
+    assert_response :see_other
+    ordinary = Link.find_by!(name: "常见问题")
+
+    assert_no_changes -> { [ ordinary.reload.attributes, ordinary.image.blob.id ] } do
+      %w[settings logout].each do |type|
+        patch admins_page_link_path(ordinary), params: { link: { link_type: type, sort_order: 3 } }
+        assert_response :unprocessable_content
+        assert_select "input[name='link[name]'][value=?]", "常见问题"
+        assert_select "input[name='link[url]'][value=?]", "https://example.com/faq"
+      end
+    end
+    assert_no_changes -> { phone.reload.attributes } do
+      %w[none settings logout].each do |type|
+        patch admins_page_link_path(phone), params: { link: { name: "改名", link_type: type, sort_order: 3 } }
+        assert_response :unprocessable_content
+      end
+      refute phone.update(link_type: "none", name: "改名")
+    end
+
+    get new_admins_page_link_path(position: "profile_menu")
+    %w[bind_phone settings logout].each do |type|
+      assert_select "select[name='link[link_type]'] option[value=?]", type, count: 1
+    end
+    get edit_admins_page_link_path(phone)
+    assert_select "select[name='link[link_type]'] option", count: 1
+    get edit_admins_page_link_path(ordinary)
+    assert_select "select[name='link[link_type]'] option[value=none]", count: 1
+    assert_select "select[name='link[link_type]'] option[value=settings]", count: 0
+
+    patch admins_page_link_path(phone), params: { link: { link_type: "bind_phone", sort_order: 7 } }
+    assert_response :see_other
+    assert_equal 7, phone.reload.sort_order
+    patch admins_page_link_path(ordinary), params: { link: { name: "帮助", link_type: "none", sort_order: 4 } }
+    assert_response :see_other
+    assert_equal [ "帮助", "none", 4 ], ordinary.reload.values_at(:name, :link_type, :sort_order)
+    assert ordinary.image.attached?
   end
 
   private

@@ -1,10 +1,13 @@
 class Link < ApplicationRecord
   DNS_LABEL = /\A[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\z/i
-  POSITIONS = { "home_banner" => "首页轮播", "profile_menu" => "我的菜单" }.freeze
+  POSITIONS = { "home_banner" => "首页轮播", "profile_menu" => "我的菜单（用户端）", "staff_menu" => "我的菜单（服务者端）" }.freeze
+  # 用户端“我的”的固定功能：名称固定，没有链接、参数和图标。
+  BUILTIN_TYPES = { "bind_phone" => "绑定手机号", "settings" => "账号设置", "logout" => "退出登录" }.freeze
   TYPES = {
     "none" => "仅展示", "page" => "内部页面", "tab" => "底部 Tab",
     "webview" => "网页", "miniprogram" => "其他小程序", "contact" => "客服", "location" => "地图导航"
-  }.freeze
+  }.merge(BUILTIN_TYPES).freeze
+  STAFF_TYPES = %w[none webview miniprogram contact location].freeze
   STATUSES = { "active" => "已启用", "disabled" => "已停用" }.freeze
   PAGE_DESTINATIONS = {
     "/pages/ucenter/organization" => "关于我们",
@@ -29,7 +32,20 @@ class Link < ApplicationRecord
   validate :supported_app
   validate :banner_image_required
   validate :destination_valid
+  validate :type_supported_in_position
+  validate :builtin_fields_fixed
+  validate :builtin_type_unchanged, on: :update
+  validates :link_type, uniqueness: { scope: %i[app_id position], message: "此配置范围已添加该功能" }, if: :builtin?
 
+  def self.types_for(position)
+    case position
+    when "profile_menu" then TYPES
+    when "staff_menu" then TYPES.slice(*STAFF_TYPES)
+    else TYPES.except(*BUILTIN_TYPES.keys)
+    end
+  end
+
+  def builtin? = BUILTIN_TYPES.key?(link_type)
   def active? = status == "active"
   def banner? = position == "home_banner"
   def item_label = banner? ? "轮播图" : "菜单项"
@@ -44,6 +60,25 @@ class Link < ApplicationRecord
     errors.add(:image, "请上传轮播图") if banner? && !image.attached?
   end
 
+  def type_supported_in_position
+    return unless POSITIONS.key?(position) && TYPES.key?(link_type)
+
+    errors.add(:link_type, "此展示位置不支持该点击行为") unless self.class.types_for(position).key?(link_type)
+  end
+
+  def builtin_fields_fixed
+    return unless builtin?
+
+    errors.add(:name, "固定功能的名称不可修改") if name != BUILTIN_TYPES[link_type]
+    errors.add(:image, "固定功能不支持自定义图标") if image.attached?
+  end
+
+  def builtin_type_unchanged
+    return unless link_type_changed? && BUILTIN_TYPES.keys.intersect?([ link_type_was, link_type ])
+
+    errors.add(:link_type, "固定功能的点击行为不能转换")
+  end
+
   def destination_valid
     unless params.is_a?(Hash)
       errors.add(:params, "参数必须是对象")
@@ -54,7 +89,7 @@ class Link < ApplicationRecord
     end
 
     case link_type
-    when "none", "contact", "location"
+    when "none", "contact", "location", *BUILTIN_TYPES.keys
       errors.add(:url, "当前点击行为无需填写链接") if url.present?
     when "page"
       errors.add(:url, "请选择支持的内部页面") unless PAGE_DESTINATIONS.key?(url)
