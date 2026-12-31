@@ -1,9 +1,10 @@
-<% content_for :title, "后台外观" %>
+<% title = "后台外观" %>
+<% content_for :title, title %>
 <% content_for :head do %><%= javascript_include_tag "admins/settings", defer: true %><% end %>
-<%= render "admins/system_settings/navigation", title: "后台外观" %>
+<%= render "admins/system_settings/navigation", title: title %>
 <%= form_with url: admins_system_settings_appearance_path, scope: :appearance, method: :patch, class: "card appearance-editor contains-inline", data: { admin_form: true, unsaved: response.status >= 400 } do %>
   <%= hidden_field_tag :revision, @settings.revision %>
-  <%= render layout: "admins/shared/configuration_card", locals: { title: "全后台默认外观", record: @settings } do %>
+  <%= render layout: "admins/shared/configuration_card", locals: { title: title, title_help: "设置全后台默认外观。账号的个人外观优先。", record: @settings } do %>
     <% defaults = @settings.defaults %>
     <div class="appearance-columns d-grid gap-4">
       <% { "配色与页面" => %w[theme theme_primary theme_font theme_base theme_radius layout],

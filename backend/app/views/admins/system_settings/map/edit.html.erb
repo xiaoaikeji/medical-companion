@@ -1,13 +1,14 @@
-<% content_for :title, "地图服务" %>
+<% title = "地图服务" %>
+<% content_for :title, title %>
 <%= render "admins/shared/enhanced_select_assets" %>
 <% content_for :head do %><%= javascript_include_tag "admins/map_settings", defer: true %><% end %>
-<%= render "admins/system_settings/navigation", title: "地图服务" %>
+<%= render "admins/system_settings/navigation", title: title %>
 <% submitted = params[:map] if params[:map].is_a?(ActionController::Parameters)
    draft = submitted[:provider] if submitted && submitted[:revision] == @settings.revision
    selected = MapSettings::PROVIDERS.key?(draft) ? draft : @settings.provider %>
 <%= form_with scope: :map, url: admins_system_settings_map_path, method: :patch, class: "card settings-sheet", data: { admin_form: true, map_settings: true, unsaved: response.status >= 400 } do |f| %>
   <%= f.hidden_field :revision, value: @settings.revision %>
-  <%= render layout: "admins/shared/configuration_card", locals: { title: "IP 归属地", record: @settings, settings: true,
+  <%= render layout: "admins/shared/configuration_card", locals: { title: title, title_help: "用于查询 IP 归属地。", record: @settings, settings: true,
         clear_target: "#clear-map-key", clear_disabled: !@settings.stored? } do %>
     <% choices = MapSettings::PROVIDERS.map { |value, label| [label, value] } %>
     <% choices.unshift(["请选择地图服务商", "", { disabled: true }]) unless selected %>

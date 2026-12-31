@@ -1,7 +1,8 @@
-<% content_for :title, "微信支付" %>
+<% title = "微信支付" %>
+<% content_for :title, title %>
 <%= render "admins/shared/enhanced_select_assets" %>
 <% content_for :head do %><%= javascript_include_tag "admins/wechat_pay_settings", defer: true %><% end %>
-<%= render "admins/system_settings/navigation", title: "微信支付" %>
+<%= render "admins/system_settings/navigation", title: title %>
 <% active_fields = @settings.form_fields
    version = @form_fields.fetch("version").value
    configured_merchant = active_fields.fetch("merchant_id").value
@@ -23,7 +24,7 @@
 } %>
 <%= form_with scope: :wechat_pay, url: admins_system_settings_wechat_pay_path, method: :patch, class: "card settings-sheet", data: { admin_form: true, wechat_pay_settings: true, configured_merchant: configured_merchant, unsaved: response.status >= 400 } do |f| %>
   <%= f.hidden_field :revision, value: @settings.revision %>
-  <%= render layout: "admins/shared/configuration_card", locals: { title: "普通商户直连", record: @settings, settings: true, clear_target: "#clear-wechat-pay", clear_disabled: !@settings.stored? } do %>
+  <%= render layout: "admins/shared/configuration_card", locals: { title: title, title_help: "适用于微信支付普通商户直连。", record: @settings, settings: true, clear_target: "#clear-wechat-pay", clear_disabled: !@settings.stored? } do %>
     <div <%= tag.attributes(class: "alert alert-info mb-3", data: { merchant_change: true }, role: "status", hidden: !changing_merchant) %>>
       <span data-merchant-version="v2" <%= "hidden" unless version == "v2" %>>请填写新商户的 APIv2 密钥。需要退款时，再补齐该商户的 API 证书和配套私钥。</span>
       <span data-merchant-version="v3" <%= "hidden" unless version == "v3" %>>请填写新商户的 APIv3 密钥、商户证书序列号和签名私钥。验签材料请从新商户平台取得，填写公钥 ID 与公钥，或该商户的平台证书序列号与证书。</span>

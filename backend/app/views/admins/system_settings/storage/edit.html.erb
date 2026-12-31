@@ -1,4 +1,5 @@
-<% content_for :title, "存储设置" %>
+<% title = "存储设置" %>
+<% content_for :title, title %>
 <%= render "admins/shared/enhanced_select_assets" %>
 <% fields = StorageSettings::FIELDS.keys.index_with { |field| @settings.form_field(field) } %>
 <% revision = @settings.revision; can_clear = @settings.stored? %>
@@ -10,10 +11,10 @@
 <% unless StorageConfiguration::SERVICES.include?(fields.fetch("service").value) %>
   <% choices.unshift(["存储方式无效，请重新选择", "", { disabled: true, selected: true }]) %>
 <% end %>
-<%= render "admins/system_settings/navigation", title: "存储设置" %>
+<%= render "admins/system_settings/navigation", title: title %>
 <%= form_with url: admins_system_settings_storage_path, scope: :storage_settings, method: :patch, class: "card settings-sheet", data: { admin_form: true, settings_error_focus: true, storage_settings: true, unsaved: response.status >= 400 } do |form| %>
   <%= form.hidden_field :revision, value: revision %>
-  <%= render layout: "admins/shared/configuration_card", locals: { title: "文件存储", record: @settings, settings: true, clear_target: "#clear-storage-settings-confirmation", clear_disabled: !can_clear } do %>
+  <%= render layout: "admins/shared/configuration_card", locals: { title: title, record: @settings, settings: true, clear_target: "#clear-storage-settings-confirmation", clear_disabled: !can_clear } do %>
     <div data-storage-service>
       <%= render "admins/shared/configuration_field", form: form, record: @settings, field: "service", label: "存储方式",
             field_data: fields.fetch("service"), choices: choices, enhanced_select: "single", settings: true %>

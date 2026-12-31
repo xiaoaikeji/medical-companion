@@ -1,9 +1,10 @@
-<% content_for :title, "在线客服" %>
+<% title = "在线客服" %>
+<% content_for :title, title %>
 <%= render "admins/shared/enhanced_select_assets" %>
-<%= render "admins/system_settings/navigation", title: "在线客服" %>
+<%= render "admins/system_settings/navigation", title: title %>
 <%= form_with scope: :contact, url: admins_system_settings_contact_path, method: :patch, class: "card settings-sheet", data: { admin_form: true, settings_error_focus: true, unsaved: response.status >= 400 } do |f| %>
   <%= f.hidden_field :revision, value: @settings.revision %>
-  <%= render layout: "admins/shared/configuration_card", locals: { title: "小程序客服", record: @settings, settings: true } do %>
+  <%= render layout: "admins/shared/configuration_card", locals: { title: title, record: @settings, settings: true } do %>
     <%= render "admins/shared/configuration_field", form: f, record: @settings, field: :consult_requires_login, label: "需登录后咨询",
           field_data: @settings.form_field("consult_requires_login"), choices: [["否", "0"], ["是", "1"]], enhanced_select: "single", settings: true %>
     <% { "consult_corp_id" => "企业 ID", "consult_url" => "微信客服链接" }.each do |key, label| %>

@@ -1,6 +1,7 @@
-<% content_for :title, "小程序外观" %>
+<% title = "外观设置" %>
+<% content_for :title, title %>
 <%= render "admins/shared/enhanced_select_assets" if @app %>
-<%= render "admins/shared/list_page_header", title: "小程序外观", icon: :brush %>
+<%= render "admins/shared/list_page_header", title: title, icon: :brush %>
 <%= section_tabs "小程序设置", mini_program_tabs(app: @app, position: @position) %>
 
 <% if @app %>

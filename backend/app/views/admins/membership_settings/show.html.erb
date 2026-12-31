@@ -4,7 +4,7 @@
 <%= form_with scope: :membership, url: admins_membership_settings_path, method: :patch,
       class: "card settings-sheet", data: { admin_form: true, unsaved: response.status >= 400 } do |form| %>
   <%= form.hidden_field :version, value: @rules.version %>
-  <%= render layout: "admins/shared/configuration_card", locals: { title: "#{Memberships.label}升级", settings: true } do %>
+  <%= render layout: "admins/shared/configuration_card", locals: { title: title, settings: true } do %>
     <%= render layout: "admins/shared/settings_row", locals: { label: "自动升级依据",
           help: "更换依据后会重新计算所有人的升级进度。达标会员会升级，其他会员保留原等级。" } do %>
       <%= render "admins/shared/segments", form: form, field: :basis, label: "自动升级依据",

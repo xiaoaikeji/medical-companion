@@ -453,7 +453,7 @@ class PageLinksTest < ActionDispatch::IntegrationTest
     %w[operator customer_service].each do |role|
       sign_in_as(role)
       follow_redirect!
-      assert_select "#sidebar-menu a", text: "小程序页面配置", count: 0
+      assert_select "#sidebar-menu a", text: "小程序设置", count: 0
 
       [ admins_page_links_path, new_admins_page_link_path, edit_admins_page_link_path(link), image_admins_page_link_path(link) ].each do |path|
         get path

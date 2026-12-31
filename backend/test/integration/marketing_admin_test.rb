@@ -21,10 +21,10 @@ class MarketingAdminTest < ActionDispatch::IntegrationTest
 
   test "marketing tabs retain the integration settings card header and put guidance on fields" do
     [
-      [ admins_point_settings_path, "成长值", "成长值有效期", "有效期", "point_settings_revision" ],
-      [ admins_membership_settings_path, "会员", "会员升级", "自动升级依据", "membership_version" ],
-      [ admins_marketing_settings_path("coupon"), "优惠券", "优惠券有效期", "领券后默认有效期", "defaults_version" ],
-      [ admins_marketing_settings_path("plan"), "套餐", "套餐有效期", "套餐默认有效期", "defaults_version" ]
+      [ admins_point_settings_path, "成长值", "成长值设置", "有效期", "point_settings_revision" ],
+      [ admins_membership_settings_path, "会员", "会员设置", "自动升级依据", "membership_version" ],
+      [ admins_marketing_settings_path("coupon"), "优惠券", "优惠券设置", "领券后默认有效期", "defaults_version" ],
+      [ admins_marketing_settings_path("plan"), "套餐", "套餐设置", "套餐默认有效期", "defaults_version" ]
     ].each do |path, name, heading, field, version|
       get path
       assert_response :ok

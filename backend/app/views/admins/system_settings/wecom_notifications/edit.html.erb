@@ -1,12 +1,13 @@
-<% content_for :title, "企业微信" %>
-<%= render "admins/system_settings/navigation", title: "企业微信" %>
+<% title = "企业微信" %>
+<% content_for :title, title %>
+<%= render "admins/system_settings/navigation", title: title %>
 <% can_clear = @settings.stored_key?; revision = @settings.revision; webhook = @settings.webhook_field %>
 <% history_link = capture do %>
   <%= link_to admins_notifications_path, class: "btn" do %><%= render "layouts/admins/icon", name: :history %>通知记录<% end %>
 <% end %>
 <%= form_with scope: :notification_settings, url: admins_system_settings_wecom_notifications_path, method: :patch, class: "card settings-sheet", data: { admin_form: true, settings_error_focus: true, unsaved: response.status >= 400 } do |f| %>
   <%= f.hidden_field :revision, value: revision %>
-  <%= render layout: "admins/shared/configuration_card", locals: { title: "企业微信群机器人", record: @settings, settings: true, header_actions: history_link,
+  <%= render layout: "admins/shared/configuration_card", locals: { title: title, record: @settings, settings: true, header_actions: history_link,
         clear_target: "#clear-notification-configuration", clear_disabled: !can_clear } do %>
     <%= render "admins/shared/configuration_field", form: f, record: @settings, field: :webhook_key, label: "机器人 Key",
           field_data: webhook, placeholder: "请输入企业微信群机器人 Key", full_label: "企业微信群机器人 Key",

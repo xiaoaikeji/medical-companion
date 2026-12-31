@@ -4,37 +4,40 @@ require "test_helper"
 class AdminCardHeadersTest < ActionDispatch::IntegrationTest
   include Devise::Test::IntegrationHelpers
 
-  BOOKING = { "conditions" => "预约范围与下单要求", "limits" => "订单各环节时限",
-              "reminders" => "材料补交与预约提醒", "records" => "家庭档案与行程间隔" }.freeze
-
   setup do
     @writer = create_authorized_admin!(username: "headers_writer", role: "operator")
     @desk = create_authorized_admin!(username: "headers_desk", role: "customer_service")
   end
 
-  test "booking pages share one header in edit and read-only modes" do
-    { @writer => "#booking-settings-form", @desk => "#booking-settings-readonly" }.each do |actor, card|
-      sign_in actor
-      BOOKING.each do |section, title|
-        get admins_booking_settings_path(section: section)
+  test "operators see the active tab label on each settings card and page" do
+    sign_in @writer
 
-        assert_response :success
-        assert_card_header card, title
-      end
-    end
+    [ *booking_pages, admins_buyer_notices_path, admins_review_settings_path, admins_complaint_settings_path,
+      *marketing_pages ].each { |path| assert_card_matches_tab path }
+    # Each finance page holds several groups, which keep their own headings.
+    [ admins_commission_settings_path, admins_withdrawal_settings_path ].each { |path| assert_page_matches_tab path }
   end
 
-  test "order notices use the card header for their title and help" do
-    { @writer => "#buyer-notices-form", @desk => "#buyer-notices-readonly" }.each do |actor, card|
-      sign_in actor
-      get admins_buyer_notices_path
+  test "read-only pages use the same titles" do
+    sign_in @desk
 
-      assert_response :success
-      assert_card_header card, "下单人公众号提醒"
-      assert_select "#{card} > .card-header button[aria-label=?]", "查看下单人公众号提醒说明"
-      assert_select "#{card} .card-body h2, #{card} .card-body .card-title", count: 0
-      assert_select "#buyer-notices-title", text: /适用于所有公众号.*发送提醒.*重要性/m
+    [ *booking_pages, admins_buyer_notices_path ].each { |path| assert_card_matches_tab path }
+    assert_select "#buyer-notices-readonly > .card-header button[aria-label=?]", "查看订单提醒说明"
+    assert_select "#buyer-notices-title", text: /适用于所有公众号.*发送提醒.*重要性/m
+  end
+
+  test "system and mini program titles follow their tabs, with help where the name needs context" do
+    App.create!(provider: "wechat", appid: "wx-headers", status: "active")
+    sign_in create_authorized_admin!(username: "headers_owner")
+
+    help = { "机构资料" => "关于我们", "微信支付" => "普通商户直连", "地图服务" => "IP 归属地", "后台外观" => "全后台默认外观" }
+    %w[organization contact wechat_pay map wecom_notifications storage appearance].each do |name|
+      title = assert_card_matches_tab(public_send("edit_admins_system_settings_#{name}_path"))
+      button = "#content .card > .card-header button[data-bs-toggle=tooltip][data-bs-trigger='hover focus click'][aria-label='查看#{title}说明']"
+      assert_select button, count: help.key?(title) ? 1 : 0
+      assert_select "#{button}[title*=?]", help[title] if help.key?(title)
     end
+    [ admins_page_links_path, admins_mini_program_appearance_path ].each { |path| assert_page_matches_tab path }
   end
 
   test "new and edit pages that share a form show the same header" do
@@ -87,6 +90,30 @@ class AdminCardHeadersTest < ActionDispatch::IntegrationTest
   end
 
   private
+
+  def booking_pages
+    [ admins_booking_settings_path, *%w[limits reminders records].map { |section| admins_booking_settings_path(section: section) } ]
+  end
+
+  def marketing_pages
+    [ admins_point_settings_path, admins_membership_settings_path,
+      admins_marketing_settings_path("coupon"), admins_marketing_settings_path("plan") ]
+  end
+
+  def assert_page_matches_tab(path)
+    get path
+    assert_response :success, path
+    title = css_select("#content .nav-tabs a.active[aria-current=page]").sole.text.strip
+    assert_equal title, css_select("#content .page-title").sole.text.strip, path
+    title
+  end
+
+  def assert_card_matches_tab(path)
+    title = assert_page_matches_tab(path)
+    assert_select "#content .card > .card-header", count: 1
+    assert_equal title, css_select("#content .card > .card-header > h2.card-title").sole.text.strip, path
+    title
+  end
 
   def assert_card_header(card, title)
     assert_select "#{card} > .card-header", count: 1

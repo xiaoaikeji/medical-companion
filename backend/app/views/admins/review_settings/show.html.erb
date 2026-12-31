@@ -1,5 +1,6 @@
-<% content_for :title, "评价设置" %>
-<%= render layout: "admins/shared/list_page_header", locals: { title: "评价设置", icon: :settings } do %>
+<% title = "评价设置" %>
+<% content_for :title, title %>
+<%= render layout: "admins/shared/list_page_header", locals: { title: title, icon: :settings } do %>
   <%= admin_action_link "修改记录", admins_operation_logs_path(operation: Appointments::ReviewRules::ACTION), icon: :history %>
   <%= admin_action_link "查看公开评价", admins_orders_path(review: "public"), icon: :eye if user_access.coordinate_orders? %>
 <% end %>
@@ -7,7 +8,7 @@
 <%= form_with scope: :review_rules, url: admins_review_settings_path, method: :patch,
       class: "card settings-sheet", html: { novalidate: true }, data: { admin_form: true, settings_error_focus: true, unsaved: response.status >= 400 } do |f| %>
   <%= f.hidden_field :revision, value: @revision %>
-  <%= render layout: "admins/shared/configuration_card", locals: { title: "评价时限与提醒", settings: true,
+  <%= render layout: "admins/shared/configuration_card", locals: { title: title, settings: true,
         title_help: "已开始的评价和修改期限不随设置变化。没有评价的订单不自动计分。" } do %>
     <% { "submit_days" => ["首次评价期限", "天", "下单人从正式完单起算。加时不增加评价机会。"],
          "edit_hours" => ["评价修改期限", "小时", "下单人从首次公开起可修改一次。检测等待和纠正不重复占次数。"],

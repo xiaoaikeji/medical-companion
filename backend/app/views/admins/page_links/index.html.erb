@@ -1,4 +1,5 @@
-<% content_for :title, "小程序页面配置" %>
+<% title = "页面配置" %>
+<% content_for :title, title %>
 <% content_for :fill_content, "true" if @links.empty? %>
 <% context = { app_id: @app&.id, position: @position } %>
 <% item_label = @position == "home_banner" ? "轮播图" : "菜单项" %>
@@ -9,7 +10,7 @@ elsif @managed
 else
   "下方显示通用配置中的启用项。新增专属#{item_label}后，此位置将改用本小程序的配置。"
 end %>
-<%= render layout: "admins/shared/list_page_header", locals: { title: "小程序页面配置", icon: :device_mobile } do %>
+<%= render layout: "admins/shared/list_page_header", locals: { title: title, icon: :device_mobile } do %>
   <%= link_to new_admins_page_link_path(context), class: "btn btn-primary text-nowrap" do %><%= render "layouts/admins/icon", name: :plus %>新增<%= item_label %><% end %>
 <% end %>
 

@@ -6,7 +6,7 @@
       class: "card settings-sheet", data: { admin_form: true, unsaved: response.status >= 400 } do |form| %>
   <%= form.hidden_field :revision %>
   <% forecast = capture do %><%= render "admins/shared/forecast", form: form %><% end %>
-  <%= render layout: "admins/shared/configuration_card", locals: { title: (Points.policy == PeizhenPoints ? "积分抵扣与发放" : "#{Points.label}有效期"), record: @form, settings: true, after_body: forecast } do %>
+  <%= render layout: "admins/shared/configuration_card", locals: { title: title, record: @form, settings: true, after_body: forecast } do %>
     <% if Points.policy == PeizhenPoints %>
     <%= render layout: "admins/shared/settings_row", locals: { label: "服务抵扣", help: "单次服务默认按此设置。项目可单独调整，关闭抵扣仍可完单赠分。", help_trigger: "hover focus click" } do %>
       <%= render "admins/shared/segments", form: form, field: :redeem, label: "服务抵扣", choices: { "1" => "允许抵扣", "0" => "关闭抵扣" }, value: [false,"0"].include?(@form.redeem) ? "0" : "1" %>
