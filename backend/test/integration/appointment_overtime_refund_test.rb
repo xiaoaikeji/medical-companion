@@ -397,7 +397,11 @@ class AppointmentOvertimeRefundTest < ActionDispatch::IntegrationTest
     get admins_order_path(@row, segment: @last.id, extra_number: other, extra_decision: "approve")
     assert_select "#extra-review form[data-review-step='1']" do
       assert_select "[data-panel]", count: 3
-      assert_select "select, input:not([type=hidden])", count: 0
+      assert_select "select", count: 0
+      assert_select "input:not([type=hidden])", count: 1
+      # The only visible control shows the unused segment's full 5000 cents and submits nothing.
+      assert_select "input#extra-fixed-amount[type=text][disabled]:not([name])[value=?]", "50", count: 1
+      assert_select "input#extra-fixed-amount + .input-group-text", text: "元"
       assert_select "[data-panel='1']", text: /须退清/
       assert_select "[data-panel='3']", text: /不计佣金/
       assert_select "input#extra_review_segment[value=?]", @last.id.to_s
