@@ -98,8 +98,8 @@ class PageLinksTest < ActionDispatch::IntegrationTest
     assert_select "nav[aria-label=小程序] a[href=?]", admins_mini_program_appearance_path(app_id: second.id)
     assert_select "form[action=?]", admins_app_page_presentation_path(first) do
       assert_select "input[type=radio][value=A][checked]"
-      assert_select ".nav-segmented[role=radiogroup]", count: 6
-      assert_select "section.card", count: 3
+      assert_select ".nav-segmented[role=radiogroup]", count: 5
+      assert_select "section.card", count: 2
       assert_select "button[type=submit]", count: 1
       assert_select "section[aria-label='外观设置'] [role=group]", count: 5
       assert_select "input[name*='[url]'],input[name*='[icon]'],input[name*='[link_type]']", count: 0
@@ -277,7 +277,7 @@ class PageLinksTest < ActionDispatch::IntegrationTest
     assert_equal choices.except("agency"), app.page_presentation["second_shortcuts"]
     project.update!(enabled: false)
     get admins_mini_program_appearance_path(app_id: app.id)
-    assert_select "#promo-service option[selected]", /原项目不可售/
+    assert_select "#promo-service", count: 0
     assert_select "#shortcut-half_day_service_id option[selected]", /原项目不可售/
     save.call(appearance: "B", second_shortcuts: { half_day_service_id: "off", care: "off" })
     assert_response :see_other
@@ -377,8 +377,8 @@ class PageLinksTest < ActionDispatch::IntegrationTest
     sign_in_as("super_admin")
     link = create_banner("共享图片")
     get admins_mini_program_appearance_path(app_id: app.id)
-    assert_select "select#promo-service option[value=?]", service.id.to_s
-    assert_select "input[name='presentation[home_promo][enabled]'][value='0'][checked] + label", text: "关闭推广"
+    assert_select "select#promo-service", count: 0
+    assert_select "[name^='presentation[home_promo]']", count: 0
     [ { service_id: "1x" }, { service_id: nil }, { line_one: " " }, { line_one: " 首行" }, { line_two: "换\n行" },
       { button: "字" * 13 }, { enabled: "true" } ].each do |change|
       save.call(service_banner: banner.merge(change))
@@ -451,8 +451,8 @@ class PageLinksTest < ActionDispatch::IntegrationTest
     sign_in_as("super_admin")
 
     get admins_mini_program_appearance_path(app_id: app.id)
-    assert_select "form[data-mini-program-presentation-form] section.card", count: 3
-    assert_select "[id^='promo-service']", count: 1
+    assert_select "form[data-mini-program-presentation-form] section.card", count: 2
+    assert_select "[id^='promo-'], section[aria-label=服务推广]", count: 0
     assert_select "select[id^='shortcut-']", count: 4
     assert_select "[name^='presentation[service_'], [name^='presentation[second_']", count: 0
     assert_no_changes -> { app.reload.lock_version } do
@@ -465,13 +465,13 @@ class PageLinksTest < ActionDispatch::IntegrationTest
     { line_one: "字" * 12, line_two: "字" * 12, button: "钮" * 13 }.each do |key, text|
       save.call(home_promo: promo.merge(key.to_s => text), home_shortcuts: choices)
       assert_response :unprocessable_content
-      assert_select "#promo-#{key}-error"
+      assert_select "[role=alert]", /不能换行或在首尾留空/
       assert_empty app.reload.page_presentation
     end
     save.call(home_promo: promo.merge("service_id" => "1x"),
       home_shortcuts: choices.merge("half_day_service_id" => -1, "family" => child.id))
     assert_response :unprocessable_content
-    assert_select "#promo-service-error"
+    assert_select "[role=alert]", /可售服务项目/
     assert_select "#shortcut-half_day_service_id-error"
     assert_select "#shortcut-family-error"
     assert_empty app.reload.page_presentation
@@ -496,7 +496,7 @@ class PageLinksTest < ActionDispatch::IntegrationTest
       get api_mini_program_services_path(app.appid), params: { area_id: area.id }
       assert_response :ok
       assert_equal choices, response.parsed_body["home_shortcuts"]
-      assert_equal saved["home_promo"].except("enabled"), response.parsed_body["home_promo"]
+      assert_empty response.parsed_body.slice("home_promo", "service_banner", "second_banner")
     end
 
     save.call(home_promo: { enabled: "0" }, home_shortcuts: choices.transform_values { "off" })
@@ -528,8 +528,8 @@ class PageLinksTest < ActionDispatch::IntegrationTest
         page_presentation: legacy.merge("appearance" => "B"))
       assert_no_changes -> { app.reload.attributes.slice("page_presentation", "lock_version") } do
         get admins_mini_program_appearance_path(app_id: app.id)
-        assert_select "#promo-line_one[value=?]", "乙一"
-        assert_select "#promo-button[value=?]", "查看详情"
+        assert_select "[name^='presentation[home_promo]']", count: 0
+        refute_includes response.body, "乙一"
         assert_select "#shortcut-agency option[selected][value=off]"
         assert_select "#shortcut-care option[selected][value=?]", roots.second.id.to_s
       end
@@ -537,7 +537,6 @@ class PageLinksTest < ActionDispatch::IntegrationTest
       input = current.settings.slice("tabs")
       input["tabs"].each_value { |row| row["enabled"] = row["enabled"] ? "1" : "0" }
       if kind == "full"
-        input["home_promo"] = current.home_promo.merge("enabled" => "1")
         input["home_shortcuts"] = MiniProgramPresentation::HOME_SHORTCUTS.keys.index_with { |key| current.home_shortcuts.fetch(key, "off") }
       end
       %w[A C B].each do |appearance|

@@ -163,8 +163,10 @@ onHide(closeNickname)
 watch(() => profile.value?.user_no, closeNickname)
 
 
+// #ifdef PEIZHEN_PREVIEW
 const serviceLinks = computed(() => pageLinks.value.profile_menu.filter(link =>
   link?.link_type !== 'location' || locationPoint(organizationProfile.value)))
+// #endif
 const phoneLabel = computed(() => profile.value?.mobile ? '尾号 ' + profile.value.mobile.slice(-4) + ' · 更换' : '绑定手机号')
 // #ifndef PEIZHEN_PREVIEW
 // Only expose the current profile's display fields to the A component.
@@ -220,25 +222,29 @@ function editNickname() {
 // A closed or unavailable profile menu must not repopulate itself from the preview.
 const accountLinks = computed(() => {
   if (configurationStatus.value !== 'ready') return []
-  return serviceLinks.value.flatMap(link => {
+  return pageLinks.value.profile_menu.flatMap(link => {
+    if (link?.link_type === 'location' && !locationPoint(organizationProfile.value)) return []
     if (!link?.id || typeof link.name !== 'string' || !link.name.trim()) return []
     const { link_type: type, url, params } = link
-    let icon
+    let icon = careIcons.document
     if (type === 'page') {
       if (url === '/pages/ucenter/organization') icon = careIcons.about
       else if (url === '/pages/ucenter/feedback') icon = careIcons.document
       else return []
     } else if (type === 'contact') icon = careIcons.support
+    else if (type === 'location') icon = careIcons.pin
     else if (type === 'tab') {
       if (url !== '/pages/index/index' && url !== myPage) return []
+      if (url === myPage) icon = careIcons.person
     } else if (type === 'webview') {
       if (typeof url !== 'string' || !/^https:\/\//i.test(url)) return []
     } else if (type === 'miniprogram') {
       if (!params?.target_appid) return []
-    } else if (type !== 'location' && type !== 'none') return []
+    } else if (type !== 'none') return []
     return [{ ...link, icon: link.image_url || icon }]
   })
 })
+const serviceLinks = accountLinks
 // #endif
 const binding = ref(false)
 async function authorizePhone(detail) {
@@ -428,8 +434,13 @@ function confirmLogout() {
         <!-- #endif -->
         <custom-page-link v-for="service in serviceLinks" :key="service.id" :link="service">
           <view class="service">
+            <!-- #ifdef PEIZHEN_PREVIEW -->
             <image v-if="service.image_url" class="service-icon" :src="service.image_url" mode="aspectFit" />
             <view v-else class="service-icon" aria-hidden="true" />
+            <!-- #endif -->
+            <!-- #ifndef PEIZHEN_PREVIEW -->
+            <image class="service-icon" :src="service.icon" mode="aspectFit" />
+            <!-- #endif -->
             <text>{{ service.name }}</text>
           </view>
         </custom-page-link>

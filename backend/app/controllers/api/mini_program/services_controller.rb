@@ -28,8 +28,6 @@ module Api
           result.merge!(presentation.public_second_home(@catalog))
           shortcuts = presentation.public_service_shortcuts(@catalog)
           result[:service_shortcuts] = shortcuts if shortcuts.present?
-          banner = presentation.public_service_banner
-          result[:service_banner] = banner if banner && @catalog.available?(banner.fetch(:service_id))
         end
         render json: result
       end

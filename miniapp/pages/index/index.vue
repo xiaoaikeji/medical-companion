@@ -96,22 +96,18 @@ import { useServiceBrowser } from '@/pages/service/browser.js'
 import { serviceAreas, savingArea, areaError, confirmBrowsing, refreshServiceAreas } from '@/store/areas.js'
 
 const {
-  area, directory, category, select, openService, openDirectory, banner, openBanner, shortcuts, openShortcut, retry, refresh,
+  area, directory, category, select, openService, openDirectory, shortcuts, openShortcut, retry, refresh,
   location, openAreas, closeAreas, selectArea, openFeedback,
 } = useServiceBrowser('home')
-const secondBanner = computed(() => secondAppearance.value && area.value && banner.value
-  ? { project: banner.value.serviceId, lines: banner.value.lines, action: banner.value.button } : null)
 const showAreas = computed(() => firstAppearance.value && configurationStatus.value === 'ready')
 const banners = computed(() => configurationStatus.value === 'ready' ? pageLinks.value.home_banner.filter(item => item?.image_url &&
   (item.link_type !== 'location' || locationPoint(organization.value))) : [])
 const shortcutNames = { care: '护理服务', agency: '代办服务', family: '长者陪伴' }
 const homeData = computed(() => {
   const hero = { slogan: ['专业陪诊'] }
-  const promo = showAreas.value && area.value && banner.value
-  if (promo) Object.assign(hero, { project: promo.serviceId, title: promo.lines, action: promo.button })
   const channels = showAreas.value && area.value && shortcuts.value.length
     ? shortcuts.value.map(item => ({ ...item, name: item.name || shortcutNames[item.icon] })) : undefined
-  return { banner: hero, banners: showAreas.value && !promo ? banners.value : [], channels }
+  return { banner: hero, banners: showAreas.value ? banners.value : [], channels }
 })
 // #endif
 
@@ -149,7 +145,7 @@ onPullDownRefresh(async () => {
   <template v-else-if="firstAppearance">
     <home-first :app-name="appName" :home-data="homeData" :location="location" :category="category"
       :directory="area ? directory : null" @region="openAreas" @select="select" @service="openService"
-      @retry="retry" @all="openDirectory" @promo="openBanner" @shortcut="openShortcut" @close-region="closeAreas" @select-area="selectArea">
+      @retry="retry" @all="openDirectory" @shortcut="openShortcut" @close-region="closeAreas" @select-area="selectArea">
       <view v-if="configurationStatus === 'error'" class="area-row" role="status">
         <text class="area-value">暂时无法读取应用配置</text>
         <button class="area-action" @tap="checkAppAccess()">重新加载</button>
@@ -168,13 +164,12 @@ onPullDownRefresh(async () => {
       <view v-if="showAreas && organization.announcement" class="notice announcement">
         <text class="subtitle">公告</text><text class="copy">{{ organization.announcement }}</text>
       </view>
-      <custom-home-carousel v-if="area && banner && banners.length" :items="banners" />
     </home-first>
     <custom-appearance-tab-bar v-if="customTabBar" :current="home" />
   </template>
   <home-second v-else-if="secondAppearance" :app-name="configurationStatus === 'ready' ? appName : ''"
     :location="location" :category="category" :directory="directory"
-    :banner="secondBanner" :entries="shortcuts" @promo="openBanner" @shortcut="openShortcut"
+    :entries="shortcuts" @shortcut="openShortcut"
     @region="openAreas" @close-region="closeAreas" @select-area="selectArea"
     @select="select" @service="openService" @retry="retry">
     <view v-if="area && serviceAreas?.notice" class="bc-section bc-note">{{ serviceAreas.notice }}</view>
@@ -184,7 +179,7 @@ onPullDownRefresh(async () => {
     <custom-home-carousel v-if="banners.length" :items="banners" />
   </home-second>
   <home-third v-else-if="thirdAppearance" :app-name="configurationStatus === 'ready' ? appName : ''"
-    :promotion="area ? banner : null" :entries="area ? shortcuts : []" @promo="openBanner" @shortcut="openShortcut"
+    :entries="area ? shortcuts : []" @shortcut="openShortcut"
     :region="area?.name || ''" :regions="location.areas" :current-id="location.id" :choosing="!!location.panel"
     :tabs="directory.tabs" :category="category" :cards="directory.cards" :status="directory.status"
     :notice="area ? serviceAreas?.notice : ''" :loading="directory.status?.kind === 'loading'"

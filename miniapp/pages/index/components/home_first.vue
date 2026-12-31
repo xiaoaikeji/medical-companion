@@ -41,18 +41,15 @@ function deal(name) {
         <view class="slogan"><view>{{ hero.slogan[0] }}</view><view v-if="hero.slogan[1]" class="subtitle">{{ hero.slogan[1] }}</view></view>
         <view v-if="hero.trust" class="trust"><view v-for="(label,i) in hero.trust" :key="label" class="span"><image class="art" :src="trustIcons[i]" />{{ label }}</view></view>
       </view>
+      <!-- #ifdef PEIZHEN_PREVIEW -->
       <view v-if="hero.project" class="promo" @tap="emit('promo', hero.project)">
         <view class="pc"><view v-for="(line, index) in hero.title" :key="index" class="pt">{{ line }}</view><view class="pl">{{ hero.action }} ›</view></view>
         <image class="pf" mode="aspectFit" src="/static/care/guide.png" />
       </view>
-      <swiper v-else-if="homeData.banners && homeData.banners.length" class="configured" :indicator-dots="homeData.banners.length > 1"
-        :autoplay="homeData.banners.length > 1" :circular="homeData.banners.length > 1">
-        <swiper-item v-for="banner in homeData.banners" :key="banner.id">
-          <custom-page-link :link="banner">
-            <image class="cover" :src="banner.image_url" mode="aspectFill" :aria-label="banner.name" />
-          </custom-page-link>
-        </swiper-item>
-      </swiper>
+      <!-- #endif -->
+      <!-- #ifndef PEIZHEN_PREVIEW -->
+      <custom-home-carousel v-if="homeData.banners.length" :items="homeData.banners" inset />
+      <!-- #endif -->
     </view>
     <slot />
     <view v-if="homeData.channels && homeData.channels.length" class="quickentry">
@@ -223,6 +220,4 @@ function deal(name) {
 .location { position:absolute; left:12px; width:calc(27vw - 16px); }
 .subtitle { font-size:11px; font-weight:400; color:#f9e7c9; margin-top:2px; }
 .touch { opacity:.76; }
-.configured { position:relative; z-index:2; margin-top:11px; height:88px; border-radius:11px; overflow:hidden; }
-.cover { width:100%; height:100%; display:block; }
 </style>

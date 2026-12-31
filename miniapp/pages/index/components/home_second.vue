@@ -25,7 +25,6 @@ const shortcuts = computed(() => props.banner ? [
 ] : [])
 // #endif
 // #ifndef PEIZHEN_PREVIEW
-const lines = computed(() => props.banner?.lines)
 const shortcuts = computed(() => props.entries || [])
 // #endif
 </script>
@@ -37,17 +36,17 @@ const shortcuts = computed(() => props.entries || [])
       <text class="brand">{{ appName }}</text>
     </view>
     <slot />
+    <!-- #ifdef PEIZHEN_PREVIEW -->
     <view v-if="banner || shortcuts.length" :class="{ mast: banner }">
       <view v-if="banner" class="cover" aria-role="button" hover-class="bc-press" @tap="emit('promo', banner.project)">
         <view class="headline">{{ lines[0] }}<view>{{ lines[1] }}</view></view>
-        <!-- #ifdef PEIZHEN_PREVIEW -->
         <view class="sign">{{ appName }}</view>
-        <!-- #endif -->
-        <!-- #ifndef PEIZHEN_PREVIEW -->
-        <view class="sign">{{ banner.action ? banner.action + ' ›' : appName }}</view>
-        <!-- #endif -->
         <image mode="widthFix" class="guide" src="/static/care/guide.png" />
       </view>
+    <!-- #endif -->
+    <!-- #ifndef PEIZHEN_PREVIEW -->
+    <view v-if="shortcuts.length">
+    <!-- #endif -->
       <view v-if="shortcuts.length" class="shortcuts">
         <view v-for="item in shortcuts" :key="item.icon" class="shortcut" :class="item.icon" aria-role="button" hover-class="bc-press" @tap="emit('shortcut', item)">
           <view class="disc"><image :src="careIcons[item.icon]" class="glyph" mode="aspectFit" /></view>

@@ -31,7 +31,7 @@ class MiniProgramServicesTest < ActionDispatch::IntegrationTest
       service_banner: banner, service_shortcuts: { care: @root.id } }
     @a.update!(page_presentation: config)
     first = read
-    assert_equal banner.except("enabled", "button"), first.fetch("second_banner")
+    refute first.key?("second_banner")
     assert_not_includes first["items"].pluck("id"), target.id
     assert_equal shortcuts, first.fetch("second_shortcuts")
     assert_empty first.slice("service_banner", "service_shortcuts")
@@ -49,12 +49,12 @@ class MiniProgramServicesTest < ActionDispatch::IntegrationTest
     assert_equal({ "agency" => @root.id }, read.fetch("second_shortcuts"))
     refute read.key?("second_banner")
     @a.update!(page_presentation: config.except(:second_shortcuts))
-    assert read.key?("second_banner")
+    refute read.key?("second_banner")
     refute read.key?("second_shortcuts")
     @a.update!(page_presentation: config)
     @row.update!(rules: @row.rules.merge("sale_closed" => true))
     assert_equal shortcuts.except("half_day_service_id"), read.fetch("second_shortcuts")
-    assert read.key?("second_banner")
+    refute read.key?("second_banner")
     @home.update_column(:state, "disabled")
     assert_equal({ "agency" => @root.id }, read.fetch("second_shortcuts"))
     refute read.key?("second_banner")
@@ -98,7 +98,7 @@ class MiniProgramServicesTest < ActionDispatch::IntegrationTest
     refute response.parsed_body.key?("service_shortcuts")
   end
 
-  test "only the current app and first open-area directory may promote an independently sellable project" do
+  test "historical service posters stay private even when the linked project is sellable" do
     refute read.key?("service_banner")
     target = service("后页项目", @home, sort: 100)
     20.times { |n| service("项目#{n}", @root) }
@@ -106,7 +106,7 @@ class MiniProgramServicesTest < ActionDispatch::IntegrationTest
       "button" => "查看", "note" => "private" }
     @a.update!(page_presentation: { service_banner: banner })
     first = read
-    assert_equal banner.except("enabled", "note"), first.fetch("service_banner")
+    refute first.key?("service_banner")
     assert_not_includes first["items"].pluck("id"), target.id
     second = read(page: 2)
     assert_includes second["items"].pluck("id"), target.id
@@ -126,7 +126,7 @@ class MiniProgramServicesTest < ActionDispatch::IntegrationTest
     @a.update!(page_presentation: { appearance: "A", service_banner: banner })
     @other.update!(enabled: false)
     reject_query(422, "area_unavailable", area_id: @other.id)
-    assert_equal target.id, read.dig("service_banner", "service_id")
+    refute read.key?("service_banner")
     @home.update_column(:state, "disabled")
     refute read.key?("service_banner")
     @home.update_column(:state, "active")
@@ -149,7 +149,7 @@ class MiniProgramServicesTest < ActionDispatch::IntegrationTest
     %w[A B C].each do |appearance|
       @a.update!(page_presentation: config.merge(appearance: appearance))
       data = read
-      assert_equal promo.except("enabled", "note"), data.fetch("home_promo")
+      assert_empty data.slice("home_promo", "service_banner", "second_banner")
       assert_equal shortcuts, data.fetch("home_shortcuts")
       [ read(page: 2), read(category_id: @root.id), read(@row.id), read(app: @b) ].each do |result|
         assert_empty result.slice("home_promo", "home_shortcuts")
@@ -173,7 +173,7 @@ class MiniProgramServicesTest < ActionDispatch::IntegrationTest
       second_shortcuts: { half_day_service_id: @row.id } })
     assert_no_changes -> { @a.reload.attributes.slice("page_presentation", "lock_version") } do
       data = read
-      assert_equal banner.except("enabled").merge("button" => "查看详情"), data.fetch("home_promo")
+      refute data.key?("home_promo")
       assert_equal({ "half_day_service_id" => @row.id }, data.fetch("home_shortcuts"))
     end
     @a.update!(page_presentation: @a.page_presentation.merge("home_promo" => banner.merge("enabled" => false, "button" => "查看"),
@@ -194,11 +194,9 @@ class MiniProgramServicesTest < ActionDispatch::IntegrationTest
       second_shortcuts: { agency: @root.id }, home_promo: promo, home_shortcuts: slots }
     legacy = %w[service_banner service_shortcuts second_banner second_shortcuts]
     @a.update!(page_presentation: config.merge(appearance: "A"))
-    assert_equal({ "service_banner" => promo.except("enabled", "private"),
-      "service_shortcuts" => slots.except("half_day_service_id") }, read.slice(*legacy))
+    assert_equal({ "service_shortcuts" => slots.except("half_day_service_id") }, read.slice(*legacy))
     @a.update!(page_presentation: config.merge(appearance: "B"))
-    assert_equal({ "second_banner" => promo.except("enabled", "private", "button"),
-      "second_shortcuts" => slots.except("family") }, read.slice(*legacy))
+    assert_equal({ "second_shortcuts" => slots.except("family") }, read.slice(*legacy))
     [ read(app: @b), read(page: 2), read(category_id: @home.id), read(@row.id) ].each do |data|
       assert_empty data.slice(*legacy)
     end
@@ -206,7 +204,7 @@ class MiniProgramServicesTest < ActionDispatch::IntegrationTest
     assert_empty read.slice(*legacy)
     @a.update!(page_presentation: config.merge(appearance: "B", home_promo: promo.merge("line_one" => "字" * 11)))
     data = read
-    assert_equal target.id, data.dig("home_promo", "service_id")
+    refute data.key?("home_promo")
     refute data.key?("second_banner")
     @home.update_column(:state, "disabled")
     %w[A B].each do |appearance|

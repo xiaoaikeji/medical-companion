@@ -245,3 +245,20 @@ test('三种外观共用登录后订单入口，连点只开一次，只传列�
   p.openMyOrders()
   assert.deepEqual(urls, ['/pages/orders/index'])
 })
+
+test('三套我的菜单共用本应用可用项、顺序和图标，独立于首页与登录后的个人入口', () => {
+  const p = page('index', 'serviceLinks, accountLinks')
+  const links = ['contact', 'none', 'webview', 'tab', 'contact'].map((link_type, i) => ({
+    id: 8 - i, name: '机构服务' + i, link_type, image_url: i === 0 ? 'custom.png' : undefined,
+    url: i === 2 ? 'https://example.invalid' : i === 3 ? '/pages/ucenter/index' : '',
+  }))
+  p.pageLinks.value = { profile_menu: links, home_banner: [links[0]] }
+  assert.equal(p.serviceLinks, p.accountLinks)
+  assert.deepEqual(Array.from(p.serviceLinks.value, row => row.id), [8, 7, 6, 5, 4])
+  assert.equal(p.serviceLinks.value[0].icon, 'custom.png')
+  assert.ok(p.serviceLinks.value.every(row => row.icon))
+  assert.match(live('components/mine_first'), /configured-menu[^}]*grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/)
+  assert.match(live('index'), /service in serviceLinks[^]*:src="service.icon"/)
+  p.pageLinks.value = { profile_menu: [], home_banner: links }
+  assert.equal(p.serviceLinks.value.length, 0)
+})

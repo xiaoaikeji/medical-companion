@@ -16,7 +16,7 @@ const detail = connected('pages/service/detail')
 
 test('定稿 A 只有一份顶栏、业务入口、目录和详情结构，正式组件使用原图与原按钮含义', () => {
   for (const [path, classes] of [
-    ['pages/index/components/home_first', ['location', 'hero', 'promo', 'quickentry', 'promise']],
+    ['pages/index/components/home_first', ['location', 'hero', 'quickentry', 'promise']],
     ['components/custom-catalog/custom-catalog', ['hothead', 'svctabs', 'svcitem', 'svcdur', 'svcbook']],
     ['pages/service/index', ['region']],
     ['pages/service/detail', ['dhero', 'detail-top', 'conditions', 'dinc', 'dstep', 'dcall', 'dbuy']],
@@ -76,12 +76,17 @@ test('配置的横幅沿用有效链接，不按项目名称猜跳转，保障�
   banner.value = { serviceId: 11, lines: ['第一行', '第二行'], button: '查看服务' }
   assert.equal(data().banner.project, undefined)
   area.value = { id: 7 }
-  assert.equal(data().banner.project, 11)
-  assert.equal(data().banner.title, banner.value.lines)
-  assert.equal(data().banner.action, '查看服务')
-  assert.equal(data().banners.length, 0)
-  assert.match(first, /emit\('promo', hero.project\)[\s\S]*guide\.png/)
-  assert.match(home, /@promo="openBanner"/)
+  assert.equal(data().banner.project, undefined)
+  assert.equal(data().banners[0], link)
+  assert.doesNotMatch(home, /openBanner|@promo=|:promotion=|secondBanner/)
+  assert.doesNotMatch(first, /class="promo"|guide\.png/)
+  assert.match(first, /custom-home-carousel v-if="homeData.banners.length" :items="homeData.banners" inset/)
+  assert.equal(home.match(/custom-home-carousel v-if="banners.length" :items="banners"/g).length, 2)
+  assert.doesNotMatch(connected('pages/index/components/home_third'), /live-promo|promotion|promo-copy/)
+  const carousel = connected('components/custom-home-carousel/custom-home-carousel')
+  assert.match(carousel, /:interval="5000"/)
+  for (const key of ['autoplay', 'circular', 'indicator-dots']) assert.ok(carousel.includes(':' + key + '="items.length > 1"'))
+  assert.match(carousel, /v-for="item in items"[^>]*:key="item.id"[\s\S]*<custom-page-link :link="item">/)
   banner.value = null
   assert.equal(data().banners[0], link)
   configurationStatus.value = 'error'
@@ -114,8 +119,7 @@ test('B 原首页及目录只接入当前可用数据，金额沿用元字符串
   assert.match(second, /<custom-catalog home second[^>]*:directory="directory"/)
   assert.match(second, /custom-region panel second[^>]*@select=/)
   assert.doesNotMatch(second, /@\/mock\/|store\/(catalog|local)|<picker|class="offers"|可指定|预约|赠卡|从取号到就诊取药/)
-  assert.match(second, /v-if="banner \|\| shortcuts.length"/)
-  assert.match(second, /v-if="banner" class="cover"[^>]*emit\('promo', banner.project\)/)
+  assert.doesNotMatch(second, /class="cover"|guide\.png/)
   assert.match(second, /v-if="shortcuts.length" class="shortcuts"/)
   assert.equal(raw('pages/index/components/home_second').split('class="cover"').length, 2)
   assert.doesNotMatch(second, /\.shortcut:(first-child|nth-child)/)

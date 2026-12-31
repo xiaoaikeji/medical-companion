@@ -11,7 +11,7 @@ class MiniProgramPresentation
     "profile" => Tab.new("/pages/ucenter/index", "我的", "tab", 20, true)
   }.freeze
   MAX_LABEL = 12
-  # 留出右侧定稿插画的宽度，窄屏也保留两行标题和一行按钮。
+  # 只供旧版管理表单校验与历史设置保留。各端首页图片统一取自页面配置，不再发布项目推广。
   BANNER_TEXT = { "line_one" => [ "第一行标题", 11 ], "line_two" => [ "第二行标题", 11 ],
     "button" => [ "按钮文字", 12 ] }.freeze
   BANNER_FIELDS = [ :enabled, :service_id, *BANNER_TEXT.keys.map(&:to_sym) ].freeze
@@ -94,34 +94,16 @@ class MiniProgramPresentation
     replace_banner(:home_promo, input, BANNER_TEXT)
   end
 
-  def public_service_banner
-    row = home_saved ? home_promo : service_banner
-    return unless appearance == "A" && row.is_a?(Hash) && row["enabled"] == true
-    return if home_saved && !row["service_id"].is_a?(Integer)
-    return unless (id = Directory.id(row["service_id"])) && BANNER_TEXT.all? { |key, (_, limit)| banner_text?(row[key], limit) }
-
-    { service_id: id, line_one: row["line_one"], line_two: row["line_two"], button: row["button"] }
-  end
-
   # B 单独绑定半天陪诊项目，不能从横幅、时长或项目名称推定。
   def public_second_home(catalog)
     return {} unless appearance == "B"
 
-    result = {}
-    # 旧版 B 最多显示九个字，超长时不发布旧版横幅，也不回退到历史项目。
-    row = (home_saved ? home_promo : second_banner).to_h
-    id = row["service_id"]
-    if row["enabled"] == true && id.is_a?(Integer) && Directory.id(id) &&
-        SECOND_BANNER_TEXT.all? { |key, (_, limit)| banner_text?(row[key], limit) } && catalog.available?(id)
-      result[:second_banner] = row.slice("service_id", "line_one", "line_two")
-    end
     entries = (home_saved ? home_shortcuts : second_shortcuts).to_h.select do |key, target|
       next false unless target.is_a?(Integer) && Directory.id(target) && SECOND_SHORTCUTS.key?(key)
 
       key == "half_day_service_id" ? catalog.available?(target) : catalog.category?(target)
     end
-    result[:second_shortcuts] = entries if entries.present?
-    result
+    entries.present? ? { second_shortcuts: entries } : {}
   end
 
   # 只替换本次表单明确提交的入口。留空单独关闭，不继承其它应用或首页分类。
@@ -155,14 +137,7 @@ class MiniProgramPresentation
 
       key == "half_day_service_id" ? catalog.available?(id) : catalog.category?(id)
     end
-    result = { home_shortcuts: shortcuts }
-    row = home_promo.to_h
-    id = row["service_id"]
-    if row["enabled"] == true && id.is_a?(Integer) && Directory.id(id) &&
-        BANNER_TEXT.all? { |key, (_, limit)| banner_text?(row[key], limit) } && catalog.available?(id)
-      result[:home_promo] = { service_id: id, line_one: row["line_one"], line_two: row["line_two"], button: row["button"] }
-    end
-    result
+    { home_shortcuts: shortcuts }
   end
 
   def public_service_shortcuts(catalog)
@@ -282,12 +257,12 @@ class MiniProgramPresentation
       text = banner[key]
       next if !enabled && text.blank?
 
-      errors.add(common ? :"home_#{key}" : :base, "#{label}须为 1 至 #{limit} 个字符，不能换行或在首尾留空") unless banner_text?(text, limit)
+      errors.add(:base, "#{label}须为 1 至 #{limit} 个字符，不能换行或在首尾留空") unless banner_text?(text, limit)
     end
     id = banner["service_id"]
     return if !enabled && (input["service_id"].blank? || (id.present? && id == previous["service_id"]))
 
-    validate_service(common ? :home_service_id : :base, id, common ? "服务推广" : "横幅")
+    validate_service(:base, id, common ? "服务推广" : "横幅")
   end
 
   def validate_service(key, id, label)

@@ -436,7 +436,9 @@ const {
 .care-second .bc-money { font-size:35rpx; }
 .care-second .channel { min-height:44px; display:block; }
 .care-second .bc-row text { min-width:0; max-width:70%; overflow-wrap:anywhere; text-align:right; }
+/* #ifndef PEIZHEN_PREVIEW */
 .live-countdown { font-variant-numeric:tabular-nums; font-weight:600; }
+/* #endif */
 </style>
 
 <style scoped lang="scss" src="./payment-third.scss"></style>

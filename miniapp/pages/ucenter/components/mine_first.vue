@@ -108,6 +108,7 @@ const emit = defineEmits([
       <navigator class="mi" hover-class="touch" url="/pages/ucenter/organization"><image class="art" :src="careIcons.about" /><text class="mn">关于{{ appName }}</text><image class="marrow" :src="careIcons.arrow" /></navigator>
       <navigator class="mi" hover-class="touch" :class="{ end: !links.length }" url="/pages/ucenter/feedback"><image class="art" :src="careIcons.document" /><text class="mn">意见反馈</text><image class="marrow" :src="careIcons.arrow" /></navigator>
       <!-- #endif -->
+      <!-- #ifdef PEIZHEN_PREVIEW -->
       <custom-page-link v-for="(link,i) in links" :key="link.id" :link="link">
         <view class="mi" :class="{ end: i === links.length - 1 }" :hover-class="link.link_type === 'none' ? 'none' : 'touch'">
           <image v-if="link.icon" class="art" :src="link.icon" mode="aspectFit" />
@@ -115,6 +116,17 @@ const emit = defineEmits([
           <image v-if="previewMenu || link.link_type !== 'none'" class="marrow" :src="careIcons.arrow" />
         </view>
       </custom-page-link>
+      <!-- #endif -->
+      <!-- #ifndef PEIZHEN_PREVIEW -->
+      <view class="configured-menu">
+        <custom-page-link v-for="link in links" :key="link.id" :link="link">
+          <view class="menu-item" :hover-class="link.link_type === 'none' ? 'none' : 'touch'">
+            <image class="art" :src="link.icon" mode="aspectFit" />
+            <text>{{ link.name }}</text>
+          </view>
+        </custom-page-link>
+      </view>
+      <!-- #endif -->
     </view>
     <view v-if="account && (previewMenu || account.ready)" class="bc-panel sec menu">
       <custom-phone-authorization :key="epoch" label="验证账号手机" :disabled="binding" @authorized="emit('phone', $event)"
@@ -207,6 +219,11 @@ const emit = defineEmits([
 .citem .cid { font-size:11px; color:#637b6e; margin-top:3px; }
 .citem .ca { width:12px; height:12px; opacity:.5 }
 .menu { padding:4px 12px }
+/* #ifndef PEIZHEN_PREVIEW */
+.configured-menu { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px 4px; padding:10px 0; }
+.menu-item { display:flex; flex-direction:column; align-items:center; gap:7px; font-size:13px; line-height:18px; text-align:center; overflow-wrap:anywhere; }
+.menu-item .art { width:25px; height:25px; }
+/* #endif */
 .mi { display:flex; align-items:center; min-height:49px; border-bottom:1px solid #edf2ef; }
 .mi.end { border:none }
 .mi .art { width:21px; height:21px; margin-right:9px }

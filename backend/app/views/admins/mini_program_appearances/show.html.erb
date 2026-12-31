@@ -75,44 +75,6 @@
         </div>
       </div>
     </section>
-    <section class="card mb-3" aria-label="服务推广">
-      <div class="card-header">
-        <h2 class="card-title d-flex align-items-center gap-1">
-          服务推广
-          <%= render "admins/shared/field_help", label: "查看服务推广说明",
-                text: "三种外观共用。选择服务项目后，填写两行标题和按钮文字。仅在当前地区可售时显示。首页轮播图在“小程序页面”管理。" %>
-        </h2>
-      </div>
-      <div class="card-body">
-        <% promo = @presentation.home_promo.to_h %>
-        <div class="row g-3">
-          <div class="col-12 col-lg-6">
-            <div class="form-label">推广状态</div>
-            <%= fields_for "presentation[home_promo]" do |promo_form| %>
-              <%= render "admins/shared/segments", form: promo_form, field: :enabled, label: "服务推广",
-                    choices: { "1" => "启用推广", "0" => "关闭推广" }, value: promo["enabled"] == true ? "1" : "0" %>
-            <% end %>
-          </div>
-          <div class="col-12 col-lg-6">
-            <% error = @presentation.errors[:home_service_id].first %>
-            <%= label_tag "promo-service", "关联服务项目", class: "form-label" %>
-            <%= select_tag "presentation[home_promo][service_id]", options_for_select(banner_services(Directory.id(promo["service_id"])), promo["service_id"]),
-                  id: "promo-service", include_blank: "选择服务项目", class: class_names("form-select", "is-invalid": error),
-                  data: { enhanced_select: "search" }, aria: { describedby: ("promo-service-error" if error) } %>
-            <%= tag.div error, id: "promo-service-error", class: "invalid-feedback d-block" if error %>
-          </div>
-          <% MiniProgramPresentation::BANNER_TEXT.each do |key, (label, limit)| %>
-            <div class="col-12 col-lg-4">
-              <% error = @presentation.errors[:"home_#{key}"].first %>
-              <%= label_tag "promo-#{key}", "#{label}（最多 #{limit} 个字符）", class: "form-label" %>
-              <%= text_field_tag "presentation[home_promo][#{key}]", promo[key], id: "promo-#{key}", maxlength: limit,
-                    class: class_names("form-control", "is-invalid": error), aria: { describedby: ("promo-#{key}-error" if error) } %>
-              <%= tag.div error, id: "promo-#{key}-error", class: "invalid-feedback d-block" if error %>
-            </div>
-          <% end %>
-        </div>
-      </div>
-    </section>
     <section class="card mb-3" aria-label="首页快捷入口">
       <div class="card-header">
         <h2 class="card-title d-flex align-items-center gap-1">
