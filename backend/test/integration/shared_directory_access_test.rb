@@ -82,7 +82,8 @@ class SharedDirectoryAccessTest < ActionDispatch::IntegrationTest
     get admins_booking_settings_path
     assert_select "#booking-settings-readonly input[disabled][aria-label=默认地区][value=?]", @area.full_path
     assert_select "#booking-settings-readonly input[disabled][aria-label=小程序医院列表][value=已开启]"
-    assert_equal [ admins_booking_settings_path, admins_buyer_notices_path ], css_select("nav[aria-label=业务设置] a").map { |a| a["href"] }
+    assert_equal [ admins_booking_settings_path, *%w[limits reminders records].map { |section| admins_booking_settings_path(section: section) },
+      admins_buyer_notices_path ], css_select("nav[aria-label=业务设置] a").map { |a| a["href"] }
     get admins_area_options_path(q: "杭州")
     assert_response :ok
     assert_includes response.parsed_body.pluck("value"), @area.id.to_s

@@ -13,7 +13,7 @@
   </div>
   <% Directory::Change::NOTICE_LABELS.each do |key, label| %>
     <% kind = key.sub("notice_", "notice_important_")
-       help = key == "notice_material_reminder" ? "还需在预约设置中填写补交提醒提前量，且本单有补交截止时间。" : nil %>
+       help = key == "notice_material_reminder" ? "还需在提醒时间中填写补交提醒提前量，且本单有补交截止时间。" : nil %>
     <%= render layout: "admins/shared/settings_row", locals: { form: form, field: key, label: label, help: help } do %>
       <div class="d-flex gap-2 align-items-center">
         <div class="col min-w-0">

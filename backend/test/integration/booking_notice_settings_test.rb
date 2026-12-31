@@ -94,11 +94,11 @@ class BookingNoticeSettingsTest < ActionDispatch::IntegrationTest
     expected["events"][Appointments::Materials::REMINDER]["enabled"] = true
     assert_equal expected, setting.reload.settings
     save_lead("15")
-    assert_redirected_to admins_booking_settings_path
+    assert_redirected_to admins_booking_settings_path(section: "reminders")
     expected["events"][Appointments::Materials::REMINDER]["lead_minutes"] = 15
     assert_equal expected, setting.reload.settings
     save_lead("20")
-    assert_redirected_to admins_booking_settings_path
+    assert_redirected_to admins_booking_settings_path(section: "reminders")
     submit(form(@admin), "notice_material_reminder" => "0")
     assert_redirected_to admins_buyer_notices_path
     expected["events"][Appointments::Materials::REMINDER].merge!("lead_minutes" => 20, "enabled" => false)
@@ -183,7 +183,7 @@ class BookingNoticeSettingsTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_content
     assert_nil RULES.importance(EVENT)
     save_lead("12")
-    assert_redirected_to admins_booking_settings_path
+    assert_redirected_to admins_booking_settings_path(section: "reminders")
     assert_equal true, events[EVENT]["enabled"]
     assert_equal 12, Appointments::Materials.reminder_minutes
   end
@@ -298,7 +298,7 @@ class BookingNoticeSettingsTest < ActionDispatch::IntegrationTest
     switches = form(@operator)
     publish_rules(@admin, other, EVENT => true)
     save_lead("21")
-    assert_redirected_to admins_booking_settings_path
+    assert_redirected_to admins_booking_settings_path(section: "reminders")
     submit(switches, KEY => "1")
     assert_redirected_to admins_buyer_notices_path
     publish_rules(@operator, before, "appointment.submitted" => false, "retry_minutes" => [ 9 ])
@@ -489,15 +489,15 @@ class BookingNoticeSettingsTest < ActionDispatch::IntegrationTest
   end
 
   def save_lead(minutes, extra = {}, **other)
-    get admins_booking_settings_path(anchor: "buyer-notices")
+    page = admins_booking_settings_path(section: "reminders")
+    get admins_booking_settings_path(section: "reminders", anchor: "buyer-notices")
     assert_response :ok
     assert_select "#buyer-notices, [name*='notice_'], [name^=buyer_rule], [name^=buyer_token]", count: 0
     assert_select "#booking_settings_material_lead"
-    tokens = %w[default_area_id hospital_enabled material_lead].to_h do |key|
+    tokens = %w[material_lead].to_h do |key|
       [ key, css_select("input[name='setting_token[#{key}]']").sole["value"] ]
     end
-    patch admins_booking_settings_path, params: { booking_settings: { default_area_id: "", hospital_enabled: "0",
-      material_lead: minutes }.merge(extra), setting_token: tokens }.merge(other)
+    patch page, params: { booking_settings: { material_lead: minutes }.merge(extra), setting_token: tokens }.merge(other)
   end
 
   def changes = Log.where(action: EVENTS.keys.map { |name| "directory.#{name}" })

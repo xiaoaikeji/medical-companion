@@ -73,7 +73,12 @@ module AdminsHelper
     @business_setting_tabs ||= begin
       manage = Directory::Change.manage?(user_access, current_admin)
       tabs = []
-      tabs << [ "预约设置", admins_booking_settings_path, "admins/booking_settings" ] if directory_readable?
+      if directory_readable?
+        Directory::SettingsForm::SECTIONS.each do |key, (name, _)|
+          path = admins_booking_settings_path({ section: (key unless key == "conditions") }.compact)
+          tabs << [ name, path, "admins/booking_settings", key ]
+        end
+      end
       # 超级管理员在公众号的微信模板绑定中维护订单提醒。
       tabs << [ "订单提醒", admins_buyer_notices_path, "admins/buyer_notices" ] if directory_readable? && !user_access.global_admin?
       tabs << [ "评价设置", admins_review_settings_path, "admins/review_settings" ] if manage
@@ -113,12 +118,12 @@ module AdminsHelper
     ]
   end
 
-  # 只有一个可用页签，或当前页面不在可用页签内时，不显示页签栏。
-  def section_tabs(label, tabs, **options)
-    return unless tabs.size > 1 && tabs.any? { |_, _, controller| controller == controller_path }
+  # 只有一个可用页签，或当前页面不在可用页签内时，不显示页签栏。同一控制器的多个页签用第四项区分。
+  def section_tabs(label, tabs, section: nil, **options)
+    items = tabs.map { |name, path, controller, key| [ name, path, controller == controller_path && key == section ] }
+    return unless items.size > 1 && items.any?(&:last)
 
-    render "admins/shared/settings_tabs", label: label,
-      tabs: tabs.map { |name, path, controller| [ name, path, controller == controller_path ] }, **options
+    render "admins/shared/settings_tabs", label: label, tabs: items, **options
   end
 
   def marketing_tabs
@@ -165,7 +170,7 @@ module AdminsHelper
       business << [ "服务人员", admins_takers_path, [ "admins/takers", "admins/leaves", (controller_path if availability && @origin&.key?(:person)) ].compact ]
     end
     if business_setting_tabs.any?
-      pages = business_setting_tabs.map(&:last)
+      pages = business_setting_tabs.map { |tab| tab[2] }
       pages << "admins/buyer_notices" unless template_notices
       pages << history if Directory::Change::SETTING_KEYS.include?(kind)
       business << [ "业务设置", business_setting_tabs.first.second, pages ]

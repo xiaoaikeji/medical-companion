@@ -46,7 +46,7 @@
   </section>
   <section class="card">
     <%= render layout: "admins/shared/form_section", locals: { first: true, title: "预约条件" } do %>
-      <%= render "field", f: f, field: :advance_booking, label: "至少提前（分钟）", value: r.fetch("advance_booking", 0), help: "最远日期由预约设置统一管理，今天另算。" %>
+      <%= render "field", f: f, field: :advance_booking, label: "至少提前（分钟）", value: r.fetch("advance_booking", 0), help: "最远日期由预约条件统一管理，今天另算。" %>
       <%= render "field", f: f, field: :requires_presence, label: "本人参与", value: r["requires_presence"] ? "1" : "0", required: true, options: [["需要本人到场","1"],["允许代办","0"]] %>
       <%= render "field", f: f, field: :overtime_minutes, label: "加时单位（分钟）", value: r.dig("overtime", "unit_minutes"), hint: "两项均留空则关闭加时" %>
       <%= render "field", f: f, field: :overtime_price, label: "每单位加时费（元）", value: s.yuan(r.dig("overtime", "unit_cents")) %>

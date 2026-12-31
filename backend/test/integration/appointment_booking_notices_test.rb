@@ -55,29 +55,30 @@ class AppointmentBookingNoticesTest < ActionDispatch::IntegrationTest
 
   test "the original timing form changes only this schedule and blocks stale or unauthorized edits" do
     sign_in @operator
-    get admins_booking_settings_path
+    page = admins_booking_settings_path(section: "reminders")
+    get page
     assert_response :ok
     assert_select "#booking_settings_booking_leads[value=?]", "1440，60"
-    tokens = %w[default_area_id hospital_enabled booking_leads].to_h do |field|
+    tokens = %w[booking_leads].to_h do |field|
       [ field, css_select("input[name='setting_token[#{field}]']").sole["value"] ]
     end
-    values = { default_area_id: "", hospital_enabled: "1", booking_leads: "30，120" }
+    values = { booking_leads: "30，120" }
     change_rule(Reminder::SWITCH, "1")
-    patch admins_booking_settings_path, params: { booking_settings: values, setting_token: tokens }
-    assert_redirected_to admins_booking_settings_path
+    patch page, params: { booking_settings: values, setting_token: tokens }
+    assert_redirected_to page
     assert_equal [ 120, 30 ], Reminder.leads
     assert_equal true, @rules.reload.settings.dig("events", Reminder::EVENT, "enabled")
     log = Log.find_by!(action: "directory.booking_leads")
     assert_equal "提前 1440、60 分钟", OperationLogDetails.for(log).rows["变更前"]
     assert_equal "提前 120、30 分钟", OperationLogDetails.for(log).rows["变更后"]
     values[:booking_leads] = "90"
-    patch admins_booking_settings_path, params: { booking_settings: values, setting_token: tokens }
+    patch page, params: { booking_settings: values, setting_token: tokens }
     assert_response :unprocessable_content
     sign_in @staff
-    get admins_booking_settings_path
+    get page
     assert_select "#booking_settings_booking_leads", count: 0
     assert_includes response.body, "提前 120、30 分钟"
-    patch admins_booking_settings_path, params: { booking_settings: values, setting_token: tokens }
+    patch page, params: { booking_settings: values, setting_token: tokens }
     assert_response :forbidden
     assert_equal [ 120, 30 ], Reminder.leads
     assert_empty Notification.all
@@ -89,7 +90,7 @@ class AppointmentBookingNoticesTest < ActionDispatch::IntegrationTest
       @rules.update!(settings: { events: { Reminder::EVENT => entry } })
       assert_nil Reminder.leads
       original = @rules.settings
-      get admins_booking_settings_path
+      get admins_booking_settings_path(section: "reminders")
       assert_response :ok
       assert_select "#booking_settings_booking_leads[placeholder=?]", "原设置待核实"
       assert_raises(Directory::Change::Conflict) { set_leads("120") }

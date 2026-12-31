@@ -36,7 +36,7 @@ class AdminNavigationTest < ActionDispatch::IntegrationTest
     assert_equal %w[首页 共享待办 预约订单 用户列表 服务人员 收款记录], shortcuts
 
     assert_tab_set "业务设置", "业务设置", [
-      [ "预约设置", admins_booking_settings_path ], [ "订单提醒", admins_buyer_notices_path ],
+      *booking_tabs, [ "订单提醒", admins_buyer_notices_path ],
       [ "评价设置", admins_review_settings_path ], [ "投诉设置", admins_complaint_settings_path ] ]
     assert_tab_set "财务设置", "财务设置", [
       [ "佣金设置", admins_commission_settings_path ], [ "提现设置", admins_withdrawal_settings_path ] ]
@@ -56,7 +56,7 @@ class AdminNavigationTest < ActionDispatch::IntegrationTest
     assert_equal %w[首页 共享待办 预约订单 用户列表], shortcuts
 
     assert_tab_set "业务设置", "业务设置", [
-      [ "预约设置", admins_booking_settings_path ], [ "订单提醒", admins_buyer_notices_path ] ]
+      *booking_tabs, [ "订单提醒", admins_buyer_notices_path ] ]
     [ admins_review_settings_path, admins_complaint_settings_path, admins_commission_settings_path,
       admins_withdrawal_settings_path, admins_point_settings_path, admins_page_links_path,
       admins_mini_program_appearance_path, edit_admins_system_settings_organization_path ].each do |path|
@@ -68,7 +68,7 @@ class AdminNavigationTest < ActionDispatch::IntegrationTest
   test "super admin keeps order notices inside the official account binding" do
     sign_in_role("super_admin")
     assert_tab_set "业务设置", "业务设置", [
-      [ "预约设置", admins_booking_settings_path ], [ "评价设置", admins_review_settings_path ],
+      *booking_tabs, [ "评价设置", admins_review_settings_path ],
       [ "投诉设置", admins_complaint_settings_path ] ]
 
     get admins_buyer_notices_path
@@ -148,27 +148,33 @@ class AdminNavigationTest < ActionDispatch::IntegrationTest
     assert_select "form[data-mini-program-presentation-form]", count: 0
   end
 
-  test "a rejected booking value is marked for focus in its own section" do
+  test "a rejected booking value is marked for focus on its own page" do
     sign_in_role("operator")
-    get admins_booking_settings_path
-    tokens = css_select("input[name^='setting_token']").to_h { |input| [ input["name"][/\[(.+)\]/, 1], input["value"] ] }
-    values = css_select("#booking-settings-form input[name^='booking_settings']:not([type=radio])").to_h do |input|
-      [ input["name"][/\[(.+)\]/, 1], input["value"].to_s ]
-    end
-    values.merge!("default_area_id" => "", "hospital_enabled" => "0", "verify_mobile" => "0")
+    { "limits" => "wait_minutes", "reminders" => "material_minutes",
+      "records" => "patient_limit", "conditions" => "max_days" }.each do |section, field|
+      path = admins_booking_settings_path(section: section)
+      get path
+      tokens = css_select("input[name^='setting_token']").to_h { |input| [ input["name"][/\[(.+)\]/, 1], input["value"] ] }
 
-    { "wait_minutes" => "booking-limits", "material_minutes" => "booking-reminders",
-      "patient_limit" => "booking-records", "max_days" => "booking-conditions" }.each do |field, section|
-      patch admins_booking_settings_path, params: { booking_settings: values.merge(field => "0"), setting_token: tokens }
+      values = css_select("#booking-settings-form input[name^='booking_settings']:not([type=radio]), #booking-settings-form input[name^='booking_settings'][checked]")
+        .to_h { |input| [ input["name"][/\[(.+)\]/, 1], input["value"].to_s ] }
+      values["default_area_id"] = "" if section == "conditions"
+
+      patch path, params: { booking_settings: values.merge(field => "0"), setting_token: tokens }
 
       assert_response :unprocessable_content, field
       assert_select "#booking-settings-form[data-unsaved=true][data-error-field=?]", "booking_settings[#{field}]"
-      assert_select "##{section} #booking_settings_#{field}.is-invalid[aria-invalid=true][value='0']"
-      assert_select "##{section} #booking-settings-error.invalid-feedback"
+      assert_select "#booking_settings_#{field}.is-invalid[aria-invalid=true][value='0']"
+      assert_select "#booking-settings-error.invalid-feedback"
     end
   end
 
   private
+
+  def booking_tabs
+    [ [ "预约条件", admins_booking_settings_path ], [ "履约时限", admins_booking_settings_path(section: "limits") ],
+      [ "提醒时间", admins_booking_settings_path(section: "reminders") ], [ "档案行程", admins_booking_settings_path(section: "records") ] ]
+  end
 
   def sign_in_role(role)
     sign_in create_authorized_admin!(username: "navigation_#{role}", role: role)
