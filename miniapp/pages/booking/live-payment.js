@@ -226,7 +226,12 @@ export function useLivePay() {
   const notice = ref('')
   const noticeTone = ref('')
   const rereadStatus = ref('')
+  // 剩余秒数；null 表示本单没有可展示的付款期限。
+  const remaining = ref(null)
 
+  let deadline = null
+  let clockSkew = 0
+  let timer = null
   let loadedCtx = null
   let payTarget = null
   let coverTarget = null
@@ -245,8 +250,39 @@ export function useLivePay() {
     flightKind.value = ''
   }
 
+  function stopCountdown() {
+    if (timer !== null) clearInterval(timer)
+    timer = null
+  }
+
+  // 只用原单的固定期限计算，页面重读和回到前台都不会顺延。
+  function tick() {
+    if (deadline === null) return
+    remaining.value = Math.max(0, Math.ceil((deadline - Date.now() - clockSkew) / 1000))
+    if (remaining.value > 0) return
+    stopCountdown()
+    if (pendingConfirm.value?.kind === 'pay') {
+      confirmIntents.delete(pendingConfirm.value)
+      pendingConfirm.value = null
+    }
+  }
+
+  function startCountdown(row, mode) {
+    stopCountdown()
+    const end = mode === 'pay' ? Date.parse(row.payment_expires_at) : NaN
+    const serverNow = Date.parse(row.server_time)
+    deadline = Number.isFinite(end) ? end : null
+    clockSkew = Number.isFinite(serverNow) ? serverNow - Date.now() : 0
+    remaining.value = null
+    tick()
+    if (remaining.value > 0) timer = setInterval(tick, 1000)
+  }
+
   function reset() {
     operationId += 1
+    stopCountdown()
+    deadline = null
+    remaining.value = null
     loadedCtx = null
     payTarget = null
     coverTarget = null
@@ -302,6 +338,7 @@ export function useLivePay() {
     order.value = formatOrder(row)
     payMode.value = mode
     supportsQuery.value = queryTarget !== null
+    startCountdown(row, mode)
     if (!activeFlight && settledFlight && settledFlight.owner === target.owner && settledFlight.number === target.number) {
       const number = settledFlight.number
       settledFlight = null
@@ -319,14 +356,21 @@ export function useLivePay() {
     if (flightKind.value === 'cover') return '正在确认权益结清…'
     return '正在核对付款结果…'
   })
-  const canPay = computed(() => hasOrder.value && payMode.value === 'pay' && !busy.value && !uncertain.value && !pendingConfirm.value)
+  const expired = computed(() => payMode.value === 'pay' && remaining.value === 0)
+  const countdown = computed(() => {
+    const left = remaining.value
+    if (!left || uncertain.value || cashierPending.value) return ''
+    return Math.floor(left / 60) + ':' + String(left % 60).padStart(2, '0')
+  })
+  const canPay = computed(() => hasOrder.value && payMode.value === 'pay' && !expired.value && !busy.value && !uncertain.value && !pendingConfirm.value)
   const canCover = computed(() => hasOrder.value && payMode.value === 'cover' && !busy.value && !uncertain.value && !pendingConfirm.value)
-  const canQuery = computed(() => hasOrder.value && supportsQuery.value && (payMode.value === 'query' || uncertain.value) && !busy.value && !pendingConfirm.value)
+  const canQuery = computed(() => hasOrder.value && supportsQuery.value && (payMode.value === 'query' || expired.value || uncertain.value) && !busy.value && !pendingConfirm.value)
   const canRefresh = computed(() => hasOrder.value && !busy.value && !pendingConfirm.value)
   const canOpenResult = computed(() => hasOrder.value && !busy.value && !pendingConfirm.value &&
-    (uncertain.value || payMode.value === 'settled' || payMode.value === 'closed' || payMode.value === 'query'))
+    (uncertain.value || expired.value || payMode.value === 'settled' || payMode.value === 'closed' || payMode.value === 'query'))
   const canOpenDetail = computed(() => hasOrder.value && !busy.value && !pendingConfirm.value)
   const pageTitle = computed(() => {
+    if (expired.value) return '核实付款结果'
     if (payMode.value === 'pay') return '确认支付'
     if (payMode.value === 'cover') return '确认权益结清'
     if (payMode.value === 'query') return '核实付款结果'
@@ -349,6 +393,14 @@ export function useLivePay() {
         label: '结果待核实',
         amountText: x.dueText,
         note: supportsQuery.value ? '请先查询付款结果或刷新原订单，勿重复支付。' : '请先刷新原订单核对最新状态，勿重复提交。',
+      }
+    }
+    if (expired.value) {
+      return {
+        tone: 'waiting',
+        label: '付款时间已到',
+        amountText: x.dueText,
+        note: '请查询原单付款结果或刷新状态，勿重复支付。',
       }
     }
     if (payMode.value === 'pay') {
@@ -443,6 +495,7 @@ export function useLivePay() {
   const failed = computed(() => !order.value && !reloading.value && !!scope.failed.value)
 
   function requestPay() {
+    tick()
     const ctx = scope.context.value
     if (!ctx || ctx !== loadedCtx || !ctx.current() || !canPay.value || !payTarget || navigating) return false
     const x = order.value
@@ -515,7 +568,9 @@ export function useLivePay() {
             : '已查询并刷新原订单，当前仍未确认付款完成，请勿重复支付。'
       } else if (outcome.kind === 'conflict') {
         noticeTone.value = 'warning'
-        notice.value = '订单状态或版本已变化，已为您刷新最新订单。'
+        notice.value = expired.value
+          ? '付款时间已到，已刷新原订单，请以当前状态为准。'
+          : '订单状态或版本已变化，已为您刷新最新订单。'
       } else {
         noticeTone.value = 'warning'
         notice.value = '付款结果待核实，请查看最新订单。'
@@ -531,6 +586,8 @@ export function useLivePay() {
   }
 
   async function confirmAction() {
+    // 确认层打开期间可能已到期，发起前重新判断。
+    tick()
     const token = pendingConfirm.value
     const intent = token ? confirmIntents.get(token) : null
     if (!intent) return
@@ -700,6 +757,8 @@ export function useLivePay() {
     noticeTone,
     pageTitle,
     hero,
+    expired,
+    countdown,
     canPay,
     canCover,
     canQuery,

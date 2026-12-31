@@ -7,6 +7,7 @@ import { localTime } from '@/utils/format.js'
 import { useBuyerOrder } from './buyer-order.js'
 import { states, payments, refunds, amount } from './display.js'
 import { projectSupplementItem, selectPayableSupplement, selectQueryableSupplement, projectVerifiedSupplementDetail, buildSupplementPayConfirmation, projectSupplementPaymentReceipt, projectCashierPaymentResult, evaluateSupplementPostReload } from './live-supplement.js'
+import { needsPaymentCheck, requirePaymentCheck, clearPaymentCheck, beginSupplementPayment, isSupplementPaymentActive } from './supplement-checks.js'
 
 const ORDER_NUMBER = /^[0-9]{12}$/
 const MINUTES_TEXT = /^[1-9]\d*$/
@@ -272,6 +273,11 @@ function buildConfirmation(kind, target, plan, { fromLabel = '', requestedMinute
   })
 }
 
+function pendingCheckSegment(target, items) {
+  return items.find(item => !item.resolved && item.paymentStatus === 'unpaid' &&
+    needsPaymentCheck(target, item.number))?.number || ''
+}
+
 export function useLiveExtra() {
   const order = shallowRef(null)
   const overtime = shallowRef(null)
@@ -484,6 +490,13 @@ export function useLiveExtra() {
     supplementsVerified.value = verifiedList
     supplementsError.value = verifiedList ? '' : listError
     ineligible.value = false
+    if (verifiedList) {
+      for (const item of items) {
+        if (item.resolved || item.paymentStatus === 'paid') clearPaymentCheck(target, item.number)
+        else if (item.paymentStatus === 'paying' || item.paymentStatus === 'review') requirePaymentCheck(target, item.number)
+      }
+      uncertainPaymentSegment.value = pendingCheckSegment(target, items)
+    }
   }
 
   const scope = useBuyerOrder(reset, load)
@@ -652,7 +665,12 @@ export function useLiveExtra() {
           supplementsVerified: supplementsVerified.value,
         })
         highlightedSupplementNo.value = evaluated.highlightSegment
-        uncertainPaymentSegment.value = evaluated.uncertainSegment
+        const checkTarget = loadedCtx.target
+        if (evaluated.uncertainSegment) requirePaymentCheck(checkTarget, evaluated.uncertainSegment)
+        if (evaluated.retryConfirmed) clearPaymentCheck(checkTarget, matched.number)
+        uncertainPaymentSegment.value = supplementsVerified.value
+          ? pendingCheckSegment(checkTarget, supplements.value)
+          : ''
         needsVerification.value = evaluated.needsVerification
         verificationMessage.value = evaluated.needsVerification ? evaluated.notice : ''
         notice.value = evaluated.notice
@@ -948,6 +966,11 @@ export function useLiveExtra() {
     if (arguments.length === 1 && (typeof expectedSegment !== 'string' || expectedSegment !== item.number)) {
       return false
     }
+    // 另一页面实例可能刚发起过支付。
+    if (needsPaymentCheck(ctx.target, item.number)) {
+      uncertainPaymentSegment.value = item.number
+      return false
+    }
     const expectedOwner = ctx.target.owner
     const expectedParent = ctx.target.number
     const expectedParentVersion = ctx.target.version
@@ -1025,6 +1048,11 @@ export function useLiveExtra() {
     formError.value = ''
     notice.value = ''
     noticeTone.value = ''
+    if (isSupplementPaymentActive(ctx.target, expectedSegmentNo)) {
+      notice.value = '上一次支付仍在处理中，请稍后查询，勿重复支付。'
+      noticeTone.value = 'warning'
+      return false
+    }
     queryingSupplement.value = true
     const op = ++operationId
     let outcome = null
@@ -1037,6 +1065,9 @@ export function useLiveExtra() {
       const detail = projectVerifiedSupplementDetail(rawDetail, item, expectedParent, 'query')
       if (!detail) {
         outcome = { kind: 'detail_mismatch', action: 'query_supplement', segmentNumber: expectedSegmentNo }
+      } else if (detail.paymentStatus === 'unpaid' && detail.paymentStarted === false) {
+        // 尚未分配付款编号，没有可查的渠道记录。
+        outcome = { kind: 'not_started', action: 'query_supplement', segmentNumber: detail.number }
       } else {
         const queryTarget = Object.freeze({
           owner: expectedOwner,
@@ -1109,7 +1140,8 @@ export function useLiveExtra() {
           currentPayable.minutes !== payDraft.minutes ||
           currentPayable.amountDue !== payDraft.amountDue ||
           !nonNegativeInt(payDraft.segmentVersion) ||
-          !positiveInt(payDraft.amountDue)) {
+          !positiveInt(payDraft.amountDue) ||
+          needsPaymentCheck(ctx.target, payDraft.segmentNumber)) {
         pendingConfirm.value = null
         pendingConfirmProof = null
         pendingSupplementPay = null
@@ -1132,6 +1164,7 @@ export function useLiveExtra() {
         amount_due: payDraft.amountDue,
       })
       let outcome = null
+      const endPayment = beginSupplementPayment(ctx.target, payDraft.segmentNumber)
       try {
         const raw = await ctx.request(payAppointmentSupplement, payTarget, payDraft.segmentNumber)
         if (op !== operationId || ctx !== loadedCtx || ctx !== scope.context.value ||
@@ -1168,6 +1201,7 @@ export function useLiveExtra() {
         else if (error?.statusCode === 400 || error?.statusCode === 422) outcome = { kind: 'rejected', action: 'pay_supplement', segmentNumber: payDraft.segmentNumber }
         else outcome = { kind: 'ambiguous', action: 'pay_supplement', segmentNumber: payDraft.segmentNumber }
       } finally {
+        endPayment()
         if (op === operationId && ctx === loadedCtx && ctx.current()) {
           payingSupplement.value = false
           submitting.value = false

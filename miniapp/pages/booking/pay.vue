@@ -103,6 +103,8 @@ const {
   noticeTone,
   pageTitle,
   hero,
+  expired,
+  countdown,
   canPay,
   canCover,
   canQuery,
@@ -234,6 +236,7 @@ const {
         <view class="live-hero-label">{{ hero.label }}</view>
         <view class="live-hero-amount">{{ hero.amountText }}</view>
         <view class="live-hero-note">{{ hero.note }}</view>
+        <view v-if="countdown" class="live-hero-note live-countdown">剩余付款时间 {{ countdown }}</view>
         <view class="live-tear" />
       </view>
     </view>
@@ -241,6 +244,7 @@ const {
       <view class="live-hero-label">{{ hero.label }}</view>
       <view class="live-hero-amount">{{ hero.amountText }}</view>
       <view class="live-hero-note">{{ hero.note }}</view>
+      <view v-if="countdown" class="live-hero-note live-countdown">剩余付款时间 {{ countdown }}</view>
     </view>
 
     <view
@@ -250,7 +254,7 @@ const {
       :role="noticeTone === 'warning' ? 'alert' : 'status'"
     >{{ notice }}</view>
 
-    <view v-if="payMode === 'pay' && !uncertain && !cashierPending" class="bc-card">
+    <view v-if="payMode === 'pay' && !expired && !uncertain && !cashierPending" class="bc-card">
       <view class="bc-title">支付方式</view>
       <view class="bc-between live-method-row">
         <view class="live-method-mark" aria-hidden="true" />
@@ -432,6 +436,7 @@ const {
 .care-second .bc-money { font-size:35rpx; }
 .care-second .channel { min-height:44px; display:block; }
 .care-second .bc-row text { min-width:0; max-width:70%; overflow-wrap:anywhere; text-align:right; }
+.live-countdown { font-variant-numeric:tabular-nums; font-weight:600; }
 </style>
 
 <style scoped lang="scss" src="./payment-third.scss"></style>

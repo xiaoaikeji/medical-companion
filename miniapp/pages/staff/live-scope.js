@@ -1,11 +1,26 @@
 import { ref, watch } from 'vue'
 import { onHide, onShow, onUnload } from '@dcloudio/uni-app'
 import { configurationStatus } from '@/store/app-configuration.js'
-import { currentStaffRole, isSessionAppCurrent, profile, readProfile, readSessionRole, signedIn, unverifiedRenewals } from '@/store/session.js'
+import { currentBuyerRole, currentStaffRole, isSessionAppCurrent, profile, readProfile, readSessionRole, signedIn, unverifiedRenewals } from '@/store/session.js'
 import { checkAppAccess } from '@/utils/app-access.js'
 
+const isWorkingStaff = role => role?.role === 'staff' && role === currentStaffRole() && role.can_enter &&
+  [1, 4].includes(role.status)
+const isDisabledStaff = role => role?.role === 'user' && role === currentBuyerRole() && !role.can_enter &&
+  role.status === 3
+
+export function useStaffScope(reset, load, interruption) {
+  return useRoleScope(reset, load, isWorkingStaff, '身份或权限已变化，请返回工作台', interruption)
+}
+
+// 仅供本人收支与提现：人员停用但账号正常时，仍可办理自己的历史收入。工作台不得使用。
+export function useIncomeScope(reset, load) {
+  return useRoleScope(reset, load, role => isWorkingStaff(role) || isDisabledStaff(role),
+    '身份或权限已变化，请返回后重新进入')
+}
+
 // 每次打开都从本会话重取身份。页面只保存本轮可用的上下文，旧回调不能借用新身份。
-export function useStaffScope(reset, load) {
+function useRoleScope(reset, load, admits, deniedReason, interruption = {}) {
   const ready = ref(false)
   const loading = ref(false)
   const error = ref('')
@@ -29,7 +44,8 @@ export function useStaffScope(reset, load) {
 
   function deny() {
     denied = true
-    clear('身份或权限已变化，请返回工作台')
+    interruption.discard?.()
+    clear(deniedReason)
   }
 
   function authorized(ticket) {
@@ -45,10 +61,11 @@ export function useStaffScope(reset, load) {
   function active(ticket) {
     if (!authorized(ticket)) return false
     if (configurationStatus.value !== 'ready') {
+      interruption.discard?.()
       clear('请重新读取当前资料')
       return false
     }
-    if (context && currentStaffRole() !== context.role) {
+    if (context && (context.role.role === 'staff' ? currentStaffRole() : currentBuyerRole()) !== context.role) {
       deny()
       return false
     }
@@ -80,8 +97,7 @@ export function useStaffScope(reset, load) {
       if (!owner) throw Error()
       const role = await readSessionRole()
       if (!active(ticket)) return
-      if (role?.role !== 'staff' || role !== currentStaffRole() || !role.can_enter ||
-          ![1, 4].includes(role.status)) return deny()
+      if (!admits(role)) return deny()
       const current = () => active(ticket)
       context = Object.freeze({
         role, owner, current,
@@ -111,14 +127,23 @@ export function useStaffScope(reset, load) {
       if (current()) ready.value = true
     } catch (cause) {
       handleError(ticket, cause)
-      if (active(ticket)) clear('暂时无法读取，请重试', 'read-failed')
+      if (active(ticket)) {
+        interruption.discard?.()
+        clear('暂时无法读取，请重试', 'read-failed')
+      }
     } finally {
       if (ticket === epoch) loading.value = false
     }
   }
 
   watch([signedIn, () => profile.value?.user_no, unverifiedRenewals, configurationStatus], () => {
-    if (shown && authorized(epoch) && context && configurationStatus.value !== 'loading') active(epoch)
+    if (!shown) {
+      // 隐藏期间身份变过即作废，即使返回前又恢复为原账号。
+      if (!signedIn.value || renewal !== unverifiedRenewals.value || (owner && owner !== profile.value?.user_no) ||
+          configurationStatus.value === 'disabled') interruption.discard?.()
+      return
+    }
+    if (authorized(epoch) && context && configurationStatus.value !== 'loading') active(epoch)
   }, { flush: 'sync' })
   function hide() {
     if (pendingWrite) interrupted = true
@@ -130,7 +155,13 @@ export function useStaffScope(reset, load) {
     if (denied) return deny()
     return reload()
   })
-  onHide(hide)
-  onUnload(hide)
+  onHide(() => {
+    interruption.suspend?.()
+    hide()
+  })
+  onUnload(() => {
+    interruption.discard?.()
+    hide()
+  })
   return { ready, loading, error, reload, current: () => ready.value && context?.current() ? context : null }
 }

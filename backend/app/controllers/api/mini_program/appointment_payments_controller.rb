@@ -61,7 +61,8 @@ module Api
           session.transaction do |buyer, identity|
             with_target(scope, parent, buyer, identity) do |order|
               raise InvalidAppointmentResult unless result.is_a?(Hash) && order.payment_no
-              fields = checkout ? checkout_fields!(order, result) : query_fields!(order, result)
+              fields = checkout ? checkout_fields!(order, result) :
+                query_fields!(order, result).merge(retry_eligible: service.retry_eligible == true && order.payment_open?)
               ActiveSupport::JSON.encode(fields.merge(number: number, segment_number: segment, version: order.lock_version,
                 amount_due: order.amount_due, expires_at: appointment_time!(order.expires_at)))
             end

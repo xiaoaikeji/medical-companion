@@ -20,6 +20,7 @@ function page(answers, staffPage = false) {
   Object.assign(state.uni, { showModal: dialog => modals.push(dialog), reLaunch: opts => routes.push(opts), navigateTo: opts => routes.push(opts) })
   const use = runInNewContext(code + (staffPage ? '\nuseStaffScope' : '\nuseStaffEntry'), {
     ...state, ref: value => ({ value }), watch: (_, fn) => watchers.push(fn),
+    readIncome: () => state.requestForUser('income', { expectedStatus: 200 }),
     checkAppAccess: async () => {}, onShow: fn => { hooks.show = fn }, onHide: fn => { hooks.hide = fn },
     onUnload: fn => { hooks.unload = fn },
   })
@@ -37,7 +38,9 @@ test('普通账号、待审核、驳回、停用和未登录都不能发起切�
     await p.hooks.show()
     p.enterWorkbench()
     assert.equal(p.entryLabel.value, '入驻进度')
-    assert.deepEqual(paths(p), ['session/role'])
+    // 仅停用人员额外核对本人收入；读取失败时不展示收入入口。
+    assert.deepEqual(paths(p), status === 3 ? ['session/role', 'income'] : ['session/role'])
+    assert.equal(p.incomeEntry.value, false)
     assert.deepEqual(p.routes.map(r => r.url), ['/pages/join/index'])
     assert.equal(p.modals.length, 0)
   }

@@ -1,4 +1,4 @@
-// 只做展示转换。金额全部取自后台返回的整数分，页面不计算应付。
+// 只做展示转换。应付金额全部取自后台返回的整数分，页面不计算应付。
 export function yuan(cents) {
   const digits = String(cents).padStart(3, '0')
   return '¥' + digits.slice(0, -2) + (digits.endsWith('00') ? '' : '.' + digits.slice(-2))
@@ -16,6 +16,19 @@ export function memberPlan(offer) {
     ],
   }
 }
+// 单独购买总价只在各组所有可选服务单价、时长完全一致时才有唯一答案，否则不对比。
+function passComparison(offer) {
+  const services = offer.groups.flatMap(group => group.services)
+  const { price_cents: price, duration_minutes: minutes } = services[0]
+  if (!services.every(service => service.price_cents === price && service.duration_minutes === minutes)) return ''
+  const units = offer.groups.reduce((sum, group) => sum + group.units, 0)
+  const total = price * units
+  const saved = total - offer.price_cents
+  if (!Number.isSafeInteger(total) || saved <= 0) return ''
+  const each = offer.price_cents / units
+  return '单独购买合计 ' + yuan(total) + '，套餐每次' + (Number.isInteger(each) ? ' ' : '约 ') + yuan(Math.round(each)) +
+    '，节省 ' + yuan(saved)
+}
 export function passPlan(offer) {
   const validity = offer.activation === 'purchase'
     ? '购买后即生效，有效期 ' + offer.days + ' 天'
@@ -26,6 +39,7 @@ export function passPlan(offer) {
     name: offer.name,
     price: yuan(offer.price_cents),
     due: '',
+    compare: passComparison(offer),
     lines: [
       validity,
       ...offer.groups.map(group => group.title + ' 共 ' + group.units + ' 次，可用于：' +

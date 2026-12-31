@@ -5,10 +5,12 @@ import { nonEmptyText, positiveInt, nonNegativeInt } from './account-page.js'
 const membership = {
   path: 'membership_purchases', number: /^[0-9]{12}$/,
   states: ['created', 'paying', 'active', 'closed', 'ended', 'reconcile'],
+  retryStates: ['created', 'paying'],
 }
 const pass = {
   path: 'pass_purchases', number: /^[A-Za-z0-9._-]{1,96}$/,
   states: ['reserved', 'paid', 'closed', 'retired', 'refunded', 'reconcile'],
+  retryStates: ['reserved'],
 }
 const pending = new Set()
 
@@ -38,12 +40,13 @@ async function query(type, target) {
   try {
     const row = await requestForUser(path, { method: 'POST', data: { number }, expectedStatus: 200 }, owner)
     verify(owner, revision)
-    if (!fields(row, ['id', 'number', 'due', 'state']) || row.id !== id || row.number !== number ||
-        !nonNegativeInt(row.due) || !type.states.includes(row.state) ||
+    if (!fields(row, ['id', 'number', 'due', 'state', 'retry_allowed']) || row.id !== id || row.number !== number ||
+        !nonNegativeInt(row.due) || !type.states.includes(row.state) || typeof row.retry_allowed !== 'boolean' ||
+        (row.retry_allowed && (!type.retryStates.includes(row.state) || row.due === 0)) ||
         (type === membership && ['created', 'paying'].includes(row.state) && row.due === 0)) {
       throw new Error('购买记录待核实')
     }
-    return Object.freeze({ id, number, due: row.due, state: row.state })
+    return Object.freeze({ id, number, due: row.due, state: row.state, retry_allowed: row.retry_allowed })
   } catch (error) {
     if (error?.statusCode || error?.code || error?.stage) throw error
     throw new Error('付款状态未确认，请稍后查看原购买记录')

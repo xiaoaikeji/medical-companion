@@ -29,6 +29,9 @@ module Appointments
       return unless number
 
       Payments::OrderLock.try_synchronize(:checkout, number) do
+        # Set only when this check, holding the checkout lock, proves that no
+        # money is in flight. A skipped or inconclusive check never sets it.
+        not_paid = false
         action = PaymentReceiver.locked(Order.where(id: id, payment_no: number)) do |order|
           next unless order.status == "pending_payment"
           payment = order.payment
@@ -36,6 +39,7 @@ module Appointments
           absent = payment["prepay_attempted"] == false || payment["prepay_outcome"] == "rejected"
           if order.expires_at > Time.current && !payment["closing"]
             next :query unless absent
+            not_paid = true
           elsif absent
             Settlement.for(order).close!(payment) if order.payment_status == "unpaid" && !payment["issue"]
             next
@@ -45,9 +49,12 @@ module Appointments
           end
           nil
         end
-        Payments.new.query(number) if action == :query
+        if action == :query
+          result = Payments.new.query(number)
+          not_paid = result && result[:kind] == :payment && result[:payment_no] == number && result[:state] == "NOTPAY"
+        end
         Payments.new.close(number) if action == :close
-        true
+        not_paid ? :not_paid : true
       end
     rescue Payments::Unavailable, Payments::ChannelError, WechatPaySettings::Invalid
       PaymentReceiver.flag(number, "unknown") if number

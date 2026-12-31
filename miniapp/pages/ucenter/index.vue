@@ -127,7 +127,7 @@ import { firstAppearance } from '@/store/appearance.js'
 import { configurationStatus } from '@/store/app-configuration.js'
 import { careIcons } from '@/config/care-icons.js'
 import { useStaffEntry } from './staff-entry.js'
-const { entryLabel, switching, enterWorkbench } = useStaffEntry()
+const { entryLabel, incomeEntry, switching, enterWorkbench } = useStaffEntry()
 // #endif
 const myPage = '/pages/ucenter/index'
 const choosingNickname = ref(false)
@@ -189,6 +189,10 @@ function openFamily() {
 }
 function openSaved() { openPersonal('/pages/ucenter/saved') }
 function openSettings() { openPersonal('/pages/ucenter/account') }
+// 不带账号参数，收入页按当前会话重新核对本人。
+function openIncome() {
+  if (incomeEntry.value) openPersonal('/pages/staff/income?tab=summary')
+}
 function switchIdentity() {
   if (!openingPersonal && !binding.value && !saving.value && personalReady.value) enterWorkbench()
 }
@@ -380,6 +384,7 @@ function confirmLogout() {
   <!-- #ifndef PEIZHEN_PREVIEW -->
   <mine-first v-if="firstAppearance" class="care-profile" :account="account" :epoch="profile?.user_no"
     :staff-label="personalReady ? entryLabel : ''" @identity="switchIdentity" @settings="openSettings"
+    :wallet-entry="personalReady && !!incomeEntry" @wallet="openIncome"
     :family-ready="familyReady" @family="openFamily" @saved="openSaved"
     :benefits="personalReady ? benefitLinks : []" @member="openBenefit" @orders="openMyOrders"
     :links="accountLinks" :back="homeTabHidden" :show-bar="customTabBar"
@@ -412,6 +417,9 @@ function confirmLogout() {
           </view>
           <view class="service live-settings" aria-role="button" @tap="openSettings">
             <image class="service-icon" :src="careIcons.settings" mode="aspectFit" /><text>账号设置</text>
+          </view>
+          <view v-if="incomeEntry" class="service live-wallet" aria-role="button" @tap="openIncome">
+            <image class="service-icon" :src="careIcons.work" mode="aspectFit" /><text>我的收入</text>
           </view>
           <view v-if="entryLabel" class="service live-identity" aria-role="button" @tap="switchIdentity">
             <image class="service-icon" :src="careIcons.work" mode="aspectFit" /><text>{{ entryLabel }}</text>

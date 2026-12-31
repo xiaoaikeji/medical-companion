@@ -54,6 +54,27 @@ function formatOrder(row) {
     due: row.amount_due === null ? '待确定' : price(row.amount_due),
     paid: row.paid === null ? '待核实' : price(row.paid),
     refunded: price(row.refunded),
+    cancelled: row.status === 'cancelled',
+    noCash: row.paid === 0,
+  }
+}
+
+// row 为 undefined 表示服务端未提供，null 表示没有取消退款记录。
+function formatCancellation(row, { cancelled, noCash }) {
+  if (!row) {
+    if (!cancelled) return null
+    if (noCash) return { note: '本单现金实付为 ¥0，暂无取消退款记录' }
+    return { note: row === null ? '暂无取消退款记录，如有疑问请联系客服核实' : '暂未取得取消退款进度，请联系客服核实' }
+  }
+  let resultLabel = '尚未确认退款成功'
+  if (row.status === 'succeeded') {
+    resultLabel = row.refunded_cents === null ? '实际退款金额待核实' : '实际退款 ' + price(row.refunded_cents)
+  }
+  return {
+    refundNo: row.refund_no,
+    statusLabel: REFUND_ITEM_STATUS[row.status] || '状态待核实',
+    requestedLabel: row.requested_cents === null ? '待核实' : price(row.requested_cents),
+    resultLabel,
   }
 }
 
@@ -125,6 +146,7 @@ export function useAfterSales() {
   const order = shallowRef(null)
   const tab = ref('original')
   const originalRefunds = shallowRef([])
+  const cancellation = shallowRef(null)
   const benefitRequests = shallowRef([])
   const passReturns = shallowRef([])
   const supplements = shallowRef([])
@@ -165,6 +187,7 @@ export function useAfterSales() {
     order.value = null
     tab.value = 'original'
     originalRefunds.value = []
+    cancellation.value = null
     benefitRequests.value = []
     passReturns.value = []
     supplements.value = []
@@ -243,6 +266,7 @@ export function useAfterSales() {
           throw new Error('invalid')
         }
         originalRefunds.value = data.items.map(formatRefundItem)
+        cancellation.value = formatCancellation(data.cancellation, order.value)
         loaded.original = true
         return
       }
@@ -412,6 +436,7 @@ export function useAfterSales() {
     order,
     tab,
     originalRefunds,
+    cancellation,
     benefitRequests,
     passReturns,
     supplements,

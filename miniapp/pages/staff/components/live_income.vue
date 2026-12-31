@@ -89,7 +89,7 @@ function closePanel() {
       compact
       theme-class="care-state"
       :kind="loading ? 'loading' : 'error'"
-      :title="loading ? '正在核对服务人员身份…' : (error || '暂时无法查看收入')"
+      :title="loading ? '正在核对账号与收入…' : (error || '暂时无法查看收入')"
       :primary="!loading ? '重新加载' : ''"
       @primary="emit('reload')"
     />

@@ -474,6 +474,7 @@ const {
   canRetry,
   appointment,
   overtime,
+  overtimeUnavailable,
   resting,
   elapsedText,
   activeSegment,
@@ -998,6 +999,7 @@ const {
     :can-retry="canRetry"
     :appointment="appointment"
     :overtime="overtime"
+    :overtime-unavailable="overtimeUnavailable"
     :resting="resting"
     :elapsed-text="elapsedText"
     :active-segment="activeSegment"

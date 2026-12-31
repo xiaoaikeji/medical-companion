@@ -390,6 +390,13 @@ function sameSkillSnapshot(a, b) {
     sameRequirements(a.requirements, b.requirements)
 }
 
+function matchesDraft(meta, draft) {
+  return Boolean(meta && meta.can_submit &&
+    meta.status === draft.status &&
+    meta.renewal === draft.renewal &&
+    sameRequirements(meta.requirements, draft.requirements))
+}
+
 function validateSkillReceipt(rawReceipt, draft) {
   const receipt = validateMaintenancePayload(rawReceipt)
   if (receipt.revision === draft.revision) return null
@@ -447,10 +454,94 @@ export function useLiveSkills(options = {}) {
   let skillSubmitDraft = null
   let pendingProjectDraft = null
   let operationId = 0
-  let photoSeq = 0
+  // The one open native picker. `form` is set only while that picker has the page hidden.
+  let photoTask = null
+
+  function dropPhotoTask() {
+    const task = photoTask
+    photoTask = null
+    task?.done(false)
+  }
+
+  // The picker hides the page once. Any further hide is a real departure.
+  function suspendPhotoTask() {
+    const task = photoTask
+    if (!task) return
+    if (task.hidden || task.draft !== skillSubmitDraft) return dropPhotoTask()
+    task.hidden = true
+    task.form = {
+      photo: draftPhoto.value,
+      photoBroken: draftPhotoBroken.value,
+      expiryDate: draftExpiryDate.value,
+      error: skillFormError.value,
+      errorField: skillErrorField.value,
+    }
+  }
+
+  // Called after a complete fresh read; nothing from before the hide is trusted to authorize.
+  function restorePhotoDraft(ctx) {
+    const task = photoTask
+    if (!task?.form) return
+    const { draft, form } = task
+    const item = skills.value.find(entry => entry.id === draft.skillId)
+    if (draft.owner !== ctx.owner || draft.roleVersion !== ctx.role.role_version ||
+        draft.roleStatus !== ctx.role.status || draft.revision !== maintenanceRevision ||
+        !item || !matchesDraft(skillMetaById.get(draft.skillId), draft)) {
+      dropPhotoTask()
+      noticeTone.value = 'warning'
+      notice.value = '身份或技能状态已更新，请重新核对后再选择照片'
+      return
+    }
+    task.form = null
+    task.draft = skillSubmitDraft = { ...draft, role: ctx.role }
+    activeSkill.value = item
+    draftPhoto.value = form.photo
+    draftPhotoBroken.value = form.photoBroken
+    draftExpiryDate.value = form.expiryDate
+    skillFormError.value = form.error
+    skillErrorField.value = form.errorField
+    pickingPhoto.value = true
+    settlePhotoTask()
+  }
+
+  function settlePhotoTask() {
+    const task = photoTask
+    // Wait until the picker has answered and its own draft is on screen.
+    if (!task?.outcome || task.draft !== skillSubmitDraft) return
+    photoTask = null
+    pickingPhoto.value = false
+    const { draft, outcome, done } = task
+    if (!loadedCtx?.current() || draft.role !== loadedRole || draft.role.role_version !== draft.roleVersion ||
+        draft.revision !== maintenanceRevision) {
+      return done(false)
+    }
+    done(applyPickedPhoto(outcome))
+  }
+
+  function applyPickedPhoto({ failed, errMsg, path }) {
+    if (failed) {
+      if (!/cancel/i.test(errMsg)) {
+        skillErrorField.value = 'photo'
+        skillFormError.value = '未能读取照片，请重试'
+      }
+      return false
+    }
+    if (!isSafeLocalPhotoPath(path)) {
+      skillErrorField.value = 'photo'
+      skillFormError.value = '所选图片路径不可用，请重新选择'
+      return false
+    }
+    draftPhoto.value = path
+    draftPhotoBroken.value = false
+    if (skillErrorField.value === 'photo') {
+      skillErrorField.value = ''
+      skillFormError.value = ''
+    }
+    return true
+  }
 
   function clearSkillDraft() {
-    photoSeq += 1
+    dropPhotoTask()
     skillSubmitDraft = null
     activeSkill.value = null
     draftPhoto.value = ''
@@ -468,7 +559,7 @@ export function useLiveSkills(options = {}) {
 
   function reset() {
     operationId += 1
-    photoSeq += 1
+    if (!photoTask?.form) dropPhotoTask()
     loadedCtx = null
     loadedOwner = ''
     loadedRole = null
@@ -602,9 +693,13 @@ export function useLiveSkills(options = {}) {
       seenCursors: freshSeenCursors,
       pagesRead: 1,
     })
+    restorePhotoDraft(ctx)
   }
 
-  const { ready, loading, error, reload, current } = useStaffScope(reset, load)
+  const { ready, loading, error, reload, current } = useStaffScope(reset, load, {
+    suspend: suspendPhotoTask,
+    discard: dropPhotoTask,
+  })
 
   function activeContext() {
     const ctx = current()
@@ -759,6 +854,7 @@ export function useLiveSkills(options = {}) {
       owner: ctx.owner,
       role: ctx.role,
       roleVersion: ctx.role.role_version,
+      roleStatus: ctx.role.status,
       status: meta.status,
       renewal: meta.renewal,
       requirements: { ...meta.requirements },
@@ -792,51 +888,28 @@ export function useLiveSkills(options = {}) {
       skillFormError.value = '当前环境不支持选择图片'
       return false
     }
-    const seq = ++photoSeq
-    const op = operationId
-    const owner = ctx.owner
-    const role = ctx.role
-    const roleVersion = ctx.role.role_version
+    let done
+    const applied = new Promise(resolve => { done = resolve })
+    const task = { draft, done, hidden: false, form: null, outcome: null }
+    photoTask = task
     pickingPhoto.value = true
+    let outcome
     try {
       const result = await uni.chooseMedia({
         count: 1,
         mediaType: ['image'],
         sourceType: ['album', 'camera'],
       })
-      if (seq !== photoSeq || op !== operationId || skillSubmitDraft !== draft ||
-          !isSameActiveContext(ctx, owner, role, roleVersion) || draft.revision !== maintenanceRevision) {
-        return false
-      }
-      const path = result?.tempFiles?.[0]?.tempFilePath
-      if (!isSafeLocalPhotoPath(path)) {
-        skillErrorField.value = 'photo'
-        skillFormError.value = '所选图片路径不可用，请重新选择'
-        return false
-      }
-      draftPhoto.value = path
-      draftPhotoBroken.value = false
-      if (skillErrorField.value === 'photo') {
-        skillErrorField.value = ''
-        skillFormError.value = ''
-      }
-      return true
+      outcome = { path: result?.tempFiles?.[0]?.tempFilePath }
     } catch (err) {
-      if (seq !== photoSeq || op !== operationId || skillSubmitDraft !== draft ||
-          !isSameActiveContext(ctx, owner, role, roleVersion)) {
-        return false
-      }
-      const errMsg = err?.errMsg || ''
-      if (!/cancel/i.test(errMsg)) {
-        skillErrorField.value = 'photo'
-        skillFormError.value = '未能读取照片，请重试'
-      }
-      return false
-    } finally {
-      if (seq === photoSeq && op === operationId) {
-        pickingPhoto.value = false
-      }
+      outcome = { failed: true, errMsg: err?.errMsg || '' }
     }
+    // A dropped task already resolved `applied` with false.
+    if (photoTask === task) {
+      task.outcome = outcome
+      settlePhotoTask()
+    }
+    return applied
   }
 
   function clearSkillPhoto() {
@@ -883,9 +956,7 @@ export function useLiveSkills(options = {}) {
     }
     const latestMeta = skillMetaById.get(draft.skillId)
     if (draft.owner !== ctx.owner || draft.role !== ctx.role || draft.roleVersion !== ctx.role.role_version ||
-        draft.revision !== maintenanceRevision || !latestMeta || !latestMeta.can_submit ||
-        latestMeta.status !== draft.status || latestMeta.renewal !== draft.renewal ||
-        !sameRequirements(latestMeta.requirements, draft.requirements)) {
+        draft.revision !== maintenanceRevision || !matchesDraft(latestMeta, draft)) {
       clearSkillDraft()
       noticeTone.value = 'warning'
       notice.value = '技能状态已更新，请重新核对后再提交'

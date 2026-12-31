@@ -55,6 +55,9 @@ const positiveInt = value => Number.isSafeInteger(value) && value > 0
 const nonNegativeInt = value => Number.isSafeInteger(value) && value >= 0 && !Object.is(value, -0)
 const nonEmptyText = value => typeof value === 'string' && value.trim().length > 0
 const isCleanText = value => nonEmptyText(value) && !CONTROL_CHAR.test(value)
+// Booking place fields may be multiline: CRLF becomes LF, and LF is the only control character kept.
+const PLACE_CONTROL_CHAR = /[\u0000-\u0009\u000B-\u001F\u007F-\u009F]/
+const normalizePlace = value => typeof value === 'string' ? value.replace(/\r\n/g, '\n') : value
 const isBusinessNumber = value => typeof value === 'string' && BUSINESS_NUMBER.test(value)
 
 function isTimestamp(value) {
@@ -140,11 +143,11 @@ function projectBase(raw) {
   }
   if (!isBusinessNumber(raw.number) || !isBusinessNumber(raw.attempt_no) || !nonNegativeInt(raw.version)) return null
   if (!isCleanText(raw.service) || !isTimestamp(raw.start_at) || !isCleanText(raw.area)) return null
-  if (raw.hospital !== null && !isCleanText(raw.hospital)) return null
+  const hospital = normalizePlace(raw.hospital)
+  if (hospital !== null && (!nonEmptyText(hospital) || PLACE_CONTROL_CHAR.test(hospital))) return null
   const startMs = Date.parse(raw.start_at)
   if (!Number.isFinite(startMs)) return null
   const startText = localTime(startMs)
-  const hospital = raw.hospital === null ? null : raw.hospital
   return {
     key: raw.number + ':' + raw.attempt_no,
     number: raw.number,

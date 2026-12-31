@@ -1,8 +1,9 @@
 import { computed, ref, shallowRef } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
-import { useStaffScope } from './live-scope.js'
+import { useIncomeScope } from './live-scope.js'
 import { readIncome, readIncomeEntries } from '@/request/income.js'
 import { readWithdrawals, readWithdrawal, readWithdrawalRules, previewWithdrawal, confirmWithdrawal, cancelWithdrawal } from '@/request/withdrawals.js'
+import { readIntent, intentSending, submitIntent, releaseIntent, resolveIntent, reconcileIntent } from '@/request/withdrawal-intent.js'
 import { localTime, money } from '@/utils/format.js'
 
 const PAGE_SIZE = 20
@@ -487,6 +488,7 @@ export function useLiveIncome() {
   let attemptSeq = 0
   let loadedCtx = null
   let activePreview = null
+  let activeAttempt = null
   let cancelTarget = null
   let uncertainNumber = ''
 
@@ -504,6 +506,7 @@ export function useLiveIncome() {
 
   function clearDrafts() {
     activePreview = null
+    activeAttempt = null
     cancelTarget = null
     previewDisplay.value = null
     pendingCancel.value = null
@@ -522,6 +525,7 @@ export function useLiveIncome() {
     rulesOp += 1
     loadedCtx = null
     activePreview = null
+    activeAttempt = null
     cancelTarget = null
     uncertainNumber = ''
 
@@ -588,10 +592,22 @@ export function useLiveIncome() {
     }
   }
 
+  // 上次提交尚未核对时，只能先看记录，不能直接发起新申请。
+  function holdForReview(intent) {
+    clearDrafts()
+    rules.value = null
+    tab.value = 'records'
+    uncertainNumber = intent.number
+    needsReview.value = true
+    reviewVerifiedRead.value = false
+    reviewMessage.value = '上次提现提交结果尚未核对，请点击「重新核对」查看最新记录后再继续。'
+  }
+
   async function load(ctx) {
     if (!ctx || !ctx.current()) return
     const epoch = scopeEpoch
     const isCurrent = () => epoch === scopeEpoch && ctx.current()
+    if (readIntent(ctx.owner)?.open) tab.value = 'records'
 
     const rawSummary = await ctx.request(() => readIncome())
     if (!isCurrent()) return
@@ -638,9 +654,12 @@ export function useLiveIncome() {
       applyLoadedRules(nextRules)
       rulesError.value = ''
     }
+    // 读取期间原请求可能已被明确拒绝，以当前记录为准。
+    const held = readIntent(ctx.owner)
+    if (held?.open) holdForReview(held)
   }
 
-  const { ready, loading, error, reload: scopeReload, current } = useStaffScope(reset, load)
+  const { ready, loading, error, reload: scopeReload, current } = useIncomeScope(reset, load)
 
   onLoad((query) => {
     const requested = query && typeof query === 'object' ? query.tab : ''
@@ -1042,6 +1061,11 @@ export function useLiveIncome() {
       formError.value = '今日提现申请次数已达上限'
       return false
     }
+    const held = readIntent(ctx.owner)
+    if (held?.open) {
+      holdForReview(held)
+      return false
+    }
     const channel = selectedChannel.value
     if (!channel || !hasOwn(currentRules.channels, channel)) {
       formError.value = '暂无开放的收款方式'
@@ -1089,10 +1113,14 @@ export function useLiveIncome() {
     }
 
     const expectedMasked = maskAccountInput(accountPayload.account)
-    const key = createAttemptKey()
+    // 未确认对应单号的同额同渠道申请沿用原键，由服务端去重。
+    const reused = !!held && held.amount === cents && held.channel === channel
+    const key = reused ? held.key : createAttemptKey()
+    const attempt = Object.freeze({ key, amount: cents, channel, reused, seen: reused ? held.seen : [] })
     formError.value = ''
     notice.value = ''
     noticeTone.value = ''
+    activeAttempt = null
     activePreview = null
     previewDisplay.value = null
     previewing.value = true
@@ -1114,6 +1142,7 @@ export function useLiveIncome() {
         return false
       }
       activePreview = rawPreview
+      activeAttempt = attempt
       previewDisplay.value = display
       // Discard raw sensitive inputs immediately once the masked preview is ready.
       channelInputs.value = {}
@@ -1122,6 +1151,11 @@ export function useLiveIncome() {
       if (epoch !== scopeEpoch || op !== actionOp || !ctx.current()) return false
       if (isAuthError(err)) {
         scopeReload()
+        return false
+      }
+      if (reused && [400, 409, 422].includes(err?.statusCode)) {
+        releaseIntent(ctx.owner, key)
+        await enterUncertainty(ctx, epoch, op, '原提现申请可能已生成，请核对最新记录后再重新申请。')
         return false
       }
       if (err?.code === 'confirmation_required' || err?.statusCode === 409) {
@@ -1144,6 +1178,7 @@ export function useLiveIncome() {
 
   function cancelPreview() {
     if (operating.value) return false
+    activeAttempt = null
     activePreview = null
     previewDisplay.value = null
     agreed.value = false
@@ -1151,6 +1186,14 @@ export function useLiveIncome() {
   }
 
   async function performVerificationRead(ctx, epoch, op) {
+    // 原请求未结束时，列表里没有记录不代表没有生成。
+    if (intentSending(ctx.owner)) {
+      reviewVerifiedRead.value = false
+      reviewMessage.value = '原提现请求仍在处理，请稍后点击「重新核对」。'
+      return false
+    }
+    const held = readIntent(ctx.owner)
+    if (!uncertainNumber && held?.open) uncertainNumber = held.number
     verifying.value = true
     try {
       const rawSummary = await ctx.request(() => readIncome())
@@ -1216,14 +1259,21 @@ export function useLiveIncome() {
     const ctx = activeContext()
     if (!ctx || operating.value || needsReview.value) return false
     const previewObj = activePreview
+    const attempt = activeAttempt
     const meta = previewDisplay.value
-    if (!previewObj || !meta) {
+    if (!previewObj || !attempt || !meta) {
       activePreview = null
       previewDisplay.value = null
       return false
     }
+    const held = readIntent(ctx.owner)
+    if (held?.open) {
+      holdForReview(held)
+      return false
+    }
 
     // Consume the original preview instance synchronously before sending so it can never be reused.
+    activeAttempt = null
     activePreview = null
     previewDisplay.value = null
     channelInputs.value = {}
@@ -1234,9 +1284,11 @@ export function useLiveIncome() {
     const epoch = scopeEpoch
     const op = ++actionOp
     let uncertainty = null
+    let rejected = ''
 
     try {
-      const rawReceipt = await ctx.request(() => confirmWithdrawal(previewObj))
+      const rawReceipt = await ctx.request(() =>
+        submitIntent(ctx.owner, attempt, () => confirmWithdrawal(previewObj)))
       if (epoch !== scopeEpoch || op !== actionOp || !ctx.current()) return false
       const receipt = projectWithdrawalItem(rawReceipt, null)
       if (!receipt || !isSameWithdrawalReceipt(receipt, meta)) {
@@ -1308,8 +1360,15 @@ export function useLiveIncome() {
             highlightedWithdrawal.value = fresh.number
             expandedWithdrawal.value = fresh.number
 
+            if (attempt.reused && attempt.seen.includes(fresh.number)) {
+              resolveIntent(ctx.owner, attempt.key)
+              noticeTone.value = 'warning'
+              notice.value = '原提现申请此前已生成，本次未重复冻结。如需再次提现，请重新核对后提交。'
+              return true
+            }
             const banner = submissionNotice(fresh)
             if (banner) {
+              resolveIntent(ctx.owner, attempt.key)
               noticeTone.value = banner.tone
               notice.value = banner.text
               return true
@@ -1328,15 +1387,28 @@ export function useLiveIncome() {
         scopeReload()
         return false
       }
-      uncertainty = {
-        message: err?.code === 'confirmation_required'
-          ? '登录状态已刷新，未自动重发提现申请。请先核对最新提现记录后再继续。'
-          : '提现提交结果待确认，未自动重试。请先核对最新提现记录后再继续。',
-        number: '',
-        shouldRead: true,
+      if (err?.code === 'intent_unsaved') {
+        rejected = '本机暂时无法记录提现状态，本次未提交，请清理存储后重试。'
+      } else if (!attempt.reused && [400, 422].includes(err?.statusCode)) {
+        rejected = '提现申请未通过校验，资金未冻结，请核对金额与收款资料后重试。'
+      } else {
+        uncertainty = {
+          message: err?.code === 'confirmation_required'
+            ? '登录状态已刷新，未自动重发提现申请。请先核对最新提现记录后再继续。'
+            : '提现提交结果待确认，未自动重试。请先核对最新提现记录后再继续。',
+          number: '',
+          shouldRead: true,
+        }
       }
     } finally {
       if (epoch === scopeEpoch && op === actionOp) submitting.value = false
+    }
+
+    if (rejected && epoch === scopeEpoch && ctx.current()) {
+      agreed.value = false
+      await refreshRules()
+      if (epoch === scopeEpoch && ctx.current()) formError.value = rejected
+      return false
     }
 
     if (uncertainty && epoch === scopeEpoch && ctx.current()) {
@@ -1563,7 +1635,14 @@ export function useLiveIncome() {
   }
 
   function acknowledgeReview() {
-    if (!activeContext() || operating.value || !needsReview.value || !reviewVerifiedRead.value) return false
+    const ctx = activeContext()
+    if (!ctx || operating.value || !needsReview.value || !reviewVerifiedRead.value || intentSending(ctx.owner)) return false
+    try {
+      reconcileIntent(ctx.owner, withdrawals.value.map(item => item.number))
+    } catch {
+      reviewMessage.value = '本机暂时无法更新核对状态，请稍后重试。'
+      return false
+    }
     needsReview.value = false
     reviewVerifiedRead.value = false
     reviewMessage.value = ''

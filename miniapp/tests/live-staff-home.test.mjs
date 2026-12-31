@@ -440,6 +440,30 @@ test('active (status 1) workbench checks access and fresh role, keeps frozen rol
   }
 })
 
+test('multiline booking hospitals keep both lists readable while other control characters still fail', async () => {
+  const lines = async () => pageOf([makeInvitation(1, { hospital: '示例医院\r\n门诊楼' })])
+  const rows = async () => pageOf([makeAppointment(2, { hospital: '示例医院\r\n住院部' })])
+  const h = createHarness({
+    replies: [ok(STAFF_ACTIVE)],
+    readStaffInvitationsOverride: lines,
+    readStaffAppointmentsOverride: rows,
+  })
+  await h.settle()
+  assert.equal(h.invitations.value[0].hospital, '示例医院\n门诊楼')
+  assert.equal(h.appointments.value[0].locationText, '徐汇区 · 示例医院\n住院部')
+
+  for (const hospital of ['甲\t乙', '甲\r乙', '甲\u0000', '\n']) {
+    const bad = createHarness({
+      replies: [ok(STAFF_ACTIVE)],
+      readStaffInvitationsOverride: async () => pageOf([]),
+      readStaffAppointmentsOverride: async () => pageOf([makeAppointment(3, { hospital })]),
+    })
+    await bad.settle()
+    assert.equal(bad.appointmentState.value, 'error')
+    assert.equal(bad.appointments.value.length, 0)
+  }
+})
+
 test('resting (status 4) staff can view current invitations and appointments and open detail', async () => {
   const inv = makeInvitation(5)
   const app = makeAppointment(6, { status: 'scheduled' })

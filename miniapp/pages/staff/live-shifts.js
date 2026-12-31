@@ -611,17 +611,26 @@ export function useLiveShiftEditor() {
       .map((s) => ({ start: toMinutes(s.start), end: toMinutes(s.end) }))
       .filter((r) => r.start !== null && r.end !== null && r.start < r.end)
       .sort((a, b) => a.start - b.start)
+    const merged = []
+    for (const range of validRanges) {
+      const previous = merged[merged.length - 1]
+      if (previous && range.start <= previous.end) previous.end = Math.max(previous.end, range.end)
+      else merged.push({ ...range })
+    }
     let start = '09:00'
     let end = '12:00'
-    if (validRanges.length > 0) {
-      const lastEnd = validRanges[validRanges.length - 1].end
-      const firstStart = validRanges[0].start
+    if (merged.length > 0) {
+      const lastEnd = merged[merged.length - 1].end
+      const firstStart = merged[0].start
       if (lastEnd < 1440) {
         start = fromMinutes(lastEnd)
         end = fromMinutes(Math.min(1440, lastEnd + 120))
       } else if (firstStart > 0) {
         start = fromMinutes(Math.max(0, firstStart - 120))
         end = fromMinutes(firstStart)
+      } else if (merged.length > 1) {
+        start = fromMinutes(merged[0].end)
+        end = fromMinutes(Math.min(merged[1].start, merged[0].end + 120))
       } else {
         formError.value = '当天 00:00 至 24:00 已排满，请先调整现有时段'
         return false

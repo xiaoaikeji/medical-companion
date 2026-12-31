@@ -47,7 +47,8 @@ function projectDetail(row, parentNumber, segmentNumber) {
       !nonNegativeInt(row.version) ||
       (row.paid !== null && !nonNegativeInt(row.paid)) ||
       !nonNegativeInt(row.refunded) || (row.paid !== null && row.refunded > row.paid) ||
-      !optionalTime(row.completed_at)) return null
+      !optionalTime(row.completed_at) ||
+      (row.payment_started !== undefined && typeof row.payment_started !== 'boolean')) return null
 
   return {
     ...summary,
@@ -55,6 +56,7 @@ function projectDetail(row, parentNumber, segmentNumber) {
     paid: row.paid,
     refunded: row.refunded,
     completed_at: row.completed_at,
+    ...(row.payment_started !== undefined && { payment_started: row.payment_started }),
   }
 }
 

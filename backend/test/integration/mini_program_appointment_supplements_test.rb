@@ -50,7 +50,8 @@ class MiniProgramAppointmentSupplementsTest < ActionDispatch::IntegrationTest
         "version" => extra.lock_version,
         "paid" => 0,
         "refunded" => 0,
-        "completed_at" => nil
+        "completed_at" => nil,
+        "payment_started" => false
       ), response.parsed_body
 
       get list_path(@row, app: @apps.last), headers: linked
@@ -87,6 +88,8 @@ class MiniProgramAppointmentSupplementsTest < ActionDispatch::IntegrationTest
       assert_response :ok
       assert_equal [ extra.reload.lock_version, extra.reported_paid, true, false ],
         response.parsed_body.values_at("version", "paid", "counted", "extension_review")
+      assert_equal true, response.parsed_body["payment_started"]
+      refute_includes response.body, extra.payment_no
     end
   end
 

@@ -90,9 +90,10 @@ class MiniProgramAppointmentPaymentsTest < ActionDispatch::IntegrationTest
     prepare_payment(@row)
     @state = "NOTPAY"
     install_query(@row) { data(@row, state: @state) }
-    assert_equal [ "pending_payment", "unpaid", 0 ], read_payment(@row).values_at("status", "payment_status", "paid")
+    assert_equal [ "pending_payment", "unpaid", 0, true ], read_payment(@row).values_at("status", "payment_status", "paid", "retry_eligible")
     @state = "USERPAYING"
-    assert_equal [ "pending_payment", "paying", nil, false ], read_payment(@row).values_at("status", "payment_status", "paid", "review")
+    assert_equal [ "pending_payment", "paying", nil, false, false ],
+      read_payment(@row).values_at("status", "payment_status", "paid", "review", "retry_eligible")
     reject_payment(@row)
     assert_equal "held", @row.assignment.dig("hold", "status")
     assert_equal 1, @attempts
@@ -498,7 +499,9 @@ class MiniProgramAppointmentPaymentsTest < ActionDispatch::IntegrationTest
   def read_payment(row)
     result = send_payment(route(row, :query), { version: row.reload.lock_version })
     common_fields(row, result)
-    assert_equal %w[amount_due expires_at extension_review number paid paid_at payment_status review segment_number status version], result.keys.sort
+    assert_equal %w[amount_due expires_at extension_review number paid paid_at payment_status retry_eligible review segment_number status version], result.keys.sort
+    assert_includes [ true, false ], result["retry_eligible"]
+    assert_equal [ "pending_payment", "unpaid" ], result.values_at("status", "payment_status") if result["retry_eligible"]
     assert_equal [ row.status, row.payment_label_key, row.reported_paid, row.paid_at&.utc&.iso8601(3), row.payment_review? ],
       result.values_at("status", "payment_status", "paid", "paid_at", "review")
     result

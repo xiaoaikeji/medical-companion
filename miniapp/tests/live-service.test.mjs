@@ -296,7 +296,7 @@ function createReactivity() {
 const ALL_EXPOSED = [
   'quickMinutes', 'interruptReasons', 'ready', 'loading', 'busy', 'error',
   'invalidQuery', 'terminalError', 'ineligibleState', 'submittedOutcome',
-  'isAuthDenied', 'canRetry', 'appointment', 'overtime', 'resting',
+  'isAuthDenied', 'canRetry', 'appointment', 'overtime', 'overtimeUnavailable', 'resting',
   'elapsedText', 'activeSegment', 'activeSegmentElapsedText',
   'hasActiveSegment', 'hasScheduledSegment', 'nextEnterableSegmentNo',
   'isPastExpectedEnd', 'isEarlyComplete', 'overtimePhase',
@@ -1315,6 +1315,103 @@ test('a restored draft is submitted once and not retained after submission', asy
   h.hide()
   await h.show()
   assertDraft(h, '', '')
+})
+
+const refused = code => ({ statusCode: 409, data: { code, message: 'PRIVATE_REFUSAL' } })
+
+test('a barred overtime read leaves the interruption report as the only write', async () => {
+  for (const code of ['staff_action_unavailable', 'overtime_review']) {
+    const h = createHarness({
+      replies: [
+        ok(makeAppointment({ version: 4 })), refused(code),
+        ok({ number: ORDER_NO, attempt_no: ATTEMPT_NO, version: 5, status: 'pending_completion', state: 'interrupted' }),
+      ],
+    })
+    h.loadQuery({ no: ORDER_NO, attempt: ATTEMPT_NO })
+    await h.show()
+    assert.equal(h.ready.value, true, code)
+    assert.equal(h.error.value, '')
+    assert.equal(h.overtimeUnavailable.value, true)
+    assert.equal(h.overtime.value, null)
+    assert.equal(h.activeTimerCount(), 1)
+    assert.equal(h.canInterrupt.value, true)
+    for (const gate of [h.canComplete, h.canComposeOvertime, h.canProposeOvertime, h.canAgreeOvertime,
+      h.canDeclineOvertime, h.canControlSegment, h.canEditFeedback, h.canChoosePhoto]) {
+      assert.equal(gate.value, false)
+    }
+    assert.match(h.completeBlockReason.value, /不可提交/)
+    assert.equal(h.editFeedbackText('记录'), false)
+    assert.equal(h.openComplete(), false)
+    assert.equal(h.openAgreeOvertime(), false)
+    assert.equal(h.openDeclineOvertime(), false)
+    assert.equal(h.openSegmentAction(SEG_1, 'enter'), false)
+    assert.equal(await h.requestOvertimePreview(), false)
+    assert.equal(h.posts().length, 0)
+
+    assert.equal(h.openInterrupt(), true)
+    assert.deepEqual(plain(h.pendingConfirm.value.items), [{ label: '订单号', value: ORDER_NO }])
+    h.pickInterruptReason('现场条件无法继续')
+    assert.equal(await h.confirmPendingAction(), true)
+    assert.equal(h.posts().length, 1)
+    assert.deepEqual(plain(h.postTo('/interrupt')[0].data), { version: 4, reason: '现场条件无法继续' })
+    assert.equal(h.submittedOutcome.value.kind, 'interrupted')
+    assert.equal(h.appointment.value, null)
+  }
+  assert.match(source(LIVE_COMPONENT), /v-if="overtimeUnavailable"/)
+  assert.match(source(SERVICE_PAGE), /:overtime-unavailable="overtimeUnavailable"/)
+})
+
+test('auth, ownership, version drift and unknown read failures never unlock interruption', async () => {
+  const denied = [
+    { statusCode: 403, data: {} },
+    refused('role_changed'),
+    refused('staff_unavailable'),
+  ]
+  const closed = [
+    { statusCode: 404, data: {} },
+    refused('version_conflict'),
+    refused('confirmation_required'),
+    refused(undefined),
+    { statusCode: 500, data: { code: 'staff_action_unavailable' } },
+    Error('offline'),
+    ok(makeOvertime({ version: 1 })),
+  ]
+  const appointmentRefused = [[refused('staff_action_unavailable')]]
+  const cases = [...denied, ...closed].map(reply => [ok(makeAppointment()), reply]).concat(appointmentRefused)
+  for (const [index, replies] of cases.entries()) {
+    const h = createHarness({ replies })
+    h.loadQuery({ no: ORDER_NO, attempt: ATTEMPT_NO })
+    await h.show()
+    assert.equal(h.ready.value, false, 'case ' + index)
+    assert.equal(h.isAuthDenied.value, index < denied.length, 'case ' + index)
+    assert.equal(h.overtimeUnavailable.value, false)
+    assert.equal(h.appointment.value, null)
+    assert.equal(h.canInterrupt.value, false)
+    assert.equal(h.openInterrupt(), false)
+    assert.equal(h.posts().length, 0)
+    assert.doesNotMatch(h.error.value, /PRIVATE_REFUSAL/)
+  }
+})
+
+test('a handover arriving mid-session rereads into interrupt-only after acknowledgement', async () => {
+  const h = createHarness({
+    replies: [
+      ok(makeAppointment()), ok(makeOvertime()),
+      refused('staff_action_unavailable'),
+      ok(makeRole(1)), ok(makeAppointment({ version: 1 })), refused('staff_action_unavailable'),
+    ],
+  })
+  h.loadQuery({ no: ORDER_NO, attempt: ATTEMPT_NO })
+  await h.show()
+  h.minutesInput.value = '60'
+  assert.equal(await h.requestOvertimePreview(), false)
+  assert.equal(h.overtimeUnavailable.value, true)
+  assert.equal(h.needsVerification.value, true)
+  assert.equal(h.canInterrupt.value, false)
+  assert.equal(h.acknowledgeVerification(), true)
+  assert.equal(h.canInterrupt.value, true)
+  assert.equal(h.canComplete.value, false)
+  assert.equal(h.postTo('/interrupt').length, 0)
 })
 
 test('preview remains intact, live build stays strictly isolated, and multiline import stripping works', () => {

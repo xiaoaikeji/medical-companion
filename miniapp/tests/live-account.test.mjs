@@ -275,7 +275,7 @@ function createHarness({
       thirdAppearance: vue.ref(appearance === 'C'),
       useLiveAccount: (opts = {}) => live.useLiveAccount({ reviewTimeoutMs, ...opts }),
     },
-    'ready,keepLiveMounted,viewAccount,statusView,renderKey,inputKey,nicknameDraft,nicknameLength,nicknameError,reviewing,queuedSave,nicknameReviewed,canSaveNickname,savingNickname,avatarBusy,phoneBusy,signingOut,avatarDisabled,nicknameInputDisabled,phoneDisabled,logoutDisabled,closureDisabled,notice,noticeTone,logoutConfirmOpen,onNicknameInput,onNicknameBlur,onNicknameReview,saveNickname,chooseAvatar,authorizePhone,onPhoneDenied,onPhoneFailed,requestLogout,cancelLogout,confirmLogout,openClosure,onStatusAction'
+    'ready,keepLiveMounted,viewAccount,statusView,renderKey,inputKey,nicknameDraft,nicknameLength,nicknameError,reviewing,queuedSave,nicknameReviewed,canSaveNickname,savingNickname,avatarBusy,phoneBusy,signingOut,avatarDisabled,nicknameInputDisabled,phoneDisabled,logoutDisabled,closureDisabled,notice,noticeTone,logoutConfirmOpen,onNicknameInput,onNicknameFocus,onNicknameBlur,onNicknameReview,saveNickname,chooseAvatar,authorizePhone,onPhoneDenied,onPhoneFailed,requestLogout,cancelLogout,confirmLogout,openClosure,onStatusAction'
   )
 
   const pathOf = call => call.url.split('/testA/')[1]
@@ -353,10 +353,10 @@ test('native nickname review handles slow callbacks, review-before-blur, rejecti
   })
   await h.show()
 
-  // Review callback before blur marks reviewed without auto-saving.
+  // A callback with no tracked attempt may belong to older text and never authorizes the draft.
   assert.equal(h.onNicknameInput('预审昵称'), true)
-  assert.equal(h.onNicknameReview({ detail: { pass: true, timeout: false }, currentTarget: { dataset: { key: h.inputKey.value } } }), true)
-  assert.equal(h.nicknameReviewed.value, true)
+  assert.equal(h.onNicknameReview({ detail: { pass: true, timeout: false }, currentTarget: { dataset: { key: h.inputKey.value } } }), false)
+  assert.equal(h.nicknameReviewed.value, false)
   assert.equal(h.nicknamePuts().length, 0)
 
   // Editing invalidates prior review and triggers rejection on pass:false.
@@ -422,6 +422,115 @@ test('late nickname review callback after hide is ignored and cannot write', asy
   assert.equal(h.reviewing.value, false)
   assert.equal(h.onNicknameReview({ detail: { pass: true }, currentTarget: { dataset: { key: oldKey } } }), false)
   assert.equal(h.nicknamePuts().length, 0)
+})
+
+const inputEvent = (key, detail) => ({ detail, currentTarget: { dataset: { key } } })
+const review = (h, key = h.inputKey.value, detail = { pass: true, timeout: false }) =>
+  h.onNicknameReview(inputEvent(key, detail))
+const typeAndBlur = (h, value) => {
+  h.onNicknameInput(value)
+  return h.onNicknameBlur(inputEvent(h.inputKey.value, { value }))
+}
+
+async function reviewHarness(options = {}) {
+  const h = createHarness({ reviewTimeoutMs: 200, replies: [ok(makeProfile())], ...options })
+  await h.show()
+  return h
+}
+
+test('two unanswered reviews on one input are unverifiable in either callback order', async () => {
+  const updated = makeProfile({ nickname: '乙昵称改', display_name: '乙昵称改' })
+  const h = await reviewHarness({ replies: [ok(makeProfile()), ok(updated), ok(updated)] })
+  const first = h.inputKey.value
+  typeAndBlur(h, '甲昵称')
+  assert.equal(h.onNicknameFocus(inputEvent(first, {})), true)
+  assert.equal(typeAndBlur(h, '乙昵称'), false)
+  assert.match(h.nicknameError.value, /无法确认/)
+  assert.notEqual(h.inputKey.value, first)
+  assert.equal(h.nicknameDraft.value, '乙昵称')
+
+  // Whichever result comes first, the old native input can authorize nothing.
+  assert.equal(review(h, first), false)
+  assert.equal(review(h, first), false)
+  assert.equal(h.nicknameReviewed.value, false)
+  assert.equal(h.saveNickname(), false)
+  assert.equal(h.nicknamePuts().length, 0)
+
+  // A real edit on the fresh input is verifiable again.
+  typeAndBlur(h, '乙昵称改')
+  assert.equal(review(h), true)
+  assert.equal(await h.saveNickname(), true)
+  assert.deepEqual(plain(h.nicknamePuts().map(call => call.data)), [{ nickname: '乙昵称改' }])
+})
+
+test('a delayed result for A is dropped while B is typed and only B result saves B', async () => {
+  const updated = makeProfile({ nickname: '乙昵称', display_name: '乙昵称' })
+  const h = await reviewHarness({ replies: [ok(makeProfile()), ok(updated), ok(updated)] })
+  const key = h.inputKey.value
+  typeAndBlur(h, '甲昵称')
+  h.onNicknameFocus(inputEvent(key, {}))
+  h.onNicknameInput('乙昵称')
+
+  assert.equal(review(h), false)
+  assert.equal(h.inputKey.value, key, 'the focused input is never replaced')
+  assert.equal(h.nicknameDraft.value, '乙昵称')
+  assert.equal(h.nicknameReviewed.value, false)
+  assert.equal(h.nicknameError.value, '')
+
+  h.onNicknameBlur(inputEvent(key, { value: '乙昵称' }))
+  assert.equal(h.saveNickname(), true)
+  assert.equal(h.nicknamePuts().length, 0)
+  assert.equal(await review(h), true)
+  assert.deepEqual(plain(h.nicknamePuts().map(call => call.data)), [{ nickname: '乙昵称' }])
+})
+
+test('abandoned, unaddressed and malformed review callbacks fail closed', async () => {
+  // A local timeout retires an unfocused input, so its late pass is stale.
+  const slow = await reviewHarness({ reviewTimeoutMs: 10 })
+  const slowKey = slow.inputKey.value
+  typeAndBlur(slow, '慢昵称')
+  await wait(25)
+  assert.match(slow.nicknameError.value, /超时/)
+  assert.notEqual(slow.inputKey.value, slowKey)
+  assert.equal(review(slow, slowKey), false)
+  assert.equal(slow.nicknamePuts().length, 0)
+
+  const h = await reviewHarness()
+  typeAndBlur(h, '新昵称')
+  // An echo of the same text does not invalidate the attempt.
+  h.onNicknameInput('新昵称')
+  assert.equal(h.reviewing.value, true)
+  assert.equal(h.onNicknameReview({ detail: { pass: true } }), false)
+  assert.equal(h.reviewing.value, true)
+  assert.equal(review(h, h.inputKey.value, {}), false)
+  assert.match(h.nicknameError.value, /无法确认/)
+  assert.equal(h.saveNickname(), false)
+  assert.equal(h.nicknamePuts().length, 0)
+})
+
+test('queued nickname save cannot survive hide, renewal or owner change', async () => {
+  for (const change of [
+    async h => { h.hide(); await h.show() },
+    async h => { h.unverifiedRenewals.value += 1 },
+    async h => { h.profile.value = { user_no: '99999999' } },
+  ]) {
+    const h = await reviewHarness({ replies: [ok(makeProfile()), ok(makeProfile())] })
+    const key = h.inputKey.value
+    h.onNicknameInput('排队昵称')
+    assert.equal(h.saveNickname(), true)
+    await change(h)
+    assert.equal(review(h, key), false)
+    assert.equal(review(h), false)
+    assert.equal(h.nicknameReviewed.value, false)
+    assert.equal(h.nicknamePuts().length, 0)
+  }
+})
+
+test('each nickname input key creates its own native input', () => {
+  const view = source(liveViewFile)
+  assert.match(view, /<input\s+v-for="key in \[inputKey\]"\s+:key="key"[\s\S]*?:data-key="key"/)
+  assert.match(view, /@focus="emit\('focus-nickname', \$event\)"/)
+  assert.match(source(accountPageFile), /@focus-nickname="onNicknameFocus"/)
 })
 
 test('avatar upload works directly and safely stages returning from system picker', async () => {

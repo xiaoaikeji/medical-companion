@@ -93,6 +93,18 @@ test('buyer-initiated query keeps pending, closed and disputed amounts separate'
   assert.ok(rt.calls[0].url.endsWith('/supplements/' + segment + '/payment/query'))
 })
 
+test('retry eligibility is passed through only for a confirmed unpaid order', async () => {
+  const unpaid = { ...pending, payment_status: 'unpaid', paid: 0 }
+  for (const result of [{ ...unpaid, retry_eligible: true }, { ...unpaid, retry_eligible: false },
+    { ...pending, retry_eligible: false }]) {
+    assert.deepEqual(plain(await start([ok(result)]).queryAppointmentPayment(order)), result)
+  }
+  for (const result of [{ ...pending, retry_eligible: true }, { ...paid, retry_eligible: true },
+    { ...unpaid, status: 'cancelled', retry_eligible: true }, { ...unpaid, retry_eligible: 'true' }]) {
+    await assert.rejects(start([ok(result)]).queryAppointmentPayment(order))
+  }
+})
+
 test('invalid target, anonymous, wrong app, non-owner and preview fail before checkout', async () => {
   const rt = start([])
   for (const s of [null, undefined, 1, order.number, '123', segment + '/query']) {

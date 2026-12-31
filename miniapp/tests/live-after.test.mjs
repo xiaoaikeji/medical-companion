@@ -185,7 +185,7 @@ function createHarness(handlers = {}, { appearance = 'A' } = {}) {
     page,
     { ...baseContext, useAfterSales },
     [
-      'tabs', 'order', 'tab', 'originalRefunds', 'benefitRequests', 'passReturns', 'supplements',
+      'tabs', 'order', 'tab', 'originalRefunds', 'cancellation', 'benefitRequests', 'passReturns', 'supplements',
       'sectionLoading', 'sectionError', 'hasMoreSupplements', 'supplementsLoadingMore', 'supplementsMoreError',
       'selectedSegment', 'segmentRefunds', 'segmentLoaded', 'segmentLoading', 'segmentError',
       'statusText', 'failed', 'reload', 'selectTab', 'retrySection', 'loadMoreSupplements',
@@ -529,6 +529,67 @@ test('身份失效立即清空全部状态并忽略迟到回执，403 触发不�
   assert.equal(h.ui.order.value, null)
   assert.equal(h.ui.sectionLoading.value, false)
   assert.equal(h.ui.statusText.value, '当前订单不可访问')
+})
+
+const cancelledOrder = { ...baseOrder, status: 'cancelled', refund_status: 'processing', refunded: 0 }
+const cancelRefund = { refund_no: '20261230000000000099', status: 'succeeded', requested_cents: 15901, refunded_cents: 15901 }
+const withCancellation = extra => async number => ({ number, segment_number: null, items: [], ...extra })
+
+test('已取消已支付订单单独展示取消退款，服务售后历史仍为空', async () => {
+  const h = createHarness({ refunds: withCancellation({ cancellation: cancelRefund }) })
+  await h.enter(cancelledOrder)
+  assert.deepEqual(Array.from(h.ui.originalRefunds.value), [])
+  assert.equal(h.ui.cancellation.value.refundNo, cancelRefund.refund_no)
+  assert.equal(h.ui.cancellation.value.statusLabel, '已退款')
+  assert.equal(h.ui.cancellation.value.requestedLabel, '¥159.01')
+  assert.equal(h.ui.cancellation.value.resultLabel, '实际退款 ¥159.01')
+  assert.equal(h.calls.length, 1)
+})
+
+test('未成功或金额未提供时，不把申请金额当作实际退款', async () => {
+  for (const status of ['requested', 'approved', 'processing', 'unknown', 'failed', 'rejected']) {
+    const h = createHarness({ refunds: withCancellation({ cancellation: { ...cancelRefund, status, refunded_cents: null } }) })
+    await h.enter(cancelledOrder)
+    assert.equal(h.ui.cancellation.value.resultLabel, '尚未确认退款成功')
+  }
+  const h = createHarness({ refunds: withCancellation({ cancellation: { ...cancelRefund, refunded_cents: null } }) })
+  await h.enter(cancelledOrder)
+  assert.equal(h.ui.cancellation.value.resultLabel, '实际退款金额待核实')
+})
+
+test('区分无现金、无记录、服务端未提供与仅服务售后', async () => {
+  const noCash = createHarness({ refunds: withCancellation({ cancellation: null }) })
+  await noCash.enter({ ...cancelledOrder, paid: 0 })
+  assert.match(noCash.ui.cancellation.value.note, /现金实付为 ¥0/)
+
+  const none = createHarness({ refunds: withCancellation({ cancellation: null }) })
+  await none.enter(cancelledOrder)
+  assert.equal(none.ui.cancellation.value.note, '暂无取消退款记录，如有疑问请联系客服核实')
+
+  const zeroCash = createHarness({ refunds: withCancellation({ cancellation: { ...cancelRefund, refunded_cents: 0 } }) })
+  await zeroCash.enter(cancelledOrder)
+  assert.equal(zeroCash.ui.cancellation.value.resultLabel, '实际退款 ¥0')
+
+  const absent = createHarness({ refunds: withCancellation({}) })
+  await absent.enter({ ...cancelledOrder, paid: null })
+  assert.match(absent.ui.cancellation.value.note, /暂未取得/)
+
+  const serviceOnly = createHarness({ refunds: withCancellation({ cancellation: null }) })
+  await serviceOnly.enter()
+  assert.equal(serviceOnly.ui.cancellation.value, null)
+})
+
+test('身份失效或无权访问时清除取消退款信息', async () => {
+  const h = createHarness({ refunds: withCancellation({ cancellation: cancelRefund }) })
+  await h.enter(cancelledOrder)
+  h.invalidate()
+  assert.equal(h.ui.cancellation.value, null)
+
+  const denied = createHarness({ refunds: async () => { throw { statusCode: 403 } } })
+  await denied.enter(cancelledOrder)
+  assert.equal(denied.isDenied(), true)
+  assert.equal(denied.ui.cancellation.value, null)
+  assert.equal(denied.ui.order.value, null)
 })
 
 test('保留离线预览分支，正式分支支持 A/B/C 外观且完全只读无写操作', () => {

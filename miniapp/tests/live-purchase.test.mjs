@@ -23,7 +23,7 @@ const memberQuote = { offer: quotedOffer, confirmation: 'member-proof' }
 const created = { id: 41, number: NUMBER, title: '安心银卡', state: 'created', price: 6900, credit: 0, due: 6900 }
 const memberRow = (state, extra = {}) => ({ ...created, state, paid: null, refunded: 0, refund_status: 'none',
   created_at: '2026-12-29T16:05:00.000Z', ...extra })
-const payment = state => ({ id: 41, number: NUMBER, due: 6900, state })
+const payment = (state, retry_allowed = false) => ({ id: 41, number: NUMBER, due: 6900, state, retry_allowed })
 const checkout = () => ({ id: 41, number: NUMBER, state: 'paying', due: 6900,
   expires_at: new Date(Date.now() + 600000).toISOString(),
   payment_params: { timeStamp: String(Math.floor(Date.now() / 1000)), nonceStr: 'a'.repeat(32),
@@ -40,7 +40,9 @@ const coupon = { id: 13, name: '套餐券', minimum: 0, discount: 3000, scope: '
 const passQuote = (due, extra = {}) => ({ area_id: 5, offer: passOffer, coupon_id: null, discount_cents: 0,
   points: 42000 - due, offset_cents: 42000 - due, due_cents: due, ...extra })
 const passProof = 'b'.repeat(64)
-const passLoad = () => [ok(buyer), ok(areas), ok(offerPage), ok({ available: 50000 }), ok({ items: [coupon], next_before_id: null })]
+const couponScope = (row, plan_ids) => ok({ ...row, scope_names: [], plan_ids })
+const passLoad = () => [ok(buyer), ok(areas), ok(offerPage), ok({ available: 50000 }),
+  ok({ items: [coupon], next_before_id: null }), couponScope(coupon, [41])]
 
 function mount({ query = { kind: 'member' }, replies = [], saved = credential('a'), cashier = 'success' } = {}) {
   const queue = [...replies]
@@ -106,6 +108,7 @@ function mount({ query = { kind: 'member' }, replies = [], saved = credential('a
   add('store/areas.js', 'serviceAreas, areaError, refreshServiceAreas, chooseServiceArea')
   add('request/coupons.js', 'readCoupons')
   add('request/points.js', 'readPoints')
+  add('request/benefit-scopes.js', 'readCouponScope')
   add('request/membership.js', 'readMembership')
   add('request/membership-fees.js', 'quoteMembershipFee, confirmMembershipFee')
   add('request/membership-purchases.js', 'readMembershipPurchases')
@@ -170,14 +173,115 @@ test('membership is quoted, confirmed and paid in separate taps without exposing
 })
 
 test('cashier success is not proof: a pending backend result blocks paying until queried', async () => {
-  const p = await orderMember([ok(checkout()), ok(payment('paying')), ok(payment('paying'))])
+  const p = await orderMember([ok(checkout()), ok(payment('paying', true)), ok(payment('paying')),
+    ok(payment('paying', true)), ok(checkout()), ok(payment('paying'))])
   await p.act('pay')
   assert.equal(p.state().purchase.canPay, false)
   assert.equal(p.redirects.length, 0)
   await p.act('pay')
   assert.equal(p.cashiers.length, 1)
+  // 付款中状态本身不代表可以重付。
+  await p.act('query')
+  assert.equal(p.state().purchase.canPay, false)
+  await p.act('pay')
+  assert.equal(p.cashiers.length, 1)
   await p.act('query')
   assert.equal(p.state().purchase.canPay, true)
+  await p.act('pay')
+  assert.equal(p.cashiers.length, 2)
+  assert.equal(count(p, /^membership_purchases$/), 1)
+  const attempts = p.calls.filter(call => call.url.endsWith('/payment/checkout'))
+  assert.deepEqual(plain(attempts.map(call => call.data)), [{ number: NUMBER }, { number: NUMBER }])
+})
+
+test('a cancelled cashier only reopens payment on explicit eligibility, and a lost query withdraws it', async () => {
+  const busy = await orderMember([ok(checkout()), ok(payment('paying'))], { cashier: 'cancel' })
+  await busy.act('pay')
+  assert.equal(busy.state().purchase.canPay, false)
+  await busy.act('pay')
+  assert.equal(busy.cashiers.length, 1)
+
+  const open = await orderMember([ok(checkout()), ok(payment('paying', true)), offline], { cashier: 'cancel' })
+  await open.act('pay')
+  assert.equal(open.state().purchase.canPay, true)
+  await open.act('query')
+  assert.equal(open.state().purchase.canPay, false)
+})
+
+test('returning after the cashier never unlocks payment from the automatic check', async () => {
+  const late = delayed(ok(payment('paying', true)))
+  const p = await orderMember([ok(checkout()), late.handler,
+    ok({ items: [memberRow('paying')], next_before_id: null }), ok(payment('paying', true))])
+  const paying = p.act('pay')
+  await late.started
+  p.hide()
+  const showing = p.show()
+  late.release()
+  await Promise.all([paying, showing])
+  assert.equal(p.state().purchase.canPay, false)
+  assert.equal(p.cashiers.length, 1)
+  assert.equal(p.left(), 0)
+})
+
+test('a reserved pass from history needs backend eligibility before it can be paid', async () => {
+  const number = '270101205635'
+  const row = { id: 62, number, name: '三次卡', state: 'reserved', due: 9000, paid: null, refunded: 0,
+    refund_status: 'none', created_at: '2026-12-29T16:05:00.000Z' }
+  const reply = retry_allowed => ok({ id: 62, number, due: 9000, state: 'reserved', retry_allowed })
+  for (const eligible of [false, true]) {
+    const p = mount({ query: { kind: 'pass', id: '62' },
+      replies: [ok(buyer), ok({ items: [row], next_before_id: null }), reply(eligible)] })
+    await p.show()
+    assert.equal(p.state().purchase.canPay, eligible)
+    assert.equal(p.cashiers.length, 0)
+    assert.equal(p.left(), 0)
+  }
+  const lostQuery = mount({ query: { kind: 'pass', id: '62' },
+    replies: [ok(buyer), ok({ items: [row], next_before_id: null }), offline] })
+  await lostQuery.show()
+  assert.equal(lostQuery.state().purchase.canPay, false)
+})
+
+test('only plan coupons for the selected pass are offered, across pages, and cleared on change', async () => {
+  const other = { ...passOffer, id: 40, name: '另一套餐' }
+  const wrong = { ...coupon, id: 50 }
+  const general = Array.from({ length: 19 }, (_, i) => ({ ...coupon, id: 49 - i, scope: 'all' }))
+  const p = mount({ query: { kind: 'pass' }, replies: [ok(buyer), ok(areas),
+    ok({ area_id: 5, items: [passOffer, other], next_before_id: null }), ok({ available: 50000 }),
+    ok({ items: [wrong, ...general], next_before_id: 31 }), couponScope(wrong, [40]),
+    ok({ items: [coupon], next_before_id: null }), couponScope(coupon, [41])] })
+  const offered = () => plain(p.state().coupons.map(row => row.id))
+  await p.show()
+  await p.act('selectPlan', 41)
+  assert.deepEqual(offered(), [])
+  assert.equal(p.state().moreCoupons, true)
+  await p.act('moreCoupons')
+  assert.deepEqual(offered(), [13])
+  for (const id of [50, 49]) await p.act('selectCoupon', id)
+  assert.equal(p.state().couponId, null)
+  await p.act('selectCoupon', 13)
+  assert.equal(p.state().couponId, 13)
+  await p.act('selectPlan', 41)
+  assert.equal(p.state().couponId, 13)
+  await p.act('selectPlan', 40)
+  assert.equal(p.state().couponId, null)
+  assert.deepEqual(offered(), [50])
+  await p.act('selectCoupon', 13)
+  assert.equal(p.state().couponId, null)
+  assert.equal(p.left(), 0)
+})
+
+test('standalone comparison appears only when every service has the same price and duration', () => {
+  const { passPlan } = evaluate('pages/benefits/live-purchase-view.js', {}, 'passPlan')
+  const service = { id: 1, name: '陪诊', duration_minutes: 240, price_cents: 30000 }
+  const offer = (services, price_cents = 162000) => ({ ...passOffer, price_cents,
+    groups: [{ title: '门诊', units: 6, duration_minutes: null, services }] })
+  assert.equal(passPlan(offer([service])).compare, '单独购买合计 ¥1800，套餐每次 ¥270，节省 ¥180')
+  assert.equal(passPlan(offer([service, { ...service, id: 2 }])).compare, '单独购买合计 ¥1800，套餐每次 ¥270，节省 ¥180')
+  assert.equal(passPlan(offer([service, { ...service, id: 2, price_cents: 20000 }])).compare, '')
+  assert.equal(passPlan(offer([service, { ...service, id: 2, duration_minutes: 120 }])).compare, '')
+  assert.equal(passPlan(offer([service], 180000)).compare, '')
+  assert.equal(passPlan(offer([service], 190000)).compare, '')
 })
 
 test('a lost payment query is reconciled once and never re-collected', async () => {
@@ -294,7 +398,7 @@ test('full cover uses the cover action and returns to the cards page', async () 
   assert.match(p.calls.at(-1).url, /\/cover\/preview$/)
   await p.act('confirm')
   assert.match(p.calls.at(-1).url, /\/pass_offers\/41\/cover$/)
-  assert.deepEqual(p.redirects, ['/pages/benefits/cards'])
+  assert.deepEqual(p.redirects, ['/pages/benefits/cards?tab=purchases'])
 })
 
 test('changing a selection voids the reviewed price', async () => {

@@ -37,6 +37,7 @@ const icons = { guest: 'lock', role_denied: 'lock', loading: 'loading' }
         <view v-for="plan in view.plans" :key="plan.key" class="lp-card" :class="{ on: view.selected?.key === plan.key }" aria-role="button" @tap="emit('action', 'selectPlan', plan.key)">
           <view class="lp-row"><text class="lp-title">{{ plan.name }}</text><text class="lp-price">{{ plan.price }}</text></view>
           <view v-if="plan.due" class="lp-sub">{{ plan.due }}</view>
+          <view v-if="plan.compare" class="lp-sub">{{ plan.compare }}</view>
           <view v-if="view.selected?.key !== plan.key && view.kind === 'pass'" class="lp-sub">{{ plan.lines[0] }}</view>
           <view v-if="view.selected?.key !== plan.key" class="lp-sub">查看方案 ›</view>
           <template v-if="view.selected?.key === plan.key">

@@ -36,7 +36,7 @@ module Api
         payload = with_current_user do
           parent = find_parent(number)
           row = supplements_for(parent)
-            .select(:lock_version, :paid, :refunded, :completed_at)
+            .select(:lock_version, :paid, :refunded, :completed_at, :payment_no)
             .find_by(order_no: segment_number)
           detail(parent, row) if row
         end
@@ -117,7 +117,10 @@ module Api
           version: order.lock_version,
           paid: paid,
           refunded: refunded,
-          completed_at: order.completed_at&.utc&.iso8601(3)
+          completed_at: order.completed_at&.utc&.iso8601(3),
+          # A payment number is reserved before any channel call. Expose only
+          # whether one exists, never the number itself.
+          payment_started: !order.payment_no.nil?
         )
       end
 

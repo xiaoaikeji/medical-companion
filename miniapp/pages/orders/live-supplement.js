@@ -254,6 +254,7 @@ export function projectVerifiedSupplementDetail(raw, listItem, parentNumber, mod
     scheduledAt: raw.scheduled_at,
     createdAt: raw.created_at,
     completedAt: raw.completed_at,
+    paymentStarted: raw.payment_started,
   })
 }
 
@@ -309,6 +310,7 @@ export function projectSupplementPaymentReceipt(raw, expectedParent, expectedSeg
     expiresAt: raw.expires_at,
     review: raw.review,
     extensionReview: raw.extension_review,
+    retryEligible: raw.retry_eligible === true && raw.status === 'pending_payment' && raw.payment_status === 'unpaid',
   })
 }
 
@@ -444,16 +446,19 @@ export function evaluateSupplementPostReload(outcome, matched, { overtime, suppl
       }
     }
     if (outcome.action === 'query_supplement') {
-      const confirmedUnpaid = outcome.kind === 'queried' && outcome.receipt &&
+      // 仅“当前未支付”不够：须服务端明确可重新支付，或确认本单从未发起过支付。
+      const confirmedUnpaid = outcome.kind === 'not_started' || (outcome.kind === 'queried' && outcome.receipt &&
+        outcome.receipt.retryEligible === true &&
         outcome.receipt.status === 'pending_payment' &&
         outcome.receipt.paymentStatus === 'unpaid' &&
         outcome.receipt.paid === 0 &&
         outcome.receipt.paidAt === null &&
         outcome.receipt.review === false &&
-        outcome.receipt.extensionReview === false
+        outcome.receipt.extensionReview === false)
       if (confirmedUnpaid) {
         return {
           needsVerification: false,
+          retryConfirmed: true,
           uncertainSegment: '',
           highlightSegment: matched.number,
           noticeTone: 'info',
@@ -465,6 +470,8 @@ export function evaluateSupplementPostReload(outcome, matched, { overtime, suppl
         notice = '登录状态已刷新，查询未自动重发。请勿重复支付，请重新查询支付结果。'
       } else if (outcome.kind === 'conflict' || outcome.kind === 'detail_mismatch') {
         notice = '补款单状态或详情已变化，暂未确认是否已扣款。请勿重复支付，请重新查询支付结果。'
+      } else if (outcome.kind === 'queried' && outcome.receipt?.paymentStatus === 'unpaid') {
+        notice = '暂未确认可以重新支付，请勿重复支付，稍后再查询。'
       } else if (outcome.kind === 'queried') {
         notice = '查询回执与最新补款列表不一致，请勿重复支付，请重新查询或返回原订单核实。'
       }

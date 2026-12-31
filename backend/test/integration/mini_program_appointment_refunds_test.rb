@@ -13,6 +13,7 @@ class MiniProgramAppointmentRefundsTest < ActionDispatch::IntegrationTest
     second = claim(3500)
     expected = [ [ second, 3500, "requested" ], [ first, 6000, "requested" ] ]
     assert_equal expected, summary(history(app: @apps.last))
+    assert_nil response.parsed_body.fetch("cancellation")
     review(first, amount: "41.01")
     assert_equal "approved", history.last["status"]
     send_once
@@ -135,7 +136,81 @@ class MiniProgramAppointmentRefundsTest < ActionDispatch::IntegrationTest
     paid_order
     cancel_order
     assert @number
+    assert_cancellation "requested", @row.paid
+  end
+
+  test "a cancelled paid booking reports cash only from a verified receipt, not from approval" do
+    paid_order
+    cancel_order
+    paid = @row.paid
+    approve_cancellation
+    assert_cancellation "approved", paid
+    send_once
+    assert_cancellation "processing", paid
+    settle_cash(nil)
+    assert_equal "cash", channel_item["issue"]
+    assert_cancellation "unknown", paid
+    settle_cash(paid - 10)
+    assert_cancellation "succeeded", paid, refunded: paid - 10
+    [ @row.payment_no, @row.payment["transaction_no"], @reference ].each { |secret| refute_includes response.body, secret }
+    replace_refund("payer_refund_cents" => 0)
+    assert_cancellation "succeeded", paid, refunded: 0
+    replace_refund("payer_refund_cents" => nil)
+    assert_cancellation "unknown", paid
+    assert_equal 1, @sent
+  end
+
+  test "a channel timeout stays unknown, and a reapplication replaces the closed attempt" do
+    paid_order
+    cancel_order
+    paid = @row.paid
+    approve_cancellation
+    lookup(status: 404) { { "code" => "RESOURCE_NOT_EXISTS" } }
+    assert_raises(Payments::RefundNotFound) { send_once { raise Faraday::TimeoutError } }
+    assert_cancellation "unknown", paid
+    notice(receipt("CLOSED"))
+    assert_response :success
+    assert_cancellation "failed", paid
+    prior = @number
+    Appointments::RefundExecution.follow_up!(@desk, @row.id, version: version, refund_no: prior, action: "reapply")
+    @number = @row.reload.cancellation_request.fetch("refund_no")
+    refute_equal prior, @number
+    assert_cancellation "requested", paid
+  end
+
+  test "a cancellation without cash reports no refund record" do
+    @parent = @row = booked
+    cancel_order
     assert_empty history
+    assert_nil response.parsed_body.fetch("cancellation")
+  end
+
+  test "another pending refund does not stand in for the cancellation reservation" do
+    paid_order
+    prior = { "payment_no" => @row.payment_no, "refund_no" => Payments.generate_number, "amount_cents" => 1000, "status" => "unknown" }
+    @row.update!(refund_status: "processing", refund: { items: [ prior ] })
+    cancel_order
+    assert_nil @number
+    assert_empty history
+    assert_nil response.parsed_body.fetch("cancellation")
+  end
+
+  test "only the buyer reads a cancellation refund, and mismatched records are withheld" do
+    paid_order
+    cancel_order
+    get path(@parent.order_no)
+    assert_response :unauthorized
+    get path(@parent.order_no), headers: headers_for(@other, @apps.first)
+    assert_response :not_found
+    assert_empty response.body
+    replace_refund("requested_cents" => 2**53)
+    get path(@parent.order_no), headers: headers_for(@buyer, @apps.first)
+    assert_response :conflict
+    assert_equal "refund_mismatch", response.parsed_body["code"]
+    replace_refund("requested_cents" => @row.paid, "transaction_no" => "different")
+    get path(@parent.order_no), headers: headers_for(@buyer, @apps.first)
+    assert_response :not_found
+    assert_empty response.body
   end
 
   test "malformed requests and missing settlement evidence do not manufacture a final outcome" do
@@ -180,7 +255,7 @@ class MiniProgramAppointmentRefundsTest < ActionDispatch::IntegrationTest
     end
     assert_includes response.headers["Cache-Control"], "no-store"
     data = response.parsed_body
-    assert_equal %w[items number segment_number], data.keys.sort
+    assert_equal segment ? %w[items number segment_number] : %w[cancellation items number segment_number], data.keys.sort
     assert_equal [ @parent.order_no, segment&.order_no ], data.values_at("number", "segment_number")
     data.fetch("items").each do |item|
       assert_equal %w[refund_no requested_at requested_cents status], item.keys.sort
@@ -190,4 +265,10 @@ class MiniProgramAppointmentRefundsTest < ActionDispatch::IntegrationTest
   end
 
   def summary(items) = items.map { |item| item.values_at("refund_no", "requested_cents", "status") }
+
+  def assert_cancellation(status, amount, refunded: nil)
+    assert_empty history
+    assert_equal({ "refund_no" => @number, "status" => status, "requested_cents" => amount, "refunded_cents" => refunded },
+      response.parsed_body["cancellation"])
+  end
 end

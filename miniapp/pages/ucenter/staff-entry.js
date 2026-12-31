@@ -4,17 +4,21 @@ import { configurationStatus } from '@/store/app-configuration.js'
 import { checkAppAccess } from '@/utils/app-access.js'
 import { asBuyer, isSessionAppCurrent, profile, signedIn, readProfile, unverifiedRenewals, currentBuyerRole, currentStaffRole, readSessionRole, switchSessionRole } from '@/store/session.js'
 import { readStaffApplication } from '@/request/staff-application.js'
+import { readIncome } from '@/request/income.js'
 
 // The role response already includes staff status. Only a first application
-// needs an extra check for an open application window.
+// needs an extra check for an open application window. Disabled staff also
+// need their own income confirmed before the wallet entry appears.
 export function useStaffEntry() {
   const entryLabel = ref('')
+  const incomeEntry = ref(false)
   const switching = ref(false)
   let account, renewal, entryRole, shown = false, epoch = 0
 
   function reset() {
     epoch++
     entryLabel.value = ''
+    incomeEntry.value = false
     switching.value = false
     account = null
     entryRole = null
@@ -52,8 +56,10 @@ export function useStaffEntry() {
       if (role !== currentBuyerRole()) return
       entryRole = role
       if (role.can_enter) entryLabel.value = '切换身份'
-      else if (role.status !== null) entryLabel.value = '入驻进度'
-      else {
+      else if (role.status !== null) {
+        entryLabel.value = '入驻进度'
+        if (role.status === 3) await confirmIncome(id, role)
+      } else {
         const application = await asBuyer(role, readStaffApplication)
         if (!available(id) || role !== currentBuyerRole()) return
         if (application.can_apply) entryLabel.value = '申请入驻'
@@ -62,6 +68,12 @@ export function useStaffEntry() {
     } catch {
       if (available(id)) entryLabel.value = '重查身份'
     }
+  }
+  async function confirmIncome(id, role) {
+    try {
+      await readIncome()
+      if (available(id) && role === currentBuyerRole()) incomeEntry.value = true
+    } catch { /* 未确认时不展示收入入口，下次打开本页重新读取。 */ }
   }
   function enterWorkbench() {
     const id = epoch
@@ -103,5 +115,5 @@ export function useStaffEntry() {
   function hide() { shown = false; reset() }
   onHide(hide)
   onUnload(hide)
-  return { entryLabel, switching, enterWorkbench }
+  return { entryLabel, incomeEntry, switching, enterWorkbench }
 }

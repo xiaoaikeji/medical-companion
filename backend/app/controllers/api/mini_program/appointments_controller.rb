@@ -25,7 +25,7 @@ module Api
         return head :not_found unless number.is_a?(String) && BusinessNumber::FORMAT.match?(number)
 
         payload = with_current_user do
-          order = appointments.select(:lock_version, :paid, :refunded, :completed_at)
+          order = appointments.select(:lock_version, :paid, :refunded, :completed_at, :expires_at)
             .find_by(user_id: @user.id, order_no: number)
           detail(order) if order
         end
@@ -67,8 +67,12 @@ module Api
         raise InvalidAppointment unless valid_amount?(order.lock_version) && valid_amount?(refunded)
         raise InvalidAppointment unless paid.nil? || (valid_amount?(paid) && refunded <= paid)
 
+        # The stored deadline is fixed at checkout. The server time lets the
+        # buyer's countdown ignore a wrong device clock.
         summary(order).merge(version: order.lock_version, paid: paid, refunded: refunded,
-          completed_at: order.completed_at&.utc&.iso8601(3))
+          completed_at: order.completed_at&.utc&.iso8601(3),
+          payment_expires_at: (order.expires_at&.utc&.iso8601(3) if order.status == "pending_payment"),
+          server_time: Time.current.utc.iso8601(3))
       end
 
       def valid_amount?(value)

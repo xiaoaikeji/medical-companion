@@ -44,10 +44,19 @@ test('接口 A 使用定稿图位和原组件，未开放入口和体验代码�
   assert.match(login, /\.care-login \.permission \.login-button/)
   assert.doesNotMatch(login, /getPhoneNumber|bindPhone|本机体验|体验登录|重新注册/)
   for (const source of [mine, index, login, live('organization')]) {
-    assert.doesNotMatch(source, /@\/mock\/|store\/(local|catalog|account|orders)|开发预览|进入工作台|切换身份|我的卡券|我的收入/)
+    assert.doesNotMatch(source, /@\/mock\/|store\/(local|catalog|account|orders)|开发预览|进入工作台|切换身份|我的卡券/)
   }
   assert.match(index, /openPersonal\('\/pages\/ucenter\/account'\)/)
   assert.match(mine, /live-settings.*emit\('settings'\)/)
+  for (const [source, gate, tap] of [[mine, 'walletEntry', "emit('wallet')"], [index, 'incomeEntry', 'openIncome']]) {
+    const rows = source.match(/<view [^>]+>[^]*?<\/view>/g) || []
+    const wallet = rows.filter(row => row.includes('我的收入'))
+    assert.equal(wallet.length, 1)
+    assert.ok(wallet[0].includes('v-if="' + gate + '"') && wallet[0].includes('@tap="' + tap + '"'))
+    assert.equal(source.split('我的收入').length, 2)
+  }
+  assert.match(index, /:wallet-entry="personalReady && !!incomeEntry" @wallet="openIncome"/)
+  assert.match(index, /if \(incomeEntry.value\) openPersonal\('\/pages\/staff\/income\?tab=summary'\)/)
   assert.match(mine, /v-if="staffLabel".*emit\('identity'\)/)
   assert.match(mine, /careIcons.favorite.*我的收藏/)
   assert.match(index, /@saved="openSaved"/)

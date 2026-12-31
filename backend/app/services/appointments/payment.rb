@@ -2,6 +2,9 @@ module Appointments
   # Owner-only entry points. Browser input never supplies amounts, provider
   # identity, payment numbers, or a successful outcome.
   class Payment
+    # Read after query!: true only when that query proved the buyer may pay again.
+    attr_reader :retry_eligible
+
     def initialize(session)
       raise Patients::Denied unless session.is_a?(Patients::Session)
       @session = session
@@ -31,13 +34,15 @@ module Appointments
     end
 
     def query!(id)
+      @retry_eligible = false
       number = owned(id) do |order, identity|
         verify_identity!(order, identity) if order.payment_no
         order.payment_no
       end
-      PaymentSweep.check!(id) if number
+      checked = PaymentSweep.check!(id) if number
       owned(id) do |order, identity|
         verify_identity!(order, identity) if order.payment_no
+        @retry_eligible = checked == :not_paid && order.payment_no == number && order.payment_open?
         { status: order.status, payment_status: order.payment_status, paid_at: order.paid_at,
           payable: order.amount_due, paid: order.reported_paid, expires_at: order.expires_at,
           review: order.payment_review? }

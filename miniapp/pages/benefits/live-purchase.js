@@ -1,5 +1,6 @@
 import { shallowRef, watch } from 'vue'
 import { onHide, onLoad, onShow, onUnload } from '@dcloudio/uni-app'
+import { readCouponScope } from '@/request/benefit-scopes.js'
 import { readCoupons } from '@/request/coupons.js'
 import { readMembership } from '@/request/membership.js'
 import { confirmMembershipFee, quoteMembershipFee } from '@/request/membership-fees.js'
@@ -16,8 +17,9 @@ import { checkAppAccess } from '@/utils/app-access.js'
 import { couponOption, memberCost, memberPlan, passCost, passPlan, purchaseCard, successState } from './live-purchase-view.js'
 const HISTORY = {
   member: '/pages/benefits/index?tab=member&records=1',
-  pass: '/pages/benefits/cards',
+  pass: '/pages/benefits/cards?tab=purchases',
 }
+const UNCONFIRMED = '付款结果尚未确认，请稍后点击查询，勿重复支付'
 const blank = () => ({
   stage: 'loading', kind: '', title: '', hint: '', message: '', busy: false,
   plans: [], selected: null, hasMore: false, areas: [], areaId: null,
@@ -136,16 +138,23 @@ export function useLivePurchase() {
     offers = data.offers
     set({ stage: 'choose', plans: offers.map(memberPlan) })
   }
+  const eligibleCoupons = () => coupons.filter(row => row.planIds.includes(selected?.id))
   async function loadCoupons(at, before) {
     try {
       const page = await asBuyer(role, readCoupons, before)
       if (!fresh(at)) return
       const now = Date.now()
-      const usable = page.items.filter(row => row.status === 'available' && ['all', 'plans'].includes(row.scope) &&
+      // 购卡只能用指定套餐券；适用套餐以后台发券时冻结的编号为准。
+      const usable = page.items.filter(row => row.status === 'available' && row.scope === 'plans' &&
         Date.parse(row.starts_at) <= now && Date.parse(row.expires_at) > now)
-      coupons = [...coupons, ...usable]
+      const scoped = await Promise.all(usable.map(async row => {
+        const scope = await asBuyer(role, readCouponScope, row.id)
+        return { ...row, planIds: scope.scope === 'plans' ? scope.plan_ids : [] }
+      }))
+      if (!fresh(at)) return
+      coupons = [...coupons, ...scoped]
       couponCursor = page.next_before_id
-      set({ coupons: coupons.map(couponOption), moreCoupons: couponCursor !== null })
+      set({ coupons: eligibleCoupons().map(couponOption), moreCoupons: couponCursor !== null })
     } catch (error) {
       if (lost(error)) throw error
       if (fresh(at)) set({ message: '优惠券暂时无法读取', moreCoupons: true })
@@ -190,16 +199,21 @@ export function useLivePurchase() {
     target = { ...target, state: row.state }
     return row
   }
-  // 返回页面、支付异常后的自动查询只更新状态，不解除重复支付保护。
-  async function reconcile(at) {
+  // 支付后返回页面、支付异常的自动查询只更新状态，不解除重复支付保护。
+  // 仅在本页没有发起过支付时（unlock），按后台明确的可支付结论解除。
+  async function reconcile(at, unlock = false) {
     try {
       const row = await queryPayment(at)
       if (!row) return
       if (row.state === successState(kind)) return succeed('支付已确认')
-      showPurchase('付款结果尚未确认，请稍后点击查询，勿重复支付')
+      if (unlock && row.retry_allowed) {
+        mustQuery = false
+        return showPurchase('后台确认尚未扣款，可继续支付')
+      }
+      showPurchase(UNCONFIRMED)
     } catch (error) {
       if (lost(error)) throw error
-      if (fresh(at)) showPurchase('付款结果尚未确认，请稍后点击查询，勿重复支付')
+      if (fresh(at)) showPurchase(UNCONFIRMED)
     }
   }
   async function restore(at) {
@@ -212,12 +226,14 @@ export function useLivePurchase() {
     if (!row || row.id !== id || (number && row.number !== number)) {
       return status('missing', '未找到该购买记录', '请到购买记录中核对')
     }
-    if (!number && row.state === 'paying') mustQuery = true
     resume = { id, number: row.number }
     target = { id, number: row.number, due: row.due, state: row.state, name: row.title ?? row.name }
     if (mustQuery && row.state === successState(kind)) return succeed('支付已确认')
+    const locked = mustQuery
+    // created 表示从未发起支付。其他待付状态可能已有扣款请求，须经后台确认。
+    if (row.state !== 'created' && purchaseCard(kind, target, false).canPay) mustQuery = true
     showPurchase()
-    if (mustQuery && purchaseCard(kind, target, false).canQuery) await reconcile(at)
+    if (mustQuery && purchaseCard(kind, target, false).canQuery) await reconcile(at, !locked)
   }
   async function bootstrap() {
     if (!visible || unloaded || blocked) return
@@ -271,13 +287,19 @@ export function useLivePurchase() {
   }
   function selectPlan(key) {
     selected = offers.find(offer => (kind === 'member' ? offer.target : offer.id) === key) || null
-    if (selected) reselect({ selected: (kind === 'member' ? memberPlan : passPlan)(selected) })
+    if (!selected) return
+    const changed = view.value.selected?.key !== key
+    reselect({
+      selected: (kind === 'member' ? memberPlan : passPlan)(selected),
+      // 换套餐后原券不再有效，须重新选择。
+      ...(changed ? { couponId: null, coupons: eligibleCoupons().map(couponOption) } : {}),
+    })
   }
   function togglePoints() {
     if (view.value.points > 0) reselect({ usePoints: !view.value.usePoints })
   }
   function selectCoupon(id) {
-    if (id === null || coupons.some(row => row.id === id)) reselect({ couponId: id })
+    if (id === null || eligibleCoupons().some(row => row.id === id)) reselect({ couponId: id })
   }
   async function selectArea(id) {
     const list = serviceAreas.value
@@ -373,8 +395,8 @@ export function useLivePurchase() {
     const { cashier, payment } = result
     target = { ...target, state: payment.state }
     if (payment.state === successState(kind)) return succeed('支付已确认')
-    mustQuery = cashier === 'returned'
-    showPurchase(mustQuery ? '后台尚未确认到账，请稍后查询，勿重复支付' : '支付未完成，可核对后重新支付')
+    mustQuery = cashier === 'returned' || !payment.retry_allowed
+    showPurchase(mustQuery ? '后台尚未确认到账，请稍后查询，勿重复支付' : '支付未完成，后台确认尚未扣款，可重新支付')
   }
   async function query() {
     if (view.value.stage !== 'purchase' || !target || !purchaseCard(kind, target, mustQuery).canQuery) return
@@ -382,9 +404,13 @@ export function useLivePurchase() {
       const row = await queryPayment(at)
       if (!row) return
       if (row.state === successState(kind)) return succeed('支付已确认')
-      mustQuery = false
-      showPurchase('后台尚未确认到账')
-    }, () => set({ message: '查询未成功，请稍后再试' }))
+      mustQuery = !row.retry_allowed
+      showPurchase(mustQuery ? '后台尚未确认到账，请稍后查询，勿重复支付' : '后台确认尚未扣款，可继续支付')
+    }, () => {
+      // 查询结果不明时收回此前的可支付结论。
+      mustQuery = mustQuery || target.state !== 'created'
+      showPurchase('查询未成功，请稍后再试')
+    })
   }
   const actions = {
     selectPlan, togglePoints, selectCoupon, selectArea, quote, confirm, pay, query,

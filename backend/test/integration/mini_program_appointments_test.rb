@@ -51,8 +51,10 @@ class MiniProgramAppointmentsTest < ActionDispatch::IntegrationTest
         "version" => @order.lock_version,
         "paid" => 0,
         "refunded" => 0,
-        "completed_at" => nil
-      ), response.parsed_body
+        "completed_at" => nil,
+        "payment_expires_at" => @order.expires_at.utc.iso8601(3)
+      ), response.parsed_body.except("server_time")
+      assert_match(/\A\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z\z/, response.parsed_body["server_time"])
 
       get api_mini_program_appointments_path(@apps.last.appid), headers: @secondary
       assert_response :ok
@@ -74,6 +76,18 @@ class MiniProgramAppointmentsTest < ActionDispatch::IntegrationTest
     end
   end
 
+  test "reading again keeps the original payment deadline and only moves the server clock" do
+    original = @order.expires_at.utc.iso8601(3)
+    get detail_path(@order), headers: @primary
+    first = response.parsed_body
+    travel 1.minute do
+      get detail_path(@order), headers: @primary
+      assert_response :ok
+    end
+    assert_equal [ original, original ], [ first["payment_expires_at"], response.parsed_body["payment_expires_at"] ]
+    assert_operator response.parsed_body["server_time"], :>, first["server_time"]
+  end
+
   test "preserves zero vs null amounts, payment review hiding paid, cursor pagination, and query/body rejection" do
     intake = Appointments::Intake.new(@b)
     input = { key: "card", values: @values.merge(at: @at + 1.hour) }
@@ -84,6 +98,7 @@ class MiniProgramAppointmentsTest < ActionDispatch::IntegrationTest
     get detail_path(zero_order), headers: @primary
     assert_response :ok
     assert_equal [ 0, 0, "settling" ], response.parsed_body.values_at("amount_due", "paid", "payment_status")
+    assert_nil response.parsed_body["payment_expires_at"]
 
     get detail_path(waiting), headers: @primary
     assert_response :ok

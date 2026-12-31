@@ -5,8 +5,8 @@ import { accountRuntime, credential, delayed, expired, ok, plain } from './accou
 const names = 'queryMembershipPayment, queryPassPayment'
 const fee = { owner: 'a', id: 37, number: '261226003703' }
 const sale = { owner: 'a', id: 94, number: 'sale-94.2026' }
-const active = { id: fee.id, number: fee.number, state: 'active', due: 3900 }
-const paid = { id: sale.id, number: sale.number, state: 'paid', due: 15300 }
+const active = { id: fee.id, number: fee.number, state: 'active', due: 3900, retry_allowed: false }
+const paid = { id: sale.id, number: sale.number, state: 'paid', due: 15300, retry_allowed: false }
 
 function start(replies, saved = credential('a'), options) {
   const rt = accountRuntime('purchase-payments', names, replies, saved, 'testA', options)
@@ -85,6 +85,25 @@ test('zero cash is distinct from a waiting cash order, and types cannot cross', 
   await assert.rejects(rt.queryMembershipPayment(fee))
   await assert.rejects(rt.queryPassPayment(sale))
   await assert.rejects(rt.queryMembershipPayment(fee))
+})
+
+test('retry eligibility is an explicit boolean, accepted only for payable states', async () => {
+  for (const [action, original, data, payable] of [
+    ['queryMembershipPayment', fee, active, ['created', 'paying']],
+    ['queryPassPayment', sale, paid, ['reserved']],
+  ]) {
+    for (const state of payable) {
+      const rt = start([ok({ ...data, state, retry_allowed: true })])
+      assert.equal((await rt[action](original)).retry_allowed, true)
+    }
+    const { retry_allowed, ...missing } = data
+    for (const reply of [missing, { ...missing, state: payable[0] }, { ...data, state: payable[0], retry_allowed: 'true' },
+      { ...data, state: payable[0], retry_allowed: 1 }, { ...data, retry_allowed: true },
+      { ...data, state: 'reconcile', retry_allowed: true }, { ...data, state: payable[0], due: 0, retry_allowed: true }]) {
+      const rt = start([ok(reply)])
+      await assert.rejects(rt[action](original))
+    }
+  }
 })
 
 test('demo, unsigned, disabled or wrong app do not query', async () => {

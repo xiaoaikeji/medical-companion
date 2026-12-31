@@ -1,4 +1,4 @@
-import { parseTimestamp, positiveInt, readAccountItem } from './account-page.js'
+import { nonNegativeInt, parseTimestamp, positiveInt, readAccountItem } from './account-page.js'
 
 const LABEL = '退款进度'
 const ORDER_NUMBER = /^\d{12}$/
@@ -17,6 +17,25 @@ function assertSegmentNumbers(number, segmentNumber) {
   assertOrderNumber(number)
   if (!isOrderNumber(segmentNumber) || number === segmentNumber) {
     throw new Error('加时段编号无效，请重新进入')
+  }
+}
+
+// 取消退款与服务售后分开。null 表示没有记录，undefined 表示数据不合法。
+// 实际退款金额只接收服务端在成功状态下给出的值，不用申请金额代替。
+function projectCancellation(row) {
+  if (row === null) return null
+  if (!isRecord(row)) return undefined
+  if (!['refund_no', 'status', 'requested_cents', 'refunded_cents'].every(key => hasOwn(row, key))) return undefined
+  if (typeof row.refund_no !== 'string' || !REFUND_NUMBER.test(row.refund_no)) return undefined
+  if (typeof row.status !== 'string' || !REFUND_STATUSES.has(row.status)) return undefined
+  if (row.requested_cents !== null && !positiveInt(row.requested_cents)) return undefined
+  // 成功退款的实退现金可以为 0。
+  if (row.refunded_cents !== null && (row.status !== 'succeeded' || !nonNegativeInt(row.refunded_cents))) return undefined
+  return {
+    refund_no: row.refund_no,
+    status: row.status,
+    requested_cents: row.requested_cents,
+    refunded_cents: row.refunded_cents,
   }
 }
 
@@ -49,7 +68,14 @@ function projectRefunds(data, expectedNumber, expectedSegment) {
     })
   }
 
-  return { number: data.number, segment_number: data.segment_number, items }
+  const result = { number: data.number, segment_number: data.segment_number, items }
+  // 仅原单响应可附带取消退款；旧响应没有该字段时保持原结构。
+  if (expectedSegment === null && hasOwn(data, 'cancellation')) {
+    const cancellation = projectCancellation(data.cancellation)
+    if (cancellation === undefined) return null
+    result.cancellation = cancellation
+  }
+  return result
 }
 
 export async function readAppointmentRefunds(number) {

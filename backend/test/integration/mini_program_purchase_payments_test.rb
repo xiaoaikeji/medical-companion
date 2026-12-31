@@ -15,9 +15,33 @@ class MiniProgramPurchasePaymentsTest < ActionDispatch::IntegrationTest
 
   test "the buyer can read an original fee before checkout without opening or closing a payment" do
     fee(checkout: false)
-    assert_read_only { assert_equal "created", check["state"] }
+    assert_read_only { assert_equal [ "created", true ], check.values_at("state", "retry_allowed") }
     assert_nil @row.reload.payment_no
     assert_empty @row.payment
+  end
+
+  test "only a confirmed unpaid charge on the original number permits collection again" do
+    sale
+    payment_no = @row.payment_no
+    original = @row.payment
+    channel { data(@row, state: "USERPAYING") }
+    assert_equal [ "reserved", false ], check.values_at("state", "retry_allowed")
+    channel { data(@row, state: "NOTPAY") }
+    assert_equal [ "reserved", true ], check.values_at("state", "retry_allowed")
+    assert_equal payment_no, @row.reload.payment_no
+    { { "prepay_outcome" => "rejected" } => "reserved", { "prepay_outcome" => "unknown" } => "reconcile",
+      { "prepay_outcome" => "in_flight" } => "reconcile", { "closing" => true } => "reconcile" }.each do |change, state|
+      @row.update!(payment: original.merge(change))
+      assert_equal [ state, false ], check.values_at("state", "retry_allowed"), change.inspect
+    end
+  end
+
+  test "an expired unsent sale no longer permits collection" do
+    sale(checkout: false)
+    assert_equal true, check["retry_allowed"]
+    travel 1.hour
+    assert_read_only { assert_equal [ "reserved", false ], check.values_at("state", "retry_allowed") }
+    assert_equal 0, @queries
   end
 
   test "a pending fee is rechecked on the original number and activates only once" do
@@ -131,10 +155,10 @@ class MiniProgramPurchasePaymentsTest < ActionDispatch::IntegrationTest
   test "unconfirmed status retains inventory and only confirmed closure can release once" do
     sale
     channel { data(@row, state: "USERPAYING") }
-    assert_equal "reserved", check["state"]
+    assert_equal [ "reserved", false ], check.values_at("state", "retry_allowed")
     assert_equal 1, @plan.allocations.count
     channel { data(@row, state: "CLOSED") }
-    assert_equal "closed", check["state"]
+    assert_equal [ "closed", false ], check.values_at("state", "retry_allowed")
     assert_read_only { assert_equal "closed", check["state"] }
     assert_equal 2, @queries
     assert_equal 0, @plan.allocations.count
@@ -215,7 +239,7 @@ class MiniProgramPurchasePaymentsTest < ActionDispatch::IntegrationTest
       true
     end
     assert_equal 0, @queries
-    assert_equal "paying", check["state"]
+    assert_equal [ "paying", true ], check.values_at("state", "retry_allowed")
     assert_equal 1, @queries
     channel { raise Payments::Unavailable }
     check(status: :conflict)
@@ -320,7 +344,8 @@ class MiniProgramPurchasePaymentsTest < ActionDispatch::IntegrationTest
     refute_match(/transaction_no|token|config_ref|openid|mch_id|payer_id|payment_no|identity_id|holder_id|pass_card_id|paid_cents/, response.body)
     return unless status == :ok
     result = response.parsed_body
-    assert_equal %w[due id number state], result.keys.sort
+    assert_equal %w[due id number retry_allowed state], result.keys.sort
+    assert_includes [ true, false ], result["retry_allowed"]
     assert_equal [ @row.id, @row.number, @row.payable ], result.values_at("id", "number", "due")
     result
   end

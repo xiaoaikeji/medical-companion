@@ -81,6 +81,17 @@ test('支持预约列表分页与单笔详情白名单投影，严格区分 0 �
   assert.equal(v.writes.length, 0)
 })
 
+test('详情投影原单付款期限与服务端时间，格式不符整笔拒绝', async () => {
+  const timed = detail(10, { payment_expires_at: '2026-12-29T01:30:00.000Z', server_time: '2026-12-29T01:00:00.000Z' })
+  assert.deepEqual(plain(await runtime([ok(timed)]).readAppointment(timed.number)), timed)
+  const closed = { ...timed, payment_expires_at: null }
+  assert.deepEqual(plain(await runtime([ok(closed)]).readAppointment(timed.number)), closed)
+  for (const bad of [{ payment_expires_at: '2026-12-29T01:30:00Z' }, { payment_expires_at: 1 },
+    { server_time: null }, { server_time: 'now' }]) {
+    await assert.rejects(runtime([ok({ ...timed, ...bad })]).readAppointment(timed.number), /预约订单未获确认/)
+  }
+})
+
 test('拒绝非法游标与编号不发请求，拒绝畸形响应与错单号并透传 409 与 404', async () => {
   const idle = runtime([])
   for (const cursor of [0, -1, '11', Number.MAX_SAFE_INTEGER + 1]) {

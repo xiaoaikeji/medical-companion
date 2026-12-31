@@ -127,6 +127,45 @@ test('rejects invalid numbers without sending requests malformed payloads and se
   assert.equal(errors.writes.length, 0)
 })
 
+test('projects the optional cancellation refund and never derives a paid amount', async () => {
+  const body = cancellation => ({ number: ORDER_NO, segment_number: null, items: [], cancellation })
+  const base = { refund_no: refundNo(9), status: 'succeeded', requested_cents: 500, refunded_cents: 500 }
+  const valid = [
+    null,
+    base,
+    { ...base, refunded_cents: null },
+    { ...base, refunded_cents: 0 },
+    { ...base, status: 'processing', refunded_cents: null },
+    { ...base, status: 'unknown', requested_cents: null, refunded_cents: null },
+  ]
+  const runtime = runtimeFor(valid.map(row => ok(body(row && { ...row, channel_refund_id: 'wx-secret', note: 'hidden' }))))
+  for (const row of valid) {
+    assert.deepEqual(plain(await runtime.readAppointmentRefunds(ORDER_NO)), body(row))
+  }
+
+  const { refunded_cents: _paid, ...noRefunded } = base
+  const invalid = [
+    [],
+    noRefunded,
+    { ...base, refund_no: '123' },
+    { ...base, status: 'pending' },
+    { ...base, requested_cents: 0 },
+    { ...base, refunded_cents: -1 },
+    { ...base, refunded_cents: '500' },
+    { ...base, status: 'approved' },
+    { ...base, status: 'unknown' },
+  ]
+  const rejected = runtimeFor(invalid.map(row => ok(body(row))))
+  for (let i = 0; i < invalid.length; i += 1) {
+    await assert.rejects(() => rejected.readAppointmentRefunds(ORDER_NO), /退款进度未获确认/)
+  }
+
+  const supplement = runtimeFor([ok({ number: ORDER_NO, segment_number: SEGMENT_NO, items: [], cancellation: base })])
+  assert.deepEqual(plain(await supplement.readAppointmentSupplementRefunds(ORDER_NO, SEGMENT_NO)), {
+    number: ORDER_NO, segment_number: SEGMENT_NO, items: [],
+  })
+})
+
 test('blocks guest preview wrong app and late responses after account or app changes', async () => {
   const guest = runtimeFor([], null)
   await assert.rejects(() => guest.readAppointmentRefunds(ORDER_NO), /请先登录/)

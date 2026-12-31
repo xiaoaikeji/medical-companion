@@ -21,6 +21,9 @@ const MAX_CODE_LENGTH = 512
 const DEFAULT_REVIEW_TIMEOUT_MS = 5000
 const CLOSURE_URL = '/pages/ucenter/closure'
 const HOME_URL = '/pages/index/index'
+const REVIEW_TIMEOUT_TEXT = '昵称核验超时，请修改后重试'
+const REVIEW_FAILED_TEXT = '昵称未通过核验，请修改后重试'
+const REVIEW_UNVERIFIED_TEXT = '昵称核验结果无法确认，请修改后重试'
 
 export const EMPTY_ACCOUNT = Object.freeze({
   avatarUrl: '',
@@ -164,30 +167,61 @@ export function useLiveAccount({ reviewTimeoutMs = DEFAULT_REVIEW_TIMEOUT_MS } =
   let logoutOpId = 0
   let hideSeq = 0
   let timedOutRevision = -1
-  let reviewToken = 0
   let reviewTimer = 0
-  let reviewTarget = ''
-  let reviewGeneration = 0
-  let reviewDraftRevision = -1
   let pendingAvatar = null
   let pendingPostWriteVerify = false
   let navigating = false
+  // Review events carry no nickname, so they can only be matched by the native input that sends them.
+  // inputKey names one native input; `attempt` is the single draft that input is being asked about.
+  let attempt = null
+  let unanswered = false
+  let inputUsed = false
+  let inputFocused = false
 
   function clearReview() {
-    reviewToken += 1
+    attempt = null
     if (reviewTimer) {
       clearTimeout(reviewTimer)
       reviewTimer = 0
     }
     reviewing.value = false
     queuedSave.value = false
-    reviewTarget = ''
-    reviewGeneration = 0
-    reviewDraftRevision = -1
+  }
+
+  // A new key creates a new native input; events of the old one no longer match.
+  function renewInput() {
+    inputKey.value += 1
+    unanswered = false
+    inputUsed = false
+    inputFocused = false
+  }
+
+  // Never replace the input the user is typing in.
+  function releaseInput() {
+    if (!inputFocused) renewInput()
+  }
+
+  function abandonReview() {
+    clearReview()
+    releaseInput()
+  }
+
+  function isThisInput(event) {
+    const key = event?.currentTarget?.dataset?.key
+    return key != null && Number(key) === inputKey.value
+  }
+
+  function rejectDraft(message) {
+    reviewedNickname.value = ''
+    reviewedRevision.value = -1
+    nicknameError.value = message
+    notice.value = ''
+    noticeTone.value = ''
   }
 
   function clearTransientView() {
     clearReview()
+    renewInput()
     viewProfile.value = null
     nicknameDraft.value = ''
     draftRevision.value += 1
@@ -213,7 +247,6 @@ export function useLiveAccount({ reviewTimeoutMs = DEFAULT_REVIEW_TIMEOUT_MS } =
     hasLoadedOnce.value = false
     blocked.value = reason
     renderKey.value += 1
-    inputKey.value += 1
     clearTransientView()
   }
 
@@ -508,7 +541,7 @@ export function useLiveAccount({ reviewTimeoutMs = DEFAULT_REVIEW_TIMEOUT_MS } =
 
   async function submitNickname(target) {
     if (!ready.value || busy.value || logoutConfirmOpen.value) return false
-    clearReview()
+    abandonReview()
     const prevSavedNickname = savedNickname.value
     const op = ++operationId
     writingKind.value = 'nickname'
@@ -538,7 +571,7 @@ export function useLiveAccount({ reviewTimeoutMs = DEFAULT_REVIEW_TIMEOUT_MS } =
 
   async function submitAvatar(path) {
     if (!ready.value || busy.value || queuedSave.value || logoutConfirmOpen.value) return false
-    clearReview()
+    abandonReview()
     const prevSavedNickname = savedNickname.value
     const prevDraft = nicknameDraft.value
     const draftWasDirty = nicknameDraft.value.trim() !== prevSavedNickname
@@ -645,35 +678,48 @@ export function useLiveAccount({ reviewTimeoutMs = DEFAULT_REVIEW_TIMEOUT_MS } =
     }
   }
 
+  function isAttemptCurrent(candidate) {
+    return !!candidate && candidate.generation === generation && candidate.revision === draftRevision.value
+  }
+
   function beginReview(target, queue) {
-    const rev = draftRevision.value
-    if (reviewing.value && reviewTarget === target && reviewDraftRevision === rev && reviewGeneration === generation) {
+    if (isAttemptCurrent(attempt) && attempt.value === target) {
       if (queue) queuedSave.value = true
-      return
+      return true
     }
     clearReview()
-    const token = reviewToken
-    const gen = generation
-    reviewTarget = target
-    reviewGeneration = gen
-    reviewDraftRevision = rev
+    if (unanswered) {
+      // An earlier draft's result may still arrive here, in either order. Neither can be trusted.
+      rejectDraft(REVIEW_UNVERIFIED_TEXT)
+      releaseInput()
+      return false
+    }
+    const mine = Object.freeze({ value: target, revision: draftRevision.value, generation })
+    attempt = mine
+    unanswered = true
+    inputUsed = true
     reviewing.value = true
     queuedSave.value = queue
     reviewTimer = setTimeout(() => {
-      if (token !== reviewToken || gen !== generation || rev !== draftRevision.value || !reviewing.value) return
+      if (attempt !== mine) return
+      const current = isAttemptCurrent(mine)
       clearReview()
-      reviewedNickname.value = ''
-      reviewedRevision.value = -1
-      timedOutRevision = rev
-      nicknameError.value = '昵称核验超时，请修改后重试'
-      notice.value = ''
-      noticeTone.value = ''
+      if (current) {
+        timedOutRevision = mine.revision
+        rejectDraft(REVIEW_TIMEOUT_TEXT)
+      }
+      releaseInput()
     }, timeoutDuration)
+    return true
   }
 
   function onNicknameInput(raw) {
     if (!ready.value || busy.value || queuedSave.value || logoutConfirmOpen.value) return false
     const next = typeof raw === 'string' ? raw : ''
+    inputFocused = true
+    // An echo of the same text is not an edit and must not invalidate its review.
+    if (next === nicknameDraft.value) return true
+    inputUsed = true
     nicknameDraft.value = next
     clearReview()
     draftRevision.value += 1
@@ -688,10 +734,26 @@ export function useLiveAccount({ reviewTimeoutMs = DEFAULT_REVIEW_TIMEOUT_MS } =
     return true
   }
 
+  function onNicknameFocus(event) {
+    if (!isThisInput(event)) return false
+    inputFocused = true
+    return true
+  }
+
   function onNicknameBlur(event) {
+    if (event?.currentTarget?.dataset?.key != null && !isThisInput(event)) return false
+    inputFocused = false
+    const settled = settleNicknameBlur(event)
+    // An edited input with no tracked attempt may still emit a review; retire it.
+    if (!attempt && inputUsed) renewInput()
+    return settled
+  }
+
+  function settleNicknameBlur(event) {
     if (!ready.value || busy.value || logoutConfirmOpen.value) return false
     const detailValue = event?.detail?.value
     if (typeof detailValue === 'string' && detailValue !== nicknameDraft.value) {
+      inputUsed = true
       nicknameDraft.value = detailValue
       clearReview()
       draftRevision.value += 1
@@ -718,63 +780,39 @@ export function useLiveAccount({ reviewTimeoutMs = DEFAULT_REVIEW_TIMEOUT_MS } =
     }
     if (reviewedNickname.value === trimmed && reviewedRevision.value === draftRevision.value) return true
     if (timedOutRevision === draftRevision.value || nicknameError.value) return false
-    if (supportsNicknameReview()) beginReview(trimmed, queuedSave.value)
+    if (supportsNicknameReview()) return beginReview(trimmed, queuedSave.value)
     return true
   }
 
   function onNicknameReview(event) {
-    if (!ready.value || busy.value || logoutConfirmOpen.value) return false
-    const key = event?.currentTarget?.dataset?.key
-    if (key != null && Number(key) !== inputKey.value) return false
-    const check = validateNickname(nicknameDraft.value, savedNickname.value)
-    if (check.error) return false
-    const currentTrimmed = check.value
-    const detail = event?.detail
-
-    if (reviewing.value) {
-      if (reviewGeneration !== generation || reviewDraftRevision !== draftRevision.value || reviewTarget !== currentTrimmed) {
-        return false
-      }
-      const shouldSave = queuedSave.value
-      const rev = draftRevision.value
-      clearReview()
-      if (detail?.pass === true && detail?.timeout !== true) {
-        nicknameError.value = ''
-        reviewedNickname.value = currentTrimmed
-        reviewedRevision.value = rev
-        if (shouldSave) return submitNickname(currentTrimmed)
-        return true
-      }
-      reviewedNickname.value = ''
-      reviewedRevision.value = -1
-      if (detail?.timeout === true) {
-        timedOutRevision = rev
-        nicknameError.value = '昵称核验超时，请修改后重试'
-      } else {
-        nicknameError.value = '昵称未通过核验，请修改后重试'
-      }
-      notice.value = ''
-      noticeTone.value = ''
+    if (!isThisInput(event)) return false
+    unanswered = false
+    const mine = attempt
+    const shouldSave = queuedSave.value
+    // With no attempt the result belongs to an abandoned draft, or to none we know.
+    if (!mine) {
+      releaseInput()
       return false
     }
+    abandonReview()
+    if (!ready.value || busy.value || logoutConfirmOpen.value || !checkSessionState()) return false
+    const check = validateNickname(nicknameDraft.value, savedNickname.value)
+    if (!isAttemptCurrent(mine) || check.value !== mine.value) return false
 
-    if (timedOutRevision === draftRevision.value || nicknameError.value) return false
+    const detail = event?.detail
     if (detail?.pass === true && detail?.timeout !== true) {
       nicknameError.value = ''
-      reviewedNickname.value = currentTrimmed
-      reviewedRevision.value = draftRevision.value
+      reviewedNickname.value = mine.value
+      reviewedRevision.value = mine.revision
+      if (shouldSave) return submitNickname(mine.value)
       return true
     }
-    reviewedNickname.value = ''
-    reviewedRevision.value = -1
     if (detail?.timeout === true) {
-      timedOutRevision = draftRevision.value
-      nicknameError.value = '昵称核验超时，请修改后重试'
+      timedOutRevision = mine.revision
+      rejectDraft(REVIEW_TIMEOUT_TEXT)
     } else {
-      nicknameError.value = '昵称未通过核验，请修改后重试'
+      rejectDraft(detail?.pass === false ? REVIEW_FAILED_TEXT : REVIEW_UNVERIFIED_TEXT)
     }
-    notice.value = ''
-    noticeTone.value = ''
     return false
   }
 
@@ -787,20 +825,13 @@ export function useLiveAccount({ reviewTimeoutMs = DEFAULT_REVIEW_TIMEOUT_MS } =
       return false
     }
     const target = check.value
-    if (supportsNicknameReview()) {
-      if (reviewing.value && reviewTarget === target && reviewDraftRevision === draftRevision.value && reviewGeneration === generation) {
-        if (queuedSave.value) return false
-        queuedSave.value = true
-        notice.value = '正在核验昵称，通过后将自动保存'
-        noticeTone.value = 'info'
-        return true
-      }
-      if (!(reviewedNickname.value === target && reviewedRevision.value === draftRevision.value)) {
-        beginReview(target, true)
-        notice.value = '正在核验昵称，通过后将自动保存'
-        noticeTone.value = 'info'
-        return true
-      }
+    if (supportsNicknameReview() &&
+        !(reviewedNickname.value === target && reviewedRevision.value === draftRevision.value)) {
+      if (queuedSave.value && isAttemptCurrent(attempt) && attempt.value === target) return false
+      if (!beginReview(target, true)) return false
+      notice.value = '正在核验昵称，通过后将自动保存'
+      noticeTone.value = 'info'
+      return true
     }
     return submitNickname(target)
   }
@@ -848,7 +879,7 @@ export function useLiveAccount({ reviewTimeoutMs = DEFAULT_REVIEW_TIMEOUT_MS } =
       return false
     }
     if (!ready.value || busy.value || queuedSave.value || logoutConfirmOpen.value) return false
-    clearReview()
+    abandonReview()
     const prevSavedNickname = savedNickname.value
     const prevDraft = nicknameDraft.value
     const draftWasDirty = nicknameDraft.value.trim() !== prevSavedNickname
@@ -899,7 +930,7 @@ export function useLiveAccount({ reviewTimeoutMs = DEFAULT_REVIEW_TIMEOUT_MS } =
 
   function requestLogout() {
     if (!ready.value || busy.value || queuedSave.value || logoutConfirmOpen.value) return false
-    clearReview()
+    abandonReview()
     logoutConfirmOpen.value = true
     return true
   }
@@ -938,7 +969,6 @@ export function useLiveAccount({ reviewTimeoutMs = DEFAULT_REVIEW_TIMEOUT_MS } =
     const myLogoutOp = ++logoutOpId
     generation += 1
     operationId += 1
-    inputKey.value += 1
     pendingAvatar = null
     pendingPostWriteVerify = false
     loading.value = false
@@ -988,7 +1018,7 @@ export function useLiveAccount({ reviewTimeoutMs = DEFAULT_REVIEW_TIMEOUT_MS } =
 
   function openClosure() {
     if (!ready.value || busy.value || queuedSave.value || logoutConfirmOpen.value || navigating) return false
-    clearReview()
+    abandonReview()
     navigating = true
     uni.navigateTo({
       url: CLOSURE_URL,
@@ -1030,7 +1060,6 @@ export function useLiveAccount({ reviewTimeoutMs = DEFAULT_REVIEW_TIMEOUT_MS } =
     clearTransientView()
     generation += 1
     operationId += 1
-    inputKey.value += 1
     loading.value = false
     writingKind.value = ''
     rereading.value = false
@@ -1075,6 +1104,7 @@ export function useLiveAccount({ reviewTimeoutMs = DEFAULT_REVIEW_TIMEOUT_MS } =
     logoutStatus,
     reload,
     onNicknameInput,
+    onNicknameFocus,
     onNicknameBlur,
     onNicknameReview,
     saveNickname,

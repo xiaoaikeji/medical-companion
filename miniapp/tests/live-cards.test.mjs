@@ -482,6 +482,15 @@ test('verified buyer reads cards & purchases with all statuses, distinct times, 
   assert.doesNotMatch(JSON.stringify(ps), /当前持有|已赠出|本人持卡/)
 })
 
+test('购买页的记录链接仅凭 tab=purchases 直达购卡记录', async () => {
+  const p = mountLiveCards({ query: { tab: 'purchases' }, replies: [ok(buyer), pageReply([makePurchase(5)])] })
+  await p.initialShow
+  await p.settle()
+  assert.equal(p.liveTab.value, 'purchases')
+  assert.deepEqual(p.paths(), ['session/role', 'pass_purchases'])
+  assert.deepEqual(plain(p.livePurchases.value.map(x => x.id)), [5])
+})
+
 test('单卡用量按分组原值读取，退款扣减与预约退回次数分开', async () => {
   const scope = cardScope(3)
   Object.assign(scope.groups[0], { units: 6, remaining: 1, used: 2, held: 1, refunded: 2 })
@@ -661,7 +670,8 @@ test('cold deep links, guest, staff, disabled/inconclusive config, and transient
     { plan: 'three' },
     { tab: 'mine' },
     { tab: 'gift' },
-    { tab: 'purchases' },
+    { tab: 'cards' },
+    { tab: 'purchases', id: '1' },
   ]) {
     const p = mountLiveCards({ query, replies: [ok(buyer), pageReply([])] })
     await p.initialShow

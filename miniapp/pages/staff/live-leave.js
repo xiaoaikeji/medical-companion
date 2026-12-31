@@ -113,6 +113,9 @@ const isRecord = value => value !== null && typeof value === 'object' && !Array.
 const hasOwn = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key)
 const nonNegativeInt = value => Number.isSafeInteger(value) && value >= 0 && !Object.is(value, -0)
 const isCleanText = value => typeof value === 'string' && value.trim().length > 0 && !CONTROL_CHAR_RE.test(value)
+// Booking place fields may be multiline: CRLF becomes LF, and LF is the only control character kept.
+const PLACE_CONTROL_CHAR_RE = /[\u0000-\u0009\u000B-\u001F\u007F-\u009F]/
+const normalizePlace = value => typeof value === 'string' ? value.replace(/\r\n/g, '\n') : value
 const isValidStaffRole = role =>
   isRecord(role) &&
   role.role === 'staff' &&
@@ -323,13 +326,15 @@ function projectExitOrder(raw, expected) {
   if (!nonNegativeInt(raw.version)) return null
   if (typeof raw.status !== 'string' || !hasOwn(ORDER_STATUS_META, raw.status)) return null
   if (!isCleanText(raw.service) || !isCleanText(raw.area)) return null
-  if (raw.hospital !== null && !isCleanText(raw.hospital)) return null
+  const hospital = normalizePlace(raw.hospital)
+  if (hospital !== null && (typeof hospital !== 'string' || !hospital.trim() || PLACE_CONTROL_CHAR_RE.test(hospital))) {
+    return null
+  }
   const startMs = parseIsoMs(raw.start_at)
   if (startMs === null) return null
   const startedMs = raw.started_at === null ? null : parseIsoMs(raw.started_at)
   if (raw.started_at !== null && startedMs === null) return null
   const meta = ORDER_STATUS_META[raw.status]
-  const hospital = raw.hospital === null ? null : raw.hospital
   return {
     target: Object.freeze({ number: raw.number, attempt_no: raw.attempt_no, version: raw.version }),
     view: Object.freeze({

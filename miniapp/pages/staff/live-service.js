@@ -25,6 +25,9 @@ export const INTERRUPT_REASONS = Object.freeze(['用户临时中止', '现场条
 const WORKBENCH_URL = '/pages/staff/home'
 const AUTH_DENIED_MESSAGE = '身份或权限已变化，请返回工作台'
 const ROLE_ERROR_CODES = new Set(['role_changed', 'role_unavailable', 'staff_unavailable'])
+// 409 codes with which the server bars overtime (e.g. manual handover) for an
+// otherwise valid assignment. Every other overtime read failure stays fail-closed.
+const OVERTIME_BARRED_CODES = new Set(['staff_action_unavailable', 'overtime_review'])
 const MAX_FEEDBACK_CHARS = 500
 const MAX_INTERRUPT_CHARS = 300
 
@@ -402,6 +405,7 @@ export function useLiveStaffService() {
   const submittedOutcome = shallowRef(null)
   const appointment = shallowRef(null)
   const overtime = shallowRef(null)
+  const overtimeUnavailable = ref(false)
   const resting = ref(false)
   const nowMs = ref(Date.now())
 
@@ -449,9 +453,9 @@ export function useLiveStaffService() {
   function startClock() {
     stopClock()
     nowMs.value = Date.now()
-    if (!appointment.value || !overtime.value || !loadedCtx.value) return
+    if (!appointment.value || !loadedCtx.value) return
     clockTimer = setInterval(() => {
-      if (!appointment.value || !overtime.value || !loadedCtx.value || scope.current() !== loadedCtx.value) {
+      if (!appointment.value || !loadedCtx.value || scope.current() !== loadedCtx.value) {
         stopClock()
         return
       }
@@ -474,6 +478,7 @@ export function useLiveStaffService() {
     previewProof.value = null
     appointment.value = null
     overtime.value = null
+    overtimeUnavailable.value = false
     resting.value = false
     minutesInput.value = ''
     preview.value = null
@@ -557,7 +562,7 @@ export function useLiveStaffService() {
   function restoreNativeHold(ctx) {
     const hold = nativeHold
     if (!hold) return
-    if (feedbackAuthority(ctx) !== hold.authority) {
+    if (overtimeUnavailable.value || feedbackAuthority(ctx) !== hold.authority) {
       discardNativeHold()
       return
     }
@@ -663,7 +668,8 @@ export function useLiveStaffService() {
       version: rawAppt.version,
     })
 
-    let rawOvertime
+    let rawOvertime = null
+    let barred = false
     try {
       rawOvertime = await ctx.request(readStaffOvertime, target)
     } catch (err) {
@@ -678,12 +684,14 @@ export function useLiveStaffService() {
         loadId += 1
         return
       }
-      throw new Error('overtime_load_failed')
+      if (err?.statusCode !== 409 || !OVERTIME_BARRED_CODES.has(err?.code)) throw new Error('overtime_load_failed')
+      // The appointment read and the scope already confirmed order, round, version and role.
+      barred = true
     }
     if (myLoad !== loadSeq || !ctx.current()) return
 
-    const projectedOvertime = projectOvertimeView(rawOvertime, target)
-    if (!projectedOvertime) throw new Error('invalid_overtime')
+    const projectedOvertime = barred ? null : projectOvertimeView(rawOvertime, target)
+    if (!barred && !projectedOvertime) throw new Error('invalid_overtime')
     if (myLoad !== loadSeq || !ctx.current()) return
 
     loadedCtx.value = ctx
@@ -691,6 +699,7 @@ export function useLiveStaffService() {
     currentProof.value = rawOvertime
     appointment.value = projectedAppt
     overtime.value = projectedOvertime
+    overtimeUnavailable.value = barred
     resting.value = ctx.role?.status === 4
     if (ctx.interrupted) {
       needsVerification.value = true
@@ -732,7 +741,7 @@ export function useLiveStaffService() {
       !ineligibleState.value &&
       !submittedOutcome.value &&
       !!appointment.value &&
-      !!overtime.value &&
+      (!!overtime.value || overtimeUnavailable.value) &&
       !!loadedCtx.value &&
       !!verifiedTarget.value,
   )
@@ -791,6 +800,7 @@ export function useLiveStaffService() {
   const canControlSegment = computed(() => canMutate.value && !!currentProof.value && !!overtime.value?.segments.length)
   const completeBlockReason = computed(() => {
     if (!ready.value) return ''
+    if (overtimeUnavailable.value) return '当前不可提交服务完成，请联系客服核实'
     if (hasActiveSegment.value) return '请先结束进行中的加时分段，再提交服务完成'
     if (overtimePhase.value && overtimePhase.value !== 'idle') return '请先处理或放弃进行中的加时申请，再提交服务完成'
     return ''
@@ -798,7 +808,13 @@ export function useLiveStaffService() {
   const canComplete = computed(() => canMutate.value && !completeBlockReason.value)
   const canInterrupt = computed(() => canMutate.value)
   const canEditFeedback = computed(
-    () => ready.value && !submitting.value && !reloading.value && !needsVerification.value && !pendingConfirm.value,
+    () =>
+      ready.value &&
+      !overtimeUnavailable.value &&
+      !submitting.value &&
+      !reloading.value &&
+      !needsVerification.value &&
+      !pendingConfirm.value,
   )
   const photoSupported = computed(() => typeof uni !== 'undefined' && typeof uni.chooseMedia === 'function')
   const canChoosePhoto = computed(() => canEditFeedback.value && !busy.value && photoSupported.value)
@@ -1227,7 +1243,7 @@ export function useLiveStaffService() {
     if (!isSameLiveContext(ctx) || !canInterrupt.value) return false
     const target = verifiedTarget.value
     const currentOvertime = overtime.value
-    if (!target || !currentOvertime) return false
+    if (!target) return false
     endPreviewHold()
     interruptReason.value = ''
     panelError.value = ''
@@ -1248,7 +1264,7 @@ export function useLiveStaffService() {
       danger: true,
       items: Object.freeze([
         { label: '订单号', value: target.number },
-        { label: '当前预计结束', value: currentOvertime.expectedEndText },
+        ...(currentOvertime ? [{ label: '当前预计结束', value: currentOvertime.expectedEndText }] : []),
       ]),
     })
     return true
@@ -1681,6 +1697,7 @@ export function useLiveStaffService() {
     canRetry,
     appointment,
     overtime,
+    overtimeUnavailable,
     resting,
     elapsedText,
     activeSegment,

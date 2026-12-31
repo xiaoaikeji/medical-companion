@@ -13,8 +13,8 @@ module Api
         number, segment = request.path_parameters.values_at(:number, :segment_number)
         return head :not_found unless business_number?(number) && (segment.nil? || business_number?(segment))
 
-        items = Order.uncached { Order.transaction { history(number, segment) } }
-        render json: { number: number, segment_number: segment, items: items }
+        records = Order.uncached { Order.transaction { history(number, segment) } }
+        render json: { number: number, segment_number: segment, **records }
       rescue Patients::Denied, ActiveRecord::RecordNotFound
         with_current_user { head :not_found }
       rescue InvalidRefund, Catalog::Error, Payments::DeliveryError
@@ -51,7 +51,9 @@ module Api
         # No channel call, notification replay or cross-order payment search.
         order = scope.select(:id, :payment_no, :payment_status, :refund, :paid, :refunded,
           "jsonb_build_object('transaction_no', payment->'transaction_no', 'issue', payment->'issue') AS payment").find(id)
-        project(order, entries)
+        result = { items: project(order, entries) }
+        result[:cancellation] = cancellation_progress(order) unless segment
+        result
       end
 
       def project(order, entries)
@@ -63,16 +65,40 @@ module Api
         entries.map do |entry|
           number, amount, time = entry.values_at("refund_no", "requested_cents", "requested_at")
           item = by_number.fetch(number)
-          raise Patients::Denied unless order.payment_no.present? && order.payment["transaction_no"].present? &&
-            item["payment_no"] == order.payment_no && item["transaction_no"] == order.payment["transaction_no"]
-          raise InvalidRefund unless number.is_a?(String) && Payments::NUMBER.match?(number) && time.is_a?(String)
-          raise InvalidRefund unless amount.nil? || (amount.is_a?(Integer) && amount.between?(1, AccountPagination::MAX_SAFE_INTEGER))
+          verify_record!(order, item, number, amount)
+          raise InvalidRefund unless time.is_a?(String)
 
           { refund_no: number, requested_at: Time.iso8601(time).utc.iso8601(3),
             requested_cents: amount, status: progress(order, item, entry.fetch("status")) }
         end
       rescue KeyError, ArgumentError, TypeError
         raise InvalidRefund
+      end
+
+      # Pre-service cancellation stays apart from service after-sale history.
+      # Return only the latest application on the original order. Cash appears
+      # only when the receipt supports success, never from the approved amount.
+      def cancellation_progress(order)
+        item = order.cancellation_request
+        return unless item
+
+        number = item["refund_no"]
+        # Same requested amount as the finance records after a review.
+        amount = item.fetch("requested_cents") { item.dig("suggestion", "basis", "applied_cents") || item["amount_cents"] }
+        verify_record!(order, item, number, amount)
+        status = progress(order, item, item.fetch("status"))
+
+        { refund_no: number, status: status, requested_cents: amount,
+          refunded_cents: (item["payer_refund_cents"] if status == "succeeded") }
+      rescue KeyError, ArgumentError, TypeError
+        raise InvalidRefund
+      end
+
+      def verify_record!(order, item, number, amount)
+        raise Patients::Denied unless order.payment_no.present? && order.payment["transaction_no"].present? &&
+          item["payment_no"] == order.payment_no && item["transaction_no"] == order.payment["transaction_no"]
+        raise InvalidRefund unless number.is_a?(String) && Payments::NUMBER.match?(number)
+        raise InvalidRefund unless amount.nil? || (amount.is_a?(Integer) && amount.between?(1, AccountPagination::MAX_SAFE_INTEGER))
       end
 
       def progress(order, item, status)

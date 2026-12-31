@@ -189,6 +189,7 @@ const {
   noticeTone,
   logoutConfirmOpen,
   onNicknameInput,
+  onNicknameFocus,
   onNicknameBlur,
   onNicknameReview,
   saveNickname,
@@ -398,6 +399,7 @@ const {
       :logout-confirm-open="logoutConfirmOpen"
       @choose-avatar="chooseAvatar"
       @input-nickname="onNicknameInput"
+      @focus-nickname="onNicknameFocus"
       @blur-nickname="onNicknameBlur"
       @review-nickname="onNicknameReview"
       @save-nickname="saveNickname"

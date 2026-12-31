@@ -454,6 +454,45 @@ test('invalid drafts are rejected locally and unknown services never silently br
   assert.equal(h.confirms().length, 0)
 })
 
+test('adding a slot finds a real free gap in merged ranges and refuses a full day', async () => {
+  async function draft(ranges) {
+    const h = createHarness({ kind: 'edit', replies: [makePage({ state: 'rest', slots: [] })] })
+    h.load({ day: DATE_DAY })
+    await h.show()
+    for (const [index, [start, end]] of ranges.entries()) {
+      assert.equal(h.addSlot(), true)
+      assert.equal(h.setSlotStart(index, start), true)
+      assert.equal(h.setSlotEnd(index, end), true)
+    }
+    return h
+  }
+
+  for (const [ranges, expected] of [
+    [[], ['09:00', '12:00']],
+    [[['00:00', '08:00'], ['18:00', '24:00']], ['08:00', '10:00']],
+    [[['00:00', '08:00'], ['09:00', '24:00']], ['08:00', '09:00']],
+    [[['00:00', '12:00'], ['01:00', '02:00'], ['12:00', '14:00'], ['15:00', '24:00']], ['14:00', '15:00']],
+    [[['08:00', '20:00'], ['09:00', '10:00']], ['20:00', '22:00']],
+    [[['06:00', '24:00'], ['07:00', '08:00']], ['04:00', '06:00']],
+  ]) {
+    const h = await draft(ranges)
+    assert.equal(h.addSlot(), true)
+    const added = h.draftSlots.value.at(-1)
+    assert.deepEqual([added.start, added.end], expected)
+  }
+
+  for (const ranges of [
+    [['00:00', '24:00']],
+    [['00:00', '12:00'], ['12:00', '24:00']],
+    [['00:00', '15:00'], ['10:00', '24:00']],
+  ]) {
+    const h = await draft(ranges)
+    assert.equal(h.addSlot(), false)
+    assert.match(h.formError.value, /排满/)
+    assert.equal(h.draftSlots.value.length, ranges.length)
+  }
+})
+
 test('work edit supports multiple adjacent slots incl. 24:00, affected segments, contact_required, explicit confirm, and read-back', async () => {
   const affected = [
     { kind: 'held', from: '2028-02-29T01:00:00.000Z', to: '2028-02-29T02:00:00.000Z' },

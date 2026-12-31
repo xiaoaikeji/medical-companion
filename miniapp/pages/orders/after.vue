@@ -175,6 +175,7 @@ const {
   order,
   tab,
   originalRefunds,
+  cancellation,
   benefitRequests,
   passReturns,
   supplements,
@@ -447,6 +448,18 @@ const {
             :aria-pressed="tab === item.key"
             @tap="selectTab(item.key)"
           >{{ item.label }}</view>
+        </view>
+      </view>
+      <view v-if="tab === 'original' && cancellation" class="bc-card">
+        <view class="bc-title">取消退款进度</view>
+        <view v-if="cancellation.note" class="bc-note">{{ cancellation.note }}</view>
+        <view v-else class="bc-case">
+          <view class="bc-between" :class="{ 'case-head': thirdAppearance }">
+            <text :class="{ meta: thirdAppearance }">退款单 {{ cancellation.refundNo }}</text>
+            <text class="bc-link status">{{ cancellation.statusLabel }}</text>
+          </view>
+          <view class="bc-note">申请金额 {{ cancellation.requestedLabel }}</view>
+          <view class="bc-note">{{ cancellation.resultLabel }}</view>
         </view>
       </view>
       <view v-if="tab === 'original'" class="bc-card">

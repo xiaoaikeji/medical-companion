@@ -36,7 +36,11 @@ const hasOwn = (obj, key) => Object.prototype.hasOwnProperty.call(obj, key)
 const nonNegativeInt = value => Number.isSafeInteger(value) && value >= 0 && !Object.is(value, -0)
 const positiveInt = value => Number.isSafeInteger(value) && value > 0
 const isText = value => typeof value === 'string' && value.trim().length > 0 && !CONTROL_CHAR.test(value)
-const isNullableText = value => value === null || isText(value)
+// Booking place fields may be multiline: CRLF becomes LF, and LF is the only control character kept.
+const PLACE_CONTROL_CHAR = /[\u0000-\u0009\u000B-\u001F\u007F-\u009F]/
+const normalizePlace = value => typeof value === 'string' ? value.replace(/\r\n/g, '\n') : value
+const isNullablePlace = value => value === null ||
+  (typeof value === 'string' && value.trim().length > 0 && !PLACE_CONTROL_CHAR.test(value))
 
 function parseIsoMs(value) {
   if (typeof value !== 'string' || !ISO_UTC_MS.test(value)) return null
@@ -94,7 +98,8 @@ function projectInvitationView(raw, expected) {
   }
   const startMs = parseIsoMs(raw.start_at)
   const deadlineMs = parseIsoMs(raw.deadline)
-  if (!isText(raw.service) || startMs === null || deadlineMs === null || !isText(raw.area) || !isNullableText(raw.hospital)) {
+  const hospital = normalizePlace(raw.hospital)
+  if (!isText(raw.service) || startMs === null || deadlineMs === null || !isText(raw.area) || !isNullablePlace(hospital)) {
     return null
   }
   if (typeof raw.patient !== 'string' || !MASKED_PATIENT.test(raw.patient)) return null
@@ -109,7 +114,7 @@ function projectInvitationView(raw, expected) {
       service: raw.service,
       startAtText: localTime(startMs),
       area: raw.area,
-      hospital: raw.hospital,
+      hospital,
       patient: raw.patient,
       deadlineMs,
       deadlineText: localTime(deadlineMs),
@@ -125,13 +130,15 @@ function projectAppointmentView(raw, expected) {
   }
   if (typeof raw.status !== 'string' || !hasOwn(STATUS_META, raw.status)) return null
   const startMs = parseIsoMs(raw.start_at)
-  if (!isText(raw.service) || startMs === null || !isText(raw.area) || !isNullableText(raw.hospital)) {
+  const hospital = normalizePlace(raw.hospital)
+  if (!isText(raw.service) || startMs === null || !isText(raw.area) || !isNullablePlace(hospital)) {
     return null
   }
   if (!isText(raw.patient) || !isRecord(raw.contact) || !isText(raw.contact.name) || !isText(raw.contact.phone)) {
     return null
   }
-  if (!isNullableText(raw.address)) return null
+  const address = normalizePlace(raw.address)
+  if (!isNullablePlace(address)) return null
   const startedMs = raw.started_at === null ? null : parseIsoMs(raw.started_at)
   if (raw.started_at !== null && startedMs === null) return null
   if (typeof raw.feedback_required !== 'boolean') return null
@@ -196,10 +203,10 @@ function projectAppointmentView(raw, expected) {
     service: raw.service,
     startAtText: localTime(startMs),
     area: raw.area,
-    hospital: raw.hospital,
+    hospital,
     patient: raw.patient,
     contact: Object.freeze({ name: raw.contact.name, phone: raw.contact.phone }),
-    address: raw.address,
+    address,
     remark,
     arrival,
     arrivalLabel,

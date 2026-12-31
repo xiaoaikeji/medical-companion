@@ -16,6 +16,7 @@ const props = defineProps({
   canRetry: Boolean,
   appointment: { type: Object, default: null },
   overtime: { type: Object, default: null },
+  overtimeUnavailable: Boolean,
   resting: Boolean,
   elapsedText: { type: String, default: '--:--:--' },
   activeSegment: { type: Object, default: null },
@@ -196,7 +197,7 @@ const primaryBarLabel = computed(() => {
               <text class="time-key">当前预计结束</text>
               <text v-if="isPastExpectedEnd" class="due-pill">已到预计结束</text>
             </view>
-            <text class="time-val tabular">{{ overtime.expectedEndText }}</text>
+            <text class="time-val tabular">{{ overtime ? overtime.expectedEndText : '暂不可查' }}</text>
           </view>
         </view>
       </view>
@@ -224,18 +225,21 @@ const primaryBarLabel = computed(() => {
         <view class="bc-alert bc-spaced notice-warning" role="alert">{{ verificationMessage }}</view>
         <view class="bc-card">
           <view class="bc-title">最新已核对状态</view>
-          <view class="bc-row detail-row">
-            <text class="field-label">当前预计结束</text>
-            <text class="bc-val tabular">{{ overtime.expectedEndText }}</text>
-          </view>
-          <view class="bc-row detail-row">
-            <text class="field-label">加时状态</text>
-            <text class="bc-val">{{ overtimePhase === 'idle' ? '无进行中申请' : overtimeStateTitle }}</text>
-          </view>
-          <view class="bc-row detail-row">
-            <text class="field-label">已付款分段</text>
-            <text class="bc-val tabular">{{ overtime.segments.length }} 段</text>
-          </view>
+          <template v-if="overtime">
+            <view class="bc-row detail-row">
+              <text class="field-label">当前预计结束</text>
+              <text class="bc-val tabular">{{ overtime.expectedEndText }}</text>
+            </view>
+            <view class="bc-row detail-row">
+              <text class="field-label">加时状态</text>
+              <text class="bc-val">{{ overtimePhase === 'idle' ? '无进行中申请' : overtimeStateTitle }}</text>
+            </view>
+            <view class="bc-row detail-row">
+              <text class="field-label">已付款分段</text>
+              <text class="bc-val tabular">{{ overtime.segments.length }} 段</text>
+            </view>
+          </template>
+          <view v-else class="bc-note">加时与完工当前不可办理，请联系客服核实。</view>
           <view class="verify-actions">
             <view class="bc-line action-btn" aria-role="button" @tap="emit('reload')">重新读取</view>
             <view class="bc-primary action-btn" aria-role="button" @tap="emit('acknowledge-verification')">已核对最新状态</view>
@@ -297,7 +301,12 @@ const primaryBarLabel = computed(() => {
           <view class="bc-note privacy-note">联系信息仅限当前服务使用，离开页面或提交完成/中断后自动收回。</view>
         </view>
 
-        <view class="bc-card">
+        <view v-if="overtimeUnavailable" class="bc-card" role="status">
+          <view class="bc-title">加时与完工暂不可办理</view>
+          <view class="bc-note">请联系客服核实当前安排。如服务已中断，仍可在下方上报。</view>
+        </view>
+
+        <view v-else class="bc-card">
           <view class="bc-title">加时与分段</view>
 
           <view v-if="overtime.segments.length" class="segments-section">
@@ -509,7 +518,7 @@ const primaryBarLabel = computed(() => {
           </view>
         </view>
 
-        <view class="bc-card">
+        <view v-if="!overtimeUnavailable" class="bc-card">
           <view class="bc-between feedback-head">
             <view class="feedback-title-row">
               <text class="bc-title feedback-title">服务反馈</text>

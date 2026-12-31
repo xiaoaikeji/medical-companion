@@ -8,7 +8,7 @@ import { positiveInt, parseTimestamp, nonEmptyText } from './account-page.js'
 const TARGET_KEYS = ['owner', 'id', 'number', 'due']
 const CHECKOUT_KEYS = ['id', 'number', 'state', 'due', 'expires_at', 'payment_params']
 const PAYMENT_PARAM_KEYS = ['timeStamp', 'nonceStr', 'package', 'signType', 'paySign']
-const QUERY_KEYS = ['id', 'number', 'due', 'state']
+const QUERY_KEYS = ['id', 'number', 'due', 'state', 'retry_allowed']
 const processing = new Set()
 
 const MEMBERSHIP = {

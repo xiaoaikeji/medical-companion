@@ -72,6 +72,11 @@ module Api
           if final.check && !result[:state].in?(%w[NOTPAY USERPAYING])
             raise Unavailable
           end
+          # USERPAYING may still complete. Only a confirmed unpaid charge that
+          # is still open may be collected again, on the original number.
+          if result[:state] == "NOTPAY" && final.check && final.fields[:state].in?(%w[paying reserved])
+            next final.with(fields: final.fields.merge(retry_allowed: true))
+          end
           final
         end || raise(Unavailable)
       end
@@ -92,9 +97,18 @@ module Api
           if check && (deadline.past? || row.payment["closing"] || row.payment["prepay_outcome"].in?(%w[unknown in_flight in_flight_order_found]))
             state = "reconcile"
           end
-          fields = { id: row.id, number: row.number, state: state, due: row.payable }
+          # Without a channel query, only a record showing nothing was ever sent
+          # permits collection. A paying or reserved status alone never does.
+          retry_allowed = row.payment["prepay_attempted"] != true && collectable?(row, state, deadline)
+          fields = { id: row.id, number: row.number, state: state, due: row.payable, retry_allowed: retry_allowed }
           Snapshot.new(fields, reference, check)
         end
+      end
+
+      # Mirrors the states and deadline that checkout accepts.
+      def collectable?(row, state, deadline)
+        open = row.is_a?(MembershipRecord) ? %w[created paying] : %w[reserved]
+        state.in?(open) && row.payable.positive? && deadline.present? && deadline.future? && !row.payment["closing"]
       end
 
       def amount?(value) = value.is_a?(Integer) && value.between?(0, MAX)

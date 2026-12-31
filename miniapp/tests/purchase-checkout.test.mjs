@@ -61,18 +61,18 @@ test('runs membership and pass checkout through cashier and query via accountRun
   const rt = runtimeFor([
     ok(buyer),
     ok(memberCheckout()),
-    ok({ id: 11, number: MEMBER_NO, due: 9900, state: 'active' }),
+    ok({ id: 11, number: MEMBER_NO, due: 9900, state: 'active', retry_allowed: false }),
     ok(passCheckout()),
-    ok({ id: 22, number: PASS_NO, due: 19900, state: 'paid' }),
+    ok({ id: 22, number: PASS_NO, due: 19900, state: 'paid', retry_allowed: false }),
   ])
   const role = await rt.readSessionRole()
   assert.deepEqual(plain(await rt.payMembershipPurchase(role, memberTarget)), {
     cashier: 'returned',
-    payment: { id: 11, number: MEMBER_NO, due: 9900, state: 'active' },
+    payment: { id: 11, number: MEMBER_NO, due: 9900, state: 'active', retry_allowed: false },
   })
   assert.deepEqual(plain(await rt.payPassPurchase(role, passTarget)), {
     cashier: 'returned',
-    payment: { id: 22, number: PASS_NO, due: 19900, state: 'paid' },
+    payment: { id: 22, number: PASS_NO, due: 19900, state: 'paid', retry_allowed: false },
   })
   assert.match(rt.calls[1].url, /\/membership_purchases\/11\/payment\/checkout$/)
   assert.deepEqual(plain(rt.calls[1].data), { number: MEMBER_NO })
@@ -95,20 +95,20 @@ test('queries backend on cashier cancel and uncertain failure and guards bad inp
   const rt = runtimeFor([
     ok(buyer),
     ok(memberCheckout()),
-    ok({ id: 11, number: MEMBER_NO, due: 9900, state: 'paying' }),
+    ok({ id: 11, number: MEMBER_NO, due: 9900, state: 'paying', retry_allowed: true }),
     ok(memberCheckout()),
-    ok({ id: 11, number: MEMBER_NO, due: 9900, state: 'reconcile' }),
+    ok({ id: 11, number: MEMBER_NO, due: 9900, state: 'reconcile', retry_allowed: false }),
   ])
   const role = await rt.readSessionRole()
   rt.uni.requestPayment = outcomes[0]
   assert.deepEqual(plain(await rt.payMembershipPurchase(role, target)), {
     cashier: 'cancelled',
-    payment: { id: 11, number: MEMBER_NO, due: 9900, state: 'paying' },
+    payment: { id: 11, number: MEMBER_NO, due: 9900, state: 'paying', retry_allowed: true },
   })
   rt.uni.requestPayment = outcomes[1]
   assert.deepEqual(plain(await rt.payMembershipPurchase(role, target)), {
     cashier: 'failed',
-    payment: { id: 11, number: MEMBER_NO, due: 9900, state: 'reconcile' },
+    payment: { id: 11, number: MEMBER_NO, due: 9900, state: 'reconcile', retry_allowed: false },
   })
 
   await assert.rejects(() => rt.payMembershipPurchase(role, target, 1))
@@ -131,7 +131,7 @@ test('queries backend on cashier cancel and uncertain failure and guards bad inp
 })
 
 const target = { owner: 'a', id: 11, number: MEMBER_NO, due: 9900 }
-const active = { id: 11, number: MEMBER_NO, due: 9900, state: 'active' }
+const active = { id: 11, number: MEMBER_NO, due: 9900, state: 'active', retry_allowed: false }
 
 test('checkout credentials are single-use inputs, never trusted as a receipt or stored', async () => {
   for (const invalid of [{ state: 'reserved' }, { id: 12 }, { number: PASS_NO }, { due: 9800 }, { extra: 'raw' },

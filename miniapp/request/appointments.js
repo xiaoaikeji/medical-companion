@@ -39,7 +39,9 @@ function projectDetail(row, expectedNumber) {
       !nonNegativeInt(row.version) ||
       (row.paid !== null && !nonNegativeInt(row.paid)) ||
       !nonNegativeInt(row.refunded) || (row.paid !== null && row.refunded > row.paid) ||
-      !optionalTime(row.completed_at)) return null
+      !optionalTime(row.completed_at) ||
+      (row.payment_expires_at !== undefined && !optionalTime(row.payment_expires_at)) ||
+      (row.server_time !== undefined && parseTimestamp(row.server_time) === null)) return null
 
   return {
     ...summary,
@@ -47,6 +49,8 @@ function projectDetail(row, expectedNumber) {
     paid: row.paid,
     refunded: row.refunded,
     completed_at: row.completed_at,
+    ...(row.payment_expires_at !== undefined && { payment_expires_at: row.payment_expires_at }),
+    ...(row.server_time !== undefined && { server_time: row.server_time }),
   }
 }
 

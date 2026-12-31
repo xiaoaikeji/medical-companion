@@ -491,10 +491,15 @@ export function useLiveCards() {
     if (phase.value === 'error') return bootstrap()
   }
 
+  // 只接受无参数，或购买页“查看购买记录”带来的 tab=purchases。
   onLoad((query = {}) => {
-    if (!query || typeof query !== 'object' || Array.isArray(query) || Object.keys(query).length > 0) {
-      block('当前入口不可用')
+    const keys = query && typeof query === 'object' && !Array.isArray(query) ? Object.keys(query) : null
+    if (keys?.length === 0) return
+    if (keys?.length === 1 && keys[0] === 'tab' && query.tab === 'purchases') {
+      tab.value = 'purchases'
+      return
     }
+    block('当前入口不可用')
   })
   onShow(() => {
     if (unloaded || phase.value === 'blocked') return

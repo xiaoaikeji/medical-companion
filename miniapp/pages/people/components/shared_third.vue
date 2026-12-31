@@ -31,7 +31,12 @@ const hasPrice = price => Number.isFinite(price) && price >= 0
         </view>
         <view v-if="canPick" class="city-action">切换城市 ›</view>
       </view>
+      <!-- #ifdef PEIZHEN_PREVIEW -->
       <view class="notice">可在异地为家人代订，普通陪伴无需医疗资料。</view>
+      <!-- #endif -->
+      <!-- #ifndef PEIZHEN_PREVIEW -->
+      <view class="notice">可在异地为家人代订，所需资料以所选服务为准。</view>
+      <!-- #endif -->
     </view>
     <view v-if="rows.length" class="section-title">陪伴项目</view>
     <view v-for="row in rows" :key="row.id" class="card service-card" hover-class="pressed"

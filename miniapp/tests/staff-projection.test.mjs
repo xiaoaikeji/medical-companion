@@ -122,6 +122,28 @@ test('projects staff pages preserving order without ids and rejects bad paginati
   assert.equal(projectStaffPage({ items: [invitation(1, { patient: '张三' })], next_before_id: null }, true), null)
 })
 
+test('booking place fields accept multiline text as LF in lists and details, and nothing else loosens', () => {
+  const row = assignmentDetail(1, { hospital: '示例医院\r\n示例路 1 号\n门诊楼', address: '示例小区\r\n2 栋' })
+  const hospital = '示例医院\n示例路 1 号\n门诊楼'
+  const detail = projectAssignment(row, true)
+  assert.equal(detail.hospital, hospital)
+  assert.equal(detail.address, '示例小区\n2 栋')
+  assert.equal(projectStaffPage({ items: [row], next_before_id: null }, false).items[0].hospital, hospital)
+  assert.equal(projectInvitation(invitation(1, { hospital: '甲\r\n乙' })).hospital, '甲\n乙')
+
+  for (const value of ['甲\u0000乙', '甲\t乙', '甲\r乙', '甲\r\r\n乙', '甲\u007F乙', '甲\u0085乙', '\r\n', ' \n ', 1]) {
+    assert.equal(projectInvitation(invitation(1, { hospital: value })), null)
+    assert.equal(projectAssignment(assignment(1, { hospital: value })), null)
+    assert.equal(projectAssignment(assignmentDetail(1, { address: value }), true), null)
+  }
+  for (const overrides of [
+    { service: '甲\n乙' }, { area: '甲\r\n乙' }, { patient: '甲\n乙' }, { remark: '甲\n乙' },
+    { contact: { name: '甲\n乙', phone: '13800000000' } }, { contact: { name: '甲', phone: '138\r\n' } },
+  ]) {
+    assert.equal(projectAssignment(assignmentDetail(1, overrides), true), null)
+  }
+})
+
 test('a booking note belongs only to the current assignment detail', () => {
   const row = assignmentDetail(2, { remark: '到院后联系' })
   assert.equal(projectAssignment(row, true).remark, row.remark)

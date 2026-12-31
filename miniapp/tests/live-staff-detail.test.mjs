@@ -403,6 +403,26 @@ test('invitation displays scoped masked fields, Beijing time, money(cents), and 
   assert.equal(leaked.activeTimerCount(), 0)
 })
 
+test('multiline booking place fields open in invitation and appointment detail', async () => {
+  for (const [kind, make] of [['invitation', makeInvitation], ['appointment', makeAppointment]]) {
+    const h = createHarness({
+      replies: [ok(make({ hospital: '示例医院\r\n门诊楼', address: '示例小区\r\n2 栋' }))],
+    })
+    h.loadQuery({ kind, no: ORDER_NO, attempt: ATTEMPT_NO })
+    await h.show()
+    assert.equal(h.ready.value, true)
+    assert.equal(h.detail.value.hospital, '示例医院\n门诊楼')
+    assert.equal(h.detail.value.address, kind === 'appointment' ? '示例小区\n2 栋' : undefined)
+    h.hide()
+
+    const bad = createHarness({ replies: [ok(make({ hospital: '示例\u0000医院' }))] })
+    bad.loadQuery({ kind, no: ORDER_NO, attempt: ATTEMPT_NO })
+    await bad.show()
+    assert.equal(bad.detail.value, null)
+    assert.equal(bad.ready.value, false)
+  }
+})
+
 test('invitation expiry blocks actions, closes open confirmation, and stops timer', async () => {
   const alreadyExpired = createHarness({
     nowMs: Date.parse(DEADLINE_AT),

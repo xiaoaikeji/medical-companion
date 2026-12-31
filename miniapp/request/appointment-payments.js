@@ -13,7 +13,10 @@ const businessNumber = value => typeof value === 'string' && /^[0-9]{12}$/.test(
 
 function receipt(row) {
   const { number, segment_number, version, status, payment_status, amount_due, paid, paid_at, expires_at,
-    review, extension_review } = row
+    review, extension_review, retry_eligible } = row
+  // Only the server can say a buyer may pay again, and only for an unpaid order.
+  if (retry_eligible !== undefined && (typeof retry_eligible !== 'boolean' ||
+      (retry_eligible && (status !== 'pending_payment' || payment_status !== 'unpaid')))) return null
   if (!orderStates.has(status) || !['unpaid', 'paying', 'paid', 'closed', 'review'].includes(payment_status) ||
       review !== (payment_status === 'review') || typeof extension_review !== 'boolean' ||
       (extension_review && segment_number === null) ||
@@ -24,7 +27,7 @@ function receipt(row) {
     if (paid !== amount_due || paid_at === null) return null
   } else if (paid_at !== null || (payment_status === 'paying' ? paid !== null : paid !== 0)) return null
   return { number, segment_number, version, status, payment_status, amount_due, paid, paid_at, expires_at,
-    review, extension_review }
+    review, extension_review, ...(retry_eligible !== undefined && { retry_eligible }) }
 }
 
 // The amount is the buyer's last displayed amount, never a payment instruction.

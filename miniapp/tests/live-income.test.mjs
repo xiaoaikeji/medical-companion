@@ -135,7 +135,23 @@ function evaluateVue(file, context, names) {
   return runInNewContext(code + '\n;({' + names + '})', { ...context }, { filename: file })
 }
 
+// 一台设备上的提现意图：独立于会话凭据的存储，页面实例之间共享。
+function createDevice(store = new Map()) {
+  const uni = {
+    getStorageSync: key => store.get(key) ?? '',
+    setStorageSync: (key, value) => { store.set(key, plain(value)) },
+    removeStorageSync: key => { store.delete(key) },
+  }
+  const intents = evaluateModule(
+    'request/withdrawal-intent.js',
+    { uni, API_ORIGIN: 'https://withdrawals.invalid', wechatAppId: () => 'testA' },
+    'readIntent, intentSending, submitIntent, releaseIntent, resolveIntent, reconcileIntent'
+  )
+  return { store, uni, intents }
+}
+
 function createHarness({
+  device = createDevice(),
   replies = [],
   owner = 'a',
   appearance = 'A',
@@ -257,7 +273,7 @@ function createHarness({
     }
   }
 
-  function useStaffScope(reset, load) {
+  function useIncomeScope(reset, load) {
     capturedReset = reset
     capturedLoad = load
     return {
@@ -274,7 +290,8 @@ function createHarness({
     shallowRef: ref,
     computed,
     onLoad: fn => { onLoadHandler = fn },
-    useStaffScope,
+    useIncomeScope,
+    ...device.intents,
     readIncome: incomeApi.readIncome,
     readIncomeEntries: incomeApi.readIncomeEntries,
     readWithdrawals: session.readWithdrawals,
@@ -1045,6 +1062,192 @@ test('double taps, stale balances, hide/late responses, owner switch and unverif
   assert.equal(renewal.writes.length, 0)
 })
 
+async function fillAndPreview(h, amount = '100') {
+  h.setAmount(amount)
+  h.setChannelField('account', '622200000845')
+  h.setChannelField('name', '测试人员')
+  h.setChannelField('bank', '测试银行')
+  h.toggleAgreed()
+  return h.requestPreview()
+}
+
+async function openCash(device, replies, options = {}) {
+  const h = createHarness({ device, replies, ...options })
+  h.onLoad({ tab: 'cash' })
+  await h.show()
+  return h
+}
+
+const keyOf = (h, index = 0) => h.posts('withdrawals/preview')[index].data.key
+const emptyList = () => ok({ items: [], next_before_id: null })
+const cashReads = () => [ok(makeSummary()), ok(makeRules())]
+
+test('unload during submit keeps the intent; no review clears until the original request settles', async () => {
+  const device = createDevice()
+  const receipt = makeWithdrawal(1)
+  const gate = delayed(ok(receipt))
+  const first = await openCash(device, [...cashReads(), ok(makePreview()), gate.handler])
+  assert.equal(await fillAndPreview(first), true)
+  const submitting = first.confirmWithdrawalAction()
+  await gate.started
+  first.unload()
+
+  const again = await openCash(device, [
+    ok(makeSummary()), emptyList(),
+    ok(makeSummary()), ok({ items: [receipt], next_before_id: null }), ok(receipt),
+  ])
+  assert.equal(again.needsReview.value, true)
+  assert.equal(again.tab.value, 'records')
+  assert.equal(await again.requestPreview(), false)
+  assert.equal(await again.verifyLatest(), false)
+  assert.equal(again.acknowledgeReview(), false)
+  assert.match(again.reviewMessage.value, /仍在处理/)
+
+  gate.release()
+  assert.equal(await submitting, false)
+  assert.equal(await again.verifyLatest(), true)
+  assert.equal(again.highlightedWithdrawal.value, W1)
+  assert.equal(again.acknowledgeReview(), true)
+  assert.equal(device.store.size, 0)
+  assert.equal(first.posts('withdrawals').length, 1)
+  assert.equal(again.posts('withdrawals').length + again.posts('withdrawals/preview').length, 0)
+})
+
+test('lost receipt survives a restart, stores no account data and reuses the key after reconciliation', async () => {
+  const device = createDevice()
+  const first = await openCash(device, [...cashReads(), ok(makePreview()), Error('offline'), ok(makeSummary()), emptyList()])
+  assert.equal(await fillAndPreview(first), true)
+  assert.equal(await first.confirmWithdrawalAction(), false)
+
+  const [[slot, stored]] = [...device.store]
+  assert.match(slot, /testA:a$/)
+  assert.deepEqual(Object.keys(stored).sort(), ['amount', 'channel', 'key', 'number', 'open', 'release', 'seen'])
+  assert.doesNotMatch(JSON.stringify(stored), /622200|••••|测试|secret-ticket/)
+
+  const receipt = makeWithdrawal(1)
+  const again = await openCash(createDevice(device.store), [
+    ok(makeSummary()), emptyList(),
+    ok(makeSummary()), emptyList(),
+    ...cashReads(), ok(makePreview()), ok(receipt), ok(receipt), ok(makeSummary()), ok({ items: [receipt], next_before_id: null }),
+  ])
+  assert.equal(again.needsReview.value, true)
+  assert.equal(again.acknowledgeReview(), false)
+  assert.equal(again.calls.some(call => call.method === 'POST'), false)
+  assert.equal(await again.verifyLatest(), true)
+  assert.equal(again.acknowledgeReview(), true)
+  await again.switchTab('cash')
+  assert.equal(await fillAndPreview(again), true)
+  assert.equal(keyOf(again), keyOf(first))
+  assert.equal(await again.confirmWithdrawalAction(), true)
+  assert.equal(device.store.size, 0)
+})
+
+async function ambiguousThenReviewed(device, records, later) {
+  const h = await openCash(device, [
+    ...cashReads(), ok(makePreview()), Error('offline'),
+    ok(makeSummary()), ok({ items: records, next_before_id: null }),
+    ...cashReads(), ...later,
+  ])
+  assert.equal(await fillAndPreview(h), true)
+  assert.equal(await h.confirmWithdrawalAction(), false)
+  assert.equal(h.acknowledgeReview(), true)
+  await h.switchTab('cash')
+  return h
+}
+
+test('a reused key returning an already listed withdrawal does not claim a second freeze', async () => {
+  const device = createDevice()
+  const receipt = makeWithdrawal(1)
+  const h = await ambiguousThenReviewed(device, [receipt], [
+    ok(makePreview()), ok(receipt), ok(receipt), ok(makeSummary()), ok({ items: [receipt], next_before_id: null }),
+  ])
+  assert.equal(await fillAndPreview(h), true)
+  assert.equal(keyOf(h, 1), keyOf(h, 0))
+  assert.equal(await h.confirmWithdrawalAction(), true)
+  assert.match(h.notice.value, /此前已生成/)
+  assert.equal(device.store.size, 0)
+})
+
+test('after reconciliation a different amount gets a new key; a refused reused key requires another review', async () => {
+  const changed = await ambiguousThenReviewed(createDevice(), [], [ok(makePreview({ amount: 12000, net: 11850 }))])
+  assert.equal(await fillAndPreview(changed, '120'), true)
+  assert.notEqual(keyOf(changed, 1), keyOf(changed, 0))
+
+  for (const statusCode of [409, 422]) {
+    const device = createDevice()
+    const h = await ambiguousThenReviewed(device, [], [
+      { statusCode, data: {} }, ok(makeSummary()), emptyList(),
+      ...cashReads(), ok(makePreview()),
+    ])
+    assert.equal(await fillAndPreview(h), false)
+    assert.equal(keyOf(h, 1), keyOf(h, 0))
+    assert.equal(h.needsReview.value, true)
+    assert.equal(h.acknowledgeReview(), true)
+    assert.equal(device.store.size, 0)
+    await h.switchTab('cash')
+    assert.equal(await fillAndPreview(h), true)
+    assert.notEqual(keyOf(h, 2), keyOf(h, 0))
+  }
+})
+
+test('definite rejection, including a late one, leaves no pending intent', async () => {
+  for (const statusCode of [400, 422]) {
+    const device = createDevice()
+    const h = await openCash(device, [
+      ...cashReads(), ok(makePreview()), { statusCode, data: { message: '内部原因' } },
+      ...cashReads(), ok(makePreview()),
+    ])
+    assert.equal(await fillAndPreview(h), true)
+    assert.equal(await h.confirmWithdrawalAction(), false)
+    assert.equal(h.needsReview.value, false)
+    assert.match(h.formError.value, /资金未冻结/)
+    assert.equal(device.store.size, 0)
+    assert.equal(await fillAndPreview(h), true)
+    assert.notEqual(keyOf(h, 1), keyOf(h, 0))
+  }
+
+  const device = createDevice()
+  const gate = delayed({ statusCode: 422, data: {} })
+  const h = await openCash(device, [...cashReads(), ok(makePreview()), gate.handler])
+  assert.equal(await fillAndPreview(h), true)
+  const submitting = h.confirmWithdrawalAction()
+  await gate.started
+  h.hide()
+  gate.release()
+  assert.equal(await submitting, false)
+  assert.equal(device.store.size, 0)
+})
+
+test('intents never cross owners; other open pages cannot submit; cancel and storage failure send nothing', async () => {
+  const device = createDevice()
+  const stale = await openCash(device, [...cashReads(), ok(makePreview())])
+  assert.equal(await fillAndPreview(stale), true)
+  const first = await openCash(device, [...cashReads(), ok(makePreview()), Error('offline'), ok(makeSummary()), emptyList()])
+  assert.equal(await fillAndPreview(first), true)
+  assert.equal(await first.confirmWithdrawalAction(), false)
+  assert.equal(await stale.confirmWithdrawalAction(), false)
+  assert.equal(stale.needsReview.value, true)
+  assert.equal(stale.posts('withdrawals').length, 0)
+
+  const other = await openCash(device, [...cashReads(), ok(makePreview())], { owner: 'b' })
+  assert.equal(other.needsReview.value, false)
+  assert.equal(await fillAndPreview(other), true)
+  assert.notEqual(keyOf(other), keyOf(first))
+  assert.equal(other.cancelPreview(), true)
+  assert.equal(await other.confirmWithdrawalAction(), false)
+  assert.equal(other.posts('withdrawals').length, 0)
+  assert.equal(device.store.size, 1)
+
+  const full = createDevice()
+  full.uni.setStorageSync = () => { throw Error('full') }
+  const h = await openCash(full, [...cashReads(), ok(makePreview()), ...cashReads()])
+  assert.equal(await fillAndPreview(h), true)
+  assert.equal(await h.confirmWithdrawalAction(), false)
+  assert.equal(h.posts('withdrawals').length, 0)
+  assert.equal(h.needsReview.value, false)
+  assert.match(h.formError.value, /本次未提交/)
+})
+
 test('compile-time isolation preserves offline preview and excludes preview/storage/logs/lifecycle hooks from live build', () => {
   const preview = source(page, true)
   const live = source(page) + '\n' + source(logic) + '\n' + source(component)
@@ -1055,13 +1258,15 @@ test('compile-time isolation preserves offline preview and excludes preview/stor
   assert.doesNotMatch(preview, /live-income|live_income|useStaffScope/)
 
   for (const token of [
-    'useStaffScope', 'readIncome', 'readIncomeEntries',
+    'useIncomeScope', 'submitIntent', 'readIncome', 'readIncomeEntries',
     'readWithdrawals', 'readWithdrawal', 'readWithdrawalRules',
     'previewWithdrawal', 'confirmWithdrawal', 'cancelWithdrawal',
     'localTime', 'money',
   ]) {
     assert.ok(live.includes(token), token)
   }
+  // 收入页不能退回只认在职人员的范围，否则停用人员看不到本人收入。
+  assert.doesNotMatch(live, /useStaffScope/)
   assert.doesNotMatch(
     live,
     /store\/local|utils\/income|\/mock\/|IncomeSecond|WithdrawalSecond|BalanceThird|care-icons|demoMode|setStorage|getStorage|console\.|\bonShow\b|\bonHide\b|\bonUnload\b|开发预览|本地预览|模拟卡尾号/

@@ -31,6 +31,7 @@ const props = defineProps({
 const emit = defineEmits([
   'choose-avatar',
   'input-nickname',
+  'focus-nickname',
   'blur-nickname',
   'review-nickname',
   'save-nickname',
@@ -94,9 +95,12 @@ const nicknameHint = computed(() => {
       </view>
       <view class="bc-row nickname-row">
         <text class="field-label bc-nowrap">昵称</text>
+        <!-- 小程序只在 wx:for 内按 key 重建原生组件；旧输入框的核验回调随之失效。 -->
         <input
+          v-for="key in [inputKey]"
+          :key="key"
           class="nickname-input"
-          :data-key="inputKey"
+          :data-key="key"
           type="nickname"
           maxlength="100"
           confirm-type="done"
@@ -106,6 +110,7 @@ const nicknameHint = computed(() => {
           placeholder-style="color:#726f6b"
           :cursor-spacing="120"
           @input="emit('input-nickname', $event.detail?.value)"
+          @focus="emit('focus-nickname', $event)"
           @blur="emit('blur-nickname', $event)"
           @nicknamereview="emit('review-nickname', $event)"
         />

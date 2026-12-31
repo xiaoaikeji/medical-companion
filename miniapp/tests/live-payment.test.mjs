@@ -119,6 +119,7 @@ function createHarness({
   cashier = null,
   requestOverride = null,
   pages = [],
+  clock = null,
 } = {}) {
   const apiReplies = roleScoped ? [ok(BUYER), ...replies] : [...replies]
   const session = accountRuntime(
@@ -272,13 +273,14 @@ function createHarness({
     getCurrentPages: () => pageStack,
     secondAppearance: ref(appearance === 'B'),
     thirdAppearance: ref(appearance === 'C'),
+    ...clock?.context,
   }
   const mod = evaluate(logic, baseCtx, 'useLivePay,useLiveResult')
   const ui = kind === 'pay'
     ? evaluate(
       payPage,
       { ...baseCtx, useLivePay: mod.useLivePay },
-      'order,payMode,pendingConfirm,cashierPending,uncertain,busy,busyLabel,reloading,notice,noticeTone,pageTitle,hero,canPay,canCover,canQuery,canRefresh,canOpenResult,canOpenDetail,statusText,failed,requestPay,requestCover,cancelConfirm,confirmAction,queryPayment,reload,openResult,openDetail',
+      'order,payMode,pendingConfirm,cashierPending,uncertain,busy,busyLabel,reloading,notice,noticeTone,pageTitle,hero,expired,countdown,canPay,canCover,canQuery,canRefresh,canOpenResult,canOpenDetail,statusText,failed,requestPay,requestCover,cancelConfirm,confirmAction,queryPayment,reload,openResult,openDetail',
     )
     : evaluate(
       resultPage,
@@ -780,6 +782,113 @@ test('返回原单详情按栈去重，避免重复压栈或错回其他订单',
   fromOtherDetail.openDetail()
   assert.equal(fromOtherDetail.backs.length, 0)
   assert.deepEqual(plain(fromOtherDetail.redirects.map(r => r.url)), ['/pages/orders/detail?no=' + ORDER_NO])
+})
+
+function fakeClock(start) {
+  let now = Date.parse(start)
+  let id = 0
+  const timers = new Map()
+  return {
+    context: {
+      Date: { now: () => now, parse: Date.parse },
+      setInterval: fn => { timers.set(++id, fn); return id },
+      clearInterval: handle => timers.delete(handle),
+    },
+    // 前台经过时间会触发定时器；后台经过时间不会。
+    advance(ms) { now += ms; for (const fn of [...timers.values()]) fn() },
+    skip(ms) { now += ms },
+    running: () => timers.size,
+  }
+}
+
+const SERVER_NOW = '2027-01-02T11:58:30.000Z'
+const timedOrder = (overrides = {}) => makeOrder({
+  payment_expires_at: FUTURE_EXPIRES,
+  server_time: SERVER_NOW,
+  ...overrides,
+})
+
+test('付款倒计时按服务端时间与原单固定期限计算，重读不顺延', async () => {
+  // 设备时间偏差三年，也按服务端时间倒计时。
+  const clock = fakeClock('2030-01-01T00:00:00.000Z')
+  const h = createHarness({
+    clock,
+    orders: [timedOrder(), timedOrder({ server_time: '2027-01-02T11:59:00.000Z' })],
+  })
+  await h.show()
+  assert.equal(h.countdown.value, '1:30')
+  assert.equal(h.canPay.value, true)
+  clock.advance(1000)
+  assert.equal(h.countdown.value, '1:29')
+  clock.advance(29000)
+  await h.reload()
+  assert.equal(h.countdown.value, '1:00')
+  assert.equal(clock.running(), 1)
+  h.hide()
+  assert.equal(clock.running(), 0)
+})
+
+test('到期后关闭确认层与付款入口，只允许查原单', async () => {
+  const clock = fakeClock(SERVER_NOW)
+  const h = createHarness({ clock, orders: [timedOrder()] })
+  await h.show()
+  assert.equal(h.requestPay(), true)
+  clock.advance(90000)
+  assert.equal(h.pendingConfirm.value, null)
+  assert.equal(h.expired.value, true)
+  assert.equal(h.countdown.value, '')
+  assert.equal(h.canPay.value, false)
+  assert.equal(h.canQuery.value, true)
+  assert.equal(h.hero.value.label, '付款时间已到')
+  assert.equal(h.requestPay(), false)
+  await h.confirmAction()
+  assert.equal(h.posts('checkout').length, 0)
+  assert.equal(h.opens.length, 0)
+  assert.equal(clock.running(), 0)
+})
+
+test('定时器未触发时确认付款也重新判断期限；回到前台直接识别已到期', async () => {
+  const clock = fakeClock(SERVER_NOW)
+  const h = createHarness({ clock, orders: [timedOrder()] })
+  await h.show()
+  assert.equal(h.requestPay(), true)
+  clock.skip(90000)
+  await h.confirmAction()
+  assert.equal(h.posts('checkout').length, 0)
+  assert.equal(h.opens.length, 0)
+
+  const resumed = fakeClock(SERVER_NOW)
+  const r = createHarness({
+    clock: resumed,
+    orders: [timedOrder(), timedOrder({ server_time: '2027-01-02T12:05:00.000Z' })],
+  })
+  await r.show()
+  r.hide()
+  resumed.skip(390000)
+  await r.show()
+  assert.equal(r.expired.value, true)
+  assert.equal(r.canPay.value, false)
+  assert.equal(r.canQuery.value, true)
+  assert.equal(resumed.running(), 0)
+})
+
+test('已付、零元和核实中订单不显示倒计时，也不因期限改变原有操作', async () => {
+  const past = { payment_expires_at: '2027-01-02T11:00:00.000Z', server_time: SERVER_NOW }
+  for (const [row, mode] of [
+    [makeOrder({ ...past, status: 'pending_confirmation', payment_status: 'paid', paid: 5200 }), 'settled'],
+    [makeZeroOrder({ server_time: SERVER_NOW, payment_expires_at: null }), 'cover'],
+    [makeOrder({ ...past, payment_status: 'paying', paid: null }), 'query'],
+  ]) {
+    const clock = fakeClock(SERVER_NOW)
+    const h = createHarness({ clock, orders: [row] })
+    await h.show()
+    assert.equal(h.payMode.value, mode)
+    assert.equal(h.expired.value, false)
+    assert.equal(h.countdown.value, '')
+    assert.equal(h.canCover.value, mode === 'cover')
+    assert.equal(h.canQuery.value, mode === 'query')
+    assert.equal(clock.running(), 0)
+  }
 })
 
 test('预览模式完整保留原功能，正式模式隔离其余业务、补款、存储、日志与直接生命周期钩子', () => {
