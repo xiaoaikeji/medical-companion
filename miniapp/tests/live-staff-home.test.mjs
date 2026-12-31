@@ -963,6 +963,21 @@ test('guards wrong owner, invalid app, disabled app, unverified renewals, pendin
   assert.equal(unloaded.invitations.value.length, 0)
 })
 
+test('服务者底栏图标跟随入口，选中不铺底色，接单保留邀请角标', () => {
+  const page = readFileSync(new URL('../' + pagePath, import.meta.url), 'utf8')
+  const styles = readFileSync(new URL('../' + stylesPath, import.meta.url), 'utf8')
+  assert.ok(page.includes("'glyph-' + tab.key"))
+  assert.ok(page.includes("tab.key === 'invitations' && invitationBadge"))
+  for (const key of ['work', 'invitations', 'appointments', 'mine']) {
+    assert.ok(styles.includes('.glyph-' + key))
+  }
+  const selected = [...styles.matchAll(/\.staff-tabbar-item\.active[^{]*\{([^}]*)\}/g)]
+  assert.ok(selected.length > 0)
+  for (const [, rules] of selected) {
+    assert.doesNotMatch(rules, /background(?:-color)?\s*:\s*(?!\s*(?:none|transparent)\b)\S/)
+  }
+})
+
 test('live files enforce compile-time isolation, reuse work.scss, avoid preview/buyer/storage deps, and expose required nav/links only', () => {
   const logicText = readFileSync(new URL('../' + logicPath, import.meta.url), 'utf8')
   const vueText = readFileSync(new URL('../' + pagePath, import.meta.url), 'utf8')

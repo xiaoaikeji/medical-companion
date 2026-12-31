@@ -35,7 +35,7 @@ const icons = { guest: 'lock', role_denied: 'lock', loading: 'loading' }
         </view>
         <view v-if="view.hint" class="lp-empty">{{ view.hint }}</view>
         <custom-page-status v-else-if="!view.plans.length && !view.busy" fill class="care-empty-slot care-empty-surface" theme-class="care-state"
-          kind="empty" :art="view.kind === 'member' ? 'points' : 'pass'"
+          kind="empty" :art="view.kind === 'member' ? 'member' : 'pass'"
           :title="view.kind === 'member' ? '当前暂无可购买的会员升级' : '当前地区暂无可购买的套餐卡'" />
         <view v-for="plan in view.plans" :key="plan.key" class="lp-card" :class="{ on: view.selected?.key === plan.key }" aria-role="button" @tap="emit('action', 'selectPlan', plan.key)">
           <view class="lp-row"><text class="lp-title">{{ plan.name }}</text><text class="lp-price">{{ plan.price }}</text></view>

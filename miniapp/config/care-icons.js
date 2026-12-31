@@ -20,6 +20,7 @@ export const careIcons = {
   clock: '/static/care/clock.png',
   calendar: '/static/care/calendar.png',
   document: '/static/care/document.png',
+  feedback: '/static/care/tabbar/feedback.svg',
   shield: '/static/care/shield.png',
   check: '/static/care/check.png',
   arrow: '/static/care/arrow.png',

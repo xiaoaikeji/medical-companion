@@ -319,6 +319,7 @@
   height: 15px;
   flex: none;
   margin-top: 2px;
+  filter: var(--mine-tone);
 }
 
 .live-staff-home .meta text {
@@ -781,18 +782,6 @@
   justify-content: center;
 }
 
-/* 当前页签的底色衬在图标后面，不占布局；圆角随各皮肤按钮。 */
-.live-staff-home .staff-tabbar-item.active .tab-icon-wrap::before {
-  content: '';
-  position: absolute;
-  top: -1px;
-  right: -10px;
-  bottom: -1px;
-  left: -10px;
-  border-radius: var(--care-button-radius, 999px);
-  background: var(--care-tint, #e8f4ef);
-}
-
 .live-staff-home .tab-glyph {
   position: relative;
   box-sizing: border-box;
@@ -805,46 +794,47 @@
 }
 
 .live-staff-home .glyph-work {
-  width: 18px;
-  height: 18px;
-  border: 2px solid currentColor;
-  border-radius: 4px;
+  width: 19px;
+  height: 19px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 3px;
 }
 
-.live-staff-home .glyph-work::before {
-  content: '';
-  position: absolute;
-  left: 3px;
-  right: 3px;
-  top: 4px;
-  height: 2px;
-  background: currentColor;
-  box-shadow: 0 4px 0 currentColor;
+.live-staff-home .work-tile {
+  width: 8px;
+  height: 8px;
+  box-sizing: border-box;
+  border: 2px solid currentColor;
+  border-radius: 2.5px;
 }
 
 .live-staff-home .glyph-invitations {
-  width: 18px;
-  height: 14px;
+  width: 20px;
+  height: 16px;
   border: 2px solid currentColor;
-  border-radius: 3px;
+  border-radius: 4px;
+  overflow: hidden;
 }
 
 .live-staff-home .glyph-invitations::before {
   content: '';
   position: absolute;
-  left: 3px;
-  right: 3px;
-  top: -1px;
-  height: 6px;
-  border-bottom: 2px solid currentColor;
-  border-left: 2px solid transparent;
-  border-right: 2px solid transparent;
+  left: 1px;
+  top: -9px;
+  width: 14px;
+  height: 14px;
   box-sizing: border-box;
+  border: solid currentColor;
+  border-width: 0 2px 2px 0;
+  border-radius: 0 0 3px;
+  transform: scaleY(.8) rotate(45deg);
 }
 
 .live-staff-home .glyph-appointments {
   width: 16px;
   height: 18px;
+  margin-top: 2px;
   border: 2px solid currentColor;
   border-radius: 3px;
 }
@@ -852,12 +842,26 @@
 .live-staff-home .glyph-appointments::before {
   content: '';
   position: absolute;
-  left: 3px;
-  right: 3px;
-  top: 4px;
+  top: -4px;
+  left: 2px;
+  width: 8px;
+  height: 6px;
+  box-sizing: border-box;
+  border: 2px solid currentColor;
+  border-radius: 2px;
+  background: white;
+}
+
+.live-staff-home .glyph-appointments::after {
+  content: '';
+  position: absolute;
+  left: 2px;
+  right: 2px;
+  top: 5px;
   height: 2px;
+  border-radius: 1px;
   background: currentColor;
-  box-shadow: 0 4px 0 currentColor;
+  box-shadow: 0 4px currentColor;
 }
 
 .live-staff-home .glyph-mine {

@@ -70,7 +70,7 @@ watch(() => props.groups, () => { missing.value = {} })
           @tap="emit('service', item.id)">
           <image v-if="item.photo && missing[item.id] !== item.photo" class="pic" :key="item.photo" :src="item.photo" mode="aspectFill"
             :data-photo="item.photo" @error="missing[item.id] = $event.currentTarget.dataset.photo" />
-          <image v-else class="pic plan-art" src="/static/care/c-plan.svg" aria-hidden="true" />
+          <view v-else class="pic missing-photo" aria-hidden="true"><view class="picture-frame" /></view>
           <view class="copy">
             <view class="name">{{ item.name }}</view>
             <view class="timing" :class="{ warn: item.reason }">{{ timing(item) }}</view>
@@ -141,7 +141,18 @@ watch(() => props.groups, () => { missing.value = {} })
 .heading { color:#163e3d; font-size:34rpx; font-weight:700; transform:skewX(-7deg); padding:20rpx 30rpx; }
 .items { padding:5rpx 36rpx; box-shadow:0 6rpx 24rpx #155a5b0e; }
 .entry,.pick-item { display:flex; align-items:center; min-height:136rpx; gap:22rpx; }
-.plan-art { filter:hue-rotate(-33deg) saturate(.83) brightness(.85); }
+.pic.missing-photo { display:flex; align-items:center; justify-content:center; background:var(--care-tint, #e3f6f4); }
+.picture-frame {
+  position:relative; width:48%; height:42%; box-sizing:border-box; overflow:hidden;
+  border:1.5px solid var(--care-accent, #198e88); border-radius:4px;
+}
+.picture-frame::before {
+  content:''; position:absolute; left:12%; top:12%; width:22%; height:26%; border-radius:50%; background:var(--care-gold, #e5ad55);
+}
+.picture-frame::after {
+  content:''; position:absolute; inset:18% 0 0; background:var(--care-accent, #198e88);
+  clip-path:polygon(0 82%, 25% 46%, 42% 64%, 72% 8%, 100% 53%, 100% 100%, 0 100%);
+}
 .pic { flex:none; width:84rpx; height:84rpx; border-radius:50%; background:#f8f9f8; }
 .copy { flex:1; min-width:0; padding:14rpx 0; overflow-wrap:anywhere; }
 .name { font-weight:600; font-size:30rpx; }

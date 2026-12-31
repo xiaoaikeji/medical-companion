@@ -197,7 +197,8 @@ test('我的只传确认的展示字段，保留菜单显隐、排序和有效�
     { id: 6, name: '无效', link_type: 'webview', url: 'http://invalid.example' },
   ]
   p.pageLinks.value = { profile_menu: links }
-  assert.deepEqual(Array.from(p.accountLinks.value, row => row.icon), [careIcons.document, careIcons.support, careIcons.about])
+  assert.deepEqual(Array.from(p.accountLinks.value, row => row.icon), [careIcons.feedback, careIcons.support, careIcons.about])
+  assert.equal(careIcons.feedback, '/static/care/tabbar/feedback.svg')
   p.organizationProfile.value = { address_longitude: 116, address_latitude: 39 }
   assert.deepEqual(Array.from(p.accountLinks.value, row => row.id), [1, 2, 3, 5])
   p.configurationStatus.value = 'error'

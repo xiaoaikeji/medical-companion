@@ -270,7 +270,7 @@ onPullDownRefresh(async () => {
           v-else-if="!invitations.length"
           fill class="care-empty-panel"
           theme-class="care-state"
-          kind="empty" art="receipt"
+          kind="empty" art="invitation"
           title="暂无待处理邀请"
         />
         <template v-else>
@@ -502,7 +502,11 @@ onPullDownRefresh(async () => {
           @tap="selectTab(tab.key)"
         >
           <view class="tab-icon-wrap" aria-hidden="true">
-            <view class="tab-glyph" :class="'glyph-' + tab.key" />
+            <view class="tab-glyph" :class="'glyph-' + tab.key">
+              <template v-if="tab.key === 'work'">
+                <view v-for="n in 4" :key="n" class="work-tile" />
+              </template>
+            </view>
             <text v-if="tab.key === 'invitations' && invitationBadge" class="tab-badge">{{ invitationBadge }}</text>
           </view>
           <text class="tab-text">{{ tab.label }}</text>

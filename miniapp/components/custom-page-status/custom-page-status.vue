@@ -20,18 +20,21 @@ const emit = defineEmits(['primary', 'secondary'])
     <view class="status-card">
       <view class="status-message" role="status">
         <view
-          v-if="kind === 'empty' && ['pass', 'receipt', 'favorite', 'ticket', 'points', 'calendar', 'family', 'service', 'organization'].includes(art)"
+          v-if="kind === 'empty' && ['pass', 'member', 'receipt', 'favorite', 'ticket', 'points', 'calendar', 'family', 'service', 'organization', 'invitation', 'provider'].includes(art)"
           class="art"
           :class="'art-' + art"
           aria-hidden="true"
         >
           <view class="art-ground" />
-          <template v-if="art === 'pass'">
+          <template v-if="art === 'pass' || art === 'member'">
             <view class="pass-back"><view class="pass-stripe" /></view>
             <view class="pass-front">
-              <view class="pass-chip" />
-              <view class="art-line" />
-              <view class="art-line is-short" />
+              <image v-if="art === 'member'" class="member-crown" src="/static/care/member-crown.svg" mode="aspectFit" />
+              <template v-else>
+                <view class="pass-chip" />
+                <view class="art-line" />
+                <view class="art-line is-short" />
+              </template>
             </view>
           </template>
           <view v-else-if="art === 'receipt'" class="receipt">
@@ -88,9 +91,22 @@ const emit = defineEmits(['primary', 'secondary'])
             <view class="org-roof" />
             <view class="org-base" />
           </template>
-          <template v-else>
-            <view class="case-handle" />
-            <view class="case"><view class="case-band" /><view class="case-latch" /></view>
+          <template v-else-if="art === 'service'">
+            <view class="area-map"><view class="area-route" /></view>
+            <view class="area-pin"><view class="care-heart" /></view>
+          </template>
+          <template v-else-if="art === 'invitation'">
+            <view class="invite-back" />
+            <view class="invite-paper" />
+            <view class="invite-fold" />
+            <view class="invite-clock" />
+          </template>
+          <template v-else-if="art === 'provider'">
+            <view class="staff-card">
+              <view class="staff-clip" />
+              <view class="staff-photo" />
+            </view>
+            <view class="staff-emblem"><view class="care-heart" /></view>
           </template>
           <view class="art-glint" />
           <view class="art-glint is-small" />
@@ -296,7 +312,9 @@ const emit = defineEmits(['primary', 'secondary'])
 .receipt, .receipt-paper, .receipt-head, .receipt-line, .receipt-total, .receipt-edge,
 .bookmark, .ticket, .token-small, .token,
 .calendar, .calendar-head, .calendar-days, .calendar-pin,
-.person, .case-handle, .case, .case-band, .case-latch,
+.person, .area-map, .area-pin, .area-route, .care-heart,
+.invite-back, .invite-paper, .invite-fold, .invite-clock,
+.staff-card, .staff-clip, .staff-photo, .staff-emblem,
 .org-wing, .org-cap, .org-main, .org-window, .org-door, .org-roof, .org-base { position: absolute; box-sizing: border-box; }
 .art .art-ground { left: 30px; bottom: 5px; width: 84px; height: 8px; border-radius: 50%; background: var(--art-brand); opacity: .13; }
 .art .art-glint { z-index: 2; top: 10px; right: 12px; width: 2px; height: 12px; border-radius: 2px; background: var(--art-gold); }
@@ -320,6 +338,7 @@ const emit = defineEmits(['primary', 'secondary'])
   background: linear-gradient(135deg, var(--art-accent), var(--art-brand));
   box-shadow: 0 5px 10px rgba(25, 42, 40, .16); transform: rotate(-7deg);
 }
+.art .member-crown { position: absolute; left: 50%; top: 50%; width: 38px; height: 37px; transform: translate(-50%, -50%); }
 .art .pass-chip { left: 11px; top: 11px; width: 18px; height: 13px; border-radius: 4px; background: linear-gradient(135deg, #fbe3ae, #d9a24f); }
 
 .art .receipt { left: 42px; top: 8px; width: 60px; height: 88px; }
@@ -381,10 +400,96 @@ const emit = defineEmits(['primary', 'secondary'])
 .art .person.is-child { left: 58px; top: 72px; width: 32px; height: 24px; border: 2px solid #fff; background: var(--art-gold); }
 .art .person.is-child::before { width: 19px; height: 19px; margin-left: -9.5px; border: 2px solid #fff; background: var(--art-gold); }
 
-.art .case-handle { left: 54px; top: 20px; width: 36px; height: 20px; border: 5px solid var(--art-accent); border-bottom: 0; border-radius: 12px 12px 0 0; }
-.art .case { left: 29px; top: 36px; width: 86px; height: 59px; border-radius: 13px; background: linear-gradient(135deg, var(--art-accent), var(--art-brand)); box-shadow: 0 5px 10px rgba(25, 42, 40, .15); }
-.art .case-band { left: 0; right: 0; top: 19px; height: 3px; background: rgba(255, 255, 255, .4); }
-.art .case-latch { left: 35px; top: 13px; width: 16px; height: 16px; border-radius: 5px; background: linear-gradient(135deg, #fbe3ae, #d9a24f); }
+/* 服务区域用折叠地图和爱心定位。 */
+.art .area-map {
+  left: 22px; top: 54px; width: 100px; height: 45px;
+  background: var(--art-accent);
+  clip-path: polygon(7% 14%, 35% 0, 65% 14%, 93% 0, 100% 84%, 66% 100%, 34% 86%, 0 100%);
+}
+.area-map::before {
+  content: ''; position: absolute; inset: 3px; clip-path: inherit;
+  background: linear-gradient(90deg, var(--care-tint, #e8f2ec) 34%, #fff 34%, #fff 66%, var(--care-tint, #e8f2ec) 66%);
+}
+.art .area-route {
+  left: 13px; top: 17px; width: 75px; height: 10px;
+  border: dashed var(--art-gold); border-width: 0 0 3px; transform: rotate(-7deg);
+}
+.area-route::before, .area-route::after {
+  content: ''; position: absolute; bottom: -5px; width: 7px; height: 7px;
+  border-radius: 50%; background: var(--art-gold);
+}
+.area-route::before { left: 0; }
+.area-route::after { right: 0; }
+.art .area-pin {
+  left: 46px; top: 10px; width: 52px; height: 52px; border-radius: 50% 50% 50% 6px;
+  transform: rotate(-45deg); background: linear-gradient(175deg, var(--art-accent), var(--art-brand));
+  box-shadow: -3px 4px 6px rgba(25,42,40,.15);
+}
+.art .care-heart {
+  width: 14px; height: 14px; left: 17px; top: 21px;
+  background: white; border-radius: 0 0 0 2px;
+}
+.care-heart::before, .care-heart::after {
+  content: ''; position: absolute; width: 14px; height: 14px; background: white; border-radius: 50%;
+}
+.care-heart::before { left: 0; top: -7px; }
+.care-heart::after { left: 7px; top: 0; }
+
+/* 待接单是一封待回复的邀请，跟交易凭据区分。 */
+.art .invite-back, .art .invite-fold {
+  left: 30px; top: 12px; width: 84px; height: 82px; border-radius: 9px;
+}
+.art .invite-back {
+  background: var(--art-brand); clip-path: polygon(0 36%, 48% 1%, 52% 1%, 100% 36%, 100% 100%, 0 100%);
+}
+.art .invite-paper {
+  left: 40px; top: 23px; width: 64px; height: 52px; border: 2px solid var(--art-accent);
+  border-radius: 6px; background: #fff;
+}
+.invite-paper::before, .invite-paper::after {
+  content: ''; position: absolute; left: 11px; height: 4px; border-radius: 4px;
+}
+.invite-paper::before { top: 10px; width: 24px; background: var(--art-gold); }
+.invite-paper::after { top: 20px; width: 38px; background: var(--art-accent); opacity: .45; }
+.art .invite-fold {
+  overflow: hidden;
+  background: linear-gradient(155deg, var(--art-brand) 34%, var(--art-accent) 73%);
+  clip-path: polygon(0 36%, 50% 68%, 100% 36%, 100% 100%, 0 100%);
+}
+.invite-fold::after {
+  content: ''; position: absolute; inset: 0; background: linear-gradient(160deg, var(--art-accent) 66%, var(--art-brand));
+  clip-path: polygon(0 100%, 50% 61%, 100% 100%);
+}
+.art .invite-clock, .art .staff-emblem {
+  left: 90px; top: 66px; width: 33px; height: 33px; border: 3px solid #fff;
+  border-radius: 50%; background: linear-gradient(145deg, #f1c577, #d99639); box-shadow: 0 3px 6px rgba(25,42,40,.14);
+}
+.invite-clock::before, .invite-clock::after {
+  content: ''; position: absolute; left: 12px; width: 3px; top: 5px; height: 10px; background: #fff; border-radius: 2px;
+}
+.invite-clock::after { top: 12px; height: 8px; transform-origin: center 1.5px; transform: rotate(-60deg); }
+
+/* 陪诊师用人员工牌，家庭档案保留家庭头像。 */
+.art .staff-card {
+  width: 68px; height: 75px; left: 38px; top: 22px; border: 3px solid var(--art-accent);
+  border-radius: 11px; background: linear-gradient(#fff, var(--care-tint, #e8f2ec)); box-shadow: 0 4px 7px rgba(25,42,40,.12);
+}
+.art .staff-clip {
+  left: 19px; top: -13px; width: 24px; height: 18px; border-radius: 6px;
+  background: var(--art-brand);
+}
+.staff-clip::before, .staff-card::after {
+  content: ''; position: absolute; border-radius: 3px; height: 4px;
+}
+.staff-clip::before { left: 6px; top: 5px; width: 12px; background: #fff; }
+.staff-card::after { left: 15px; bottom: 7px; width: 32px; background: var(--art-accent); opacity: .4; }
+.art .staff-photo {
+  top: 35px; left: 12px; width: 38px; height: 18px; border-radius: 21px 21px 5px 5px;
+  background: var(--art-brand);
+}
+.staff-photo::before { content: ''; position: absolute; left: 9px; top: -23px; width: 20px; height: 20px; background: var(--art-accent); border-radius: 50%; }
+.art .staff-emblem { left: 84px; top: 67px; }
+.art .staff-emblem .care-heart { top: 8px; left: 6.5px; transform: rotate(-45deg) scale(.61); }
 
 .art .org-wing { left: 25px; top: 52px; width: 28px; height: 50px; border: 2px solid var(--art-accent); border-bottom: 0; border-radius: 6px 6px 0 0; background: #fff; }
 .art .org-wing.is-right { left: 91px; }

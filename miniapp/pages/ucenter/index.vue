@@ -246,7 +246,7 @@ const accountLinks = computed(() => {
     let icon = careIcons.document
     if (type === 'page') {
       if (url === '/pages/ucenter/organization') icon = careIcons.about
-      else if (url === '/pages/ucenter/feedback') icon = careIcons.document
+      else if (url === '/pages/ucenter/feedback') icon = careIcons.feedback
       else return []
     } else if (type === 'contact') icon = careIcons.support
     else if (type === 'location') icon = careIcons.pin
