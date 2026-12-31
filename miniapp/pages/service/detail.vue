@@ -279,15 +279,18 @@ watch(item, () => { failedImage.value = null })
 .dbuy .dp .small { font-size:12px; color:#D96B3B }
 .dbuy .dp .du { color:var(--care-muted); font-size:12px; margin-left:3px; }
 .dbuy .dp .dps { font-size:11px; color:var(--care-muted); }
-.dbuy .dbtn { background:var(--care-action); color:#fff; font-size:15px; font-weight:600; padding:12px 0; min-width:40%; border-radius:24px; text-align:center; }
+.dbuy .dbtn { background:var(--care-action); color:#fff; font-size:15px; font-weight:600; padding:12px 0; min-height:44px; box-sizing:border-box; min-width:40%; border-radius:var(--care-button-radius, 999px); text-align:center; }
 .dbuy { position:fixed; height:calc(60px + env(safe-area-inset-bottom)); padding-bottom:env(safe-area-inset-bottom); }
 .dspace { height:calc(66px + env(safe-area-inset-bottom)); }
 .favorite { display:flex; align-items:center; justify-content:center; flex-direction:column; color:var(--care-accent); font-size:10px; margin-right:10px; width:44px; height:44px; }
 .favorite .star { font-size:19px; }
-.dbtn { transition:transform .12s; }
+.dbtn:not(.disabled) { transition:opacity 110ms cubic-bezier(.2,.8,.2,1),transform 110ms cubic-bezier(.2,.8,.2,1); }
 .dbuy .disabled { background:#74887d; }
-.pressed { transform:scale(.97); }
-@media (prefers-reduced-motion: reduce) { .dbtn { transition:none; } }
+.dbtn:not(.disabled).pressed { opacity:.72; transform:scale(.985); }
+@media (prefers-reduced-motion: reduce) {
+  .dbtn:not(.disabled) { transition:none; }
+  .dbtn:not(.disabled).pressed { transform:none; }
+}
 .detail-top { display:flex; align-items:center; gap:14px; position:relative; }
 .cover { width:78px; height:78px; flex:none; border-radius:14px; background:#e4f1e9; }
 .title-copy { min-width:0; }
@@ -298,7 +301,7 @@ watch(item, () => { failedImage.value = null })
 .care-second .conditions,.care-second .ddesc,.care-second .dnotice,.care-second .dps { color:var(--care-muted); }
 .care-second .dtag,.care-second .dcall { background:var(--care-tint); color:var(--care-link); border-radius:8rpx; }
 .care-second .dt,.care-second .dinc,.care-second .dstep,.care-second .favorite { color:var(--care-text); }
-.care-second .dn,.care-second .dbtn { background:var(--care-action); border-radius:9rpx; }
+.care-second .dn { background:var(--care-action); border-radius:9rpx; }
 .care-second .art { filter:brightness(0) saturate(100%) invert(53%) sepia(91%) saturate(1600%) hue-rotate(344deg); }
 .care-second .dp,.care-second .b { color:var(--care-price); }
 .care-second .disabled { background:#aaa; }

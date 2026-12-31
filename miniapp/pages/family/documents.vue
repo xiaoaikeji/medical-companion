@@ -624,7 +624,7 @@ const { openItem, closeItem, submitItem, selected, hint, states, status, failed,
   color: var(--care-link);
 }
 .b-sheet {
-  margin: 16rpx var(--care-gutter) 0;
+  margin: var(--care-gutter) var(--care-gutter) 0;
   background: var(--care-card);
   border-radius: var(--care-radius);
   overflow: hidden;
@@ -826,7 +826,7 @@ const { openItem, closeItem, submitItem, selected, hint, states, status, failed,
   background: #fdf2ef;
 }
 .b-alert {
-  margin: 20rpx var(--care-gutter) 0;
+  margin: var(--care-gutter) var(--care-gutter) 0;
   padding: 20rpx 24rpx;
   background: #fff5ed;
   color: #a93f1f;

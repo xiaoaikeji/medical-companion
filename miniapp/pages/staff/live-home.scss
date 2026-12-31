@@ -116,14 +116,14 @@
 }
 
 .live-staff-home .summary-footnote {
-  margin: 8px var(--care-gutter) 0;
+  margin: var(--care-gutter) var(--care-gutter) 0;
   font-size: 12px;
   line-height: 1.5;
   color: var(--care-muted);
 }
 
 .live-staff-home .notice-banner {
-  margin: 10px var(--care-gutter) 0;
+  margin: var(--care-gutter) var(--care-gutter) 0;
   padding: 10px 12px;
   border-radius: 10px;
   font-size: 12px;
@@ -374,7 +374,7 @@
   gap: 4px;
   min-height: 44px;
   padding: 0 12px;
-  border-radius: 999px;
+  border-radius: var(--care-button-radius, 999px);
   border: 1px solid var(--care-border);
   font-size: 13px;
   font-weight: 500;
@@ -391,7 +391,7 @@
 }
 
 .live-staff-home .list-footer {
-  margin: 8px var(--care-gutter) 16px;
+  margin: var(--care-gutter) var(--care-gutter) 16px;
   text-align: center;
   font-size: 12px;
   color: var(--care-muted);
@@ -422,33 +422,26 @@
 
 .live-staff-home .staff-hero.mine-header {
   --mine-ink: #fff;
-  --mine-sub: #e5f6ec;
-  --mine-pill-bg: rgba(255, 255, 255, 0.2);
-  --mine-pill-ink: #fff;
-  position: relative;
   overflow: hidden;
-  padding: 0 0 0 16px;
-  background: linear-gradient(110deg, #155746 12%, #288063);
+  padding: 0;
+  background: white;
+  --mine-art: linear-gradient(180deg, #155746, #1a6651);
   color: var(--mine-ink);
 }
 
 .care-second.live-staff-home .staff-hero.mine-header {
   --mine-ink: #402d23;
-  --mine-sub: #7d4a22;
-  --mine-pill-bg: rgba(255, 255, 255, 0.85);
-  --mine-pill-ink: #85501c;
-  background: linear-gradient(170deg, #fff1de, #ffdbb8);
+  background: white;
+  --mine-art: linear-gradient(170deg, #fff1de, #ffdbb8);
 }
 
 .care-third.live-staff-home .staff-hero.mine-header {
   --mine-ink: #192f3b;
-  --mine-sub: #47606e;
-  --mine-pill-bg: rgba(255, 255, 255, 0.9);
-  --mine-pill-ink: #0f665b;
-  background: linear-gradient(120deg, #f2fffc, #ccefe9);
+  background: white;
+  --mine-art: linear-gradient(120deg, #f2fffc, #ccefe9);
 }
 
-/* 插画贴底并位于切换按钮下方；B、C 图框与 SVG 比例一致，避免 aspectFit 上下留白。 */
+/* 插画贴身份区右下角；B、C 图框与 SVG 比例一致，避免 aspectFit 上下留白。 */
 .live-staff-home .mine-scene {
   position: absolute;
   right: 0;
@@ -467,98 +460,150 @@
   height: 108px;
 }
 
+/* 右侧 100px 留给插画，昵称最多两行。 */
 .live-staff-home .mine-hero {
   position: relative;
+  background: var(--mine-art);
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 120px;
+  gap: 12px;
+  min-height: 108px;
+  padding: 12px 100px 12px 16px;
+  box-sizing: border-box;
 }
 
 .live-staff-home .mine-header .hero-identity {
-  padding: 12px 0;
+  position: relative;
 }
 
 .live-staff-home .mine-header .hero-name {
-  display: block;
-  max-width: 100%;
+  text-wrap: balance;
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
   text-overflow: ellipsis;
-  white-space: nowrap;
   color: var(--mine-ink);
+}
+
+.live-staff-home.mine-deep .mine-header .hero-name {
+  text-shadow: 0 1px 5px #134638;
+}
+
+/* 我的：服务身份卡。上半部分只读状态，下半部分切换身份。 */
+.live-staff-home .mine-access {
+  --access-ink: #155746;
+  --access-tint: #e8f3ee;
+  padding: 14px;
+  border: 0;
+}
+
+.care-second.live-staff-home .mine-access {
+  --access-ink: #94430c;
+  --access-tint: #fff0e3;
+}
+
+.care-third.live-staff-home .mine-access {
+  --access-ink: #0f665b;
+  --access-tint: #e3f5f2;
+}
+
+.live-staff-home .mine-state {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.live-staff-home .mine-state-icon {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  background: var(--access-tint);
+}
+
+.live-staff-home .mine-state-image {
+  width: 22px;
+  height: 22px;
+  filter: var(--mine-tone);
+}
+
+.live-staff-home .mine-state-icon.resting {
+  background: #fff2dc;
+}
+
+.live-staff-home .mine-state-icon.resting .mine-state-image {
+  filter: brightness(0) saturate(100%) invert(52%) sepia(61%) saturate(637%) hue-rotate(357deg) brightness(92%);
+}
+
+.live-staff-home .mine-state-copy {
+  flex: 1;
+  min-width: 0;
 }
 
 .live-staff-home .mine-status {
   display: flex;
-  margin-top: 5px;
 }
 
-.live-staff-home .mine-header .role-pill {
-  background: var(--mine-pill-bg);
-  color: var(--mine-pill-ink);
-  white-space: nowrap;
+.live-staff-home .mine-access .role-pill {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--care-text);
+  font-size: 16px;
+  line-height: 22px;
+  font-weight: 600;
 }
 
-.live-staff-home .mine-header .role-pill.resting {
-  background: #fff2dc;
-  color: #7c4a12;
-}
-
-.live-staff-home .mine-header .hero-sub {
-  margin-top: 4px;
-  color: var(--mine-sub);
-}
-
-.live-staff-home.mine-deep .mine-header .hero-name,
-.live-staff-home.mine-deep .mine-header .hero-sub {
-  text-shadow: 0 1px 5px #134638;
+.live-staff-home .mine-access .hero-sub {
+  margin-top: 3px;
+  color: var(--care-muted);
+  font-size: 13px;
+  line-height: 19px;
 }
 
 .live-staff-home .switch-btn {
-  flex: none;
-  align-self: flex-start;
   display: flex;
-  align-items: flex-start;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
   min-height: 44px;
-  margin-top: 5px;
-  white-space: nowrap;
+  margin-top: 14px;
+  padding: 0 12px;
+  box-sizing: border-box;
+  border-radius: var(--care-button-radius, 999px);
+  background: var(--access-tint);
 }
 
 .live-staff-home .switch-face {
   display: flex;
   align-items: center;
-  gap: 5px;
-  padding: 8px 10px;
-  border-radius: 18px 0 0 18px;
-  background: rgba(255, 255, 255, 0.95);
-  color: #19352d;
-  font-size: 13px;
+  justify-content: center;
+  gap: 6px;
+  color: var(--access-ink);
+  font-size: 14px;
   line-height: 20px;
   font-weight: 600;
 }
 
-.care-second.live-staff-home .switch-face {
-  color: #402d23;
-}
-
-.care-third.live-staff-home .switch-face {
-  color: #192f3b;
-}
-
 .live-staff-home .switch-icon {
-  width: 15px;
-  height: 15px;
+  width: 16px;
+  height: 16px;
   flex: none;
   filter: var(--mine-tone);
 }
 
 .live-staff-home .switch-btn:active,
 .live-staff-home .switch-btn.bc-muted {
-  background: transparent;
+  background: var(--access-tint);
   opacity: 0.65;
 }
 
 .live-staff-home .mine-avatar {
+  position: relative;
   width: 56px;
   height: 56px;
   flex: none;
@@ -582,6 +627,7 @@
   border: 0;
 }
 
+.care-second.live-staff-home .mine-access,
 .care-second.live-staff-home .mine-menu {
   border-radius: 12px;
 }
@@ -717,20 +763,17 @@
   background: transparent;
   color: var(--care-muted);
   font-size: 11px;
-  line-height: 1.25;
-}
-
-.live-staff-home .staff-tabbar-item:active {
-  opacity: 0.72;
+  line-height: 15px;
 }
 
 .live-staff-home .staff-tabbar-item.active {
   color: var(--care-brand);
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .live-staff-home .tab-icon-wrap {
   position: relative;
+  flex: none;
   width: 24px;
   height: 24px;
   display: flex;
@@ -742,6 +785,11 @@
   position: relative;
   box-sizing: border-box;
   color: currentColor;
+  transition: transform 100ms cubic-bezier(.2,.8,.2,1);
+}
+
+.live-staff-home .staff-tabbar-item:active .tab-glyph {
+  transform: scale(.95);
 }
 
 .live-staff-home .glyph-work {
@@ -850,6 +898,7 @@
 
 .live-staff-home .tab-text {
   max-width: 100%;
+  text-align: center;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -897,7 +946,7 @@
 }
 
 .care-second.live-staff-home .staff-tabbar-item.active {
-  color: var(--care-brand);
+  color: #b94711;
 }
 
 /* Explicit Theme C overrides over work.scss */
@@ -927,7 +976,7 @@
 }
 
 .care-third.live-staff-home .staff-hero {
-  margin: 10px var(--care-gutter);
+  margin: var(--care-gutter);
   border-radius: var(--care-radius);
   background: var(--care-hero);
 }
@@ -939,16 +988,12 @@
 }
 
 .care-third.live-staff-home .staff-tabbar-item.active {
-  color: var(--care-brand);
+  color: #0b6f6a;
 }
 
 @media (max-width: 350px) {
   .live-staff-home .staff-hero {
     padding: 16px 12px 12px;
-  }
-
-  .live-staff-home .staff-hero.mine-header {
-    padding: 0 0 0 12px;
   }
 
   .live-staff-home .mine-avatar {
@@ -958,10 +1003,7 @@
 
   .live-staff-home .mine-hero {
     gap: 8px;
-  }
-
-  .live-staff-home .switch-face {
-    padding: 8px;
+    padding-left: 12px;
   }
 
   .live-staff-home .work-card {
@@ -987,8 +1029,13 @@
   .live-staff-home .bc-primary,
   .live-staff-home .bc-line,
   .live-staff-home .staff-tabbar-item,
+  .live-staff-home .tab-glyph,
   .live-staff-home .summary-cell {
     transition: none;
+  }
+
+  .live-staff-home .staff-tabbar-item:active .tab-glyph {
+    transform: none;
   }
 }
 /* #endif */

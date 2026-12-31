@@ -72,7 +72,7 @@ const failed = reactive({})
 
 <style scoped>
 .people-list { padding:0 24rpx calc(24rpx + env(safe-area-inset-bottom)); color:#272d32; overflow-wrap:anywhere; }
-.person-card { padding:28rpx 26rpx 10rpx; margin-bottom:20rpx; background:white; border-radius:18rpx; box-shadow:0 5rpx 20rpx #293a4208; }
+.person-card { padding:28rpx 26rpx 10rpx; margin-bottom:var(--care-gutter, 24rpx); background:white; border-radius:18rpx; box-shadow:0 5rpx 20rpx #293a4208; }
 .person-card:first-child { border-radius:0 0 18rpx 18rpx; }
 .card-main { display:flex; align-items:flex-start; gap:22rpx; }
 .portrait { flex:none; width:max(50px,112rpx); }
@@ -94,7 +94,7 @@ const failed = reactive({})
 .price text { font-size:max(12px,25rpx); font-weight:500; margin-left:4rpx; }
 .buttons { margin-left:auto; }
 .ask,.choose { display:flex; align-items:center; justify-content:center; position:relative; min-height:44px; min-width:44px; padding:0 24rpx; font-size:max(13px,26rpx); font-weight:550; color:#147875; isolation:isolate; }
-.ask::before,.choose::before { content:''; position:absolute; z-index:-1; inset:5px 0; border-radius:99rpx; border:1px solid #93d6cf; }
+.ask::before,.choose::before { content:''; position:absolute; z-index:-1; inset:5px 0; border-radius:var(--care-button-radius, 999px); border:1px solid #93d6cf; }
 .choose { color:white; padding-inline:32rpx; }
 .choose::before { background:linear-gradient(106deg,#47beb1,#31abb3); border:none; }
 .pressed { opacity:.74; }

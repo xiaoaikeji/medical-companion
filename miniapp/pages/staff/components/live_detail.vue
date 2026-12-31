@@ -625,7 +625,7 @@ const heroSubtitle = computed(() => {
 
 .care-third.live-staff-detail {
   .detail-hero {
-    margin: 20rpx var(--care-gutter);
+    margin: var(--care-gutter);
     padding: 32rpx;
     background: var(--care-hero);
     border-radius: var(--care-radius);

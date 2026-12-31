@@ -147,7 +147,7 @@ watch(() => props.groups, () => { missing.value = {} })
 .plus { font-size:31rpx; font-weight:650; color:#ca5c23; margin-bottom:12rpx; }
 .spacer { height:144rpx; }
 .bar { position:fixed; left:0; right:0; padding:35rpx 42rpx 13rpx; bottom:calc(max(49px,108rpx) + env(safe-area-inset-bottom)); background:white; border-radius:34rpx 34rpx 0 0; box-shadow:0 -4rpx 28rpx #4037110c; z-index:4; }
-.pick,.empty .empty-action { border:0; line-height:max(44px,96rpx); font-size:35rpx; border-radius:60rpx; color:white; background:#ed752d; }
+.pick,.empty .empty-action { border:0; line-height:max(44px,96rpx); font-size:35rpx; border-radius:var(--care-button-radius, 999px); color:white; background:#ed752d; }
 .pressed { opacity:.72; }
 .pick::after,.empty .empty-action::after { border:0; }
 .empty .empty-action { width:60%; font-size:30rpx; margin-top:28rpx; }

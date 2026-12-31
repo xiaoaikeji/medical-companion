@@ -185,7 +185,7 @@ onPullDownRefresh(async () => {
     :notice="area ? serviceAreas?.notice : ''" :loading="directory.status?.kind === 'loading'"
     @select="select" @service="openService" @retry="retry" @prices="openDirectory" @feedback="openFeedback"
     @choose="openAreas" @cancel="closeAreas" @confirm="selectArea">
-    <custom-home-carousel v-if="banners.length" :items="banners" />
+    <custom-home-carousel v-if="banners.length" :items="banners" inset />
   </home-third>
   <!-- #endif -->
   <!-- #ifdef PEIZHEN_PREVIEW -->
@@ -221,14 +221,17 @@ onPullDownRefresh(async () => {
 /* #ifndef PEIZHEN_PREVIEW */
 .notice { border-radius: 22rpx; background: #fff; }
 .copy { display: block; white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 16rpx; line-height: 1.65; }
-.areas,.area-row,.announcement { margin:0 12px; color:#385747; font-size:14px; }
-.announcement { margin-top:10px; padding:13px; }
+.areas,.area-row,.announcement { margin:var(--care-gutter, 12px) var(--care-gutter, 12px) 0; color:#385747; font-size:14px; }
+.areas .area-row { margin:0; }
+.announcement { padding:13px; }
 .announcement .subtitle { font-weight:600; color:#1a5a47; }
 .area-row { display: flex; align-items: center; min-height: 44px; gap: 20rpx; }
 .area-hint { color: #586966; font-size: 26rpx; }
 .area-value { flex: 1; min-width: 0; font-size: 30rpx; font-weight: 600; overflow-wrap: anywhere; }
 .area-action { color: #176b51; font-size: 28rpx; min-height: 44px; line-height: 44px; }
-.area-action { padding: 0 12rpx; margin: 0; background: white; }
-.area-hint { padding: 18rpx 0 0; line-height: 1.5; }
+.area-action { flex:none; padding: 0 14px; margin: 0; background: white; border-radius: var(--care-button-radius, 999px); }
+.area-action::after { border:0; }
+.area-hint + .area-hint { padding-top: 8px; }
+.area-hint { line-height: 1.5; }
 /* #endif */
 </style>

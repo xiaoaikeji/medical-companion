@@ -62,8 +62,11 @@ function confirm() {
 </template>
 
 <style scoped>
-.action { min-height:44px; display:flex; align-items:center; justify-content:center; background:linear-gradient(108deg,#eb722a,#ef8035); color:white; border-radius:99rpx; font-size:34rpx; width:69%; margin:60rpx auto 0; line-height:88rpx; }
+.action { min-height:44px; display:flex; align-items:center; justify-content:center; background:linear-gradient(108deg,#eb722a,#ef8035); color:white; border-radius:var(--care-button-radius, 999px); font-size:34rpx; width:69%; margin:60rpx auto 0; line-height:88rpx; }
 .press { opacity:.72; }
+.action[aria-disabled="true"].press { opacity:1; }
+.action:not([aria-disabled="true"]) { transition:opacity 110ms cubic-bezier(.2,.8,.2,1),transform 110ms cubic-bezier(.2,.8,.2,1); }
+.action:not([aria-disabled="true"]).press { transform:scale(.985); }
 .veil,.drawer { position:fixed; left:0; right:0; bottom:0; z-index:12; }
 .veil { top:0; background:rgba(0,0,0,.55); }
 .drawer { background:white; height:64vh; border-radius:42rpx 42rpx 0 0; display:flex; flex-direction:column; color:#303337; box-sizing:border-box; padding:70rpx 0 max(22rpx,env(safe-area-inset-bottom)); animation:up .21s ease-out; }
@@ -77,5 +80,9 @@ function confirm() {
 .confirm { width:95%; margin:16rpx auto 0; font-size:30rpx; font-weight:600; }
 .confirm::after { border:0; }
 @keyframes up { from { transform:translateY(100%); } }
-@media (prefers-reduced-motion:reduce) { .drawer { animation:none; } }
+@media (prefers-reduced-motion:reduce) {
+  .drawer { animation:none; }
+  .action:not([aria-disabled="true"]) { transition:none; }
+  .action:not([aria-disabled="true"]).press { transform:none; }
+}
 </style>

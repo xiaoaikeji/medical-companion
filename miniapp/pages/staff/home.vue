@@ -402,10 +402,10 @@ onPullDownRefresh(async () => {
       <!-- 我的 -->
       <template v-else>
         <view class="staff-hero mine-header">
-          <image v-if="thirdAppearance" class="mine-scene" src="/static/care/profile/clinic.svg" mode="aspectFit" aria-hidden="true" />
-          <image v-else-if="secondAppearance" class="mine-scene" src="/static/care/profile/dawn.svg" mode="aspectFit" aria-hidden="true" />
-          <image v-else class="mine-scene mine-lake" src="/static/care/profile/lake.svg" aria-hidden="true" />
           <view class="mine-hero">
+            <image v-if="thirdAppearance" class="mine-scene" src="/static/care/profile/clinic.svg" mode="aspectFit" aria-hidden="true" />
+            <image v-else-if="secondAppearance" class="mine-scene" src="/static/care/profile/dawn.svg" mode="aspectFit" aria-hidden="true" />
+            <image v-else class="mine-scene mine-lake" src="/static/care/profile/lake.svg" aria-hidden="true" />
             <view class="mine-avatar">
               <image
                 v-if="avatarUrl && !avatarBroken"
@@ -419,21 +419,36 @@ onPullDownRefresh(async () => {
             </view>
             <view class="hero-identity">
               <text class="hero-name">{{ displayName }}</text>
+            </view>
+          </view>
+        </view>
+
+        <view class="bc-card mine-access">
+          <view class="mine-state">
+            <view class="mine-state-icon" :class="{ resting: isResting }">
+              <image
+                class="mine-state-image"
+                :src="isResting ? '/static/care/profile/time.svg' : '/static/care/profile/done.svg'"
+                mode="aspectFit"
+                aria-hidden="true"
+              />
+            </view>
+            <view class="mine-state-copy">
               <view class="mine-status">
                 <text class="role-pill" :class="{ resting: isResting }">{{ statusLabel }}</text>
               </view>
-              <view v-if="statusSubtext" class="hero-sub">{{ statusSubtext }}</view>
+              <view class="hero-sub">{{ statusSubtext || '当前正常接收新派单' }}</view>
             </view>
-            <view
-              class="switch-btn"
-              :class="{ 'bc-muted': switchingRole }"
-              aria-role="button"
-              @tap="requestSwitchBack"
-            >
-              <view class="switch-face">
-                <image class="switch-icon" src="/static/care/profile/swap.svg" mode="aspectFit" aria-hidden="true" />
-                <text>{{ switchingRole ? '正在切回用户端…' : '切回用户端' }}</text>
-              </view>
+          </view>
+          <view
+            class="switch-btn"
+            :class="{ 'bc-muted': switchingRole }"
+            aria-role="button"
+            @tap="requestSwitchBack"
+          >
+            <view class="switch-face">
+              <image class="switch-icon" src="/static/care/profile/swap.svg" mode="aspectFit" aria-hidden="true" />
+              <text>{{ switchingRole ? '正在切回用户端…' : '切回用户端' }}</text>
             </view>
           </view>
         </view>

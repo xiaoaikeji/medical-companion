@@ -35,30 +35,45 @@
   align-items: center;
   justify-content: center;
   gap: 6px;
-  padding: 0 8px;
+  box-sizing: border-box;
+  padding: 10px 8px;
   font-size: 14px;
   font-weight: 500;
   color: var(--lc-muted);
 }
 
 .lc-tab.is-active {
-  color: var(--lc-accent);
+  color: #16614d;
   font-weight: 650;
 }
 
-.lc-tab.is-active::after {
+.lc-tab::after {
   content: '';
   position: absolute;
-  left: 24%;
-  right: 24%;
-  bottom: 0;
+  left: 50%;
+  bottom: 5px;
+  width: 20px;
   height: 3px;
   border-radius: 3px;
-  background: var(--care-brand);
+  background: #2b8a6e;
+  pointer-events: none;
+  opacity: 0;
+  transform: translateX(-50%) scaleX(0.92);
+  transition: opacity 90ms cubic-bezier(0.2, 0.8, 0.2, 1), transform 90ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+
+.lc-tab.is-active::after {
+  opacity: 1;
+  transform: translateX(-50%) scaleX(1);
+  transition-duration: 140ms;
+}
+
+.lc-tab:active {
+  opacity: 0.76;
 }
 
 .lc-body {
-  padding: 12px var(--care-gutter) 8px;
+  padding: var(--care-gutter) var(--care-gutter) 8px;
 }
 
 .lc-helper {
@@ -71,7 +86,7 @@
 .lc-list {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: var(--care-gutter);
 }
 
 .lc-card {
@@ -414,10 +429,24 @@
 }
 
 .live-cards-page.care-second .care-header {
-  border-bottom: 1px solid #f2ebe1;
+  border-bottom: 0;
 }
 
-.live-cards-page.care-second .lc-tab.is-active::after {
+.live-cards-page.care-second .lc-tabs-wrap {
+  background: #ffffff;
+  border-bottom: 0;
+}
+
+.live-cards-page.care-second .lc-tab {
+  color: #746a62;
+}
+
+.live-cards-page.care-second .lc-tab.is-active {
+  color: #b94711;
+}
+
+.live-cards-page.care-second .lc-tab::after {
+  width: 22px;
   background: #e76f28;
 }
 
@@ -474,7 +503,7 @@
   gap: 0;
   border-radius: 10px 10px 0 0;
   overflow: hidden;
-  background: linear-gradient(102deg, #65c6b6, #53bfc6);
+  background: linear-gradient(102deg, #167a70, #12767e);
 }
 
 .live-cards-page.care-third .lc-tab {
@@ -483,15 +512,11 @@
 
 .live-cards-page.care-third .lc-tab.is-active {
   background: #ffffff;
-  color: #147875;
+  color: #0b746f;
 }
 
-.live-cards-page.care-third .lc-tab.is-active::after {
-  left: 34%;
-  right: 34%;
-  bottom: 4px;
-  height: 3px;
-  background: #52bfc0;
+.live-cards-page.care-third .lc-tab::after {
+  background: #0b746f;
 }
 
 .live-cards-page.care-third .lc-detail {
@@ -546,6 +571,12 @@
 
 @media (prefers-reduced-motion: reduce) {
   .lc-chevron {
+    transition: none;
+  }
+
+  .lc-tab::after,
+  .lc-tab.is-active::after {
+    transform: translateX(-50%);
     transition: none;
   }
 }

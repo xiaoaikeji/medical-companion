@@ -525,7 +525,7 @@ const emit = defineEmits([
   min-height: 44px;
   min-width: 56px;
   padding: 0 12px;
-  border-radius: 999px;
+  border-radius: var(--care-button-radius, 999px);
   border: 1px solid rgba(255, 255, 255, 0.55);
   background: rgba(0, 0, 0, 0.14);
   color: #fff;
@@ -604,7 +604,7 @@ const emit = defineEmits([
 }
 
 .ls-notice {
-  margin: 10px var(--care-gutter) 0;
+  margin: var(--care-gutter) var(--care-gutter) 0;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -758,7 +758,7 @@ const emit = defineEmits([
   flex: none;
   min-height: 44px;
   padding: 0 14px;
-  border-radius: 10px;
+  border-radius: var(--care-button-radius, 999px);
   border: 1px solid var(--care-link);
   background: #fff;
   color: var(--care-link);

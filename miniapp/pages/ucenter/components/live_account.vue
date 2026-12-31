@@ -199,10 +199,6 @@ const nicknameHint = computed(() => {
   padding-bottom: calc(36rpx + env(safe-area-inset-bottom));
   overflow-wrap: anywhere;
 }
-.notice-banner {
-  margin-top: 20rpx;
-  margin-bottom: 4rpx;
-}
 .tone-success {
   background: #e7f6ed;
   color: #19684d;
@@ -345,9 +341,6 @@ const nicknameHint = computed(() => {
   --avatar-ink: #b9b5b0;
 }
 .live-second .bc-card {
-  margin-left: 0;
-  margin-right: 0;
-  border-radius: 0;
   padding-left: 32rpx;
   padding-right: 32rpx;
 }

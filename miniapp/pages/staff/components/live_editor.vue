@@ -499,6 +499,7 @@ function unknownIds(services, ids) {
 }
 .midnight-btn {
   flex: none;
+  margin-left: auto; /* 换行时仍靠右，对齐结束时间 */
   min-height: 44px;
   padding: 0 10px;
   border-radius: 10px;
@@ -511,8 +512,11 @@ function unknownIds(services, ids) {
   white-space: nowrap;
 }
 .midnight-btn.active {
-  background: var(--care-brand);
+  background: var(--care-link);
   color: white;
+}
+.midnight-btn.bc-press {
+  box-shadow: inset 0 0 0 1px var(--care-link);
 }
 .service-box {
   margin-top: 6px;

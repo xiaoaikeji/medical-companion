@@ -1,4 +1,8 @@
 // 预览和已接入接口的页面共用，只在显式选用第三套外观的容器中生效。
+.care-page.orders-third, .care-page.order-third, .care-page.adjust-third,
+.care-page.people-third, .care-page.saved-third, .care-page.shared-third, .care-page.detail-third {
+  --care-gutter: 24rpx;
+}
 .care-third {
   --care-brand: #107c78;
   --care-accent: #118783;
@@ -28,18 +32,17 @@
   .bc-title { color: var(--care-text); font-size: 16px; border: 0; padding: 0; line-height: 1.45; }
   .bc-head { font-size: 18px; }
   .bc-note, .dev { color: var(--care-muted); line-height: 1.6; }
-  .bc-card { margin-top: 20rpx; margin-bottom: 20rpx; }
-  .bc-hero { margin: 20rpx var(--care-gutter); padding: 32rpx; background: var(--care-hero); border-radius: var(--care-radius); }
+  .bc-hero { margin: var(--care-gutter); padding: 32rpx; background: var(--care-hero); border-radius: var(--care-radius); }
   .bc-sub { color: #e7fffc; font-size: 13px; }
   .bc-row { color: var(--care-text); border-color: var(--care-border); font-size: 14px; min-height: 48px; }
   .bc-row input, .bc-input { color: var(--care-text); }
   .bc-alert { color: #85400d; background: #fff4e6; }
   .bc-bad { color: #b5412c; }
-  .bc-primary, .bc-line { min-height: 44px; text-align: center; border-radius: 48rpx; }
+  .bc-primary, .bc-line { min-height: 44px; text-align: center; }
   .bc-line { color: var(--care-link); border-color: #a2d9d5; }
   .bc-bar { box-shadow: 0 -5rpx 20rpx #22334408; }
   .bc-chip { color: #47596a; background: #f2f5f8; min-height: 40px; font-size: 13px; }
-  .bc-chip.bc-on { background: var(--care-tint); color: var(--care-link); box-shadow: inset 0 0 0 1px #8acdc6; font-weight: 600; }
+  .bc-chip.bc-on { background: var(--care-tint); color: var(--care-link); box-shadow: inset 0 0 0 1px #2f9a92; font-weight: 600; }
   .bc-default-avatar, .bc-empty-photo, .bc-tag { color: var(--care-link); background: var(--care-tint); }
   &.care-work {
     color: var(--care-text);

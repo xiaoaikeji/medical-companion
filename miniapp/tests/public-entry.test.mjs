@@ -25,10 +25,11 @@ function mount(lab = { closed: true, epoch: 1, successor: 'new' }, target = {}, 
     consume() { return false },
     wx: {
       openPrivacyContract() {},
-      getPrivacySetting({ success, fail }) {
+      requirePrivacyAuthorize({ success, fail }) {
         if (state.privacy === 'error') return fail(Error('读取失败'))
         if (state.privacy === 'pending') { state.resume = () => success({}); return }
-        success({ needAuthorization: state.privacy === 'ask' })
+        if (state.privacy === 'ask') return fail({ errMsg: 'requirePrivacyAuthorize:fail privacy permission is not authorized' })
+        success({})
       },
     },
     async signIn() {
@@ -39,7 +40,7 @@ function mount(lab = { closed: true, epoch: 1, successor: 'new' }, target = {}, 
     openEnterpriseChat() { state.chats++ },
   }
   const page = runInNewContext(script('pages/ucenter/login.vue') +
-    '\n;({ login, rejectPrivacy, privacyVisible, register, feedback, buttonText, loginBlocked, loginClass, careLogin })', api)
+    '\n;({ login, register, feedback, buttonText, loginBlocked, loginClass, careLogin })', api)
   load(target)
   return { ...page, lab, state, unload, hide: () => hide?.() }
 }
@@ -52,8 +53,8 @@ test('B05 隐私读取失败、拒绝和登录失败均保留重注要求，重�
     assert.equal(v.buttonText.value, '确认重新注册')
     await v.login()
     if (reason === 'ask') {
-      assert.ok(v.privacyVisible.value)
-      v.rejectPrivacy()
+      assert.equal(v.state.calls, 0)
+      assert.equal(v.register.value, null)
       assert.equal(v.state.returns, 1)
     }
     assert.equal(v.lab.closed, true, reason)
@@ -118,9 +119,6 @@ test('C 登录只走原有隐私回调，拒绝或关闭不登录，重进后主
   assert.equal(first.careLogin.value, false)
   first.state.privacy = 'ask'
   await first.login()
-  assert.equal(first.privacyVisible.value, true)
-  await first.login()
-  first.rejectPrivacy()
   first.unload()
   assert.equal(first.state.calls, 0)
   assert.equal(first.state.returns, 1)
@@ -134,16 +132,14 @@ test('C 登录只走原有隐私回调，拒绝或关闭不登录，重进后主
   await pending
   assert.equal(second.state.calls, 0)
   const retry = mount(lab, {}, 'C')
-  retry.state.privacy = 'ask'
-  await retry.login()
-  retry.privacyVisible.value = false // 微信发回同意事件，只关闭指引
   retry.state.privacy = 'clear'
   assert.equal(retry.state.calls, 0)
   await retry.login()
   assert.equal(retry.state.calls, 1)
   assert.equal(retry.state.returns, 1)
   const login = read('pages/ucenter/login.vue')
-  assert.match(login, /open-type="agreePrivacyAuthorization"/)
+  assert.match(login, /wx\.requirePrivacyAuthorize\(/)
+  assert.doesNotMatch(login, /agreePrivacyAuthorization|privacy-(dialog|mask)|onNeedPrivacyAuthorization/)
   assert.doesNotMatch(login, /getPhoneNumber|bindPhone|手机号快捷登录/i)
 })
 

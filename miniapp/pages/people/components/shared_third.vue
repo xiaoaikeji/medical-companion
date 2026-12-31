@@ -64,21 +64,21 @@ const hasPrice = price => Number.isFinite(price) && price >= 0
 </template>
 
 <style scoped>
-.shared-list { padding:20rpx 24rpx 0; color:#272d32; font-size:max(12px,24rpx); line-height:1.5; overflow-wrap:anywhere; }
-.hero { position:relative; overflow:hidden; border-radius:20rpx; background:#fff0da; margin-bottom:20rpx; }
+.shared-list { padding:var(--care-gutter, 24rpx) var(--care-gutter, 24rpx) 0; color:#272d32; font-size:max(12px,24rpx); line-height:1.5; overflow-wrap:anywhere; }
+.hero { position:relative; overflow:hidden; border-radius:20rpx; background:#fff0da; margin-bottom:var(--care-gutter, 24rpx); }
 .hero-img { position:absolute; top:0; right:0; width:53%; height:100%; }
 .hero-body { position:relative; padding:22rpx 30rpx; min-height:212rpx; display:flex; flex-direction:column; justify-content:center; color:#613911; background:linear-gradient(90deg,#fff0da 45%,#fff0da00 63%); }
 .plain .hero-body { background:linear-gradient(115deg,#fff0da,#ffdaa5); }
 .hero-title { font-size:max(17px,38rpx); font-weight:650; line-height:1.35; }
 .hero-sub { margin-top:8rpx; }
-.card { background:white; border-radius:20rpx; padding:24rpx; margin-bottom:20rpx; }
+.card { background:white; border-radius:20rpx; padding:24rpx; margin-bottom:var(--care-gutter, 24rpx); }
 .location { padding-top:18rpx; }
 .city-row { display:flex; gap:16rpx; align-items:center; min-height:44px; }
 .city-main,.info { flex:1; min-width:0; }
 .city-label,.item-desc,.meta,.unit { color:#5b6773; }
 .city-value { font-size:max(16px,34rpx); font-weight:650; }
 .city-action,.item-tag { color:#126e6b; background:#e2f5f1; }
-.city-action { flex:none; padding:10rpx 22rpx; border-radius:40rpx; font-weight:550; }
+.city-action { flex:none; padding:10rpx 22rpx; border-radius:var(--care-button-radius, 999px); font-weight:550; }
 .notice { margin-top:14rpx; padding-top:14rpx; border-top:1px solid #edf2f3; color:#536b6a; }
 .section-title { font-weight:650; font-size:max(15px,30rpx); margin:30rpx 4rpx 16rpx; }
 .service-card { display:flex; gap:22rpx; align-items:flex-start; }
@@ -92,7 +92,7 @@ const hasPrice = price => Number.isFinite(price) && price >= 0
 .item-footer { margin-top:16rpx; }
 .price { color:#e16621; font-weight:650; font-size:max(17px,34rpx); }
 .unit { font-size:max(12px,24rpx); font-weight:400; }
-.action { margin-left:auto; color:white; background:#10807a; border-radius:40rpx; padding:10rpx 22rpx; }
+.action { margin-left:auto; color:white; background:#10807a; border-radius:var(--care-button-radius, 999px); padding:10rpx 22rpx; }
 .note { background:#e9f8f6; color:#126e6b; }
 .pressed { opacity:.76; }
 </style>

@@ -669,7 +669,7 @@ function scenario(e) {
 .entitlement { padding:22rpx 32rpx; font-size:max(13px,26rpx); gap:12rpx; }
 .source { font-size:max(12px,23rpx); color:var(--care-muted); }
 .pending { margin-top:18rpx; min-height:48px; color:#784219; }
-.tiers { margin-top:20rpx; padding:0 30rpx; }
+.tiers { margin-top:var(--care-gutter); padding:0 30rpx; }
 .tiers-title { padding:28rpx 0 0; font-size:max(17px,34rpx); font-weight:650; }
 .upgrade {
   gap:18rpx;
@@ -739,7 +739,7 @@ function scenario(e) {
   text:first-child { color:var(--care-text); font-weight:550; }
 }
 .ticket {
-  background:white; margin:22rpx var(--care-gutter); border-radius:18rpx;
+  background:white; margin:var(--care-gutter); border-radius:18rpx;
   --ticket-ink:#c05213; --ticket-edge:#f4cea4; --ticket-paper:#fff5e8;
 }
 .ticket-body {

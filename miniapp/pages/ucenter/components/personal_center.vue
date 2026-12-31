@@ -41,7 +41,7 @@ const orderLinks = [
 </script>
 
 <template>
-  <view class="care-page center" :class="'theme-' + theme">
+  <view class="care-page center" :class="['theme-' + theme, { 'care-second': theme === 'B', 'care-third': theme === 'C' }]">
     <view class="care-header"><custom-page-header title="我的" :inverse="theme === 'A'" :back="back" /></view>
     <view class="hero">
       <view class="person" :class="{ stacked: staffLabel && roleShortcut && ready && !actions.includes('settings') }">
@@ -187,8 +187,8 @@ const orderLinks = [
 .perks,.order-links { display:flex; text-align:center; }
 .perk,.oentry { flex:1; display:flex; flex-direction:column; align-items:center; gap:6px; font-size:13px; }
 .perk image,.oentry image { width:26px; height:26px; }
-.content { padding:0 12px 20px; }
-.section,.logout { background:white; border-radius:var(--radius); margin-top:11px; }
+.content { padding:0 var(--care-gutter) 20px; }
+.section,.logout { background:white; border-radius:var(--radius); margin-top:var(--care-gutter); }
 .orders { padding:0 0 13px; }
 .orders-header { padding-right:18px; color:var(--muted); }
 .heading { font-size:16px; line-height:46px; font-weight:600; padding-left:16px; color:var(--ink); }
@@ -214,7 +214,9 @@ const orderLinks = [
 .mn { min-width:0; overflow-wrap:anywhere; word-break:break-all; line-height:1.45; }
 .menu-item .mn { display:-webkit-box; -webkit-box-orient:vertical; -webkit-line-clamp:2; overflow:hidden; }
 .touch { opacity:.6; }
-.logout { margin-top:15px; line-height:48px; text-align:center; color:#b84232; font-size:15px; }
+.logout { line-height:48px; text-align:center; color:#b84232; font-size:15px; }
+.mi.touch,.oentry.touch,.orders-header.touch { opacity:.72; }
+.logout.touch { opacity:1; background:#faf0ee; }
 
 .theme-A .hero { border-radius:0 0 22px 22px; background:var(--top); color:#fff; }
 .theme-A .person { background:linear-gradient(110deg,#155746 12%,#288063); }
@@ -235,7 +237,7 @@ const orderLinks = [
 .theme-B .switch,.theme-A .switch { margin-left:auto; }
 .theme-B .guide { width:85px; height:98px; right:8%; }
 .theme-B .sub { color:#945c30; }
-.theme-B .wallet { margin:-10px 12px 0; background:white; border-radius:var(--radius); overflow:hidden; position:relative; }
+.theme-B .wallet { margin:-10px var(--care-gutter) 0; background:white; border-radius:var(--radius); overflow:hidden; position:relative; }
 .theme-B .vip { height:46px; padding:0 18px 0 15px; font-size:15px; gap:8px; background:linear-gradient(104deg,#ffdda6,#fff0d6); }
 .theme-B .vip image { width:22px; height:22px; }
 .theme-B .perks { padding:15px 0; }
@@ -247,7 +249,7 @@ const orderLinks = [
 
 .theme-C { --top:#fff; --paper:#f2f5f8; --ink:#192f3b; --muted:#596d7b; --radius:12px;
   --tone:brightness(0) saturate(100%) invert(39%) sepia(56%) saturate(660%) hue-rotate(128deg) brightness(89%); }
-.theme-C .hero { margin:11px 12px 0; background:white; border-radius:var(--radius); }
+.theme-C .hero { margin:var(--care-gutter) var(--care-gutter) 0; background:white; border-radius:var(--radius); }
 .theme-C .person { padding:0 15px; background:linear-gradient(120deg,#f2fffc,#ccefe9); }
 .theme-C .umain { max-width:66%; }
 .theme-C .switch { margin-left:auto; margin-right:-15px; }

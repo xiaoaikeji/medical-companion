@@ -123,7 +123,7 @@ const fallback = ref(false)
 .duration { color:#486164; margin-top:10rpx; font-size:26rpx; }
 .more,.city { color:#137574; font-size:max(13px,26rpx); gap:12rpx; min-height:44px; }
 .more::after,.value::after { content:''; flex:none; width:11rpx; height:11rpx; border-top:3rpx solid; border-right:3rpx solid; transform:rotate(45deg); }
-.sheet { margin:0 24rpx 22rpx; padding:0 32rpx 8rpx; background:white; border-radius:30rpx; }
+.sheet { margin:0 24rpx 24rpx; padding:0 32rpx 8rpx; background:white; border-radius:30rpx; }
 .head { justify-content:space-between; gap:20rpx; min-height:104rpx; }
 .caption { font-weight:650; font-size:33rpx; gap:14rpx; }
 .caption::before { content:''; width:9rpx; height:29rpx; background:linear-gradient(#45c8bb,#3dacb2); border-radius:8rpx; }
@@ -142,7 +142,7 @@ const fallback = ref(false)
 .hint,.warning { margin-top:-8rpx; }
 .warning,.alert { color:#b5431c; }
 .value.warning { margin:0; padding:0; font-size:inherit; }
-.alert { margin:0 24rpx 20rpx; background:#fff4e6; border-radius:18rpx; padding:22rpx 28rpx; font-size:27rpx; }
+.alert { margin:0 24rpx 24rpx; background:#fff4e6; border-radius:18rpx; padding:22rpx 28rpx; font-size:27rpx; }
 .remark-label { min-height:0; padding-top:26rpx; }
 .remark { box-sizing:border-box; width:100%; min-height:122rpx; line-height:1.6; font-size:28rpx; padding:20rpx; background:#f6f7fa; border-radius:16rpx; margin-bottom:24rpx; }
 .terms { padding-bottom:22rpx; }

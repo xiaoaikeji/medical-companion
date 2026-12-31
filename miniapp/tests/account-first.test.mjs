@@ -41,8 +41,8 @@ test('三个外观使用同一份真实菜单和原组件，未开放入口和�
   assert.match(mine, /custom-account-avatar/)
   assert.match(mine, /custom-phone-authorization/)
   assert.match(mine, /custom-appearance-tab-bar v-if="showBar"/)
-  assert.match(login, /care-logo[\s\S]*watermark\.png/)
-  assert.match(login, /\.care-login \.permission \.login-button/)
+  assert.match(login, /class="brand-lockup"[\s\S]*companion-mark\.svg[\s\S]*小艾陪诊/)
+  assert.match(login, /:class="\[loginClass, themeClass,/)
   assert.doesNotMatch(login, /getPhoneNumber|bindPhone|本机体验|体验登录|重新注册/)
   for (const source of [mine, index, login, live('organization')]) {
     assert.doesNotMatch(source, /@\/mock\/|store\/(local|catalog|account|orders)|开发预览|进入工作台|切换身份|我的卡券/)
@@ -65,6 +65,31 @@ test('三个外观使用同一份真实菜单和原组件，未开放入口和�
   assert.match(mine, /familyReady[\s\S]*tabbar\/b-profile\.svg[\s\S]*常用就诊人/)
   assert.match(index, /:family-ready="familyReady" @family="openFamily"/)
   for (const name of ['person','favorite','about','arrow','mobile','document']) assert.ok(readFileSync(new URL('..' + careIcons[name], import.meta.url)).length)
+})
+
+test('正式版登录页三种外观各用本主题色，共用品牌标识和按钮圆角', () => {
+  for (const [theme, classes] of [
+    ['A', 'care-page theme-A'], ['B', 'care-page care-second theme-B'], ['C', 'care-page care-third theme-C'],
+  ]) {
+    const p = page('login', 'themeClass, careLogin, buttonText', {
+      firstAppearance: ref(theme === 'A'), secondAppearance: ref(theme === 'B'), thirdAppearance: ref(theme === 'C'),
+    })
+    assert.equal(p.themeClass.value, classes)
+    assert.equal(p.careLogin.value, theme === 'A')
+    assert.equal(p.buttonText.value, '微信登录')
+  }
+  const login = live('login')
+  assert.doesNotMatch(login, /watermark\.png|app-logo\.png|#5ba6e7|--appearance-/)
+  assert.match(login, /\.brand-mark \{[^}]*border-radius: 25%; background: var\(--care-brand\)/)
+  assert.match(login, /\.login-button \{[^}]*border-radius: var\(--care-button-radius/)
+  assert.match(login, /\.login-button \{[^}]*min-height: 50px/)
+  assert.match(login, /wx\.requirePrivacyAuthorize\(/)
+  assert.doesNotMatch(login, /privacy-(mask|dialog|reject|agree)|agreePrivacyAuthorization|onNeedPrivacyAuthorization|wx\.showModal/)
+  assert.match(login, /\.theme-A \.brand-lockup::after \{[^}]*var\(--care-gold\)/)
+  assert.match(login, /\.theme-B \.login-button \{ background: var\(--care-action\)/)
+  assert.match(login, /\.theme-C \.login-button \{ background: var\(--care-hero\)/)
+  assert.match(login, /env\(safe-area-inset-bottom\)/)
+  assert.ok(readFileSync(new URL('../static/ucenter/companion-mark.svg', import.meta.url)).length)
 })
 
 test('常用就诊人仅在当前应用 A 核实本人后打开，连点、换应用、未就绪均拦截', () => {
@@ -94,30 +119,63 @@ test('常用就诊人仅在当前应用 A 核实本人后打开，连点、换�
 })
 
 test('微信隐私拒绝不登录，再进入需主动登录，读取失败只重读本人资料，客服按原意图继续', async () => {
-  let needs = true, signIns = 0, reads = 0
+  let refuse = true, signIns = 0, reads = 0, prompts = 0
   const signedIn = ref(false)
-  const options = { signedIn, wx: { getPrivacySetting: ({ success }) => success({ needAuthorization: needs }), openPrivacyContract() {} },
+  const options = { signedIn, wx: { requirePrivacyAuthorize({ success, fail }) {
+      prompts++
+      if (refuse) fail({ errMsg: 'requirePrivacyAuthorize:fail privacy permission is not authorized' })
+      else success()
+    } },
     signIn: async () => { signIns++; signedIn.value = true; throw Object.assign(Error('offline'), { stage: 'profile' }) },
     readProfile: async () => { reads++ } }
-  const fields = 'login, rejectPrivacy, privacyVisible, careLogin, buttonText'
+  const fields = 'login, careLogin, buttonText'
   const first = page('login', fields, options)
   assert.equal(first.careLogin.value, true)
   await first.login()
-  first.rejectPrivacy()
+  assert.equal(prompts, 1)
   first.hooks.unload()
   assert.deepEqual(first.calls, ['back'])
   assert.equal(signIns, 0)
   const next = page('login', fields, options)
   next.hooks.load({ target: 'consultation' })
-  needs = next.privacyVisible.value = false
+  refuse = false
   assert.equal(signIns, 0)
   await next.login()
   assert.equal(next.buttonText.value, '重新读取')
   await next.login()
   assert.deepEqual([signIns, reads, ...next.calls], [1, 1, 'chat'])
-  const direct = page('login', fields, { getCurrentPages: () => [{}], signIn: async () => {} })
+  assert.equal(prompts, 2, '只重读资料时不重复请求授权')
+  const direct = page('login', fields, { wx: options.wx, getCurrentPages: () => [{}], signIn: async () => {} })
   await direct.login()
   assert.deepEqual(direct.calls, ['/pages/ucenter/index'])
+})
+
+test('微信原生授权只由主动点按触发，缺失、失败及返回后迟到的回调均不能继续登录', async () => {
+  for (const name of ['A', 'B', 'C']) {
+    let logins = 0, prompts = 0, complete
+    const wx = { requirePrivacyAuthorize({ success }) { prompts++; complete = success } }
+    const ctx = { wx, signIn: async () => { logins++ }, firstAppearance: ref(name === 'A'),
+      secondAppearance: ref(name === 'B'), thirdAppearance: ref(name === 'C') }
+    const p = page('login', 'login', ctx)
+    p.hooks.load({})
+    assert.equal(prompts, 0)
+    const pending = p.login()
+    await p.login()
+    assert.equal(prompts, 1)
+    p.hooks.unload()
+    complete()
+    await pending
+    assert.equal(logins, 0)
+    assert.deepEqual(p.calls, [])
+    for (const method of [{}, { requirePrivacyAuthorize: ({ fail }) => fail({ errMsg: 'service unavailable' }) }]) {
+      const retry = page('login', 'login, feedback, busy', { ...ctx, wx: method })
+      await retry.login()
+      assert.match(retry.feedback.value, /隐私授权/)
+      assert.equal(retry.busy.value, false)
+      assert.equal(logins, 0)
+      assert.deepEqual(retry.calls, [])
+    }
+  }
 })
 
 test('我的只传确认的展示字段，保留菜单显隐、排序和有效目标，不按名称配图', async () => {

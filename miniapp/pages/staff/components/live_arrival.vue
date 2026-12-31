@@ -1061,8 +1061,9 @@ const checkInButtonText = computed(() => {
   justify-content: center;
   min-height: 48px;
   padding: 10px 14px;
-  border-radius: 12px;
+  border-radius: var(--care-radius);
   text-align: left;
+  --care-press-scale: 1; /* 两行选项卡只变透明度，不缩放 */
 }
 .live-staff-arrival .contact-btn-label {
   font-size: 14px;
@@ -1137,9 +1138,6 @@ const checkInButtonText = computed(() => {
   .code-wrap {
     background: #faf8f6;
   }
-  .contact-btn {
-    border-radius: 10rpx;
-  }
   .absence-btn {
     border-color: #f3bd9e;
     color: #a63e28;
@@ -1149,7 +1147,7 @@ const checkInButtonText = computed(() => {
 
 .care-third.live-staff-arrival {
   .arrival-hero {
-    margin: 20rpx var(--care-gutter);
+    margin: var(--care-gutter);
     padding: 32rpx;
     border-radius: var(--care-radius);
     background: var(--care-hero);

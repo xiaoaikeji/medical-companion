@@ -1135,7 +1135,7 @@ const primaryBarLabel = computed(() => {
 
 .care-third.live-staff-service {
   .service-hero {
-    margin: 20rpx var(--care-gutter);
+    margin: var(--care-gutter);
     padding: 32rpx;
     background: var(--care-hero);
     border-radius: var(--care-radius);

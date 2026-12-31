@@ -55,6 +55,7 @@ page {
   --care-card: #fff;
   --care-shadow: #{$care-card-shadow};
   --care-radius: #{$care-card-radius};
+  --care-button-radius: 999px;
   --care-gutter: #{$care-gutter};
   --care-font: #{$care-font-base};
   --care-action: linear-gradient(135deg, var(--care-accent), var(--care-brand));
@@ -81,6 +82,7 @@ page {
   --care-gold: #ed702e;
   --care-border: #f1efeb;
   --care-radius: 12rpx;
+  --care-button-radius: 9rpx;
   --care-shadow: none;
   --care-gutter: 20rpx;
   --care-tint: #fff5e9;
@@ -91,12 +93,11 @@ page {
 }
 .care-second .care-header { background:white; color:var(--care-text); }
 .care-second .bc-title { border:0; padding-left:0; color:var(--care-text); }
-.care-second .bc-primary, .care-second .bc-line, .care-second .bc-chip { border-radius:9rpx; }
 .care-second .bc-line { color:var(--care-link); border-color:#f3bd9e; }
 .care-second .bc-row { color:var(--care-text); border-color:var(--care-border); }
 .care-second .bc-row input, .care-second .bc-input { color:var(--care-text); }
 .care-second .bc-chip { background:var(--care-background); color:var(--care-text); }
-.care-second .bc-on { background:var(--care-tint); color:var(--care-link); box-shadow:inset 0 0 0 1px #efac7c; }
+.care-second .bc-on { background:var(--care-tint); color:var(--care-link); box-shadow:inset 0 0 0 1px #d4763c; }
 .care-second .bc-note { color:var(--care-muted); }
 .care-second .bc-default-avatar, .care-second .bc-empty-photo { background:var(--care-tint); color:var(--care-link); }
 .care-page view { box-sizing: border-box; }

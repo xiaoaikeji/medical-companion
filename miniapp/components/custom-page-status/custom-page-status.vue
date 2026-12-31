@@ -122,8 +122,8 @@ const emit = defineEmits(['primary', 'secondary'])
 .care-state .status-title { font-size: 18px; color: var(--care-status-ink, #183e31); }
 .care-state .status-description { font-size: 13px; color: var(--care-status-muted, #60786d); max-width: 265px; }
 .care-state .status-actions { margin-top: 24px; width: 156px; max-width: 100%; }
+.care-state .status-action { border-radius: var(--care-button-radius, 999px); }
 .care-state .status-primary {
-  border-radius: 24px;
   background: var(--care-status-action, linear-gradient(115deg, #308869, #185840));
   line-height: 44px;
   min-height: 44px;
@@ -181,7 +181,7 @@ const emit = defineEmits(['primary', 'secondary'])
 .entry-second .status-title { color:var(--care-text); font-size:17px; }
 .entry-second .status-description { font-size:13px; color:var(--care-muted); max-width:265px; }
 .entry-second .status-actions { max-width:176px; gap:4px; }
-.entry-second .status-action { font-size:14px; min-height:44px; line-height:44px; border-radius:9rpx; }
+.entry-second .status-action { font-size:14px; min-height:44px; line-height:44px; border-radius:var(--care-button-radius, 9rpx); }
 .entry-second .status-secondary { background:transparent; color:var(--care-muted); }
 .entry-second .seal.pause .seal-mark { box-sizing:content-box; width:6px; height:15px; border:solid white; border-width:0 4px; }
 .entry-second .illustration { filter:none; transform:scale(.84); margin-bottom:4px; background:radial-gradient(ellipse closest-side,#ffe7ca,transparent); }
@@ -201,7 +201,7 @@ const emit = defineEmits(['primary', 'secondary'])
 .entry-third .status-title { color:#252f37; font-size:18px; }
 .entry-third .status-description { font-size:14px; color:#576777; line-height:1.6; }
 .entry-third .status-actions { gap:12px; max-width:420rpx; }
-.entry-third .status-action { border-radius:44px; font-size:15px; line-height:44px; min-height:44px; }
+.entry-third .status-action { border-radius:var(--care-button-radius, 999px); font-size:15px; line-height:44px; min-height:44px; }
 .entry-third .status-symbol.error, .entry-third .status-symbol.empty {
   width:32rpx; height:36rpx; border:3rpx solid; border-radius:6rpx;
 }

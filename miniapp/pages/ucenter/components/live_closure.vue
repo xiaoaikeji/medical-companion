@@ -346,7 +346,7 @@ function isCouponSelected(id) {
   color: var(--care-text);
 }
 .lc-third .lc-hero {
-  margin: 20rpx var(--care-gutter) 0;
+  margin: var(--care-gutter) var(--care-gutter) 0;
   border-radius: var(--care-radius);
   background: linear-gradient(125deg, #d9f5f2, #f0fcfa);
   color: var(--care-text);

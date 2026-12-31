@@ -1652,7 +1652,7 @@ const live = typeof useLivePurchase === 'function' ? useLivePurchase() : null
   .bc-row { align-items:center; padding-top:20rpx; padding-bottom:20rpx; }
 }
 .care-third .choose .bc-val { color:var(--care-link); }
-.care-third .bc-line.cancel { margin:20rpx var(--care-gutter); }
+.care-third .bc-line.cancel { margin:var(--care-gutter); }
 .care-third .deduction { color:var(--care-price); font-weight:600; }
 .care-third .bc-bar { padding-left:24rpx; padding-right:24rpx; }
 .care-third .bc-bar .bc-primary { flex:none; min-width:38%; }

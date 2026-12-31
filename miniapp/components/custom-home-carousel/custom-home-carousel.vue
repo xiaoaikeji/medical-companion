@@ -14,7 +14,7 @@ defineProps({ inset: Boolean, items: { type: Array, required: true } })
 
 <style scoped>
 /* 与后台上传建议的 1412 × 448 同比例，三种外观共用素材。 */
-.carousel { height: auto; aspect-ratio: 1412 / 448; margin: 16rpx 24rpx; overflow: hidden; border-radius: 24rpx; }
-.inset { position: relative; z-index: 2; margin: 11px 0 0; border-radius: 11px; }
+.carousel { height: auto; aspect-ratio: 1412 / 448; margin: var(--care-gutter, 24rpx); overflow: hidden; border-radius: 24rpx; }
+.inset { position: relative; z-index: 2; margin: var(--care-gutter, 12px) 0 0; border-radius: 11px; }
 .cover { display: block; width: 100%; height: 100%; }
 </style>

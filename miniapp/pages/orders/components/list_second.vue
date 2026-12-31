@@ -81,7 +81,7 @@ const emit = defineEmits(['more', 'retry', 'visit'])
 .blank { text-align:center; color:var(--care-muted); font-size:25rpx; padding-top:46rpx; }
 .receipt { display:block; width:176rpx; height:184rpx; margin:0 auto 21rpx; }
 .failure-icon { width:72rpx; line-height:72rpx; margin:56rpx auto 30rpx; color:var(--care-brand); border:3rpx solid; border-radius:50%; font-size:48rpx; }
-.record { margin:22rpx 24rpx; background:white; border-radius:20rpx; padding:0 28rpx; font-size:max(12px,26rpx); color:var(--care-text); overflow-wrap:anywhere; }
+.record { margin:var(--care-gutter, 20rpx); background:white; border-radius:20rpx; padding:0 28rpx; font-size:max(12px,26rpx); color:var(--care-text); overflow-wrap:anywhere; }
 .top,.bottom,.subject,.buttons,.line { display:flex; gap:14rpx; align-items:center; }
 .top,.bottom { justify-content:space-between; flex-wrap:wrap; }
 .top { padding:21rpx 0; font-size:24rpx; color:var(--care-muted); border-bottom:1px solid var(--care-border); }
@@ -97,7 +97,7 @@ const emit = defineEmits(['more', 'retry', 'visit'])
 .amount { font-size:34rpx; color:var(--care-price); font-weight:650; margin-left:9rpx; }
 .buttons { margin-left:auto; gap:4rpx; }
 .action { display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box; min-height:44px; min-width:44px; padding:0 20rpx; font-size:max(13px,26rpx); color:var(--care-link); position:relative; }
-.primary::after { content:''; position:absolute; inset:5px 0; border:1px solid #ed925e; border-radius:10rpx; }
+.primary::after { content:''; position:absolute; inset:5px 0; border:1px solid #ed925e; border-radius:var(--care-button-radius, 9rpx); }
 .cancel { color:var(--care-muted); padding:0 12rpx; }
 .pressed { opacity:.72; }
 </style>

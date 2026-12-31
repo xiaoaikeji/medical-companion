@@ -514,7 +514,7 @@ function onToggleAvailability() {
   flex: none;
   min-height: 44px;
   padding: 0 16px;
-  border-radius: 22px;
+  border-radius: var(--care-button-radius, 999px);
   background: rgba(255, 255, 255, 0.18);
   border: 1px solid rgba(255, 255, 255, 0.55);
   color: #ffffff;
@@ -905,7 +905,7 @@ function onToggleAvailability() {
 
 .care-third.live-staff-leave {
   .leave-hero {
-    margin: 20rpx var(--care-gutter);
+    margin: var(--care-gutter);
     padding: 32rpx;
     background: var(--care-hero);
     border-radius: var(--care-radius);

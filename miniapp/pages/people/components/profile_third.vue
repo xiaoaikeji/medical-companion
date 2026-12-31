@@ -79,7 +79,7 @@ const failed = reactive({})
 
 <style scoped>
 .profile { padding:0 24rpx; line-height:1.5; color:#272d32; overflow-wrap:anywhere; }
-.card { background:white; margin-bottom:20rpx; border-radius:18rpx; padding:26rpx; box-shadow:0 5rpx 20rpx #293a4208; }
+.card { background:white; margin-bottom:var(--care-gutter, 24rpx); border-radius:18rpx; padding:26rpx; box-shadow:0 5rpx 20rpx #293a4208; }
 .person { margin-top:12rpx; }
 .top,.location,.item,.bottom,.headline,.tags,.meta,.dates { display:flex; align-items:center; gap:20rpx; }
 .top,.item { align-items:flex-start; }
@@ -115,7 +115,7 @@ const failed = reactive({})
 .item:last-child { padding-bottom:0; border:0; }
 .bottom { margin-top:10rpx; }
 .price { color:#eb6e26; font-size:max(18px,36rpx); font-weight:650; font-variant-numeric:tabular-nums; }
-.book-now { margin-left:auto; border-radius:40rpx; padding:10rpx 32rpx; font-size:max(14px,28rpx); }
+.book-now { margin-left:auto; border-radius:var(--care-button-radius, 999px); padding:10rpx 32rpx; font-size:max(14px,28rpx); }
 .empty { margin-top:24rpx; text-align:center; }
 .pressed { opacity:.72; }
 </style>

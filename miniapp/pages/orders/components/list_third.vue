@@ -110,7 +110,7 @@ const emit = defineEmits(['login', 'more', 'retry', 'visit'])
 .heading { font-size:46rpx; font-weight:500; line-height:1.45; }
 .hint,.loading { font-size:max(13px,28rpx); color:#63686e; line-height:1.6; margin-top:8rpx; }
 .loading { padding:25vh 0; text-align:center; }
-.start { margin:36rpx auto 0; padding:0; width:294rpx; border-radius:60rpx; font-size:max(16px,35rpx); line-height:max(44px,96rpx); color:white; background:#ee762f; }
+.start { margin:36rpx auto 0; padding:0; width:294rpx; border-radius:var(--care-button-radius, 999px); font-size:max(16px,35rpx); line-height:max(44px,96rpx); color:white; background:#ee762f; }
 .hint + .start { margin-top:42rpx; }
 .start::after { border:0; }
 .pressed { opacity:.76; }
@@ -118,7 +118,7 @@ const emit = defineEmits(['login', 'more', 'retry', 'visit'])
 /* #ifndef PEIZHEN_PREVIEW */
 .records { padding-top:22rpx; }
 /* #endif */
-.record { background:white; padding:0 26rpx 8rpx; margin-bottom:22rpx; border-radius:16rpx; color:#60676d; font-size:max(13px,26rpx); overflow-wrap:anywhere; font-variant-numeric:tabular-nums; box-shadow:0 5rpx 20rpx #293a4208; }
+.record { background:white; padding:0 26rpx 8rpx; margin-bottom:24rpx; border-radius:16rpx; color:#60676d; font-size:max(13px,26rpx); overflow-wrap:anywhere; font-variant-numeric:tabular-nums; box-shadow:0 5rpx 20rpx #293a4208; }
 .record:first-child { border-radius:0 0 16rpx 16rpx; }
 .id-row,.subject,.bottom,.actions,.action,.cancel { display:flex; align-items:center; }
 .id-row,.bottom { justify-content:space-between; flex-wrap:wrap; gap:8rpx; }
@@ -140,7 +140,7 @@ const emit = defineEmits(['login', 'more', 'retry', 'visit'])
 .actions { margin-left:auto; gap:8rpx; }
 .action,.cancel { min-height:44px; justify-content:center; }
 .cancel { min-width:44px; }
-.action text { min-width:146rpx; box-sizing:border-box; padding:0 24rpx; line-height:max(32px,64rpx); border-radius:40rpx; text-align:center; background:linear-gradient(110deg,#4ec2b6,#32a1ac); color:white; font-weight:500; }
+.action text { min-width:146rpx; box-sizing:border-box; padding:0 24rpx; line-height:max(32px,64rpx); border-radius:var(--care-button-radius, 999px); text-align:center; background:linear-gradient(110deg,#4ec2b6,#32a1ac); color:white; font-weight:500; }
 @media(max-width:340px) {
   .record { padding-left:20rpx; padding-right:20rpx; }
   .subject { gap:16rpx; }

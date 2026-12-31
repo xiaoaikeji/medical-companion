@@ -1035,7 +1035,7 @@ const showDetails = computed(() => {
   overflow-wrap:anywhere;
   line-height:1.5;
   .care-header { background:#fff; }
-  .bc-card { margin:20rpx 24rpx; padding:26rpx 32rpx; }
+  .bc-card { margin:var(--care-gutter); padding:26rpx 32rpx; }
   .bc-title { color:var(--care-text); font-size:max(16px,32rpx); border:0; padding:0; margin-bottom:16rpx; }
   .bc-title::before { content:''; display:inline-block; width:6rpx; height:28rpx; background:var(--care-gold); border-radius:5rpx; vertical-align:-2rpx; margin-right:14rpx; }
   .bc-note { color:var(--care-muted); font-size:max(13px,26rpx); }
@@ -1060,7 +1060,7 @@ const showDetails = computed(() => {
   .choose-offer { border-radius:18rpx; }
   .opt { padding:20rpx; border-radius:16rpx; }
   .opt>text { flex:none; }
-  .bc-spaced { margin:20rpx 24rpx; }
+  .bc-spaced { margin:var(--care-gutter); }
   .contact-support { text-align:center; border-top:1px solid var(--care-border); margin:22rpx 0 -14rpx; }
   .bc-bar { padding:16rpx 26rpx calc(16rpx + env(safe-area-inset-bottom)); border-radius:28rpx 28rpx 0 0; box-shadow:0 -4rpx 24rpx #232d4008; border:0; }
   .bc-bar .list { color:var(--care-link); font-size:max(13px,27rpx); }

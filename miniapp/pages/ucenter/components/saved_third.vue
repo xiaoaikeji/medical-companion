@@ -35,7 +35,7 @@ function onPhotoError({ currentTarget }) {
 
 <style scoped>
 .saved-list { padding:0 24rpx; color:#272d32; overflow-wrap:anywhere; }
-.saved-card { display:flex; align-items:flex-start; gap:22rpx; background:white; padding:26rpx 26rpx 14rpx; margin-bottom:20rpx; border-radius:18rpx; box-shadow:0 5rpx 20rpx #293a4208; }
+.saved-card { display:flex; align-items:flex-start; gap:22rpx; background:white; padding:26rpx 26rpx 14rpx; margin-bottom:var(--care-gutter, 24rpx); border-radius:18rpx; box-shadow:0 5rpx 20rpx #293a4208; }
 .saved-card:first-child { border-radius:0 0 18rpx 18rpx; }
 .media { width:max(56px,128rpx); height:max(56px,128rpx); border-radius:14rpx; background:#e6f7f4; color:#147875; font-size:40rpx; flex:none; overflow:hidden; display:flex; align-items:center; justify-content:center; }
 .portrait { border-radius:50%; }

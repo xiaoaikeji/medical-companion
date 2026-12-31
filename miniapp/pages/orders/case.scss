@@ -11,7 +11,7 @@
   .bc-hero { border-radius:0; background:linear-gradient(white,#fff0df); color:var(--care-text); padding:18rpx 34rpx 56rpx; }
   .bc-head { font-weight:650; line-height:1.4; font-size:38rpx; }
   .bc-sub { color:var(--care-muted); font-size:max(12px,24rpx); line-height:1.55; }
-  .bc-card { padding:26rpx 28rpx; margin:20rpx 24rpx; border-radius:18rpx; }
+  .bc-card { padding:26rpx 28rpx; margin:var(--care-gutter); border-radius:18rpx; }
   .bc-hero + .bc-card { position:relative; margin-top:-24rpx; }
   .bc-note { color:var(--care-muted); font-size:max(12px,24rpx); line-height:1.65; }
   .bc-title { line-height:1.5; font-size:max(15px,30rpx); }

@@ -800,7 +800,7 @@ function statusKind() {
   color: var(--care-text);
 }
 .lj-third .lj-hero {
-  margin: 20rpx var(--care-gutter) 0;
+  margin: var(--care-gutter) var(--care-gutter) 0;
   border-radius: var(--care-radius);
   background: linear-gradient(125deg, #d9f5f2, #f0fcfa);
   color: var(--care-text);
@@ -1053,7 +1053,7 @@ function statusKind() {
   justify-content: center;
   min-height: 44px;
   padding: 0 12px;
-  border-radius: 10px;
+  border-radius: var(--care-button-radius, 999px);
   border: 1px solid var(--care-link);
   color: var(--care-link);
   background: #fff;

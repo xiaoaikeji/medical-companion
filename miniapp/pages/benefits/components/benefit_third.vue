@@ -18,7 +18,7 @@ defineProps({ tab: String, title: String, subtitle: String, detail: String, prog
 </template>
 
 <style scoped>
-.benefit { margin:20rpx var(--care-gutter); padding:32rpx; color:#164d4d; border-radius:24rpx; background:linear-gradient(110deg,#d4f5ee,#e9faf8); }
+.benefit { margin:var(--care-gutter); padding:32rpx; color:#164d4d; border-radius:24rpx; background:linear-gradient(110deg,#d4f5ee,#e9faf8); }
 .title { font-size:24px; font-weight:650; min-width:0; overflow-wrap:anywhere; }
 .member { background:linear-gradient(120deg,#105d5e,#117a76); color:white; }
 .member .title { font-size:20px; }

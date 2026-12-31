@@ -1,6 +1,7 @@
 <script setup>
-import { appearanceClass } from '@/store/appearance.js'
+import { appName } from '@/store/app-configuration.js'
 // #ifdef PEIZHEN_PREVIEW
+import { appearanceClass } from '@/store/appearance.js'
 import { lab, consume, restoreLogin } from '@/store/local.js'
 import { preview } from '@/store/catalog.js'
 import { onHide } from '@dcloudio/uni-app'
@@ -12,6 +13,7 @@ const careLogin = computed(() => preview.value && careAppearance.value && !secon
 const secondLogin = secondAppearance
 const loginClass = computed(() => secondLogin.value ? 'care-page care-second login-second'
   : thirdLogin.value ? 'login-third' : appearanceClass.value)
+const permissionTitle = computed(() => demoMode ? '本机体验' : '微信账号登录')
 function cancelRegistration() {
   if (register.value) feedback.value = ''
   register.value = null
@@ -24,10 +26,10 @@ function currentRegistration(attempt) {
 // #endif
 // #ifndef PEIZHEN_PREVIEW
 const loginBlocked = false
-import { firstAppearance } from '@/store/appearance.js'
+import { firstAppearance, secondAppearance, thirdAppearance } from '@/store/appearance.js'
 const careLogin = firstAppearance
 const secondLogin = false
-const loginClass = appearanceClass
+const loginClass = ''
 // #endif
 import { computed, ref, watch } from 'vue'
 import { onLoad, onUnload } from '@dcloudio/uni-app'
@@ -35,6 +37,9 @@ import { demoMode, readProfile, retryEntryReports, signedIn, signIn } from '@/st
 import { loginFailureState } from '@/utils/login-context.js'
 
 import { openEnterpriseChat } from '@/utils/consultation.js'
+
+const themeClass = computed(() => secondAppearance.value ? 'care-page care-second theme-B'
+  : thirdAppearance.value ? 'care-page care-third theme-C' : 'care-page theme-A')
 
 function leaveLogin() {
   if (getCurrentPages().length > 1) uni.navigateBack()
@@ -45,36 +50,23 @@ const continueConsultation = ref(false)
 const feedback = ref('')
 const busy = ref(false)
 const profileRetry = ref(false)
-const privacyVisible = ref(false)
-const privacyName = ref('《用户隐私保护指引》')
-const privacySupported = computed(() => typeof wx !== 'undefined' &&
-  typeof wx.getPrivacySetting === 'function' && typeof wx.openPrivacyContract === 'function')
+// #ifdef PEIZHEN_PREVIEW
+const contractAvailable = typeof wx !== 'undefined' && typeof wx.openPrivacyContract === 'function'
+function openPrivacy() {
+  wx.openPrivacyContract({ fail: () => uni.showToast({ title: '暂时无法打开隐私保护指引', icon: 'none' }) })
+}
+// #endif
 let target = {}
 let leaving = false
 onLoad(options => {
   target = options
 })
-watch(privacySupported, supported => {
-  if (supported) {
-    wx.getPrivacySetting({ success: settings => {
-      if (!leaving && privacySupported.value) showPrivacy(settings)
-    } })
-  } else {
-    privacyVisible.value = false
-  }
-}, { immediate: true })
 onUnload(() => { leaving = true })
 watch(signedIn, active => {
   if (!active) profileRetry.value = false
 })
 
 const retryingProfile = computed(() => profileRetry.value && signedIn.value)
-const permissionTitle = computed(() => {
-  // #ifdef PEIZHEN_PREVIEW
-  if (demoMode) return '本机体验'
-  // #endif
-  return '微信账号登录'
-})
 const buttonText = computed(() => {
   // #ifdef PEIZHEN_PREVIEW
   if (loginBlocked.value) return '暂不能登录'
@@ -90,7 +82,7 @@ const buttonText = computed(() => {
 })
 
 async function login() {
-  if (busy.value || leaving || privacyVisible.value) return
+  if (busy.value || leaving) return
   // #ifdef PEIZHEN_PREVIEW
   if (lab.disabled) { cancelRegistration(); feedback.value = '账号已停用，暂不能登录'; return }
   if (lab.closed && !preview.value) { feedback.value = '暂时无法核实应用状态，请稍后重试'; return }
@@ -114,13 +106,18 @@ async function login() {
       await readProfile()
       retryEntryReports()
     } else {
-      if (privacySupported.value) {
-        const settings = await new Promise((resolve, reject) => wx.getPrivacySetting({ success: resolve, fail: reject }))
-        if (leaving || showPrivacy(settings)) return
-      }
+      const authorized = await requestPrivacy()
+      if (leaving) return
       // #ifdef PEIZHEN_PREVIEW
       if (lab.disabled || (attempt ? !currentRegistration(attempt) : lab.closed)) return
       // #endif
+      if (!authorized) {
+        // #ifdef PEIZHEN_PREVIEW
+        cancelRegistration()
+        // #endif
+        leaveLogin()
+        return
+      }
       await signIn()
       // #ifdef PEIZHEN_PREVIEW
       // 重注完成前保持原身份关闭，防止被中断的核验或旧页面提前启用新账号。
@@ -150,40 +147,36 @@ async function login() {
   }
 }
 
-function showPrivacy({ needAuthorization, privacyContractName }) {
-  privacyName.value = privacyContractName || '《用户隐私保护指引》'
-  privacyVisible.value = needAuthorization === true
-  return privacyVisible.value
-}
-
-function openPrivacy() {
-  wx.openPrivacyContract({ fail: () => uni.showToast({ title: '暂时无法打开隐私保护指引', icon: 'none' }) })
-}
-
-function rejectPrivacy() {
-  // #ifdef PEIZHEN_PREVIEW
-  cancelRegistration()
-  // #endif
-  privacyVisible.value = false
-  leaveLogin()
+// 只在用户主动登录时请求，由微信判断是否需要展示原生指引。
+function requestPrivacy() {
+  if (typeof wx === 'undefined' || typeof wx.requirePrivacyAuthorize !== 'function') {
+    throw new Error('当前微信不支持隐私授权，请更新微信后重试')
+  }
+  return new Promise((resolve, reject) => {
+    wx.requirePrivacyAuthorize({
+      success: () => resolve(true),
+      fail: error => {
+        if (/privacy permission is not authorized|deny|denied|disagree|refuse|cancel/i.test(error?.errMsg || '')) {
+          resolve(false)
+        } else {
+          reject(new Error('暂时无法完成微信隐私授权，请重试'))
+        }
+      },
+    })
+  })
 }
 </script>
 
 <template>
-  <view class="login-page" :class="[loginClass, { 'care-login': careLogin }]">
-    <view :class="{ 'care-header': careLogin || secondLogin }"><custom-page-header title="授权登录" :inverse="careLogin" back /></view>
+  <view class="login-page" :class="[loginClass, themeClass, { 'care-login': careLogin }]">
+    <custom-page-header title="授权登录" back />
     <view class="login-content">
-      <view v-if="careLogin" class="care-logo"><image class="app-logo" src="/static/care/watermark.png" mode="aspectFit" aria-label="小艾陪诊" /></view>
-      <!-- #ifdef PEIZHEN_PREVIEW -->
-      <view v-else-if="thirdLogin" class="wordmark">
-        <image src="/static/care/watermark.png" mode="aspectFit" aria-hidden="true" />小艾陪诊
+      <view class="brand-lockup">
+        <view class="brand-mark">
+          <image class="brand-glyph" src="/static/ucenter/companion-mark.svg" mode="aspectFit" aria-hidden="true" />
+        </view>
+        <text class="brand-name">{{ appName || '小艾陪诊' }}</text>
       </view>
-      <view v-else-if="secondLogin" class="identity">
-        <image class="brand" src="/static/care/watermark.png" mode="aspectFit" aria-label="小艾陪诊" />
-        <view class="brand-name">小艾陪诊</view>
-      </view>
-      <!-- #endif -->
-      <image v-else class="app-logo" src="/static/ucenter/app-logo.png" mode="aspectFit" aria-label="应用标志" />
       <view v-if="continueConsultation && signedIn" class="permission">
         <custom-consultation label="进入客服"><view class="login-button">进入客服</view></custom-consultation>
       </view>
@@ -200,13 +193,14 @@ function rejectPrivacy() {
           <text v-else-if="lab.closed && !register">原账号已注销，继续使用需重新注册</text>
         </view>
         <template v-else>
-        <!-- #endif -->
-        <text class="permission-title">{{ permissionTitle }}</text>
-        <text class="permission-note">登录后可查看本人资料和管理手机号。</text>
-        <!-- #ifdef PEIZHEN_PREVIEW -->
+          <text class="permission-title">{{ permissionTitle }}</text>
+          <text class="permission-note">登录后可查看本人资料和管理手机号。</text>
         </template>
         <!-- #endif -->
-        <button class="login-button" :disabled="busy || loginBlocked" @tap="login">{{ buttonText }}</button>
+        <!-- #ifndef PEIZHEN_PREVIEW -->
+        <text class="permission-note">登录后可查看本人资料和管理手机号。</text>
+        <!-- #endif -->
+        <button class="login-button" :disabled="busy || loginBlocked" :loading="busy" @tap="login">{{ buttonText }}</button>
         <!-- #ifdef PEIZHEN_PREVIEW -->
         <view v-if="preview && lab.disabled" class="bc-note" @tap="restoreLogin()">开发预览 · 恢复账号</view>
         <!-- #endif -->
@@ -215,107 +209,45 @@ function rejectPrivacy() {
       <!-- #ifdef PEIZHEN_PREVIEW -->
       <view v-if="thirdLogin" class="privacy-note">
         <view v-if="demoMode">仅供本机体验，不会登录真实微信账号</view>
-        <text v-if="privacySupported" class="privacy-link" aria-role="link" @tap="openPrivacy">{{ privacyName }}</text>
+        <text v-if="contractAvailable" class="privacy-link" aria-role="link" @tap="openPrivacy">《用户隐私保护指引》</text>
       </view>
       <view v-if="secondLogin && demoMode" class="local-note">仅供本机预览，不会登录真实微信账号</view>
       <!-- #endif -->
-    </view>
-    <view v-if="privacyVisible" class="privacy-mask" @touchmove.stop.prevent>
-      <view class="privacy-dialog" aria-role="dialog" aria-label="用户隐私保护提示">
-        <text class="privacy-title">用户隐私保护提示</text>
-        <view class="privacy-copy">
-          使用相关服务前，请阅读
-          <text class="privacy-link" aria-role="link" @tap="openPrivacy">{{ privacyName }}</text>。
-          您可以同意后继续，也可以返回。
-        </view>
-        <button class="privacy-agree" open-type="agreePrivacyAuthorization"
-          @agreeprivacyauthorization="privacyVisible = false">同意并继续</button>
-        <button class="privacy-reject" @tap="rejectPrivacy">不同意</button>
-      </view>
     </view>
   </view>
 </template>
 
 <style scoped>
-.login-content { padding: 88rpx 60rpx 0; text-align: center; }
-.app-logo { display: block; width: 348rpx; height: 348rpx; margin: 0 auto; }
-.permission { margin-top: 40rpx; padding-top: 76rpx; border-top: 1rpx solid #e6e6e6; }
-.permission-title, .permission-note { display: block; }
-.permission-title { color: #333; font-size: 29rpx; line-height: 44rpx; }
-.permission-note { margin-top: 19rpx; color: #999; font-size: 24rpx; line-height: 36rpx; }
-.login-button { width: 100%; height: 70rpx; margin-top: 84rpx; border-radius: 35rpx; background: #5ba6e7; color: #fff; font-size: 27rpx; line-height: 70rpx; }
+.login-page { box-sizing: border-box; display: flex; flex-direction: column; min-height: 100vh; }
+.login-content { box-sizing: border-box; flex: 1; display: flex; flex-direction: column; padding: 32px calc(var(--care-gutter) + 12px) calc(20px + env(safe-area-inset-bottom)); text-align: center; }
+
+/* 上下 auto 外边距让标识与操作成组居中，空间不足时自动收为 0。 */
+.brand-lockup { display: flex; flex-direction: column; align-items: center; margin-top: auto; }
+.brand-mark { width: 80px; height: 80px; overflow: hidden; border-radius: 25%; background: var(--care-brand); }
+.brand-glyph { display: block; width: 100%; height: 100%; }
+.brand-name { max-width: 100%; overflow-wrap: anywhere; margin-top: 14px; padding-left: 2px; color: var(--care-text); font-size: 26px; font-weight: 700; line-height: 1.3; letter-spacing: 2px; }
+.permission { margin-top: 24px; margin-bottom: auto; padding-bottom: 8vh; }
+.permission-note { display: block; color: var(--care-muted); font-size: 14px; line-height: 1.6; }
+
+.login-button { box-sizing: border-box; display: flex; align-items: center; justify-content: center; width: 100%; padding: 8px 16px; line-height: 1.4; border-radius: var(--care-button-radius, 999px); min-height: 50px; margin: 32px 0 0; background: var(--care-brand); color: #fff; font-size: 19px; font-weight: 700; }
+.login-button.button-hover { opacity: .82; }
+.login-page .login-button[disabled] { background: #e7eae9; color: #4d5753; }
 .login-button::after { border: 0; }
-.permission-result { display: block; margin-top: 24rpx; color: #536777; font-size: 26rpx; line-height: 38rpx; }
-.appearance-themed .login-button { min-height: 72rpx; background: var(--appearance-action); line-height: 72rpx; }
-.appearance-themed .permission-note { color: #6d6d6d; }
-.privacy-mask {
-  position: fixed;
-  z-index: 8;
-  inset: 0;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  background: rgba(18, 21, 25, .43);
-}
-.privacy-dialog {
-  box-sizing: border-box;
-  width: 560rpx;
-  max-width: 86vw;
-  padding: 49rpx 52rpx 36rpx;
-  border-radius: var(--appearance-radius);
-  background: linear-gradient(180deg, #e8effc, #f9fafc);
-}
-.privacy-title { display: block; text-align: center; color: #252b34; font-size: 32rpx; font-weight: 600; }
-.privacy-copy { margin: 36rpx 0; color: #444e5f; font-size: 27rpx; line-height: 1.75; overflow-wrap: anywhere; }
-.privacy-link { color: var(--appearance-accent); font-weight: 600; }
-.privacy-agree, .privacy-reject { margin: 0; font-size: 27rpx; line-height: 72rpx; }
-.privacy-agree { border-radius: 18rpx; color: #fff; background: var(--appearance-action); }
-.privacy-reject { margin-top: 18rpx; color: #2e3541; background: transparent; }
-.privacy-agree::after, .privacy-reject::after { border: 0; }
-.care-login { background: linear-gradient(180deg,#edf7f0,#fbfdfb 65%); min-height:100vh; }
-.care-logo { display:flex; align-items:center; justify-content:center; width:348rpx; height:348rpx; margin:auto; }
-.care-logo .app-logo { width:260rpx; height:260rpx; }
-.care-login .permission { position:relative; border-top-color:#d7e5dc; }
-.care-login .permission::before { content:''; position:absolute; width:38px; height:3px; background:var(--care-gold); border-radius:2px; top:-2px; left:calc(50% - 19px); }
-.care-login .permission .permission-title { font-size:18px; font-weight:600; color:var(--care-brand); }
-.care-login .permission .permission-note { color:var(--care-muted); font-size:13px; }
-.care-login .permission .login-button { min-height:44px; line-height:44px; border-radius:24px; background:linear-gradient(115deg,#308869,#185840); color:white; font-size:15px; font-weight:600; box-shadow:0 5px 13px rgba(26,90,71,.13); }
+.permission-result { display: block; margin-top: 16px; padding: 10px 12px; border-radius: 10px; background: #fff4e6; color: #85400d; font-size: 14px; line-height: 1.6; text-align: left; overflow-wrap: anywhere; }
+
+.theme-A { background: linear-gradient(180deg, #e4f1e8, var(--care-background) 70%); }
+.theme-A .brand-name { color: var(--care-brand); }
+.theme-A .brand-lockup::after { content: ''; width: 32px; height: 3px; margin-top: 12px; border-radius: 2px; background: var(--care-gold); }
+.theme-B { background: linear-gradient(180deg, #fff0dc, #fffaf2 70%); }
+.theme-B .login-button { background: var(--care-action); }
+.theme-C { background: #fff; }
+.theme-C .brand-name { color: var(--care-brand); }
+.theme-C .login-button { background: var(--care-hero); }
 /* #ifdef PEIZHEN_PREVIEW */
-.login-second .login-content { padding:0 32rpx calc(44rpx + env(safe-area-inset-bottom)); background:linear-gradient(180deg,#fff0dc, var(--care-background) 540rpx); }
-.identity { padding:68rpx 0 56rpx; }
-.brand { display:block; width:188rpx; height:188rpx; margin:auto; }
-.brand-name { color:var(--care-text); font-size:40rpx; font-weight:650; letter-spacing:2rpx; }
-.login-second .permission { border:0; margin:0; border-radius:18rpx; padding:44rpx 36rpx; background:#fff; text-align:left; }
-.login-second .permission-title { font-size:17px; color:var(--care-text); font-weight:600; }
-.login-second .permission-note,.local-note { margin-top:8px; color:var(--care-muted); font-size:13px; line-height:1.6; }
-.local-note { margin-top:18px; font-size:12px; }
-.login-second .permission-result { margin-top:12px; color:var(--care-link); }
-.login-second .login-button,.login-second .privacy-agree { margin-top:48rpx; height:auto; padding:0; min-height:44px; line-height:44px; text-align:center; font-size:15px; font-weight:600; border-radius:9rpx; background:var(--care-action); }
-.login-second .login-button[disabled] { opacity:.65; color:white; }
-.login-second .privacy-dialog { align-self:flex-end; width:100%; max-width:none; padding:40rpx 40rpx calc(24rpx + env(safe-area-inset-bottom)); border-radius:24rpx 24rpx 0 0; background:#fff; max-height:82vh; overflow-y:auto; }
-.login-second .privacy-copy { color:var(--care-text); margin:28rpx 0; }
-.login-second .privacy-link { color:var(--care-link); }
-.login-second .privacy-reject { line-height:44px; color:var(--care-muted); margin-top:8px; }
-.login-third { min-height:100vh; background:white; display:flex; flex-direction:column; color:#292d30; }
-.login-third .login-content { flex:1; display:flex; flex-direction:column; padding:0 44rpx calc(68rpx + env(safe-area-inset-bottom)); }
-.wordmark { display:flex; align-items:center; justify-content:center; gap:12rpx; padding-top:min(190rpx,12vh); font-size:62rpx; line-height:1.25; font-weight:750; letter-spacing:-1rpx; }
-.wordmark image { height:72rpx; width:76rpx; }
-.login-third .permission { border:0; margin:0; padding:min(284rpx,17.5vh) 0 48rpx; position:relative; }
-.registration { position:absolute; left:0; right:0; bottom:calc(100% - min(258rpx,15.5vh)); font-size:max(13px,27rpx); color:#535e62; }
-.login-third .login-button { height:auto; margin:0; border-radius:21rpx; line-height:max(48px,122rpx); font-size:max(17px,37rpx); font-weight:600; background:linear-gradient(98deg,#56c6aa,#56cbe0); box-shadow:0 5rpx 21rpx #319baf2b; }
-.login-third .login-button[disabled] { color:#566469; background:#edf1f3; box-shadow:none; }
-.login-third .bc-note { color:#277c80; padding:22rpx 0; }
-.login-third .permission-result { color:#a34a23; }
-.privacy-note { margin-top:auto; font-size:max(12px,24rpx); line-height:1.7; color:#61686c; }
-.login-third .privacy-link { color:#ac5423; font-weight:500; }
-.privacy-note .privacy-link { display:inline-flex; align-items:center; justify-content:center; min-height:44px; overflow-wrap:anywhere; }
-.login-third .privacy-mask { align-items:flex-end; background:#0009; }
-.login-third .privacy-dialog { width:100%; max-width:none; max-height:85vh; overflow-y:auto; border-radius:22rpx 22rpx 0 0; background:white; padding:70rpx 42rpx calc(98rpx + env(safe-area-inset-bottom)); display:flex; flex-wrap:wrap; justify-content:center; gap:0 28rpx; }
-.login-third .privacy-title { width:100%; text-align:left; font-size:max(15px,30rpx); }
-.login-third .privacy-copy { width:100%; color:#5e656a; font-size:max(13px,26rpx); margin:27rpx 0 76rpx; line-height:1.6; }
-.login-third .privacy-agree,.login-third .privacy-reject { flex:none; margin:0; padding:0; width:236rpx; line-height:max(44px,84rpx); border-radius:10rpx; font-size:max(15px,30rpx); }
-.login-third .privacy-agree { background:#37a899; }
-.login-third .privacy-reject { order:-1; color:#2c3134; background:#f3f4f5; }
-.login-third .privacy-title,.login-third .privacy-copy { order:-2; }
+.permission-title { display: block; margin-bottom: 8px; color: var(--care-text); font-size: 18px; font-weight: 600; }
+.registration text { display: block; color: var(--care-muted); font-size: 14px; line-height: 1.6; }
+.permission .bc-note { display: flex; align-items: center; justify-content: center; min-height: 44px; margin: 8px 0 0; color: var(--care-link); font-size: 13px; }
+.local-note, .privacy-note { color: var(--care-muted); font-size: 12px; line-height: 1.6; }
+.privacy-note .privacy-link { color: var(--care-link); display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 0; overflow-wrap: anywhere; }
 /* #endif */
 </style>

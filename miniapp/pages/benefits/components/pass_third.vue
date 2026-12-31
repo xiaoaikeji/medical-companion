@@ -21,7 +21,7 @@ const failed = ref('')
 </template>
 
 <style scoped>
-.pass-card { display:flex; gap:22rpx; margin:20rpx var(--care-gutter); padding:30rpx; border-radius:24rpx; background:linear-gradient(120deg,#0b6767,#13817b); color:#fff; }
+.pass-card { display:flex; gap:22rpx; margin:var(--care-gutter); padding:30rpx; border-radius:24rpx; background:linear-gradient(120deg,#0b6767,#13817b); color:#fff; }
 .pass-photo { flex:none; width:128rpx; height:128rpx; border-radius:16rpx; }
 .head { display:flex; flex-wrap:wrap; gap:12rpx; align-items:center; justify-content:space-between; }
 .title { font-size:18px; font-weight:650; overflow-wrap:anywhere; }

@@ -1,13 +1,17 @@
+// 按下反馈只给可用控件；禁用、忙碌、置灰的控件保持静止。
+$care-enabled: ':not(.bc-muted):not(.disabled):not([disabled]):not([aria-disabled="true"]):not([aria-busy="true"])';
+$care-press-ease: cubic-bezier(.2,.8,.2,1);
+
 .bc { padding-bottom:calc(90px + env(safe-area-inset-bottom)); font-size:14px; }
 .bc-card, .bc-section, .bc-panel {
+  margin:var(--care-gutter);
   background:var(--care-card);
   border-radius:var(--care-radius);
   box-shadow:var(--care-shadow);
 }
-.bc-card { margin:11px var(--care-gutter); padding:15px 14px; }
+.bc-card { padding:15px 14px; }
 .bc .bc-card.bc-row { padding:14px; }
-.bc-section { margin:10px var(--care-gutter); padding:14px var(--care-gutter); }
-.bc-panel { margin:var(--care-gutter); border-radius:15px; }
+.bc-section { padding:14px var(--care-gutter); }
 .bc-title { font-size:15px; line-height:1.25; font-weight:650; padding-left:9px; border-left:3px solid var(--care-gold); margin-bottom:12px; color:var(--care-brand); }
 .bc-row,.bc-between { display:flex; align-items:center; justify-content:space-between; gap:9px; }
 .bc-row { min-height:46px; border-bottom:1px solid #e6eee9; font-size:13px; color:#466356; padding:8px 0; }
@@ -15,21 +19,34 @@
 .bc-row input,.bc-input { flex:1; min-width:0; color:#183e31; font-size:14px; text-align:right; min-height:32px; }
 .bc-input { text-align:left; border-radius:10px; padding:8px 12px; background:var(--care-background); margin:10px 0; }
 .bc-val { flex:1; min-width:0; text-align:right; overflow-wrap:anywhere; font-weight:500; color:var(--care-link); }
+.bc-section.bc-note { margin:var(--care-gutter); }
 .bc-note,.bc-alert { font-size:12px; line-height:1.65; color:#63796e; margin:8px 0; overflow-wrap:anywhere; }
 .bc-alert { background:#fff7e8; color:#895721; padding:10px 12px; border-radius:10px; }
 .bc-hero { padding:20px 18px; background:linear-gradient(120deg,#173d31,#237056); color:white; }
 .bc-head { font-weight:650; font-size:19px; line-height:1.45; overflow-wrap:anywhere; }
 .bc-sub { font-size:12px; color:#e1eee6; margin-top:6px; }
 .bc-bar { position:fixed; bottom:0; left:0; right:0; background:white; padding:9px 14px calc(9px + env(safe-area-inset-bottom)); display:flex; align-items:center; gap:10px; justify-content:space-between; z-index:8; border-top:1px solid var(--care-border); box-shadow:0 -4px 18px #1a5a470b; }
-.bc-primary,.bc-line,.bc-chip { display:flex; align-items:center; justify-content:center; box-sizing:border-box; border-radius:24px; line-height:1.35; font-size:14px; min-height:44px; padding:9px 18px; color:white; background:var(--care-action); font-weight:600; }
+.bc-primary,.bc-line,.bc-chip { display:flex; align-items:center; justify-content:center; box-sizing:border-box; border-radius:var(--care-button-radius, 999px); line-height:1.35; font-size:14px; min-height:44px; padding:9px 18px; color:white; background:var(--care-action); font-weight:600; }
 .bc-line { color:#1a775b; background:white; border:1px solid #a6cabc; font-weight:500; }
 .bc-grow { flex:1; min-width:0; }
 .bc-options { display:flex; flex-wrap:wrap; gap:8px; margin:9px 0; }
 .bc-chip { background:#eff6f1; color:#416655; font-size:12px; min-height:36px; padding:8px 13px; font-weight:400; }
 .bc-on { color:white; background:#227457; }
+.bc-chip.bc-on { color:#155c44; background:#e2f2e9; box-shadow:inset 0 0 0 1px #4f937a; font-weight:600; }
 .bc-muted { opacity:.5; }
 .bc-money { color:var(--care-price); font-weight:700; font-size:20px; font-variant-numeric:tabular-nums; }
-.bc-press,.bc-primary:active,.bc-line:active,.bc-chip:active,.bc-row:active { opacity:.7; }
+.bc-press#{$care-enabled},
+.bc-primary#{$care-enabled}:active, .bc-line#{$care-enabled}:active,
+.bc-chip#{$care-enabled}:active, .bc-row[aria-role="button"]#{$care-enabled}:active { opacity:.72; }
+.bc-chip#{$care-enabled} { transition:opacity 110ms $care-press-ease; }
+.bc-primary#{$care-enabled}, .bc-line#{$care-enabled} { transition:opacity 110ms $care-press-ease, transform 110ms $care-press-ease; }
+.bc-primary#{$care-enabled}:active, .bc-line#{$care-enabled}:active,
+.bc-primary#{$care-enabled}.bc-press, .bc-line#{$care-enabled}.bc-press { transform:scale(var(--care-press-scale, .985)); }
+@media (prefers-reduced-motion:reduce) {
+  .bc-chip#{$care-enabled}, .bc-primary#{$care-enabled}, .bc-line#{$care-enabled} { transition:none; }
+  .bc-primary#{$care-enabled}:active, .bc-line#{$care-enabled}:active,
+  .bc-primary#{$care-enabled}.bc-press, .bc-line#{$care-enabled}.bc-press { transform:none; }
+}
 .bc-icon { width:48px; height:48px; border-radius:12px; flex:none; background:#e5f1eb; }
 .bc-default-avatar, .bc-profile-photo { box-sizing:border-box; flex:none; border-radius:50%; }
 .bc-default-avatar { display:flex; flex-direction:column; align-items:center; justify-content:center; gap:3px; color:var(--care-accent); background:#e5f1eb; }
@@ -51,7 +68,7 @@
 .bc-nowrap { white-space:nowrap; }
 .bc-rule { height:1px; background:var(--care-border); margin:12px 0; }
 .bc-link { color:var(--care-link); font-weight:500; }
-.bc-spaced { margin:16px; }
+.bc-spaced { margin:var(--care-gutter); }
 
 // 两端个人区右侧均留 16px。外层承接点击，内层只绘制半胶囊。
 .role-switch {
@@ -78,14 +95,12 @@
   .bc-row { min-height:48px; overflow-wrap:anywhere; }
   .bc-chip { min-height:44px; }
   .bc-money { white-space:nowrap; }
-  .bc-line,.bc-primary { margin:0; font-size:14px; transition:opacity 120ms ease-out,transform 120ms ease-out; }
-  .bc-primary:active,.bc-line:active { transform:scale(.98); }
+  .bc-line,.bc-primary { margin:0; font-size:14px; }
   .bc-primary::after,.bc-line::after { border:0; }
   .bc-bar .bc-primary,.bc-bar .bc-line { padding-inline:14px; }
   .bc-note { margin:5px 0; }
   textarea { width:100%; box-sizing:border-box; min-height:92px; height:110px; }
-  @media(prefers-reduced-motion:reduce){.bc-line,.bc-primary{transition:none;transform:none}}
-  .bc-note.bc-spaced { margin:12px 18px; }
+  .bc-note.bc-spaced { margin:var(--care-gutter); }
   .ledger {display:flex;gap:8px;justify-content:space-between;flex-wrap:wrap;margin-top:16px;font-size:17px;font-weight:650;font-variant-numeric:tabular-nums}
   .ledger text {font-size:12px;color:#d5eee4;font-weight:400}
   .dev {font-size:12px;color:#587469;line-height:22px;padding:12px;text-align:center}

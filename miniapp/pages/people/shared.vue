@@ -190,13 +190,13 @@ onReachBottom(nextPage)
 .shared-third { --care-background:#f4f5f9; --care-text:#272d32; --care-action:#10807a; --care-price:#e16621; --care-status-action:#147875; }
 .shared-third .care-header { background:white; }
 .shared-third .bc-bar { border:none; box-shadow:0 -5rpx 20rpx #2233440b; }
-.shared-third .bc-bar .bc-line,.shared-third .reserve { min-height:44px; border-radius:48rpx; font-size:max(14px,28rpx); }
+.shared-third .bc-bar .bc-line,.shared-third .reserve { min-height:44px; border-radius:var(--care-button-radius, 999px); font-size:max(14px,28rpx); }
 .shared-third .bc-bar .bc-line { border-color:#aededa; color:#126e6b; }
 .shared-third .reserve { background:#10807a; }
 .shared-third .choice { overflow-wrap:anywhere; }
 
 .bc-bar{padding:8px 12px calc(12px + env(safe-area-inset-bottom));gap:9px}
-.first-bar .bc-line{border-color:#91b6a8;color:#176b51;font-size:12px;min-height:44px;padding:7px 10px;border-radius:18px}
+.first-bar .bc-line{border-color:#91b6a8;color:#176b51;font-size:12px;min-height:44px;padding:7px 10px}
 .first-bar .bc-primary{min-height:44px;background:linear-gradient(135deg,#19785a,#145e49);font-size:13px;font-weight:700}
 
 .bold {
@@ -212,12 +212,12 @@ onReachBottom(nextPage)
   border-radius: 18px;
 }
 .shsec2 {
-  margin: 14px 12px;
+  margin: var(--care-gutter);
 }
 .shpromo {
   display: flex;
   gap: 9px;
-  margin: 9px 12px 0;
+  margin: var(--care-gutter) var(--care-gutter) 0;
   background: #fff;
   border-radius: 12px;
   padding: 9px;

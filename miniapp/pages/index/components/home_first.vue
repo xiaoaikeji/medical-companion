@@ -127,7 +127,7 @@ function deal(name) {
 </template>
 
 <style scoped>
-.hero { background:linear-gradient(155deg,var(--care-brand),#195842 45%,var(--care-accent)); border-radius:0 0 20px 20px; position:relative; overflow:hidden; padding:0 14px 16px; color:#fff; }
+.hero { background:linear-gradient(155deg,var(--care-brand),#195842 45%,var(--care-accent)); border-radius:0 0 20px 20px; position:relative; overflow:hidden; padding:0 var(--care-gutter) var(--care-gutter); color:#fff; }
 .hero .wm { position:absolute; right:-34px; top:10px; width:180px; height:160px; opacity:.16; z-index:1; pointer-events:none }
 .hero .subline { display:flex; align-items:center; justify-content:space-between; padding:9px 2px 2px; position:relative; z-index:2; }
 .hero .slogan { font-size:20px; font-weight:700; letter-spacing:1px; }
@@ -139,7 +139,7 @@ function deal(name) {
 .promo .pt { font-size:15px; font-weight:700; color:var(--care-brand); line-height:1.35; }
 .promo .pl { display:inline-block; margin-top:6px; font-size:11px; font-weight:700; color:#fff; background:var(--care-action); padding:3px 9px; border-radius:12px }
 .promo .pf { position:absolute; right:2px; bottom:-6px; width:89px; height:96px; z-index:1 }
-.quickentry { display:flex; justify-content:space-around; margin:10px 12px 0; background:#fff; border-radius:14px; padding:14px 3px 12px; box-shadow:0 3px 12px rgba(26,90,71,.05); }
+.quickentry { display:flex; justify-content:space-around; margin:var(--care-gutter) var(--care-gutter) 0; background:#fff; border-radius:14px; padding:14px 3px 12px; box-shadow:0 3px 12px rgba(26,90,71,.05); }
 .quickitem { width:20%; display:flex; flex-direction:column; align-items:center;  }
 .quickitem .qicon { width:44px; height:44px; border-radius:50%; background:var(--care-action); display:flex; align-items:center; justify-content:center; box-shadow:0 3px 7px rgba(26,90,71,.22) }
 .quickitem .qicon .art { width:23px; height:23px; filter:brightness(0) invert(1) }
@@ -158,13 +158,13 @@ function deal(name) {
 .kk3 .kp .num { font-size:18px; font-weight:700 }
 .kk3 .kp .unit { font-size:11px; color:#64796e; margin-left:4px; }
 .kkhead { min-height:44px; font-size:16px; font-weight:650; padding:0 16px 9px; }
-.anxiang { display:flex; align-items:center; margin:8px 12px 0; padding:9px 12px; background:linear-gradient(135deg,#F3F8F5,#FFF4DC); border-radius:12px; box-shadow:0 3px 12px rgba(26,90,71,.07) }
+.anxiang { display:flex; align-items:center; margin:var(--care-gutter) var(--care-gutter) 0; padding:9px 12px; background:linear-gradient(135deg,#F3F8F5,#FFF4DC); border-radius:12px; box-shadow:0 3px 12px rgba(26,90,71,.07) }
 .anxiang .art { width:48px; height:48px; flex-shrink:0; margin-right:8px }
 .anxiang .ax { flex:1; min-width:0; overflow:hidden }
 .anxiang .al1 { font-size:11px; font-weight:600; color:var(--care-brand); }
 .anxiang .al2 { font-size:11px; color:#8c6833; margin-top:3px; }
 .anxiang .ab { padding:8px 10px; font-size:11px; color:white; background:#247a60; border-radius:18px; margin-left:4px; }
-.deals { margin:16px 0 12px; padding:0; background:transparent; box-shadow:none; }
+.deals { margin:var(--care-gutter) 0; padding:0; background:transparent; box-shadow:none; }
 .st { font-size:15px; font-weight:600 }
 .ss { font-size:11px; color:#62786c; margin-top:3px; }
 .smore { color:#8f672f; font-size:12px; padding:5px 0 10px; }
@@ -184,11 +184,11 @@ function deal(name) {
 .cbot { display:flex; align-items:center; justify-content:space-between; margin-top:8px }
 .cprice { font-size:17px; font-weight:700; color:var(--care-price) }
 .cprice .small { font-size:11px; font-weight:400 }
-.cbtn { font-size:11px; color:white; background:#25785d; padding:6px 11px; border-radius:18px; }
-.promise { display:flex; justify-content:space-around; margin:10px 12px; background:#fff; border-radius:14px; padding:12px 0 }
+.cbtn { font-size:11px; color:white; background:#25785d; padding:6px 11px; border-radius:var(--care-button-radius, 999px); }
+.promise { display:flex; justify-content:space-around; margin:var(--care-gutter); background:#fff; border-radius:14px; padding:12px 0 }
 .promise .div { display:flex; align-items:center; font-size:11px; color:var(--care-muted) }
 .promise .art { width:17px; height:17px; margin-right:5px }
-.aentry { position:relative; height:104px; margin:10px 12px 0; border-radius:14px; overflow:hidden; background:linear-gradient(135deg,#123D30,var(--care-brand)) }
+.aentry { position:relative; height:104px; margin:var(--care-gutter) var(--care-gutter) 0; border-radius:14px; overflow:hidden; background:linear-gradient(135deg,#123D30,var(--care-brand)) }
 .aentry>.art { position:absolute; left:0; top:0; width:100%; height:100% }
 .amask { position:absolute; left:0; top:0; right:0; bottom:0; background:linear-gradient(90deg,rgba(8,52,40,.88),rgba(12,70,55,.5) 55%,rgba(12,70,55,.02)) }
 .abadge { position:absolute; top:11px; right:12px; z-index:2; font-size:11px; color:#7A4A00; background:#E4C79A; padding:2px 7px; border-radius:10px }
@@ -197,7 +197,7 @@ function deal(name) {
 .acont .span { font-size:11px; color:rgba(255,255,255,.82); margin-top:5px }
 .acont .i { font-style:normal; margin-top:9px; background:linear-gradient(135deg,#F5A623,#E8871A); color:#482704; font-size:11px; font-weight:700; padding:5px 13px; border-radius:14px }
 .foot { color:#6c8075; font-size:11px; text-align:center; padding:10px 0 18px; }
-.shsec { margin:10px 12px 0; background:#fff; border-radius:14px; overflow:hidden; box-shadow:0 4px 14px rgba(160,90,30,.07) }
+.shsec { margin:var(--care-gutter) var(--care-gutter) 0; background:#fff; border-radius:14px; overflow:hidden; box-shadow:0 4px 14px rgba(160,90,30,.07) }
 .shhead { position:relative; height:120px; overflow:hidden }
 .shhead>.art { position:absolute; left:0; top:0; width:100%; height:100% }
 .shmask { position:absolute; left:0; top:0; right:0; bottom:0; background:linear-gradient(90deg,rgba(74,38,16,.82),rgba(112,62,26,.45) 58%,rgba(112,62,26,.05)) }

@@ -5,7 +5,7 @@
 .step-names { display:flex; text-align:center; font-size:24rpx; margin-top:37rpx; font-weight:550; }
 .step-names text { flex:1; }
 .step-names text:first-child { font-weight:700; }
-.care-second .bc-card { padding:0 24rpx; margin:20rpx var(--care-gutter); overflow-wrap:anywhere; }
+.care-second .bc-card { padding:0 24rpx; margin:var(--care-gutter); overflow-wrap:anywhere; }
 .care-second .service-card { position:relative; margin-top:-30rpx; min-height:114rpx; font-size:28rpx; font-weight:600; }
 .mark { font-size:25rpx; color:var(--care-price); margin-right:12rpx; }
 .info,.base-price,.plan,.hint { color:#696560; font-weight:400; font-size:24rpx; }

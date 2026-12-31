@@ -113,7 +113,7 @@ const shortcuts = computed(() => props.entries || [])
 .brand,.sign,.plan-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:650; }
 .brand { font-size:28rpx; }
 .mast { background:linear-gradient(var(--care-brand) 32rpx,white 32rpx); }
-.cover { position:relative; overflow:hidden; margin:0 17rpx; height:220rpx; border-radius:20rpx; color:#bd481d;
+.cover { position:relative; overflow:hidden; margin:0 var(--care-gutter); height:220rpx; border-radius:20rpx; color:#bd481d;
   background:radial-gradient(ellipse 115% 160% at 9% -19%,white 36%,#fcf8eb 57%,#fff4e3 60%,#fffaf1 61%,transparent 67%),linear-gradient(155deg,#fff 25%,#ffebcc 48%,#f2a45f 64%,#fff1d3 83%,white 97%);
   box-shadow:0 4rpx 12rpx #36180f33; }
 .headline { position:absolute; top:35rpx; left:30rpx; font-size:39rpx; line-height:1.18; font-weight:750; color:#b5381d; }
@@ -123,8 +123,8 @@ const shortcuts = computed(() => props.entries || [])
 .sign { bottom:22rpx; max-width:58%; font-size:26rpx; }
 /* #endif */
 .guide { position:absolute; top:4rpx; right:78rpx; width:222rpx; }
-.shortcuts { display:flex; height:208rpx; }
-.shortcut { flex:1; position:relative; text-align:center; font-size:25rpx; color:#1c1b1b; font-weight:500; padding-top:36rpx; }
+.shortcuts { display:flex; margin:var(--care-gutter) 0; }
+.shortcut { flex:1; position:relative; text-align:center; font-size:25rpx; color:#1c1b1b; font-weight:500; }
 .disc { display:flex; justify-content:center; align-items:center; border-radius:50%; background:linear-gradient(145deg,#f4cd85,#ed884e); width:87rpx; height:87rpx; margin:0 auto 19rpx; }
 .shortcut.advisor .disc { background:linear-gradient(25deg,#ffda8e,#ea8445); }
 .shortcut.advisor .glyph { transform:translateY(7rpx); }
@@ -133,17 +133,17 @@ const shortcuts = computed(() => props.entries || [])
 .flag { position:absolute; top:35rpx; left:54rpx; border:1px solid #fff; border-radius:30rpx; color:white; font-size:16rpx; background:#db7029; padding:0 5rpx; }
 /* #ifdef PEIZHEN_PREVIEW */
 .offers { position:relative; padding-bottom:22rpx; }
-.offers-title { display:flex; align-items:center; justify-content:space-between; height:68rpx; padding:0 22rpx; font-weight:650; font-size:29rpx; }
+.offers-title { display:flex; align-items:center; justify-content:space-between; height:68rpx; padding:0 var(--care-gutter); font-weight:650; font-size:29rpx; }
 .all-plans { font-size:22rpx; font-weight:400; color:var(--care-muted); }
 .rail { white-space:nowrap; }
-.track { display:inline-flex; gap:14rpx; padding:0 22rpx; }
+.track { display:inline-flex; gap:14rpx; padding:0 var(--care-gutter); }
 .deal { display:flex; flex:none; align-items:center; gap:10rpx; width:322rpx; height:114rpx; padding:10rpx; background:white; border-radius:16rpx; }
 .ticket { flex:none; width:84rpx; height:84rpx; border-radius:8rpx; }
 .plan-copy { flex:1; min-width:0; line-height:34rpx; }
 .plan-name { font-size:24rpx; }
 .cost { color:#9e4517; font-weight:600; font-size:25rpx; }
 .avg { color:#69594d; margin-left:5rpx; font-size:19rpx; }
-.gift { display:flex; align-items:center; padding:0 80rpx 0 8rpx; gap:16rpx; height:102rpx; margin:14rpx 22rpx 0; background:linear-gradient(110deg,#fff7e7,#fbeadd 65%,#fff3d1); color:#57341f; font-size:21rpx; border-radius:12rpx; }
+.gift { display:flex; align-items:center; padding:0 80rpx 0 8rpx; gap:16rpx; height:102rpx; margin:var(--care-gutter) var(--care-gutter) 0; background:linear-gradient(110deg,#fff7e7,#fbeadd 65%,#fff3d1); color:#57341f; font-size:21rpx; border-radius:12rpx; }
 .box { width:80rpx; height:86rpx; transform:rotate(-13deg); }
 .gift-title { color:#352820; font-weight:650; font-size:28rpx; }
 .gift-title .gift-brand { color:#b46222; font-style:italic; font-size:32rpx; }

@@ -127,6 +127,9 @@ const emit = defineEmits(['step', 'select', 'today', 'retry', 'edit'])
   font-size: 13px;
   font-weight: 500;
 }
+.nav-btn.bc-press {
+  box-shadow: inset 0 0 0 1px var(--care-link);
+}
 .date-picker {
   flex: 1;
   min-width: 0;
