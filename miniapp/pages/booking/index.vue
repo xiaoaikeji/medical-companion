@@ -1228,9 +1228,9 @@ const {
     </template>
   </view>
   <!-- #ifndef PEIZHEN_PREVIEW -->
-  <view v-else class="care-page bc checkout" :class="{ 'care-second': secondAppearance, 'booking-c': thirdAppearance }">
+  <view v-else class="care-page bc checkout care-empty-screen care-safe-end" :class="{ 'care-second': secondAppearance, 'booking-c': thirdAppearance }">
     <view class="care-header"><custom-page-header :title="thirdAppearance ? '填写预约' : secondAppearance ? '填写服务订单' : '确认订单'" :inverse="!detailed" back /></view>
-    <custom-page-status compact theme-class="care-state" :title="statusText" :description="receipt ? '订单号 ' + receipt.number : ''"
+    <custom-page-status fill class="care-empty-panel" theme-class="care-state" :kind="failed ? 'error' : 'page'" :title="statusText" :description="receipt ? '订单号 ' + receipt.number : ''"
       :primary="receipt ? '查看订单' : failed ? '重新加载' : ''" @primary="receipt ? viewOrder() : reload()" />
   </view>
   <!-- #endif -->

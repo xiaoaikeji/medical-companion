@@ -103,10 +103,10 @@ onPullDownRefresh(async () => {
     :class="{
       'care-second': secondAppearance,
       'care-third': thirdAppearance,
-      'care-empty-screen': canView && (
-        (activeTab === 'invitations' && invitationState === 'ready' && !invitations.length) ||
-        (activeTab === 'appointments' && appointmentState === 'ready' && !appointments.length)
-      ),
+      'care-empty-screen': !canView ||
+        (activeTab === 'invitations' && (invitationState !== 'ready' || !invitations.length)) ||
+        (activeTab === 'appointments' && (appointmentState !== 'ready' || !appointments.length)),
+      'care-safe-end': !canView,
       'mine-deep': activeTab === 'mine' && !secondAppearance && !thirdAppearance,
     }"
   >
@@ -259,13 +259,16 @@ onPullDownRefresh(async () => {
           休息中 · 暂不接新单，仍可查看当前邀请详情
         </view>
 
-        <view v-if="invitationState === 'loading' || invitationState === 'idle'" class="bc-card inline-state" role="status">
-          正在加载邀请…
-        </view>
-        <view v-else-if="invitationState === 'error'" class="bc-card inline-state">
-          <view>{{ invitationError }}</view>
-          <view class="bc-line inline-retry" aria-role="button" @tap="retryInvitations">重新加载</view>
-        </view>
+        <custom-page-status
+          v-if="invitationState === 'loading' || invitationState === 'idle'"
+          fill class="care-empty-panel" theme-class="care-state"
+          kind="loading" title="正在加载邀请…"
+        />
+        <custom-page-status
+          v-else-if="invitationState === 'error'"
+          fill class="care-empty-panel" theme-class="care-state"
+          kind="error" :title="invitationError" primary="重新加载" @primary="retryInvitations"
+        />
         <custom-page-status
           v-else-if="!invitations.length"
           fill class="care-empty-panel"
@@ -339,13 +342,16 @@ onPullDownRefresh(async () => {
           休息中 · 仍可查看与处理已接服务单
         </view>
 
-        <view v-if="appointmentState === 'loading' || appointmentState === 'idle'" class="bc-card inline-state" role="status">
-          正在加载服务订单…
-        </view>
-        <view v-else-if="appointmentState === 'error'" class="bc-card inline-state">
-          <view>{{ appointmentError }}</view>
-          <view class="bc-line inline-retry" aria-role="button" @tap="retryAppointments">重新加载</view>
-        </view>
+        <custom-page-status
+          v-if="appointmentState === 'loading' || appointmentState === 'idle'"
+          fill class="care-empty-panel" theme-class="care-state"
+          kind="loading" title="正在加载服务订单…"
+        />
+        <custom-page-status
+          v-else-if="appointmentState === 'error'"
+          fill class="care-empty-panel" theme-class="care-state"
+          kind="error" :title="appointmentError" primary="重新加载" @primary="retryAppointments"
+        />
         <custom-page-status
           v-else-if="!appointments.length"
           fill class="care-empty-panel"
@@ -537,7 +543,7 @@ onPullDownRefresh(async () => {
 
     <custom-page-status
       v-else
-      theme-class="care-state"
+      fill class="care-empty-panel" theme-class="care-state"
       :kind="statusAction.kind"
       :title="statusTitle || (phase === 'loading' || phase === 'idle' ? '正在核对身份…' : '暂时无法进入工作台')"
       :description="statusHint"

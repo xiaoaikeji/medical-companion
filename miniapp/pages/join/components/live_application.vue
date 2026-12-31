@@ -123,6 +123,7 @@ function statusKind() {
   <view
     class="lj-wrap"
     :class="{
+      'care-empty-slot': !canView,
       'lj-first': !secondAppearance && !thirdAppearance,
       'lj-second': secondAppearance,
       'lj-third': thirdAppearance,
@@ -130,7 +131,7 @@ function statusKind() {
   >
     <custom-page-status
       v-if="!canView"
-      compact
+      fill class="care-empty-panel"
       theme-class="care-state"
       :kind="statusKind()"
       :title="statusTitle || '正在核对入驻状态…'"
@@ -783,6 +784,7 @@ function statusKind() {
 </template>
 
 <style scoped>
+.lj-wrap.care-empty-slot { padding-bottom:0; }
 .lj-wrap {
   padding-bottom: calc(96px + env(safe-area-inset-bottom));
   overflow-wrap: anywhere;

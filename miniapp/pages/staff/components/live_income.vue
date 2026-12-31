@@ -84,7 +84,7 @@ const emptyRecords = computed(() => props.ready && props.tab === 'records' && pr
   <view
     class="care-page bc live-income"
     :class="[secondAppearance ? 'care-second' : thirdAppearance ? 'care-third care-equity' : 'care-equity',
-      { 'care-empty-screen': emptyLedger || emptyRecords, 'care-safe-end': emptyLedger || emptyRecords }]"
+      { 'care-empty-screen': !ready || emptyLedger || emptyRecords, 'care-safe-end': !ready || emptyLedger || emptyRecords }]"
   >
     <view class="care-header">
       <custom-page-header :inverse="!secondAppearance && !thirdAppearance" back :title="pageTitle" />
@@ -92,7 +92,8 @@ const emptyRecords = computed(() => props.ready && props.tab === 'records' && pr
 
     <custom-page-status
       v-if="!ready"
-      compact
+      fill
+      class="care-empty-panel"
       theme-class="care-state"
       :kind="loading ? 'loading' : 'error'"
       :title="loading ? '正在核对账号与收入…' : (error || '暂时无法查看收入')"

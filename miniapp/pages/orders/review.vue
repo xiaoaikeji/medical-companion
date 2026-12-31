@@ -301,7 +301,7 @@ const {
   </view>
 <!-- #endif -->
 <!-- #ifndef PEIZHEN_PREVIEW -->
-  <view class="care-page bc care-equity" :class="{ 'care-second': secondAppearance, 'adjust-third': thirdAppearance, 'case-third': thirdAppearance }">
+  <view class="care-page bc care-equity" :class="{ 'care-second': secondAppearance, 'adjust-third': thirdAppearance, 'case-third': thirdAppearance, 'care-empty-screen': !order, 'care-safe-end': !order }">
     <view class="care-header"><custom-page-header :inverse="!secondAppearance && !thirdAppearance" back title="服务评价" /></view>
     <template v-if="order">
       <view v-if="thirdAppearance" class="current">
@@ -393,7 +393,7 @@ const {
         </view>
       </template>
     </template>
-    <custom-page-status v-else compact theme-class="care-state" :title="statusText"
+    <custom-page-status v-else fill class="care-empty-panel" theme-class="care-state" :kind="failed ? 'error' : 'page'" :title="statusText"
       :primary="failed ? '重新加载' : ''" @primary="reload" />
   </view>
 <!-- #endif -->

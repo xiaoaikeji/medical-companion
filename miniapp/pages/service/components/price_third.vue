@@ -6,7 +6,7 @@ import { formatMinutes } from '@/utils/catalog.js'
 
 const props = defineProps({
   byline: String, groups: Array, category: [String, Number], status: Object, region: String, switchable: Boolean,
-  failed: Boolean, loading: Boolean, picking: Boolean, empty: Boolean,
+  failed: Boolean, loading: Boolean, picking: Boolean, fill: Boolean,
 })
 const emit = defineEmits(['choose', 'retry', 'orders', 'group', 'service', 'pick', 'close'])
 const active = computed(() => props.groups.find(g => g.id === props.category) || props.groups[0])
@@ -29,7 +29,7 @@ watch(() => props.groups, () => { missing.value = {} })
 </script>
 
 <template>
-  <view class="price-guide" :class="{ 'care-empty-slot': empty }">
+  <view class="price-guide" :class="{ 'care-empty-slot': fill }">
     <view class="banner">
       <image src="/static/care/guide.png" class="guide" mode="aspectFit" />
       <view class="byline">{{ byline }}</view>
@@ -48,8 +48,9 @@ watch(() => props.groups, () => { missing.value = {} })
         <text class="switch" v-if="switchable">切换城市 ›</text>
       </view>
     </view>
-    <view v-if="empty" class="empty-panel care-empty-slot">
-      <custom-page-status class="care-empty-slot" fill theme-class="care-state" kind="empty" art="service"
+    <view v-if="fill" class="empty-panel care-empty-slot">
+      <custom-page-status class="care-empty-slot" fill theme-class="care-state" art="service"
+        :kind="status?.kind || (status?.action ? 'error' : 'empty')"
         :title="status?.title || '当前地区暂无服务'" :primary="status?.action" @primary="emit('retry')" />
     </view>
     <view v-else-if="status" class="empty">{{ status.title }}<button v-if="status.action" class="empty-action" @tap="emit('retry')">{{ status.action }}</button></view>

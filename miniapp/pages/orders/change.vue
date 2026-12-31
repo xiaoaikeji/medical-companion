@@ -409,7 +409,7 @@ const {
   </view>
   <view
     v-else-if="ineligible"
-    class="care-page bc live-contact"
+    class="care-page bc live-contact care-empty-screen care-safe-end"
     :class="{ 'care-second': secondAppearance, 'adjust-third': thirdAppearance }"
   >
     <view class="care-header">
@@ -422,7 +422,8 @@ const {
       <view class="bc-note order-no">订单号 {{ order.no }}</view>
     </view>
     <custom-page-status
-      compact
+      fill
+      class="care-empty-panel"
       theme-class="care-state"
       title="当前订单不可修改"
       description="仅待确认或待服务，且已支付或权益结清、无退款的订单支持修改本单联系信息与备注。"
@@ -432,14 +433,15 @@ const {
   </view>
   <view
     v-else
-    class="care-page bc live-contact"
+    class="care-page bc live-contact care-empty-screen care-safe-end"
     :class="{ 'care-second': secondAppearance, 'adjust-third': thirdAppearance }"
   >
     <view class="care-header">
       <custom-page-header :inverse="!secondAppearance && !thirdAppearance" back title="联系人与备注" />
     </view>
     <custom-page-status
-      compact
+      fill
+      class="care-empty-panel"
       theme-class="care-state"
       :kind="reloading ? 'loading' : failed ? 'error' : 'page'"
       :title="statusText"

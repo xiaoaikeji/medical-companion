@@ -559,9 +559,9 @@ const { openItem, closeItem, submitItem, selected, hint, states, status, failed,
   </view>
   <!-- #endif -->
   <!-- #ifndef PEIZHEN_PREVIEW -->
-  <view class="care-page bc" :class="{ 'care-second': secondAppearance, 'care-third': thirdAppearance, 'care-empty-screen': !selected }">
+  <view class="care-page bc" :class="{ 'care-second': secondAppearance, 'care-third': thirdAppearance, 'care-empty-screen': !selected, 'care-safe-end': !selected }">
     <view class="care-header"><custom-page-header :inverse="!secondAppearance && !thirdAppearance" back title="证件管理" /></view>
-    <custom-page-status v-if="!selected" fill class="care-empty-slot" theme-class="care-state" :title="status"
+    <custom-page-status v-if="!selected" fill class="care-empty-panel" theme-class="care-state" :title="status"
       :kind="failed ? 'error' : (secondAppearance || thirdAppearance) ? 'lock' : 'page'"
       :primary="failed ? '重新加载' : ''" @primary="reload" />
     <template v-else>

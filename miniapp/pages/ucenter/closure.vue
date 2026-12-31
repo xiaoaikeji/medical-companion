@@ -329,12 +329,13 @@ const {
   <!-- #ifndef PEIZHEN_PREVIEW -->
   <view
     class="care-page bc live-closure"
-    :class="secondAppearance ? 'care-second' : thirdAppearance ? 'care-third care-equity' : 'care-equity'"
+    :class="[secondAppearance ? 'care-second' : thirdAppearance ? 'care-third care-equity' : 'care-equity',
+      !canView ? 'care-empty-screen care-safe-end' : '']"
   >
     <view class="care-header">
       <custom-page-header :inverse="!secondAppearance && !thirdAppearance" back title="注销条件检查" />
     </view>
-    <live-closure class="live-closure-content"
+    <live-closure class="live-closure-content" :class="{ 'care-empty-slot': !canView }"
       :second-appearance="secondAppearance"
       :third-appearance="thirdAppearance"
       :can-view="canView"

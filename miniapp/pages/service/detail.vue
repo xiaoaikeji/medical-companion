@@ -6,6 +6,7 @@ const failedImage = ref(null)
 import DetailThird from './components/detail_third.vue'
 import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
 // #ifdef PEIZHEN_PREVIEW
+const status = null
 import { nextTick } from 'vue'
 import { onLoad, onShow, onPullDownRefresh, onUnload } from '@dcloudio/uni-app'
 import { catalog, region, refreshCatalog, preview, startPreview, error } from '@/store/catalog.js'
@@ -142,7 +143,7 @@ watch(item, () => { failedImage.value = null })
   <!-- #ifdef PEIZHEN_PREVIEW -->
   <page-meta :page-style="panel ? 'overflow:hidden' : ''" />
   <!-- #endif -->
-  <view class="care-page" :class="{ 'care-second': secondAppearance, 'detail-third': thirdAppearance }">
+  <view class="care-page" :class="{ 'care-empty-screen': !!status, 'care-safe-end': !!status, 'care-second': secondAppearance, 'detail-third': thirdAppearance }">
     <view class="care-header"><custom-page-header :title="thirdAppearance && item && !error && item.name.length <= 7 ? item.name + ' · 服务详情' : '服务详情'" :inverse="!secondAppearance && !thirdAppearance" back /></view>
     <!-- #ifdef PEIZHEN_PREVIEW -->
     <custom-page-status v-if="error" theme-class="care-state" kind="error" title="服务加载失败"
@@ -158,7 +159,7 @@ watch(item, () => { failedImage.value = null })
       <template v-else>
   <!-- #endif -->
   <!-- #ifndef PEIZHEN_PREVIEW -->
-    <custom-page-status v-if="status" theme-class="care-state" :kind="status.kind || (status.action ? 'error' : 'loading')" :title="status.title"
+    <custom-page-status v-if="status" fill class="care-empty-panel" theme-class="care-state" :kind="status.kind || (status.action ? 'error' : 'loading')" :title="status.title"
       :primary="status.action" @primary="retry" />
     <detail-third v-else-if="thirdAppearance && area && item" :item="item" :region="region" :booking="booking"
       :app-name="appName" :duration="durationLabel" :notes="notes" :overtime-note="overtimeNote"

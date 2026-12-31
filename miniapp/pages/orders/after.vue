@@ -20,6 +20,7 @@ import { left, groupFor } from '@/utils/benefits.js'
 import { orderMoney as money } from '@/utils/orders.js'
 import { localTime } from '@/utils/format.js'
 const { order: o } = currentOrder(true)
+const order = o
 const third = computed(() => thirdAppearance.value && !o.value?.kind)
 const index = ref(0),
   mode = ref('整卡退出'),
@@ -204,7 +205,7 @@ const {
   <!-- #ifdef PEIZHEN_PREVIEW -->
   <page-meta :page-style="panel ? 'overflow:hidden' : ''" />
   <!-- #endif -->
-  <view class="care-page bc care-equity" :class="{ 'care-second': secondAppearance, 'adjust-third': thirdAppearance, 'case-third': thirdAppearance }">
+  <view class="care-page bc care-equity" :class="{ 'care-second': secondAppearance, 'adjust-third': thirdAppearance, 'case-third': thirdAppearance, 'care-empty-screen': !order, 'care-safe-end': !order }">
     <view class="care-header"><custom-page-header :inverse="!secondAppearance && !thirdAppearance" back title="售后与退款" /></view>
     <!-- #ifdef PEIZHEN_PREVIEW -->
     <template v-if="x && !o.legacy && ['已付款','权益结清'].includes(o.payment) && (o.kind || o.started || o.status === '已取消')">
@@ -573,9 +574,10 @@ const {
     </template>
     <custom-page-status
       v-else
-      compact
+      fill
+      class="care-empty-panel"
       theme-class="care-state"
-      :title="statusText"
+      :kind="failed ? 'error' : 'page'" :title="statusText"
       :primary="failed ? '重新加载' : ''"
       @primary="reload"
     />

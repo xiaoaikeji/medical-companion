@@ -292,14 +292,15 @@ const {
   </view>
   <view
     v-else
-    class="care-page bc live-payment live-result"
+    class="care-page bc live-payment live-result care-empty-screen care-safe-end"
     :class="{ 'care-second': secondAppearance, 'care-third cashier-c': thirdAppearance }"
   >
     <view class="care-header">
       <custom-page-header :inverse="!secondAppearance && !thirdAppearance" back title="支付结果" />
     </view>
     <custom-page-status
-      compact
+      fill
+      class="care-empty-panel"
       theme-class="care-state"
       :kind="reloading ? 'loading' : failed ? 'error' : 'page'"
       :title="statusText"

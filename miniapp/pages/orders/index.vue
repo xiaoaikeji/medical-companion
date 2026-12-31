@@ -148,12 +148,12 @@ onPullDownRefresh(async () => {
       :retryable="canRetry" @visit="visit" @retry="retry" />
     <list-second :class="{ 'care-empty-slot': !rows.length }" v-else-if="secondAppearance" :rows="rows" :state="state" :filter="filterTitle" :message="statusTitle" :hint="statusHint"
       :retryable="canRetry" @visit="visit" @retry="retry" />
-    <custom-page-status v-else-if="state === 'guest' || state === 'role_denied'" fill class="care-empty-slot" theme-class="care-state" kind="lock"
+    <custom-page-status v-else-if="state === 'guest' || state === 'role_denied'" fill class="care-empty-panel" theme-class="care-state" kind="lock"
       :title="statusTitle" :description="statusHint" />
-    <custom-page-status v-else-if="state === 'blocked'" fill class="care-empty-slot" theme-class="care-state" kind="error" :title="statusTitle" />
-    <custom-page-status v-else-if="state === 'error'" fill class="care-empty-slot" theme-class="care-state" kind="error"
+    <custom-page-status v-else-if="state === 'blocked'" fill class="care-empty-panel" theme-class="care-state" kind="error" :title="statusTitle" />
+    <custom-page-status v-else-if="state === 'error'" fill class="care-empty-panel" theme-class="care-state" kind="error"
       :title="statusTitle || '订单加载失败'" :description="statusHint || '请稍后重试'" primary="重新加载" @primary="retry" />
-    <custom-page-status v-else-if="state === 'loading' || state === 'idle'" fill class="care-empty-slot" theme-class="care-state" kind="loading" title="正在加载订单…" />
+    <custom-page-status v-else-if="state === 'loading' || state === 'idle'" fill class="care-empty-panel" theme-class="care-state" kind="loading" title="正在加载订单…" />
     <custom-page-status v-else-if="!rows.length" fill class="care-empty-panel" theme-class="care-state" kind="empty" art="calendar"
       :title="filterTitle ? '暂无' + filterTitle + '订单' : '暂无订单'" />
     <view v-else>

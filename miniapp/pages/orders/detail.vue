@@ -947,9 +947,9 @@ const showDetails = computed(() => {
   </view>
   <!-- #endif -->
   <!-- #ifndef PEIZHEN_PREVIEW -->
-  <view v-else class="care-page bc" :class="{ 'care-second': secondOrder, 'order-third': thirdAppearance }">
+  <view v-else class="care-page bc care-empty-screen care-safe-end" :class="{ 'care-second': secondOrder, 'order-third': thirdAppearance }">
     <view class="care-header"><custom-page-header :inverse="!itemized" back title="订单详情" /></view>
-    <custom-page-status compact theme-class="care-state" :title="statusText"
+    <custom-page-status fill class="care-empty-panel" theme-class="care-state" :kind="failed ? 'error' : 'page'" :title="statusText"
       :primary="failed ? '重新加载' : ''" @primary="reload" />
   </view>
   <!-- #endif -->

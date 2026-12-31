@@ -23,7 +23,7 @@ const emit = defineEmits([
 const title = computed(() => props.appName.length > 7 ? props.appName.slice(0, 6) + '…' : props.appName)
 const canChoose = computed(() => props.regions.length > 1)
 const failure = computed(() => props.failed || (props.status?.action && props.status.target !== 'areas'))
-const empty = computed(() => !!props.region && !props.loading && !failure.value && !props.cards.length)
+const fillCatalog = computed(() => !props.cards.length && !!(props.region || failure.value || props.loading && props.status))
 const cityText = computed(() => props.region || props.unopened ||
   (props.status && (props.loading || failure.value) ? '服务地区' : canChoose.value ? '选城市' : '未开通'))
 const missing = ref({})
@@ -31,7 +31,7 @@ watch(() => props.cards, () => { missing.value = {} })
 </script>
 
 <template>
-  <view class="third-home care-palette-third" :class="{ 'care-empty-screen': empty }">
+  <view class="third-home care-palette-third" :class="{ 'care-empty-screen': fillCatalog }">
     <view class="nav"><custom-page-header :title="title" /></view>
     <view class="wash" :class="{ loading: loading && !failed && !status }">
       <view class="mast">
@@ -95,7 +95,7 @@ watch(() => props.cards, () => { missing.value = {} })
     <!-- #ifndef PEIZHEN_PREVIEW -->
     <custom-home-links :has-directory="!!regions.length" />
     <!-- #endif -->
-    <view class="catalog" :class="{ 'care-empty-slot': empty }">
+    <view class="catalog" :class="{ 'care-empty-slot': fillCatalog }">
       <view v-if="notice" class="empty sub">{{ notice }}</view>
       <view v-if="tabs.length" class="choices" role="tablist">
         <view v-for="tab in tabs" :key="tab.id" class="choice" :class="{ active: tab.id === category }"
@@ -104,11 +104,13 @@ watch(() => props.cards, () => { missing.value = {} })
           <text class="choice-label">{{ tab.name }}</text>
         </view>
       </view>
-      <view v-if="loading && status" class="empty sub">{{ status.title }}</view>
-      <view v-else-if="failure" class="empty">
-        <view>{{ status ? status.title : '服务加载失败' }}</view><view v-if="!status" class="sub">暂时无法读取服务项目</view>
-        <view class="action retry" aria-role="button" hover-class="press" @tap="emit('retry')">{{ status ? status.action : '重新加载' }}</view>
-      </view>
+      <custom-page-status v-if="loading && status" class="care-empty-slot care-empty-surface"
+        :class="{ 'under-tabs': tabs.length }" fill theme-class="care-state" kind="loading" :title="status.title" />
+      <custom-page-status v-else-if="failure" :fill="fillCatalog" :compact="!fillCatalog"
+        :class="{ 'care-empty-slot': fillCatalog, 'care-empty-surface': fillCatalog, 'under-tabs': tabs.length }"
+        theme-class="care-state" :kind="status?.kind || 'error'" art="service"
+        :title="status ? status.title : '服务加载失败'" :description="status ? '' : '暂时无法读取服务项目'"
+        :primary="status ? status.action : '重新加载'" @primary="emit('retry')" />
       <view v-else-if="!region" class="empty">
         <image class="town" src="/static/care/c-city.svg" />
         <view>{{ status ? status.title : unopened ? unopened + '暂未开通服务' : canChoose ? '请选择服务城市' : '暂无可预约地区' }}</view>

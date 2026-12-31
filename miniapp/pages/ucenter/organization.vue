@@ -78,8 +78,8 @@ onShow(checkAppAccess)
   <!-- #endif -->
   <view v-if="careOrganization && aboutState !== 'profile'" class="care-page care-empty-screen care-safe-end">
     <view class="care-header"><custom-page-header title="关于我们" inverse back /></view>
-    <custom-page-status v-if="aboutState === 'loading'" theme-class="care-state" kind="loading" title="正在读取机构资料…" />
-    <custom-page-status v-else-if="aboutState === 'error'" theme-class="care-state" kind="error"
+    <custom-page-status v-if="aboutState === 'loading'" fill class="care-empty-panel" theme-class="care-state" kind="loading" title="正在读取机构资料…" />
+    <custom-page-status v-else-if="aboutState === 'error'" fill class="care-empty-panel" theme-class="care-state" kind="error"
       title="暂时无法读取机构资料" description="请稍后重试。" primary="重试" secondary="返回"
       @primary="checkAppAccess()" @secondary="leaveOrganization" />
     <custom-service-paused v-else-if="aboutState === 'pause'" />
@@ -87,10 +87,11 @@ onShow(checkAppAccess)
       title="暂无机构资料" primary="返回" @primary="leaveOrganization" />
   </view>
   <!-- #ifndef PEIZHEN_PREVIEW -->
-  <view v-else-if="aboutState === 'empty'" class="care-page care-empty-screen care-safe-end" :class="thirdAppearance ? 'care-third' : 'care-second'">
+  <view v-else-if="aboutState === 'empty' || aboutState === 'loading' || aboutState === 'error'" class="care-page care-empty-screen care-safe-end" :class="thirdAppearance ? 'care-third' : 'care-second'">
     <view class="organization-header"><custom-page-header :title="orgTitle" back /></view>
-    <custom-page-status class="care-empty-panel" theme-class="care-state" kind="empty" art="organization" fill
-      title="暂无机构资料" />
+    <custom-page-status fill class="care-empty-panel" theme-class="care-state" :kind="aboutState" art="organization"
+      :title="aboutState === 'loading' ? '正在读取机构资料…' : aboutState === 'error' ? '暂时无法读取机构资料' : '暂无机构资料'"
+      :primary="aboutState === 'error' ? '重试' : ''" @primary="checkAppAccess()" />
   </view>
   <!-- #endif -->
   <view v-else class="organization-page" :class="orgTheme">

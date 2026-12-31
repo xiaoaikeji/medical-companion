@@ -155,6 +155,9 @@ onShow(() => {
   openingPersonal = false
   // #endif
   handleTabShow(myPage)
+  refreshPersonalCenter()
+})
+function refreshPersonalCenter() {
   checkAppAccess()
   if (canEdit.value) {
     // #ifdef PEIZHEN_PREVIEW
@@ -165,7 +168,7 @@ onShow(() => {
     readProfile().then(() => { profileFailed.value = false }, () => { profileFailed.value = true })
     // #endif
   }
-})
+}
 onTabItemTap(() => requestTabLogin(myPage))
 onHide(closeNickname)
 watch(() => profile.value?.user_no, closeNickname)
@@ -416,7 +419,7 @@ function confirmLogout() {
     :wallet-entry="personalReady && !!incomeEntry" @wallet="openIncome"
     :family-ready="familyReady" @family="openFamily" @saved="openSaved"
     :benefits="personalReady ? benefitLinks : []" @member="openBenefit" @orders="openMyOrders"
-    :links="accountLinks" :actions="accountActions" :recovery="logoutRecovery" :back="homeTabHidden" :show-bar="customTabBar"
+    :links="accountLinks" :actions="accountActions" :recovery="logoutRecovery" @retry="refreshPersonalCenter" :back="homeTabHidden" :show-bar="customTabBar"
     :saving="saving || !profile" :binding="binding" @login="requestTabLogin(myPage)" @logout="confirmLogout"
     @edit="editNickname" @avatar="chooseAvatar" @phone="authorizePhone" @failed="phoneError" @denied="phoneError" />
   <!-- #endif -->

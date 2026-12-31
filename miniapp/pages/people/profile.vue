@@ -7,6 +7,7 @@ import { formatTime } from '@/utils/format.js'
 const failed = ref({})
 const choosing = ref(false)
 // #ifdef PEIZHEN_PREVIEW
+const status = null
 import { onLoad, onShow, onUnload } from '@dcloudio/uni-app'
 import { cityProvinces } from '@/mock/catalog.js'
 import { ratings } from '@/utils/reviews.js'
@@ -85,14 +86,14 @@ function inspect(item) {
 </script>
 <template>
   <page-meta :page-style="sheet || picture || (person && choosing) ? 'overflow:hidden' : ''" />
-  <view class="care-page bc" :class="{ 'care-second': secondAppearance, 'profile-third': thirdAppearance }">
+  <view class="care-page bc" :class="{ 'care-empty-screen': !!status, 'care-safe-end': !!status, 'care-second': secondAppearance, 'profile-third': thirdAppearance }">
     <view class="care-header"><custom-page-header :inverse="!secondAppearance && !thirdAppearance" back title="人员主页" /></view>
     <!-- #ifdef PEIZHEN_PREVIEW -->
     <custom-page-status v-if="error" theme-class="care-state" kind="error" title="人员资料加载失败" primary="重试" @primary="refreshCatalog" />
     <custom-page-status v-else-if="!catalog" theme-class="care-state" kind="loading" title="正在核对可约项目…" />
     <!-- #endif -->
     <!-- #ifndef PEIZHEN_PREVIEW -->
-    <custom-page-status v-if="status" theme-class="care-state" :kind="status.kind" :title="status.title"
+    <custom-page-status v-if="status" fill class="care-empty-panel" theme-class="care-state" :kind="status.kind" :title="status.title"
       :primary="status.action || ''" @primary="reload" :secondary="person == null && status.kind === 'empty' && regions.length > 1 && region ? '切换地区' : ''" @secondary="openAreas" />
     <!-- #endif -->
     <view v-else-if="person">

@@ -7,6 +7,7 @@ import { user as a, consume, toast } from '@/store/local.js'
 import { complain, complaintEvent } from '@/utils/reviews.js'
 import { localTime } from '@/utils/format.js'
 const { order: o } = currentOrder(),
+  order = o,
   type = ref(''),
   text = ref(''),
   images = ref([]),
@@ -82,7 +83,7 @@ const {
   <!-- #ifndef PEIZHEN_PREVIEW -->
   <page-meta :page-style="pendingAction ? 'overflow:hidden' : ''" />
   <!-- #endif -->
-  <view class="care-page bc care-equity" :class="{ 'care-second': secondAppearance, 'adjust-third': third, 'case-third': third }">
+  <view class="care-page bc care-equity" :class="{ 'care-second': secondAppearance, 'adjust-third': third, 'case-third': third, 'care-empty-screen': !order, 'care-safe-end': !order }">
     <view class="care-header"><custom-page-header :inverse="!secondAppearance && !third" back title="订单投诉" /></view>
     <!-- #ifdef PEIZHEN_PREVIEW -->
     <template v-if="o && !o.legacy"
@@ -296,7 +297,7 @@ const {
         </view>
       </custom-panel>
     </template>
-    <custom-page-status v-else compact theme-class="care-state" :title="statusText"
+    <custom-page-status v-else fill class="care-empty-panel" theme-class="care-state" :kind="failed ? 'error' : 'page'" :title="statusText"
       :primary="failed ? '重新加载' : ''" @primary="reload" />
     <!-- #endif -->
   </view>

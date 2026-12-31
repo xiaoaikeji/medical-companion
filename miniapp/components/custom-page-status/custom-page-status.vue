@@ -16,7 +16,7 @@ const emit = defineEmits(['primary', 'secondary'])
 </script>
 
 <template>
-  <view class="page-status" :class="[themeClass ?? appearanceClass, { compact: compact && !fill, 'is-fill': fill, 'empty-result': fill && kind === 'empty', standalone: !themeClass || themeClass.startsWith('appearance-themed') }]">
+  <view class="page-status" :class="[themeClass ?? appearanceClass, { compact: compact && !fill, 'is-fill': fill, 'empty-result': fill && (kind === 'empty' || kind === 'error'), standalone: !themeClass || themeClass.startsWith('appearance-themed') }]">
     <view class="status-card">
       <view class="status-message" role="status">
         <view
@@ -257,13 +257,14 @@ const emit = defineEmits(['primary', 'secondary'])
 }
 .care-state .status-primary:active { opacity: .82; }
 .illustration {
-  filter:var(--care-status-illustration, none);
   position: relative;
   width: 148px;
   height: 112px;
   margin-bottom: 12px;
   background: radial-gradient(ellipse closest-side, #d4eae0 0%, rgba(213, 238, 225, 0) 100%);
 }
+/* 仅给插画底图换色，保留警示标记的暖色。 */
+.illustration .leaf, .illustration .sheet { filter:var(--care-status-illustration, none); }
 .illustration::before, .illustration::after {
   content: ''; position: absolute; border-radius: 50%; width: 6px; height: 6px; background: #e7bd77;
   top: 21px; right: 20px; box-shadow: -105px 18px #96ccb1, -13px -12px 0 -1px #badccb;
@@ -291,6 +292,9 @@ const emit = defineEmits(['primary', 'secondary'])
 .seal.lock .seal-mark::before { content: ''; position: absolute; left: 2px; top: -8px; width: 8px; height: 10px; border: 2px solid white; border-radius: 8px; }
 .seal.empty .seal-mark { position: relative; width: 15px; height: 15px; border-radius: 50%; border: 2px solid white; transform: translate(-2px,-2px); }
 .seal.empty .seal-mark::after { content: ''; position: absolute; width: 9px; height: 2px; right: -7px; bottom: -4px; transform: rotate(45deg); background: white; border-radius: 2px; }
+.is-fill .seal.page { background:var(--care-brand, #155746); }
+.is-fill .seal.page .seal-mark { width:4px; height:13px; margin-top:7px; background:white; border-radius:2px; position:relative; }
+.is-fill .seal.page .seal-mark::before { content:""; position:absolute; top:-8px; left:-1px; width:6px; height:6px; background:white; border-radius:50%; }
 .seal.error { background: #bd7636; }
 .seal.error .seal-mark::after { content: '!'; color: white; font-weight: 700; font-size: 22px; }
 

@@ -143,14 +143,16 @@ const checkInButtonText = computed(() => {
 </script>
 
 <template>
-  <view class="care-page bc care-work live-staff-arrival" :class="{ 'care-second': second, 'care-third': third }">
+  <view class="care-page bc care-work live-staff-arrival" :class="[{ 'care-second': second, 'care-third': third },
+      (loading || startedSuccess || !detail) ? 'care-empty-screen care-safe-end' : '']">
     <view class="care-header">
       <custom-page-header :inverse="!second && !third" back :title="pageTitle" />
     </view>
 
     <custom-page-status
       v-if="loading"
-      compact
+      fill
+      class="care-empty-panel"
       theme-class="care-state"
       kind="loading"
       title="正在核对本轮服务状态…"
@@ -158,7 +160,8 @@ const checkInButtonText = computed(() => {
 
     <custom-page-status
       v-else-if="startedSuccess"
-      compact
+      fill
+      class="care-empty-panel"
       theme-class="care-state"
       kind="page"
       title="已验证并开始服务"
@@ -169,7 +172,8 @@ const checkInButtonText = computed(() => {
 
     <custom-page-status
       v-else-if="!detail"
-      compact
+      fill
+      class="care-empty-panel"
       theme-class="care-state"
       :kind="statusKind"
       :title="statusTitle"

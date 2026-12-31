@@ -510,7 +510,7 @@ const {
   </view>
   <view
     v-else-if="ineligible"
-    class="care-page bc live-extra"
+    class="care-page bc live-extra care-empty-screen care-safe-end"
     :class="{ 'care-second': secondAppearance, 'adjust-third': thirdAppearance }"
   >
     <view class="care-header">
@@ -523,7 +523,8 @@ const {
       <view v-if="order.time" class="bc-note">{{ order.time }} · {{ order.payment }}</view>
     </view>
     <custom-page-status
-      compact
+      fill
+      class="care-empty-panel"
       theme-class="care-state"
       title="当前订单暂不支持加时"
       description="仅服务中的原预约订单（已支付或权益结清、无退款且未完成）支持发起加时。"
@@ -535,14 +536,15 @@ const {
   </view>
   <view
     v-else
-    class="care-page bc live-extra"
+    class="care-page bc live-extra care-empty-screen care-safe-end"
     :class="{ 'care-second': secondAppearance, 'adjust-third': thirdAppearance }"
   >
     <view class="care-header">
       <custom-page-header :inverse="!secondAppearance && !thirdAppearance" back title="加时与补款" />
     </view>
     <custom-page-status
-      compact
+      fill
+      class="care-empty-panel"
       theme-class="care-state"
       :kind="reloading ? 'loading' : failed ? 'error' : 'page'"
       :title="statusText"

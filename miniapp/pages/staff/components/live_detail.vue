@@ -78,14 +78,16 @@ const heroSubtitle = computed(() => {
 </script>
 
 <template>
-  <view class="care-page bc live-staff-detail" :class="{ 'care-second': second, 'care-third': third }">
+  <view class="care-page bc live-staff-detail" :class="[{ 'care-second': second, 'care-third': third },
+      (loading || submittedResult || !detail) ? 'care-empty-screen care-safe-end' : '']">
     <view class="care-header">
       <custom-page-header :inverse="!second && !third" back :title="pageTitle" />
     </view>
 
     <custom-page-status
       v-if="loading"
-      compact
+      fill
+      class="care-empty-panel"
       theme-class="care-state"
       kind="loading"
       title="正在核对本轮服务信息…"
@@ -93,7 +95,8 @@ const heroSubtitle = computed(() => {
 
     <custom-page-status
       v-else-if="submittedResult"
-      compact
+      fill
+      class="care-empty-panel"
       theme-class="care-state"
       kind="page"
       :title="submittedResult === 'accepted' ? '已接受本轮邀请' : '已拒绝本轮邀请'"
@@ -104,7 +107,8 @@ const heroSubtitle = computed(() => {
 
     <custom-page-status
       v-else-if="!detail"
-      compact
+      fill
+      class="care-empty-panel"
       theme-class="care-state"
       :kind="statusKind"
       :title="statusTitle"

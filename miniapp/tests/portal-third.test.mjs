@@ -40,6 +40,11 @@ test('C15–C20 新组件只渲染页面传入的资料，公共入口不向联�
       assert.match(live, /'care-second': secondAppearance, 'care-third': thirdAppearance/, path)
       assert.doesNotMatch(live, /family-third|FamilyThird|@\/mock\//, path)
       assert.match(read('pages/family/directory.js'), /!firstAppearance\.value\)\) stop\('当前入口不可用'\)/)
+    } else if (path === 'pages/common/webview.vue') {
+      assert.match(live, /'care-second': secondAppearance, 'care-third': thirdAppearance/)
+      assert.match(live, /class="care-page care-empty-screen care-safe-end"/)
+      assert.doesNotMatch(live, /@\/mock\/|entry-second|appearance-themed/)
+      assert.match(live, /kind="error"[\s\S]*?@primary="retry" @secondary="leaveWebpage"/)
     } else assert.doesNotMatch(live, /care-third/, path)
   }
 })

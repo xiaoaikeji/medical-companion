@@ -247,20 +247,23 @@ const {
   </view>
   <!-- #endif -->
   <!-- #ifndef PEIZHEN_PREVIEW -->
-  <view class="care-page bc" :class="{ 'care-second': secondAppearance, 'care-third': thirdAppearance }">
+  <view class="care-page bc" :class="[{ 'care-second': secondAppearance, 'care-third': thirdAppearance },
+      (loading || error || !ready) ? 'care-empty-screen care-safe-end' : '']">
     <view class="care-header">
       <custom-page-header :inverse="!secondAppearance && !thirdAppearance" back title="我的排班" />
     </view>
     <custom-page-status
       v-if="loading"
-      compact
+      fill
+      class="care-empty-panel"
       theme-class="care-state"
       kind="loading"
       title="正在核对排班…"
     />
     <custom-page-status
       v-else-if="error"
-      compact
+      fill
+      class="care-empty-panel"
       theme-class="care-state"
       kind="error"
       :title="error"
@@ -283,7 +286,8 @@ const {
     />
     <custom-page-status
       v-else
-      compact
+      fill
+      class="care-empty-panel"
       theme-class="care-state"
       kind="empty"
       title="当前暂不可查看排班"

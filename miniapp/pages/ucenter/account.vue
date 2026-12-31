@@ -366,7 +366,7 @@ const {
   <!-- #endif -->
   <!-- #ifndef PEIZHEN_PREVIEW -->
   <page-meta :page-style="logoutConfirmOpen ? 'overflow:hidden' : ''" />
-  <view class="care-page bc live-account-page" :class="{ 'care-second': secondAppearance, 'care-third': thirdAppearance }">
+  <view class="care-page bc live-account-page" :class="{ 'care-empty-screen': !ready, 'care-safe-end': !ready, 'care-second': secondAppearance, 'care-third': thirdAppearance }">
     <view class="care-header">
       <custom-page-header :inverse="!secondAppearance && !thirdAppearance" back title="个人资料与账号" />
     </view>
@@ -413,7 +413,7 @@ const {
     />
     <custom-page-status
       v-if="!ready"
-      compact
+      fill class="care-empty-panel"
       theme-class="care-state"
       :kind="statusView.kind"
       :title="statusView.title"

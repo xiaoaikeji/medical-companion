@@ -113,7 +113,8 @@ page {
 .care-empty-screen { display:flex; flex-direction:column; box-sizing:border-box; min-height:100vh; }
 /* 高度由页面提供，筛选、底栏占位与操作区按实际内容排版。 */
 .care-empty-panel, .care-empty-slot { display:flex; flex-direction:column; flex:1 0 auto; min-width:0; }
-.care-empty-screen.care-safe-end { padding-bottom:env(safe-area-inset-bottom); }
+/* 主区单独显示状态时没有固定操作栏，覆盖页面为表单按钮预留的空间。 */
+.care-empty-screen.care-safe-end { padding-bottom:env(safe-area-inset-bottom) !important; }
 .care-empty-panel { margin:var(--care-gutter); }
 .care-empty-panel, .care-empty-surface {
   background:var(--care-card, #fff);

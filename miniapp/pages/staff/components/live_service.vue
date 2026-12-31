@@ -128,14 +128,16 @@ const primaryBarLabel = computed(() => {
 </script>
 
 <template>
-  <view class="care-page bc live-staff-service" :class="{ 'care-second': second, 'care-third': third }">
+  <view class="care-page bc live-staff-service" :class="[{ 'care-second': second, 'care-third': third },
+      (!ready || submittedOutcome || ineligibleState) ? 'care-empty-screen care-safe-end' : '']">
     <view class="care-header">
       <custom-page-header :inverse="!second && !third" back title="服务进度" />
     </view>
 
     <custom-page-status
       v-if="loading && !ready"
-      compact
+      fill
+      class="care-empty-panel"
       theme-class="care-state"
       kind="loading"
       title="正在核对服务状态…"
@@ -143,7 +145,8 @@ const primaryBarLabel = computed(() => {
 
     <custom-page-status
       v-else-if="submittedOutcome"
-      compact
+      fill
+      class="care-empty-panel"
       theme-class="care-state"
       kind="page"
       :title="submittedOutcome.title"
@@ -154,7 +157,8 @@ const primaryBarLabel = computed(() => {
 
     <custom-page-status
       v-else-if="ineligibleState"
-      compact
+      fill
+      class="care-empty-panel"
       theme-class="care-state"
       kind="empty"
       :title="ineligibleState.title"
@@ -167,7 +171,8 @@ const primaryBarLabel = computed(() => {
 
     <custom-page-status
       v-else-if="!ready"
-      compact
+      fill
+      class="care-empty-panel"
       theme-class="care-state"
       :kind="statusKind"
       :title="statusTitle"

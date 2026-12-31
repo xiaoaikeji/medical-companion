@@ -1,5 +1,5 @@
 <script setup>
-import { emptyDirectory } from '@/utils/empty-directory.js'
+import { directoryPanelKind } from '@/utils/empty-directory.js'
 import { computed } from 'vue'
 import { careIcons } from '@/config/care-icons.js'
 
@@ -29,11 +29,11 @@ function deal(name) {
   if (!moved) emit('plan', name)
 }
 // #endif
-const empty = computed(() => !!props.directory && emptyDirectory(props.directory))
+const fillCatalog = computed(() => !!directoryPanelKind(props.directory))
 </script>
 
 <template>
-  <view class="care-page" :class="{ 'care-empty-screen': empty }">
+  <view class="care-page" :class="{ 'care-empty-screen': fillCatalog }">
     <view class="care-header"><custom-page-header :title="appName" inverse>
       <view class="location"><custom-region :location="location" @open="emit('region')" /></view>
     </custom-page-header></view>
@@ -81,7 +81,7 @@ const empty = computed(() => !!props.directory && emptyDirectory(props.directory
     <!-- #ifndef PEIZHEN_PREVIEW -->
     <custom-home-links :has-directory="!!directory" />
     <!-- #endif -->
-    <custom-catalog :class="{ 'care-empty-slot': empty }" v-if="!location || directory" home :category="category" :directory="directory" @all="emit('all')" @select="emit('select', $event)"
+    <custom-catalog :class="{ 'care-empty-slot': fillCatalog }" v-if="!location || directory" home :category="category" :directory="directory" @all="emit('all')" @select="emit('select', $event)"
       @service="emit('service', $event)" @retry="emit('retry')" @orders="emit('orders')" />
     <!-- #ifdef PEIZHEN_PREVIEW -->
     <view v-if="homeData.people && people.length" class="bc-section recommendations">

@@ -216,7 +216,7 @@ const emptyScreen = computed(() => !rows.value.length || Boolean(status.value))
     <view v-if="!secondAppearance && !thirdAppearance && regions.length" class="bc-card region-card">
       <custom-region dark :location="location" @open="openAreas" />
     </view>
-    <custom-page-status v-if="status" fill :class="status.kind === 'empty' ? 'care-empty-panel' : 'care-empty-slot'" art="provider" theme-class="care-state" :kind="status.kind" :title="status.title"
+    <custom-page-status v-if="status" fill class="care-empty-panel" art="provider" theme-class="care-state" :kind="status.kind" :title="status.title"
       :primary="status.action || ''" @primary="reload" />
     <custom-page-status v-else-if="!rows.length && selectedSkill !== null"
       fill class="care-empty-panel" art="provider" theme-class="care-state" kind="empty" title="暂无匹配的服务人员"

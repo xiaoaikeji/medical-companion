@@ -61,18 +61,13 @@ const emit = defineEmits(['login', 'more', 'retry', 'visit'])
   </view>
   <!-- #endif -->
   <!-- #ifndef PEIZHEN_PREVIEW -->
-  <view v-if="state === 'loading' || state === 'idle'" class="loading" role="status">正在加载订单…</view>
+  <custom-page-status v-if="state === 'loading' || state === 'idle'" class="care-empty-panel" fill theme-class="care-state"
+    kind="loading" title="正在加载订单…" />
+  <custom-page-status v-else-if="state !== 'ready'" class="care-empty-panel" fill theme-class="care-state"
+    :kind="state === 'guest' || state === 'role_denied' ? 'lock' : 'error'"
+    :title="message || '订单加载失败'" :description="hint" :primary="retryable && state === 'error' ? '重新加载' : ''" @primary="emit('retry')" />
   <custom-page-status v-else-if="state === 'ready' && !rows.length" class="care-empty-panel" fill theme-class="care-state" art="calendar" kind="empty"
     :title="'暂无' + (filter || '') + '订单'" />
-  <view v-else-if="state !== 'ready'" class="blank order-empty">
-    <view class="scene" aria-hidden="true">
-      <image class="sky" src="/static/care/c-clinic.svg" />
-      <image class="guide" src="/static/care/guide.png" mode="aspectFit" />
-    </view>
-    <view class="heading">{{ message || '订单加载失败' }}</view>
-    <view v-if="hint" class="hint">{{ hint }}</view>
-    <button v-if="retryable && state === 'error'" class="start retry" hover-class="pressed" @tap="emit('retry')">重新加载</button>
-  </view>
   <view v-else class="records">
     <view v-for="o in rows" :key="o.no" class="record" hover-class="pressed" :hover-stay-time="60" @tap="emit('visit', o)">
       <view class="id-row">
@@ -148,5 +143,4 @@ const emit = defineEmits(['login', 'more', 'retry', 'visit'])
   .subject { gap:16rpx; }
   .photo { width:146rpx; height:146rpx; }
 }
-.blank.order-empty { display:flex; flex:1 0 auto; flex-direction:column; justify-content:center; align-items:center; padding:24px 16px; }
 </style>

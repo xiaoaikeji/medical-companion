@@ -530,9 +530,9 @@ function toggleContact() {
   </view>
   <!-- #endif -->
   <!-- #ifndef PEIZHEN_PREVIEW -->
-  <view v-if="!valid" class="care-page bc care-empty-screen" :class="{ 'care-second': secondAppearance, 'care-third': thirdAppearance }">
+  <view v-if="!valid" class="care-page bc care-empty-screen care-safe-end" :class="{ 'care-second': secondAppearance, 'care-third': thirdAppearance }">
     <view class="care-header"><custom-page-header :inverse="!secondAppearance && !thirdAppearance" back :title="editTitle" /></view>
-    <custom-page-status fill class="care-empty-slot" theme-class="care-state" :title="status"
+    <custom-page-status fill class="care-empty-panel" theme-class="care-state" :title="status"
       :kind="failed ? 'error' : (secondAppearance || thirdAppearance) ? 'lock' : 'page'"
       :primary="failed ? '重新加载' : ''" @primary="reload" />
   </view>

@@ -1,5 +1,5 @@
 <script setup>
-import { emptyDirectory } from '@/utils/empty-directory.js'
+import { directoryPanelKind } from '@/utils/empty-directory.js'
 import { careIcons } from '@/config/care-icons.js'
 import { computed, ref, watch } from 'vue'
 const props = defineProps({
@@ -24,7 +24,7 @@ function secondPrice(item) { return item.price.toFixed(2) }
 const status = null
 const more = false
 const showAll = false
-const empty = computed(() => !!(catalog.value && region.value && !error.value) && !visibleCards.value.length)
+const panelKind = computed(() => catalog.value && region.value && !error.value && !visibleCards.value.length ? 'empty' : '')
 // #endif
 // #ifndef PEIZHEN_PREVIEW
 const groups = computed(() => props.directory?.tabs || [])
@@ -34,7 +34,7 @@ const more = computed(() => props.directory?.more)
 const showAll = computed(() => props.home)
 const tabs = groups
 const visibleCards = cards
-const empty = computed(() => !!props.directory && emptyDirectory(props.directory))
+const panelKind = computed(() => directoryPanelKind(props.directory))
 // 浏览目录已将整数分换成元。B 只补齐原稿的两位小数。
 function secondPrice(item) { return item.price.includes('.') ? item.price : item.price + '.00' }
 // #endif
@@ -45,7 +45,7 @@ function failedCover(item) {
 </script>
 
 <template>
-  <view :class="[second ? (home ? 'second-list' : 'second-list compact') : 'bc-section', { 'empty-list': empty, 'care-empty-slot': empty }]">
+  <view :class="[second ? (home ? 'second-list' : 'second-list compact') : 'bc-section', { 'empty-list': !!panelKind, 'care-empty-slot': !!panelKind }]">
     <view v-if="home && !second" class="hothead"><text class="b">热门服务</text>
       <text v-if="showAll" class="all-services" aria-role="button" @tap="emit('all')">全部服务 ›</text>
     </view>
@@ -59,7 +59,7 @@ function failedCover(item) {
     <view v-else-if="!catalog" class="care-message">正在加载服务…</view>
     <template v-else>
     <!-- #endif -->
-    <view v-if="second" :class="{ 'empty-panel': empty, 'care-empty-slot': empty }">
+    <view v-if="second" :class="{ 'empty-panel': !!panelKind, 'care-empty-slot': !!panelKind }">
       <view v-if="!focus && tabs.length" class="categories">
         <view v-for="tab in tabs" :key="tab.id" class="category" :class="{ selected: category === tab.id }"
           aria-role="button" :aria-selected="category === tab.id" @tap="emit('select', tab.id)">{{ tab.name }}</view>
@@ -83,7 +83,7 @@ function failedCover(item) {
           <!-- #endif -->
         </view>
       </view>
-      <custom-page-status v-if="empty" class="care-empty-slot" fill theme-class="care-state" kind="empty" art="service"
+      <custom-page-status v-if="panelKind" class="care-empty-slot" fill theme-class="care-state" :kind="panelKind" art="service"
         :title="status?.title || '此分类暂无服务'" :primary="status?.action" @primary="emit('retry')" />
       <custom-page-status v-else-if="status" compact art="service" theme-class="care-state" :kind="status.kind || (status.action ? 'error' : 'empty')"
         :title="status.title" :primary="status.action" @primary="emit('retry')" />
@@ -93,7 +93,7 @@ function failedCover(item) {
       <view v-if="groups.length" class="svctabs">
         <view v-for="tab in groups" :key="tab.id" class="svctab" aria-role="button" :aria-selected="category === tab.id" :class="{ on: category === tab.id }" @tap="emit('select', tab.id)">{{ tab.name }}</view>
       </view>
-      <view class="svclist" :class="{ 'care-empty-slot': empty }">
+      <view class="svclist" :class="{ 'care-empty-slot': !!panelKind }">
         <view v-for="item in cards" :key="item.id" class="svcitem" hover-class="touch" aria-role="button" @tap="emit('service', item.id)">
           <image v-if="item.photo && !failedCover(item)" class="si" :key="item.photo" :src="item.photo" mode="aspectFill"
             lazy-load :data-photo="item.photo" @error="failed[item.id] = $event.currentTarget.dataset.photo" />
@@ -109,7 +109,7 @@ function failedCover(item) {
             <text v-if="item.reason" class="svcdesc">{{ item.reason }}</text>
           </view>
         </view>
-        <custom-page-status v-if="empty" class="care-empty-slot" fill theme-class="care-state" kind="empty" art="service"
+        <custom-page-status v-if="panelKind" class="care-empty-slot" fill theme-class="care-state" :kind="panelKind" art="service"
           :title="status?.title || '此分类暂无服务'" :primary="status?.action" @primary="emit('retry')" />
         <custom-page-status v-else-if="status" compact art="service" theme-class="care-state" :kind="status.action ? 'error' : status.kind || 'empty'"
           :title="status.title" :primary="status.action" @primary="emit('retry')" />
@@ -208,7 +208,7 @@ function failedCover(item) {
 .second-list { overflow-wrap:anywhere; }
 .second-list .price { overflow-wrap:anywhere; }
 /* #endif */
-/* 空目录白底面板。首页外边距沿用原值，专用页补齐上下留白。 */
+/* 目录主状态白底面板。首页外边距沿用原值，专用页补齐上下留白。 */
 .bc-section.empty-list { padding-bottom:0; }
 .second-list.empty-list { margin-top:var(--care-gutter); }
 .empty-list.compact { margin-bottom:var(--care-gutter); }

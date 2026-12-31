@@ -37,6 +37,7 @@ function isCouponSelected(id) {
   <view
     class="lc-wrap"
     :class="{
+      'care-empty-slot': !canView,
       'lc-second': secondAppearance,
       'lc-third': thirdAppearance,
       'lc-first': !secondAppearance && !thirdAppearance,
@@ -44,7 +45,7 @@ function isCouponSelected(id) {
   >
     <custom-page-status
       v-if="!canView"
-      compact
+      fill class="care-empty-panel"
       theme-class="care-state"
       :kind="loading ? 'loading' : blockedReason ? 'lock' : 'error'"
       :title="statusTitle"
@@ -315,6 +316,7 @@ function isCouponSelected(id) {
 </template>
 
 <style scoped>
+.lc-wrap.care-empty-slot { padding-bottom:0; }
 .lc-wrap {
   padding-bottom: calc(96px + env(safe-area-inset-bottom));
   overflow-wrap: anywhere;

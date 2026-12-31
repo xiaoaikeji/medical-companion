@@ -36,6 +36,25 @@ const { valid, status, failed, reload, account, member, area, pages, more, openH
   frozen, choice, selectFilter, expandedId, expand, countText, couponBlocks, scopeText,
   claiming, claimNotice, collect, retryResult, needsReview } = useBenefits({ tab, records })
 
+// 仅在当前可见的券列表均未取到首屏时合并展示。部分失败和翻页沿用各栏的入口。
+const couponPanel = computed(() => {
+  // #ifndef PEIZHEN_PREVIEW
+  if (!valid.value || tab.value !== 'coupons' || !couponBlocks.value.length) return ''
+  const visible = couponBlocks.value.map(block => pages.value[block.key])
+  if (visible.every(page => !page.loaded && (page.error || page.loading))) {
+    return visible.some(page => page.loading) ? 'loading' : 'error'
+  }
+  // #endif
+  return ''
+})
+// #ifndef PEIZHEN_PREVIEW
+function retryCoupons() {
+  for (const block of couponBlocks.value) {
+    if (pages.value[block.key].error) more(block.key)
+  }
+}
+// #endif
+
 // 仅当当前可见列表全部读完且确实为空时才合并提示，保留分栏错误、分页和重试。
 const emptyBenefit = computed(() => {
   // #ifndef PEIZHEN_PREVIEW
@@ -138,7 +157,7 @@ function scenario(e) {
 // #endif
 </script>
 <template>
-  <view v-if="valid" :class="{ 'care-empty-screen': !!emptyBenefit, 'care-safe-end': !!emptyBenefit, 'care-third': thirdAppearance, 'care-second': secondAppearance, 'member-center': secondAppearance && tab === 'member' && !records }" class="care-page bc care-equity">
+  <view v-if="valid" :class="{ 'care-empty-screen': !!emptyBenefit || !!couponPanel, 'care-safe-end': !!emptyBenefit || !!couponPanel, 'care-third': thirdAppearance, 'care-second': secondAppearance, 'member-center': secondAppearance && tab === 'member' && !records }" class="care-page bc care-equity">
     <!-- #ifdef PEIZHEN_PREVIEW -->
     <view class="care-header"><custom-page-header :inverse="!secondAppearance && !thirdAppearance" back :title="secondAppearance && records ? '会员购买记录' : title[tab]" /></view>
     <!-- #endif -->
@@ -597,7 +616,10 @@ function scenario(e) {
       </view>
       <custom-page-status v-if="emptyBenefit" class="care-empty-panel" fill theme-class="care-state" kind="empty"
         :art="emptyBenefit.art" :title="emptyBenefit.title" />
-      <view v-for="block in emptyBenefit ? [] : couponBlocks" :key="block.key" :class="secondAppearance ? '' : 'bc-card'">
+      <custom-page-status v-else-if="couponPanel" class="care-empty-panel" fill theme-class="care-state"
+        :kind="couponPanel" :title="couponPanel === 'error' ? '优惠券加载失败' : '正在加载优惠券…'"
+        :primary="couponPanel === 'error' ? '重新加载' : ''" @primary="retryCoupons" />
+      <view v-for="block in emptyBenefit || couponPanel ? [] : couponBlocks" :key="block.key" :class="secondAppearance ? '' : 'bc-card'">
         <view v-if="!secondAppearance" class="bc-title">{{ block.title }}</view>
         <view v-for="ticket in block.tickets" :key="ticket.id" :class="secondAppearance ? 'ticket' : 'bc-row'">
           <view class="bc-grow">
@@ -644,9 +666,9 @@ function scenario(e) {
     description="登录账号或身份已变化，请从首页重新进入。" primary="返回首页" @primary="go('index/index', {}, true)" />
   <!-- #endif -->
   <!-- #ifndef PEIZHEN_PREVIEW -->
-  <view v-else class="care-page bc care-equity" :class="{ 'care-third': thirdAppearance, 'care-second': secondAppearance }">
+  <view v-else class="care-page bc care-equity care-empty-screen care-safe-end" :class="{ 'care-third': thirdAppearance, 'care-second': secondAppearance }">
     <view class="care-header"><custom-page-header :inverse="!secondAppearance && !thirdAppearance" back :title="records ? '会员购买记录' : title[tab]" /></view>
-    <custom-page-status compact theme-class="care-state" :title="status" :primary="failed ? '重新加载' : ''" @primary="reload" />
+    <custom-page-status fill class="care-empty-panel" theme-class="care-state" :kind="failed ? 'error' : 'page'" :title="status" :primary="failed ? '重新加载' : ''" @primary="reload" />
   </view>
   <!-- #endif -->
 </template>

@@ -102,9 +102,12 @@ test('首页客服沿用原组件，C 的反馈入口独立于客服点击区', 
   }
 })
 
-test('机构资料为空时单独居中，资料加载、读取失败和已停用仍区分', () => {
+test('机构资料为空、读取失败和加载中都占满可用空间，已停用另行处理', () => {
   const organization = read('pages/ucenter/organization.vue')
-  assert.match(organization, /v-else-if="aboutState === 'empty'"[^>]*care-empty-screen/)
+  assert.match(organization, /v-else-if="aboutState === 'empty' \|\| aboutState === 'loading' \|\| aboutState === 'error'"[^>]*care-empty-screen/)
+  assert.match(organization, /fill class="care-empty-panel" theme-class="care-state" :kind="aboutState"/)
+  assert.match(organization, /:primary="aboutState === 'error' \? '重试' : ''" @primary="checkAppAccess\(\)"/)
+  assert.match(organization, /v-else-if="aboutState === 'error'" fill class="care-empty-panel"[^>]*@primary="checkAppAccess\(\)"/)
   assert.match(organization, /art="organization" fill\s+title="暂无机构资料"/)
   assert.doesNotMatch(organization, /机构简介和联系方式尚未发布/)
   assert.match(read('components/custom-page-status/custom-page-status.vue'), /art === 'organization'/)
@@ -119,4 +122,36 @@ test('注销申请进度不复述同一状态，账号状态和办理范围保�
   assert.match(page, /check\.progress\.accountLabel/)
   assert.match(page, /v-if="check\.progress\.note"/)
   assert.match(page, /不能提交或撤回注销申请/)
+})
+
+test('首页、服务和两端列表在首屏出错时保留各自的重试入口', () => {
+  for (const name of ['first', 'second', 'third']) {
+    const home = read('pages/index/components/home_' + name + '.vue')
+    assert.match(home, /'care-empty-screen': fillCatalog/)
+    assert.match(home, /'care-empty-slot': fillCatalog/)
+    assert.match(home, /emit\('retry'\)/)
+  }
+  const catalog = read('components/custom-catalog/custom-catalog.vue')
+  assert.equal(catalog.match(/v-if="panelKind"[^>]*fill[^>]*:kind="panelKind"[^>]*@primary="emit\('retry'\)"/g)?.length, 2)
+  const staff = read('pages/staff/home.vue')
+  for (const key of ['invitations', 'appointments']) {
+    const name = key.slice(0, -1)
+    assert.ok(staff.includes("activeTab === '" + key + "' && (" + name + "State !== 'ready' || !" + key + ".length)"))
+    const action = 'retry' + key.charAt(0).toUpperCase() + key.slice(1)
+    assert.ok(staff.includes('@primary="' + action + '"'))
+    assert.ok(staff.includes('@tap="' + action + '"'))
+  }
+})
+
+test('两端详情与表单的主状态有可伸展的容器，不给已隐藏的操作栏留位', () => {
+  for (const route of [
+    'booking/index', 'booking/pay', 'booking/result', 'service/detail', 'people/profile',
+    ...['detail', 'review', 'after', 'complaint', 'change', 'extra'].map(key => 'orders/' + key),
+    ...['edit', 'schedule', 'skills', 'components/live_arrival', 'components/live_detail', 'components/live_service',
+      'components/live_income', 'components/live_leave'].map(key => 'staff/' + key),
+  ]) {
+    const page = read('pages/' + route + '.vue')
+    for (const mark of ['care-empty-screen', 'care-safe-end', 'care-empty-panel']) assert.ok(page.includes(mark), route + ' ' + mark)
+    assert.match(page, /<custom-page-status\b[^>]*\bfill\b[^>]*care-empty-panel/, route)
+  }
 })

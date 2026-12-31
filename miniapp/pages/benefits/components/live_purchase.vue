@@ -9,13 +9,14 @@ const icons = { guest: 'lock', role_denied: 'lock', loading: 'loading' }
 </script>
 <template>
   <view class="care-page live-purchase care-empty-screen" :class="{ 'care-second': second, 'care-third': third,
-    'care-safe-end': view.stage === 'choose' && !view.hint && !view.busy && !view.plans.length }">
+    'care-safe-end': !['choose', 'review', 'purchase'].includes(view.stage)
+      || (view.stage === 'choose' && !view.hint && !view.busy && !view.plans.length) }">
     <view class="care-header">
       <custom-page-header :inverse="!second && !third" back :title="view.kind === 'member' ? '开通会员' : view.kind === 'pass' ? '购买套餐卡' : '购买'" />
     </view>
     <template v-if="!['choose', 'review', 'purchase'].includes(view.stage)">
       <custom-page-status
-        fill class="care-empty-slot"
+        fill class="care-empty-panel"
         theme-class="care-state"
         :kind="icons[view.stage] || (view.stage === 'done' ? 'page' : 'error')"
         :title="view.title || '正在核验账号…'"

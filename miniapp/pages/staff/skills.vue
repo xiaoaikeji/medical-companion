@@ -828,7 +828,8 @@ const {
   <page-meta :page-style="modalOpen ? 'overflow:hidden' : ''" />
   <view
     class="care-page bc live-skills-page"
-    :class="{ 'care-second': secondAppearance, 'care-third': thirdAppearance }"
+    :class="[{ 'care-second': secondAppearance, 'care-third': thirdAppearance },
+      (!canView) ? 'care-empty-screen care-safe-end' : '']"
   >
     <view class="care-header">
       <custom-page-header :inverse="!secondAppearance && !thirdAppearance" back title="技能与接单偏好" />
@@ -877,7 +878,8 @@ const {
     />
     <custom-page-status
       v-else
-      compact
+      fill
+      class="care-empty-panel"
       theme-class="care-state"
       :kind="loading ? 'loading' : error ? 'error' : 'page'"
       :title="statusTitle"

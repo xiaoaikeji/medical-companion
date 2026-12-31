@@ -10,7 +10,7 @@ const props = defineProps({
   actions: { type: Array, default: () => [] }, recovery: Boolean,
 })
 const emit = defineEmits([
-  'login', 'logout', 'edit', 'avatar', 'phone', 'denied', 'failed', 'orders',
+  'login', 'logout', 'retry', 'edit', 'avatar', 'phone', 'denied', 'failed', 'orders',
   'family', 'saved', 'member', 'wallet', 'identity', 'settings',
 ])
 
@@ -41,7 +41,7 @@ const orderLinks = [
 </script>
 
 <template>
-  <view class="care-page center" :class="['theme-' + theme, { 'care-second': theme === 'B', 'care-third': theme === 'C' }]">
+  <view class="care-page center" :class="['theme-' + theme, { 'care-empty-screen': recovery, 'care-safe-end': recovery && !showBar, 'care-second': theme === 'B', 'care-third': theme === 'C' }]">
     <view class="care-header"><custom-page-header title="我的" :inverse="theme === 'A'" :back="back" /></view>
     <view class="hero">
       <view class="person" :class="{ stacked: staffLabel && roleShortcut && ready && !actions.includes('settings') }">
@@ -94,7 +94,9 @@ const orderLinks = [
         </view>
       </view>
     </view>
-    <view class="content">
+    <custom-page-status v-if="recovery" fill class="care-empty-panel" theme-class="care-state"
+      kind="error" title="个人中心加载失败" primary="重新加载" @primary="emit('retry')" />
+    <view class="content" :class="{ 'recovery-actions': recovery }">
       <view v-if="ready" class="section orders">
         <view class="orders-header" aria-role="button" hover-class="touch" @tap="emit('orders')">
           <text class="heading">{{ theme === 'B' ? '陪诊订单' : '我的订单' }}</text>
@@ -188,6 +190,8 @@ const orderLinks = [
 .perk,.oentry { flex:1; display:flex; flex-direction:column; align-items:center; gap:6px; font-size:13px; }
 .perk image,.oentry image { width:26px; height:26px; }
 .content { padding:0 var(--care-gutter) 20px; }
+.content.recovery-actions { padding-bottom:var(--care-gutter); }
+.recovery-actions .logout { margin-top:0; }
 .section,.logout { background:white; border-radius:var(--radius); margin-top:var(--care-gutter); }
 .orders { padding:0 0 13px; }
 .orders-header { padding-right:18px; color:var(--muted); }

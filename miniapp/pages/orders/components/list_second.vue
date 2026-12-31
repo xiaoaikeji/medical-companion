@@ -42,13 +42,11 @@ const emit = defineEmits(['more', 'retry', 'visit'])
   </view>
   <!-- #endif -->
   <!-- #ifndef PEIZHEN_PREVIEW -->
-  <view v-if="state === 'loading' || state === 'idle'" class="blank" role="status">正在加载订单…</view>
-  <view v-else-if="state === 'guest' || state === 'role_denied' || state === 'blocked' || state === 'error'" class="blank failure order-empty">
-    <view class="failure-icon">!</view>
-    <view>{{ message || '订单加载失败' }}</view>
-    <view v-if="hint">{{ hint }}</view>
-    <view v-if="retryable" class="action retry" aria-role="button" hover-class="pressed" @tap="emit('retry')">重新加载</view>
-  </view>
+  <custom-page-status v-if="state === 'loading' || state === 'idle'" class="care-empty-panel" fill theme-class="care-state"
+    kind="loading" title="正在加载订单…" />
+  <custom-page-status v-else-if="state === 'guest' || state === 'role_denied' || state === 'blocked' || state === 'error'" class="care-empty-panel" fill theme-class="care-state"
+    :kind="state === 'guest' || state === 'role_denied' ? 'lock' : 'error'"
+    :title="message || '订单加载失败'" :description="hint" :primary="retryable ? '重新加载' : ''" @primary="emit('retry')" />
   <custom-page-status v-else-if="!rows.length" class="care-empty-panel" fill theme-class="care-state" art="calendar" kind="empty"
     :title="filter ? '暂无' + filter + '订单' : '暂无订单'" />
   <view v-else class="records">
@@ -98,5 +96,4 @@ const emit = defineEmits(['more', 'retry', 'visit'])
 .primary::after { content:''; position:absolute; inset:5px 0; border:1px solid var(--care-accent, #ef792b); border-radius:var(--care-button-radius, 9rpx); }
 .cancel { color:var(--care-muted); padding:0 12rpx; }
 .pressed { opacity:.72; }
-.blank.order-empty { display:flex; flex:1 0 auto; flex-direction:column; justify-content:center; align-items:center; padding:24px 16px; }
 </style>

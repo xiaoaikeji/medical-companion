@@ -1166,13 +1166,13 @@ const {
   <page-meta :page-style="modalOpen ? 'overflow:hidden' : ''" />
   <view
     class="care-page bc live-join-page"
-    :class="{ 'care-second': secondAppearance, 'care-third': thirdAppearance }"
+    :class="{ 'care-empty-screen': !canView, 'care-safe-end': !canView, 'care-second': secondAppearance, 'care-third': thirdAppearance }"
   >
     <view class="care-header">
       <custom-page-header :inverse="!secondAppearance && !thirdAppearance" back :title="pageTitle" />
     </view>
     <live-application
-      class="live-application-content"
+      class="live-application-content" :class="{ 'care-empty-slot': !canView }"
       :second-appearance="secondAppearance"
       :third-appearance="thirdAppearance"
       :can-view="canView"
