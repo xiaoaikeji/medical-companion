@@ -10,7 +10,7 @@ class PageLinksTest < ActionDispatch::IntegrationTest
     menu_items = %w[常见问题 意见反馈 联系我们].map { |name| Link.create!(position: "profile_menu", name:).id }
 
     get admins_page_links_path(app_id: first.id)
-    assert_select ".card-title .badge", text: "跟随通用"
+    assert_select ".card-header .badge", text: "跟随通用"
     assert_select "table tbody a", text: "编辑", count: 0
     override = create_banner("专属轮播", app: first)
 
@@ -54,7 +54,7 @@ class PageLinksTest < ActionDispatch::IntegrationTest
     assert_response :see_other
     assert_equal [ override.id ], ids(config(first), "home_banner")
     get admins_page_links_path(app_id: first.id)
-    assert_select ".card-title .badge", text: "使用专属配置"
+    assert_select ".card-header .badge", text: "使用专属配置"
     assert_includes css_select("#delete_link_#{override.id}-confirmation-description").text, "删除后，此位置将恢复通用配置"
     assert_no_difference "Link.count" do
       delete admins_page_link_path(override)
@@ -453,6 +453,7 @@ class PageLinksTest < ActionDispatch::IntegrationTest
     %w[operator customer_service].each do |role|
       sign_in_as(role)
       follow_redirect!
+      assert_select "#sidebar-menu a", text: "小程序页面配置", count: 0
       assert_select "#sidebar-menu a", text: "小程序设置", count: 0
 
       [ admins_page_links_path, new_admins_page_link_path, edit_admins_page_link_path(link), image_admins_page_link_path(link) ].each do |path|

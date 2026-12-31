@@ -26,15 +26,14 @@ end %>
 
 <section class="<%= class_names("card page-link-list-card contains-inline", "flex-fill" => @links.empty?) %>" aria-label="页面配置列表">
   <div class="card-header flex-shrink-0 d-flex flex-wrap gap-2">
-    <div class="flex-grow-1 min-w-0">
-      <h2 class="card-title d-flex flex-wrap align-items-center gap-2">
-        <%= Link::POSITIONS.fetch(@position) %>
-        <%= render "admins/shared/field_help", label: "查看配置生效说明", text: scope_help %>
-        <% if @app %>
-          <span class="badge <%= @managed ? 'bg-primary-lt' : 'bg-secondary-lt' %>"><%= @managed ? "使用专属配置" : "跟随通用" %></span>
-          <% unless @app.accessible? %><span class="badge bg-warning-lt">小程序已停用</span><% end %>
-        <% end %>
-      </h2>
+    <div class="flex-grow-1 min-w-0 d-flex flex-wrap align-items-center gap-2">
+      <h2 class="card-title mb-0"><%= title %></h2>
+      <span class="text-secondary text-break"><%= Link::POSITIONS.fetch(@position) %></span>
+      <%= render "admins/shared/field_help", label: "查看配置生效说明", text: scope_help %>
+      <% if @app %>
+        <span class="badge <%= @managed ? 'bg-primary-lt' : 'bg-secondary-lt' %>"><%= @managed ? "使用专属配置" : "跟随通用" %></span>
+        <% unless @app.accessible? %><span class="badge bg-warning-lt">小程序已停用</span><% end %>
+      <% end %>
     </div>
     <%= render "admins/shared/filter_reset_button", url: admins_page_links_path if @app || @position != "home_banner" %>
     <% if !@managed %>

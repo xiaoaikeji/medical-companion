@@ -26,8 +26,7 @@ class AdminCardHeadersTest < ActionDispatch::IntegrationTest
     assert_select "#buyer-notices-title", text: /适用于所有公众号.*发送提醒.*重要性/m
   end
 
-  test "system and mini program titles follow their tabs, with help where the name needs context" do
-    App.create!(provider: "wechat", appid: "wx-headers", status: "active")
+  test "system titles follow their tabs, with help where the name needs context" do
     sign_in create_authorized_admin!(username: "headers_owner")
 
     help = { "机构资料" => "关于我们", "微信支付" => "普通商户直连", "地图服务" => "IP 归属地", "后台外观" => "全后台默认外观" }
@@ -37,7 +36,23 @@ class AdminCardHeadersTest < ActionDispatch::IntegrationTest
       assert_select button, count: help.key?(title) ? 1 : 0
       assert_select "#{button}[title*=?]", help[title] if help.key?(title)
     end
-    [ admins_page_links_path, admins_mini_program_appearance_path ].each { |path| assert_page_matches_tab path }
+  end
+
+  test "the first card heading on both mini program tabs is the tab label" do
+    app = App.create!(provider: "wechat", appid: "wx-headers", nickname: "示例小程序", status: "active")
+    sign_in create_authorized_admin!(username: "headers_owner")
+
+    [ admins_page_links_path, admins_page_links_path(app_id: app.id, position: "profile_menu"),
+      admins_mini_program_appearance_path, admins_mini_program_appearance_path(app_id: app.id) ].each do |path|
+      title = assert_page_matches_tab(path)
+      assert_equal title, css_select("#content .card h2").first.text.strip, path
+    end
+
+    get admins_page_links_path(app_id: app.id, position: "profile_menu")
+    header = "section[aria-label=页面配置列表] > .card-header"
+    assert_select "#{header} h2.card-title + span", text: Link::POSITIONS.fetch("profile_menu")
+    assert_select "#{header} h2.card-title ~ button[aria-label=查看配置生效说明]", count: 1
+    assert_select "#{header} h2.card-title ~ .badge", text: "跟随通用"
   end
 
   test "new and edit pages that share a form show the same header" do
@@ -60,8 +75,8 @@ class AdminCardHeadersTest < ActionDispatch::IntegrationTest
     assert_select "#content .card-header .card-actions", text: /headers_owner.*超级管理员/m
 
     get admins_mini_program_appearance_path
-    assert_card_header "section[aria-label=外观与底部导航]", "外观与底部导航"
-    assert_select "section[aria-label=外观与底部导航] .card-title", count: 1
+    assert_card_header "section[aria-label=外观设置]", "外观设置"
+    assert_select "section[aria-label=外观设置] .card-title", count: 1
   end
 
   test "a service commission card keeps its header when stored terms need checking" do
