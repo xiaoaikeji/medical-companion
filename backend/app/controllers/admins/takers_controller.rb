@@ -120,7 +120,7 @@ module Admins
       rows = published.joins(:order).where(order_id: originals.select(:id))
       rows = rows.where(rating: @review_stars) if @review_stars
       submitted = Arel.sql("#{Review::CONTROL}#>>'{history,-1,at}'")
-      @review_pager, rows = paged_list(rows.order(Arel.sql("#{submitted} DESC NULLS LAST"), id: :desc),
+      @review_pager, rows = paged_list(rows.order(submitted.desc.nulls_last, id: :desc),
         page: params[:review_page].to_s[/\A[1-9]\d{0,8}\z/], page_key: "review_page")
       @public_reviews = rows.pluck(:id, :order_id, "orders.order_no", :rating, submitted)
     end

@@ -89,7 +89,7 @@ module Admins::AppointmentSectionsHelper
       add.call("下单人公众号提醒", Admins::BuyerNoticeTasks::STATES.fetch(notice.task_progress),
         Appointments::BuyerNotice::LABELS.fetch(notice.task_status), notice.task_section)
     end
-    tasks.each_with_index.sort_by { |task, index| [task[:urgent] ? 0 : 1, index] }.map(&:first)
+    tasks.each_with_index.sort_by { |task, index| [ task[:urgent] ? 0 : 1, index ] }.map(&:first)
   end
 
   # A server-side form error without a fragment should still open its
