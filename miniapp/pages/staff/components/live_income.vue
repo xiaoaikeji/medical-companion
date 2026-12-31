@@ -1,4 +1,5 @@
 <script setup>
+import { computed } from 'vue'
 const props = defineProps({
   secondAppearance: Boolean,
   thirdAppearance: Boolean,
@@ -73,12 +74,17 @@ function closePanel() {
   if (props.previewDisplay) emit('cancel-preview')
   else if (props.pendingCancel) emit('dismiss-cancel')
 }
+const emptyLedger = computed(() => props.ready && props.tab === 'ledger' && props.entriesLoaded &&
+  !props.entries?.length && !props.entriesError && props.entriesNextBeforeId === null)
+const emptyRecords = computed(() => props.ready && props.tab === 'records' && props.withdrawalsLoaded &&
+  !props.withdrawals?.length && !props.withdrawalsError && props.withdrawalsNextBeforeId === null)
 </script>
 
 <template>
   <view
     class="care-page bc live-income"
-    :class="secondAppearance ? 'care-second' : thirdAppearance ? 'care-third care-equity' : 'care-equity'"
+    :class="[secondAppearance ? 'care-second' : thirdAppearance ? 'care-third care-equity' : 'care-equity',
+      { 'care-empty-screen': emptyLedger || emptyRecords, 'care-safe-end': emptyLedger || emptyRecords }]"
   >
     <view class="care-header">
       <custom-page-header :inverse="!secondAppearance && !thirdAppearance" back :title="pageTitle" />
@@ -199,7 +205,7 @@ function closePanel() {
       </template>
 
       <template v-else-if="tab === 'ledger'">
-        <view class="bc-card">
+        <view class="bc-card" :class="{ 'care-empty-slot': emptyLedger }">
           <view class="bc-between li-card-head">
             <view class="bc-title li-title-inline">收支明细</view>
             <view
@@ -212,6 +218,7 @@ function closePanel() {
 
           <view v-if="entriesError" class="bc-alert li-notice notice-warning" role="alert">{{ entriesError }}</view>
           <view v-if="entriesLoading && !entriesLoaded" class="li-empty">正在读取收支明细…</view>
+          <custom-page-status v-else-if="emptyLedger" class="care-empty-slot" fill theme-class="care-state" kind="empty" art="receipt" title="暂无收支明细" />
           <view v-else-if="entriesLoaded && !entries.length" class="li-empty">暂无收支明细</view>
 
           <view
@@ -386,6 +393,7 @@ function closePanel() {
         <view v-if="inspectError" class="bc-alert bc-spaced li-notice notice-warning" role="alert">{{ inspectError }}</view>
 
         <view v-if="withdrawalsLoading && !withdrawalsLoaded" class="bc-card li-empty">正在读取提现记录…</view>
+        <custom-page-status v-else-if="emptyRecords" class="care-empty-panel" fill theme-class="care-state" kind="empty" art="receipt" title="暂无提现记录" />
         <view v-else-if="withdrawalsLoaded && !withdrawals.length" class="bc-card li-empty">暂无提现记录</view>
 
         <view

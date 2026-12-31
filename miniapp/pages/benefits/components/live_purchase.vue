@@ -8,7 +8,8 @@ const emit = defineEmits(['action', 'retry', 'history'])
 const icons = { guest: 'lock', role_denied: 'lock', loading: 'loading' }
 </script>
 <template>
-  <view class="care-page live-purchase care-empty-screen" :class="{ 'care-second': second, 'care-third': third }">
+  <view class="care-page live-purchase care-empty-screen" :class="{ 'care-second': second, 'care-third': third,
+    'care-safe-end': view.stage === 'choose' && !view.hint && !view.busy && !view.plans.length }">
     <view class="care-header">
       <custom-page-header :inverse="!second && !third" back :title="view.kind === 'member' ? '开通会员' : view.kind === 'pass' ? '购买套餐卡' : '购买'" />
     </view>
@@ -33,7 +34,7 @@ const icons = { guest: 'lock', role_denied: 'lock', loading: 'loading' }
           </view>
         </view>
         <view v-if="view.hint" class="lp-empty">{{ view.hint }}</view>
-        <custom-page-status v-else-if="!view.plans.length && !view.busy" fill class="care-empty-slot" theme-class="care-state"
+        <custom-page-status v-else-if="!view.plans.length && !view.busy" fill class="care-empty-slot care-empty-surface" theme-class="care-state"
           kind="empty" :art="view.kind === 'member' ? 'points' : 'pass'"
           :title="view.kind === 'member' ? '当前暂无可购买的会员升级' : '当前地区暂无可购买的套餐卡'" />
         <view v-for="plan in view.plans" :key="plan.key" class="lp-card" :class="{ on: view.selected?.key === plan.key }" aria-role="button" @tap="emit('action', 'selectPlan', plan.key)">

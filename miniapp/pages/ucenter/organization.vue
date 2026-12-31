@@ -64,32 +64,32 @@ onShow(checkAppAccess)
 <template>
   <!-- #ifdef PEIZHEN_PREVIEW -->
   <view v-if="(secondAppearance && aboutState !== 'profile') || (thirdAppearance && !showDesk)"
-    class="care-page care-empty-screen" :class="secondAppearance ? 'care-second' : 'contact-state'">
+    class="care-page care-empty-screen care-safe-end" :class="secondAppearance ? 'care-second' : 'contact-state'">
     <view class="care-header"><custom-page-header :title="orgTitle" back /></view>
     <custom-page-status v-if="aboutState === 'loading'" class="entry" theme-class="entry-second" kind="loading" title="正在读取机构资料…" />
     <custom-page-status v-else-if="aboutState === 'error'" class="entry" theme-class="entry-second" kind="error"
       title="暂时无法读取机构资料" description="请稍后重试。" primary="重试" secondary="返回"
       @primary="checkAppAccess()" @secondary="leaveOrganization" />
     <custom-service-paused v-else-if="aboutState === 'pause'" />
-    <custom-page-status v-else class="entry care-empty-slot" theme-class="entry-second" kind="empty" art="organization" fill
+    <custom-page-status v-else class="entry care-empty-panel" theme-class="entry-second" kind="empty" art="organization" fill
       title="暂无机构资料" primary="返回" @primary="leaveOrganization" />
   </view>
   <template v-else>
   <!-- #endif -->
-  <view v-if="careOrganization && aboutState !== 'profile'" class="care-page care-empty-screen">
+  <view v-if="careOrganization && aboutState !== 'profile'" class="care-page care-empty-screen care-safe-end">
     <view class="care-header"><custom-page-header title="关于我们" inverse back /></view>
     <custom-page-status v-if="aboutState === 'loading'" theme-class="care-state" kind="loading" title="正在读取机构资料…" />
     <custom-page-status v-else-if="aboutState === 'error'" theme-class="care-state" kind="error"
       title="暂时无法读取机构资料" description="请稍后重试。" primary="重试" secondary="返回"
       @primary="checkAppAccess()" @secondary="leaveOrganization" />
     <custom-service-paused v-else-if="aboutState === 'pause'" />
-    <custom-page-status v-else class="care-empty-slot" theme-class="care-state" kind="empty" art="organization" fill
+    <custom-page-status v-else class="care-empty-panel" theme-class="care-state" kind="empty" art="organization" fill
       title="暂无机构资料" primary="返回" @primary="leaveOrganization" />
   </view>
   <!-- #ifndef PEIZHEN_PREVIEW -->
-  <view v-else-if="aboutState === 'empty'" class="care-page care-empty-screen" :class="thirdAppearance ? 'care-third' : 'care-second'">
+  <view v-else-if="aboutState === 'empty'" class="care-page care-empty-screen care-safe-end" :class="thirdAppearance ? 'care-third' : 'care-second'">
     <view class="organization-header"><custom-page-header :title="orgTitle" back /></view>
-    <custom-page-status class="care-empty-slot" theme-class="care-state" kind="empty" art="organization" fill
+    <custom-page-status class="care-empty-panel" theme-class="care-state" kind="empty" art="organization" fill
       title="暂无机构资料" />
   </view>
   <!-- #endif -->

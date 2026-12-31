@@ -62,7 +62,7 @@ const emit = defineEmits(['login', 'more', 'retry', 'visit'])
   <!-- #endif -->
   <!-- #ifndef PEIZHEN_PREVIEW -->
   <view v-if="state === 'loading' || state === 'idle'" class="loading" role="status">正在加载订单…</view>
-  <custom-page-status v-else-if="state === 'ready' && !rows.length" class="care-empty-slot" fill theme-class="care-state" art="calendar" kind="empty"
+  <custom-page-status v-else-if="state === 'ready' && !rows.length" class="care-empty-panel" fill theme-class="care-state" art="calendar" kind="empty"
     :title="'暂无' + (filter || '') + '订单'" />
   <view v-else-if="state !== 'ready'" class="blank order-empty">
     <view class="scene" aria-hidden="true">

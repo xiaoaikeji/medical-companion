@@ -585,3 +585,6 @@
     transition: none;
   }
 }
+
+.live-cards-page.only-empty { padding-bottom:env(safe-area-inset-bottom); }
+.only-empty .lc-body { padding:var(--care-gutter); }

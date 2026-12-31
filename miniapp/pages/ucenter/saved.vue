@@ -87,7 +87,7 @@ const { rows, region, regions, sheet, location, status, openAreas, closeAreas, s
     </view>
     <!-- #ifndef PEIZHEN_PREVIEW -->
     <view v-if="!secondAppearance && !thirdAppearance && regions.length" class="bc-card">
-      <custom-region :location="location" @open="openAreas" />
+      <custom-region dark :location="location" @open="openAreas" />
     </view>
     <!-- #endif -->
     <view v-if="!secondAppearance && !thirdAppearance" class="bc-options bc-spaced">
@@ -112,7 +112,7 @@ const { rows, region, regions, sheet, location, status, openAreas, closeAreas, s
         <view class="bc-chip remove" aria-role="button" @tap.stop="remove(r.key)">取消收藏</view>
       </view>
     </view>
-    <custom-page-status v-else fill class="saved-status" theme-class="care-state" kind="empty" art="favorite" title="暂无收藏"
+    <custom-page-status v-else fill class="care-empty-panel" theme-class="care-state" kind="empty" art="favorite" title="暂无收藏"
       description="在项目详情或人员主页点星标即可收藏"
       :primary="location || secondAppearance || thirdAppearance ? (group === 'p' ? '去选人员' : '去选服务') : ''" @primary="browse" />
     <!-- #ifndef PEIZHEN_PREVIEW -->
@@ -182,4 +182,7 @@ const { rows, region, regions, sheet, location, status, openAreas, closeAreas, s
 @media (prefers-reduced-motion:reduce) {
   .tabs view::after,.tabs .selected::after,.tab::after,.tab.on::after { transform:translateX(-50%); transition:none; }
 }
+.saved-fill .bc-options { margin-block:0; }
+.saved-fill.saved-third { padding-bottom:env(safe-area-inset-bottom); }
+.saved-third .care-empty-panel { margin-top:0; border-top-left-radius:0; border-top-right-radius:0; }
 </style>

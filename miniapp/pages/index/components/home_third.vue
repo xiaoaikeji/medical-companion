@@ -23,6 +23,7 @@ const emit = defineEmits([
 const title = computed(() => props.appName.length > 7 ? props.appName.slice(0, 6) + '…' : props.appName)
 const canChoose = computed(() => props.regions.length > 1)
 const failure = computed(() => props.failed || (props.status?.action && props.status.target !== 'areas'))
+const empty = computed(() => !!props.region && !props.loading && !failure.value && !props.cards.length)
 const cityText = computed(() => props.region || props.unopened ||
   (props.status && (props.loading || failure.value) ? '服务地区' : canChoose.value ? '选城市' : '未开通'))
 const missing = ref({})
@@ -30,7 +31,7 @@ watch(() => props.cards, () => { missing.value = {} })
 </script>
 
 <template>
-  <view class="third-home care-palette-third">
+  <view class="third-home care-palette-third" :class="{ 'care-empty-screen': empty }">
     <view class="nav"><custom-page-header :title="title" /></view>
     <view class="wash" :class="{ loading: loading && !failed && !status }">
       <view class="mast">
@@ -94,7 +95,7 @@ watch(() => props.cards, () => { missing.value = {} })
     <!-- #ifndef PEIZHEN_PREVIEW -->
     <custom-home-links :has-directory="!!regions.length" />
     <!-- #endif -->
-    <view class="catalog">
+    <view class="catalog" :class="{ 'care-empty-slot': empty }">
       <view v-if="notice" class="empty sub">{{ notice }}</view>
       <view v-if="tabs.length" class="choices" role="tablist">
         <view v-for="tab in tabs" :key="tab.id" class="choice" :class="{ active: tab.id === category }"
@@ -122,11 +123,9 @@ watch(() => props.cards, () => { missing.value = {} })
         <!-- #endif -->
       </view>
       <view v-else-if="loading" class="empty sub">正在加载服务…</view>
-      <view v-else-if="!cards.length" class="empty">
-        <view>{{ status ? status.title : '此分类暂无服务' }}</view>
-        <view v-if="!status || tabs.length > 1" class="sub">试试其他分类{{ canChoose ? '，或切换城市' : '' }}</view>
-        <view v-if="canChoose" class="action switch" aria-role="button" hover-class="press" @tap="emit('choose')">切换城市</view>
-      </view>
+      <custom-page-status v-else-if="!cards.length" class="care-empty-slot care-empty-surface"
+        :class="{ 'under-tabs': tabs.length }" fill theme-class="care-state" kind="empty" art="service"
+        :title="status ? status.title : '此分类暂无服务'" :primary="canChoose ? '切换城市' : ''" @primary="emit('choose')" />
       <template v-else>
         <view v-for="item in cards" :key="item.id" class="product" aria-role="button"
           hover-class="press" @tap="emit('service', item.id)">
@@ -310,4 +309,7 @@ watch(() => props.cards, () => { missing.value = {} })
 .help-bubble { flex:none; position:relative; box-sizing:border-box; width:17px; height:14px; margin-bottom:2px; border:1.5px solid; border-radius:6px; }
 .help-bubble::after { content:''; position:absolute; left:2px; bottom:-4px; box-sizing:border-box; width:5px; height:4px; border-left:1.5px solid; border-bottom:1.5px solid; background:#fff; transform:skewY(-40deg); }
 /* #endif */
+.care-empty-screen .catalog { background:transparent; }
+.under-tabs { border-top-left-radius:0; border-top-right-radius:0; }
+.care-empty-screen .help-footer { padding:var(--care-gutter); }
 </style>

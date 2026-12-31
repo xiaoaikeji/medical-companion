@@ -1051,3 +1051,8 @@
   }
 }
 /* #endif */
+
+/* 空列表时由底栏自身占位，避免安全区算两次。 */
+.live-staff-home.care-empty-screen { padding-bottom:0; }
+.live-staff-home.care-empty-screen .staff-tabbar { position:static; flex:none; }
+.live-staff-home.care-empty-screen .notice-banner { margin-bottom:0; }

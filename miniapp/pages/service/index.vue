@@ -1,5 +1,6 @@
 <script setup>
 import { appName, configurationStatus } from '@/store/app-configuration.js'
+import { emptyDirectory } from '@/utils/empty-directory.js'
 import PriceThird from './components/price_third.vue'
 import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
 import { computed } from 'vue'
@@ -61,6 +62,15 @@ onHide(() => {
 })
 const focus = computed(() => secondAppearance.value && serviceFocus.value)
 function showAll() { serviceFocus.value = null }
+const showBar = true
+const priceEmpty = computed(() => !!(region.value && catalog.value && !error.value)
+  && !priceGroups.value.some(group => group.items.length))
+const listEmpty = computed(() => {
+  if (error.value || !region.value || !catalog.value) return false
+  const cards = serviceCards(catalog.value, serviceCategory.value, region.value)
+  const project = focus.value?.project
+  return project ? !cards.some(item => item.id === project) : !cards.length
+})
 watch(secondAppearance, () => { serviceFocus.value = null })
 watch(serviceFocus, () => uni.pageScrollTo({ scrollTop: 0, duration: 0 }))
 watch(configurationStatus, startPreview, { immediate: true })
@@ -93,6 +103,8 @@ const loading = computed(() => directory.value.status?.kind === 'loading')
 const error = false
 function showAll() { return select(null) }
 const back = true
+const listEmpty = computed(() => emptyDirectory(directory.value))
+const priceEmpty = computed(() => listEmpty.value && !priceGroups.value.some(group => group.items.length))
 // 经底栏进入且当前配置仍含本页，才显示底栏。
 const fromTab = ref(false)
 const showBar = computed(() => fromTab.value && appearanceTabBar.value.some(tab => tab.url === '/pages/service/index'))
@@ -106,9 +118,10 @@ onPullDownRefresh(async () => {
 
 <template>
   <page-meta :page-style="(sheet || picking) ? 'overflow:hidden' : ''" />
-  <view v-if="pageVisible && thirdAppearance" class="prices-third care-palette-third">
+  <view v-if="pageVisible && thirdAppearance" class="prices-third care-palette-third"
+    :class="{ 'care-empty-screen': priceEmpty, 'empty-page': priceEmpty, 'no-bar': priceEmpty && !showBar }">
     <view class="price-header"><custom-page-header title="服务价格" back /></view>
-    <price-third :byline="byline" :groups="priceGroups" :category="serviceCategory" :region="region" :switchable="regions.length > 1"
+    <price-third :class="{ 'care-empty-slot': priceEmpty }" :empty="priceEmpty" :byline="byline" :groups="priceGroups" :category="serviceCategory" :region="region" :switchable="regions.length > 1"
       :failed="error" :loading="loading" :status="directory?.status" :picking="picking" @group="chooseGroup" @service="viewProject"
       @choose="events.openAreas" @retry="retry" @orders="events.priceOrders"
       @pick="events.pick" @close="events.close" />
@@ -122,7 +135,7 @@ onPullDownRefresh(async () => {
       @cancel="events.closeAreas" @confirm="events.selectArea" />
   </view>
   <template v-else-if="pageVisible">
-  <view class="care-page" :class="{ 'care-second': secondAppearance }">
+  <view class="care-page" :class="{ 'care-second': secondAppearance, 'care-empty-screen': listEmpty, 'empty-page': listEmpty, 'no-bar': listEmpty && !showBar }">
     <view class="care-header"><custom-page-header :title="focus ? appName : '服务'" :back="back || !!focus" :inverse="!secondAppearance" /></view>
     <view v-if="focus" class="focused-list">
       <view class="bc-between">
@@ -134,7 +147,7 @@ onPullDownRefresh(async () => {
     <view v-if="!focus" class="region">
       <view class="place"><custom-region :second="secondAppearance" :location="location" @open="events.openAreas" /></view>
     </view>
-    <custom-catalog :second="secondAppearance" :focus="focus || null" :category="serviceCategory" :directory="directory"
+    <custom-catalog :class="{ 'care-empty-slot': listEmpty }" :second="secondAppearance" :focus="focus || null" :category="serviceCategory" :directory="directory"
       @select="select" @service="openService" @retry="retry" @orders="events.orders" @next="events.nextPage" />
     <!-- #ifdef PEIZHEN_PREVIEW -->
     <custom-appearance-tab-bar :current="url" />
@@ -162,4 +175,9 @@ onPullDownRefresh(async () => {
 .list-title { font-size:32rpx; font-weight:650; color:var(--care-text); }
 .all-services { line-height:44px; }
 .list-note { display:flex; gap:24rpx; align-items:center; margin-top:-10rpx; }
+/* 空目录：底栏自带占位和安全区；无底栏时只补安全区。 */
+.care-page.empty-page,.prices-third.empty-page { padding-bottom:0; }
+.care-page.empty-page.no-bar,.prices-third.empty-page.no-bar { padding-bottom:env(safe-area-inset-bottom); }
+.care-second.empty-page { background:var(--care-background); }
+.care-second.empty-page .care-header,.care-second.empty-page .focused-list { background:white; }
 </style>

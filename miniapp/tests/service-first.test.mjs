@@ -30,7 +30,7 @@ test('定稿 A 只有一份顶栏、业务入口、目录和详情结构，正�
   }
   assert.match(home, /<home-first[^>]*@select="select"[^>]*@all="openDirectory"/)
   assert.match(first, /<custom-region [^>]*@open=/)
-  assert.match(first, /<view class="care-page">[\s\S]*<custom-region panel [^>]*@select="emit\('selectArea', \$event\)"/)
+  assert.match(first, /<view class="care-page" :class="\{ 'care-empty-screen': empty \}">[\s\S]*<custom-region panel [^>]*@select="emit\('selectArea', \$event\)"/)
   assert.match(home, /@close-region="closeAreas" @select-area="selectArea"/)
   assert.doesNotMatch(home, /<custom-region panel/)
   assert.match(first, /<custom-catalog [^>]*:directory="directory"/)

@@ -1,4 +1,5 @@
 <script setup>
+import { emptyDirectory } from '@/utils/empty-directory.js'
 import { computed } from 'vue'
 import { careIcons } from '@/config/care-icons.js'
 const props = defineProps({
@@ -27,10 +28,11 @@ const shortcuts = computed(() => props.banner ? [
 // #ifndef PEIZHEN_PREVIEW
 const shortcuts = computed(() => props.entries || [])
 // #endif
+const empty = computed(() => !!props.directory && emptyDirectory(props.directory))
 </script>
 
 <template>
-  <view class="care-page care-second home-second">
+  <view class="care-page care-second home-second" :class="{ 'care-empty-screen': empty }">
     <view class="second-nav" :style="navStyle">
       <view class="city-box"><custom-region second :location="location" @open="emit('region')" /></view>
       <text class="brand">{{ appName }}</text>
@@ -83,7 +85,7 @@ const shortcuts = computed(() => props.entries || [])
     <!-- #ifndef PEIZHEN_PREVIEW -->
     <custom-home-links />
     <!-- #endif -->
-    <custom-catalog home second :category="category" :featured="featured" :directory="directory"
+    <custom-catalog home second :class="{ 'care-empty-slot': empty }" :category="category" :featured="featured" :directory="directory"
       @select="emit('select', $event)" @service="emit('service', $event)" @retry="emit('retry')" @orders="emit('orders')" />
     <!-- #ifdef PEIZHEN_PREVIEW -->
     <view class="footer">
@@ -168,4 +170,5 @@ const shortcuts = computed(() => props.entries || [])
 /* 滤镜先把图标压成黑色，再调成接近 --care-link 的深橙。 */
 .help-icon { flex:none; width:18px; height:18px; filter:brightness(0) invert(26.6%) sepia(100%) saturate(528%) hue-rotate(-25deg); }
 /* #endif */
+.care-empty-screen .help-footer { padding:var(--care-gutter); }
 </style>

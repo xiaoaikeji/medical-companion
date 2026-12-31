@@ -6,7 +6,7 @@ import { formatMinutes } from '@/utils/catalog.js'
 
 const props = defineProps({
   byline: String, groups: Array, category: [String, Number], status: Object, region: String, switchable: Boolean,
-  failed: Boolean, loading: Boolean, picking: Boolean,
+  failed: Boolean, loading: Boolean, picking: Boolean, empty: Boolean,
 })
 const emit = defineEmits(['choose', 'retry', 'orders', 'group', 'service', 'pick', 'close'])
 const active = computed(() => props.groups.find(g => g.id === props.category) || props.groups[0])
@@ -29,7 +29,7 @@ watch(() => props.groups, () => { missing.value = {} })
 </script>
 
 <template>
-  <view class="price-guide">
+  <view class="price-guide" :class="{ 'care-empty-slot': empty }">
     <view class="banner">
       <image src="/static/care/guide.png" class="guide" mode="aspectFit" />
       <view class="byline">{{ byline }}</view>
@@ -48,7 +48,11 @@ watch(() => props.groups, () => { missing.value = {} })
         <text class="switch" v-if="switchable">切换城市 ›</text>
       </view>
     </view>
-    <view v-if="status" class="empty">{{ status.title }}<button v-if="status.action" class="empty-action" @tap="emit('retry')">{{ status.action }}</button></view>
+    <view v-if="empty" class="empty-panel care-empty-slot">
+      <custom-page-status class="care-empty-slot" fill theme-class="care-state" kind="empty" art="service"
+        :title="status?.title || '当前地区暂无服务'" :primary="status?.action" @primary="emit('retry')" />
+    </view>
+    <view v-else-if="status" class="empty">{{ status.title }}<button v-if="status.action" class="empty-action" @tap="emit('retry')">{{ status.action }}</button></view>
     <!-- #ifdef PEIZHEN_PREVIEW -->
     <view v-else-if="failed" class="empty">暂时无法读取服务价格<button class="empty-action" @tap="emit('retry')">重新加载</button></view>
     <view v-else-if="!region" class="empty">
@@ -57,7 +61,6 @@ watch(() => props.groups, () => { missing.value = {} })
       <button v-else class="empty-action" @tap="emit('orders')">查看订单</button>
     </view>
     <view v-else-if="loading" class="empty">正在加载价格…</view>
-    <view v-else-if="!active" class="empty">当前地区暂无服务</view>
     <!-- #endif -->
     <view v-for="group in sections" v-else :key="group.id" class="section">
       <view class="heading">{{ group.name }}</view>
@@ -113,6 +116,7 @@ watch(() => props.groups, () => { missing.value = {} })
 .slogan .slogan-sub { padding-left:80rpx; }
 .directory,.items,.empty { background:white; border-radius:22rpx; overflow:hidden; }
 .directory { padding-bottom:24rpx; }
+.empty-panel { margin-top:var(--care-gutter, 20rpx); background:white; border-radius:22rpx; overflow:hidden; }
 .categories { background:var(--care-rail); display:flex; }
 .category { flex:1; min-height:44px; height:86rpx; font-size:max(13px,28rpx); color:white; position:relative; display:flex; align-items:center; justify-content:center; }
 .category .category-label { position:relative; }

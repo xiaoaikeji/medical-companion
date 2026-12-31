@@ -43,6 +43,7 @@ import SharedThird from './components/shared_third.vue'
 
 const { directory, cards, status, area, openService, nextPage, retry, location, openAreas, closeAreas, selectArea } =
   useServiceBrowser('companion')
+const empty = computed(() => status.value?.kind === 'empty' && !cards.value.length)
 const city = computed(() => area.value?.path || area.value?.name || '')
 const rows = computed(() => cards.value.map(row => ({ ...row, price: row.priceCents / 100 })))
 function visit(event) {
@@ -157,11 +158,12 @@ onReachBottom(nextPage)
   <!-- #ifndef PEIZHEN_PREVIEW -->
   <page-meta :page-style="location.panel ? 'overflow:hidden' : ''" />
   <custom-service-paused v-if="configurationStatus === 'disabled'" />
-  <view v-else class="care-page bc" :class="{ 'care-second': secondAppearance, 'shared-third': thirdAppearance }">
+  <view v-else class="care-page bc" :class="{ 'care-second': secondAppearance, 'shared-third': thirdAppearance, 'care-empty-screen': empty, 'care-safe-end': empty }">
     <view class="care-header"><custom-page-header :inverse="!secondAppearance && !thirdAppearance" back title="长者陪伴" /></view>
     <template v-if="thirdAppearance">
       <shared-third :city="city" :can-pick="location.switchable" :rows="rows" @visit="visit" @region="openAreas" />
-      <custom-page-status v-if="status" compact theme-class="care-state" :kind="status.kind || 'error'"
+      <custom-page-status v-if="status" :fill="empty" :compact="!empty" :class="{ 'care-empty-panel': empty }"
+        art="service" theme-class="care-state" :kind="status.kind || 'error'"
         :title="status.title" :primary="status.action" @primary="retry" />
       <custom-region-third v-if="location.switchable" :choosing="!!location.panel" :region="city" :regions="location.areas"
         :current-id="location.id" @cancel="closeAreas" @confirm="selectArea" />
@@ -176,7 +178,12 @@ onReachBottom(nextPage)
           <view class="city"><custom-region dark :location="location" @open="openAreas" /></view></view>
         <view class="bc-note">代家人预约时，请选择实际服务地区。</view>
       </view>
-      <view class="service-list">
+      <view v-if="empty" class="service-list care-empty-panel">
+        <view class="heading">选择陪伴服务</view>
+        <custom-page-status fill class="care-empty-slot" art="service" theme-class="care-state" kind="empty"
+          :title="status.title" :primary="status.action" @primary="retry" />
+      </view>
+      <view v-else class="service-list">
         <view class="heading">选择陪伴服务</view>
         <custom-catalog :second="secondAppearance" :focus="{ title: '长者陪伴' }" :directory="directory"
           @service="openService" @retry="retry" @next="nextPage" />
@@ -377,4 +384,6 @@ onReachBottom(nextPage)
 .ask { width:210rpx; min-width:96px; flex:none; }
 .ask .bc-line { white-space:nowrap; padding-inline:6px; }
 .reserve { white-space:nowrap; }
+.care-empty-screen .intro { margin-bottom:0; }
+.service-list.care-empty-panel { padding-bottom:0; }
 </style>

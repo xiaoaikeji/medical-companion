@@ -1,4 +1,5 @@
 <script setup>
+import { emptyDirectory } from '@/utils/empty-directory.js'
 import { computed } from 'vue'
 import { careIcons } from '@/config/care-icons.js'
 
@@ -28,10 +29,11 @@ function deal(name) {
   if (!moved) emit('plan', name)
 }
 // #endif
+const empty = computed(() => !!props.directory && emptyDirectory(props.directory))
 </script>
 
 <template>
-  <view class="care-page">
+  <view class="care-page" :class="{ 'care-empty-screen': empty }">
     <view class="care-header"><custom-page-header :title="appName" inverse>
       <view class="location"><custom-region :location="location" @open="emit('region')" /></view>
     </custom-page-header></view>
@@ -79,7 +81,7 @@ function deal(name) {
     <!-- #ifndef PEIZHEN_PREVIEW -->
     <custom-home-links :has-directory="!!directory" />
     <!-- #endif -->
-    <custom-catalog v-if="!location || directory" home :category="category" :directory="directory" @all="emit('all')" @select="emit('select', $event)"
+    <custom-catalog :class="{ 'care-empty-slot': empty }" v-if="!location || directory" home :category="category" :directory="directory" @all="emit('all')" @select="emit('select', $event)"
       @service="emit('service', $event)" @retry="emit('retry')" @orders="emit('orders')" />
     <!-- #ifdef PEIZHEN_PREVIEW -->
     <view v-if="homeData.people && people.length" class="bc-section recommendations">
@@ -121,6 +123,9 @@ function deal(name) {
       <view class="foot" aria-role="button">{{ appName }} · {{ hero ? hero.footer : "切换场景" }}</view>
     </picker>
     <custom-appearance-tab-bar current="/pages/index/index" />
+    <!-- #endif -->
+    <!-- #ifndef PEIZHEN_PREVIEW -->
+    <slot name="tabbar" />
     <!-- #endif -->
     <custom-region panel :location="location" @close="emit('closeRegion')" @select="emit('selectArea', $event)" />
   </view>
@@ -228,4 +233,5 @@ function deal(name) {
 .location { position:absolute; left:12px; width:calc(27vw - 16px); }
 .subtitle { font-size:11px; font-weight:400; color:#f9e7c9; margin-top:2px; }
 .touch { opacity:.76; }
+.care-empty-screen .promise { margin-top:0; }
 </style>

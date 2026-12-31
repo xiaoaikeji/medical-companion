@@ -103,6 +103,10 @@ onPullDownRefresh(async () => {
     :class="{
       'care-second': secondAppearance,
       'care-third': thirdAppearance,
+      'care-empty-screen': canView && (
+        (activeTab === 'invitations' && invitationState === 'ready' && !invitations.length) ||
+        (activeTab === 'appointments' && appointmentState === 'ready' && !appointments.length)
+      ),
       'mine-deep': activeTab === 'mine' && !secondAppearance && !thirdAppearance,
     }"
   >
@@ -264,11 +268,10 @@ onPullDownRefresh(async () => {
         </view>
         <custom-page-status
           v-else-if="!invitations.length"
-          compact
+          fill class="care-empty-panel"
           theme-class="care-state"
-          kind="empty"
+          kind="empty" art="receipt"
           title="暂无待处理邀请"
-          description="有新的派单邀请时会显示在这里"
         />
         <template v-else>
           <view
@@ -345,11 +348,10 @@ onPullDownRefresh(async () => {
         </view>
         <custom-page-status
           v-else-if="!appointments.length"
-          compact
+          fill class="care-empty-panel"
           theme-class="care-state"
-          kind="empty"
+          kind="empty" art="calendar"
           title="暂无服务订单"
-          description="接单后可在这里查看当前服务安排"
         />
         <template v-else>
           <view

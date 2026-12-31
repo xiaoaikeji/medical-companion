@@ -140,7 +140,7 @@ onPullDownRefresh(async () => {
   </view>
   <!-- #endif -->
   <!-- #ifndef PEIZHEN_PREVIEW -->
-  <view class="care-page" :class="{ 'care-second': secondAppearance, 'orders-third': thirdAppearance, 'care-empty-screen': !rows.length }">
+  <view class="care-page" :class="{ 'care-second': secondAppearance, 'orders-third': thirdAppearance, 'care-empty-screen': !rows.length, 'care-safe-end': !rows.length && !showBar }">
     <view class="care-header">
       <custom-page-header :title="filterTitle ? filterTitle + '订单' : '我的订单'" :inverse="!secondAppearance && !thirdAppearance" back />
     </view>
@@ -154,7 +154,7 @@ onPullDownRefresh(async () => {
     <custom-page-status v-else-if="state === 'error'" fill class="care-empty-slot" theme-class="care-state" kind="error"
       :title="statusTitle || '订单加载失败'" :description="statusHint || '请稍后重试'" primary="重新加载" @primary="retry" />
     <custom-page-status v-else-if="state === 'loading' || state === 'idle'" fill class="care-empty-slot" theme-class="care-state" kind="loading" title="正在加载订单…" />
-    <custom-page-status v-else-if="!rows.length" fill class="care-empty-slot" theme-class="care-state" kind="empty" art="calendar"
+    <custom-page-status v-else-if="!rows.length" fill class="care-empty-panel" theme-class="care-state" kind="empty" art="calendar"
       :title="filterTitle ? '暂无' + filterTitle + '订单' : '暂无订单'" />
     <view v-else>
       <view v-for="order in rows" :key="order.no" class="bc-panel ocard" @tap="visit(order)">

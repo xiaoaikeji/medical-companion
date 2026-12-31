@@ -16,7 +16,7 @@ const emit = defineEmits(['primary', 'secondary'])
 </script>
 
 <template>
-  <view class="page-status" :class="[themeClass ?? appearanceClass, { compact: compact && !fill, 'is-fill': fill, standalone: !themeClass || themeClass.startsWith('appearance-themed') }]">
+  <view class="page-status" :class="[themeClass ?? appearanceClass, { compact: compact && !fill, 'is-fill': fill, 'empty-result': fill && kind === 'empty', standalone: !themeClass || themeClass.startsWith('appearance-themed') }]">
     <view class="status-card">
       <view class="status-message" role="status">
         <view
@@ -462,4 +462,14 @@ const emit = defineEmits(['primary', 'secondary'])
   background:currentColor; box-shadow:0 8rpx currentColor;
 }
 /* #endif */
+/* 空结果的图标与标题共用一组尺寸，边距对称。短屏内容可自然向下滚动。 */
+.page-status.empty-result { padding:24px 16px; }
+.empty-result .status-message { gap:10px; }
+.empty-result .art { margin-bottom:2px; }
+.empty-result .status-title { font-size:18px; font-weight:600; line-height:1.45; overflow-wrap:anywhere; }
+.empty-result .status-actions { margin-top:20px; }
+@media (max-height:600px) {
+  .page-status.empty-result { padding-block:16px; }
+  .empty-result .art { margin:-10px 0 -8px; }
+}
 </style>

@@ -36,6 +36,33 @@ const { valid, status, failed, reload, account, member, area, pages, more, openH
   frozen, choice, selectFilter, expandedId, expand, countText, couponBlocks, scopeText,
   claiming, claimNotice, collect, retryResult, needsReview } = useBenefits({ tab, records })
 
+// 仅当当前可见列表全部读完且确实为空时才合并提示，保留分栏错误、分页和重试。
+const emptyBenefit = computed(() => {
+  // #ifndef PEIZHEN_PREVIEW
+  if (!valid.value) return null
+  const complete = key => {
+    const page = pages.value[key]
+    return page.loaded && !page.error && !page.loading && !page.cursor
+  }
+  if (tab.value === 'points') {
+    const filtered = secondAppearance.value && choice.value !== 0
+    if ((!secondAppearance.value || filtered) && (!complete('batches') || lots.value.length)) return null
+    if (!filtered && (!complete('operations') || movements.value.length)) return null
+    const title = filtered ? (choice.value === 2 ? '未来 30 天暂无可用积分到期' : '暂无可用或冻结的积分')
+      : secondAppearance.value ? '暂无积分变动' : '暂无积分记录'
+    return { art: 'points', title }
+  }
+  if (tab.value === 'coupons' && couponBlocks.value.every(block => complete(block.key) && !block.tickets.length)) {
+    const title = secondAppearance.value ? ['暂无可领活动', '暂无可用优惠券', '暂无已用或过期的优惠券'][choice.value] : '暂无优惠券'
+    return { art: 'ticket', title }
+  }
+  if (tab.value === 'member' && records.value && complete('fees') && !fees.value.length) {
+    return { art: 'receipt', title: choice.value ? '暂无该状态的购买记录' : '暂无会员购买记录' }
+  }
+  // #endif
+  return null
+})
+
 // #ifdef PEIZHEN_PREVIEW
 onLoad((q) => {
   if (Object.keys(title).includes(q.tab)) tab.value = q.tab
@@ -111,7 +138,7 @@ function scenario(e) {
 // #endif
 </script>
 <template>
-  <view v-if="valid" :class="{ 'care-third': thirdAppearance, 'care-second': secondAppearance, 'member-center': secondAppearance && tab === 'member' && !records }" class="care-page bc care-equity">
+  <view v-if="valid" :class="{ 'care-empty-screen': !!emptyBenefit, 'care-safe-end': !!emptyBenefit, 'care-third': thirdAppearance, 'care-second': secondAppearance, 'member-center': secondAppearance && tab === 'member' && !records }" class="care-page bc care-equity">
     <!-- #ifdef PEIZHEN_PREVIEW -->
     <view class="care-header"><custom-page-header :inverse="!secondAppearance && !thirdAppearance" back :title="secondAppearance && records ? '会员购买记录' : title[tab]" /></view>
     <!-- #endif -->
@@ -299,7 +326,7 @@ function scenario(e) {
           <view class="bc-primary" aria-role="button" hover-class="bc-press" @tap="openPurchase()">选购会员</view>
         </view>
       </template>
-      <view v-if="records || !secondAppearance" :class="secondAppearance ? '' : 'bc-card'">
+      <view v-if="records || !secondAppearance" :class="emptyBenefit ? 'care-empty-slot' : secondAppearance ? '' : 'bc-card'">
         <view v-if="secondAppearance" class="ledger-tabs">
           <view v-for="(label, i) in ['全部', '待付款', '已完成']" :key="label" class="ledger-tab" :class="{chosen: choice === i}"
             hover-class="bc-press" @tap="selectFilter(i)">{{ label }}</view>
@@ -317,7 +344,9 @@ function scenario(e) {
             </view>
           </view>
         </view>
-        <benefit-more :page="pages.fees" @more="more('fees')" :empty="fees.length ? '' : '暂无相应的会员购买记录'" />
+        <custom-page-status v-if="emptyBenefit" class="care-empty-panel" fill theme-class="care-state" kind="empty"
+          :art="emptyBenefit.art" :title="emptyBenefit.title" />
+        <benefit-more v-else :page="pages.fees" @more="more('fees')" :empty="fees.length ? '' : '暂无相应的会员购买记录'" />
       </view>
       <!-- #endif -->
     </template>
@@ -433,7 +462,9 @@ function scenario(e) {
         <view>可用积分</view><view class="figure">{{ points }}</view>
         <view class="bc-sub">{{ frozen === null ? '冻结积分详见批次' : '已冻结 ' + frozen + ' 分' }} · 冻结时减少可用积分，抵扣时不再减。</view>
       </view>
-      <view v-if="!secondAppearance || choice" :class="secondAppearance ? '' : 'bc-card'">
+      <custom-page-status v-if="emptyBenefit" class="care-empty-panel" fill theme-class="care-state" kind="empty"
+        :art="emptyBenefit.art" :title="emptyBenefit.title" />
+      <view v-else-if="!secondAppearance || choice" :class="secondAppearance ? '' : 'bc-card'">
         <view v-if="!secondAppearance" class="bc-title">积分批次</view>
         <view v-for="lot in lots" :key="lot.id" :class="secondAppearance ? 'sheet' : 'bc-row'">
           <view class="bc-grow">
@@ -445,7 +476,7 @@ function scenario(e) {
         <benefit-more :page="pages.batches" @more="more('batches')"
           :empty="lots.length ? '' : choice === 2 ? '未来 30 天暂无可用积分到期' : '暂无可用或冻结的积分'" />
       </view>
-      <view v-if="!secondAppearance || choice === 0" :class="secondAppearance ? '' : 'bc-card'">
+      <view v-if="!emptyBenefit && (!secondAppearance || choice === 0)" :class="secondAppearance ? '' : 'bc-card'">
         <view v-if="!secondAppearance" class="bc-title">变动明细</view>
         <view v-for="entry in movements" :key="entry.id" :class="secondAppearance ? 'movement sheet' : 'bc-row movement'">
           <view class="bc-grow" :class="{entry:secondAppearance}" @tap="secondAppearance && expand('operations', entry.id)">
@@ -564,7 +595,9 @@ function scenario(e) {
         {{ claimNotice }}
         <view v-if="needsReview && !claiming" class="bc-row bc-link" @tap="retryResult">重新核对领取结果 ›</view>
       </view>
-      <view v-for="block in couponBlocks" :key="block.key" :class="secondAppearance ? '' : 'bc-card'">
+      <custom-page-status v-if="emptyBenefit" class="care-empty-panel" fill theme-class="care-state" kind="empty"
+        :art="emptyBenefit.art" :title="emptyBenefit.title" />
+      <view v-for="block in emptyBenefit ? [] : couponBlocks" :key="block.key" :class="secondAppearance ? '' : 'bc-card'">
         <view v-if="!secondAppearance" class="bc-title">{{ block.title }}</view>
         <view v-for="ticket in block.tickets" :key="ticket.id" :class="secondAppearance ? 'ticket' : 'bc-row'">
           <view class="bc-grow">

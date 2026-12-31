@@ -10,6 +10,7 @@ import { openOrders } from '@/store/orders.js'
 import { people, go, consume, refreshPeople, toast } from '@/store/local.js'
 import { catalog, region, regions, sheet, error, selectRegion, refreshCatalog } from '@/store/catalog.js'
 const emptyScreen = false
+const showBar = true
 const failedImages = ref({})
 const tags = computed(() => ['全部', ...new Set(people.value.flatMap(p => p.tags))])
 const selected = ref('全部')
@@ -58,7 +59,7 @@ const emptyScreen = computed(() => !rows.value.length || Boolean(status.value))
 </script>
 <template>
   <page-meta :page-style="sheet ? 'overflow:hidden' : ''" />
-  <view class="care-page" :class="{ 'care-second': secondAppearance, 'people-third': thirdAppearance, 'care-empty-screen': emptyScreen }">
+  <view class="care-page" :class="{ 'care-second': secondAppearance, 'people-third': thirdAppearance, 'care-empty-screen': emptyScreen, 'care-safe-end': emptyScreen && !showBar }">
     <view class="care-header"
       ><custom-page-header title="优选服务人员" :inverse="!secondAppearance && !thirdAppearance" back />
       <!-- #ifdef PEIZHEN_PREVIEW -->
@@ -212,17 +213,17 @@ const emptyScreen = computed(() => !rows.value.length || Boolean(status.value))
     <custom-region v-else-if="regions.length > 1" :second="secondAppearance" panel />
     <!-- #endif -->
     <!-- #ifndef PEIZHEN_PREVIEW -->
-    <view v-if="!secondAppearance && !thirdAppearance && regions.length" class="bc-card">
-      <custom-region :location="location" @open="openAreas" />
+    <view v-if="!secondAppearance && !thirdAppearance && regions.length" class="bc-card region-card">
+      <custom-region dark :location="location" @open="openAreas" />
     </view>
-    <custom-page-status v-if="status" fill class="care-empty-slot" art="family" theme-class="care-state" :kind="status.kind" :title="status.title"
+    <custom-page-status v-if="status" fill :class="status.kind === 'empty' ? 'care-empty-panel' : 'care-empty-slot'" art="family" theme-class="care-state" :kind="status.kind" :title="status.title"
       :primary="status.action || ''" @primary="reload" />
     <custom-page-status v-else-if="!rows.length && selectedSkill !== null"
-      fill class="care-empty-slot" art="family" theme-class="care-state" kind="empty" title="暂无匹配的服务人员"
+      fill class="care-empty-panel" art="family" theme-class="care-state" kind="empty" title="暂无匹配的服务人员"
       :description="region ? region + ' · 试试其他技能' : '试试其他技能'"
       primary="查看全部" @primary="selectSkill(null)" />
     <custom-page-status v-else-if="!rows.length"
-      fill class="care-empty-slot" art="family" theme-class="care-state" kind="empty" title="当前地区暂无服务人员"
+      fill class="care-empty-panel" art="family" theme-class="care-state" kind="empty" title="当前地区暂无服务人员"
       :primary="regions.length > 1 ? '切换地区' : ''" @primary="openAreas" />
     <people-third v-else-if="thirdAppearance" :people="rows" @open="open" />
     <view v-else-if="secondAppearance" class="results">
@@ -495,4 +496,5 @@ const emptyScreen = computed(() => !rows.value.length || Boolean(status.value))
 @media (prefers-reduced-motion:reduce) {
   .rail .cf::after,.rail .cf.on::after,.people-third .cf::after,.people-third .cf.on::after { transform:translateX(-50%); transition:none; }
 }
+.care-empty-screen .region-card { margin-bottom:0; }
 </style>

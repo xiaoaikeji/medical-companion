@@ -21,7 +21,8 @@ const emit = defineEmits(['retry', 'select-tab', 'toggle', 'more', 'purchase'])
 <template>
   <view
     class="care-page live-cards-page"
-    :class="{ 'care-second': second, 'care-third': third }"
+    :class="{ 'care-second': second, 'care-third': third,
+      'only-empty': state === 'ready' && (tab === 'cards' ? cardsPage.loaded && !cards.length : purchasesPage.loaded && !purchases.length) }"
   >
     <view class="care-header">
       <custom-page-header :inverse="!second && !third" back title="我的套餐" />
@@ -84,7 +85,7 @@ const emit = defineEmits(['retry', 'select-tab', 'toggle', 'more', 'purchase'])
         <custom-page-status
           v-else-if="cardsPage.loaded && !cards.length"
           fill
-          class="lc-fill-status"
+          class="lc-fill-status care-empty-surface"
           theme-class="care-state"
           kind="empty"
           art="pass"
@@ -201,7 +202,7 @@ const emit = defineEmits(['retry', 'select-tab', 'toggle', 'more', 'purchase'])
         <custom-page-status
           v-else-if="purchasesPage.loaded && !purchases.length"
           fill
-          class="lc-fill-status"
+          class="lc-fill-status care-empty-surface"
           theme-class="care-state"
           kind="empty"
           art="receipt"

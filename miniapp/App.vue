@@ -111,7 +111,15 @@ page {
 .care-page view { box-sizing: border-box; }
 .care-header { position: sticky; top: 0; z-index: 6; background: var(--care-brand); color: white; }
 .care-empty-screen { display:flex; flex-direction:column; box-sizing:border-box; min-height:100vh; }
-.care-empty-slot { display:flex; flex-direction:column; flex:1 0 auto; min-width:0; }
+/* 高度由页面提供，筛选、底栏占位与操作区按实际内容排版。 */
+.care-empty-panel, .care-empty-slot { display:flex; flex-direction:column; flex:1 0 auto; min-width:0; }
+.care-empty-screen.care-safe-end { padding-bottom:env(safe-area-inset-bottom); }
+.care-empty-panel { margin:var(--care-gutter); }
+.care-empty-panel, .care-empty-surface {
+  background:var(--care-card, #fff);
+  border-radius:var(--care-radius);
+  box-shadow:var(--care-shadow);
+}
 .care-message { padding: 32px var(--care-gutter); text-align: center; font-size: 13px; color: var(--care-muted); }
 @import "./pages/care-third.scss";
 </style>

@@ -177,7 +177,7 @@ const listNote = privacyNote
       :primary="failed ? '重新加载' : ''" @primary="reload" />
   </view>
   <!-- #endif -->
-  <view class="care-page bc" :class="{ 'care-empty-screen': !people.length }" v-else-if="valid">
+  <view class="care-page bc" :class="{ 'care-empty-screen': !people.length, 'care-safe-end': !people.length && !canAdd, 'with-add': !people.length && canAdd }" v-else-if="valid">
     <view class="care-header"
       ><custom-page-header inverse back :title="listTitle"
     /></view>
@@ -212,7 +212,7 @@ const listNote = privacyNote
     </view>
     <custom-page-status
       v-if="!people.length"
-      fill class="care-empty-slot" kind="empty" art="family"
+      fill class="care-empty-panel" kind="empty" art="family"
       theme-class="care-state"
       title="暂无家庭档案"
       :description="canAdd ? '只填写姓名即可创建档案' : ''"
@@ -509,4 +509,6 @@ const listNote = privacyNote
   }
 }
 /* #endif */
+.care-empty-screen .bc-bar { position:static; }
+.care-empty-screen.with-add { padding-bottom:0; }
 </style>

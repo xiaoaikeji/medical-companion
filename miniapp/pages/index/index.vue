@@ -150,7 +150,7 @@ onPullDownRefresh(async () => {
         <text class="area-value">暂时无法读取应用配置</text>
         <button class="area-action" @tap="checkAppAccess()">重新加载</button>
       </view>
-      <view v-else-if="showAreas" class="areas">
+      <template v-else-if="showAreas">
         <view v-if="areaError" class="area-row" role="status">
           <text class="area-value">{{ areaError }}</text>
           <button class="area-action" @tap="refreshServiceAreas(true)">{{ confirmBrowsing ? '游客浏览' : '重新加载' }}</button>
@@ -160,12 +160,14 @@ onPullDownRefresh(async () => {
         </view>
         <view v-if="serviceAreas?.notice && !savingArea" class="area-hint">{{ serviceAreas.notice }}</view>
         <view v-if="serviceAreas && !serviceAreas.areas.length" class="area-hint">新预约暂未开放，已有订单不受影响</view>
-      </view>
+      </template>
       <view v-if="showAreas && organization.announcement" class="notice announcement">
         <text class="subtitle">公告</text><text class="copy">{{ organization.announcement }}</text>
       </view>
+      <template #tabbar>
+        <custom-appearance-tab-bar v-if="customTabBar" :current="home" />
+      </template>
     </home-first>
-    <custom-appearance-tab-bar v-if="customTabBar" :current="home" />
   </template>
   <home-second v-else-if="secondAppearance" :app-name="configurationStatus === 'ready' ? appName : ''"
     :location="location" :category="category" :directory="directory"
@@ -221,8 +223,8 @@ onPullDownRefresh(async () => {
 /* #ifndef PEIZHEN_PREVIEW */
 .notice { border-radius: 22rpx; background: #fff; }
 .copy { display: block; white-space: pre-wrap; overflow-wrap: anywhere; margin-top: 16rpx; line-height: 1.65; }
-.areas,.area-row,.announcement { margin:var(--care-gutter, 12px) var(--care-gutter, 12px) 0; color:#385747; font-size:14px; }
-.areas .area-row { margin:0; }
+.area-hint,.area-row,.announcement { margin:var(--care-gutter, 12px) var(--care-gutter, 12px) 0; color:#385747; font-size:14px; }
+.area-row + .area-hint { margin-top:0; }
 .announcement { padding:13px; }
 .announcement .subtitle { font-weight:600; color:#1a5a47; }
 .area-row { display: flex; align-items: center; min-height: 44px; gap: 20rpx; }
@@ -231,7 +233,7 @@ onPullDownRefresh(async () => {
 .area-action { color: #176b51; font-size: 28rpx; min-height: 44px; line-height: 44px; }
 .area-action { flex:none; padding: 0 14px; margin: 0; background: white; border-radius: var(--care-button-radius, 999px); }
 .area-action::after { border:0; }
-.area-hint + .area-hint { padding-top: 8px; }
+.area-hint + .area-hint { margin-top:8px; }
 .area-hint { line-height: 1.5; }
 /* #endif */
 </style>

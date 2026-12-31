@@ -49,7 +49,7 @@ const emit = defineEmits(['more', 'retry', 'visit'])
     <view v-if="hint">{{ hint }}</view>
     <view v-if="retryable" class="action retry" aria-role="button" hover-class="pressed" @tap="emit('retry')">重新加载</view>
   </view>
-  <custom-page-status v-else-if="!rows.length" class="care-empty-slot" fill theme-class="care-state" art="calendar" kind="empty"
+  <custom-page-status v-else-if="!rows.length" class="care-empty-panel" fill theme-class="care-state" art="calendar" kind="empty"
     :title="filter ? '暂无' + filter + '订单' : '暂无订单'" />
   <view v-else class="records">
     <view v-for="(o,i) in rows" :id="'order-' + i" :key="o.no" class="record" hover-class="pressed" :hover-stay-time="65" @tap="emit('visit', o)">
