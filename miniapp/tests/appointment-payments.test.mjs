@@ -20,6 +20,37 @@ function start(replies, saved = credential('a'), appId = 'testA', options) {
   return { ...rt, opens }
 }
 
+const buyer = { status: 1, role: 'user', role_version: 'e'.repeat(64), can_enter: true }
+test('cashier query re-enters the original buyer scope for both original and supplement', async () => {
+  for (const id of [null, segment]) {
+    const result = { ...paid, segment_number: id }
+    const rt = start([ok(buyer), ok({ ...ready, segment_number: id }), ok(result)])
+    const role = await rt.readSessionRole()
+    const payment = id ? await rt.asBuyer(role, rt.payAppointmentSupplement, order, id) :
+      await rt.asBuyer(role, rt.payAppointment, order)
+    assert.deepEqual(plain(payment.payment), result)
+    assert.equal(rt.opens.length, 1)
+    assert.deepEqual(rt.calls.slice(1).map(c => c.header['X-Role-Version']), [buyer.role_version, buyer.role_version])
+    assert.deepEqual(rt.calls.slice(1).map(c => c.data.version), [7, 8])
+  }
+})
+
+test('an unrelated request cannot borrow the cashier scope and a changed role cancels the query', async () => {
+  const rt = start([ok(buyer), ok(ready), ok({ ...buyer, role_version: 'd'.repeat(64) })])
+  const role = await rt.readSessionRole()
+  let entered
+  const opened = new Promise(resolve => { entered = resolve })
+  rt.uni.requestPayment = entered
+  const action = rt.asBuyer(role, rt.payAppointment, order)
+  const cashier = await opened
+  await assert.rejects(rt.requestForUser('appointments/' + order.number, {}, order.owner))
+  await rt.readSessionRole()
+  cashier.success({})
+  await assert.rejects(action)
+  assert.equal(rt.calls.length, 3)
+  assert.equal(rt.calls.some(c => c.url.endsWith('/payment/query')), false)
+})
+
 test('appointment cashier returns only the server query, with exact fields and refreshed version', async () => {
   const rt = start([ok({ ...ready, payment_params: { ...params, key: 'omit' } }), ok({ ...pending, payment_no: 'omit' })])
   assert.deepEqual(plain(await rt.payAppointment({ ...order, paid: 1 })), { cashier: 'returned', payment: pending })

@@ -1,9 +1,10 @@
 <script setup>
+import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
+// #ifdef PEIZHEN_PREVIEW
 import OrderFields from './components/order_fields.vue'
 import ServiceSecond from './components/service_second.vue'
 import { computed, ref, watch } from 'vue'
 import { onHide, onUnload } from '@dcloudio/uni-app'
-import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
 import { useStaffOrder, timerLabel } from '@/store/staff.js'
 import { staffMoney } from '@/utils/staff-display.js'
 import { localTime, minute } from '@/utils/format.js'
@@ -454,8 +455,88 @@ function confirm() {
 function goIncome() {
   go('staff/income')
 }
+// #endif
+// #ifndef PEIZHEN_PREVIEW
+import LiveService from './components/live_service.vue'
+import { useLiveStaffService } from './live-service.js'
+const {
+  quickMinutes,
+  interruptReasons,
+  ready,
+  loading,
+  busy,
+  error,
+  invalidQuery,
+  terminalError,
+  ineligibleState,
+  submittedOutcome,
+  isAuthDenied,
+  canRetry,
+  appointment,
+  overtime,
+  resting,
+  elapsedText,
+  activeSegment,
+  activeSegmentElapsedText,
+  hasActiveSegment,
+  hasScheduledSegment,
+  nextEnterableSegmentNo,
+  isPastExpectedEnd,
+  isEarlyComplete,
+  overtimePhase,
+  minutesInput,
+  preview,
+  overtimeFormError,
+  feedbackText,
+  feedbackPhoto,
+  feedbackError,
+  pickingPhoto,
+  photoSupported,
+  canChoosePhoto,
+  canEditFeedback,
+  canComposeOvertime,
+  canProposeOvertime,
+  canAgreeOvertime,
+  canDeclineOvertime,
+  canControlSegment,
+  completeBlockReason,
+  canComplete,
+  canInterrupt,
+  notice,
+  noticeTone,
+  needsVerification,
+  verificationMessage,
+  pendingConfirm,
+  interruptReason,
+  panelError,
+  previewing,
+  submitting,
+  reloading,
+  setQuickMinutes,
+  editMinutes,
+  requestOvertimePreview,
+  openProposeOvertime,
+  openAgreeOvertime,
+  openDeclineOvertime,
+  openSegmentAction,
+  openInterrupt,
+  openComplete,
+  pickInterruptReason,
+  editInterruptReason,
+  cancelConfirm,
+  confirmPendingAction,
+  editFeedbackText,
+  chooseFeedbackPhoto,
+  removeFeedbackPhoto,
+  previewFeedbackPhoto,
+  acknowledgeVerification,
+  reload,
+  goBack,
+} = useLiveStaffService()
+// #endif
 </script>
 <template>
+  <!-- #ifdef PEIZHEN_PREVIEW -->
   <page-meta :page-style="panel || fields.length ? 'overflow:hidden' : ''" />
   <view class="care-page bc care-work" :class="{ 'care-second': secondAppearance, 'care-third': thirdAppearance }">
     <view class="care-header">
@@ -898,8 +979,86 @@ function goIncome() {
       </view>
     </template>
   </view>
+  <!-- #endif -->
+  <!-- #ifndef PEIZHEN_PREVIEW -->
+  <page-meta :page-style="pendingConfirm ? 'overflow:hidden' : ''" />
+  <LiveService
+    class="live-service-content"
+    :second="!!secondAppearance"
+    :third="!!thirdAppearance"
+    :ready="ready"
+    :loading="loading"
+    :busy="busy"
+    :error="error"
+    :invalid-query="invalidQuery"
+    :terminal-error="terminalError"
+    :ineligible-state="ineligibleState"
+    :submitted-outcome="submittedOutcome"
+    :is-auth-denied="isAuthDenied"
+    :can-retry="canRetry"
+    :appointment="appointment"
+    :overtime="overtime"
+    :resting="resting"
+    :elapsed-text="elapsedText"
+    :active-segment="activeSegment"
+    :active-segment-elapsed-text="activeSegmentElapsedText"
+    :next-enterable-segment-no="nextEnterableSegmentNo"
+    :is-past-expected-end="isPastExpectedEnd"
+    :overtime-phase="overtimePhase"
+    :quick-minutes="quickMinutes"
+    :interrupt-reasons="interruptReasons"
+    :minutes-input="minutesInput"
+    :preview="preview"
+    :overtime-form-error="overtimeFormError"
+    :feedback-text="feedbackText"
+    :feedback-photo="feedbackPhoto"
+    :feedback-error="feedbackError"
+    :picking-photo="pickingPhoto"
+    :photo-supported="photoSupported"
+    :can-choose-photo="canChoosePhoto"
+    :can-edit-feedback="canEditFeedback"
+    :can-compose-overtime="canComposeOvertime"
+    :can-propose-overtime="canProposeOvertime"
+    :can-agree-overtime="canAgreeOvertime"
+    :can-decline-overtime="canDeclineOvertime"
+    :can-control-segment="canControlSegment"
+    :complete-block-reason="completeBlockReason"
+    :can-complete="canComplete"
+    :can-interrupt="canInterrupt"
+    :notice="notice"
+    :notice-tone="noticeTone"
+    :needs-verification="needsVerification"
+    :verification-message="verificationMessage"
+    :pending-confirm="pendingConfirm"
+    :interrupt-reason="interruptReason"
+    :panel-error="panelError"
+    :previewing="previewing"
+    :submitting="submitting"
+    @reload="reload"
+    @back="goBack"
+    @quick-minutes="setQuickMinutes"
+    @input-minutes="editMinutes"
+    @preview-overtime="requestOvertimePreview"
+    @open-propose="openProposeOvertime"
+    @open-agree="openAgreeOvertime"
+    @open-decline="openDeclineOvertime"
+    @segment-action="openSegmentAction"
+    @open-interrupt="openInterrupt"
+    @open-complete="openComplete"
+    @pick-interrupt-reason="pickInterruptReason"
+    @input-interrupt-reason="editInterruptReason"
+    @cancel-confirm="cancelConfirm"
+    @confirm-action="confirmPendingAction"
+    @input-feedback="editFeedbackText"
+    @choose-photo="chooseFeedbackPhoto"
+    @remove-photo="removeFeedbackPhoto"
+    @preview-photo="previewFeedbackPhoto"
+    @acknowledge-verification="acknowledgeVerification"
+  />
+  <!-- #endif -->
 </template>
 <style scoped>
+/* #ifdef PEIZHEN_PREVIEW */
 .care-work .preview { display:block; width:86px; height:86px; margin:10px 0; border-radius:10px; }
 .elapsed {
   font-weight: 600;
@@ -1143,4 +1302,5 @@ function goIncome() {
 .care-third .bc-hero .bc-sub { border-top:1px solid #ffffff38; padding-top:16rpx; }
 .care-third .extra, .care-third .photo { color:var(--care-link); border:0; background:var(--care-tint); }
 .care-third .handover, .care-third .interrupt { min-height:52px; }
+/* #endif */
 </style>

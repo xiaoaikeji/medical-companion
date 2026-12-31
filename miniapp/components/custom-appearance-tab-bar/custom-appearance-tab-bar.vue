@@ -1,6 +1,7 @@
 <script setup>
 import { appearanceClass, appearanceTabBar, secondAppearance, thirdAppearance } from '@/store/appearance.js'
-import { feedbackUrl, userTabs } from '@/config/appearance.js'
+import { nativeTabs, userTabs } from '@/config/appearance.js'
+import { configurationStatus } from '@/store/app-configuration.js'
 import { requestTabLogin } from '@/utils/guest-tab.js'
 import { openPageLink } from '@/utils/page-link.js'
 
@@ -22,18 +23,34 @@ const tabs=computed(()=>{
   // #endif
   return appearanceTabBar.value
 })
-const secondBar = computed(() => secondAppearance.value && (previewBar || props.current === '/pages/index/index'))
-const thirdBar = computed(() => thirdAppearance.value && props.staffIndex < 0 && (previewBar || props.current === '/pages/index/index'))
+const secondBar = computed(() => secondAppearance.value)
+const thirdBar = computed(() => thirdAppearance.value && props.staffIndex < 0)
 const barClass = computed(() => {
   if (thirdBar.value) return 'appearance-themed care-third'
   if (secondBar.value) return 'care-second'
   return appearanceClass.value
 })
 function activeTab(item){return props.staffIndex>=0 ? item.index===props.staffIndex : item.url===props.current}
+let opening = false
+// 普通页面用 ?tab=1 标记底栏进入。它们之间互相替换，页面栈里最多留一个。
+function openOrdinary(item) {
+  if (opening) return
+  const method = nativeTabs.some(tab => tab.url === props.current) ? 'navigateTo' : 'redirectTo'
+  opening = true
+  uni[method]({
+    url: item.url + '?tab=1',
+    fail: () => uni.showToast({ title: '暂时无法打开', icon: 'none' }),
+    complete: () => { opening = false },
+  })
+}
 function open(item) {
   if(props.staffIndex>=0)return emit('select',item.index)
-  if (item.url === feedbackUrl) {
-    if (item.url !== props.current) openPageLink({ ...item, url: item.url + '?tab=1' })
+  // 配置更新后不接受已隐藏的入口或上一次渲染的旧目标。
+  if (!previewBar && (configurationStatus.value !== 'ready' || !tabs.value.some(tab =>
+    tab.icon === item.icon && tab.url === item.url && tab.link_type === item.link_type))) return
+  if (item.link_type === 'page') {
+    if (item.url !== props.current) openOrdinary(item)
+    else if (item.icon === 'order') requestTabLogin(item.url)
     return
   }
   if (item.url !== props.current) return openPageLink(item)
@@ -44,13 +61,11 @@ function open(item) {
 }
 
 function icon(item) {
-  const active = activeTab(item)
-  if (thirdBar.value && item.icon !== 'feedback') return '/static/care/tabbar/c-' + item.icon + '.svg'
-  if (secondBar.value && item.icon !== 'feedback')
-    return '/static/care/tabbar/b-' + item.icon + (active ? '-active' : '') + '.svg'
-  if ((props.staffIndex >= 0 || !appearanceClass.value) && item.icon !== 'feedback') return '/static/care/tabbar/' + item.icon + (active ? '-active' : '') + '.png'
-  if (active && thirdAppearance.value) return '/static/tabbar/third/' + item.icon + '.png'
-  return '/static/tabbar/' + item.icon + (active ? '-active' : '') + '.png'
+  const base = '/static/care/tabbar/'
+  if (thirdBar.value) return base + 'c-' + item.icon + '.svg'
+  const name = item.icon + (activeTab(item) ? '-active' : '')
+  if (secondBar.value) return base + 'b-' + name + '.svg'
+  return base + name + (item.icon === 'feedback' ? '.svg' : '.png')
 }
 </script>
 

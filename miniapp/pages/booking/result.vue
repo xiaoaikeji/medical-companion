@@ -1,7 +1,8 @@
 <script setup>
+import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
+// #ifdef PEIZHEN_PREVIEW
 import { computed, ref } from 'vue'
 import { onShow, onHide, onUnload } from '@dcloudio/uni-app'
-import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
 import { currentOrder, returnToMember } from '@/store/booking.js'
 import { user, fallback,go } from '@/store/local.js'
 import { settled, queryOriginal, queryChannels } from '@/utils/settlement.js'
@@ -100,8 +101,30 @@ function query() {
   queryOriginal(user.value, o.value, queryChoice.value)
   queryChoice.value = 0
 }
+// #endif
+// #ifndef PEIZHEN_PREVIEW
+import { useLiveResult } from './live-payment.js'
+const {
+  order,
+  outcome,
+  querying,
+  reloading,
+  busy,
+  notice,
+  noticeTone,
+  canQuery,
+  canRefresh,
+  canOpenDetail,
+  statusText,
+  failed,
+  queryPayment,
+  reload,
+  openDetail,
+} = useLiveResult()
+// #endif
 </script>
 <template>
+  <!-- #ifdef PEIZHEN_PREVIEW -->
   <view v-if="thirdAppearance" class="care-page cashier-c result-c">
     <view class="care-header"><custom-page-header back title="支付结果" /></view>
     <template v-if="o">
@@ -167,6 +190,124 @@ function query() {
       </view>
     </view>
   </view>
+  <!-- #endif -->
+  <!-- #ifndef PEIZHEN_PREVIEW -->
+  <view
+    v-if="order"
+    class="care-page bc live-payment live-result"
+    :class="{ 'care-second': secondAppearance, 'care-third cashier-c': thirdAppearance }"
+  >
+    <view class="care-header">
+      <custom-page-header :inverse="!secondAppearance && !thirdAppearance" back title="支付结果" />
+    </view>
+    <view v-if="thirdAppearance" class="live-hero-wrap">
+      <view class="live-hero-card" :class="'is-' + outcome.tone" role="status">
+        <view class="live-seal" :class="'is-' + outcome.tone" aria-hidden="true">
+          <view class="live-seal-mark" />
+        </view>
+        <view class="live-result-heading">{{ outcome.heading }}</view>
+        <view class="live-hero-note">{{ outcome.note }}</view>
+        <view class="live-tear" />
+      </view>
+    </view>
+    <view v-else class="live-hero" :class="'is-' + outcome.tone" role="status">
+      <view class="live-seal" :class="'is-' + outcome.tone" aria-hidden="true">
+        <view class="live-seal-mark" />
+      </view>
+      <view class="live-result-heading">{{ outcome.heading }}</view>
+      <view class="live-hero-note">{{ outcome.note }}</view>
+    </view>
+
+    <view
+      v-if="notice"
+      class="bc-alert bc-spaced"
+      :class="{ 'notice-success': noticeTone === 'success', 'notice-warning': noticeTone === 'warning' }"
+      :role="noticeTone === 'warning' ? 'alert' : 'status'"
+    >{{ notice }}</view>
+
+    <view class="bc-card">
+      <view class="bc-title">订单与费用</view>
+      <view class="bc-row">
+        <text class="field-label">服务项目</text>
+        <text class="bc-val">{{ order.name }}</text>
+      </view>
+      <view class="bc-row">
+        <text class="field-label">订单状态</text>
+        <text class="bc-val">{{ order.status }}</text>
+      </view>
+      <view class="bc-row">
+        <text class="field-label">支付状态</text>
+        <text class="bc-val">{{ order.payment }}</text>
+      </view>
+      <view class="bc-row">
+        <text class="field-label">原单应付</text>
+        <text class="bc-val">{{ order.dueText }}</text>
+      </view>
+      <view class="bc-row">
+        <text class="field-label">原单实付</text>
+        <text class="bc-val">{{ order.paidText }}</text>
+      </view>
+      <view v-if="order.showRefundRow" class="bc-row">
+        <text class="field-label">退款状态</text>
+        <text class="bc-val">{{ order.refund }}{{ order.hasRefunded ? ' · 已退 ' + order.refundedText : '' }}</text>
+      </view>
+      <view v-if="order.time" class="bc-row">
+        <text class="field-label">预约时间</text>
+        <text class="bc-val">{{ order.time }}</text>
+      </view>
+      <view v-if="order.completed" class="bc-row">
+        <text class="field-label">完成时间</text>
+        <text class="bc-val">{{ order.completed }}</text>
+      </view>
+      <view v-if="order.created" class="bc-row">
+        <text class="field-label">下单时间</text>
+        <text class="bc-val">{{ order.created }}</text>
+      </view>
+      <view class="bc-row">
+        <text class="field-label">订单号</text>
+        <text class="bc-val live-order-no" selectable>{{ order.no }}</text>
+      </view>
+    </view>
+
+    <view class="live-result-actions">
+      <view
+        v-if="canQuery"
+        class="bc-primary live-result-btn"
+        aria-role="button"
+        @tap="queryPayment"
+      >{{ querying ? '正在查询…' : '查询付款结果' }}</view>
+      <view
+        class="bc-line live-result-btn"
+        :class="{ 'bc-muted': !canRefresh }"
+        aria-role="button"
+        @tap="reload"
+      >{{ reloading ? '正在刷新…' : '刷新订单状态' }}</view>
+      <view
+        class="live-result-btn"
+        :class="[canQuery ? 'bc-line' : 'bc-primary', { 'bc-muted': !canOpenDetail }]"
+        aria-role="button"
+        @tap="openDetail"
+      >返回订单详情</view>
+    </view>
+  </view>
+  <view
+    v-else
+    class="care-page bc live-payment live-result"
+    :class="{ 'care-second': secondAppearance, 'care-third cashier-c': thirdAppearance }"
+  >
+    <view class="care-header">
+      <custom-page-header :inverse="!secondAppearance && !thirdAppearance" back title="支付结果" />
+    </view>
+    <custom-page-status
+      compact
+      theme-class="care-state"
+      :kind="reloading ? 'loading' : failed ? 'error' : 'page'"
+      :title="statusText"
+      :primary="failed ? '重新加载' : ''"
+      @primary="reload"
+    />
+  </view>
+  <!-- #endif -->
 </template>
 <style scoped>
 .wrap {
@@ -238,4 +379,9 @@ function query() {
 .result-actions { margin:50rpx auto 0; width:340rpx; min-width:158px; }
 .result-actions button { margin:8rpx auto; width:100%; }
 .result-c .query-channel { padding:0; }
+</style>
+<style scoped lang="scss">
+/* #ifndef PEIZHEN_PREVIEW */
+@import "./live-payment.scss";
+/* #endif */
 </style>

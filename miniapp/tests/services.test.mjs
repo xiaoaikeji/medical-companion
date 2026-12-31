@@ -54,6 +54,22 @@ function runtime(replies, user = null) {
 const list = v => v.readServices({ areaId: 7 })
 const show = v => v.readService({ areaId: 7, id: 15 })
 
+test('三种外观共用目录首笔的四个固定入口，已关闭时不回退，活动链接不能注入', async () => {
+  const config = { ...page, home_shortcuts: { care: 2, family: 2, agency: 43, half_day_service_id: 15, another: 2 },
+    home_promo: { service_id: 15, line_one: '门诊就医', line_two: '陪同办理', button: '查看', url: 'ignored' } }
+  const value = await list(runtime([ok(config)]))
+  assert.deepEqual(JSON.parse(JSON.stringify(value.home)), {
+    banner: { serviceId: 15, lines: ['门诊就医', '陪同办理'], button: '查看' },
+    shortcuts: [{ icon: 'clock', target: 15 }, { icon: 'care', target: 2 }, { icon: 'family', target: 2 }],
+  })
+  const hidden = await list(runtime([ok({ ...page, home_shortcuts: {}, service_shortcuts: { family: 2 } })]))
+  assert.equal(hidden.home.shortcuts.length, 0)
+  const second = await runtime([ok({ ...config, page: 2 })]).readServices({ areaId: 7, page: 2 })
+  assert.equal(second.home, null)
+  const filtered = await runtime([ok({ ...config, category_id: 2 })]).readServices({ areaId: 7, categoryId: 2 })
+  assert.equal(filtered.home, null)
+})
+
 test('B 只接首笔明确的两行、半天项目和真实一级分类，不从 A、名称或时长推导', async () => {
   const title = { service_id: 98, line_one: '从取号到就诊取药，', line_two: '小艾陪您一路走！', url: 'unused', button: 'unused' }
   const options = { care: 2, agency: 9, half_day_service_id: 15, family: 2, advisor: 9 }

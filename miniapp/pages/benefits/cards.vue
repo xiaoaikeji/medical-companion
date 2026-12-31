@@ -1,4 +1,6 @@
 <script setup>
+import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
+// #ifdef PEIZHEN_PREVIEW
 import { computed, nextTick, ref } from 'vue'
 import { onLoad, onShow, onHide, onUnload, onPageScroll, onShareAppMessage } from '@dcloudio/uni-app'
 import {
@@ -17,7 +19,6 @@ import {
 } from '@/store/local.js'
 import { catalog, error as catalogError } from '@/store/catalog.js'
 import PassThird from './components/pass_third.vue'
-import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
 import {
   cardLabel,
   isPlanOnSale,
@@ -563,8 +564,20 @@ onShareAppMessage(() => {
     path: key ? '/pages/benefits/cards?key=' + encodeURIComponent(key) : '/pages/index/index',
   }
 })
+// #endif
+// #ifndef PEIZHEN_PREVIEW
+import LiveCards from './components/live_cards.vue'
+import { useLiveCards } from './live-cards.js'
+const {
+  liveState, liveStatusTitle, liveStatusHint, liveCanRetry,
+  liveTab, liveCards, livePurchases, liveExpandedId, liveScope,
+  liveCardsPage, livePurchasesPage,
+  liveReload, liveSelectTab, liveToggleExpand, liveLoadMore, livePurchase,
+} = useLiveCards()
+// #endif
 </script>
 <template>
+  <!-- #ifdef PEIZHEN_PREVIEW -->
   <page-meta :page-style="panel ? 'overflow:hidden' : ''" />
   <view
     v-if="valid"
@@ -1801,8 +1814,32 @@ onShareAppMessage(() => {
   </view>
   <custom-page-status v-else-if="thirdAppearance" theme-class="entry-third" kind="empty" title="当前页面已失效"
     description="登录账号或身份已变化，请从首页重新进入。" primary="返回首页" @primary="go('index/index', {}, true)" />
+  <!-- #endif -->
+  <!-- #ifndef PEIZHEN_PREVIEW -->
+  <live-cards
+    :second="secondAppearance"
+    :third="thirdAppearance"
+    :state="liveState"
+    :status-title="liveStatusTitle"
+    :status-hint="liveStatusHint"
+    :can-retry="liveCanRetry"
+    :tab="liveTab"
+    :cards="liveCards"
+    :purchases="livePurchases"
+    :expanded-id="liveExpandedId"
+    :scope="liveScope"
+    :cards-page="liveCardsPage"
+    :purchases-page="livePurchasesPage"
+    @retry="liveReload"
+    @select-tab="liveSelectTab"
+    @toggle="liveToggleExpand"
+    @more="liveLoadMore"
+    @purchase="livePurchase"
+  />
+  <!-- #endif -->
 </template>
 <style scoped lang="scss">
+/* #ifdef PEIZHEN_PREVIEW */
 @import "./benefits.scss";
 @import "./gift.scss";
 .cover {
@@ -3773,4 +3810,5 @@ onShareAppMessage(() => {
 .care-third .include-check { width:18px; height:18px; flex:none; margin-top:2px; }
 .care-third .include .bc-note { margin:3px 0 0; font-size:13px; }
 .care-third .include .num { flex:none; color:var(--care-link); background:var(--care-tint); }
+/* #endif */
 </style>

@@ -916,7 +916,8 @@ function extraCase() {
 
 function extraPage(a, o) {
   const source = readFileSync(new URL('../pages/orders/extra.vue', import.meta.url), 'utf8')
-  const script = source.split('<script setup>')[1].split('</script>')[0].replace(/^import .*$/gm, '')
+  const script = source.split('<script setup>')[1].split('</script>')[0]
+    .replace(/\/\/ #ifndef PEIZHEN_PREVIEW[\s\S]*?\/\/ #endif/g, '').replace(/^import .*$/gm, '')
   let sync
   const page = runInNewContext(script + ';({ submit, simulate, dismiss, action, blocked, step, phase })', {
     ref: value => ({ value }), computed: read => ({ get value() { return read() } }),

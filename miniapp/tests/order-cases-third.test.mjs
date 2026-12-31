@@ -25,7 +25,9 @@ function mount(page, { theme = 'C', staff = false, list = false } = {}) {
   const user = ref(staff ? localAccount('worker') : account)
   const lab = { role: staff ? '服务人员' : '用户', epoch: 1 }
   const source = readFileSync(new URL('../pages/orders/' + page + '.vue', import.meta.url), 'utf8')
-    .split('<script setup>')[1].split('</script>')[0].replace(/^import [\s\S]*? from '[^']+'\s*$/gm, '')
+    .split('<script setup>')[1].split('</script>')[0]
+    .replace(/\/\/ #ifndef PEIZHEN_PREVIEW[\s\S]*?\/\/ #endif/g, '')
+    .replace(/^import [\s\S]*? from '[^']+'\s*$/gm, '')
   let load, fail = false
   const effects = []
   function watch(deps, fn) {

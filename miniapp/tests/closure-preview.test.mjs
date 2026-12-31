@@ -12,6 +12,7 @@ import { usable, wallet, totals } from '../utils/income.js'
 import { clearance, closeAccount } from '../utils/closure.js'
 
 const script = readFileSync(new URL('../pages/ucenter/closure.vue', import.meta.url), 'utf8')
+  .replace(/^[ \t]*\/\/ #ifndef PEIZHEN_PREVIEW[\s\S]*?^[ \t]*\/\/ #endif.*$/gm, '')
   .split('</script>')[0].replace('<script setup>', '').replace(/^import [\s\S]*? from '[^']+'\s*$/gm, '')
 const ref = value => ({ value })
 const computed = read => ({ get value() { return read() } })

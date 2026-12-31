@@ -12,6 +12,7 @@ import { checkout, purchase } from '../utils/settlement.js'
 import { quote } from '../utils/booking.js'
 
 const readCards = () => readFileSync(new URL('../pages/benefits/cards.vue', import.meta.url), 'utf8')
+  .replace(/\/\/ #ifndef PEIZHEN_PREVIEW[\s\S]*?\/\/ #endif/g, '')
 const account = (id = 'demo', m = createMarket()) => benefits.initBenefits(localAccount(id), m)
 const serviceById = (id) => services.find((x) => x.id === id)
 

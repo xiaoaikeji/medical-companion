@@ -1,7 +1,8 @@
 <script setup>
+import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
+// #ifdef PEIZHEN_PREVIEW
 import { computed, ref, watch } from 'vue'
 import { onLoad, onHide, onUnload } from '@dcloudio/uni-app'
-import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
 import { demoMode } from '@/store/session.js'
 import { useStaff, nameFor } from '@/store/staff.js'
 import { dateKey, toMs, impacts, applyLeave, onLeave, workEnd } from '@/utils/schedule.js'
@@ -704,8 +705,72 @@ function onConfirmTap(event) {
 function onRevokeConfirmTap(event) {
   if (revokeModal.value) confirmRevoke(Number(event?.currentTarget?.dataset?.id ?? revokeModal.value.id))
 }
+// #endif
+// #ifndef PEIZHEN_PREVIEW
+import LiveLeave from './components/live_leave.vue'
+import { useLiveStaffLeave } from './live-leave.js'
+const {
+  mode,
+  pageTitle,
+  ready,
+  loading,
+  busy,
+  error,
+  readbackWarning,
+  invalidQuery,
+  scopeDenied,
+  terminalError,
+  canRetry,
+  notice,
+  noticeTone,
+  availability,
+  canToggleAvailability,
+  changingAvailability,
+  leaves,
+  withdrawingLeaveNo,
+  startDate,
+  startTime,
+  endDate,
+  endTime,
+  parsedSpan,
+  leaveReason,
+  maxReasonLength,
+  leaveFormError,
+  leaveErrorField,
+  preview,
+  previewing,
+  submittingLeave,
+  canPreviewLeave,
+  canSubmitLeave,
+  exitOrder,
+  exitResult,
+  exitResultState,
+  exitOrderMissing,
+  exitReason,
+  exitFormError,
+  submittingExit,
+  canSubmitExit,
+  confirmModal,
+  reload,
+  goBack,
+  setStartDate,
+  setStartTime,
+  setEndDate,
+  setEndTime,
+  setLeaveReason,
+  requestPreview,
+  openAvailabilityConfirm,
+  openSubmitLeaveConfirm,
+  openWithdrawConfirm,
+  setExitReason,
+  openExitConfirm,
+  cancelConfirm,
+  confirmAction,
+} = useLiveStaffLeave()
+// #endif
 </script>
 <template>
+  <!-- #ifdef PEIZHEN_PREVIEW -->
   <page-meta :page-style="secondAppearance && (confirmModal || revokeModal) ? 'overflow:hidden' : ''" />
   <view v-if="secondAppearance" class="care-page bc care-second">
     <view class="care-header"><custom-page-header back title="请假与处理进度" /></view>
@@ -898,8 +963,73 @@ function onRevokeConfirmTap(event) {
     <view class="care-header"><custom-page-header back title="请假与处理进度" /></view>
     <custom-page-status compact theme-class="care-state" kind="empty" title="当前无法查看，请返回核对服务人员身份。" />
   </view>
+  <!-- #endif -->
+  <!-- #ifndef PEIZHEN_PREVIEW -->
+  <page-meta :page-style="confirmModal ? 'overflow:hidden' : ''" />
+  <LiveLeave class="live-leave-content"
+    :second="!!secondAppearance"
+    :third="!!thirdAppearance"
+    :mode="mode"
+    :page-title="pageTitle"
+    :ready="ready"
+    :loading="loading"
+    :busy="busy"
+    :error="error"
+    :readback-warning="readbackWarning"
+    :invalid-query="invalidQuery"
+    :scope-denied="scopeDenied"
+    :terminal-error="terminalError"
+    :can-retry="canRetry"
+    :notice="notice"
+    :notice-tone="noticeTone"
+    :availability="availability"
+    :can-toggle-availability="canToggleAvailability"
+    :changing-availability="changingAvailability"
+    :leaves="leaves"
+    :withdrawing-leave-no="withdrawingLeaveNo"
+    :start-date="startDate"
+    :start-time="startTime"
+    :end-date="endDate"
+    :end-time="endTime"
+    :parsed-span="parsedSpan"
+    :leave-reason="leaveReason"
+    :max-reason-length="maxReasonLength"
+    :leave-form-error="leaveFormError"
+    :leave-error-field="leaveErrorField"
+    :preview="preview"
+    :previewing="previewing"
+    :submitting-leave="submittingLeave"
+    :can-preview-leave="canPreviewLeave"
+    :can-submit-leave="canSubmitLeave"
+    :exit-order="exitOrder"
+    :exit-result="exitResult"
+    :exit-result-state="exitResultState"
+    :exit-order-missing="exitOrderMissing"
+    :exit-reason="exitReason"
+    :exit-form-error="exitFormError"
+    :submitting-exit="submittingExit"
+    :can-submit-exit="canSubmitExit"
+    :confirm-modal="confirmModal"
+    @reload="reload"
+    @back="goBack"
+    @toggle-availability="openAvailabilityConfirm"
+    @change-start-date="setStartDate"
+    @change-start-time="setStartTime"
+    @change-end-date="setEndDate"
+    @change-end-time="setEndTime"
+    @input-leave-reason="setLeaveReason"
+    @preview-leave="requestPreview"
+    @open-submit-leave="openSubmitLeaveConfirm"
+    @open-withdraw="openWithdrawConfirm"
+    @input-exit-reason="setExitReason"
+    @open-submit-exit="openExitConfirm"
+    @cancel-confirm="cancelConfirm"
+    @confirm-action="confirmAction"
+  />
+  <!-- #endif -->
 </template>
 <style scoped>
+/* #ifdef PEIZHEN_PREVIEW */
 .revoke-note { color:#566d60; font-weight:400; font-size:12px; margin-left:10px; }
 .b-unavailable {
   padding: 96rpx 40rpx;
@@ -1095,4 +1225,5 @@ function onRevokeConfirmTap(event) {
 .care-third .time { min-width:140rpx; }
 .care-third .reason { min-height:210rpx; }
 .care-third .submit { margin-top:24rpx; }
+/* #endif */
 </style>

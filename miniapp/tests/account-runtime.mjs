@@ -53,7 +53,7 @@ export function accountRuntime(resource, names, replies, saved = credential('a')
     pauseApp: () => { configurationStatus.value = 'disabled' } }
   const auth = evaluate('store/session', { ...common, createSessionClient, deviceContext: () => ({}),
     createEntryQueue: () => ({ activate() {}, pruneSessions() {}, leave() {} }),
-  }, 'signedIn, profile, isSessionAppCurrent, requestForUser, signOut, readProfile, unverifiedRenewals, demoMode, currentBuyerRole, readSessionRole, switchSessionRole, asBuyer, requestForStaff, requestCancellationCheck')
+  }, 'signedIn, profile, isSessionAppCurrent, requestForUser, signOut, readProfile, unverifiedRenewals, demoMode, currentBuyerRole, currentStaffRole, readSessionRole, switchSessionRole, asBuyer, requestForStaff, requestCancellationCheck')
   app.value = pageApp
   const context = demo === undefined ? { ...common, ...auth } : { ...common, ...auth, demoMode: demo }
   const page = evaluate('request/account-page', context, 'readAccountPage, readAccountItem, postAppointmentAction, nonEmptyText, positiveInt, nonNegativeInt, parseTimestamp')

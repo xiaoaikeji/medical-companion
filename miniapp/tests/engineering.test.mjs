@@ -23,16 +23,20 @@ test('每页仅注册一次，展示组件不注册路由，底栏仅指向本�
     .map(path => 'pages/' + path.slice(0, -4))
   for (const preview of [false, true]) {
     const config = pages(preview)
-    const routes = config.pages.map(page => page.path)
+    const main = config.pages.map(page => page.path)
+    const packages = config.subPackages || []
+    assert.deepEqual(packages.map(part => part.root), preview ? [] : ['pages/staff'])
+    const routes = main.concat(packages.flatMap(part => part.pages.map(page => part.root + '/' + page.path)))
     assert.equal(routes.length, new Set(routes).size)
-    if (preview) assert.deepEqual(routes.sort(), entries.sort())
+    const excluded = preview ? 'pages/staff/home' : 'pages/join/staff'
+    assert.deepEqual([...routes].sort(), entries.filter(path => path !== excluded).sort())
     for (const route of routes) {
       assert.match(route, /^pages\/[a-z_]+\/[a-z_]+$/)
       assert.ok(entries.includes(route))
     }
     const tabs = config.tabBar.list.map(item => '/' + item.pagePath)
     assert.deepEqual(tabs, normalizePresentation(null, preview).tab_bar.map(tab => tab.url))
-    for (const url of tabs) assert.ok(routes.includes(url.slice(1)))
+    for (const url of tabs) assert.ok(main.includes(url.slice(1)))
     if (!preview) {
       assert.deepEqual(routes.filter(route => route.startsWith('pages/service/')), ['pages/service/index', 'pages/service/detail'])
       assert.deepEqual(tabs, nativeTabs.map(tab => tab.url))
@@ -43,10 +47,21 @@ test('每页仅注册一次，展示组件不注册路由，底栏仅指向本�
           assert.ok(read(icon).length)
         }
       }
-      assert.deepEqual(routes.filter(route => route.startsWith('pages/benefits/')), ['pages/benefits/index'])
-      assert.deepEqual(routes.filter(route => route.startsWith('pages/orders/')), ['pages/orders/index', 'pages/orders/detail'])
-      assert.deepEqual(routes.filter(route => route.startsWith('pages/booking/')), ['pages/booking/index', 'pages/booking/place'])
-      assert.doesNotMatch(JSON.stringify(config), /pages\/staff\//)
+      assert.deepEqual(routes.filter(route => route.startsWith('pages/benefits/')), ['pages/benefits/index', 'pages/benefits/cards', 'pages/benefits/purchase'])
+      assert.deepEqual(routes.filter(route => route.startsWith('pages/orders/')), [
+        'pages/orders/index', 'pages/orders/after', 'pages/orders/review',
+        'pages/orders/complaint', 'pages/orders/detail', 'pages/orders/change', 'pages/orders/extra',
+      ])
+      assert.deepEqual(routes.filter(route => route.startsWith('pages/booking/')), [
+        'pages/booking/index', 'pages/booking/pay', 'pages/booking/result', 'pages/booking/place',
+      ])
+      assert.deepEqual(routes.filter(route => route.startsWith('pages/staff/')), [
+        'pages/staff/skills', 'pages/staff/schedule', 'pages/staff/edit',
+        'pages/staff/leave', 'pages/staff/detail', 'pages/staff/arrival', 'pages/staff/service',
+        'pages/staff/home', 'pages/staff/income',
+      ])
+      assert.deepEqual(routes.filter(route => route.startsWith('pages/join/')), ['pages/join/index'])
+      assert.ok(routes.includes('pages/ucenter/account') && routes.includes('pages/ucenter/closure'))
     }
   }
 })

@@ -1,4 +1,5 @@
 <script setup>
+// #ifdef PEIZHEN_PREVIEW
 import { computed, ref, watch } from 'vue'
 import SharedThird from './components/shared_third.vue'
 import { cityProvinces } from '@/mock/catalog.js'
@@ -31,8 +32,27 @@ function book(item) {
   choosing.value = false
   openService(item.id)
 }
+// #endif
+// #ifndef PEIZHEN_PREVIEW
+import { computed } from 'vue'
+import { onReachBottom } from '@dcloudio/uni-app'
+import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
+import { configurationStatus } from '@/store/app-configuration.js'
+import { useServiceBrowser } from '@/pages/service/browser.js'
+import SharedThird from './components/shared_third.vue'
+
+const { directory, cards, status, area, openService, nextPage, retry, location, openAreas, closeAreas, selectArea } =
+  useServiceBrowser('companion')
+const city = computed(() => area.value?.path || area.value?.name || '')
+const rows = computed(() => cards.value.map(row => ({ ...row, price: row.priceCents / 100 })))
+function visit(event) {
+  if (event.city === city.value) openService(event.id)
+}
+onReachBottom(nextPage)
+// #endif
 </script>
 <template>
+  <!-- #ifdef PEIZHEN_PREVIEW -->
   <page-meta :page-style="sheet || choosing ? 'overflow:hidden' : ''" />
   <view class="care-page bc" :class="{ 'care-second': secondAppearance, 'shared-third': thirdAppearance }">
     <view class="care-header">
@@ -133,6 +153,38 @@ function book(item) {
       </custom-panel>
     </template>
   </view>
+  <!-- #endif -->
+  <!-- #ifndef PEIZHEN_PREVIEW -->
+  <page-meta :page-style="location.panel ? 'overflow:hidden' : ''" />
+  <custom-service-paused v-if="configurationStatus === 'disabled'" />
+  <view v-else class="care-page bc" :class="{ 'care-second': secondAppearance, 'shared-third': thirdAppearance }">
+    <view class="care-header"><custom-page-header :inverse="!secondAppearance && !thirdAppearance" back title="长者陪伴" /></view>
+    <template v-if="thirdAppearance">
+      <shared-third :city="city" :can-pick="location.switchable" :rows="rows" @visit="visit" @region="openAreas" />
+      <custom-page-status v-if="status" compact theme-class="care-state" :kind="status.kind || 'error'"
+        :title="status.title" :primary="status.action" @primary="retry" />
+      <custom-region-third v-if="location.switchable" :choosing="!!location.panel" :region="city" :regions="location.areas"
+        :current-id="location.id" @cancel="closeAreas" @confirm="selectArea" />
+    </template>
+    <template v-else>
+      <view class="warm-cover">
+        <image class="cover-art" mode="aspectFill" src="/static/care/shared.png" />
+        <view class="cover-text">为家中的长者<view>预约陪伴</view></view>
+      </view>
+      <view class="bc-card intro">
+        <view class="bc-between"><view class="heading">长者所在地</view>
+          <view class="city"><custom-region dark :location="location" @open="openAreas" /></view></view>
+        <view class="bc-note">代家人预约时，请选择实际服务地区。</view>
+      </view>
+      <view class="service-list">
+        <view class="heading">选择陪伴服务</view>
+        <custom-catalog :second="secondAppearance" :focus="{ title: '长者陪伴' }" :directory="directory"
+          @service="openService" @retry="retry" @next="nextPage" />
+      </view>
+      <custom-region panel :second="secondAppearance" :location="location" @close="closeAreas" @select="selectArea" />
+    </template>
+  </view>
+  <!-- #endif -->
 </template>
 <style scoped>
 .shared-third { --care-background:#f4f5f9; --care-text:#272d32; --care-action:#10807a; --care-price:#e16621; --care-status-action:#147875; }

@@ -1,8 +1,9 @@
 <script setup>
+import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
+// #ifdef PEIZHEN_PREVIEW
 import { selectPhoto } from '@/utils/native.js'
 import { careIcons } from '@/config/care-icons.js'
 import JoinThird from './components/join_third.vue'
-import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
 import { ref, computed, reactive, watch } from 'vue'
 import { go, privatePage, user, lab, consume, changeRole, allowed, toast, businessTime } from '@/store/local.js'
 import { canApply, submitApplication } from '@/utils/family.js'
@@ -459,8 +460,118 @@ function review(e) {
     delete a.note
   }
 }
+// #endif
+// #ifndef PEIZHEN_PREVIEW
+import LiveApplication from './components/live_application.vue'
+import { useLiveApplication } from './live-application.js'
+
+const {
+  phase,
+  loading,
+  blockedReason,
+  statusTitle,
+  statusDescription,
+  notice,
+  noticeTone,
+  canView,
+  busy,
+  canRetry,
+  modalOpen,
+  pageTitle,
+  entry,
+  entryView,
+  optionsView,
+  hasOptionsProof,
+  agreementView,
+  hasAgreementProof,
+  loadingAgreement,
+  agreementError,
+  applicationView,
+  hasApplicationProof,
+  acceptedAgreementView,
+  acceptedAgreementOpen,
+  loadingAcceptedAgreement,
+  acceptedAgreementMessage,
+  step,
+  todayKey,
+  applyName,
+  applyPhone,
+  applyAreaId,
+  applyAreaIds,
+  applySubAreas,
+  applySkillIds,
+  selectedApplySkills,
+  applyAgree,
+  applyFormError,
+  applyErrorField,
+  applyConfirmOpen,
+  applyConfirmSummary,
+  submittingApply,
+  resubmitOpen,
+  resubmitName,
+  resubmitPhone,
+  resubmitChangeArea,
+  resubmitAreaId,
+  resubmitAreaIdsText,
+  resubmitConfirmed,
+  resubmitFormError,
+  resubmitConfirmOpen,
+  resubmitSummary,
+  submittingResubmit,
+  followupSkill,
+  followupPhoto,
+  followupPhotoBroken,
+  followupExpiryDate,
+  followupExpiryPast,
+  followupExpiryPreview,
+  followupError,
+  followupErrorField,
+  submittingSkill,
+  pickingPhoto,
+  refresh,
+  startApplication,
+  backToIntro,
+  loadOnboardingAgreement,
+  setApplyName,
+  setApplyPhone,
+  selectApplyArea,
+  toggleApplySubArea,
+  toggleApplySkill,
+  setApplySkillExpiry,
+  clearApplySkillExpiry,
+  chooseApplySkillPhotos,
+  removeApplySkillPhoto,
+  markApplyPhotoBroken,
+  toggleApplyAgree,
+  openApplyConfirm,
+  cancelApplyConfirm,
+  confirmSubmitApplication,
+  openAcceptedAgreement,
+  closeAcceptedAgreement,
+  openResubmitForm,
+  closeResubmitForm,
+  setResubmitName,
+  setResubmitPhone,
+  toggleResubmitChangeArea,
+  setResubmitAreaId,
+  setResubmitAreaIdsText,
+  toggleResubmitConfirmed,
+  openResubmitConfirm,
+  cancelResubmitConfirm,
+  confirmResubmit,
+  openFollowupSkill,
+  closeFollowupSkill,
+  setFollowupExpiry,
+  clearFollowupExpiry,
+  clearFollowupPhoto,
+  markFollowupPhotoBroken,
+  chooseFollowupSkillPhoto,
+  submitFollowupSkill,
+} = useLiveApplication()
+// #endif
 </script>
 <template>
+  <!-- #ifdef PEIZHEN_PREVIEW -->
   <page-meta :page-style="panel ? 'overflow:hidden' : ''" />
   <view
     class="care-page"
@@ -1050,8 +1161,122 @@ function review(e) {
     </template>
     <custom-page-status v-else theme-class="care-state" kind="empty" title="暂未开放入驻" />
   </view>
+  <!-- #endif -->
+  <!-- #ifndef PEIZHEN_PREVIEW -->
+  <page-meta :page-style="modalOpen ? 'overflow:hidden' : ''" />
+  <view
+    class="care-page bc live-join-page"
+    :class="{ 'care-second': secondAppearance, 'care-third': thirdAppearance }"
+  >
+    <view class="care-header">
+      <custom-page-header :inverse="!secondAppearance && !thirdAppearance" back :title="pageTitle" />
+    </view>
+    <live-application
+      class="live-application-content"
+      :second-appearance="secondAppearance"
+      :third-appearance="thirdAppearance"
+      :can-view="canView"
+      :phase="phase"
+      :loading="loading"
+      :blocked-reason="blockedReason"
+      :status-title="statusTitle"
+      :status-description="statusDescription"
+      :can-retry="canRetry"
+      :busy="busy"
+      :notice="notice"
+      :notice-tone="noticeTone"
+      :entry="entry"
+      :entry-view="entryView"
+      :options-view="optionsView"
+      :agreement-view="agreementView"
+      :loading-agreement="loadingAgreement"
+      :agreement-error="agreementError"
+      :application-view="applicationView"
+      :accepted-agreement-view="acceptedAgreementView"
+      :accepted-agreement-open="acceptedAgreementOpen"
+      :loading-accepted-agreement="loadingAcceptedAgreement"
+      :accepted-agreement-message="acceptedAgreementMessage"
+      :step="step"
+      :today-key="todayKey"
+      :apply-name="applyName"
+      :apply-phone="applyPhone"
+      :apply-area-id="applyAreaId"
+      :apply-area-ids="applyAreaIds"
+      :apply-sub-areas="applySubAreas"
+      :apply-skill-ids="applySkillIds"
+      :selected-apply-skills="selectedApplySkills"
+      :apply-agree="applyAgree"
+      :apply-form-error="applyFormError"
+      :apply-error-field="applyErrorField"
+      :apply-confirm-open="applyConfirmOpen"
+      :apply-confirm-summary="applyConfirmSummary"
+      :submitting-apply="submittingApply"
+      :resubmit-open="resubmitOpen"
+      :resubmit-name="resubmitName"
+      :resubmit-phone="resubmitPhone"
+      :resubmit-change-area="resubmitChangeArea"
+      :resubmit-area-id="resubmitAreaId"
+      :resubmit-area-ids-text="resubmitAreaIdsText"
+      :resubmit-confirmed="resubmitConfirmed"
+      :resubmit-form-error="resubmitFormError"
+      :resubmit-confirm-open="resubmitConfirmOpen"
+      :resubmit-summary="resubmitSummary"
+      :submitting-resubmit="submittingResubmit"
+      :followup-skill="followupSkill"
+      :followup-photo="followupPhoto"
+      :followup-photo-broken="followupPhotoBroken"
+      :followup-expiry-date="followupExpiryDate"
+      :followup-expiry-past="followupExpiryPast"
+      :followup-expiry-preview="followupExpiryPreview"
+      :followup-error="followupError"
+      :followup-error-field="followupErrorField"
+      :submitting-skill="submittingSkill"
+      :picking-photo="pickingPhoto"
+      @refresh="refresh"
+      @start-application="startApplication"
+      @back-to-intro="backToIntro"
+      @load-agreement="loadOnboardingAgreement"
+      @apply-name="setApplyName"
+      @apply-phone="setApplyPhone"
+      @select-area="selectApplyArea"
+      @toggle-sub-area="toggleApplySubArea"
+      @toggle-skill="toggleApplySkill"
+      @skill-expiry="setApplySkillExpiry"
+      @clear-skill-expiry="clearApplySkillExpiry"
+      @choose-skill-photos="chooseApplySkillPhotos"
+      @remove-skill-photo="removeApplySkillPhoto"
+      @mark-apply-photo-broken="markApplyPhotoBroken"
+      @toggle-agree="toggleApplyAgree"
+      @open-apply-confirm="openApplyConfirm"
+      @cancel-apply-confirm="cancelApplyConfirm"
+      @confirm-submit-application="confirmSubmitApplication"
+      @open-accepted-agreement="openAcceptedAgreement"
+      @close-accepted-agreement="closeAcceptedAgreement"
+      @open-resubmit="openResubmitForm"
+      @close-resubmit="closeResubmitForm"
+      @resubmit-name="setResubmitName"
+      @resubmit-phone="setResubmitPhone"
+      @toggle-resubmit-area="toggleResubmitChangeArea"
+      @resubmit-area-id="setResubmitAreaId"
+      @resubmit-area-ids="setResubmitAreaIdsText"
+      @toggle-resubmit-confirm="toggleResubmitConfirmed"
+      @open-resubmit-confirm="openResubmitConfirm"
+      @cancel-resubmit-confirm="cancelResubmitConfirm"
+      @confirm-resubmit="confirmResubmit"
+      @open-followup-skill="openFollowupSkill"
+      @close-followup-skill="closeFollowupSkill"
+      @followup-expiry="setFollowupExpiry"
+      @clear-followup-expiry="clearFollowupExpiry"
+      @clear-followup-photo="clearFollowupPhoto"
+      @mark-followup-photo-broken="markFollowupPhotoBroken"
+      @choose-followup-photo="chooseFollowupSkillPhoto"
+      @submit-followup-skill="submitFollowupSkill"
+    />
+  </view>
+  <!-- #endif -->
 </template>
 <style scoped>
+/* #ifdef PEIZHEN_PREVIEW */
 .agree { min-height:44px; display:flex; gap:9px; align-items:center; color:#465f53; }
 .checkmark { flex:none; width:20px; height:20px; border:1px solid #7d9f90; border-radius:6px; }
 .checked { background:#176b51; border-color:#176b51; }
@@ -2577,4 +2802,10 @@ function review(e) {
 .c-join .b-apply-cta:not(.b-apply-cta-disabled),.c-join .b-panel-confirm:not(.b-apply-cta-disabled) {
   background:#ef752d; box-shadow:none; font-weight:500;
 }
+/* #endif */
+/* #ifndef PEIZHEN_PREVIEW */
+.live-join-page {
+  overflow-wrap: anywhere;
+}
+/* #endif */
 </style>

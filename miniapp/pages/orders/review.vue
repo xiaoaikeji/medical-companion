@@ -1,5 +1,6 @@
 <script setup>
 import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
+// #ifdef PEIZHEN_PREVIEW
 import { ref, computed, reactive } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
 import { records, user, owner, lab, active, allowed, go, toast, consume } from '@/store/local.js'
@@ -98,8 +99,44 @@ function send() {
   if (!error.value) selected.value = null
   else focus.value = true
 }
+// #endif
+// #ifndef PEIZHEN_PREVIEW
+import { useLiveReview } from './live-review.js'
+const {
+  order,
+  review,
+  dueAt,
+  version,
+  mode,
+  canSubmit,
+  reason,
+  editing,
+  confirming,
+  submitting,
+  needsRefresh,
+  formVisible,
+  formTitle,
+  submitLabel,
+  confirmText,
+  draftRating,
+  draftContent,
+  error,
+  notice,
+  statusText,
+  failed,
+  reload,
+  beginEdit,
+  cancelEdit,
+  setRating,
+  setContent,
+  requestConfirm,
+  cancelConfirm,
+  confirmSubmit,
+} = useLiveReview()
+// #endif
 </script>
 <template>
+<!-- #ifdef PEIZHEN_PREVIEW -->
   <page-meta :page-style="selected ? 'overflow:hidden' : ''" />
   <view class="care-page bc care-equity" :class="{ 'care-second': secondAppearance, 'adjust-third': thirdAppearance, 'case-third': thirdAppearance }">
     <view class="care-header"><custom-page-header :inverse="!secondAppearance && !thirdAppearance" back :title="no ? '服务评价' : '我的评价'" /></view>
@@ -262,6 +299,104 @@ function send() {
     </template>
     <view v-else class="bc-card">本单暂无可查看的评价</view>
   </view>
+<!-- #endif -->
+<!-- #ifndef PEIZHEN_PREVIEW -->
+  <view class="care-page bc care-equity" :class="{ 'care-second': secondAppearance, 'adjust-third': thirdAppearance, 'case-third': thirdAppearance }">
+    <view class="care-header"><custom-page-header :inverse="!secondAppearance && !thirdAppearance" back title="服务评价" /></view>
+    <template v-if="order">
+      <view v-if="thirdAppearance" class="current">
+        <view class="lead">{{ order.name }}</view>
+        <view>订单号 {{ order.no }}<text v-if="order.completed"> · {{ order.completed }} 完成</text></view>
+      </view>
+      <view v-else class="bc-hero">
+        <view class="bc-head">{{ order.name }}</view>
+        <view class="bc-sub">{{ order.no }}<text v-if="order.completed"> · {{ order.completed }} 完成</text></view>
+      </view>
+      <view v-if="!order.eligible" class="bc-card">
+        <view class="bc-note">仅正式完单的订单可评价</view>
+        <view class="bc-primary review-action" aria-role="button" @tap="reload">重新加载</view>
+      </view>
+      <template v-else>
+        <view v-if="notice" class="bc-card review-notice" role="status">{{ notice }}</view>
+        <view v-if="needsRefresh" class="bc-card">
+          <view class="bc-alert">{{ error }}</view>
+          <view class="bc-primary review-action" aria-role="button" @tap="reload">重新加载</view>
+        </view>
+        <view v-if="review" class="bc-card">
+          <view v-if="thirdAppearance" class="bc-between case-head">
+            <view class="meta">第 {{ version }} 版</view>
+            <text class="bc-link status">{{ review.status }}</text>
+          </view>
+          <view v-else class="bc-row">
+            <text class="stars">{{ review.rating }} 星 · 第 {{ version }} 版</text>
+            <text class="bc-link status">{{ review.status }}</text>
+          </view>
+          <view v-if="thirdAppearance" class="stars">
+            <text v-for="n in 5" :key="n" class="bc-star" :class="{ filled: n <= review.rating }" /> {{ review.rating }} 星
+          </view>
+          <view :class="thirdAppearance ? 'case-body' : 'bc-note'">{{ review.content || '仅星级评价' }}</view>
+          <view class="bc-row">评价图片<text>{{ review.photoCount }} 张</text></view>
+          <view v-if="review.editUntil" class="bc-row">修改截止<text>{{ review.editUntil }}</text></view>
+          <view v-if="review.message" class="bc-alert">{{ review.message }}</view>
+          <view v-if="review.issues.length" class="bc-alert">待处理项：{{ review.issues.join('、') }}</view>
+          <view v-if="canSubmit && !editing" class="bc-line revise" aria-role="button" @tap="beginEdit">{{ mode === 'correct' ? '更正评价' : '修改评价' }}</view>
+          <view v-else-if="reason" class="bc-note">{{ reason }}</view>
+        </view>
+        <view v-else class="bc-card">
+          <view class="bc-between case-head">
+            <view class="bc-title">评价状态</view>
+            <text class="bc-link status">{{ mode === 'expired' ? '已过期' : '未评价' }}</text>
+          </view>
+          <view v-if="dueAt" class="bc-row">评价截止<text>{{ dueAt }}</text></view>
+          <view v-if="reason" class="bc-note">{{ reason }}</view>
+        </view>
+        <view v-if="formVisible" class="bc-card">
+          <view v-if="thirdAppearance" class="bc-between rating-head">
+            <view class="bc-title">{{ formTitle }}</view>
+            <view class="meta">{{ draftRating ? draftRating + ' 星' : '请点选星级' }}</view>
+          </view>
+          <view v-else class="bc-title">{{ formTitle }}</view>
+          <view v-if="secondAppearance" class="rating-label">{{ draftRating ? draftRating + ' 星' : '请选择星级' }}</view>
+          <view class="rating-row" :class="{ 'bc-muted': submitting }">
+            <view
+              v-for="n in 5"
+              :key="n"
+              class="star"
+              :id="'star-' + n"
+              :aria-pressed="draftRating === n"
+              :aria-label="n + '星'"
+              aria-role="button"
+              @tap="setRating(n)"
+            ><text class="bc-star" :class="{ filled: n <= draftRating }" /></view>
+          </view>
+          <view class="bc-note">本次仅支持星级与文字评价，请勿填写姓名、病历、证件或联系方式。</view>
+          <textarea
+            class="case-text content"
+            :value="draftContent"
+            :disabled="submitting"
+            :cursor-spacing="120"
+            placeholder="说说本次体验（选填）"
+            @input="setContent($event.detail.value)"
+          />
+          <view v-if="error" class="bc-alert">{{ error }}</view>
+          <view v-if="confirming" class="review-confirm">
+            <view class="bc-note">{{ confirmText }}</view>
+            <view class="bc-between review-actions">
+              <view class="bc-line bc-grow" :class="{ 'bc-muted': submitting }" aria-role="button" @tap="cancelConfirm">返回修改</view>
+              <view class="bc-primary bc-grow publish" :class="{ 'bc-muted': submitting }" aria-role="button" @tap="confirmSubmit">{{ submitting ? '提交中…' : '确认提交' }}</view>
+            </view>
+          </view>
+          <view v-else class="bc-between review-actions">
+            <view v-if="editing" class="bc-line bc-grow" :class="{ 'bc-muted': submitting }" aria-role="button" @tap="cancelEdit">取消</view>
+            <view class="bc-primary bc-grow publish" :class="{ 'bc-muted': submitting }" aria-role="button" @tap="requestConfirm">{{ submitLabel }}</view>
+          </view>
+        </view>
+      </template>
+    </template>
+    <custom-page-status v-else compact theme-class="care-state" :title="statusText"
+      :primary="failed ? '重新加载' : ''" @primary="reload" />
+  </view>
+<!-- #endif -->
 </template>
 <style scoped lang="scss">
 @import "./case.scss";
@@ -299,4 +434,16 @@ function send() {
   color: #9b691a;
   font-weight: 600;
 }
+/* #ifndef PEIZHEN_PREVIEW */
+.care-page.bc { padding-bottom: calc(36rpx + env(safe-area-inset-bottom)); overflow-wrap: anywhere; }
+.case-third {
+  --care-status-action: var(--care-action);
+  --care-status-ink: var(--care-text);
+  --care-status-muted: var(--care-muted);
+}
+.review-notice { color: var(--care-link); background: var(--care-tint, #eaf6f0); }
+.review-confirm { margin-top: 16rpx; padding-top: 16rpx; border-top: 1px solid var(--care-border); }
+.review-actions { margin-top: 20rpx; gap: 16rpx; }
+.review-action { margin-top: 16rpx; }
+/* #endif */
 </style>

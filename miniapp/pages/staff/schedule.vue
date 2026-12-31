@@ -1,8 +1,9 @@
 <script setup>
+import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
+// #ifdef PEIZHEN_PREVIEW
 import { computed, ref } from 'vue'
 import { useStaff, nameFor, shortTime, openOrder } from '@/store/staff.js'
 import ScheduleSecond from './components/schedule_second.vue'
-import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
 import { go, records, user, toast } from '@/store/local.js'
 import { dateKey, weekday, midnight, ranges, hm, impacts, onLeave, workEnd } from '@/utils/schedule.js'
 import { finish } from '@/utils/booking.js'
@@ -139,8 +140,32 @@ function detail(link) {
   if (!row || row.version !== link.version || row.round !== link.round) return toast('安排已变化，请重新查看')
   openOrder(row)
 }
+// #endif
+// #ifndef PEIZHEN_PREVIEW
+import LiveShift from './components/live_shift.vue'
+import { useLiveSchedule } from './live-shifts.js'
+const {
+  ready,
+  loading,
+  error,
+  reload,
+  selectedDay,
+  todayDay,
+  isToday,
+  weekdayLabel,
+  schedule,
+  dateLoading,
+  dateError,
+  selectDate,
+  stepDate,
+  selectToday,
+  retryDate,
+  openEdit,
+} = useLiveSchedule()
+// #endif
 </script>
 <template>
+  <!-- #ifdef PEIZHEN_PREVIEW -->
   <view v-if="secondAppearance" class="care-page bc care-second">
     <view class="care-header"><custom-page-header back title="我的排班" /></view>
     <schedule-second v-if="p" class="schedule-b" :calendar="calendar" :month="month" :selected="selected"
@@ -220,8 +245,56 @@ function detail(link) {
     <view class="care-header"><custom-page-header back title="我的排班" /></view>
     <custom-page-status compact theme-class="care-state" kind="empty" title="当前无法查看，请返回核对服务人员身份。" />
   </view>
+  <!-- #endif -->
+  <!-- #ifndef PEIZHEN_PREVIEW -->
+  <view class="care-page bc" :class="{ 'care-second': secondAppearance, 'care-third': thirdAppearance }">
+    <view class="care-header">
+      <custom-page-header :inverse="!secondAppearance && !thirdAppearance" back title="我的排班" />
+    </view>
+    <custom-page-status
+      v-if="loading"
+      compact
+      theme-class="care-state"
+      kind="loading"
+      title="正在核对排班…"
+    />
+    <custom-page-status
+      v-else-if="error"
+      compact
+      theme-class="care-state"
+      kind="error"
+      :title="error"
+      primary="重新加载"
+      @primary="reload"
+    />
+    <live-shift class="live-schedule-content"
+      v-else-if="ready"
+      :selected-day="selectedDay"
+      :is-today="isToday"
+      :weekday-label="weekdayLabel"
+      :schedule="schedule"
+      :date-loading="dateLoading"
+      :date-error="dateError"
+      @step="stepDate"
+      @select="selectDate"
+      @today="selectToday"
+      @retry="retryDate"
+      @edit="openEdit"
+    />
+    <custom-page-status
+      v-else
+      compact
+      theme-class="care-state"
+      kind="empty"
+      title="当前暂不可查看排班"
+      primary="重新加载"
+      @primary="reload"
+    />
+  </view>
+  <!-- #endif -->
 </template>
 <style scoped>
+/* #ifdef PEIZHEN_PREVIEW */
 .grid {
   display: grid;
   grid-template-columns: repeat(7, minmax(0, 1fr));
@@ -290,4 +363,5 @@ function detail(link) {
 .care-third .selected { color:white; background:var(--care-action); font-weight:600; }
 .care-third .selected .dot { box-shadow:0 0 0 1px white; }
 .care-third .legend { border-top:1px solid var(--care-border); padding-top:24rpx; }
+/* #endif */
 </style>

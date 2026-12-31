@@ -40,7 +40,12 @@ const shortcuts = computed(() => props.entries || [])
     <view v-if="banner || shortcuts.length" :class="{ mast: banner }">
       <view v-if="banner" class="cover" aria-role="button" hover-class="bc-press" @tap="emit('promo', banner.project)">
         <view class="headline">{{ lines[0] }}<view>{{ lines[1] }}</view></view>
+        <!-- #ifdef PEIZHEN_PREVIEW -->
         <view class="sign">{{ appName }}</view>
+        <!-- #endif -->
+        <!-- #ifndef PEIZHEN_PREVIEW -->
+        <view class="sign">{{ banner.action ? banner.action + ' ›' : appName }}</view>
+        <!-- #endif -->
         <image mode="widthFix" class="guide" src="/static/care/guide.png" />
       </view>
       <view v-if="shortcuts.length" class="shortcuts">
@@ -111,6 +116,10 @@ const shortcuts = computed(() => props.entries || [])
   box-shadow:0 4rpx 12rpx #36180f33; }
 .headline { position:absolute; top:35rpx; left:30rpx; font-size:39rpx; line-height:1.18; font-weight:750; color:#b5381d; }
 .sign { position:absolute; bottom:10rpx; left:30rpx; max-width:52%; font-size:29rpx; transform:skew(-7deg); }
+/* #ifndef PEIZHEN_PREVIEW */
+.headline { font-size:35rpx; }
+.sign { bottom:22rpx; max-width:58%; font-size:26rpx; }
+/* #endif */
 .guide { position:absolute; top:4rpx; right:78rpx; width:222rpx; }
 .shortcuts { display:flex; height:208rpx; }
 .shortcut { flex:1; position:relative; text-align:center; font-size:25rpx; color:#1c1b1b; font-weight:500; padding-top:36rpx; }

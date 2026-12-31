@@ -1,5 +1,5 @@
 import { nonNegativeInt, parseTimestamp, positiveInt, postAppointmentAction } from './account-page.js'
-import { isSessionAppCurrent, profile, signedIn, unverifiedRenewals } from '../store/session.js'
+import { asBuyer, currentBuyerRole, isSessionAppCurrent, profile, signedIn, unverifiedRenewals } from '../store/session.js'
 import { configurationStatus } from '../store/app-configuration.js'
 import { cashierParams } from './cashier-params.js'
 import { requestWechatPayment } from '../utils/wechat-pay.js'
@@ -33,6 +33,7 @@ function receipt(row) {
 async function run(target, segment, openCashier) {
   const { owner, number, version, amount_due } = target ?? {}
   const renewal = unverifiedRenewals.value
+  const role = currentBuyerRole()
   if (!businessNumber(number) || (segment !== null && (!businessNumber(segment) || segment === number)) ||
       !positiveInt(amount_due) || !nonNegativeInt(version)) throw new Error('请核对付款订单和应付金额')
   if (processing.has(number)) throw new Error('正在核对付款，请稍候')
@@ -44,7 +45,7 @@ async function run(target, segment, openCashier) {
   }
   function verify() {
     if (!signedIn.value || !isSessionAppCurrent() || configurationStatus.value !== 'ready' ||
-        renewal !== unverifiedRenewals.value || profile.value?.user_no !== owner ||
+        role !== currentBuyerRole() || renewal !== unverifiedRenewals.value || profile.value?.user_no !== owner ||
         target.owner !== owner || target.number !== number || target.version !== version || target.amount_due !== amount_due) {
       throw new Error('付款信息已变化，请先刷新原预约')
     }
@@ -64,7 +65,10 @@ async function run(target, segment, openCashier) {
       return { version: row.version, params }
     })
     verify()
-    return await requestWechatPayment(segment ?? number, prepared.params, () => query(prepared.version))
+    // The initial asBuyer scope ended before the cashier opened. Re-enter only
+    // for this query and only with the role that initiated checkout.
+    return await requestWechatPayment(segment ?? number, prepared.params, () =>
+      role ? asBuyer(role, query, prepared.version) : query(prepared.version))
   } finally {
     processing.delete(number)
   }

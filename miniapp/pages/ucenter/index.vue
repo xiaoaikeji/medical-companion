@@ -126,6 +126,8 @@ let openingPersonal = false
 import { firstAppearance } from '@/store/appearance.js'
 import { configurationStatus } from '@/store/app-configuration.js'
 import { careIcons } from '@/config/care-icons.js'
+import { useStaffEntry } from './staff-entry.js'
+const { entryLabel, switching, enterWorkbench } = useStaffEntry()
 // #endif
 const myPage = '/pages/ucenter/index'
 const choosingNickname = ref(false)
@@ -175,7 +177,7 @@ const personalReady = computed(() => account.value?.ready &&
   configurationStatus.value === 'ready' && isSessionAppCurrent())
 const familyReady = computed(() => firstAppearance.value && personalReady.value)
 function openPersonal(url) {
-  if (openingPersonal || !personalReady.value || !isSessionAppCurrent()) return
+  if (openingPersonal || switching.value || !personalReady.value || !isSessionAppCurrent()) return
   openingPersonal = true
   uni.navigateTo({ url, fail: () => {
     openingPersonal = false
@@ -186,13 +188,19 @@ function openFamily() {
   if (familyReady.value) openPersonal('/pages/family/index')
 }
 function openSaved() { openPersonal('/pages/ucenter/saved') }
+function openSettings() { openPersonal('/pages/ucenter/account') }
+function switchIdentity() {
+  if (!openingPersonal && !binding.value && !saving.value && personalReady.value) enterWorkbench()
+}
 function openMyOrders() { openPersonal('/pages/orders/index') }
 const benefitLinks = [
   { tab: 'coupons', title: '我的优惠券', icon: '/static/care/order-coupons.svg' },
   { tab: 'member', title: '会员中心', icon: '/static/care/order-crown.svg' },
   { tab: 'points', title: '我的积分', icon: '/static/care/order-points.svg' },
+  { tab: 'cards', title: '我的套餐', icon: '/static/care/order-card.svg' },
 ]
 function openBenefit(tab) {
+  if (tab === 'cards') return openPersonal('/pages/benefits/cards')
   if (benefitLinks.some(link => link.tab === tab)) openPersonal('/pages/benefits/index?tab=' + tab)
 }
 
@@ -371,6 +379,7 @@ function confirmLogout() {
   <!-- #endif -->
   <!-- #ifndef PEIZHEN_PREVIEW -->
   <mine-first v-if="firstAppearance" class="care-profile" :account="account" :epoch="profile?.user_no"
+    :staff-label="personalReady ? entryLabel : ''" @identity="switchIdentity" @settings="openSettings"
     :family-ready="familyReady" @family="openFamily" @saved="openSaved"
     :benefits="personalReady ? benefitLinks : []" @member="openBenefit" @orders="openMyOrders"
     :links="accountLinks" :back="homeTabHidden" :show-bar="customTabBar"
@@ -400,6 +409,12 @@ function confirmLogout() {
         <template v-if="personalReady">
           <view v-for="link in benefitLinks" :key="link.tab" class="service" aria-role="button" @tap="openBenefit(link.tab)">
             <image class="service-icon" :src="link.icon" mode="aspectFit" /><text>{{ link.title }}</text>
+          </view>
+          <view class="service live-settings" aria-role="button" @tap="openSettings">
+            <image class="service-icon" :src="careIcons.settings" mode="aspectFit" /><text>账号设置</text>
+          </view>
+          <view v-if="entryLabel" class="service live-identity" aria-role="button" @tap="switchIdentity">
+            <image class="service-icon" :src="careIcons.work" mode="aspectFit" /><text>{{ entryLabel }}</text>
           </view>
         </template>
         <!-- #endif -->

@@ -59,9 +59,20 @@ onPullDownRefresh(async () => {
 })
 // #endif
 // #ifndef PEIZHEN_PREVIEW
+import { computed, ref } from 'vue'
+import { onLoad } from '@dcloudio/uni-app'
+import { appearanceTabBar } from '@/store/appearance.js'
+import { requestTabLogin } from '@/utils/guest-tab.js'
 import { useLiveOrders } from './live-list.js'
 const { rows, state, statusTitle, statusHint, canRetry, more, loadingMore, moreError,
   refresh, retry, nextPage, retryMore, visit } = useLiveOrders()
+// 经底栏进入且当前配置仍含本页，才显示底栏，游客按标签页规则引导登录。
+const fromTab = ref(false)
+const showBar = computed(() => fromTab.value && appearanceTabBar.value.some(tab => tab.url === '/pages/orders/index'))
+onLoad(options => {
+  fromTab.value = options?.tab === '1'
+  if (showBar.value) requestTabLogin('/pages/orders/index')
+})
 onPullDownRefresh(async () => {
   try { await refresh() } finally { uni.stopPullDownRefresh() }
 })
@@ -169,6 +180,7 @@ onPullDownRefresh(async () => {
       {{ moreError ? '更多订单加载失败，点此重试' : loadingMore ? '正在加载更多订单…' : '已加载 ' + rows.length + '+ 笔订单 · 点此加载更多' }}
     </view>
     <view v-else-if="state === 'ready' && rows.length" class="simulate">已显示全部 {{ rows.length }} 笔订单</view>
+    <custom-appearance-tab-bar v-if="showBar" current="/pages/orders/index" />
   </view>
   <!-- #endif -->
 </template>

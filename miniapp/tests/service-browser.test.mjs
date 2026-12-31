@@ -63,6 +63,70 @@ function mount(view, options = {}, appearance = 'A') {
   return { ...context, ...page, ...hooks, sync, pending, events, ids: () => Array.from(page.cards.value, row => row.id) }
 }
 
+const sharedSetup = { banner: { serviceId: 17 }, shortcuts: [
+  { icon: 'family', target: 5 }, { icon: 'clock', target: 21 }, { icon: 'agency', target: 7 },
+] }
+test('相同配置在三种外观中始终跳转到相同对象，旧入口不复活', async () => {
+  for (const theme of ['A', 'B', 'C']) {
+    for (const [index, url] of ['/pages/people/shared', '/pages/service/detail?id=21', '/pages/service/index?categoryId=7'].entries()) {
+      const p = mount('home', {}, theme)
+      await p.sync()
+      p.pending[0].resolve({ ...result([item(1, true)]), home: sharedSetup })
+      await tick()
+      assert.equal(p.banner.value.serviceId, 17)
+      const entry = p.shortcuts.value[index]
+      p.openShortcut({ ...entry, target: 22 })
+      p.openShortcut({ ...entry })
+      p.openShortcut(entry)
+      assert.deepEqual(p.events, ['areas', url])
+    }
+    const p = mount('home', {}, theme)
+    await p.sync()
+    p.pending[0].resolve({ ...result([]), home: { banner: null, shortcuts: [] }, shortcuts: [{ icon: 'family', category: 5 }],
+      secondShortcuts: [{ icon: 'clock', target: 2 }], banner: { serviceId: 1 }, secondBanner: { serviceId: 2 } })
+    await tick()
+    assert.equal(p.banner.value, null)
+    assert.equal(p.shortcuts.value.length, 0)
+    p.openCompanion()
+    assert.deepEqual(p.events, ['areas'])
+  }
+})
+
+test('长者陪伴按实际地区重新读绑定，忽略来路编号、过期回复和无关服务', async () => {
+  const p = mount('companion', { categoryId: '7' }, 'C')
+  await p.sync()
+  assert.equal(p.pending[0].categoryId, null)
+  p.pending[0].resolve({ ...result([item(11)]), home: sharedSetup })
+  await tick()
+  assert.equal(p.pending[1].categoryId, 5)
+  assert.deepEqual(p.ids(), [])
+  p.pending[1].resolve(result([{ ...item(12), categoryId: 5 }], 1, true))
+  await tick()
+  assert.deepEqual(p.ids(), [12])
+  assert.equal(p.directory.value.tabs.length, 0)
+  p.openService(11)
+  p.nextPage()
+  assert.equal(p.pending[2].categoryId, 5)
+  assert.equal(p.pending[2].page, 2)
+  p.serviceAreas.value = area(9)
+  await p.sync()
+  p.pending[2].resolve(result([{ ...item(13), categoryId: 5 }], 2))
+  assert.equal(p.pending[3].categoryId, null)
+  p.pending[3].resolve(result([item(14)]))
+  await tick()
+  assert.deepEqual(p.ids(), [])
+  assert.equal(p.status.value.kind, 'empty')
+  p.openService(12)
+  assert.deepEqual(p.events, ['areas'])
+  p.retry()
+  p.pending[4].resolve({ ...result([]), home: sharedSetup })
+  await tick()
+  p.pending[5].resolve(result([{ ...item(16), categoryId: 5 }]))
+  await tick()
+  p.openService(16)
+  assert.equal(p.events.at(-1), '/pages/service/detail?id=16')
+})
+
 test('C 首页跨页汇总首页项目，忽略 A/B 绑定，价格页带当前一级分类且不可连跳', async () => {
   const p = mount('home', {}, 'C')
   await p.sync()

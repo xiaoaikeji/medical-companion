@@ -8,7 +8,8 @@ import { serviceCards } from '../utils/catalog.js'
 const ref = value => ({ value })
 function setup(name, globals, keys) {
   const source = readFileSync(new URL('../pages/people/' + name + '.vue', import.meta.url), 'utf8')
-  const script = source.split('<script setup>')[1].split('</script>')[0].replace(/^import .*$/gm, '')
+  const script = source.split('<script setup>')[1].split('</script>')[0]
+    .replace(/\/\/ #ifndef PEIZHEN_PREVIEW[\s\S]*?\/\/ #endif/g, '').replace(/^import .*$/gm, '')
   return runInNewContext(script + '\n;({' + keys + '})', { ref, ...globals })
 }
 

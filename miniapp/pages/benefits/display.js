@@ -34,6 +34,7 @@ export function purchaseView(row) {
   return {
     id: row.id, number: row.number, title: row.title, created: time(row.created_at),
     status: purchases[row.state], state: row.state, due: '¥' + money(row.due),
+    action: row.state === 'created' ? '继续付款' : ['paying', 'reconcile'].includes(row.state) ? '核对付款结果' : '',
     pricing: '原价 ¥' + money(row.price) + ' · 抵扣 ¥' + money(row.credit) + ' · 应付 ¥' + money(row.due),
     paid: row.paid === null ? '暂无实付记录' : '实付 ¥' + money(row.paid),
     refund: refunds[row.refund_status] + (row.refunded ? ' · 已退 ¥' + money(row.refunded) : ''),

@@ -20,12 +20,27 @@ const operation = id => ({ id, kind: 'spend', amount: 8, balance_delta: -8, held
 const coupon = id => ({ id, name: '券' + id, scope: 'items', points: false, status: 'available', discount: 2100,
   minimum: 4000, starts_at: start, expires_at: end })
 const activity = id => ({ ...coupon(id), version: 2, scope_names: ['服务'], days: 7, claim_from: null, claim_until: end })
+
+test('只有公开升级方案和本人的待付会费能打开购买页，连点不重复跳转', async () => {
+  const center = benefitPage({ tab: 'member' }, [ok(member), areas, services([], null)], 'B')
+  await center.show()
+  center.openPurchase(1)
+  center.openPurchase()
+  center.openPurchase()
+  assert.deepEqual(center.navigation.map(x => x.url), ['/pages/benefits/purchase?kind=member'])
+  const pending = { ...purchase(8), state: 'created', paid: null, refund_status: 'none', refunded: 0 }
+  const history = benefitPage({ tab: 'member', records: '1' }, [list([pending, purchase(7)])])
+  await history.show()
+  for (const id of [7, 6, '8', 8, 8]) history.openPurchase(id)
+  assert.deepEqual(history.navigation.map(x => x.url), ['/pages/benefits/purchase?kind=member&id=8'])
+})
 const twenty = make => Array.from({ length: 20 }, (_, i) => make(30 - i))
 const offline = { statusCode: 503, data: { message: '内部错误原文' } }
 
 test('发行页隔离预览依赖、交易与跨页操作，预览保留原入口', () => {
   const page = source('pages/benefits/index.vue')
-  assert.doesNotMatch(page + source('pages/benefits/live.js'), /@\/mock|store\/(account|local|catalog)|utils\/benefits\.js|benefits\/(cards|purchase)|requestPayment|开发预览/)
+  assert.doesNotMatch(page + source('pages/benefits/live.js'), /@\/mock|store\/(account|local|catalog)|utils\/benefits\.js|benefits\/cards|requestPayment|开发预览/)
+  assert.match(page, /openPurchase\(order.id\)/)
   assert.match(source('pages/benefits/index.vue', true), /开发预览/)
   assert.doesNotMatch(source('pages/benefits/index.vue', true), /useBenefits.*from|benefit_more/)
   assert.equal((page.match(/<template v-(?:else-)?if="tab ===/g) || []).length, 3)

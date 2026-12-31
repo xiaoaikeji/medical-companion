@@ -24,6 +24,7 @@ import { startService, resolve, confirmCompletion, cancel } from '@/utils/fulfil
 // #endif
 // #ifndef PEIZHEN_PREVIEW
 import { useAppointmentDetail as currentOrder } from './live-detail.js'
+import BuyerActions from './components/buyer_actions.vue'
 // #endif
 
 const detail = currentOrder()
@@ -482,7 +483,8 @@ function again() {
 }
 // #endif
 // #ifndef PEIZHEN_PREVIEW
-const { journey, progress, progressError, message: statusText, failed, reload } = detail
+const { journey, progress, progressError, message: statusText, failed, reload, actions, canChange, canReview, checkout, canExtend, openSection } = detail
+const { view: buyerView, begin, dismiss, pick, write, submit, check } = actions
 // #endif
 const showDetails = computed(() => {
   // #ifdef PEIZHEN_PREVIEW
@@ -812,6 +814,30 @@ const showDetails = computed(() => {
       <custom-consultation><view :class="itemized ? 'contact-support' : 'bc-line'">联系客服</view></custom-consultation>
       <!-- #endif -->
     </view>
+    <!-- #ifndef PEIZHEN_PREVIEW -->
+    <view v-if="!buyerView.notice" class="bc-card">
+      <view v-if="checkout" class="bc-row live-pay" role="button" @tap="openSection('pay')">
+        预约结算<text class="bc-link">{{ checkout }} ›</text>
+      </view>
+      <view v-if="canExtend" class="bc-row live-extra" role="button" @tap="openSection('extra')">
+        服务加时<text class="bc-link">查看安排 ›</text>
+      </view>
+      <view v-if="canChange" class="bc-row live-change" role="button" @tap="openSection('change')">
+        联系人与备注<text class="bc-link">修改 ›</text>
+      </view>
+      <view v-if="canReview" class="bc-row live-review" role="button" @tap="openSection('review')">
+        服务评价<text class="bc-link">查看评价 ›</text>
+      </view>
+      <view class="bc-row live-after" role="button" @tap="openSection('after')">
+        售后与退款<text class="bc-link">查看记录 ›</text>
+      </view>
+      <view class="bc-row live-complaint" role="button" @tap="openSection('complaint')">
+        订单投诉<text class="bc-link">问题反馈 ›</text>
+      </view>
+    </view>
+    <buyer-actions class="live-actions" :state="buyerView" @begin="begin" @dismiss="dismiss" @pick="pick" @write="write"
+      @submit="submit" @check="check" />
+    <!-- #endif -->
     <!-- #ifdef PEIZHEN_PREVIEW -->
     <view class="bc-card" v-if="!order.legacy">
       <view v-if="order.status==='已完成'&&order.finishedBy" class="bc-row review" @tap="open('orders/review')">服务评价<text class="bc-link">{{order.rating?'查看评价':'去评价'}} ›</text></view>

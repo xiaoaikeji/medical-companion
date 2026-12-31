@@ -127,7 +127,19 @@ export async function readServices({ areaId, categoryId = null, page = 1 }) {
       if (roots.has(category)) shortcuts.push({ icon, category })
     }
   }
-  return { areaId, categoryId, page, maxDays: data.max_days, hasMore: data.has_more, categories, items, banner, shortcuts, secondBanner, secondShortcuts }
+  // 兼容旧版目录。新字段即使是空对象也代表运营已经关闭入口。
+  let home = null
+  if (initial && Object.prototype.hasOwnProperty.call(data, 'home_shortcuts')) {
+    const entries = data.home_shortcuts
+    const links = []
+    if (positive(entries?.half_day_service_id)) links.push({ icon: 'clock', target: entries.half_day_service_id })
+    for (const icon of ['care', 'agency', 'family']) {
+      if (roots.has(entries?.[icon])) links.push({ icon, target: entries[icon] })
+    }
+    home = { banner: serviceBanner(data.home_promo), shortcuts: links }
+  }
+  return { areaId, categoryId, page, maxDays: data.max_days, hasMore: data.has_more, categories, items,
+    banner, shortcuts, secondBanner, secondShortcuts, home }
 }
 
 export async function readService({ areaId, id }) {

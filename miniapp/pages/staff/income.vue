@@ -1,9 +1,10 @@
 <script setup>
+import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
+// #ifdef PEIZHEN_PREVIEW
 import { ref, computed, watch } from 'vue'
 import WithdrawalSecond from './components/withdrawal_second.vue'
 import IncomeSecond from './components/income_second.vue'
 import BalanceThird from './components/balance_third.vue'
-import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
 import { relation } from '@/utils/staff.js'
 import { openOrder } from '@/store/staff.js'
 import { onLoad, onShow, onHide } from '@dcloudio/uni-app'
@@ -409,8 +410,89 @@ function process(r, i) {
   })
   if (error) toast(error)
 }
+// #endif
+// #ifndef PEIZHEN_PREVIEW
+import LiveIncome from './components/live_income.vue'
+import { useLiveIncome } from './live-income.js'
+const {
+  ready,
+  loading,
+  error,
+  tab,
+  pageTitle,
+  summary,
+  entries,
+  entriesLoaded,
+  entriesNextBeforeId,
+  entriesLoading,
+  entriesLoadingMore,
+  entriesError,
+  expandedEntryId,
+  withdrawals,
+  withdrawalsLoaded,
+  withdrawalsNextBeforeId,
+  withdrawalsLoading,
+  withdrawalsLoadingMore,
+  withdrawalsError,
+  expandedWithdrawal,
+  highlightedWithdrawal,
+  inspectingWithdrawal,
+  inspectError,
+  rules,
+  rulesLoading,
+  rulesError,
+  amountInput,
+  selectedChannel,
+  channelInputs,
+  agreed,
+  formError,
+  effectiveAvailableText,
+  activeChannelFields,
+  estimatedQuote,
+  previewDisplay,
+  pendingCancel,
+  previewing,
+  submitting,
+  preparingCancel,
+  cancelling,
+  verifying,
+  needsReview,
+  reviewVerifiedRead,
+  reviewMessage,
+  notice,
+  noticeTone,
+  busy,
+  hasPanel,
+  canStartPreview,
+  switchTab,
+  reload,
+  refreshSummary,
+  refreshEntries,
+  loadMoreEntries,
+  toggleEntry,
+  refreshWithdrawals,
+  loadMoreWithdrawals,
+  toggleWithdrawal,
+  inspectWithdrawal,
+  refreshRules,
+  setAmount,
+  fillAllAvailable,
+  setChannel,
+  setChannelField,
+  toggleAgreed,
+  requestPreview,
+  cancelPreview,
+  confirmWithdrawalAction,
+  requestCancelWithdrawal,
+  dismissCancel,
+  confirmCancelWithdrawal,
+  verifyLatest,
+  acknowledgeReview,
+} = useLiveIncome()
+// #endif
 </script>
 <template>
+  <!-- #ifdef PEIZHEN_PREVIEW -->
   <page-meta :page-style="panel ? 'overflow:hidden' : ''" />
   <view class="care-page bc" :class="secondAppearance ? ['care-second', tab === 'cash' ? 'cash-b' : 'income-b'] : thirdAppearance ? 'care-third care-equity' : 'care-equity'">
     <view class="care-header"><custom-page-header :inverse="!secondAppearance && !thirdAppearance" back :title="tabs[tab]" /></view>
@@ -633,8 +715,89 @@ function process(r, i) {
       > </template
     ><view v-else class="bc-card">当前无查看权限，请重新进入本人账号。</view>
   </view>
+  <!-- #endif -->
+  <!-- #ifndef PEIZHEN_PREVIEW -->
+  <page-meta :page-style="hasPanel ? 'overflow:hidden' : ''" />
+  <live-income class="live-income-content"
+    :second-appearance="secondAppearance"
+    :third-appearance="thirdAppearance"
+    :ready="ready"
+    :loading="loading"
+    :error="error"
+    :tab="tab"
+    :page-title="pageTitle"
+    :summary="summary"
+    :entries="entries"
+    :entries-loaded="entriesLoaded"
+    :entries-next-before-id="entriesNextBeforeId"
+    :entries-loading="entriesLoading"
+    :entries-loading-more="entriesLoadingMore"
+    :entries-error="entriesError"
+    :expanded-entry-id="expandedEntryId"
+    :withdrawals="withdrawals"
+    :withdrawals-loaded="withdrawalsLoaded"
+    :withdrawals-next-before-id="withdrawalsNextBeforeId"
+    :withdrawals-loading="withdrawalsLoading"
+    :withdrawals-loading-more="withdrawalsLoadingMore"
+    :withdrawals-error="withdrawalsError"
+    :expanded-withdrawal="expandedWithdrawal"
+    :highlighted-withdrawal="highlightedWithdrawal"
+    :inspecting-withdrawal="inspectingWithdrawal"
+    :inspect-error="inspectError"
+    :rules="rules"
+    :rules-loading="rulesLoading"
+    :rules-error="rulesError"
+    :amount-input="amountInput"
+    :selected-channel="selectedChannel"
+    :channel-inputs="channelInputs"
+    :agreed="agreed"
+    :form-error="formError"
+    :effective-available-text="effectiveAvailableText"
+    :active-channel-fields="activeChannelFields"
+    :estimated-quote="estimatedQuote"
+    :preview-display="previewDisplay"
+    :pending-cancel="pendingCancel"
+    :previewing="previewing"
+    :submitting="submitting"
+    :preparing-cancel="preparingCancel"
+    :cancelling="cancelling"
+    :verifying="verifying"
+    :needs-review="needsReview"
+    :review-verified-read="reviewVerifiedRead"
+    :review-message="reviewMessage"
+    :notice="notice"
+    :notice-tone="noticeTone"
+    :busy="busy"
+    :can-start-preview="canStartPreview"
+    @switch-tab="switchTab"
+    @reload="reload"
+    @refresh-summary="refreshSummary"
+    @refresh-entries="refreshEntries"
+    @load-more-entries="loadMoreEntries"
+    @toggle-entry="toggleEntry"
+    @refresh-withdrawals="refreshWithdrawals"
+    @load-more-withdrawals="loadMoreWithdrawals"
+    @toggle-withdrawal="toggleWithdrawal"
+    @inspect-withdrawal="inspectWithdrawal"
+    @refresh-rules="refreshRules"
+    @amount="setAmount"
+    @fill-all="fillAllAvailable"
+    @channel="setChannel"
+    @field="setChannelField($event.name, $event.value)"
+    @toggle-agreed="toggleAgreed"
+    @preview="requestPreview"
+    @cancel-preview="cancelPreview"
+    @confirm-withdrawal="confirmWithdrawalAction"
+    @request-cancel="requestCancelWithdrawal"
+    @dismiss-cancel="dismissCancel"
+    @confirm-cancel="confirmCancelWithdrawal"
+    @verify="verifyLatest"
+    @acknowledge="acknowledgeReview"
+  />
+  <!-- #endif -->
 </template>
 <style scoped>
+/* #ifdef PEIZHEN_PREVIEW */
 .cash-b { padding-bottom:calc(166px + env(safe-area-inset-bottom)); }
 .income-b { padding-bottom:calc(14px + env(safe-area-inset-bottom)); }
 .review { font-size:14px; font-variant-numeric:tabular-nums; }
@@ -672,4 +835,5 @@ function process(r, i) {
 .care-third .entry-heading { align-items:baseline; gap:6px; }
 .care-third .entry-amount { min-width:0; overflow-wrap:anywhere; flex-wrap:wrap; justify-content:flex-end; }
 .care-third .entry { border-color:var(--care-border); }
+/* #endif */
 </style>

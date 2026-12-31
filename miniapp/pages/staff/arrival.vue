@@ -1,7 +1,8 @@
 <script setup>
+import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
+// #ifdef PEIZHEN_PREVIEW
 import { computed, ref, watch } from 'vue'
 import { onHide, onUnload } from '@dcloudio/uni-app'
-import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
 import { useStaffOrder } from '@/store/staff.js'
 import { localTime } from '@/utils/format.js'
 import { selectPhoto } from '@/utils/native.js'
@@ -490,8 +491,72 @@ function logContact(e) {
     toast('已登记：' + result)
   }
 }
+// #endif
+// #ifndef PEIZHEN_PREVIEW
+import LiveArrival from './components/live_arrival.vue'
+import { useLiveArrival } from './live-arrival.js'
+const {
+  ready: liveReady,
+  loading: liveLoading,
+  busy: liveBusy,
+  error: liveError,
+  invalidQuery: liveInvalidQuery,
+  terminalError: liveTerminalError,
+  canRetry: liveCanRetry,
+  detail: liveDetail,
+  phase: livePhase,
+  resting: liveResting,
+  notice: liveNotice,
+  noticeTone: liveNoticeTone,
+  needsVerification: liveNeedsVerification,
+  startedSuccess: liveStartedSuccess,
+  location: liveLocation,
+  photo: livePhoto,
+  note: liveNote,
+  exceptionMode: liveExceptionMode,
+  reason: liveReason,
+  place: livePlace,
+  locationFailed: liveLocationFailed,
+  photoFailed: livePhotoFailed,
+  locating: liveLocating,
+  capturing: liveCapturing,
+  missingItems: liveMissingItems,
+  formError: liveFormError,
+  code: liveCode,
+  codeError: liveCodeError,
+  submitting: liveSubmitting,
+  confirming: liveConfirming,
+  canCheckIn: liveCanCheckIn,
+  canVerify: liveCanVerify,
+  canRecordContact: liveCanRecordContact,
+  canReportAbsence: liveCanReportAbsence,
+  reasonOptions: liveReasonOptions,
+  contactOptions: liveContactOptions,
+  locate: liveLocate,
+  clearLocation: liveClearLocation,
+  capturePhoto: liveCapturePhoto,
+  clearPhoto: liveClearPhoto,
+  editNote: liveEditNote,
+  toggleException: liveToggleException,
+  selectReason: liveSelectReason,
+  editReason: liveEditReason,
+  editPlace: liveEditPlace,
+  editCode: liveEditCode,
+  clearCode: liveClearCode,
+  openCheckInConfirm: liveOpenCheckInConfirm,
+  openContactConfirm: liveOpenContactConfirm,
+  openAbsenceConfirm: liveOpenAbsenceConfirm,
+  openStartConfirm: liveOpenStartConfirm,
+  cancelConfirm: liveCancelConfirm,
+  confirmAction: liveConfirmAction,
+  acknowledgeVerification: liveAcknowledgeVerification,
+  reload: liveReload,
+  goBack: liveGoBack,
+} = typeof useLiveArrival === 'function' ? useLiveArrival() : {}
+// #endif
 </script>
 <template>
+  <!-- #ifdef PEIZHEN_PREVIEW -->
   <page-meta :page-style="secondAppearance && helpPanel ? 'overflow:hidden' : ''" />
   <view class="care-page bc care-work" :class="{ 'care-second': secondAppearance, 'care-third': thirdAppearance }">
     <view class="care-header">
@@ -755,8 +820,74 @@ function logContact(e) {
       <view v-else class="bc-card" @tap="back">安排已变化，返回查看最新进度 ›</view>
     </template>
   </view>
+  <!-- #endif -->
+  <!-- #ifndef PEIZHEN_PREVIEW -->
+  <page-meta :page-style="liveConfirming ? 'overflow:hidden' : ''" />
+  <LiveArrival
+    class="live-arrival-content"
+    :second="!!secondAppearance"
+    :third="!!thirdAppearance"
+    :ready="liveReady"
+    :loading="liveLoading"
+    :busy="liveBusy"
+    :error="liveError"
+    :invalid-query="liveInvalidQuery"
+    :terminal-error="liveTerminalError"
+    :can-retry="liveCanRetry"
+    :detail="liveDetail"
+    :phase="livePhase"
+    :resting="liveResting"
+    :notice="liveNotice"
+    :notice-tone="liveNoticeTone"
+    :needs-verification="liveNeedsVerification"
+    :started-success="liveStartedSuccess"
+    :has-location="!!liveLocation"
+    :photo="livePhoto"
+    :note="liveNote"
+    :exception-mode="liveExceptionMode"
+    :reason="liveReason"
+    :place="livePlace"
+    :location-failed="liveLocationFailed"
+    :photo-failed="livePhotoFailed"
+    :locating="liveLocating"
+    :capturing="liveCapturing"
+    :missing-items="liveMissingItems"
+    :form-error="liveFormError"
+    :code="liveCode"
+    :code-error="liveCodeError"
+    :submitting="liveSubmitting"
+    :confirming="liveConfirming"
+    :can-check-in="liveCanCheckIn"
+    :can-verify="liveCanVerify"
+    :can-record-contact="liveCanRecordContact"
+    :can-report-absence="liveCanReportAbsence"
+    :reason-options="liveReasonOptions"
+    :contact-options="liveContactOptions"
+    @reload="liveReload"
+    @back="liveGoBack"
+    @acknowledge-verification="liveAcknowledgeVerification"
+    @locate="liveLocate"
+    @clear-location="liveClearLocation"
+    @capture-photo="liveCapturePhoto"
+    @clear-photo="liveClearPhoto"
+    @input-note="liveEditNote"
+    @toggle-exception="liveToggleException"
+    @select-reason="liveSelectReason"
+    @input-reason="liveEditReason"
+    @input-place="liveEditPlace"
+    @open-checkin="liveOpenCheckInConfirm"
+    @input-code="liveEditCode"
+    @clear-code="liveClearCode"
+    @open-start="liveOpenStartConfirm"
+    @open-contact="liveOpenContactConfirm"
+    @open-absence="liveOpenAbsenceConfirm"
+    @cancel-confirm="liveCancelConfirm"
+    @confirm-action="liveConfirmAction"
+  />
+  <!-- #endif -->
 </template>
 <style scoped>
+/* #ifdef PEIZHEN_PREVIEW */
 .care-work .digits {
   width: 100%;
   box-sizing: border-box;
@@ -876,4 +1007,5 @@ function logContact(e) {
 .care-third .code-hint { color:var(--care-muted); }
 .care-third .digits:not(.invalid) { background:#f0faf9; color:var(--care-text); border-color:#96d8d3; }
 .care-third .digits:focus:not(.invalid) { background:white; border-color:var(--care-action); }
+/* #endif */
 </style>

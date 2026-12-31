@@ -96,5 +96,5 @@ test('真实 AppID 与样例编译开关分离，发行不启用 PEIZHEN_PREVIEW
   const config = read('vite.config.js')
   assert.match(config, /!release && target === 'development'/)
   assert.doesNotMatch(config, /touristappid/)
-  assert.match(read('pages.json'), /#ifdef PEIZHEN_PREVIEW[\s\S]*?pages\/staff\/detail[\s\S]*?#endif/)
+  assert.match(read('pages.json'), /#ifdef PEIZHEN_PREVIEW\s*\{ "path": "pages\/join\/staff"[\s\S]*?#endif/)
 })

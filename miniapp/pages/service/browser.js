@@ -11,6 +11,7 @@ import { latestRequest, formatMinutes } from '@/utils/catalog.js'
 import { money } from '@/utils/format.js'
 
 const secondNames = { clock: '半天陪诊', agency: '代办服务', care: '护理服务' }
+const shortcutNames = { ...secondNames, family: '长者陪伴' }
 
 function routeId(value) {
   return /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value)) ? Number(value) : null
@@ -33,6 +34,8 @@ function displayItem(item) {
 export function useServiceBrowser(view) {
   const home = view === 'home'
   const detail = view === 'detail'
+  const companion = view === 'companion'
+  const companionId = ref(null)
   const prepareView = detail && createDetailView()
   const visible = ref(false)
   const prices = computed(() => view === 'list' && thirdAppearance.value)
@@ -90,6 +93,7 @@ export function useServiceBrowser(view) {
   function clearHomeEntries() {
     banner.value = null
     shortcuts.value = []
+    companionId.value = null
   }
 
   function clear() {
@@ -97,7 +101,7 @@ export function useServiceBrowser(view) {
     page = 0
     item.value = failure.value = null
     rows.value = []
-    if (focus.value) category.value = null
+    if (focus.value || companion) category.value = null
     focus.value = null
     clearHomeEntries()
     more.value = busy.value = empty.value = false
@@ -106,6 +110,11 @@ export function useServiceBrowser(view) {
 
   function failed(error) {
     busy.value = false
+    if (companion && (error.code === 'category_unavailable' || error.code === 'companion_unavailable')) {
+      clear()
+      failure.value = { kind: 'empty', title: '当地暂未开放长者陪伴', action: '重新加载' }
+      return
+    }
     if (error.stage === 'session' || [401, 403].includes(error.statusCode)) clearHomeEntries()
     if (['area_unavailable', 'category_unavailable', 'service_unavailable', 'service_context_changed'].includes(error.code)) {
       clear()
@@ -147,11 +156,20 @@ export function useServiceBrowser(view) {
     busy.value = true
     failure.value = null
     const acknowledge = detail && signedIn.value && prepareView('services', id, areaId)
-    const checking = !focus.value && entry
+    const checking = companion ? !category.value : !focus.value && entry
     serviceTask = request(() => readPage(areaId, checking), result => {
       busy.value = false
+      // 每次进入或切换地区先从未筛选的目录确认绑定，不信任链接里的分类。
+      if ((home && !page) || (companion && checking)) {
+        companionId.value = result.home?.shortcuts.find(row => row.icon === 'family')?.target ?? null
+        if (companion) {
+          if (!companionId.value) return failed({ code: 'companion_unavailable' })
+          category.value = companionId.value
+          return load()
+        }
+      }
       if (checking) {
-        const matched = secondAppearance.value && result.secondShortcuts?.some(row =>
+        const matched = secondAppearance.value && !result.home && result.secondShortcuts?.some(row =>
           row.icon === checking.icon && row.target === checking.target)
         if (matched) {
           const project = checking.icon === 'clock' ? checking.target : null
@@ -180,7 +198,10 @@ export function useServiceBrowser(view) {
       }
       page = result.page
       // 首页只接受当前地区第一笔无分类结果，后续页仅追加项目。
-      if (home && firstAppearance.value && page === 1) {
+      if (home && page === 1 && result.home) {
+        banner.value = result.home.banner
+        shortcuts.value = result.home.shortcuts.map(row => ({ ...row, name: shortcutNames[row.icon], shared: true }))
+      } else if (home && firstAppearance.value && page === 1) {
         banner.value = result.banner ?? null
         shortcuts.value = result.shortcuts ?? []
       } else if (home && secondAppearance.value && page === 1) {
@@ -190,6 +211,7 @@ export function useServiceBrowser(view) {
         // 后页不能添加入口，当前目录中已失效的分类要立即收回。
         shortcuts.value = shortcuts.value.filter(item => item.icon === 'clock' ||
           result.categories.some(root => root.id === (item.category ?? item.target)))
+        if (!shortcuts.value.some(row => row.icon === 'family')) companionId.value = null
       }
       more.value = result.hasMore
       empty.value = page === 1 && !result.items.length
@@ -213,12 +235,14 @@ export function useServiceBrowser(view) {
   const hasOther = computed(() => home && rows.value.some(row =>
     !categories.value.some(tab => tab.id === row.categoryId)))
   const tabs = computed(() => {
+    if (companion) return []
     const group = categories.value
     return group.length && (hasOther.value || !home)
       ? [{ id: null, name: '全部' }, ...group] : group
   })
 
   function select(key) {
+    if (companion) return
     if (!area.value || (key !== null && !categories.value.some(row => row.id === key))) return
     if (prices.value) {
       category.value = key
@@ -259,9 +283,14 @@ export function useServiceBrowser(view) {
     if (home && thirdAppearance.value) visit('/pages/ucenter/feedback', false)
   }
 
+  function openCompanion() {
+    if (home && companionId.value && !areaPanel.value) visit('/pages/people/shared')
+  }
+
   function openService(key) {
+    if (companion && (!companionId.value || areaPanel.value)) return
     if (prices.value && (busy.value || failure.value || more.value)) return
-    if (cards.value.some(row => row.id === key)) visit('/pages/service/detail?id=' + key)
+    if (cards.value.some(row => row.id === key)) openServiceLink(key)
   }
 
   const bookingRestriction = computed(() => {
@@ -278,7 +307,14 @@ export function useServiceBrowser(view) {
   }
 
   function openShortcut(item) {
-    if (!home || !ready.value) return
+    if (!home || !ready.value || !item || areaPanel.value) return
+    const shared = shortcuts.value.find(row => row.shared && row.icon === item.icon)
+    if (shared) {
+      if (shared.target !== item.target) return
+      if (shared.icon === 'family') return openCompanion()
+      if (shared.icon === 'clock') return openServiceLink(shared.target)
+      return visit('/pages/service/index?categoryId=' + shared.target)
+    }
     if (secondAppearance.value) {
       const current = shortcuts.value.find(row => row.icon === item?.icon && row.target === item.target)
       if (current) visit('/pages/service/index?entry=' + current.icon + '&target=' + current.target)
@@ -288,8 +324,10 @@ export function useServiceBrowser(view) {
     if (current) visit('/pages/service/index?categoryId=' + current.category)
   }
 
+  function openServiceLink(key) { visit('/pages/service/detail?id=' + key) }
+
   function openBanner(key) {
-    if (home && ready.value && banner.value && key === banner.value.serviceId) visit('/pages/service/detail?id=' + key)
+    if (home && ready.value && banner.value && key === banner.value.serviceId) openServiceLink(key)
   }
 
   function nextPage() {
@@ -299,7 +337,7 @@ export function useServiceBrowser(view) {
   const status = computed(() => {
     if (configurationStatus.value === 'error') return { title: '暂时无法读取应用配置', action: '重新加载' }
     if ((ready.value && !browsing.value) || configurationStatus.value === 'loading' || savingArea.value) return { kind: 'loading', title: '正在确认服务地区…' }
-    if (((home && secondAppearance.value) || (thirdAppearance.value && !detail)) && !area.value) {
+    if ((companion || (home && secondAppearance.value) || (thirdAppearance.value && !detail)) && !area.value) {
       if (areaError.value) return { title: areaError.value, action: confirmBrowsing.value ? '游客浏览' : '重新加载' }
       if (serviceAreas.value?.needsSelection) return { title: '请选择服务地区', action: '选择地区', target: 'areas' }
       return { kind: 'empty', title: serviceAreas.value?.message || '暂无可预约地区' }
@@ -307,6 +345,7 @@ export function useServiceBrowser(view) {
     if (!area.value) return { title: areaError.value || serviceAreas.value?.message || '请先确认服务地区', action: '返回首页' }
     if (failure.value) return failure.value
     if (busy.value) return { kind: 'loading', title: '正在加载服务…' }
+    if (companion && empty.value) return { kind: 'empty', title: '当地暂无陪伴项目' }
     if (empty.value) return { title: !home && !prices.value && category.value ? '此分类暂无服务' : '该地区暂无服务' }
     // 目录非空时先看所有首页项目，单个空分类不影响其他分类。
     if (home && secondAppearance.value && page > 0 && !more.value && !rows.value.length) {
@@ -321,11 +360,12 @@ export function useServiceBrowser(view) {
 
   function retry() {
     if (configurationStatus.value === 'error') return checkAppAccess()
-    if (((home && secondAppearance.value) || (thirdAppearance.value && !detail)) && !area.value) {
+    if ((companion || (home && secondAppearance.value) || (thirdAppearance.value && !detail)) && !area.value) {
       if (serviceAreas.value?.needsSelection && !areaError.value) return openAreas()
       return refreshServiceAreas(true)
     }
     if (status.value?.target === 'directory') return openDirectory()
+    if (companion && !page && !busy.value && !failure.value?.code) clear()
     if (failure.value?.code === 'category_unavailable' || (entry && failure.value?.code === 'service_unavailable')) return select(null)
     if (entry && !page && focus.value && area.value && !busy.value) clear()
     if (!area.value || failure.value?.code) {
@@ -362,7 +402,7 @@ export function useServiceBrowser(view) {
     // Let the area store finish clearing the previous identity before deciding which directory to read.
     areaTask = nextTick().then(async () => {
       if (stale) return
-      if (!confirmBrowsing.value && (home || !serviceAreas.value)) await refreshServiceAreas()
+      if (!confirmBrowsing.value && (home || companion || !serviceAreas.value)) await refreshServiceAreas()
       if (!stale) browsing.value = true
     })
   }, { flush: 'sync' })
@@ -399,6 +439,6 @@ export function useServiceBrowser(view) {
     area, category, categories, cards, item, maxDays, status, more, directory, focus,
     select, openDirectory, openService, banner, openBanner, shortcuts, openShortcut, nextPage, retry, refresh,
     canBook, bookingRestriction, bookingAction, openBooking,
-    location, openAreas, closeAreas, selectArea, priceGroups, openFeedback,
+    location, openAreas, closeAreas, selectArea, priceGroups, openFeedback, companionId, openCompanion,
   }
 }

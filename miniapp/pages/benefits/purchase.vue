@@ -1,4 +1,5 @@
 <script setup>
+// #ifdef PEIZHEN_PREVIEW
 import { avatar, nickname } from '@/store/account.js'
 import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
 import { returnToMember } from '@/store/booking.js'
@@ -436,8 +437,21 @@ function cancel() {
   if (!valid.value || sale.value !== o) return
   toast(closed && o.payment === '已关闭' && o.status === '已取消' ? '已确认关单' : '暂未关单，请核对订单状态')
 }
+// #endif
+// #ifndef PEIZHEN_PREVIEW
+import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
+import LivePurchase from './components/live_purchase.vue'
+import { useLivePurchase } from './live-purchase.js'
+// typeof 保护：既有预览测试会执行整个脚本段。
+const live = typeof useLivePurchase === 'function' ? useLivePurchase() : null
+// #endif
 </script>
 <template>
+  <!-- #ifndef PEIZHEN_PREVIEW -->
+  <live-purchase v-if="live" :view="live.view.value" :second="secondAppearance" :third="thirdAppearance"
+    @action="live.act" @retry="live.retry" @history="live.history" />
+  <!-- #endif -->
+  <!-- #ifdef PEIZHEN_PREVIEW -->
   <page-meta :page-style="panel ? 'overflow:hidden' : ''" />
   <view
     v-if="valid"
@@ -938,9 +952,10 @@ function cancel() {
   </view>
   <custom-page-status v-else-if="thirdAppearance" theme-class="entry-third" kind="empty" title="当前页面已失效"
     description="登录账号或身份已变化，请从首页重新进入。" primary="返回首页" @primary="go('index/index', {}, true)" />
+  <!-- #endif -->
 </template>
-
 <style scoped lang="scss">
+/* #ifdef PEIZHEN_PREVIEW */
 @import "./benefits.scss";
 
 .target {
@@ -1642,4 +1657,5 @@ function cancel() {
 .care-third .bc-bar { padding-left:24rpx; padding-right:24rpx; }
 .care-third .bc-bar .bc-primary { flex:none; min-width:38%; }
 .care-third .bc-money { font-size:18px; }
+/* #endif */
 </style>

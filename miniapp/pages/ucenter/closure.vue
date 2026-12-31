@@ -1,9 +1,10 @@
 <script setup>
+import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
+// #ifdef PEIZHEN_PREVIEW
 import { computed, ref, watch } from 'vue'
 import { onShow, onHide } from '@dcloudio/uni-app'
 import ClosureSecond from './components/closure_second.vue'
 import ClosureThird from './components/closure_third.vue'
-import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
 import {
   lab, active, allowed, go, user, records, exitPreview, refreshBenefits, synchronizeOrders,
   changeRole, toast, consume,
@@ -211,8 +212,42 @@ async function confirm() {
   if (path) uni.getFileSystemManager().removeSavedFile({ filePath: path, fail() {} })
   await exitPreview('注销')
 }
+// #endif
+// #ifndef PEIZHEN_PREVIEW
+import LiveClosure from './components/live_closure.vue'
+import { useLiveClosure } from './live-closure.js'
+const {
+  check,
+  ownerSummary,
+  previewView,
+  loading,
+  failed,
+  blockedReason,
+  previewing,
+  confirming,
+  selectedCouponIds,
+  pointsChecked,
+  selectionHint,
+  notice,
+  noticeTone,
+  canView,
+  busy,
+  canRetry,
+  statusTitle,
+  statusDescription,
+  canPreview,
+  canConfirmNow,
+  refresh,
+  startPreview,
+  toggleCoupon,
+  togglePoints,
+  toggleAllBenefits,
+  confirmBenefits,
+} = useLiveClosure()
+// #endif
 </script>
 <template>
+  <!-- #ifdef PEIZHEN_PREVIEW -->
   <page-meta :page-style="panel ? 'overflow:hidden' : ''" />
   <view class="care-page bc" :class="secondAppearance ? 'care-second' : thirdAppearance ? 'care-third care-equity' : 'care-equity'">
     <view class="care-header"><custom-page-header :inverse="!secondAppearance && !thirdAppearance" back title="注销账号" /></view>
@@ -290,11 +325,54 @@ async function confirm() {
       <view class="bc-line keep" @tap="reset()">保留账号</view>
     </custom-panel>
   </view>
+  <!-- #endif -->
+  <!-- #ifndef PEIZHEN_PREVIEW -->
+  <view
+    class="care-page bc live-closure"
+    :class="secondAppearance ? 'care-second' : thirdAppearance ? 'care-third care-equity' : 'care-equity'"
+  >
+    <view class="care-header">
+      <custom-page-header :inverse="!secondAppearance && !thirdAppearance" back title="注销条件检查" />
+    </view>
+    <live-closure class="live-closure-content"
+      :second-appearance="secondAppearance"
+      :third-appearance="thirdAppearance"
+      :can-view="canView"
+      :loading="loading"
+      :failed="failed"
+      :blocked-reason="blockedReason"
+      :status-title="statusTitle"
+      :status-description="statusDescription"
+      :can-retry="canRetry"
+      :busy="busy"
+      :owner-summary="ownerSummary"
+      :check="check"
+      :preview-view="previewView"
+      :previewing="previewing"
+      :confirming="confirming"
+      :selected-coupon-ids="selectedCouponIds"
+      :points-checked="pointsChecked"
+      :can-preview="canPreview"
+      :can-confirm-now="canConfirmNow"
+      :selection-hint="selectionHint"
+      :notice="notice"
+      :notice-tone="noticeTone"
+      @refresh="refresh(true)"
+      @preview="startPreview"
+      @toggle-coupon="toggleCoupon"
+      @toggle-points="togglePoints"
+      @toggle-all="toggleAllBenefits"
+      @confirm="confirmBenefits"
+    />
+  </view>
+  <!-- #endif -->
 </template>
 <style scoped>
+/* #ifdef PEIZHEN_PREVIEW */
 .keep { margin-top: 12px; }
 .review { line-height: 1.65; margin-bottom: 16px; }
 .loss { margin-top: 10px; font-weight: 600; color: var(--care-link); }
 .care-third .confirm { background:#b6402b; }
 .care-third .keep { color:var(--care-link); }
+/* #endif */
 </style>

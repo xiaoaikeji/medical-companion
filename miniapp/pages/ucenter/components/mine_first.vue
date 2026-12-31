@@ -10,12 +10,18 @@ guestNote = '登录后查看订单与权益'
 defineProps({
   account: Object, epoch: [Number, String], back: Boolean, showBar: { type: Boolean, default: true },
   familyReady: Boolean, links: Array, saving: Boolean, binding: Boolean, benefits: Array,
+  // #ifndef PEIZHEN_PREVIEW
+  staffLabel: String,
+  // #endif
   // #ifdef PEIZHEN_PREVIEW
   appName: String, cards: Array, shortcuts: Array, rolePanel: Boolean, scenarios: Array,
   // #endif
 })
 const emit = defineEmits([
   'login', 'logout', 'edit', 'avatar', 'phone', 'denied', 'failed', 'family', 'saved', 'member', 'orders',
+  // #ifndef PEIZHEN_PREVIEW
+  'settings', 'identity',
+  // #endif
   // #ifdef PEIZHEN_PREVIEW
   'roles', 'dismiss', 'staff', 'cards', 'card', 'join', 'income', 'scenario',
   // #endif
@@ -117,6 +123,14 @@ const emit = defineEmits([
       </custom-phone-authorization>
       <!-- #ifdef PEIZHEN_PREVIEW -->
       <view class="mi end" hover-class="touch" @tap="emit('edit')"><image class="art" :src="careIcons.settings" /><text class="mn">账号设置</text><image class="marrow" :src="careIcons.arrow" /></view>
+      <!-- #endif -->
+      <!-- #ifndef PEIZHEN_PREVIEW -->
+      <view v-if="staffLabel" class="mi live-identity" aria-role="button" hover-class="touch" @tap="emit('identity')">
+        <image class="art" :src="careIcons.work" /><text class="mn">{{ staffLabel }}</text><image class="marrow" :src="careIcons.arrow" />
+      </view>
+      <view class="mi end live-settings" aria-role="button" hover-class="touch" @tap="emit('settings')">
+        <image class="art" :src="careIcons.settings" /><text class="mn">账号设置</text><image class="marrow" :src="careIcons.arrow" />
+      </view>
       <!-- #endif -->
     </view>
     <view v-if="account" class="logout" @tap="emit('logout')">退出登录</view>

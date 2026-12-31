@@ -11,7 +11,7 @@ const text = value => typeof value === 'string' && value.trim().length > 0 && !v
 const revision = value => typeof value === 'string' && /^[a-f0-9]{64}$/.test(value)
 
 function check(value) {
-  if (!value) throw new Error('请刷新并核对本人资料和项目条件')
+  if (!value) throw Object.assign(new Error('请刷新并核对本人资料和项目条件'), { code: 'invalid_staff_maintenance' })
 }
 
 function area(row) {
