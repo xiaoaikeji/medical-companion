@@ -1,7 +1,0 @@
-<%# locals: (segments:, active:) %>
-<div class="nav nav-segmented align-self-start mw-100" role="tablist" aria-label="预约设置分区">
-  <% segments.each do |id, title| %>
-    <button type="button" class="<%= class_names("nav-link px-2", active: id == active) %>" id="<%= id %>-tab" role="tab"
-            data-bs-toggle="tab" data-bs-target="#<%= id %>" aria-controls="<%= id %>" aria-selected="<%= id == active %>" tabindex="<%= id == active ? 0 : -1 %>"><%= title %></button>
-  <% end %>
-</div>

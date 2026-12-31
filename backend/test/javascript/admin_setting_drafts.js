@@ -66,35 +66,30 @@ page = draftPage({ unsaved: "true", confirmForm: "clear-form" });
 page.window.emit("submit", { target: { id: "clear-form" }, defaultPrevented: false });
 assert.equal(page.warns(), false, "a confirmed clear operation does not warn twice");
 
-// A segmented form reveals the rejected field.
-function segmentedPage(errorField) {
-  const shown = [];
+// A rejected save leads straight to the reported field, otherwise to the alert.
+function rejectedPage(errorField) {
   let focused = null;
-  const control = pane => ({ closest: () => ({ id: pane }), focus() { focused = this; } });
-  const fields = { "booking_settings[wait_minutes]": control("booking-limits") };
-  const form = listeners();
-  form.dataset = errorField ? { errorField } : {};
-  form.querySelector = selector => {
-    const target = selector.match(/data-bs-target="#([^"]+)"/);
-    if (target) return target[1];
-    return selector.endsWith(":checked") ? null : fields[selector.match(/name="([^"]+)"/)[1]];
+  const control = () => ({ focus() { focused = this; } });
+  const alert = control();
+  const field = control();
+  const form = {
+    dataset: errorField ? { errorField } : {},
+    hasAttribute: () => false,
+    querySelector: selector => {
+      if (selector === ".alert[role=alert]") return alert;
+      if (!selector.startsWith('[name="booking_settings[wait_minutes]"]')) return null;
+      return selector.endsWith(":checked") ? null : field;
+    }
   };
   const document = listeners();
-  document.getElementById = () => form;
-  vm.runInNewContext(read("setting_segments.js"), {
-    document, setTimeout: () => {}, requestAnimationFrame: callback => callback(),
-    window: { tabler: { Tab: { getOrCreateInstance: tab => ({ show: () => shown.push(tab) }) } } }
-  });
+  document.querySelector = selector => selector === "form.settings-sheet" ? form : null;
+  vm.runInNewContext(read("settings.js"), { document, window: listeners(), requestAnimationFrame: callback => callback() });
   document.emit("DOMContentLoaded");
-  return { form, shown, control, focused: () => focused, field: fields["booking_settings[wait_minutes]"] };
+  return { focused: () => focused, alert, field };
 }
 
-let segments = segmentedPage("booking_settings[wait_minutes]");
-assert.deepEqual(segments.shown, ["booking-limits"]);
-assert.equal(segments.focused(), segments.field);
+let rejected = rejectedPage("booking_settings[wait_minutes]");
+assert.equal(rejected.focused(), rejected.field);
 
-segments = segmentedPage();
-assert.deepEqual(segments.shown, []);
-segments.form.emit("invalid", { target: segments.control("booking-records") });
-segments.form.emit("invalid", { target: segments.control("booking-reminders") });
-assert.deepEqual(segments.shown, ["booking-records"], "only the first invalid field decides the segment");
+rejected = rejectedPage();
+assert.equal(rejected.focused(), rejected.alert);

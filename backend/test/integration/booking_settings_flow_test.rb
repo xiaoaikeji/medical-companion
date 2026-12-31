@@ -162,10 +162,9 @@ class BookingSettingsFlowTest < ActionDispatch::IntegrationTest
   test "only appointment settings edits global defaults and openings, clerk only sees effective values" do
     state = form(@writer)
     titles = %w[预约条件 履约时限 提醒时间 档案行程]
-    assert_equal titles, css_select("form#booking-settings-form.settings-sheet.gap-3 > [role=tablist] > button[type=button][role=tab]").map { |tab| tab.text.strip }
-    assert_equal SEGMENTS, segment_fields("form#booking-settings-form")
-    assert_select "#booking-settings-form .tab-pane.active", count: 1
-    assert_select "#booking-settings-form #booking-conditions.tab-pane.active"
+    assert_equal titles, css_select("form#booking-settings-form.settings-sheet.gap-3 > section.card > .card-header h2").map(&:text)
+    assert_equal SECTIONS, section_fields("form#booking-settings-form")
+    assert_flat_sections "#booking-settings-form"
     assert_select "#booking-settings-form > div.card > .card-body [data-admin-submit]", count: 1
     assert_select "#booking-settings-form [data-admin-submit]", count: 1
     assert_select "#booking-settings-form #booking_settings_hospital_enabled_1[checked]", count: 1
@@ -187,11 +186,12 @@ class BookingSettingsFlowTest < ActionDispatch::IntegrationTest
     sign_in @desk
     get admins_booking_settings_path
     assert_response :ok
-    assert_equal titles, css_select("#booking-settings-readonly.settings-sheet.gap-3 > [role=tablist] > [role=tab]").map { |tab| tab.text.strip }
+    assert_equal titles, css_select("#booking-settings-readonly.settings-sheet.gap-3 > section.card > .card-header h2").map(&:text)
+    assert_flat_sections "#booking-settings-readonly"
     assert_readonly "默认地区", @city.full_path
     assert_readonly "小程序医院列表", "已开启"
     assert_select "#booking-settings-readonly input:not([disabled]), #booking-settings-readonly select, #booking-settings-readonly textarea", count: 0
-    assert_select "#booking-settings-readonly .tab-pane .settings-row", count: SEGMENTS.values.flatten.size
+    assert_select "#booking-settings-readonly > section.card .settings-row", count: SECTIONS.values.flatten.size
     assert_select "nav[aria-label=业务设置] a", count: 2
     assert_select "#booking-settings-form, #booking-settings-readonly [data-admin-submit], #booking-settings-readonly a", count: 0
     get admins_booking_area_options_path(q: "杭州市")
@@ -434,17 +434,23 @@ class BookingSettingsFlowTest < ActionDispatch::IntegrationTest
 
   private
 
-  SEGMENTS = {
+  SECTIONS = {
     "booking-conditions" => %w[default_area_id max_days verify_mobile hospital_enabled],
     "booking-limits" => %w[reply_minutes payment_minutes accept_minutes wait_minutes complete_hours],
     "booking-reminders" => %w[material_minutes material_lead booking_leads],
     "booking-records" => %w[patient_limit same_site_minutes other_site_minutes]
   }.freeze
 
-  def segment_fields(form)
-    css_select("#{form} .tab-content > .tab-pane").to_h do |pane|
-      [ pane["id"], pane.css("[name^='booking_settings[']").map { |input| input["name"][/\[(.+)\]/, 1] }.uniq ]
+  def section_fields(form)
+    css_select("#{form} > section.card").to_h do |section|
+      [ section["id"], section.css("[name^='booking_settings[']").map { |input| input["name"][/\[(.+)\]/, 1] }.uniq ]
     end
+  end
+
+  # The business settings tabs are the only level: every section stays visible.
+  def assert_flat_sections(container)
+    assert_select "#{container} [role=tablist], #{container} [role=tab], #{container} .tab-pane, #{container} .collapse, #{container} .card .card", count: 0
+    assert_select "nav[aria-label=业务设置]", count: 1
   end
 
   def assert_readonly(label, value)

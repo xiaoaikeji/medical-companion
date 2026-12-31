@@ -148,7 +148,7 @@ class AdminNavigationTest < ActionDispatch::IntegrationTest
     assert_select "form[data-mini-program-presentation-form]", count: 0
   end
 
-  test "a rejected booking value opens and marks its own segment" do
+  test "a rejected booking value is marked for focus in its own section" do
     sign_in_role("operator")
     get admins_booking_settings_path
     tokens = css_select("input[name^='setting_token']").to_h { |input| [ input["name"][/\[(.+)\]/, 1], input["value"] ] }
@@ -158,15 +158,13 @@ class AdminNavigationTest < ActionDispatch::IntegrationTest
     values.merge!("default_area_id" => "", "hospital_enabled" => "0", "verify_mobile" => "0")
 
     { "wait_minutes" => "booking-limits", "material_minutes" => "booking-reminders",
-      "patient_limit" => "booking-records", "max_days" => "booking-conditions" }.each do |field, segment|
+      "patient_limit" => "booking-records", "max_days" => "booking-conditions" }.each do |field, section|
       patch admins_booking_settings_path, params: { booking_settings: values.merge(field => "0"), setting_token: tokens }
 
       assert_response :unprocessable_content, field
       assert_select "#booking-settings-form[data-unsaved=true][data-error-field=?]", "booking_settings[#{field}]"
-      assert_select "#booking-settings-form .tab-pane.active", count: 1
-      assert_select "##{segment}.tab-pane.active #booking_settings_#{field}.is-invalid[aria-invalid=true][value='0']"
-      assert_select "##{segment} #booking-settings-error.invalid-feedback"
-      assert_select "[role=tab][aria-selected=true][aria-controls=?]", segment
+      assert_select "##{section} #booking_settings_#{field}.is-invalid[aria-invalid=true][value='0']"
+      assert_select "##{section} #booking-settings-error.invalid-feedback"
     end
   end
 

@@ -56,7 +56,14 @@ if (settingsForm) {
   }
 
   const alert = settingsForm.querySelector(".alert[role=alert]");
-  if (alert) {
+  const name = settingsForm.dataset.errorField;
+  const rejected = name && (settingsForm.querySelector(`[name="${name}"]:checked`) ||
+    settingsForm.querySelector(`[name="${name}"]:not([type="hidden"])`));
+  if (rejected) {
+    // Enhanced selects initialize on DOMContentLoaded; focus their visible input.
+    document.addEventListener("DOMContentLoaded", () =>
+      requestAnimationFrame(() => (rejected.tomselect?.focus_node || rejected).focus()), { once: true });
+  } else if (alert) {
     alert.focus();
   } else if (settingsForm.hasAttribute("data-settings-error-focus")) {
     // On opted-in configuration forms, guide users back to the first visible
