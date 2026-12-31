@@ -11,6 +11,7 @@ import { readIncome } from '@/request/income.js'
 // need their own income confirmed before the wallet entry appears.
 export function useStaffEntry() {
   const entryLabel = ref('')
+  const roleShortcut = ref(false)
   const incomeEntry = ref(false)
   const switching = ref(false)
   let account, renewal, entryRole, shown = false, epoch = 0
@@ -18,6 +19,7 @@ export function useStaffEntry() {
   function reset() {
     epoch++
     entryLabel.value = ''
+    roleShortcut.value = false
     incomeEntry.value = false
     switching.value = false
     account = null
@@ -33,6 +35,7 @@ export function useStaffEntry() {
     switching.value = true
     uni.reLaunch({ url: '/pages/staff/home', fail: () => {
       if (available(id)) {
+        roleShortcut.value = true
         entryLabel.value = '返回工作台'
         switching.value = false
       }
@@ -55,6 +58,7 @@ export function useStaffEntry() {
       if (role === currentStaffRole()) return launch()
       if (role !== currentBuyerRole()) return
       entryRole = role
+      roleShortcut.value = !!role.can_enter
       if (role.can_enter) entryLabel.value = '切换身份'
       else if (role.status !== null) {
         entryLabel.value = '入驻进度'
@@ -115,5 +119,5 @@ export function useStaffEntry() {
   function hide() { shown = false; reset() }
   onHide(hide)
   onUnload(hide)
-  return { entryLabel, incomeEntry, switching, enterWorkbench }
+  return { entryLabel, roleShortcut, incomeEntry, switching, enterWorkbench }
 }

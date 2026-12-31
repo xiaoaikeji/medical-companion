@@ -2,21 +2,21 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
 import { runInNewContext } from 'node:vm'
-import { feedbackUrl, nativeTabs, needsCustomTabBar, normalizePresentation } from '../config/appearance.js'
+import { peopleUrl, nativeTabs, needsCustomTabBar, normalizePresentation } from '../config/appearance.js'
 
-const feedback = { icon: 'feedback', label: '给我们留言', url: feedbackUrl, link_type: 'page' }
+const people = { icon: 'people', label: '选陪诊师', url: peopleUrl, link_type: 'page' }
 
-test('each appearance uses the ordered app navigation, including a renamed feedback page', () => {
+test('each appearance uses the ordered app navigation, including a renamed people page', () => {
   for (const appearance of ['A', 'B', 'C']) {
-    const result = normalizePresentation({ appearance, tab_bar: [feedback, nativeTabs[0]] })
+    const result = normalizePresentation({ appearance, tab_bar: [people, nativeTabs[0]] })
     assert.equal(result.appearance, appearance)
-    assert.deepEqual(result.tab_bar, [feedback, nativeTabs[0]])
+    assert.deepEqual(result.tab_bar, [people, nativeTabs[0]])
     assert.ok(needsCustomTabBar(result))
   }
   assert.equal(needsCustomTabBar(normalizePresentation({ appearance: 'A', tab_bar: nativeTabs })), false)
   assert.ok(needsCustomTabBar(normalizePresentation({ appearance: 'A', tab_bar: [{ ...nativeTabs[0], label: '主页' }, ...nativeTabs.slice(1)] })))
   assert.deepEqual(normalizePresentation({ appearance: '?', tab_bar: [] }), { appearance: 'A', tab_bar: nativeTabs })
-  assert.deepEqual(normalizePresentation({ tab_bar: [null, { ...feedback, url: '/other' }, feedback, feedback] }).tab_bar, [feedback])
+  assert.deepEqual(normalizePresentation({ tab_bar: [null, { ...people, url: '/other' }, people, people] }).tab_bar, [people])
 })
 
 test('startup reuses only the last confirmed presentation for this backend and AppID', () => {
@@ -33,14 +33,14 @@ test('startup reuses only the last confirmed presentation for this backend and A
       shallowRef: value => ({ value }), computed: read => ({ get value() { return read() } }),
     })
   }
-  open('one').applyPresentation({ appearance: 'C', tab_bar: [feedback] })
+  open('one').applyPresentation({ appearance: 'C', tab_bar: [people] })
   assert.equal(open('one').thirdAppearance.value, true)
-  assert.deepEqual(open('one').appearanceTabBar.value, [feedback])
+  assert.deepEqual(open('one').appearanceTabBar.value, [people])
   assert.equal(open('two').customTabBar.value, false)
   assert.equal(open('one', 'another').customTabBar.value, false)
   const app = open('one')
   assert.equal(app.homeTabHidden.value, true)
-  app.applyPresentation({ appearance: 'C', tab_bar: [feedback, nativeTabs[0]] })
+  app.applyPresentation({ appearance: 'C', tab_bar: [people, nativeTabs[0]] })
   assert.equal(app.homeTabHidden.value, false)
   app.applyPresentation({ appearance: 'C', tab_bar: nativeTabs.slice(1) })
   assert.equal(app.homeTabHidden.value, true)
@@ -88,13 +88,13 @@ test('preview A, B and C share the four user routes and care identity flow', () 
       shallowRef: value => ({ value }), computed: read => ({ get value() { return read() } }),
     })
     for (const appearance of ['A', 'B', 'C', 'B', 'A']) {
-      app.applyPresentation({ appearance, tab_bar: [feedback] })
+      app.applyPresentation({ appearance, tab_bar: [people] })
       assert.equal(app.firstAppearance.value, appearance === 'A')
       assert.equal(app.secondAppearance.value, appearance === 'B')
       assert.equal(app.thirdAppearance.value, appearance === 'C')
       assert.equal(app.careAppearance.value, appearance === 'A' || preview)
       assert.deepEqual(app.appearanceTabBar.value.map(t => t.icon),
-        preview ? ['home', 'service', 'order', 'profile'] : ['feedback'])
+        preview ? ['home', 'service', 'order', 'profile'] : ['people'])
     }
   }
 })
@@ -124,8 +124,23 @@ test('旧缓存仅沿用有效外观及导航，旧订单和服务入口不会�
     { icon: 'order', label: '订单', url: '/pages/orders/index', link_type: 'tab' },
   ]
   for (const appearance of ['A', 'B', 'C']) {
-    const result = normalizePresentation({ appearance, tab_bar: [...old, feedback, nativeTabs[1]] })
-    assert.deepEqual(result, { appearance, tab_bar: [feedback, nativeTabs[1]] })
+    const result = normalizePresentation({ appearance, tab_bar: [...old, people, nativeTabs[1]] })
+    assert.deepEqual(result, { appearance, tab_bar: [people, nativeTabs[1]] })
   }
   assert.deepEqual(normalizePresentation({ appearance: 'unknown', tab_bar: old }), { appearance: 'A', tab_bar: nativeTabs })
+})
+
+test('旧版的反馈入口不会因改名变成陪诊师，服务者底栏只接受工作台的固定目标', () => {
+  const old = { icon: 'feedback', url: '/pages/ucenter/feedback', label: '陪诊师', link_type: 'page' }
+  assert.deepEqual(normalizePresentation({ tab_bar: [old] }).tab_bar, nativeTabs)
+  const work = { key: 'work', label: '首页' }
+  const mine = { key: 'mine', label: '个人中心' }
+  for (const appearance of ['A', 'B', 'C']) {
+    const config = { appearance, tab_bar: [people], staff_tab_bar: [mine, { ...work, url: '/not-a-route' }] }
+    assert.deepEqual(normalizePresentation(config), { appearance, tab_bar: [people], staff_tab_bar: [mine, work] })
+    for (const extra of [mine, { key: 'free', label: '自由' }, null, { key: 'invitations', label: '' }]) {
+      assert.equal(normalizePresentation({ ...config, staff_tab_bar: [mine, work, extra] }).staff_tab_bar, undefined)
+    }
+    assert.equal(normalizePresentation({ ...config, staff_tab_bar: [work] }).staff_tab_bar, undefined)
+  }
 })

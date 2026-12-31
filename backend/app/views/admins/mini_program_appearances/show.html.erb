@@ -39,38 +39,26 @@
               <% end %>
             </div>
           </fieldset>
+          <% staff_active = @presentation.errors[:base].any? { |message| message.include?("服务者端") } %>
           <fieldset class="d-flex flex-column">
-            <legend class="subheader mb-3">底部导航</legend>
-            <div class="row gx-3 small text-secondary d-none d-sm-flex pb-2" aria-hidden="true">
-              <span class="col-3">入口</span><span class="col-4">显示名称</span><span class="col-2">排序</span><span class="col-3 text-center">显示状态</span>
+            <legend class="visually-hidden">底部导航</legend>
+            <div class="nav nav-pills align-items-center gap-1 mb-3" role="tablist" aria-label="底部导航">
+              <span class="subheader me-auto" aria-hidden="true">底部导航</span>
+              <% { "user" => "用户端", "staff" => "服务者端" }.each do |side, label| %>
+                <% active = (side == "staff") == staff_active %>
+                <button type="button" id="<%= side %>-tab" class="<%= class_names("nav-link", active: active) %>" role="tab"
+                  data-bs-toggle="tab" data-bs-target="#<%= side %>-navigation" aria-controls="<%= side %>-navigation"
+                  aria-selected="<%= active %>" tabindex="<%= active ? 0 : -1 %>"><%= label %></button>
+              <% end %>
             </div>
-            <% icons = { "home" => :home, "service" => :stethoscope, "order" => :templates, "feedback" => :send, "profile" => :user } %>
-            <% MiniProgramPresentation::TABS.each do |key, tab| %>
-              <% tab_title = tab.label %>
-              <% row = @presentation.tabs&.fetch(key, {}) || {} %>
-              <% name = "presentation[tabs][#{key}]" %>
-              <div class="border-top py-3 py-sm-2 d-flex flex-column justify-content-center flex-grow-1" role="group" aria-label="<%= tab_title %>">
-                <div class="row gx-3 gy-2 align-items-center">
-                  <span class="col-6 col-sm-3 order-first fw-medium d-flex align-items-center gap-2">
-                    <%= render "layouts/admins/icon", name: icons.fetch(key), icon_class: "text-secondary" %><%= tab_title %>
-                  </span>
-                  <div class="col-7 col-sm-4">
-                    <%= label_tag "#{key}-label", "显示名称", class: "form-label d-sm-none" %>
-                    <%= text_field_tag "#{name}[label]", row["label"], id: "#{key}-label", class: "form-control", required: true, maxlength: MiniProgramPresentation::MAX_LABEL, aria: { label: "#{tab_title}的显示名称" } %>
-                  </div>
-                  <div class="col-5 col-sm-2">
-                    <%= label_tag "#{key}-order", "排序", class: "form-label d-sm-none" %>
-                    <%= number_field_tag "#{name}[sort_order]", row["sort_order"], id: "#{key}-order", class: "form-control px-sm-2", required: true, min: 0, max: 999, aria: { label: "#{tab_title}的排序" } %>
-                  </div>
-                  <div class="col-6 col-sm-3 order-first order-sm-last">
-                    <%= fields_for name do |tab_form| %>
-                      <%= render "admins/shared/segments", form: tab_form, field: :enabled, label: "#{tab_title}入口",
-                            choices: { "1" => "显示", "0" => "隐藏" }, value: @presentation.enabled?(key) ? "1" : "0" %>
-                    <% end %>
-                  </div>
-                </div>
+            <div class="tab-content flex-fill d-flex flex-column">
+              <div id="user-navigation" class="<%= class_names("tab-pane flex-fill", active: !staff_active) %>" role="tabpanel" aria-labelledby="user-tab">
+                <%= render "navigation_rows", staff: false, scope: "tabs", definitions: MiniProgramPresentation::TABS, values: @presentation.tabs %>
               </div>
-            <% end %>
+              <div id="staff-navigation" class="<%= class_names("tab-pane flex-fill", active: staff_active) %>" role="tabpanel" aria-labelledby="staff-tab">
+                <%= render "navigation_rows", staff: true, scope: "staff_tabs", definitions: MiniProgramPresentation::STAFF_TABS, values: @presentation.staff_tabs %>
+              </div>
+            </div>
           </fieldset>
         </div>
       </div>

@@ -80,6 +80,9 @@ const shortcuts = computed(() => props.entries || [])
       </view>
     </view>
     <!-- #endif -->
+    <!-- #ifndef PEIZHEN_PREVIEW -->
+    <custom-home-links />
+    <!-- #endif -->
     <custom-catalog home second :category="category" :featured="featured" :directory="directory"
       @select="emit('select', $event)" @service="emit('service', $event)" @retry="emit('retry')" @orders="emit('orders')" />
     <view class="footer">

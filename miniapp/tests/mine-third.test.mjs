@@ -26,7 +26,8 @@ function setup() {
 test('C14 reuses the preview shell and never enters connected builds', () => {
   const live = page.replace(/^[ \t]*(?:\/\/|<!--) #ifdef PEIZHEN_PREVIEW[\s\S]*?^[ \t]*(?:\/\/|<!--) #endif.*$/gm, '')
   assert.doesNotMatch(live, /mine_third|mine-third|MineThird/)
-  assert.match(live, /<mine-first v-if="firstAppearance"/)
+  assert.doesNotMatch(live, /<mine-first|<mine-second|账号与服务/)
+  assert.match(live, /<personal-center[^>]+thirdAppearance \? 'C' : 'B'/)
   assert.match(page, /<mine-third v-else-if="showCare && thirdAppearance"/)
   assert.doesNotMatch(mine, /@\/(store|mock|request)\/|uni\.(request|navigateTo|switchTab)/)
   assert.match(mine, /custom-phone-authorization/)

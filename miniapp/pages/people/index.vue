@@ -41,6 +41,11 @@ function open(p) {
 // #endif
 // #ifndef PEIZHEN_PREVIEW
 import { usePeopleDirectory } from './directory.js'
+import { onLoad } from '@dcloudio/uni-app'
+import { appearanceTabBar } from '@/store/appearance.js'
+const fromTab = ref(false)
+const showBar = computed(() => fromTab.value && appearanceTabBar.value.some(tab => tab.url === '/pages/people/index'))
+onLoad(options => { fromTab.value = options?.tab === '1' })
 const cityProvinces = null
 const {
   rows, filters, selectedSkill, activeFilterIndex, countLabel,
@@ -268,6 +273,7 @@ const {
       @cancel="closeAreas" @confirm="selectArea" />
     <custom-region v-else-if="regions.length > 1" :second="secondAppearance" panel
       :location="location" @close="closeAreas" @select="selectArea" />
+    <custom-appearance-tab-bar v-if="showBar" current="/pages/people/index" />
     <!-- #endif -->
   </view>
 </template>

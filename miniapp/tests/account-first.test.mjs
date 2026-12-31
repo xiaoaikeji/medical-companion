@@ -33,9 +33,10 @@ function page(name, exports, overrides = {}) {
   return { ...ctx, ...vm, hooks, calls }
 }
 
-test('接口 A 使用定稿图位和原组件，未开放入口和体验代码不编入', () => {
-  const mine = live('components/mine_first'), index = live('index'), login = live('login')
-  assert.match(index, /<mine-first v-if="firstAppearance"/)
+test('三个外观使用同一份真实菜单和原组件，未开放入口和体验代码不编入', () => {
+  const mine = live('components/personal_center'), index = live('index'), login = live('login')
+  assert.match(index, /<personal-center[^>]*:theme="firstAppearance \? 'A' : thirdAppearance \? 'C' : 'B'"/)
+  assert.doesNotMatch(index, /<mine-first|<mine-third|class="profile-page"|账号与服务|我的收入/)
   assert.match(index, /@edit="editNickname" @avatar="chooseAvatar" @phone="authorizePhone"/)
   assert.match(mine, /custom-account-avatar/)
   assert.match(mine, /custom-phone-authorization/)
@@ -48,22 +49,20 @@ test('接口 A 使用定稿图位和原组件，未开放入口和体验代码�
   }
   assert.match(index, /openPersonal\('\/pages\/ucenter\/account'\)/)
   assert.match(mine, /live-settings.*emit\('settings'\)/)
-  for (const [source, gate, tap] of [[mine, 'walletEntry', "emit('wallet')"], [index, 'incomeEntry', 'openIncome']]) {
-    const rows = source.match(/<view [^>]+>[^]*?<\/view>/g) || []
-    const wallet = rows.filter(row => row.includes('我的收入'))
-    assert.equal(wallet.length, 1)
-    assert.ok(wallet[0].includes('v-if="' + gate + '"') && wallet[0].includes('@tap="' + tap + '"'))
-    assert.equal(source.split('我的收入').length, 2)
-  }
+  const incomeRows = mine.match(/<view v-if="walletEntry"[^>]*@tap="emit\('wallet'\)"[^>]*>[^]*?我的收入<\/text>/g)
+  assert.equal(incomeRows?.length, 1)
+  assert.equal(mine.split('我的收入').length, 2)
   assert.match(index, /:wallet-entry="personalReady && !!incomeEntry" @wallet="openIncome"/)
   assert.match(index, /if \(incomeEntry.value\) openPersonal\('\/pages\/staff\/income\?tab=summary'\)/)
-  assert.match(mine, /v-if="staffLabel".*emit\('identity'\)/)
+  assert.match(mine, /v-if="staffLabel && roleShortcut" class="live-identity switch"[^]*?emit\('identity'\)/)
+  assert.match(mine, /v-if="staffLabel && !roleShortcut" class="mi live-identity"[^]*?emit\('identity'\)/)
+  assert.match(index, /:role-shortcut="roleShortcut"/)
   assert.match(mine, /careIcons.favorite.*我的收藏/)
   assert.match(index, /@saved="openSaved"/)
-  assert.match(mine, /emit\('orders'\).*我的订单/)
+  assert.match(mine, /emit\('orders'\)[^]*?我的订单/)
   assert.match(index, /@orders="openMyOrders"/)
-  assert.match(index, /@tap="openMyOrders"/)
-  assert.match(mine, /familyReady[\s\S]*careIcons.person[\s\S]*常用就诊人/)
+  assert.doesNotMatch(index, /@tap="openMyOrders"/)
+  assert.match(mine, /familyReady[\s\S]*tabbar\/b-profile\.svg[\s\S]*常用就诊人/)
   assert.match(index, /:family-ready="familyReady" @family="openFamily"/)
   for (const name of ['person','favorite','about','arrow','mobile','document']) assert.ok(readFileSync(new URL('..' + careIcons[name], import.meta.url)).length)
 })
@@ -201,9 +200,9 @@ test('收藏入口校验账号和应用，打开失败允许重试，连点只�
 })
 
 test('仅已确认的账号能从我的进入四类权益，不传入账号、金额或未开放的购买动作', () => {
-  assert.match(live('components/mine_first'), /emit\('member', link\.tab\)/)
+  assert.match(live('components/personal_center'), /emit\('member', link\.tab\)/)
   assert.match(live('index'), /@member="openBenefit"/)
-  assert.match(live('index'), /@tap="openBenefit\(link.tab\)"/)
+  assert.doesNotMatch(live('index'), /@tap="openBenefit\(link.tab\)"/)
   for (const first of [true, false]) {
     const calls = []
     const p = page('index', 'openBenefit, benefitLinks', {
@@ -247,18 +246,30 @@ test('三种外观共用登录后订单入口，连点只开一次，只传列�
 })
 
 test('三套我的菜单共用本应用可用项、顺序和图标，独立于首页与登录后的个人入口', () => {
-  const p = page('index', 'serviceLinks, accountLinks')
+  const p = page('index', 'accountLinks')
   const links = ['contact', 'none', 'webview', 'tab', 'contact'].map((link_type, i) => ({
     id: 8 - i, name: '机构服务' + i, link_type, image_url: i === 0 ? 'custom.png' : undefined,
     url: i === 2 ? 'https://example.invalid' : i === 3 ? '/pages/ucenter/index' : '',
   }))
   p.pageLinks.value = { profile_menu: links, home_banner: [links[0]] }
-  assert.equal(p.serviceLinks, p.accountLinks)
-  assert.deepEqual(Array.from(p.serviceLinks.value, row => row.id), [8, 7, 6, 5, 4])
-  assert.equal(p.serviceLinks.value[0].icon, 'custom.png')
-  assert.ok(p.serviceLinks.value.every(row => row.icon))
-  assert.match(live('components/mine_first'), /configured-menu[^}]*grid-template-columns:repeat\(4,minmax\(0,1fr\)\)/)
-  assert.match(live('index'), /service in serviceLinks[^]*:src="service.icon"/)
+  assert.deepEqual(Array.from(p.accountLinks.value, row => row.id), [8, 7, 6, 5, 4])
+  assert.equal(p.accountLinks.value[0].icon, 'custom.png')
+  assert.ok(p.accountLinks.value.every(row => row.icon))
+  const center = live('components/personal_center')
+  assert.match(live('index'), /:links="accountLinks"/)
+  assert.match(center, /v-for="\(link, i\) in links"[^]*<custom-page-link :link="link">[^]*class="mi"[^]*:src="link.icon"/)
+  assert.match(center, /\.items \.mi \{[^}]*border-bottom/)
+  assert.doesNotMatch(center, /\.theme-B \.mi \{[^}]*flex-direction:column|\.pair |\.triple /)
+  assert.match(center, /\.theme-B \.hero \.perk,\.theme-B \.oentry \{ flex:0 0 25%/)
+  assert.match(live('index'), /profile\/return-home\.svg/)
+  assert.match(readFileSync(new URL('../static/care/profile/return-home.svg', import.meta.url), 'utf8'), /fill="none"/)
+  assert.match(center, /v-for="link in orderLinks"[^]*emit\('orders', link.status\)/)
+  for (const key of ['pending_payment', 'scheduled', 'in_service', 'completed']) assert.ok(center.includes("status: '" + key + "'"))
+  assert.match(center, /v-if="member && theme !== 'B'"/)
+  assert.match(center, /v-if="member && theme === 'B'"/)
+  assert.match(center, /class="section items"/)
+  assert.equal((center.match(/class="items"/g) || []).length, 2)
+  assert.equal((center.match(/class="logout"/g) || []).length, 1)
   p.pageLinks.value = { profile_menu: [], home_banner: links }
-  assert.equal(p.serviceLinks.value.length, 0)
+  assert.equal(p.accountLinks.value.length, 0)
 })

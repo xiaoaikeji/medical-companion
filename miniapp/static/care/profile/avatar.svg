@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <defs>
+    <linearGradient id="sky" x2=".25" y2="1"><stop stop-color="#fff9dd"/><stop offset="1" stop-color="#ffe2a7"/></linearGradient>
+    <radialGradient id="face" cx=".46" cy=".3" r=".73"><stop offset=".52" stop-color="#fff"/><stop offset="1" stop-color="#f2e7cd"/></radialGradient>
+    <linearGradient id="leaf" x2=".7" y2="1"><stop stop-color="#98dca0"/><stop offset="1" stop-color="#2c9f7c"/></linearGradient>
+  </defs>
+  <circle cx="50" cy="50" r="50" fill="url(#sky)"/>
+  <path d="M18 100Q20 75 49 75T84 100" fill="url(#leaf)"/>
+  <path d="M50 36Q49 13 25 15Q26 32 50 32Q51 10 74 9Q72 29 50 30" fill="url(#leaf)"/>
+  <path d="M15 61Q16 27 50 27Q84 27 85 61Q86 83 50 83Q14 83 15 61" fill="url(#face)"/>
+  <g fill="#28453e"><ellipse cx="36" cy="55" rx="3.2" ry="4.6"/><ellipse cx="64" cy="55" rx="3.2" ry="4.6"/></g>
+  <path d="M44 61Q50 69 56 61" stroke="#28453e" fill="none" stroke-linecap="round" stroke-width="2.8"/>
+  <g fill="#ffb294"><ellipse cx="26" cy="63" rx="5.5" ry="3.6"/><ellipse cx="74" cy="63" rx="5.5" ry="3.6"/></g>
+  <path d="M50 98C26 85 44 75 50 84C56 75 74 85 50 98" fill="#ff8468"/>
+  <circle cx="36" cy="92" r="6" fill="#fff"/><circle cx="64" cy="92" r="6" fill="#fff"/>
+</svg>

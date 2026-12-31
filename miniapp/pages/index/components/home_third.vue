@@ -38,7 +38,9 @@ watch(() => props.cards, () => { missing.value = {} })
           hover-class="press" @tap="canChoose && emit('choose')">
           <view class="pin" /><text class="city-text">{{ cityText }}</text><view v-if="canChoose" class="caret" />
         </view>
+        <!-- #ifdef PEIZHEN_PREVIEW -->
         <text class="wordmark">{{ appName }}</text>
+        <!-- #endif -->
         <view v-if="regions.length" class="prices" aria-role="button" hover-class="press" @tap="emit('prices')"><text class="coin">¥</text>服务价格</view>
       </view>
       <!-- #ifdef PEIZHEN_PREVIEW -->
@@ -89,6 +91,9 @@ watch(() => props.cards, () => { missing.value = {} })
       </view>
       <!-- #endif -->
     </view>
+    <!-- #ifndef PEIZHEN_PREVIEW -->
+    <custom-home-links :has-directory="!!regions.length" />
+    <!-- #endif -->
     <view class="catalog">
       <view v-if="notice" class="empty sub">{{ notice }}</view>
       <view v-if="tabs.length" class="choices" role="tablist">
@@ -263,4 +268,7 @@ watch(() => props.cards, () => { missing.value = {} })
 .links .link-item + .link-item::before { content:''; margin-left:-22rpx; margin-right:22rpx; height:20rpx; border-left:1px solid #cfd4d6; }
 .lab { min-height:40px; }
 .press { opacity:.72; }
+/* #ifndef PEIZHEN_PREVIEW */
+.mast { grid-template-columns: 1fr auto; height: 88rpx; }
+/* #endif */
 </style>

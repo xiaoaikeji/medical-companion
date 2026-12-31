@@ -1,0 +1,39 @@
+<div class="row gx-3 small text-secondary d-none d-sm-flex pb-2" aria-hidden="true">
+  <span class="col-3">入口</span><span class="col-4">显示名称</span><span class="col-2">排序</span><span class="col-3 text-center">显示状态</span>
+</div>
+<% icons = { "home" => :home, "service" => :stethoscope, "order" => :templates, "people" => :users, "work" => :home, "invitations" => :send, "appointments" => :templates, "mine" => :user, "profile" => :user } %>
+<% definitions.each do |key, tab| %>
+  <% tab_title = tab.label %>
+  <% row = values&.fetch(key, {}) || {} %>
+  <% name = "presentation[#{scope}][#{key}]" %>
+  <div class="border-top py-3 py-sm-2 d-flex flex-column justify-content-center flex-grow-1" data-nav-row role="group" aria-label="<%= tab_title %>">
+    <div class="row gx-3 gy-2 align-items-center">
+      <span class="col-6 col-sm-3 order-first fw-medium d-flex align-items-center gap-2">
+        <%= render "layouts/admins/icon", name: icons.fetch(key), icon_class: "text-secondary" %><%= tab_title %>
+      </span>
+      <div class="col-7 col-sm-4">
+        <%= label_tag "#{key}-label", "显示名称", class: "form-label d-sm-none" %>
+        <%= text_field_tag "#{name}[label]", row["label"], id: "#{key}-label", class: "form-control", required: true, maxlength: MiniProgramPresentation::MAX_LABEL, aria: { label: "#{tab_title}的显示名称" } %>
+      </div>
+      <div class="col-5 col-sm-2">
+        <%= label_tag "#{key}-order", "排序", class: "form-label d-sm-none" %>
+        <%= number_field_tag "#{name}[sort_order]", row["sort_order"], id: "#{key}-order", class: "form-control px-sm-2", required: true, min: 0, max: 999, aria: { label: "#{tab_title}的排序" } %>
+      </div>
+      <div class="col-6 col-sm-3 order-first order-sm-last">
+        <% if staff && MiniProgramPresentation::FIXED_STAFF.include?(key) %>
+          <%= hidden_field_tag "#{name}[enabled]", "1" %>
+          <div class="text-center text-secondary py-2">固定显示</div>
+        <% else %>
+          <%= fields_for name do |tab_form| %>
+            <%= render "admins/shared/segments", form: tab_form, field: :enabled, label: "#{tab_title}入口",
+                  choices: { "1" => "显示", "0" => "隐藏" }, value: @presentation.enabled?(key, values) ? "1" : "0" %>
+          <% end %>
+        <% end %>
+      </div>
+    </div>
+  </div>
+<% end %>
+<div class="mt-2 rounded bg-secondary-lt py-2 px-1 align-items-center" data-nav-preview hidden>
+  <span class="small text-secondary text-nowrap d-none d-sm-block mx-3">底栏预览</span>
+  <div role="list" aria-label="底栏预览" aria-live="polite" class="d-flex flex-fill text-center overflow-hidden"></div>
+</div>

@@ -31,6 +31,9 @@ export const customAppearance = computed(() => !firstAppearance.value)
 export const appearanceClass = computed(() => thirdAppearance.value ? 'appearance-themed appearance-c' : customAppearance.value ? 'appearance-themed' : '')
 export const pausedAppearanceClass = shallowRef('')
 export const appearanceTabBar = computed(() => presentation.value.tab_bar)
+// #ifndef PEIZHEN_PREVIEW
+export const staffTabBar = computed(() => presentation.value.staff_tab_bar)
+// #endif
 export const homeTabHidden = computed(() => !appearanceTabBar.value.some(tab => tab.icon === 'home'))
 export const customTabBar = computed(() => needsCustomTabBar(presentation.value))
 

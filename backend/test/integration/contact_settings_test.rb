@@ -24,6 +24,6 @@ class ContactSettingsTest < ActionDispatch::IntegrationTest
     get public_path
     assert_equal true, response.parsed_body.dig("contact", "consult_requires_login")
     assert_equal "https://work.weixin.qq.com/kfid/xyz", response.parsed_body.dig("contact", "consult_url")
-    assert_equal %w[appearance appid contact links nickname organization provider status tab_bar], response.parsed_body.keys.sort
+    assert_equal %w[appearance appid contact links nickname organization provider staff_tab_bar status tab_bar], response.parsed_body.keys.sort
   end
 end

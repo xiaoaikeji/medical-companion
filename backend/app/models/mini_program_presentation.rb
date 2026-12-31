@@ -7,9 +7,17 @@ class MiniProgramPresentation
     "home" => Tab.new("/pages/index/index", "首页", "tab", 0, true),
     "service" => Tab.new("/pages/service/index", "服务", "page", 5, false),
     "order" => Tab.new("/pages/orders/index", "订单", "page", 10, false),
-    "feedback" => Tab.new("/pages/ucenter/feedback", "意见反馈", "page", 15, false),
+    "people" => Tab.new("/pages/people/index", "陪诊师", "page", 15, false),
     "profile" => Tab.new("/pages/ucenter/index", "我的", "tab", 20, true)
   }.freeze
+  # 服务者端在工作台内部切页，不接受客户端指定路径或业务动作。
+  STAFF_TABS = {
+    "work" => Tab.new(nil, "工作台", nil, 0, true),
+    "invitations" => Tab.new(nil, "接单", nil, 5, true),
+    "appointments" => Tab.new(nil, "服务订单", nil, 10, true),
+    "mine" => Tab.new(nil, "我的", nil, 20, true)
+  }.freeze
+  FIXED_STAFF = %w[work mine].freeze
   MAX_LABEL = 12
   # 只供旧版管理表单校验与历史设置保留。各端首页图片统一取自页面配置，不再发布项目推广。
   BANNER_TEXT = { "line_one" => [ "第一行标题", 11 ], "line_two" => [ "第二行标题", 11 ],
@@ -23,25 +31,33 @@ class MiniProgramPresentation
   HOME_SHORTCUTS = { "half_day_service_id" => "半天陪诊", "agency" => "代办服务", "care" => "护理服务", "family" => "长者陪伴" }.freeze
   # 原 B 横幅没有按钮文字，合并时补一个。
   DEFAULT_BUTTON = "查看详情"
-  attr_accessor :appearance, :tabs, :service_banner, :service_shortcuts, :second_banner, :second_shortcuts,
+  attr_accessor :appearance, :tabs, :staff_tabs, :service_banner, :service_shortcuts, :second_banner, :second_shortcuts,
     :home_promo, :home_shortcuts, :home_saved
 
   def self.shortcut_categories
     Category.where(kind: "service", parent_id: nil, state: "active")
   end
 
-  def self.for(app)
-    stored = app.page_presentation
-    saved_tabs = stored.fetch("tabs", {})
-    rows = TABS.to_h do |key, tab|
-      row = saved_tabs.fetch(key) do
+  def self.rows(definitions, saved)
+    definitions.to_h do |key, tab|
+      row = saved.fetch(key) do
         { "label" => tab.label, "enabled" => tab.default_enabled, "sort_order" => tab.sort_order }
       end
       [ key, row ]
     end
+  end
+
+  def self.for(app)
+    stored = app.page_presentation
+    user_rows = rows(TABS, stored.fetch("tabs", {}))
+    # 旧版可能只打开了反馈。保留其余入口的原名与顺序，不把旧反馈重定向给陪诊师。
+    if user_rows.values.none? { |row| row["enabled"] }
+      %w[home profile].each { |key| user_rows[key] = user_rows[key].merge("enabled" => true) }
+    end
+    staff_rows = rows(STAFF_TABS, stored.fetch("staff_tabs", {}))
     home_saved = stored.key?("home_promo") || stored.key?("home_shortcuts")
     home_promo, home_shortcuts = home_saved ? stored.values_at("home_promo", "home_shortcuts") : legacy_home(stored)
-    new(appearance: stored.fetch("appearance", "A"), tabs: rows, home_saved: home_saved,
+    new(appearance: stored.fetch("appearance", "A"), tabs: user_rows, staff_tabs: staff_rows, home_saved: home_saved,
       home_promo: home_promo.is_a?(Hash) ? home_promo : {},
       home_shortcuts: home_shortcuts.is_a?(Hash) ? home_shortcuts : {},
       service_banner: stored["service_banner"].is_a?(Hash) ? stored["service_banner"] : {},
@@ -155,43 +171,61 @@ class MiniProgramPresentation
   end
   validate do
     errors.add(:base, "请选择有效的外观") unless APPEARANCES.include?(appearance)
-    unless tabs.is_a?(Hash) && tabs.keys.sort == TABS.keys.sort
-      errors.add(:base, "请填写完整的底部导航")
-      next
-    end
-    TABS.each do |key, tab|
-      row = tabs[key]
-      unless row.is_a?(Hash) && [ true, false, "1", "0" ].include?(row["enabled"]) &&
-          row["label"].is_a?(String) && row["label"].strip.length.in?(1..MAX_LABEL) &&
-          row["sort_order"].to_s.match?(/\A\d{1,3}\z/)
-        errors.add(:base, "#{tab.label}的名称须为 1 至 #{MAX_LABEL} 个字符，排序须为 0 至 999 的整数")
-      end
-    end
-    errors.add(:base, "请至少显示一个底部导航入口") if errors.empty? && TABS.keys.none? { |key| enabled?(key) }
+    validate_bar(tabs, TABS, "用户端")
+    validate_bar(staff_tabs, STAFF_TABS, "服务者端")
   end
 
-  def enabled?(key) = [ true, "1" ].include?(tabs&.dig(key, "enabled"))
+  def enabled?(key, rows = tabs) = [ true, "1" ].include?(rows&.dig(key, "enabled"))
 
   def settings
-    rows = tabs.to_h do |key, row|
-      [ key, { "label" => row.fetch("label").strip, "sort_order" => row.fetch("sort_order").to_i, "enabled" => enabled?(key) } ]
-    end
-    result = { "appearance" => appearance, "tabs" => rows }.merge(legacy_settings)
+    result = { "appearance" => appearance, "tabs" => saved_bar(tabs), "staff_tabs" => saved_bar(staff_tabs) }.merge(legacy_settings)
     result.merge!("home_promo" => home_promo.to_h, "home_shortcuts" => home_shortcuts.to_h) if home_configured?
     result
   end
 
   def public_values
-    visible = TABS.keys.select { |key| enabled?(key) }
-    ordered = visible.sort_by { |key| [ tabs.fetch(key).fetch("sort_order"), TABS.keys.index(key) ] }
-    tab_bar = ordered.map do |key|
+    tab_bar = visible_keys(tabs, TABS).map do |key|
       tab = TABS.fetch(key)
       { label: tabs.fetch(key).fetch("label"), url: tab.url, link_type: tab.link_type, icon: key }
     end
-    { appearance: appearance, tab_bar: tab_bar }
+    staff_bar = visible_keys(staff_tabs, STAFF_TABS).map do |key|
+      { key: key, label: staff_tabs.fetch(key).fetch("label") }
+    end
+    { appearance: appearance, tab_bar: tab_bar, staff_tab_bar: staff_bar }
   end
 
   private
+
+  def visible_keys(rows, definitions)
+    definitions.keys.select { |key| enabled?(key, rows) }
+      .sort_by { |key| [ rows.fetch(key).fetch("sort_order"), definitions.keys.index(key) ] }
+  end
+
+  def saved_bar(rows)
+    rows.to_h do |key, row|
+      [ key, { "label" => row.fetch("label").strip, "sort_order" => row.fetch("sort_order").to_i, "enabled" => enabled?(key, rows) } ]
+    end
+  end
+
+  def validate_bar(rows, definitions, side)
+    unless rows.is_a?(Hash) && rows.keys.sort == definitions.keys.sort
+      errors.add(:base, "请填写完整的#{side}底部导航")
+      return
+    end
+    definitions.each do |key, tab|
+      row = rows[key]
+      unless row.is_a?(Hash) && [ true, false, "1", "0" ].include?(row["enabled"]) &&
+          row["label"].is_a?(String) && row["label"].strip.length.in?(1..MAX_LABEL) &&
+          row["sort_order"].to_s.match?(/\A\d{1,3}\z/)
+        errors.add(:base, "#{side}「#{tab.label}」的名称须为 1 至 #{MAX_LABEL} 个字符，排序须为 0 至 999 的整数")
+        return
+      end
+      if definitions == STAFF_TABS && FIXED_STAFF.include?(key) && !enabled?(key, rows)
+        errors.add(:base, "服务者端「#{tab.label}」须保留")
+      end
+    end
+    errors.add(:base, "请至少显示一个底部导航入口") if definitions.keys.none? { |key| enabled?(key, rows) }
+  end
 
   def legacy_settings
     { "service_banner" => service_banner, "service_shortcuts" => service_shortcuts,

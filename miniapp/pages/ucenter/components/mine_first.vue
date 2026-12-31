@@ -3,28 +3,16 @@ import { careIcons } from '@/config/care-icons.js'
 
 let previewMenu = false
 let guestNote = '登录后可查看本人资料和管理手机号。'
-// #ifdef PEIZHEN_PREVIEW
 previewMenu = true
 guestNote = '登录后查看订单与权益'
-// #endif
 defineProps({
   account: Object, epoch: [Number, String], back: Boolean, showBar: { type: Boolean, default: true },
   familyReady: Boolean, links: Array, saving: Boolean, binding: Boolean, benefits: Array,
-  // #ifndef PEIZHEN_PREVIEW
-  staffLabel: String, walletEntry: Boolean,
-  // #endif
-  // #ifdef PEIZHEN_PREVIEW
   appName: String, cards: Array, shortcuts: Array, rolePanel: Boolean, scenarios: Array,
-  // #endif
 })
 const emit = defineEmits([
   'login', 'logout', 'edit', 'avatar', 'phone', 'denied', 'failed', 'family', 'saved', 'member', 'orders',
-  // #ifndef PEIZHEN_PREVIEW
-  'settings', 'identity', 'wallet',
-  // #endif
-  // #ifdef PEIZHEN_PREVIEW
   'roles', 'dismiss', 'staff', 'cards', 'card', 'join', 'income', 'scenario',
-  // #endif
 ])
 </script>
 
@@ -36,38 +24,24 @@ const emit = defineEmits([
         <custom-account-avatar :key="epoch" :guest="!account" :src="account ? account.avatar : ''" :disabled="saving" @login="emit('login')" @choose="emit('avatar', $event)" />
         <view class="umeta">
           <view class="uname">{{ account ? account.nickname : '点击登录' }}</view>
-          <!-- #ifdef PEIZHEN_PREVIEW -->
           <view v-if="account && account.allowed" class="role-caption">
             <text>用户端</text>
             <text class="member-link" aria-role="button" hover-class="touch" @tap.stop="emit('member')">{{ account.level }} ›</text>
           </view>
-          <!-- #endif -->
           <view v-if="!account || !account.allowed" class="usub">{{ account ? '完善资料，享受专属服务' : guestNote }}</view>
         </view>
-        <!-- #ifdef PEIZHEN_PREVIEW -->
         <view v-if="account && account.allowed" class="role-switch" aria-role="button" hover-class="role-pressed"
           :hover-start-time="0" @tap.stop="emit('roles')">
           <view class="role-face"><image :src="careIcons.swap" aria-hidden="true" />进入工作台</view>
         </view>
         <view v-else-if="account" class="ubadge" hover-class="touch" @tap.stop="emit('member')">{{account.level}}</view>
-        <!-- #endif -->
       </view>
-      <!-- #ifdef PEIZHEN_PREVIEW -->
       <view v-if="account" class="ustats">
         <view class="ustat" hover-class="touch" @tap="emit('member', 'coupons')"><text class="b">{{account.coupons}}</text><text class="span">优惠券</text></view><view class="udiv" />
         <view class="ustat" hover-class="touch" @tap="emit('cards')"><text class="b">{{ cards.length }}</text><text class="span">我的卡券</text></view><view class="udiv" />
         <view class="ustat" hover-class="touch" @tap="emit('member', 'points')"><text class="b">{{account.points}}</text><text class="span">积分</text></view>
       </view>
-      <!-- #endif -->
-      <!-- #ifndef PEIZHEN_PREVIEW -->
-      <view v-if="account && benefits?.length" class="ustats">
-        <view v-for="link in benefits" :key="link.tab" class="ustat" hover-class="touch" aria-role="button" @tap="emit('member', link.tab)">
-          <image class="benefit-icon" :src="link.icon" mode="aspectFit" /><text class="span">{{ link.title }}</text>
-        </view>
-      </view>
-      <!-- #endif -->
     </view>
-    <!-- #ifdef PEIZHEN_PREVIEW -->
     <template v-if="account">
       <view class="bc-panel sec">
         <view class="sh" hover-class="touch" aria-role="button" @tap="emit('orders', '全部')"><view class="st">我的订单</view><view class="smore">全部订单 {{account.orders}} ›</view></view>
@@ -90,16 +64,11 @@ const emit = defineEmits([
         </view>
       </view>
     </template>
-    <!-- #endif -->
     <view v-if="account && (previewMenu || familyReady)" class="bc-panel sec menu">
-      <!-- #ifndef PEIZHEN_PREVIEW -->
-      <view class="mi" hover-class="touch" aria-role="button" @tap="emit('orders')"><image class="art" :src="careIcons.calendar" /><text class="mn">我的订单</text><image class="marrow" :src="careIcons.arrow" /></view>
-      <!-- #endif -->
       <view class="mi family" hover-class="touch" @tap="emit('family')"><image class="art" :src="careIcons.person" /><text class="mn">常用就诊人</text><text class="mdesc">管理家人就诊信息</text><image class="marrow" :src="careIcons.arrow" /></view>
       <view class="mi saved end" hover-class="touch" @tap="emit('saved')"><image class="art" :src="careIcons.favorite" /><text class="mn">我的收藏</text><image class="marrow" :src="careIcons.arrow" /></view>
     </view>
     <view v-if="previewMenu || links.length" class="bc-panel sec menu">
-      <!-- #ifdef PEIZHEN_PREVIEW -->
       <view v-if="account && account.identity.title" class="mi join" hover-class="touch" @tap="emit('join')">
         <image class="art" :src="careIcons.shield" /><text class="mn">{{ account.identity.title }}</text><text class="mbadge">{{ account.identity.badge }}</text><image class="marrow" :src="careIcons.arrow" />
       </view>
@@ -107,8 +76,6 @@ const emit = defineEmits([
       <custom-consultation><view class="mi" hover-class="touch"><image class="art" :src="careIcons.support" /><text class="mn">联系客服</text><image class="marrow" :src="careIcons.arrow" /></view></custom-consultation>
       <navigator class="mi" hover-class="touch" url="/pages/ucenter/organization"><image class="art" :src="careIcons.about" /><text class="mn">关于{{ appName }}</text><image class="marrow" :src="careIcons.arrow" /></navigator>
       <navigator class="mi" hover-class="touch" :class="{ end: !links.length }" url="/pages/ucenter/feedback"><image class="art" :src="careIcons.document" /><text class="mn">意见反馈</text><image class="marrow" :src="careIcons.arrow" /></navigator>
-      <!-- #endif -->
-      <!-- #ifdef PEIZHEN_PREVIEW -->
       <custom-page-link v-for="(link,i) in links" :key="link.id" :link="link">
         <view class="mi" :class="{ end: i === links.length - 1 }" :hover-class="link.link_type === 'none' ? 'none' : 'touch'">
           <image v-if="link.icon" class="art" :src="link.icon" mode="aspectFit" />
@@ -116,40 +83,15 @@ const emit = defineEmits([
           <image v-if="previewMenu || link.link_type !== 'none'" class="marrow" :src="careIcons.arrow" />
         </view>
       </custom-page-link>
-      <!-- #endif -->
-      <!-- #ifndef PEIZHEN_PREVIEW -->
-      <view class="configured-menu">
-        <custom-page-link v-for="link in links" :key="link.id" :link="link">
-          <view class="menu-item" :hover-class="link.link_type === 'none' ? 'none' : 'touch'">
-            <image class="art" :src="link.icon" mode="aspectFit" />
-            <text>{{ link.name }}</text>
-          </view>
-        </custom-page-link>
-      </view>
-      <!-- #endif -->
     </view>
     <view v-if="account && (previewMenu || account.ready)" class="bc-panel sec menu">
       <custom-phone-authorization :key="epoch" label="验证账号手机" :disabled="binding" @authorized="emit('phone', $event)"
         @denied="emit('denied')" @failed="emit('failed')">
         <view class="mi phone" hover-class="touch"><image class="art" :src="careIcons.mobile" /><text class="mn">{{binding ? '正在验证…' : account.hasMobile ? '更换手机号' : '绑定手机号'}}</text></view>
       </custom-phone-authorization>
-      <!-- #ifdef PEIZHEN_PREVIEW -->
       <view class="mi end" hover-class="touch" @tap="emit('edit')"><image class="art" :src="careIcons.settings" /><text class="mn">账号设置</text><image class="marrow" :src="careIcons.arrow" /></view>
-      <!-- #endif -->
-      <!-- #ifndef PEIZHEN_PREVIEW -->
-      <view v-if="walletEntry" class="mi live-wallet" aria-role="button" hover-class="touch" @tap="emit('wallet')">
-        <image class="art" :src="careIcons.work" /><text class="mn">我的收入</text><image class="marrow" :src="careIcons.arrow" />
-      </view>
-      <view v-if="staffLabel" class="mi live-identity" aria-role="button" hover-class="touch" @tap="emit('identity')">
-        <image class="art" :src="careIcons.work" /><text class="mn">{{ staffLabel }}</text><image class="marrow" :src="careIcons.arrow" />
-      </view>
-      <view class="mi end live-settings" aria-role="button" hover-class="touch" @tap="emit('settings')">
-        <image class="art" :src="careIcons.settings" /><text class="mn">账号设置</text><image class="marrow" :src="careIcons.arrow" />
-      </view>
-      <!-- #endif -->
     </view>
     <view v-if="account" class="logout" @tap="emit('logout')">退出登录</view>
-    <!-- #ifdef PEIZHEN_PREVIEW -->
     <picker :range="scenarios" @change="emit('scenario', $event.detail.value)"><view class="tools">开发预览 · 测试场景与外观</view></picker>
     <custom-panel v-if="rolePanel && account && account.allowed" title="切换身份" @close="emit('dismiss')">
       <view class="identity-row current-role" aria-disabled="true">
@@ -163,7 +105,6 @@ const emit = defineEmits([
         <text class="bc-link">进入工作台</text><image class="identity-icon arrow" :src="careIcons.arrow" aria-hidden="true" />
       </view>
     </custom-panel>
-    <!-- #endif -->
     <custom-appearance-tab-bar v-if="showBar" current="/pages/ucenter/index" />
   </view>
 </template>
@@ -219,11 +160,6 @@ const emit = defineEmits([
 .citem .cid { font-size:11px; color:#637b6e; margin-top:3px; }
 .citem .ca { width:12px; height:12px; opacity:.5 }
 .menu { padding:4px 12px }
-/* #ifndef PEIZHEN_PREVIEW */
-.configured-menu { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:16px 4px; padding:10px 0; }
-.menu-item { display:flex; flex-direction:column; align-items:center; gap:7px; font-size:13px; line-height:18px; text-align:center; overflow-wrap:anywhere; }
-.menu-item .art { width:25px; height:25px; }
-/* #endif */
 .mi { display:flex; align-items:center; min-height:49px; border-bottom:1px solid #edf2ef; }
 .mi.end { border:none }
 .mi .art { width:21px; height:21px; margin-right:9px }

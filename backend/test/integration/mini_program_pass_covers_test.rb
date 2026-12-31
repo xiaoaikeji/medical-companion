@@ -63,7 +63,7 @@ class MiniProgramPassCoversTest < ActionDispatch::IntegrationTest
     no_writes do
       post base + "pass_purchases/#{order.id}/payment/query", params: { number: order.number }, headers: @auth, as: :json
       assert_response :ok
-      assert_equal({ "id" => order.id, "number" => order.number, "state" => "paid", "due" => 0 }, response.parsed_body)
+      assert_equal({ "id" => order.id, "number" => order.number, "state" => "paid", "due" => 0, "retry_allowed" => false }, response.parsed_body)
     end
   end
 

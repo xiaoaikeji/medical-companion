@@ -65,7 +65,7 @@ function icon(item) {
   if (thirdBar.value) return base + 'c-' + item.icon + '.svg'
   const name = item.icon + (activeTab(item) ? '-active' : '')
   if (secondBar.value) return base + 'b-' + name + '.svg'
-  return base + name + (item.icon === 'feedback' ? '.svg' : '.png')
+  return base + name + (item.icon === 'people' ? '.svg' : '.png')
 }
 </script>
 

@@ -8,8 +8,8 @@ import { locationPoint } from '@/utils/location.js'
 import { organizationProfile, pageLinks } from '@/store/app-configuration.js'
 import { appearanceClass, customTabBar, homeTabHidden, thirdAppearance } from '@/store/appearance.js'
 
-import MineFirst from './components/mine_first.vue'
 // #ifdef PEIZHEN_PREVIEW
+import MineFirst from './components/mine_first.vue'
 import MineThird from './components/mine_third.vue'
 import MineSecond from './components/mine_second.vue'
 import {
@@ -123,11 +123,12 @@ function changeScenario(index) {
 // #ifndef PEIZHEN_PREVIEW
 import { isSessionAppCurrent } from '@/store/session.js'
 let openingPersonal = false
+import PersonalCenter from './components/personal_center.vue'
 import { firstAppearance } from '@/store/appearance.js'
 import { configurationStatus } from '@/store/app-configuration.js'
 import { careIcons } from '@/config/care-icons.js'
 import { useStaffEntry } from './staff-entry.js'
-const { entryLabel, incomeEntry, switching, enterWorkbench } = useStaffEntry()
+const { entryLabel, roleShortcut, incomeEntry, switching, enterWorkbench } = useStaffEntry()
 // #endif
 const myPage = '/pages/ucenter/index'
 const choosingNickname = ref(false)
@@ -166,10 +167,10 @@ watch(() => profile.value?.user_no, closeNickname)
 // #ifdef PEIZHEN_PREVIEW
 const serviceLinks = computed(() => pageLinks.value.profile_menu.filter(link =>
   link?.link_type !== 'location' || locationPoint(organizationProfile.value)))
-// #endif
 const phoneLabel = computed(() => profile.value?.mobile ? '尾号 ' + profile.value.mobile.slice(-4) + ' · 更换' : '绑定手机号')
+// #endif
 // #ifndef PEIZHEN_PREVIEW
-// Only expose the current profile's display fields to the A component.
+// 个人中心只接收展示所需的字段。
 const account = computed(() => signedIn.value ? {
   nickname: (choosingNickname.value && nicknameDraft.value) || displayName.value,
   avatar: avatar.value, ready: !!profile.value?.user_no, hasMobile: !!profile.value?.mobile,
@@ -198,10 +199,15 @@ function openIncome() {
 function switchIdentity() {
   if (!openingPersonal && !binding.value && !saving.value && personalReady.value) enterWorkbench()
 }
-function openMyOrders() { openPersonal('/pages/orders/index') }
+function openMyOrders(status) {
+  if (status === undefined) return openPersonal('/pages/orders/index')
+  if (['pending_payment', 'scheduled', 'in_service', 'completed'].includes(status)) {
+    openPersonal('/pages/orders/index?status=' + status)
+  }
+}
 const benefitLinks = [
   { tab: 'coupons', title: '我的优惠券', icon: '/static/care/order-coupons.svg' },
-  { tab: 'member', title: '会员中心', icon: '/static/care/order-crown.svg' },
+  { tab: 'member', title: '会员中心', icon: '/static/care/profile-crown.svg' },
   { tab: 'points', title: '我的积分', icon: '/static/care/order-points.svg' },
   { tab: 'cards', title: '我的套餐', icon: '/static/care/order-card.svg' },
 ]
@@ -235,7 +241,7 @@ const accountLinks = computed(() => {
     else if (type === 'location') icon = careIcons.pin
     else if (type === 'tab') {
       if (url !== '/pages/index/index' && url !== myPage) return []
-      if (url === myPage) icon = careIcons.person
+      icon = url === myPage ? '/static/care/tabbar/b-profile.svg' : '/static/care/profile/return-home.svg'
     } else if (type === 'webview') {
       if (typeof url !== 'string' || !/^https:\/\//i.test(url)) return []
     } else if (type === 'miniprogram') {
@@ -244,7 +250,6 @@ const accountLinks = computed(() => {
     return [{ ...link, icon: link.image_url || icon }]
   })
 })
-const serviceLinks = accountLinks
 // #endif
 const binding = ref(false)
 async function authorizePhone(detail) {
@@ -388,8 +393,9 @@ function confirmLogout() {
     @scenario="changeScenario" />
   <!-- #endif -->
   <!-- #ifndef PEIZHEN_PREVIEW -->
-  <mine-first v-if="firstAppearance" class="care-profile" :account="account" :epoch="profile?.user_no"
-    :staff-label="personalReady ? entryLabel : ''" @identity="switchIdentity" @settings="openSettings"
+  <personal-center class="care-profile" :theme="firstAppearance ? 'A' : thirdAppearance ? 'C' : 'B'"
+    :ready="personalReady" :account="account" :epoch="profile?.user_no"
+    :role-shortcut="roleShortcut" :staff-label="personalReady ? entryLabel : ''" @identity="switchIdentity" @settings="openSettings"
     :wallet-entry="personalReady && !!incomeEntry" @wallet="openIncome"
     :family-ready="familyReady" @family="openFamily" @saved="openSaved"
     :benefits="personalReady ? benefitLinks : []" @member="openBenefit" @orders="openMyOrders"
@@ -397,6 +403,7 @@ function confirmLogout() {
     :saving="saving || !profile" :binding="binding" @login="requestTabLogin(myPage)" @logout="confirmLogout"
     @edit="editNickname" @avatar="chooseAvatar" @phone="authorizePhone" @failed="phoneError" @denied="phoneError" />
   <!-- #endif -->
+  <!-- #ifdef PEIZHEN_PREVIEW -->
   <view v-else class="profile-page" :class="appearanceClass">
     <custom-page-header :back="homeTabHidden" />
     <view class="user-heading">
@@ -410,37 +417,10 @@ function confirmLogout() {
     <view v-if="serviceLinks.length || signedIn" class="services-panel">
       <view v-if="!thirdAppearance" class="services-title">账号与服务</view>
       <view class="service-list">
-        <!-- #ifndef PEIZHEN_PREVIEW -->
-        <view v-if="personalReady" class="service" aria-role="button" @tap="openMyOrders">
-          <image class="service-icon" :src="careIcons.calendar" mode="aspectFit" /><text>我的订单</text>
-        </view>
-        <view v-if="personalReady" class="service" aria-role="button" @tap="openSaved">
-          <image class="service-icon" :src="careIcons.favorite" mode="aspectFit" /><text>我的收藏</text>
-        </view>
-        <template v-if="personalReady">
-          <view v-for="link in benefitLinks" :key="link.tab" class="service" aria-role="button" @tap="openBenefit(link.tab)">
-            <image class="service-icon" :src="link.icon" mode="aspectFit" /><text>{{ link.title }}</text>
-          </view>
-          <view class="service live-settings" aria-role="button" @tap="openSettings">
-            <image class="service-icon" :src="careIcons.settings" mode="aspectFit" /><text>账号设置</text>
-          </view>
-          <view v-if="incomeEntry" class="service live-wallet" aria-role="button" @tap="openIncome">
-            <image class="service-icon" :src="careIcons.work" mode="aspectFit" /><text>我的收入</text>
-          </view>
-          <view v-if="entryLabel" class="service live-identity" aria-role="button" @tap="switchIdentity">
-            <image class="service-icon" :src="careIcons.work" mode="aspectFit" /><text>{{ entryLabel }}</text>
-          </view>
-        </template>
-        <!-- #endif -->
         <custom-page-link v-for="service in serviceLinks" :key="service.id" :link="service">
           <view class="service">
-            <!-- #ifdef PEIZHEN_PREVIEW -->
             <image v-if="service.image_url" class="service-icon" :src="service.image_url" mode="aspectFit" />
             <view v-else class="service-icon" aria-hidden="true" />
-            <!-- #endif -->
-            <!-- #ifndef PEIZHEN_PREVIEW -->
-            <image class="service-icon" :src="service.icon" mode="aspectFit" />
-            <!-- #endif -->
             <text>{{ service.name }}</text>
           </view>
         </custom-page-link>
@@ -453,11 +433,10 @@ function confirmLogout() {
         </view>
       </view>
     </view>
-    <!-- #ifdef PEIZHEN_PREVIEW -->
     <button v-if="demoMode" @tap="applyPresentation(null)">返回外观 A</button>
-    <!-- #endif -->
     <custom-appearance-tab-bar v-if="customTabBar" :current="myPage" />
   </view>
+  <!-- #endif -->
   <!-- WeChat presents nickname suggestions when this native input receives focus after a tap. -->
   <input v-if="canEdit && (choosingNickname || pendingNickname)" v-model="nicknameDraft" class="nickname-keyboard" type="nickname"
     aria-label="选择或填写昵称" confirm-type="done" :maxlength="100" :focus="choosingNickname" :adjust-position="false"
@@ -465,6 +444,7 @@ function confirmLogout() {
 </template>
 
 <style scoped>
+/* #ifdef PEIZHEN_PREVIEW */
 .profile-page { min-height: 100vh; background: linear-gradient(180deg,#97bee0 0%,#f4f4f6 78%); color: #111; }
 .user-heading { display: flex; align-items: center; gap: 20rpx; margin: 38rpx 60rpx 0; color: #fff; font-size: 46rpx; }
 .user-avatar, .profile-avatar-button { display: block; width: 120rpx; height: 120rpx; flex-shrink: 0; border-radius: 50%; }
@@ -472,7 +452,9 @@ function confirmLogout() {
 .user-heading button { margin: 0; padding: 0; background: transparent; color: inherit; line-height: inherit; }
 .user-heading button::after { border: 0; }
 .profile-name { min-width: 0; max-width: 100%; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: inherit; text-align: left; }
+/* #endif */
 .nickname-keyboard { position: fixed; top: 0; left: 0; width: 1px; height: 1px; min-height: 0; opacity: 0; pointer-events: none; }
+/* #ifdef PEIZHEN_PREVIEW */
 .services-panel { margin: 78rpx 32rpx 0; min-height: 326rpx; border-radius: 18rpx; background: #fff; padding: 30rpx 0 32rpx; box-sizing: border-box; }
 .services-title { display: flex; align-items: center; gap: 12rpx; font-size: 32rpx; line-height: 48rpx; }
 .services-title::before { content: ''; width: 8rpx; height: 30rpx; border-radius: 6rpx; background: #709af1; }
@@ -502,4 +484,5 @@ function confirmLogout() {
   padding: 46rpx 26rpx;
 }
 .appearance-c .service-list { margin: 0; }
+/* #endif */
 </style>

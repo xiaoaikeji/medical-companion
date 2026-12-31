@@ -10,8 +10,9 @@ module Admins
 
     def update
       tab_keys = MiniProgramPresentation::TABS.keys.index_with { %i[label sort_order enabled] }
+      staff_keys = MiniProgramPresentation::STAFF_TABS.keys.index_with { %i[label sort_order enabled] }
       input = params.expect(presentation: [ :appearance, :lock_version,
-        { tabs: tab_keys, service_banner: MiniProgramPresentation::BANNER_FIELDS,
+        { tabs: tab_keys, staff_tabs: staff_keys, service_banner: MiniProgramPresentation::BANNER_FIELDS,
           service_shortcuts: MiniProgramPresentation::SERVICE_SHORTCUTS.keys,
           second_banner: MiniProgramPresentation::BANNER_FIELDS.excluding(:button),
           second_shortcuts: MiniProgramPresentation::SECOND_SHORTCUTS.keys,
@@ -19,6 +20,7 @@ module Admins
           home_shortcuts: MiniProgramPresentation::HOME_SHORTCUTS.keys } ])
       current = MiniProgramPresentation.for(@app)
       @presentation = MiniProgramPresentation.new(appearance: input[:appearance], tabs: input[:tabs]&.to_h,
+        staff_tabs: input[:staff_tabs]&.to_h || current.staff_tabs,
         service_banner: current.service_banner, service_shortcuts: current.service_shortcuts,
         second_banner: current.second_banner, second_shortcuts: current.second_shortcuts,
         home_promo: current.home_promo, home_shortcuts: current.home_shortcuts, home_saved: current.home_saved)
@@ -30,7 +32,7 @@ module Admins
       @presentation.edit_home_shortcuts(input[:home_shortcuts].to_h) if input.key?(:home_shortcuts)
       @presentation.edit_home_promo(input[:home_promo].to_h) if input.key?(:home_promo)
       # Editors opened before these entries were added do not submit their rows.
-      %w[service order feedback].each do |key|
+      %w[service order people].each do |key|
         @presentation.tabs[key] = current.tabs.fetch(key) if @presentation.tabs && !@presentation.tabs.key?(key)
       end
       @presentation_version = input[:lock_version]

@@ -98,13 +98,13 @@ class PageLinksTest < ActionDispatch::IntegrationTest
     assert_select "nav[aria-label=小程序] a[href=?]", admins_mini_program_appearance_path(app_id: second.id)
     assert_select "form[action=?]", admins_app_page_presentation_path(first) do
       assert_select "input[type=radio][value=A][checked]"
-      assert_select ".nav-segmented[role=radiogroup]", count: 5
+      assert_select ".nav-segmented[role=radiogroup]", count: 7
       assert_select "section.card", count: 2
       assert_select "button[type=submit]", count: 1
-      assert_select "section[aria-label='外观设置'] [role=group]", count: 5
+      assert_select "#user-navigation [role=group]", count: 5
       assert_select "input[name*='[url]'],input[name*='[icon]'],input[name*='[link_type]']", count: 0
-      assert_select "input[type=checkbox], input[type=hidden][name$='[enabled]']", count: 0
-      %w[home service order profile feedback].each do |key|
+      assert_select "input[type=checkbox], #user-navigation input[type=hidden][name$='[enabled]']", count: 0
+      %w[home service order profile people].each do |key|
         assert_select "input[type=radio][name='presentation[tabs][#{key}][enabled]']", count: 2
         assert_select "input[name='presentation[tabs][#{key}][enabled]'][checked][value=?]", key.in?(%w[home profile]) ? "1" : "0"
       end
@@ -113,7 +113,7 @@ class PageLinksTest < ActionDispatch::IntegrationTest
     defaults = config(first)
     assert_equal "A", defaults["appearance"]
     assert_equal %w[home profile], defaults.fetch("tab_bar").pluck("icon")
-    input = MiniProgramPresentation.for(first).settings
+    input = MiniProgramPresentation.for(first).settings.except("staff_tabs")
     input["tabs"].each_value { |row| row["enabled"] = row["enabled"] ? "1" : "0" }
     input["tabs"]["profile"].merge!("label" => "个人中心", "sort_order" => "0")
     input["tabs"]["home"]["sort_order"] = "2"
@@ -125,7 +125,7 @@ class PageLinksTest < ActionDispatch::IntegrationTest
     assert_select "nav[aria-label=小程序设置] a[href=?]", admins_page_links_path(app_id: first.id, position: "profile_menu"), text: "页面配置"
     assert_select "input[type=radio][value=B][checked]"
     assert_select "input#profile-label[value='个人中心']"
-    assert_select "input[type=radio][name='presentation[tabs][feedback][enabled]'][value='0'][checked]"
+    assert_select "input[type=radio][name='presentation[tabs][people][enabled]'][value='0'][checked]"
     result = config(first)
     assert_equal "B", result["appearance"]
     assert_equal [
@@ -157,7 +157,7 @@ class PageLinksTest < ActionDispatch::IntegrationTest
     assert_equal 3, Log.where(action: "app.page_presentation", target_type: "App", target_id: first.id).count
   end
 
-  test "the optional feedback page preserves legacy settings and is scoped to the app" do
+  test "the optional people page preserves legacy settings and is scoped to the app" do
     legacy_tabs = {
       "home" => { "label" => "服务首页", "enabled" => true, "sort_order" => 4 },
       "profile" => { "label" => "个人中心", "enabled" => false, "sort_order" => 20 }
@@ -169,9 +169,9 @@ class PageLinksTest < ActionDispatch::IntegrationTest
     assert_no_changes -> { app.reload.attributes.slice("page_presentation", "lock_version") } do
       get admins_mini_program_appearance_path(app_id: app.id)
       assert_response :ok
-      assert_select "input#feedback-label[value='意见反馈']"
-      assert_select "input#feedback-order[value='15']"
-      assert_select "[role=radiogroup][aria-label='意见反馈入口'] input[value='0'][checked] + label", text: "隐藏"
+      assert_select "input#people-label[value='陪诊师']"
+      assert_select "input#people-order[value='15']"
+      assert_select "[role=radiogroup][aria-label='陪诊师入口'] input[value='0'][checked] + label", text: "隐藏"
       current = config(app)
       assert_equal "B", current["appearance"]
       assert_equal %w[服务首页], current["tab_bar"].pluck("label")
@@ -184,18 +184,70 @@ class PageLinksTest < ActionDispatch::IntegrationTest
       patch path, params: { presentation: { appearance: "B", lock_version: app.reload.lock_version, tabs: rows } }
       assert_redirected_to admins_mini_program_appearance_path(app_id: app.id)
     end
-    save.call(form_tabs.merge("feedback" => { "label" => "意见反馈", "enabled" => "1", "sort_order" => "15" },
+    save.call(form_tabs.merge("people" => { "label" => "陪诊师", "enabled" => "1", "sort_order" => "15" },
       "profile" => form_tabs["profile"].merge("enabled" => "1")))
     result = config(app)["tab_bar"]
-    assert_equal %w[home feedback profile], result.pluck("icon")
-    assert_equal({ "label" => "意见反馈", "url" => "/pages/ucenter/feedback", "link_type" => "page", "icon" => "feedback" }, result.second)
+    assert_equal %w[home people profile], result.pluck("icon")
+    assert_equal({ "label" => "陪诊师", "url" => "/pages/people/index", "link_type" => "page", "icon" => "people" }, result.second)
     assert_equal %w[home profile], config(other)["tab_bar"].pluck("icon")
 
-    save.call(form_tabs.merge("feedback" => { "label" => "提建议", "enabled" => "1", "sort_order" => "0" }))
+    save.call(form_tabs.merge("people" => { "label" => "找陪诊师", "enabled" => "1", "sort_order" => "0" }))
     save.call(form_tabs)
-    assert_equal %w[提建议 服务首页], config(app)["tab_bar"].pluck("label")
-    save.call(form_tabs.merge("feedback" => { "label" => "提建议", "enabled" => "0", "sort_order" => "0" }))
+    assert_equal %w[找陪诊师 服务首页], config(app)["tab_bar"].pluck("label")
+    save.call(form_tabs.merge("people" => { "label" => "找陪诊师", "enabled" => "0", "sort_order" => "0" }))
     assert_equal %w[服务首页], config(app)["tab_bar"].pluck("label")
+  end
+
+  test "staff tabs have fixed destinations and optional shortcuts independent of user tabs and themes" do
+    app = App.create!(provider: "wechat", appid: "wx-staff-main", status: "active")
+    other = App.create!(provider: "wechat", appid: "wx-staff-other", status: "active")
+    sign_in_as("super_admin")
+    get admins_mini_program_appearance_path(app_id: app.id)
+    assert_select "#staff-navigation [role=group]", count: 4
+    assert_select "#staff-navigation .nav-segmented", count: 2
+    assert_select "#staff-navigation input[type=hidden][value='1']", count: 2
+    assert_select "input[name*='[feedback]']", count: 0
+    defaults = config(app)
+    assert_equal %w[work invitations appointments mine], defaults["staff_tab_bar"].pluck("key")
+    input = MiniProgramPresentation.for(app).settings
+    %w[tabs staff_tabs].each { |name| input[name].each_value { |row| row["enabled"] = row["enabled"] ? "1" : "0" } }
+    staff = input["staff_tabs"]
+    staff["invitations"].merge!("enabled" => "0", "url" => "/pages/ucenter/feedback")
+    staff["appointments"].merge!("label" => "我的行程", "sort_order" => "1")
+    staff["work"]["enabled"] = "0"
+    save = lambda do |form|
+      patch admins_app_page_presentation_path(app),
+        params: { presentation: form.merge("lock_version" => app.reload.lock_version) }
+    end
+    save.call(input)
+    assert_response :unprocessable_content
+    assert_select "#staff-navigation.active"
+    assert_select "[role=alert]", /工作台/
+    assert_equal defaults["staff_tab_bar"], config(app)["staff_tab_bar"]
+
+    staff["work"]["enabled"] = "1"
+    save.call(input)
+    assert_response :see_other
+    assert_equal %w[work appointments mine], config(app)["staff_tab_bar"].pluck("key")
+    assert_equal({ "label" => "我的行程", "key" => "appointments" }, config(app)["staff_tab_bar"].second)
+    staff["appointments"]["enabled"] = "0"
+    save.call(input)
+    assert_response :see_other
+    save.call(input.except("staff_tabs").merge("appearance" => "C"))
+    assert_response :see_other
+    assert_equal "C", config(app)["appearance"]
+    assert_equal %w[work mine], config(app)["staff_tab_bar"].pluck("key")
+    assert_equal defaults["tab_bar"], config(app)["tab_bar"]
+    assert_equal defaults["staff_tab_bar"], config(other)["staff_tab_bar"]
+  end
+
+  test "a legacy feedback-only bar falls back without remapping the old label or removing profile feedback" do
+    rows = %w[home profile feedback].index_with { |key| { "label" => key, "sort_order" => 5, "enabled" => key == "feedback" } }
+    app = App.create!(provider: "wechat", appid: "wx-legacy-feedback", status: "active", page_presentation: { "tabs" => rows })
+    Link.create!(position: "profile_menu", name: "意见反馈", link_type: "page", url: "/pages/ucenter/feedback")
+    assert_equal %w[home profile], config(app)["tab_bar"].pluck("icon")
+    assert_equal [ "意见反馈" ], config(app).dig("links", "profile_menu").pluck("name")
+    assert_equal rows, app.reload.page_presentation["tabs"]
   end
 
   test "the appearance sidebar opens directly with zero or one WeChat mini program" do
@@ -222,7 +274,7 @@ class PageLinksTest < ActionDispatch::IntegrationTest
     project = Service.create!(category: child, name: "项目甲", enabled: true, price: 10000, duration: 240,
       rules: { requires_presence: true, no_skill_required: true })
     path = admins_app_page_presentation_path(app)
-    form = MiniProgramPresentation.for(app).settings
+    form = MiniProgramPresentation.for(app).settings.except("staff_tabs")
     form["tabs"].each_value { |row| row["enabled"] = row["enabled"] ? "1" : "0" }
     banner = { enabled: "1", service_id: project.id, line_one: "从取号到就诊取药，", line_two: "小艾陪您一路走！" }
     choices = { "half_day_service_id" => project.id, "agency" => root.id, "care" => root.id }
@@ -299,7 +351,7 @@ class PageLinksTest < ActionDispatch::IntegrationTest
     inactive = Category.create!(kind: "service", name: "停用", state: "disabled")
     archived = Category.create!(kind: "service", name: "归档", state: "archived")
     path = admins_app_page_presentation_path(app)
-    form = MiniProgramPresentation.for(app).settings
+    form = MiniProgramPresentation.for(app).settings.except("staff_tabs")
     form["tabs"].each_value { |row| row["enabled"] = row["enabled"] ? "1" : "0" }
     mapping = { "agency" => roots.last.id, "care" => roots.second.id, "family" => roots.first.id }
     save = lambda do |**changes|
@@ -364,7 +416,7 @@ class PageLinksTest < ActionDispatch::IntegrationTest
     service = Service.create!(category: Category.create!(kind: "service", name: "门诊"),
       name: "隔离项目", enabled: true, price: 10000, duration: 60, rules: { requires_presence: true, no_skill_required: true })
     path = admins_app_page_presentation_path(app)
-    form = MiniProgramPresentation.for(app).settings
+    form = MiniProgramPresentation.for(app).settings.except("staff_tabs")
     form["tabs"].each_value { |row| row["enabled"] = row["enabled"] ? "1" : "0" }
     banner = { enabled: "1", service_id: service.id, line_one: "隔离标题", line_two: "第二行", button: "查看项目" }
     save = ->(**changes) { patch path, params: { presentation: form.merge("lock_version" => app.reload.lock_version).merge(changes.stringify_keys) } }
@@ -437,7 +489,7 @@ class PageLinksTest < ActionDispatch::IntegrationTest
     promo = { "enabled" => "1", "service_id" => project.id.to_s, "line_one" => "字" * 11, "line_two" => "第二行",
       "button" => "钮" * 12 }
     choices = { "half_day_service_id" => project.id, "agency" => root.id, "care" => root.id, "family" => root.id }
-    form = MiniProgramPresentation.for(app).settings
+    form = MiniProgramPresentation.for(app).settings.except("staff_tabs")
     form["tabs"].each_value { |row| row["enabled"] = row["enabled"] ? "1" : "0" }
     path = admins_app_page_presentation_path(app)
     save = lambda do |**changes|
@@ -586,7 +638,7 @@ class PageLinksTest < ActionDispatch::IntegrationTest
     end
     save.call(tabs)
     result = config(app)["tab_bar"]
-    assert_equal %w[home service order feedback profile], result.pluck("icon")
+    assert_equal %w[home service order people profile], result.pluck("icon")
     assert_equal({ "label" => "服务", "url" => "/pages/service/index", "link_type" => "page", "icon" => "service" }, result[1])
     assert_equal({ "label" => "订单", "url" => "/pages/orders/index", "link_type" => "page", "icon" => "order" }, result[2])
     save.call(tabs.slice("home", "profile"))

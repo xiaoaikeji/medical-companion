@@ -26,8 +26,11 @@
 }
 
 .mini-program-editor {
+  .tab-pane.active { display: flex; flex-direction: column; }
+  [data-nav-preview]:not([hidden]) { display: flex; }
+
   @container (min-width: 52rem) {
-    grid-template-columns: min(46%, 42rem) 1fr;
+    grid-template-columns: min(46%, 36rem) minmax(0, 1fr);
 
     fieldset + fieldset {
       padding-inline-start: 1.5rem;

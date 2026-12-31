@@ -6,6 +6,7 @@ import { nativeTabs, needsCustomTabBar, normalizePresentation, userTabs } from '
 
 const service = { icon: 'service', label: '服务', url: '/pages/service/index', link_type: 'page' }
 const order = { icon: 'order', label: '订单', url: '/pages/orders/index', link_type: 'page' }
+const people = { icon: 'people', label: '陪诊师', url: '/pages/people/index', link_type: 'page' }
 const [home, profile] = nativeTabs
 const read = path => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
 // 只执行正式版分支。
@@ -49,8 +50,8 @@ function bar(current, { appearance = 'A', status = 'ready' } = {}) {
 }
 
 test('五个固定入口在三套外观下的默认图标、选中图标都随接口包发布', () => {
-  const feedback = { icon: 'feedback', url: '/pages/ucenter/feedback', link_type: 'page' }
-  const all = [home, profile, feedback, service, order]
+  const people = { icon: 'people', url: '/pages/people/index', link_type: 'page' }
+  const all = [home, profile, people, service, order]
   for (const appearance of ['A', 'B', 'C']) {
     for (const entry of all) {
       const page = bar(entry.url, { appearance })
@@ -62,14 +63,14 @@ test('五个固定入口在三套外观下的默认图标、选中图标都随�
     }
   }
 })
-test('反馈入口使用有图形的外观专用图标，选中态与其他入口相同', () => {
-  const feedback = { icon: 'feedback', url: '/pages/ucenter/feedback', link_type: 'page' }
+test('陪诊师入口使用有图形的外观专用图标，选中态与其他入口相同', () => {
+  const people = { icon: 'people', url: '/pages/people/index', link_type: 'page' }
   for (const appearance of ['A', 'B', 'C']) {
-    const normal = bar(home.url, { appearance }).icon(feedback)
-    const selected = bar(feedback.url, { appearance }).icon(feedback)
+    const normal = bar(home.url, { appearance }).icon(people)
+    const selected = bar(people.url, { appearance }).icon(people)
     assert.equal(normal === selected, appearance === 'C')
     for (const file of [normal, selected]) {
-      assert.match(file, /feedback(-active)?\.svg$/)
+      assert.match(file, /people(-active)?\.svg$/)
       assert.match(read(file.slice(1)), /<path d="M/)
     }
   }
@@ -88,7 +89,7 @@ test('原生标签页打开普通页面，普通页面之间替换，避免页�
       assert.equal(page.calls.length, 2)
     }
   }
-  for (const [current, item] of [[service.url, order], [order.url, service], ['/pages/ucenter/feedback', service]]) {
+  for (const [current, item] of [[service.url, order], [order.url, service], ['/pages/people/index', service]]) {
     const page = bar(current)
     page.open(item)
     assert.deepEqual(visited(page), [['redirectTo', item.url + '?tab=1']])
@@ -114,12 +115,12 @@ test('当前页不重复打开，仅订单为游客引导登录，应用停用�
   }
   const current = bar(home.url)
   current.open({ ...order, url: '/pages/orders/index?other=1' })
-  current.open({ icon: 'feedback', url: '/pages/ucenter/feedback', link_type: 'page' })
+  current.open({ icon: 'people', url: '/pages/people/index', link_type: 'page' })
   assert.deepEqual(current.calls, [])
 })
 
 test('首页及其他页面的 A、B、C 底栏都使用 care 目录的服务、订单图', () => {
-  for (const current of ['/pages/index/index', '/pages/ucenter/index', '/pages/ucenter/feedback', service.url, order.url]) {
+  for (const current of ['/pages/index/index', '/pages/ucenter/index', '/pages/people/index', service.url, order.url]) {
     for (const item of [service, order]) {
       const active = current === item.url ? '-active' : ''
       const expected = { A: item.icon + active + '.png', B: 'b-' + item.icon + active + '.svg', C: 'c-' + item.icon + '.svg' }
@@ -136,13 +137,13 @@ function mount(path, tabs) {
   const appearanceTabBar = ref(tabs)
   const vm = runInNewContext(script(path) + '\n;({ showBar })', {
     ref, computed, appearanceTabBar, onLoad: fn => { load = fn }, onPullDownRefresh: noop, onReachBottom: noop,
-    useServiceBrowser: () => ({}), useLiveOrders: () => ({}), requestTabLogin: url => logins.push(url),
+    usePeopleDirectory: () => ({}), useServiceBrowser: () => ({}), useLiveOrders: () => ({}), requestTabLogin: url => logins.push(url),
   })
   return { ...vm, load: options => load(options), appearanceTabBar, logins }
 }
 
-test('服务、订单页只在底栏进入且配置仍开启时显示底栏', () => {
-  for (const [path, item] of [['pages/service/index.vue', service], ['pages/orders/index.vue', order]]) {
+test('服务、订单、人员页只在底栏进入且配置仍开启时显示底栏', () => {
+  for (const [path, item] of [['pages/service/index.vue', service], ['pages/orders/index.vue', order], ['pages/people/index.vue', people]]) {
     const tabbed = mount(path, [home, item, profile])
     tabbed.load({ tab: '1' })
     assert.equal(tabbed.showBar.value, true)
@@ -159,6 +160,29 @@ test('服务、订单页只在底栏进入且配置仍开启时显示底栏', ()
     const bars = live(path).match(/<custom-appearance-tab-bar[^>]*>/g)
     assert.equal(bars.length, path.includes('service') ? 2 : 1)
     for (const tag of bars) assert.equal(tag, '<custom-appearance-tab-bar v-if="showBar" current="' + item.url + '" />')
-    assert.match(read(path), /<custom-appearance-tab-bar :current="url" \/>/) // 预览版保持原样
+    if (item !== people) assert.match(read(path), /<custom-appearance-tab-bar :current="url" \/>/) // 预览版保持原样
   }
+})
+
+test('隐藏入口后，三个首页均可进服务、陪诊师和个人中心，订单仍在个人中心', () => {
+  const appearanceTabBar = ref([home])
+  const props = { hasDirectory: false }
+  const configurationStatus = ref('ready')
+  const { links } = runInNewContext(script('components/custom-home-links/custom-home-links.vue') + '\n;({ links })',
+    { appearanceTabBar, configurationStatus, peopleUrl: people.url, computed, defineProps: () => props })
+  const destinations = () => Array.from(links.value, row => row.url)
+  assert.deepEqual(destinations(), [service.url, people.url, profile.url])
+  assert.equal(links.value[2].tab, true)
+  props.hasDirectory = true
+  appearanceTabBar.value = nativeTabs
+  assert.deepEqual(destinations(), [people.url])
+  appearanceTabBar.value = [home, people, profile]
+  assert.deepEqual(destinations(), [])
+  appearanceTabBar.value = [home]
+  configurationStatus.value = 'disabled'
+  assert.deepEqual(destinations(), [])
+  for (const theme of ['first', 'second', 'third']) {
+    assert.match(live('pages/index/components/home_' + theme + '.vue'), /<custom-home-links/)
+  }
+  assert.match(live('pages/ucenter/index.vue'), /openPersonal\('\/pages\/orders\/index'\)/)
 })

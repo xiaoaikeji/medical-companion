@@ -1,11 +1,28 @@
-export const feedbackUrl = '/pages/ucenter/feedback'
+// #ifndef PEIZHEN_PREVIEW
+export const peopleUrl = '/pages/people/index'
+const staffKeys = ['work', 'invitations', 'appointments', 'mine']
+
+// The API controls navigation only. The workspace keeps its complete action set.
+function staffNavigation(input) {
+  if (!Array.isArray(input) || input.length > staffKeys.length) return null
+  const seen = new Set()
+  const tabs = []
+  for (const row of input) {
+    if (!staffKeys.includes(row?.key) || seen.has(row.key) || typeof row.label !== 'string') return null
+    const label = row.label.trim()
+    if (!label || Array.from(label).length > 12) return null
+    seen.add(row.key)
+    tabs.push({ key: row.key, label })
+  }
+  return seen.has('work') && seen.has('mine') ? tabs : null
+}
+// #endif
 
 const destinations = [
   { icon: 'home', label: '首页', url: '/pages/index/index', link_type: 'tab' },
   { icon: 'profile', label: '我的', url: '/pages/ucenter/index', link_type: 'tab' },
-  { icon: 'feedback', label: '意见反馈', url: feedbackUrl, link_type: 'page' },
   // #ifndef PEIZHEN_PREVIEW
-  // 正式版的服务、订单是普通页面，仅在应用配置下发时进入底栏。
+  { icon: 'people', label: '陪诊师', url: peopleUrl, link_type: 'page' },
   { icon: 'service', label: '服务', url: '/pages/service/index', link_type: 'page' },
   { icon: 'order', label: '订单', url: '/pages/orders/index', link_type: 'page' },
   // #endif
@@ -35,7 +52,12 @@ export function normalizePresentation(config, preview = false) {
       tabs.push({ ...target, label })
     }
   }
-  return { appearance, tab_bar: tabs.length ? tabs : nativeTabs }
+  const result = { appearance, tab_bar: tabs.length ? tabs : nativeTabs }
+  // #ifndef PEIZHEN_PREVIEW
+  const staff = staffNavigation(config?.staff_tab_bar)
+  if (staff) result.staff_tab_bar = staff
+  // #endif
+  return result
 }
 
 export function needsCustomTabBar({ appearance, tab_bar }) {

@@ -76,6 +76,9 @@ function deal(name) {
       <image class="art" src="/static/care/gift.png" /><view class="ax"><view class="al1">{{ hero.gift[0] }}</view><view class="al2">{{ hero.gift[1] }}</view></view><view class="ab">一键赠送 ›</view>
     </view>
     <!-- #endif -->
+    <!-- #ifndef PEIZHEN_PREVIEW -->
+    <custom-home-links :has-directory="!!directory" />
+    <!-- #endif -->
     <custom-catalog v-if="!location || directory" home :category="category" :directory="directory" @all="emit('all')" @select="emit('select', $event)"
       @service="emit('service', $event)" @retry="emit('retry')" @orders="emit('orders')" />
     <!-- #ifdef PEIZHEN_PREVIEW -->

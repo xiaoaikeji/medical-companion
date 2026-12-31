@@ -1,6 +1,7 @@
 <script setup>
 import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
 // #ifndef PEIZHEN_PREVIEW
+import { staffTabBar } from '@/store/appearance.js'
 import { ref, watch } from 'vue'
 import { onPullDownRefresh } from '@dcloudio/uni-app'
 import { careIcons } from '@/config/care-icons.js'
@@ -446,7 +447,7 @@ onPullDownRefresh(async () => {
 
       <view class="staff-tabbar" role="tablist">
         <view
-          v-for="tab in tabs"
+          v-for="tab in (staffTabBar || tabs)"
           :key="tab.key"
           class="staff-tabbar-item"
           :class="{ active: activeTab === tab.key }"
