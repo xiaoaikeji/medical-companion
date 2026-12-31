@@ -259,19 +259,24 @@ function inspect(item) {
   --care-background:#f4f5f9;
   --care-text:#272d32;
   --care-brand:#272d32;
-  --care-link:#147875;
-  --care-action:linear-gradient(115deg,#47beb1,#31abb3);
+  --care-accent:#19928e;
+  --care-link:#096a69;
+  --care-action:#087772;
+  --care-cta:linear-gradient(180deg,#0d817c,#076e6a);
+  --care-cta-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 2px 6px rgba(8,119,114,.2);
+  --care-price:#bf4e1c;
+  --care-tint:#e8f7f5;
   --care-gold:#4dbcb4;
   --care-shadow:none;
   --care-radius:18rpx;
   --care-gutter:24rpx;
   --care-status-ink:#272d32;
   --care-status-muted:#636d77;
-  --care-status-action:#ed742b;
+  --care-status-action:#087772;
   overflow-wrap:anywhere;
 }
 .profile-third .care-header { background:linear-gradient(white 40%,#f4f5f9); }
-.profile-third .consult { color:#147875; border-color:#b2dedb; }
+.profile-third .consult { color:var(--care-link); border-color:#b2dedb; }
 .profile-third .others { display:flex; min-height:44px; align-items:center; padding:0 8px; }
 .profile-third .bc-note { color:#636d77; }
 

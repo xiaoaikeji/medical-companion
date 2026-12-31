@@ -62,13 +62,15 @@ const emit = defineEmits(['login', 'more', 'retry', 'visit'])
   <!-- #endif -->
   <!-- #ifndef PEIZHEN_PREVIEW -->
   <view v-if="state === 'loading' || state === 'idle'" class="loading" role="status">正在加载订单…</view>
-  <view v-else-if="state !== 'ready' || !rows.length" class="blank">
+  <custom-page-status v-else-if="state === 'ready' && !rows.length" class="care-empty-slot" fill theme-class="care-state" art="calendar" kind="empty"
+    :title="'暂无' + (filter || '') + '订单'" />
+  <view v-else-if="state !== 'ready'" class="blank order-empty">
     <view class="scene" aria-hidden="true">
       <image class="sky" src="/static/care/c-clinic.svg" />
       <image class="guide" src="/static/care/guide.png" mode="aspectFit" />
     </view>
-    <view class="heading">{{ state === 'ready' ? '暂无' + (filter || '') + '订单' : message || '订单加载失败' }}</view>
-    <view v-if="(state === 'ready' && !filter) || hint" class="hint">{{ state === 'ready' ? '当前账号暂无预约订单' : hint }}</view>
+    <view class="heading">{{ message || '订单加载失败' }}</view>
+    <view v-if="hint" class="hint">{{ hint }}</view>
     <button v-if="retryable && state === 'error'" class="start retry" hover-class="pressed" @tap="emit('retry')">重新加载</button>
   </view>
   <view v-else class="records">
@@ -110,7 +112,7 @@ const emit = defineEmits(['login', 'more', 'retry', 'visit'])
 .heading { font-size:46rpx; font-weight:500; line-height:1.45; }
 .hint,.loading { font-size:max(13px,28rpx); color:#63686e; line-height:1.6; margin-top:8rpx; }
 .loading { padding:25vh 0; text-align:center; }
-.start { margin:36rpx auto 0; padding:0; width:294rpx; border-radius:var(--care-button-radius, 999px); font-size:max(16px,35rpx); line-height:max(44px,96rpx); color:white; background:#ee762f; }
+.start { margin:36rpx auto 0; padding:0; width:294rpx; border-radius:var(--care-button-radius, 999px); font-size:max(16px,35rpx); line-height:max(44px,96rpx); color:white; background:var(--care-cta, #087772); box-shadow:var(--care-cta-shadow, none); }
 .hint + .start { margin-top:42rpx; }
 .start::after { border:0; }
 .pressed { opacity:.76; }
@@ -123,7 +125,7 @@ const emit = defineEmits(['login', 'more', 'retry', 'visit'])
 .id-row,.subject,.bottom,.actions,.action,.cancel { display:flex; align-items:center; }
 .id-row,.bottom { justify-content:space-between; flex-wrap:wrap; gap:8rpx; }
 .id-row { font-size:max(11px,24rpx); color:#727980; padding:23rpx 0 18rpx; }
-.status { color:#138385; font-weight:600; font-size:max(13px,27rpx); }
+.status { color:var(--care-link, #096a69); font-weight:600; font-size:max(13px,27rpx); }
 .quiet { color:#70777e; font-weight:400; }
 .due { color:#ce5b1c; }
 .subject { align-items:flex-start; gap:22rpx; line-height:1.55; padding-bottom:18rpx; }
@@ -132,18 +134,19 @@ const emit = defineEmits(['login', 'more', 'retry', 'visit'])
 .name { font-size:max(16px,32rpx); color:#252a31; font-weight:600; margin-bottom:4rpx; }
 .patient { font-size:max(12px,25rpx); margin-left:16rpx; color:#61686e; font-weight:400; white-space:nowrap; }
 .when { color:#42494e; }
-.note { color:#257578; margin:0 0 16rpx; }
+.note { color:var(--care-link, #096a69); margin:0 0 16rpx; }
 .bottom { border-top:1px solid #f0f1f3; padding-top:7rpx; }
 .price { font-size:max(12px,25rpx); }
-.amount { margin-left:10rpx; color:#db6528; font-size:max(18px,38rpx); font-weight:600; }
+.amount { margin-left:10rpx; color:var(--care-price, #bf4e1c); font-size:max(18px,38rpx); font-weight:600; }
 .unit { font-size:25rpx; font-weight:400; margin-left:3rpx; }
 .actions { margin-left:auto; gap:8rpx; }
 .action,.cancel { min-height:44px; justify-content:center; }
 .cancel { min-width:44px; }
-.action text { min-width:146rpx; box-sizing:border-box; padding:0 24rpx; line-height:max(32px,64rpx); border-radius:var(--care-button-radius, 999px); text-align:center; background:linear-gradient(110deg,#4ec2b6,#32a1ac); color:white; font-weight:500; }
+.action text { min-width:146rpx; box-sizing:border-box; padding:0 24rpx; line-height:max(32px,64rpx); border-radius:var(--care-button-radius, 999px); text-align:center; background:var(--care-cta, #087772); box-shadow:var(--care-cta-shadow, none); color:white; font-weight:500; }
 @media(max-width:340px) {
   .record { padding-left:20rpx; padding-right:20rpx; }
   .subject { gap:16rpx; }
   .photo { width:146rpx; height:146rpx; }
 }
+.blank.order-empty { display:flex; flex:1 0 auto; flex-direction:column; justify-content:center; align-items:center; padding:24px 16px; }
 </style>

@@ -53,7 +53,7 @@ defineProps({ trip: Object, clock: String })
 .headline { position:relative; padding:36rpx 150rpx 34rpx 22rpx; min-height:148rpx; }
 .clinic { position:absolute; width:168rpx; height:158rpx; bottom:-13rpx; right:8rpx; opacity:.77; }
 .state { font-weight:650; font-size:max(21px,44rpx); line-height:1.35; }
-.hint,.clock { color:#155f60; font-size:max(13px,26rpx); line-height:1.5; margin-top:10rpx; }
+.hint,.clock { color:var(--care-link, #096a69); font-size:max(13px,26rpx); line-height:1.5; margin-top:10rpx; }
 .clock { display:inline-flex; align-items:center; gap:10rpx; background:#ffffffc9; border-radius:40rpx; padding:5rpx 18rpx; font-variant-numeric:tabular-nums; }
 .dial { position:relative; border:1px solid currentColor; border-radius:50%; width:13px; height:13px; flex:none; }
 .dial::after { content:''; position:absolute; top:2px; left:5px; height:4px; width:3px; border-left:1px solid currentColor; border-bottom:1px solid currentColor; transform:skewY(25deg); }

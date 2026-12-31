@@ -1,8 +1,8 @@
 <script setup>
+import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
 const privacyNote = '仅自己可见，已提交的订单保留原资料'
 // #ifdef PEIZHEN_PREVIEW
 import FamilyThird from './components/family_third.vue'
-import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
 import { computed, ref } from 'vue'
 import { onLoad, onShow } from '@dcloudio/uni-app'
 import { privatePage, user, go, selection, back, toast } from '@/store/local.js'
@@ -82,7 +82,7 @@ const listNote = privacyNote
       <text class="bc-grow">{{ listNote }}</text><text>{{ people.length }}/{{ limit }}</text>
     </view>
     <family-third v-if="familyRows.length" :rows="familyRows" :pick="!!pick" @visit="choose" @docs="openDocs" />
-    <custom-page-status v-else compact theme-class="care-state" kind="empty" title="暂无家庭档案"
+    <custom-page-status v-else compact theme-class="care-state" kind="empty" art="family" title="暂无家庭档案"
       description="只填写姓名即可创建档案" />
     <view v-if="people.length >= limit" class="bc-alert bc-spaced">已达 {{ limit }} 份上限，请先管理已有档案</view>
     <view v-else class="bc-bar"><view class="bc-primary bc-grow add" @tap="openAdd">＋ 新建档案</view></view>
@@ -170,13 +170,14 @@ const listNote = privacyNote
   </view>
   <!-- #endif -->
   <!-- #ifndef PEIZHEN_PREVIEW -->
-  <view v-if="!valid" class="care-page bc">
-    <view class="care-header"><custom-page-header inverse back title="家庭档案" /></view>
-    <custom-page-status compact theme-class="care-state" :title="status"
+  <view v-if="!valid" class="care-page bc care-empty-screen" :class="{ 'care-second': secondAppearance, 'care-third': thirdAppearance }">
+    <view class="care-header"><custom-page-header :inverse="!secondAppearance && !thirdAppearance" back title="家庭档案" /></view>
+    <custom-page-status fill class="care-empty-slot" theme-class="care-state" :title="status"
+      :kind="failed ? 'error' : (secondAppearance || thirdAppearance) ? 'lock' : 'page'"
       :primary="failed ? '重新加载' : ''" @primary="reload" />
   </view>
   <!-- #endif -->
-  <view class="care-page bc" v-else-if="valid">
+  <view class="care-page bc" :class="{ 'care-empty-screen': !people.length }" v-else-if="valid">
     <view class="care-header"
       ><custom-page-header inverse back :title="listTitle"
     /></view>
@@ -211,7 +212,7 @@ const listNote = privacyNote
     </view>
     <custom-page-status
       v-if="!people.length"
-      kind="empty"
+      fill class="care-empty-slot" kind="empty" art="family"
       theme-class="care-state"
       title="暂无家庭档案"
       :description="canAdd ? '只填写姓名即可创建档案' : ''"

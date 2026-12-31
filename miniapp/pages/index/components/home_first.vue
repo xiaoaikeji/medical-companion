@@ -114,7 +114,7 @@ function deal(name) {
       <view class="div" @tap="emit('pending', '服务保障')"><image class="art" :src="careIcons.shield" />服务保障</view>
       <view class="div" @tap="emit('pending', '实名认证')"><image class="art" :src="careIcons.check" />实名认证</view>
       <!-- #endif -->
-      <view><custom-consultation><view class="div"><image class="art" :src="careIcons.support" />联系客服</view></custom-consultation></view>
+      <view class="contact-area"><custom-consultation label="联系客服"><view class="div" hover-class="bc-press"><image class="art" :src="careIcons.support" aria-hidden="true" />联系客服</view></custom-consultation></view>
     </view>
     <!-- #ifdef PEIZHEN_PREVIEW -->
     <picker aria-label="开发预览，切换地区和服务场景" :range="scenarios" @change="emit('scenario', $event.detail.value)">
@@ -127,7 +127,7 @@ function deal(name) {
 </template>
 
 <style scoped>
-.hero { background:linear-gradient(155deg,var(--care-brand),#195842 45%,var(--care-accent)); border-radius:0 0 20px 20px; position:relative; overflow:hidden; padding:0 var(--care-gutter) var(--care-gutter); color:#fff; }
+.hero { background:var(--care-hero, linear-gradient(180deg,#155746 0,#104d40 58%,#1d6b53 100%)); border-radius:0 0 20px 20px; position:relative; overflow:hidden; padding:0 var(--care-gutter) var(--care-gutter); color:#fff; }
 .hero .wm { position:absolute; right:-34px; top:10px; width:180px; height:160px; opacity:.16; z-index:1; pointer-events:none }
 .hero .subline { display:flex; align-items:center; justify-content:space-between; padding:9px 2px 2px; position:relative; z-index:2; }
 .hero .slogan { font-size:20px; font-weight:700; letter-spacing:1px; }
@@ -141,7 +141,7 @@ function deal(name) {
 .promo .pf { position:absolute; right:2px; bottom:-6px; width:89px; height:96px; z-index:1 }
 .quickentry { display:flex; justify-content:space-around; margin:var(--care-gutter) var(--care-gutter) 0; background:#fff; border-radius:14px; padding:14px 3px 12px; box-shadow:0 3px 12px rgba(26,90,71,.05); }
 .quickitem { width:20%; display:flex; flex-direction:column; align-items:center;  }
-.quickitem .qicon { width:44px; height:44px; border-radius:50%; background:var(--care-action); display:flex; align-items:center; justify-content:center; box-shadow:0 3px 7px rgba(26,90,71,.22) }
+.quickitem .qicon { width:44px; height:44px; border-radius:50%; background:var(--care-rail, linear-gradient(180deg,#258365 0,#155746 9px,#104d40 100%)); display:flex; align-items:center; justify-content:center; box-shadow:var(--care-cta-shadow, 0 3px 8px rgba(16,77,64,.22)) }
 .quickitem .qicon .art { width:23px; height:23px; filter:brightness(0) invert(1) }
 .quickitem .qn { font-size:12px; margin-top:7px; color:#243c30; }
 .kkgrid { display:flex; gap:9px; width:max-content; padding:3px 12px 5px; }
@@ -188,6 +188,11 @@ function deal(name) {
 .promise { display:flex; justify-content:space-around; margin:var(--care-gutter); background:#fff; border-radius:14px; padding:12px 0 }
 .promise .div { display:flex; align-items:center; font-size:11px; color:var(--care-muted) }
 .promise .art { width:17px; height:17px; margin-right:5px }
+/* #ifndef PEIZHEN_PREVIEW */
+.promise { padding:0; overflow:hidden; }
+.promise .contact-area { width:100%; }
+.promise .div { min-height:48px; justify-content:center; font-size:13px; color:var(--care-link); }
+/* #endif */
 .aentry { position:relative; height:104px; margin:var(--care-gutter) var(--care-gutter) 0; border-radius:14px; overflow:hidden; background:linear-gradient(135deg,#123D30,var(--care-brand)) }
 .aentry>.art { position:absolute; left:0; top:0; width:100%; height:100% }
 .amask { position:absolute; left:0; top:0; right:0; bottom:0; background:linear-gradient(90deg,rgba(8,52,40,.88),rgba(12,70,55,.5) 55%,rgba(12,70,55,.02)) }

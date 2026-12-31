@@ -294,7 +294,7 @@ function onToggleAvailability() {
               placeholder="请简述请假原因，勿填写电话号码等敏感信息"
               @input="onLeaveReasonInput"
             />
-            <view class="bc-note">提交前须先预览受影响预约；仅本人及有权后台人员可见。</view>
+            <view class="bc-note">提交前请核对受影响的预约。仅你和获授权的工作人员可见。</view>
           </view>
 
           <view v-if="leaveFormError" class="bc-alert notice-warning" role="alert">{{ leaveFormError }}</view>
@@ -315,7 +315,7 @@ function onToggleAvailability() {
             <text class="bc-note section-meta">{{ leaves.length ? leaves.length + ' 条' : '暂无记录' }}</text>
           </view>
 
-          <view v-if="!leaves.length" class="empty-note">暂无请假记录，提交申请后可在此查看进度或撤销。</view>
+          <view v-if="!leaves.length" class="empty-note">暂无请假记录</view>
           <view v-else class="leave-list">
             <view v-for="item in leaves" :key="item.no" class="leave-item">
               <view class="bc-between leave-head">
@@ -351,7 +351,7 @@ function onToggleAvailability() {
         </view>
 
         <view v-if="exitOrderMissing" class="bc-alert bc-spaced notice-info" role="status">
-          当前服务安排已不在你的在办列表中，以下仅展示本轮历史退出处理结果。
+          本单已不在你的服务列表中。
         </view>
 
         <view v-if="exitOrder" class="bc-card">
@@ -681,9 +681,13 @@ function onToggleAvailability() {
 .live-staff-leave .action-btn:active {
   transform: scale(0.98);
 }
-.live-staff-leave .exit-submit-btn {
+.live-staff-leave .action-btn.bc-muted:active {
+  transform: none;
+}
+.live-staff-leave .bc-primary.exit-submit-btn {
   background: #ac412b;
   color: #ffffff;
+  box-shadow: none;
 }
 .live-staff-leave .preview-box {
   margin-top: 14px;
@@ -873,9 +877,10 @@ function onToggleAvailability() {
   min-height: 44px;
   text-align: center;
 }
-.live-staff-leave .danger-btn {
+.live-staff-leave .bc-primary.danger-btn {
   background: #ac412b;
   color: #ffffff;
+  box-shadow: none;
 }
 
 .care-second.live-staff-leave {
@@ -897,9 +902,9 @@ function onToggleAvailability() {
   .leave-opinion {
     background: var(--care-tint);
   }
-  .exit-submit-btn,
-  .danger-btn {
-    background: var(--care-action);
+  .bc-primary.exit-submit-btn,
+  .bc-primary.danger-btn {
+    background: #c33219;
   }
 }
 
@@ -921,6 +926,24 @@ function onToggleAvailability() {
   .bc-alert.notice-success {
     background: #e7f6ed;
     color: #19684d;
+  }
+  .picker-box,
+  .reason-input,
+  .impact-item {
+    background: var(--care-background, #f6f9fa);
+  }
+  .reason-input.input-error {
+    background: #fff7f5;
+  }
+  .impact-item.tone-danger {
+    background: #fff9f7;
+  }
+  .impact-item.tone-hold {
+    background: #fbf9fd;
+  }
+  .span-summary,
+  .leave-opinion {
+    background: var(--care-tint, #e3f5f2);
   }
   .detail-row .field-label {
     text-align: left;

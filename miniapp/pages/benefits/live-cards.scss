@@ -6,6 +6,9 @@
   --lc-accent: var(--care-link);
   --lc-border: var(--care-border);
   --lc-tint: #edf6f2;
+  display: flex;
+  flex-direction: column;
+  box-sizing: border-box;
   min-height: 100vh;
   padding-bottom: calc(32px + env(safe-area-inset-bottom));
   background: var(--lc-bg);
@@ -73,14 +76,16 @@
 }
 
 .lc-body {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
   padding: var(--care-gutter) var(--care-gutter) 8px;
 }
 
-.lc-helper {
-  padding: 0 4px 10px;
-  font-size: 12px;
-  line-height: 1.5;
-  color: var(--lc-muted);
+.lc-fill-status {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
 }
 
 .lc-list {

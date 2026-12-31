@@ -33,8 +33,8 @@ test('外观 B 分类栏与顶栏及查看说明共用配色，三套分类保�
   const rail = catalog.match(/\.categories\s*\{([^}]+)\}/)?.[1] || ''
   assert.match(rail, /var\(--care-brand\)/)
   assert.match(rail, /var\(--care-action\)/)
-  assert.match(home, /\.second-nav\s*\{[^}]+var\(--care-brand\)/)
-  assert.match(catalog, /\.reserve\s*\{[^}]+var\(--care-action\)/)
+  assert.match(home, /\.second-nav\s*\{[^}]+var\(--care-brand,\s*#ce500e\)[^}]+var\(--care-hero,/)
+  assert.match(catalog, /\.reserve\s*\{[^}]+var\(--care-cta,\s*var\(--care-action,\s*#bf4509\)\)/)
   assert.match(catalog, /\.svctab\.on:{1,2}before\s*\{[^}]*clip-path/)
   assert.match(curve, /c-curve\.svg/)
   for (const source of [catalog, curve]) {
@@ -61,4 +61,62 @@ test('同级板块和主按钮使用外观变量，身份卡与账号表单保�
   }
   assert.match(read('pages/staff/live-home.scss'), /\.switch-btn\s*\{[^}]+min-height:\s*44px/)
   assert.match(common, /prefers-reduced-motion:\s*reduce/)
+})
+
+test('权益空页只提示结果，套餐卡与购卡记录分别用卡片和单据', () => {
+  const cards = read('pages/benefits/components/live_cards.vue')
+  const status = read('components/custom-page-status/custom-page-status.vue')
+  assert.doesNotMatch(cards, /这里展示你持有的卡|当前账号名下暂无持有的套餐卡|lc-helper/)
+  for (const [art, title] of [['pass', '暂无套餐卡'], ['receipt', '暂无购卡记录']]) {
+    const node = cards.match(/<custom-page-status\b[^>]*\/>/g)?.find(tag => tag.includes('title="' + title + '"'))
+    assert.ok(node?.includes('art="' + art + '"'), title)
+    assert.match(node, /\sfill\s/)
+    assert.doesNotMatch(node, /description=/)
+    assert.ok(status.includes("art === '" + art + "'"))
+  }
+  assert.match(status, /\.page-status\.is-fill\s*\{[^}]*justify-content:\s*center/)
+  assert.match(read('App.vue'), /\.care-empty-slot\s*\{[^}]*flex:\s*1/)
+  assert.match(read('pages/ucenter/saved.vue'), /art="favorite"/)
+  assert.match(read('pages/orders/index.vue'), /art="calendar"/)
+})
+
+test('同一接单状态不重复说明，保留休息时的可用操作', () => {
+  const staff = read('pages/staff/home.vue')
+  const panel = staff.slice(staff.indexOf('class="bc-card mine-access"'), staff.indexOf('class="switch-btn"'))
+  assert.match(panel, /v-if="statusSubtext"[^>]*>\{\{ statusSubtext \}\}/)
+  assert.doesNotMatch(panel, /当前正常接收新派单/)
+  assert.match(read('pages/staff/live-home.js'), /可查看当前邀请与服务单/)
+})
+
+test('首页客服沿用原组件，C 的反馈入口独立于客服点击区', () => {
+  for (const theme of ['first', 'second', 'third']) {
+    const page = read('pages/index/components/home_' + theme + '.vue')
+    const content = page.slice(page.indexOf(theme === 'first' ? 'class="promise"' : 'class="help-panel"'))
+    assert.match(content, /<custom-consultation label="联系客服">[\s\S]*?<\/custom-consultation>/)
+    assert.match(content, /min-height:\s*48px/)
+    if (theme === 'third') {
+      const support = content.slice(0, content.indexOf('</custom-consultation>'))
+      assert.doesNotMatch(support, /emit\('feedback'\)/)
+      assert.match(content.slice(support.length), /@tap="emit\('feedback'\)"/)
+    }
+  }
+})
+
+test('机构资料为空时单独居中，资料加载、读取失败和已停用仍区分', () => {
+  const organization = read('pages/ucenter/organization.vue')
+  assert.match(organization, /v-else-if="aboutState === 'empty'"[^>]*care-empty-screen/)
+  assert.match(organization, /art="organization" fill\s+title="暂无机构资料"/)
+  assert.doesNotMatch(organization, /机构简介和联系方式尚未发布/)
+  assert.match(read('components/custom-page-status/custom-page-status.vue'), /art === 'organization'/)
+  for (const state of ['loading', 'error', 'pause']) {
+    assert.ok(organization.includes("aboutState === '" + state + "'"))
+  }
+})
+
+test('注销申请进度不复述同一状态，账号状态和办理范围保留', () => {
+  const page = read('pages/ucenter/components/live_closure.vue')
+  assert.equal(page.match(/check\.progress\.statusLabel/g)?.length, 1)
+  assert.match(page, /check\.progress\.accountLabel/)
+  assert.match(page, /v-if="check\.progress\.note"/)
+  assert.match(page, /不能提交或撤回注销申请/)
 })

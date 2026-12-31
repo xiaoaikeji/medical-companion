@@ -69,10 +69,7 @@ const emit = defineEmits(['step', 'select', 'today', 'retry', 'edit'])
       </view>
 
       <view v-if="schedule.hasUnknownServices" class="bc-alert">
-        部分时段含历史或已移除的服务项目。编辑时请显式调整，系统不会自动放宽为全部服务。
-      </view>
-      <view class="bc-note hint-note">
-        此页面仅展示真实排班设置，不包含未核实的预约占用或可接时段推算；调整排班前将由服务端预览受影响预约。
+        部分项目已变更，请编辑对应时段并重新选择项目。
       </view>
     </view>
 
@@ -235,11 +232,6 @@ const emit = defineEmits(['step', 'select', 'today', 'retry', 'edit'])
 .empty-note {
   padding: 10px 0 4px;
   font-size: 14px;
-}
-.hint-note {
-  margin-top: 12px;
-  padding-top: 10px;
-  border-top: 1px solid var(--care-border);
 }
 .action-btn {
   margin-top: 10px;

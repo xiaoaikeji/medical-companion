@@ -332,13 +332,13 @@ function projectApplicationView(appPage) {
     tone = 'ready'
     title = '入驻审核已通过'
     summary = '您已具备服务人员资格，当前状态正常。'
-    next = '本页不会自动切换至服务人员端，如需进入工作台，请返回「我的」页面手动切换身份。'
+    next = '身份不会自动切换。请到「我的」切换至服务人员端。'
   } else if (appPage.status === 4) {
     badge = '休息中'
     tone = 'rest'
     title = '入驻审核已通过 · 休息中'
     summary = '您已具备服务人员资格，当前处于休息状态，不会自动接新单。'
-    next = '本页不会自动切换至服务人员端，如需查看排班或调整状态，请返回「我的」页面手动切换身份。'
+    next = '身份不会自动切换。请到「我的」切换至服务人员端查看排班。'
   } else if (appPage.status === 3) {
     badge = '已停用'
     tone = 'stopped'

@@ -418,7 +418,7 @@ export function useLiveStaffHome() {
       if (unloaded || permanentlyBlocked) return
       if (demoMode) {
         if (phase.value !== 'blocked') {
-          loseAccess('blocked', '当前模式不支持工作台', '请在正式接口环境中打开服务人员工作台。', { permanent: true })
+          loseAccess('blocked', '当前模式不支持工作台', '请从小程序「我的」进入工作台。', { permanent: true })
         }
         return
       }
@@ -544,7 +544,7 @@ export function useLiveStaffHome() {
     clearPrivateData()
 
     if (demoMode) {
-      loseAccess('blocked', '当前模式不支持工作台', '请在正式接口环境中打开服务人员工作台。', { permanent: true })
+      loseAccess('blocked', '当前模式不支持工作台', '请从小程序「我的」进入工作台。', { permanent: true })
       return
     }
     if (!isSessionAppCurrent()) {

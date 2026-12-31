@@ -194,11 +194,7 @@ function requestPrivacy() {
         </view>
         <template v-else>
           <text class="permission-title">{{ permissionTitle }}</text>
-          <text class="permission-note">登录后可查看本人资料和管理手机号。</text>
         </template>
-        <!-- #endif -->
-        <!-- #ifndef PEIZHEN_PREVIEW -->
-        <text class="permission-note">登录后可查看本人资料和管理手机号。</text>
         <!-- #endif -->
         <button class="login-button" :disabled="busy || loginBlocked" :loading="busy" @tap="login">{{ buttonText }}</button>
         <!-- #ifdef PEIZHEN_PREVIEW -->
@@ -229,9 +225,9 @@ function requestPrivacy() {
 .permission { margin-top: 24px; margin-bottom: auto; padding-bottom: 8vh; }
 .permission-note { display: block; color: var(--care-muted); font-size: 14px; line-height: 1.6; }
 
-.login-button { box-sizing: border-box; display: flex; align-items: center; justify-content: center; width: 100%; padding: 8px 16px; line-height: 1.4; border-radius: var(--care-button-radius, 999px); min-height: 50px; margin: 32px 0 0; background: var(--care-brand); color: #fff; font-size: 19px; font-weight: 700; }
+.login-button { box-sizing: border-box; display: flex; align-items: center; justify-content: center; width: 100%; padding: 8px 16px; line-height: 1.4; border-radius: var(--care-button-radius, 999px); min-height: 50px; margin: 32px 0 0; background: var(--care-cta, var(--care-brand)); box-shadow: var(--care-cta-shadow, none); color: #fff; font-size: 19px; font-weight: 700; }
 .login-button.button-hover { opacity: .82; }
-.login-page .login-button[disabled] { background: #e7eae9; color: #4d5753; }
+.login-page .login-button[disabled] { background: #e7eae9; color: #4d5753; box-shadow: none; }
 .login-button::after { border: 0; }
 .permission-result { display: block; margin-top: 16px; padding: 10px 12px; border-radius: 10px; background: #fff4e6; color: #85400d; font-size: 14px; line-height: 1.6; text-align: left; overflow-wrap: anywhere; }
 
@@ -239,10 +235,8 @@ function requestPrivacy() {
 .theme-A .brand-name { color: var(--care-brand); }
 .theme-A .brand-lockup::after { content: ''; width: 32px; height: 3px; margin-top: 12px; border-radius: 2px; background: var(--care-gold); }
 .theme-B { background: linear-gradient(180deg, #fff0dc, #fffaf2 70%); }
-.theme-B .login-button { background: var(--care-action); }
-.theme-C { background: #fff; }
+.theme-C { background: linear-gradient(180deg, #e8f7f6, #fff 70%); }
 .theme-C .brand-name { color: var(--care-brand); }
-.theme-C .login-button { background: var(--care-hero); }
 /* #ifdef PEIZHEN_PREVIEW */
 .permission-title { display: block; margin-bottom: 8px; color: var(--care-text); font-size: 18px; font-weight: 600; }
 .registration text { display: block; color: var(--care-muted); font-size: 14px; line-height: 1.6; }

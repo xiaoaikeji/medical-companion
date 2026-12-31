@@ -43,15 +43,15 @@ function failedCover(item) {
 
 <template>
   <view :class="second ? (home ? 'second-list' : 'second-list compact') : 'bc-section'">
-    <view v-if="home && !second" class="hothead"><text class="b">热门服务</text><text class="span">专业陪诊师陪同就医</text>
+    <view v-if="home && !second" class="hothead"><text class="b">热门服务</text>
       <text v-if="showAll" class="all-services" aria-role="button" @tap="emit('all')">全部服务 ›</text>
     </view>
     <!-- #ifdef PEIZHEN_PREVIEW -->
-    <custom-page-status v-if="error" compact theme-class="care-state" kind="error" title="服务加载失败"
+    <custom-page-status v-if="error" compact art="service" theme-class="care-state" kind="error" title="服务加载失败"
       description="暂时无法获取服务项目，请稍后重试" primary="重新加载" @primary="emit('retry')" />
-    <custom-page-status v-else-if="!region && regions.length" compact theme-class="care-state" kind="empty"
+    <custom-page-status v-else-if="!region && regions.length" compact art="service" theme-class="care-state" kind="empty"
       title="请选择服务地区" description="选择就医地点所在的城市，查看当地服务" primary="选择地区" @primary="sheet = true" />
-    <custom-page-status v-else-if="!region" compact theme-class="care-state" kind="empty" title="暂无可预约地区"
+    <custom-page-status v-else-if="!region" compact art="service" theme-class="care-state" kind="empty" title="暂无可预约地区"
       description="已预约的服务仍可在订单中查看" primary="查看订单" @primary="emit('orders')" />
     <view v-else-if="!catalog" class="care-message">正在加载服务…</view>
     <template v-else>
@@ -65,7 +65,7 @@ function failedCover(item) {
         aria-role="button" @tap="emit('service', item.id)">
         <image v-if="item.photo && !failedCover(item)" class="photo" :key="item.photo" :src="item.photo" mode="aspectFill"
           :data-photo="item.photo" @error="failed[item.id] = $event.currentTarget.dataset.photo" />
-        <view v-else class="photo bc-empty-photo">{{ item.name }}</view>
+        <view v-else class="photo bc-empty-photo cover-missing">暂无图片</view>
         <view class="description">
           <view class="name">{{ item.name }}<text v-if="home" class="duration">{{ item.duration }}</text></view>
           <view v-if="item.reason || item.summary" class="summary" :class="{ reason: item.reason }">{{ item.reason || item.summary }}</view>
@@ -80,10 +80,10 @@ function failedCover(item) {
           <!-- #endif -->
         </view>
       </view>
-      <custom-page-status v-if="status" compact theme-class="care-state" :kind="status.kind || (status.action ? 'error' : 'empty')"
+      <custom-page-status v-if="status" compact art="service" theme-class="care-state" :kind="status.kind || (status.action ? 'error' : 'empty')"
         :title="status.title" :primary="status.action" @primary="emit('retry')" />
       <view v-else-if="more" class="more" aria-role="button" @tap="emit('next')">加载更多</view>
-      <custom-page-status v-else-if="!visibleCards.length" compact theme-class="care-state" kind="empty"
+      <custom-page-status v-else-if="!visibleCards.length" compact art="service" theme-class="care-state" kind="empty"
         title="此分类暂无服务" description="试试其他分类，或切换服务地区" />
     </view>
     <template v-else>
@@ -94,7 +94,7 @@ function failedCover(item) {
         <view v-for="item in cards" :key="item.id" class="svcitem" hover-class="touch" aria-role="button" @tap="emit('service', item.id)">
           <image v-if="item.photo && !failedCover(item)" class="si" :key="item.photo" :src="item.photo" mode="aspectFill"
             lazy-load :data-photo="item.photo" @error="failed[item.id] = $event.currentTarget.dataset.photo" />
-          <view v-else class="si bc-empty-photo">暂无图片</view>
+          <view v-else class="si bc-empty-photo cover-missing">暂无图片</view>
           <view class="svcinfo">
             <view class="svctitle">{{ item.name }}</view>
             <view v-if="item.summary" class="svcdesc">{{ item.summary }}</view>
@@ -106,10 +106,10 @@ function failedCover(item) {
             <text v-if="item.reason" class="svcdesc">{{ item.reason }}</text>
           </view>
         </view>
-        <custom-page-status v-if="status" compact theme-class="care-state" :kind="status.action ? 'error' : status.kind || 'empty'"
+        <custom-page-status v-if="status" compact art="service" theme-class="care-state" :kind="status.action ? 'error' : status.kind || 'empty'"
           :title="status.title" :primary="status.action" @primary="emit('retry')" />
         <view v-else-if="more" class="more" aria-role="button" @tap="emit('next')">加载更多</view>
-        <custom-page-status v-else-if="!cards.length" compact theme-class="care-state" kind="empty"
+        <custom-page-status v-else-if="!cards.length" compact art="service" theme-class="care-state" kind="empty"
           title="此分类暂无服务" description="试试其他分类，或切换服务地区" />
       </view>
     </template>
@@ -120,15 +120,15 @@ function failedCover(item) {
 </template>
 
 <style scoped>
-.svctabs { display:flex; flex-wrap:wrap; min-height:44px; background:linear-gradient(135deg,#19765a,#17674f); border-radius:14px 14px 0 0; overflow:hidden; margin:0 -12px 4px; }
+.svctabs { display:flex; flex-wrap:wrap; min-height:44px; background:var(--care-rail, linear-gradient(180deg,#258365 0,#155746 9px,#104d40 100%)); box-shadow:inset 0 1px 0 rgba(255,230,180,.42); border-radius:14px 14px 0 0; overflow:hidden; margin:0 -12px 4px; }
 .svctab { box-sizing:border-box; flex:1 0 auto; min-width:44px; max-width:100%; min-height:44px; padding:10px 6px; text-align:center; overflow-wrap:anywhere; display:flex; align-items:center; justify-content:center; font-size:15px; line-height:1.35; color:#fff; position:relative; z-index:1 }
-.svctab.on { color:#16614d; font-weight:600; z-index:3; }
+.svctab.on { color:var(--care-link, #126349); font-weight:600; z-index:3; }
 /* 斜面以分界线为中心向两侧各伸 6px，斜边始终落在文字的内边距里。 */
 .svctab.on:before { content:""; position:absolute; top:0; right:-6px; bottom:0; left:-6px; background:#fff; clip-path:polygon(12px 0,100% 0,calc(100% - 12px) 100%,0 100%); z-index:-1; pointer-events:none }
 .svctab:first-child.on:before { left:0; clip-path:polygon(0 0,100% 0,calc(100% - 12px) 100%,0 100%); }
 .svctab:last-child.on:before { right:0; clip-path:polygon(12px 0,100% 0,100% 100%,0 100%); }
 .svctab:only-child.on:before { left:0; right:0; clip-path:none; }
-.svctab:after { content:""; position:absolute; bottom:5px; left:50%; width:20px; height:3px; border-radius:3px; background:#0b8571; z-index:1; pointer-events:none; opacity:0; transform:translateX(-50%) scaleX(.92); transition:opacity 90ms cubic-bezier(.2,.8,.2,1),transform 90ms cubic-bezier(.2,.8,.2,1); }
+.svctab:after { content:""; position:absolute; bottom:5px; left:50%; width:20px; height:3px; border-radius:3px; background:var(--care-gold, #c99132); z-index:1; pointer-events:none; opacity:0; transform:translateX(-50%) scaleX(.92); transition:opacity 90ms cubic-bezier(.2,.8,.2,1),transform 90ms cubic-bezier(.2,.8,.2,1); }
 .svctab.on:after { opacity:1; transform:translateX(-50%) scaleX(1); transition-duration:140ms; }
 .svctab:active { opacity:.72; }
 .svclist { display:flex; flex-direction:column; }
@@ -143,10 +143,9 @@ function failedCover(item) {
 .svcpr { color:var(--care-price); font-weight:600; white-space:nowrap }
 .svcpr .b { font-size:19px }
 .svcpr .i { font-size:11px; margin-left:3px; font-weight:400; }
-.svcbook { font-size:12px; font-weight:600; color:white; background:linear-gradient(135deg,#19785a,#145e49); padding:7px 18px; border-radius:var(--care-button-radius, 999px); transition:transform .12s; }
+.svcbook { font-size:12px; font-weight:600; color:white; background:var(--care-cta, linear-gradient(180deg,#258365,#104d40)); box-shadow:var(--care-cta-shadow, none); padding:7px 18px; border-radius:var(--care-button-radius, 999px); transition:transform .12s; }
 .hothead { display:flex; align-items:baseline; padding:14px 2px 10px; }
 .hothead .b { font-size:16px; font-weight:650; }
-.hothead .span { font-size:11px; color:#63796b; margin-left:8px; }
 .bc-section { padding-top:0; padding-bottom:var(--care-gutter); }
 .b { font-weight:700; }
 
@@ -158,11 +157,11 @@ function failedCover(item) {
 .svcinfo { overflow-wrap:anywhere; }
 .svcdur .art { flex:none; }
 .second-list { margin:0 var(--care-gutter, 20rpx); }
-.categories { box-sizing:border-box; display:flex; flex-wrap:wrap; padding:3px 3px 0; background:linear-gradient(180deg,var(--care-accent) 0,var(--care-brand) 10px,var(--care-action) 100%); color:white; border-radius:13px 13px 0 0; overflow:hidden; }
+.categories { box-sizing:border-box; display:flex; flex-wrap:wrap; padding:3px 3px 0; background:linear-gradient(180deg,var(--care-accent) 0,var(--care-brand) 9px,var(--care-action) 100%); box-shadow:inset 0 1px 0 rgba(255,214,168,.55); color:white; border-radius:13px 13px 0 0; overflow:hidden; }
 .category { box-sizing:border-box; flex:1 0 72px; min-width:0; display:flex; align-items:center; justify-content:center; min-height:44px; padding:10px 4px; border-radius:10px 10px 0 0; text-align:center; overflow-wrap:anywhere; font-size:15px; font-weight:600; line-height:1.35; position:relative; }
 .category:not(.selected) { text-shadow:0 1px 1px rgba(131,53,12,.22); }
 .category.selected { background:white; color:var(--care-link); }
-.category::after { content:''; position:absolute; bottom:5px; left:50%; width:22px; height:3px; border-radius:3px; background:var(--care-action); pointer-events:none; opacity:0; transform:translateX(-50%) scaleX(.92); transition:opacity 90ms cubic-bezier(.2,.8,.2,1),transform 90ms cubic-bezier(.2,.8,.2,1); }
+.category::after { content:''; position:absolute; bottom:5px; left:50%; width:22px; height:3px; border-radius:3px; background:var(--care-accent); pointer-events:none; opacity:0; transform:translateX(-50%) scaleX(.92); transition:opacity 90ms cubic-bezier(.2,.8,.2,1),transform 90ms cubic-bezier(.2,.8,.2,1); }
 .category.selected::after { opacity:1; transform:translateX(-50%) scaleX(1); transition-duration:140ms; }
 .category:active { opacity:.72; }
 .category.selected:active { opacity:1; }
@@ -178,7 +177,12 @@ function failedCover(item) {
 .duration { flex:none; }
 .summary { margin:4rpx 0 8rpx; }
 .price { color:var(--care-price); font-size:38rpx; font-weight:650; margin-top:auto; line-height:56rpx; font-variant-numeric:tabular-nums; }
-.reserve { position:absolute; bottom:22rpx; right:22rpx; background:var(--care-action); color:white; border-radius:var(--care-button-radius, 9rpx); font-size:26rpx; text-align:center; width:180rpx; line-height:56rpx; }
+.reserve { position:absolute; bottom:22rpx; right:22rpx; background:var(--care-cta, var(--care-action, #bf4509)); box-shadow:var(--care-cta-shadow, none); color:white; border-radius:var(--care-button-radius, 9rpx); font-size:26rpx; text-align:center; width:180rpx; line-height:56rpx; transition:transform 110ms cubic-bezier(.2,.8,.2,1); }
+.product.bc-press .reserve { transform:scale(.97); }
+@media (prefers-reduced-motion: reduce) {
+  .reserve { transition:none; }
+  .product.bc-press .reserve { transform:none; }
+}
 .compact .categories { margin:20rpx 0 0; }
 .compact .product { align-items:center; padding:18rpx 0; min-height:184rpx; margin:0; border-bottom:1px solid var(--care-border); border-radius:0; }
 .compact .photo { width:150rpx; height:150rpx; }

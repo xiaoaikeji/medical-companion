@@ -464,7 +464,7 @@ const {
       </view>
       <view v-if="tab === 'original'" class="bc-card">
         <view class="bc-title">原单退款记录</view>
-        <view class="bc-note">以下展示每笔申请金额，实际退款以原单已退及渠道结果为准。</view>
+        <view class="bc-note">申请金额与实际退款可能不同，请以退款结果为准。</view>
         <view v-if="sectionLoading" class="bc-note">正在读取原单退款记录…</view>
         <template v-else-if="sectionError">
           <view class="bc-note">{{ sectionError }}</view>

@@ -171,7 +171,7 @@ watch(item, () => { failedImage.value = null })
         <view class="detail-top">
           <image v-if="item.photo && item.photo !== failedImage" :key="item.photo" :data-photo="item.photo"
             @error="failedImage = $event.currentTarget.dataset.photo" class="cover" :src="item.photo" mode="aspectFill" />
-          <view v-else class="cover bc-empty-photo">暂无图片</view>
+          <view v-else class="cover bc-empty-photo cover-missing">暂无图片</view>
           <view class="title-copy">
             <view class="dname">{{ item.name }}</view>
             <view v-if="item.desc" class="ddesc">{{ item.desc }}</view>
@@ -259,9 +259,9 @@ watch(item, () => { failedImage.value = null })
 .dnotice,.ddesc { white-space:pre-wrap; }
 .original { margin-left:8px; color:var(--care-muted); font-size:12px; text-decoration:line-through; }
 /* #endif */
-.detail-third { --care-background:#f4f5f9; --care-text:#282d30; --care-muted:#657075; --care-link:#177e81; --care-action:#ed762f; }
+.detail-third { --care-background:#f4f5f9; --care-text:#282d30; --care-muted:#657075; --care-link:#096a69; --care-action:#087772; --care-brand:#0a7776; --care-accent:#19928e; --care-price:#bf4e1c; --care-tint:#e8f7f5; --care-status-action:#087772; --care-cta:linear-gradient(180deg,#0d817c,#076e6a); --care-cta-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 2px 6px rgba(8,119,114,.2); }
 .detail-third .care-header { background:white; }
-.detail-third .bc-link { color:#177e81; }
+.detail-third .bc-link { color:var(--care-link); }
 .dhero .dlogo { position:absolute; right:-30px; top:-20px; width:150px; height:150px; opacity:.12; pointer-events:none }
 .dhero .dtag { display:inline-block; margin-top:10px; font-size:10px; color:#FFF0D2; background:rgba(201,160,99,.35); border:1px solid rgba(228,199,154,.6); padding:3px 10px; border-radius:12px }
 .dinc { display:flex; align-items:center; font-size:14px; color:#3f594c; margin-top:10px; }
@@ -269,23 +269,23 @@ watch(item, () => { failedImage.value = null })
 .dstep { display:flex; align-items:center; font-size:14px; color:#3f594c; margin-bottom:14px; position:relative; }
 .dstep:last-child { margin-bottom:0 }
 .dstep .dn { width:22px; height:22px; border-radius:50%; background:#E4F1E9; color:var(--care-accent); font-size:11px; font-weight:700; display:flex; align-items:center; justify-content:center; margin-right:10px; flex-shrink:0 }
-.dcall { display:flex; align-items:center; padding-top:14px; margin-top:12px; border-top:1px dashed #dce7df; font-size:13px; color:#16775d; }
+.dcall { display:flex; align-items:center; padding-top:14px; margin-top:12px; border-top:1px dashed #dce7df; font-size:13px; color:var(--care-link, #126349); }
 .dcall .art { width:15px; height:15px; margin-right:6px }
 .dcall .dar { margin-left:auto }
 .dspace { height:66px }
 .dbuy { position:absolute; left:0; right:0; bottom:0; height:60px; background:#fff; display:flex; align-items:center; padding:0 14px; border-top:1px solid var(--care-border); box-shadow:0 -4px 14px rgba(18,61,48,.06) }
 .dbuy .dp { flex:1 }
-.dbuy .dp .b { font-size:22px; color:#D96B3B; font-weight:700 }
-.dbuy .dp .small { font-size:12px; color:#D96B3B }
+.dbuy .dp .b { font-size:22px; color:var(--care-price, #b64f1d); font-weight:700 }
+.dbuy .dp .small { font-size:12px; color:var(--care-price, #b64f1d) }
 .dbuy .dp .du { color:var(--care-muted); font-size:12px; margin-left:3px; }
 .dbuy .dp .dps { font-size:11px; color:var(--care-muted); }
-.dbuy .dbtn { background:var(--care-action); color:#fff; font-size:15px; font-weight:600; padding:12px 0; min-height:44px; box-sizing:border-box; min-width:40%; border-radius:var(--care-button-radius, 999px); text-align:center; }
+.dbuy .dbtn { background:var(--care-cta, linear-gradient(135deg,#217a5e,#104d40)); box-shadow:var(--care-cta-shadow, none); color:#fff; font-size:15px; font-weight:600; padding:12px 0; min-height:44px; box-sizing:border-box; min-width:40%; border-radius:var(--care-button-radius, 999px); text-align:center; }
 .dbuy { position:fixed; height:calc(60px + env(safe-area-inset-bottom)); padding-bottom:env(safe-area-inset-bottom); }
 .dspace { height:calc(66px + env(safe-area-inset-bottom)); }
 .favorite { display:flex; align-items:center; justify-content:center; flex-direction:column; color:var(--care-accent); font-size:10px; margin-right:10px; width:44px; height:44px; }
 .favorite .star { font-size:19px; }
 .dbtn:not(.disabled) { transition:opacity 110ms cubic-bezier(.2,.8,.2,1),transform 110ms cubic-bezier(.2,.8,.2,1); }
-.dbuy .disabled { background:#74887d; }
+.dbuy .disabled { background:#74887d; box-shadow:none; }
 .dbtn:not(.disabled).pressed { opacity:.72; transform:scale(.985); }
 @media (prefers-reduced-motion: reduce) {
   .dbtn:not(.disabled) { transition:none; }
@@ -302,6 +302,7 @@ watch(item, () => { failedImage.value = null })
 .care-second .dtag,.care-second .dcall { background:var(--care-tint); color:var(--care-link); border-radius:8rpx; }
 .care-second .dt,.care-second .dinc,.care-second .dstep,.care-second .favorite { color:var(--care-text); }
 .care-second .dn { background:var(--care-action); border-radius:9rpx; }
+.care-second .dt { border-left-color:var(--care-accent, #ef792b); }
 .care-second .art { filter:brightness(0) saturate(100%) invert(53%) sepia(91%) saturate(1600%) hue-rotate(344deg); }
 .care-second .dp,.care-second .b { color:var(--care-price); }
 .care-second .disabled { background:#aaa; }

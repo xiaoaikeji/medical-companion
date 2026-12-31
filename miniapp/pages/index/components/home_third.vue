@@ -30,7 +30,7 @@ watch(() => props.cards, () => { missing.value = {} })
 </script>
 
 <template>
-  <view class="third-home">
+  <view class="third-home care-palette-third">
     <view class="nav"><custom-page-header :title="title" /></view>
     <view class="wash" :class="{ loading: loading && !failed && !status }">
       <view class="mast">
@@ -132,7 +132,7 @@ watch(() => props.cards, () => { missing.value = {} })
           hover-class="press" @tap="emit('service', item.id)">
           <image v-if="item.photo && missing[item.id] !== item.photo" class="photo" mode="aspectFill" :src="item.photo"
             :key="item.photo" :data-photo="item.photo" @error="missing[item.id] = $event.currentTarget.dataset.photo" />
-          <view v-else class="photo fallback"><image class="fallback-icon" src="/static/care/c-advisor.svg" />暂无图片</view>
+          <view v-else class="photo bc-empty-photo cover-missing">暂无图片</view>
           <view class="info">
             <view class="name">{{ item.name }}</view>
             <view v-if="item.reason || item.summary" class="summary" :class="{ restricted: item.reason }">{{ item.reason || item.summary }}</view>
@@ -153,21 +153,41 @@ watch(() => props.cards, () => { missing.value = {} })
       </template>
     </view>
 
+    <!-- #ifdef PEIZHEN_PREVIEW -->
     <view class="foot">
       <view class="motto">{{ appName }}<text v-if="banner"> · {{ banner.footer }}</text></view>
       <view v-if="!status || appName" class="links">
-        <!-- #ifdef PEIZHEN_PREVIEW -->
         <text class="link-item" aria-role="button" @tap="emit('orders')">我的订单</text>
         <text v-if="showRecruitment" class="link-item" aria-role="button" @tap="emit('join')">{{ applied ? '入驻进度' : '申请入驻' }}</text>
-        <!-- #endif -->
         <text class="link-item" aria-role="button" @tap="emit('feedback')">意见反馈</text>
       </view>
-      <!-- #ifdef PEIZHEN_PREVIEW -->
       <picker :range="scenarios" @change="emit('scenario', $event.detail.value)">
         <view class="lab">开发预览 · 切换场景</view>
       </picker>
-      <!-- #endif -->
     </view>
+    <!-- #endif -->
+    <!-- #ifndef PEIZHEN_PREVIEW -->
+    <view class="help-footer">
+      <view class="help-panel">
+        <view class="help-side">
+          <custom-consultation label="联系客服">
+            <view class="help-entry" hover-class="press">
+              <image class="help-icon" src="/static/care/support.svg" mode="aspectFit" aria-hidden="true" />
+              <text>联系客服</text>
+            </view>
+          </custom-consultation>
+        </view>
+        <template v-if="!status || appName">
+          <view class="help-divider" aria-hidden="true" />
+          <view class="help-side help-entry" hover-class="press" aria-role="button" aria-label="意见反馈"
+            @tap="emit('feedback')">
+            <view class="help-bubble" aria-hidden="true" />
+            <text>意见反馈</text>
+          </view>
+        </template>
+      </view>
+    </view>
+    <!-- #endif -->
     <custom-appearance-tab-bar current="/pages/index/index" />
     <custom-region-third :current-id="currentId" :choosing="choosing" :region="region" :regions="regions" :provinces="provinces"
       @cancel="emit('cancel')" @confirm="emit('confirm', $event)" />
@@ -190,7 +210,7 @@ watch(() => props.cards, () => { missing.value = {} })
   line-height:1.45;
 }
 .nav { position:sticky; top:0; z-index:20; background:#fff; }
-.wash { padding:0 var(--care-gutter) var(--care-gutter); background:linear-gradient(#e0f6fa 0%,#e3f6f9 50%,#fff); }
+.wash { padding:0 var(--care-gutter) var(--care-gutter); background:linear-gradient(180deg,rgba(26,176,196,.15),rgba(25,146,142,.1) 50%,rgba(25,146,142,0)) #fff; }
 .wash.loading { min-height:578rpx; }
 .mast { display:grid; grid-template-columns:1fr 1.15fr 1fr; align-items:center; height:116rpx; }
 .wordmark { font-size:37rpx; letter-spacing:-1rpx; font-weight:850; text-align:center; }
@@ -221,7 +241,7 @@ watch(() => props.cards, () => { missing.value = {} })
 .entry .entry-desc { color:#60686d; font-size:max(11px,23rpx); font-weight:400; line-height:34rpx; margin-top:5rpx; }
 
 .catalog { padding:0 var(--care-gutter); background:linear-gradient(#fff,#f4f6f7 295rpx); }
-.choices { display:flex; background:linear-gradient(110deg,#0d766c,#0f7480); height:max(44px,84rpx); border-radius:20rpx 20rpx 0 0; overflow-x:auto; overflow-y:hidden; box-shadow:0 -4rpx 20rpx #2747430d; }
+.choices { display:flex; background:var(--care-rail); height:max(44px,84rpx); border-radius:20rpx 20rpx 0 0; overflow-x:auto; overflow-y:hidden; box-shadow:inset 0 1px 0 rgba(190,249,255,.48),0 -4rpx 20rpx #2747430d; }
 .choice { flex:1; min-width:max-content; padding:0 10rpx; color:white; display:flex; align-items:center; justify-content:center; font-size:max(15px,31rpx); font-weight:500; white-space:nowrap; position:relative; }
 .choice .choice-label { position:relative; }
 /* #ifndef PEIZHEN_PREVIEW */
@@ -229,43 +249,48 @@ watch(() => props.cards, () => { missing.value = {} })
 .choice { min-width:max-content; padding:0 10rpx; }
 .summary { overflow-wrap:anywhere; }
 .shortcut-icon { display:flex; align-items:center; justify-content:center; width:86rpx; height:86rpx; margin-bottom:16rpx;
-  border-radius:32rpx; background:linear-gradient(145deg,#46b6ac,#1b8e93); }
+  border-radius:32rpx; background:linear-gradient(180deg,var(--care-accent) 0,var(--care-brand) 45%,var(--care-action) 100%); box-shadow:var(--care-cta-shadow); transition:transform 110ms cubic-bezier(.2,.8,.2,1); }
+.entry.press .shortcut-icon { transform:scale(.95); }
 .shortcut-icon image { width:48rpx; height:48rpx; filter:brightness(0) invert(1); }
 /* #endif */
-.active { color:#0b746f; font-weight:650; }
+.active { color:var(--care-link); font-weight:650; }
 .curve { width:100%; height:100%; position:absolute; inset:0; }
 .active:first-child::before,.active:last-child::before { position:absolute; content:''; background:white; width:50%; height:100%; top:0; }
 .active:first-child::before { left:0; }
 .active:last-child::before { right:0; }
-.choice::after { content:''; position:absolute; bottom:5px; left:50%; width:20px; height:3px; border-radius:3px; background:#0b746f; pointer-events:none; opacity:0; transform:translateX(-50%) scaleX(.92); transition:opacity 90ms cubic-bezier(.2,.8,.2,1),transform 90ms cubic-bezier(.2,.8,.2,1); }
+.choice::after { content:''; position:absolute; bottom:5px; left:50%; width:20px; height:3px; border-radius:3px; background:var(--care-link); pointer-events:none; opacity:0; transform:translateX(-50%) scaleX(.92); transition:opacity 90ms cubic-bezier(.2,.8,.2,1),transform 90ms cubic-bezier(.2,.8,.2,1); }
 .choice.active::after { opacity:1; transform:translateX(-50%) scaleX(1); transition-duration:140ms; }
 @media (prefers-reduced-motion: reduce) {
   .choice::after,.choice.active::after { transform:translateX(-50%); transition:none; }
 }
-.product,.empty { border-radius:0 0 20rpx 20rpx; background:#fff; box-shadow:var(--shadow); }
+.product,.empty { border-radius:0 0 20rpx 20rpx; background:#fff; box-shadow:var(--shadow, 0 4rpx 16rpx #26444f0c); }
 .product { display:flex; align-items:center; padding:32rpx; gap:26rpx; }
 .product + .product { margin-top:var(--care-gutter); border-radius:20rpx; }
 .photo { width:204rpx; height:204rpx; flex:none; border-radius:25rpx; background:#eaf5f6; }
-.fallback { font-size:24rpx; color:#567076; display:flex; align-items:center; justify-content:center; flex-direction:column; gap:12rpx; }
-.fallback .fallback-icon { width:68rpx; height:68rpx; opacity:.62; }
 .info { min-width:0; flex:1; display:flex; flex-direction:column; min-height:204rpx; }
 .name { font-size:35rpx; font-weight:650; line-height:49rpx; overflow-wrap:anywhere; }
-.summary { color:#747a7d; font-size:27rpx; line-height:39rpx; margin-top:4rpx; }
+.summary { color:var(--care-muted); font-size:27rpx; line-height:39rpx; margin-top:4rpx; }
 .restricted { white-space:normal; color:#9b5b2f; }
-.duration { display:flex; align-items:center; gap:9rpx; line-height:40rpx; margin:4rpx 0; font-size:26rpx; color:#d56726; }
-.clock { width:22rpx; height:22rpx; border-radius:50%; background:var(--orange); position:relative; }
+.duration { display:flex; align-items:center; gap:9rpx; line-height:40rpx; margin:4rpx 0; font-size:26rpx; color:var(--care-muted); }
+.clock { width:22rpx; height:22rpx; border-radius:50%; background:var(--care-accent); position:relative; }
 .clock::before,.clock::after { position:absolute; content:''; width:2rpx; height:7rpx; background:#fff; left:10rpx; bottom:10rpx; }
 .clock::after { transform-origin:bottom; transform:rotate(126deg); }
 .amount { margin-top:auto; display:flex; gap:6rpx; align-items:flex-end; justify-content:space-between; flex-wrap:wrap; }
-.price { color:#e5732f; font-size:44rpx; line-height:1.2; font-weight:500; }
+.price { color:var(--care-price); font-size:44rpx; line-height:1.2; font-weight:500; }
 .price .price-unit { font-size:25rpx; margin-left:4rpx; font-weight:500; }
-.reserve { border-radius:var(--care-button-radius, 999px); min-width:145rpx; text-align:center; font-size:27rpx; font-weight:550; line-height:64rpx; color:#fff; background:linear-gradient(109deg,#43bba9,#39acb2); }
-.unavailable { color:#277c80; background:#e5f8f7; font-size:24rpx; }
+.reserve { border-radius:var(--care-button-radius, 999px); min-width:145rpx; text-align:center; font-size:27rpx; font-weight:550; line-height:64rpx; color:#fff; background:var(--care-cta, var(--care-action, #087772)); box-shadow:var(--care-cta-shadow, none); transition:transform 110ms cubic-bezier(.2,.8,.2,1); }
+.unavailable { color:#277c80; background:#e5f8f7; box-shadow:none; font-size:24rpx; }
+.product.press .reserve { transform:scale(.97); }
 .empty { text-align:center; font-size:37rpx; font-weight:600; color:#61676a; padding:44rpx 30rpx 78rpx; }
 .town { display:block; width:150rpx; height:150rpx; margin:0 auto 42rpx; }
 .sub { display:flex; justify-content:center; align-items:center; color:#788388; font-weight:400; font-size:30rpx; margin-top:40rpx; }
 .empty.sub { margin:0; min-height:200rpx; }
-.action { min-height:44px; display:flex; align-items:center; justify-content:center; background:linear-gradient(108deg,#eb722a,#ef8035); color:white; border-radius:var(--care-button-radius, 999px); font-size:34rpx; width:69%; margin:60rpx auto 0; line-height:88rpx; }
+.action { min-height:44px; display:flex; align-items:center; justify-content:center; background:var(--care-cta, var(--care-action, #087772)); box-shadow:var(--care-cta-shadow, none); color:white; border-radius:var(--care-button-radius, 999px); font-size:34rpx; width:69%; margin:60rpx auto 0; line-height:88rpx; transition:transform 110ms cubic-bezier(.2,.8,.2,1); }
+.action.press { transform:scale(.985); }
+@media (prefers-reduced-motion: reduce) {
+  .reserve,.action,.shortcut-icon { transition:none; }
+  .product.press .reserve,.action.press,.entry.press .shortcut-icon { transform:none; }
+}
 .foot { text-align:center; padding:50rpx 26rpx 24rpx; color:#707e84; font-size:max(11px,22rpx); }
 .motto { font-size:26rpx; font-weight:600; color:#73868c; }
 .links,.lab { display:flex; align-items:center; justify-content:center; }
@@ -275,5 +300,14 @@ watch(() => props.cards, () => { missing.value = {} })
 .press { opacity:.72; }
 /* #ifndef PEIZHEN_PREVIEW */
 .mast { grid-template-columns: 1fr auto; height: 88rpx; }
+.help-footer { padding:var(--care-gutter) var(--care-gutter) 24rpx; text-align:center; }
+.help-panel { display:flex; align-items:center; overflow:hidden; border-radius:32rpx; background:#fff; box-shadow:var(--shadow, 0 4rpx 16rpx #26444f0c); }
+.help-side { flex:1; min-width:0; }
+.help-entry { display:flex; align-items:center; justify-content:center; gap:8px; min-height:48px; color:var(--care-link); font-size:14px; line-height:20px; }
+/* 滤镜先把图标压成黑色，再调成 --care-link 的青色。 */
+.help-icon { flex:none; width:18px; height:18px; filter:brightness(0) invert(27.5%) sepia(100%) saturate(364%) hue-rotate(130deg); }
+.help-divider { flex:none; width:1px; height:20px; background:#dbe5e7; }
+.help-bubble { flex:none; position:relative; box-sizing:border-box; width:17px; height:14px; margin-bottom:2px; border:1.5px solid; border-radius:6px; }
+.help-bubble::after { content:''; position:absolute; left:2px; bottom:-4px; box-sizing:border-box; width:5px; height:4px; border-left:1.5px solid; border-bottom:1.5px solid; background:#fff; transform:skewY(-40deg); }
 /* #endif */
 </style>

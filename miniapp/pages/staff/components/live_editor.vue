@@ -124,7 +124,7 @@ function unknownIds(services, ids) {
           保存后当天将设为全天休息，不接受新预约；已有预约不会自动取消，需由客服协调。
         </view>
         <view v-else-if="draftMode === 'restore'" class="bc-note">
-          将移除该日期的单日调整并恢复每周排班，预览时会展示恢复后的实际时段与受影响预约。
+          恢复后，当天将按每周排班接单。
         </view>
       </view>
 
@@ -189,7 +189,7 @@ function unknownIds(services, ids) {
 
           <view v-if="slot.restricted" class="service-box">
             <view v-if="unknownIds(editor.services, slot.serviceIds).length" class="bc-alert unknown-box">
-              <view>含历史或已移除的服务项目，系统不会自动放宽为全部服务。请明确移除或切换为“不限服务项目”。</view>
+              <view>请移除已失效的项目，或选择“不限服务项目”。</view>
               <view class="unknown-list">
                 <view
                   v-for="uid in unknownIds(editor.services, slot.serviceIds)"
@@ -217,7 +217,7 @@ function unknownIds(services, ids) {
                 {{ svc.name }}
               </view>
             </view>
-            <view v-else class="bc-note">暂无可选服务项目，请明确切换为“不限服务项目”或改设全天休息。</view>
+            <view v-else class="bc-note">暂无可选项目，请选择“不限服务项目”或全天休息。</view>
           </view>
         </view>
 
@@ -435,11 +435,11 @@ function unknownIds(services, ids) {
   color: #85400d;
   font-weight: 600;
 }
-.notice-success {
+.live-editor .bc-alert.notice-success {
   background: #e7f6ed;
   color: #19684d;
 }
-.notice-warning {
+.live-editor .bc-alert.notice-warning {
   background: #fff4e6;
   color: #85400d;
 }
@@ -518,10 +518,13 @@ function unknownIds(services, ids) {
 .midnight-btn.bc-press {
   box-shadow: inset 0 0 0 1px var(--care-link);
 }
+.midnight-btn.active.bc-press {
+  opacity: 0.85;
+}
 .service-box {
   margin-top: 6px;
 }
-.unknown-box {
+.live-editor .bc-alert.unknown-box {
   background: #fff4e6;
   color: #85400d;
 }

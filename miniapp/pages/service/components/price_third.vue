@@ -29,7 +29,7 @@ watch(() => props.groups, () => { missing.value = {} })
 </script>
 
 <template>
-  <view class="yellow">
+  <view class="price-guide">
     <view class="banner">
       <image src="/static/care/guide.png" class="guide" mode="aspectFit" />
       <view class="byline">{{ byline }}</view>
@@ -67,7 +67,7 @@ watch(() => props.groups, () => { missing.value = {} })
           @tap="emit('service', item.id)">
           <image v-if="item.photo && missing[item.id] !== item.photo" class="pic" :key="item.photo" :src="item.photo" mode="aspectFill"
             :data-photo="item.photo" @error="missing[item.id] = $event.currentTarget.dataset.photo" />
-          <image v-else class="pic" src="/static/care/c-plan.svg" />
+          <image v-else class="pic plan-art" src="/static/care/c-plan.svg" aria-hidden="true" />
           <view class="copy">
             <view class="name">{{ item.name }}</view>
             <view class="timing" :class="{ warn: item.reason }">{{ timing(item) }}</view>
@@ -104,16 +104,16 @@ watch(() => props.groups, () => { missing.value = {} })
 </template>
 
 <style scoped>
-.yellow { background:linear-gradient(155deg,#fffc83,#fffcad 800rpx,#fff982); padding:0 24rpx 24rpx; border-radius:0 0 24rpx 24rpx; }
+.price-guide { background:linear-gradient(155deg,#fff2c5 0,#fff7df 155rpx,#dbf4ee 500rpx,var(--care-background) 940rpx); padding:0 var(--care-gutter) var(--care-gutter); border-radius:0 0 24rpx 24rpx; }
 .banner { position:relative; overflow:hidden; height:304rpx; padding:49rpx 30rpx 0; box-sizing:border-box; }
 .banner::before { content:''; position:absolute; right:-40rpx; top:0; width:340rpx; height:340rpx; background:radial-gradient(circle,#fffce2,transparent 72%); }
 .guide { position:absolute; top:21rpx; right:6rpx; height:350rpx; width:322rpx; }
-.byline { font-size:25rpx; font-weight:600; letter-spacing:5rpx; margin-bottom:20rpx; }
-.slogan { font-weight:900; font-size:59rpx; line-height:1.17; letter-spacing:-2rpx; transform:skewX(-9deg); color:#171712; }
+.byline { color:var(--care-link); max-width:55%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:25rpx; font-weight:600; letter-spacing:5rpx; margin-bottom:20rpx; }
+.slogan { font-weight:900; font-size:59rpx; line-height:1.17; letter-spacing:-2rpx; transform:skewX(-9deg); color:#123e40; }
 .slogan .slogan-sub { padding-left:80rpx; }
 .directory,.items,.empty { background:white; border-radius:22rpx; overflow:hidden; }
 .directory { padding-bottom:24rpx; }
-.categories { background:linear-gradient(105deg,#ea4c93,#ea4751); display:flex; }
+.categories { background:var(--care-rail); display:flex; }
 .category { flex:1; min-height:44px; height:86rpx; font-size:max(13px,28rpx); color:white; position:relative; display:flex; align-items:center; justify-content:center; }
 .category .category-label { position:relative; }
 /* #ifndef PEIZHEN_PREVIEW */
@@ -121,18 +121,23 @@ watch(() => props.groups, () => { missing.value = {} })
 .category { min-width:max-content; padding:0 10rpx; }
 /* #endif */
 .curve { position:absolute; width:100%; height:100%; inset:0; }
-.active { color:#202126; font-weight:650; }
-.active::after { content:''; position:absolute; height:6rpx; width:42rpx; border-radius:5rpx; background:#f9e965; bottom:6rpx; }
+.active { color:var(--care-link); font-weight:650; }
+.category::after { content:''; position:absolute; height:3px; width:20px; border-radius:3px; background:var(--care-accent); bottom:5px; left:50%; opacity:0; transform:translateX(-50%) scaleX(.86); transition:opacity 100ms ease-out,transform 100ms ease-out; }
+.active::after { opacity:1; transform:translateX(-50%); }
+@media (prefers-reduced-motion: reduce) {
+  .category::after { transition:none; transform:translateX(-50%); }
+}
 .active:first-child::before,.active:last-child::before { content:''; position:absolute; top:0; bottom:0; width:50%; background:white; }
 .active:first-child::before { left:0; }
 .active:last-child::before { right:0; }
 .city-row { display:flex; align-items:center; margin:22rpx 28rpx 0; min-height:44px; padding:0 20rpx; border-radius:11rpx; background:#f8f8f7; font-size:max(12px,25rpx); gap:16rpx; }
-.city-label,.switch { flex:none; color:#b54e1d; }
+.city-label,.switch { flex:none; color:var(--care-link); }
 .switch { margin-left:auto; }
 .city { overflow-wrap:anywhere; }
-.heading { font-size:34rpx; font-weight:700; transform:skewX(-7deg); padding:20rpx 30rpx; }
-.items { padding:5rpx 36rpx; box-shadow:0 6rpx 24rpx #875e1412; }
+.heading { color:#163e3d; font-size:34rpx; font-weight:700; transform:skewX(-7deg); padding:20rpx 30rpx; }
+.items { padding:5rpx 36rpx; box-shadow:0 6rpx 24rpx #155a5b0e; }
 .entry,.pick-item { display:flex; align-items:center; min-height:136rpx; gap:22rpx; }
+.plan-art { filter:hue-rotate(-33deg) saturate(.83) brightness(.85); }
 .pic { flex:none; width:84rpx; height:84rpx; border-radius:50%; background:#f8f9f8; }
 .copy { flex:1; min-width:0; padding:14rpx 0; overflow-wrap:anywhere; }
 .name { font-weight:600; font-size:30rpx; }
@@ -147,10 +152,10 @@ watch(() => props.groups, () => { missing.value = {} })
 .plus { font-size:31rpx; font-weight:650; color:#ca5c23; margin-bottom:12rpx; }
 .spacer { height:144rpx; }
 .bar { position:fixed; left:0; right:0; padding:35rpx 42rpx 13rpx; bottom:calc(max(49px,108rpx) + env(safe-area-inset-bottom)); background:white; border-radius:34rpx 34rpx 0 0; box-shadow:0 -4rpx 28rpx #4037110c; z-index:4; }
-.pick,.empty .empty-action { border:0; line-height:max(44px,96rpx); font-size:35rpx; border-radius:var(--care-button-radius, 999px); color:white; background:#ed752d; }
+.pick,.empty .empty-action { border:0; line-height:max(44px,96rpx); font-size:35rpx; border-radius:var(--care-button-radius, 999px); color:white; background:var(--care-cta); }
 .pressed { opacity:.72; }
 .pick::after,.empty .empty-action::after { border:0; }
-.empty .empty-action { width:60%; font-size:30rpx; margin-top:28rpx; }
+.empty .empty-action { width:60%; font-size:30rpx; margin-top:28rpx; background:var(--care-cta, linear-gradient(180deg,#0d817c,#076e6a)); box-shadow:var(--care-cta-shadow, none); }
 .pick-item { min-height:104rpx; font-size:30rpx; justify-content:space-between; border-bottom:1px solid #eef1f1; }
 .pick-group { font-size:26rpx; color:#956044; padding:15rpx 16rpx; background:#fff9e4; border-radius:12rpx; }
 .pick-item .pick-price { flex:none; color:#ac501f; }

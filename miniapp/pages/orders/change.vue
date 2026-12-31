@@ -464,7 +464,7 @@ const {
   .dates { display:flex; gap:12rpx; }
   .day { flex:none; width:132rpx; display:flex; flex-direction:column; align-items:center; gap:6rpx; padding:16rpx 0; border-radius:18rpx; font-size:max(13px,26rpx); background:#f5f6f9; }
   .current-day { color:var(--care-link); font-weight:600; }
-  .picked { background:var(--care-tint); color:var(--care-link); box-shadow:inset 0 0 0 1px #64bdb7; }
+  .picked { background:var(--care-tint); color:var(--care-link); box-shadow:inset 0 0 0 1px var(--care-accent, #19928e); }
   .worker { padding-inline:16rpx; border-radius:12rpx; }
   .new-task { background:#f4f6f9; border-radius:18rpx; width:100%; height:180rpx; padding:16rpx; box-sizing:border-box; }
   .bc-alert:not(.bc-spaced) { color:var(--care-link); background:var(--care-tint); }

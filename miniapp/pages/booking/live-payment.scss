@@ -256,7 +256,7 @@
 }
 .cashier-c.live-payment .live-hero-card.is-cover .live-hero-amount,
 .cashier-c.live-payment .live-hero-card.is-success .live-hero-amount {
-  color: #116f71;
+  color: var(--care-link, #096a69);
 }
 .cashier-c.live-payment .live-hero-card .live-hero-note {
   color: var(--care-muted);
@@ -292,18 +292,14 @@
   border-top: 0;
   padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
 }
-.cashier-c.live-payment .bc-primary {
-  background: var(--care-action);
-  color: #fff;
-}
 .cashier-c.live-payment .bc-line {
   background: #fff;
-  color: #116f71;
+  color: var(--care-link, #096a69);
   border-color: #86cbc6;
 }
 .cashier-c.live-payment .live-method-check {
-  border-color: #269f99;
-  background: #269f99;
+  border-color: var(--care-accent, #19928e);
+  background: var(--care-accent, #19928e);
 }
 .cashier-c.live-payment .live-seal.is-success {
   background: linear-gradient(130deg, #49c5ad, #29a8b4);

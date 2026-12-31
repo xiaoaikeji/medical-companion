@@ -62,7 +62,7 @@ function useRoleScope(reset, load, admits, deniedReason, interruption = {}) {
     if (!authorized(ticket)) return false
     if (configurationStatus.value !== 'ready') {
       interruption.discard?.()
-      clear('请重新读取当前资料')
+      clear('请重新加载资料')
       return false
     }
     if (context && (context.role.role === 'staff' ? currentStaffRole() : currentBuyerRole()) !== context.role) {

@@ -1,11 +1,12 @@
 .adjust-third {
   --care-text:#21242a;
-  --care-price:#dc5c15;
+  --care-price:#bf4e1c;
   --care-muted:#606b77;
-  --care-link:#147875;
+  --care-link:#096a69;
+  --care-accent:#19928e;
   --care-tint:#e9f9f6;
   --care-gold:#4dbcb4;
-  --care-action:#ed742b;
+  --care-action:#087772;
   --care-background:#f4f5f9;
   --care-shadow:none;
   --care-radius:26rpx;
@@ -22,7 +23,7 @@
   .bc-row>text { max-width:65%; text-align:right; }
   .bc-input,.bc-row input { color:var(--care-text); min-height:44px; }
   .bc-chip { background:#f4f5f9; color:var(--care-text); font-weight:400; border-radius:14rpx; min-height:44px; }
-  .bc-on { background:linear-gradient(105deg,#49bcb0,#29a6b1); color:white; font-weight:600; }
+  .bc-on { background:var(--care-tint, #e9f9f6); color:var(--care-link, #096a69); box-shadow:inset 0 0 0 1px var(--care-accent, #19928e); font-weight:600; }
   .bc-line { color:var(--care-link); border-color:#86cbc6; }
   .bc-bar { padding:18rpx 34rpx calc(18rpx + env(safe-area-inset-bottom)); border:0; border-radius:28rpx 28rpx 0 0; box-shadow:0 -5rpx 18rpx #232d4008; }
   .bc-primary { min-height:max(44px,92rpx); padding-inline:12rpx; font-size:max(15px,31rpx); font-weight:500; }

@@ -140,22 +140,22 @@ onPullDownRefresh(async () => {
   </view>
   <!-- #endif -->
   <!-- #ifndef PEIZHEN_PREVIEW -->
-  <view class="care-page" :class="{ 'care-second': secondAppearance, 'orders-third': thirdAppearance }">
+  <view class="care-page" :class="{ 'care-second': secondAppearance, 'orders-third': thirdAppearance, 'care-empty-screen': !rows.length }">
     <view class="care-header">
       <custom-page-header :title="filterTitle ? filterTitle + '订单' : '我的订单'" :inverse="!secondAppearance && !thirdAppearance" back />
     </view>
-    <list-third v-if="thirdAppearance" :rows="rows" :state="state" :filter="filterTitle" :message="statusTitle" :hint="statusHint"
+    <list-third :class="{ 'care-empty-slot': !rows.length }" v-if="thirdAppearance" :rows="rows" :state="state" :filter="filterTitle" :message="statusTitle" :hint="statusHint"
       :retryable="canRetry" @visit="visit" @retry="retry" />
-    <list-second v-else-if="secondAppearance" :rows="rows" :state="state" :filter="filterTitle" :message="statusTitle" :hint="statusHint"
+    <list-second :class="{ 'care-empty-slot': !rows.length }" v-else-if="secondAppearance" :rows="rows" :state="state" :filter="filterTitle" :message="statusTitle" :hint="statusHint"
       :retryable="canRetry" @visit="visit" @retry="retry" />
-    <custom-page-status v-else-if="state === 'guest' || state === 'role_denied'" theme-class="care-state" kind="lock"
+    <custom-page-status v-else-if="state === 'guest' || state === 'role_denied'" fill class="care-empty-slot" theme-class="care-state" kind="lock"
       :title="statusTitle" :description="statusHint" />
-    <custom-page-status v-else-if="state === 'blocked'" theme-class="care-state" kind="error" :title="statusTitle" />
-    <custom-page-status v-else-if="state === 'error'" theme-class="care-state" kind="error"
+    <custom-page-status v-else-if="state === 'blocked'" fill class="care-empty-slot" theme-class="care-state" kind="error" :title="statusTitle" />
+    <custom-page-status v-else-if="state === 'error'" fill class="care-empty-slot" theme-class="care-state" kind="error"
       :title="statusTitle || '订单加载失败'" :description="statusHint || '请稍后重试'" primary="重新加载" @primary="retry" />
-    <custom-page-status v-else-if="state === 'loading' || state === 'idle'" theme-class="care-state" kind="loading" title="正在加载订单…" />
-    <custom-page-status v-else-if="!rows.length" theme-class="care-state" kind="empty"
-      :title="filterTitle ? '暂无' + filterTitle + '订单' : '暂无订单'" :description="filterTitle ? '' : '当前账号暂无预约订单'" />
+    <custom-page-status v-else-if="state === 'loading' || state === 'idle'" fill class="care-empty-slot" theme-class="care-state" kind="loading" title="正在加载订单…" />
+    <custom-page-status v-else-if="!rows.length" fill class="care-empty-slot" theme-class="care-state" kind="empty" art="calendar"
+      :title="filterTitle ? '暂无' + filterTitle + '订单' : '暂无订单'" />
     <view v-else>
       <view v-for="order in rows" :key="order.no" class="bc-panel ocard" @tap="visit(order)">
         <view class="ohead">
@@ -191,8 +191,8 @@ onPullDownRefresh(async () => {
 .filter-strip::after { content:''; pointer-events:none; position:absolute; inset:0 0 0 auto; width:24px; background:linear-gradient(90deg,transparent,#fff); }
 .tabs { display:flex; width:max-content; background:#fff; padding:0 24px 0 6px; }
 .filter { text-align:center; line-height:44px; position:relative; font-size:13px; color:var(--care-muted); min-width:18vw; padding:0 9px; }
-.filter.act { color:#16614d; font-weight:600; }
-.filter::after { content:""; pointer-events:none; position:absolute; bottom:5px; left:50%; width:20px; height:3px; background:#2b8a6e; border-radius:3px; opacity:0; transform:translateX(-50%) scaleX(.92); transition:opacity 90ms cubic-bezier(.2,.8,.2,1),transform 90ms cubic-bezier(.2,.8,.2,1); }
+.filter.act { color:var(--care-link, #126349); font-weight:600; }
+.filter::after { content:""; pointer-events:none; position:absolute; bottom:5px; left:50%; width:20px; height:3px; background:var(--care-accent, #258365); border-radius:3px; opacity:0; transform:translateX(-50%) scaleX(.92); transition:opacity 90ms cubic-bezier(.2,.8,.2,1),transform 90ms cubic-bezier(.2,.8,.2,1); }
 .filter.act::after { opacity:1; transform:translateX(-50%) scaleX(1); transition-duration:140ms; }
 .filter:active { opacity:.72; }
 .ocard { padding:16px 15px 13px; }
@@ -208,29 +208,29 @@ onPullDownRefresh(async () => {
 .estimated { font-size:12px; margin-right:5px; font-weight:500; }
 .metadata { color:#6a8073; font-size:10px; margin-top:14px; font-variant-numeric:tabular-nums; }
 .ofoot { border-top:1px solid var(--care-border); margin-top:12px; padding-top:12px; }
-.amount { color:#d55e2c; font-weight:700; font-size:20px; font-variant-numeric:tabular-nums; }
+.amount { color:var(--care-price, #d55e2c); font-weight:700; font-size:20px; font-variant-numeric:tabular-nums; }
 .currency { font-size:13px; margin-right:2px; }
 .oact { display:flex; gap:8px; align-items:center; }
 .obtn-g,.obtn-s { display:flex; justify-content:center; align-items:center; padding:0 16px; height:36px; border-radius:var(--care-button-radius, 999px); font-size:13px; font-weight:500; transition:transform .12s; }
 .obtn-g { border:1px solid #d2e1d8; color:#415c50; }
-.obtn-s { color:white; background:var(--care-action); }
+.obtn-s { color:white; background:var(--care-cta, var(--care-action, #155746)); box-shadow:var(--care-cta-shadow, none); }
 .pressed { transform:scale(.97); }
 .simulate { text-align:center; font-size:11px; padding:15px; color:#72877c; }
 @media (max-width:340px) { .obtn-g,.obtn-s { padding:0 12px; } }
 .care-second .filter-strip::after { content:none; }
 .care-second .tabs { padding:0; }
 .care-second .filter { box-sizing:border-box; flex:none; min-width:20vw; padding:0 14rpx; height:max(44px,98rpx); line-height:max(44px,98rpx); font-size:max(13px,29rpx); white-space:nowrap; color:#746a62; }
-.care-second .filter.act { color:#b94711; }
-.care-second .filter::after { width:22px; background:#e76f28; }
-.orders-third { --care-background:#f4f5f9; --care-text:#272d32; }
+.care-second .filter.act { color:var(--care-link, #ad390a); }
+.care-second .filter::after { width:22px; background:var(--care-accent, #ef792b); }
+.orders-third { --care-background:#f4f5f9; --care-text:#272d32; --care-link:#096a69; --care-accent:#19928e; --care-price:#bf4e1c; }
 .orders-third .care-header { background:white; }
 .orders-third .filter-strip { background:linear-gradient(white,#f4f5f9); padding:10rpx 24rpx 0; }
-.orders-third .strip-scroll { border-radius:18rpx 18rpx 0 0; overflow:hidden; background:linear-gradient(102deg,#167a70,#12767e); }
+.orders-third .strip-scroll { border-radius:18rpx 18rpx 0 0; overflow:hidden; background:var(--care-rail, linear-gradient(102deg,#0a7776,#087772)); }
 .orders-third .filter-strip::after { display:none; }
 .orders-third .tabs { background:transparent; padding:0; }
 .orders-third .filter { flex:none; white-space:nowrap; font-size:max(13px,28rpx); min-width:18.72vw; padding:0 26rpx; color:white; line-height:max(44px,86rpx); }
-.orders-third .filter.act { color:#0b746f; }
-.orders-third .filter::after { background:#0b746f; }
+.orders-third .filter.act { color:var(--care-link, #096a69); }
+.orders-third .filter::after { background:var(--care-link, #096a69); }
 .orders-third .curve { position:absolute; inset:0; width:100%; height:100%; }
 .orders-third .filter text { position:relative; }
 .orders-third .act:first-child::before,.orders-third .act:last-child::before { content:''; position:absolute; top:0; bottom:0; width:50%; background:white; }

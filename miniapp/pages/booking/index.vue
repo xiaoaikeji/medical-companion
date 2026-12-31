@@ -1258,7 +1258,7 @@ const {
   color: var(--care-brand);
 }
 .price {
-  color: #d96b3b;
+  color: var(--care-price, #d96b3b);
 }
 .summary {
   white-space: nowrap;
@@ -1298,14 +1298,14 @@ const {
   padding: 8px 10px;
   margin: 7px 0;
 }
-.checkout .selected { background: #eff8f3; border-color: #228161; }
-.selected-label { margin-right: 6px; font-weight: 600; color: #146346; }
+.checkout .selected { background: var(--care-tint, #eff8f3); border-color: var(--care-accent, #258365); }
+.selected-label { margin-right: 6px; font-weight: 600; color: var(--care-link, #126349); }
 .choice .bc-note, .points .bc-note { margin: 3px 0 0; line-height: 1.4; }
 .choice .bc-link, .due { flex: none; font-weight: 600; font-variant-numeric: tabular-nums; }
 .checkout .unavailable { color: #62736a; background: #f5f7f6; }
 .unavailable .bc-note { color: #725628; }
-.toggle { border-radius: 18px; padding: 6px 10px; color: #1c694e; background: #edf5ef; }
-.toggle.enabled { color: white; background: #197558; }
+.toggle { border-radius: 18px; padding: 6px 10px; color: var(--care-link, #126349); background: var(--care-tint, #edf5ef); }
+.toggle.enabled { color: white; background: var(--care-link, #126349); }
 .payable { font-size: 12px; color: #496557; margin: 12px 0; flex-wrap: wrap; }
 .due { font-size: 16px; color: #194f3e; }
 .checkout .bc-row input {
@@ -1400,7 +1400,7 @@ const {
 .calendar .bc-on {
   color: white;
   border-color: transparent;
-  background: linear-gradient(145deg, #257b5e, #175641);
+  background: var(--care-action, linear-gradient(145deg, #258365, #104d40));
 }
 .time.bc-on:not(.bc-muted)::after {
   content: '';

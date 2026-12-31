@@ -231,11 +231,11 @@ const {
 .place-c .site { min-height:142rpx; gap:22rpx; font-size:30rpx; }
 .place-c .bc-note { margin:6rpx 0; }
 .place-c .hospital { display:flex; align-items:center; justify-content:center; width:72rpx; height:72rpx; border-radius:22rpx; flex:none; background:#e9f9f7; }
-.place-c .hospital view { width:38rpx; height:38rpx; background:linear-gradient(#1ba39d,#1ba39d) center / 100% 33% no-repeat,linear-gradient(#1ba39d,#1ba39d) center / 33% 100% no-repeat; }
+.place-c .hospital view { width:38rpx; height:38rpx; background:linear-gradient(var(--care-accent, #19928e),var(--care-accent, #19928e)) center / 100% 33% no-repeat,linear-gradient(var(--care-accent, #19928e),var(--care-accent, #19928e)) center / 33% 100% no-repeat; }
 .place-c .current .hospital { background:#bfeee8; }
-.place-c .current { color:#117570; }
+.place-c .current { color:var(--care-link, #096a69); }
 .place-c .end { color:#7d8791; font-size:26rpx; flex:none; }
-.place-c .wechat { background:#edf9f7; border:0; border-radius:16rpx; padding:16rpx 22rpx; color:#126e6e; margin:18rpx 0 8rpx; }
+.place-c .wechat { background:#edf9f7; border:0; border-radius:16rpx; padding:16rpx 22rpx; color:var(--care-link, #096a69); margin:18rpx 0 8rpx; }
 .place-c .address-label { margin:24rpx 0; color:#22252b; font-size:29rpx; }
 .place-c .bc-row { border-color:#edf0f3; }
 .place-c .bc-bar { padding-left:46rpx; padding-right:46rpx; }

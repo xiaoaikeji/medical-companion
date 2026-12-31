@@ -1,16 +1,17 @@
 /* C 的两张预约页沿用原生表单和业务弹层。 */
 .booking-c {
-  --care-brand:#14817f;
+  --care-brand:#0a7776;
   --care-status-ink:#244145;
-  --care-status-action:#ed742b;
+  --care-status-action:#087772;
   --care-status-muted:#646e79;
   --care-background:#f4f5f9;
   --care-text:#202328;
   --care-muted:#646e79;
-  --care-action:#ed742b;
-  --care-link:#147875;
+  --care-action:#087772;
+  --care-link:#096a69;
+  --care-accent:#19928e;
   --care-border:#eef0f3;
-  --care-price:#de6019;
+  --care-price:#bf4e1c;
   --care-tint:#e9f9f6;
   --care-gold:#4dbcb4;
   color:var(--care-text);
@@ -41,7 +42,7 @@
   .ack { justify-content:flex-start; font-size:max(13px,26rpx); }
   .check { width:34rpx; height:34rpx; margin-right:12rpx; }
   .check.checked::after { display:block; content:''; width:14rpx; height:7rpx; border:solid #fff; border-width:0 0 3rpx 3rpx; transform:rotate(-45deg); margin:8rpx auto; }
-  .locked { background:#f3f4f7; color:#686e79; }
+  .locked { background:#f3f4f7; color:#686e79; box-shadow:none; }
   .simulate .bc-note { text-align:center; padding:18rpx; }
   .explanation { border:none; border-radius:18rpx; color:#325859; background:var(--care-tint); }
   .bc-title { color:var(--care-text); border:none; padding:0; }
@@ -49,7 +50,7 @@
   .day { color:var(--care-text); background:var(--care-background); border-color:transparent; }
   .time { flex-direction:column; font-variant-numeric:tabular-nums; gap:4rpx; padding:12rpx 0; }
   .time-state { font-size:11px; font-weight:400; }
-  .calendar .bc-on,.toggle.enabled { color:white; background:linear-gradient(120deg,#36b4a8,#208c91); border-color:transparent; }
+  .calendar .bc-on,.toggle.enabled { color:white; background:var(--care-action, #087772); border-color:transparent; }
   .calendar .bc-muted { color:#858994; background:#f2f3f6; border-color:transparent; text-decoration:none; }
   .time.bc-on::after { content:none; }
   .choice { border-color:#e4e8ed; padding:18rpx; border-radius:22rpx; }

@@ -9,6 +9,7 @@ import { cityProvinces } from '@/mock/catalog.js'
 import { openOrders } from '@/store/orders.js'
 import { people, go, consume, refreshPeople, toast } from '@/store/local.js'
 import { catalog, region, regions, sheet, error, selectRegion, refreshCatalog } from '@/store/catalog.js'
+const emptyScreen = false
 const failedImages = ref({})
 const tags = computed(() => ['全部', ...new Set(people.value.flatMap(p => p.tags))])
 const selected = ref('全部')
@@ -52,11 +53,12 @@ const {
   region, regions, sheet, location, status, more, loading, failure,
   selectSkill, openAreas, closeAreas, selectArea, nextPage, reload, open,
 } = usePeopleDirectory()
+const emptyScreen = computed(() => !rows.value.length || Boolean(status.value))
 // #endif
 </script>
 <template>
   <page-meta :page-style="sheet ? 'overflow:hidden' : ''" />
-  <view class="care-page" :class="{ 'care-second': secondAppearance, 'people-third': thirdAppearance }">
+  <view class="care-page" :class="{ 'care-second': secondAppearance, 'people-third': thirdAppearance, 'care-empty-screen': emptyScreen }">
     <view class="care-header"
       ><custom-page-header title="优选服务人员" :inverse="!secondAppearance && !thirdAppearance" back />
       <!-- #ifdef PEIZHEN_PREVIEW -->
@@ -213,14 +215,14 @@ const {
     <view v-if="!secondAppearance && !thirdAppearance && regions.length" class="bc-card">
       <custom-region :location="location" @open="openAreas" />
     </view>
-    <custom-page-status v-if="status" theme-class="care-state" :kind="status.kind" :title="status.title"
+    <custom-page-status v-if="status" fill class="care-empty-slot" art="family" theme-class="care-state" :kind="status.kind" :title="status.title"
       :primary="status.action || ''" @primary="reload" />
     <custom-page-status v-else-if="!rows.length && selectedSkill !== null"
-      theme-class="care-state" kind="empty" title="暂无匹配的服务人员"
+      fill class="care-empty-slot" art="family" theme-class="care-state" kind="empty" title="暂无匹配的服务人员"
       :description="region ? region + ' · 试试其他技能' : '试试其他技能'"
       primary="查看全部" @primary="selectSkill(null)" />
     <custom-page-status v-else-if="!rows.length"
-      theme-class="care-state" kind="empty" title="当前地区暂无服务人员"
+      fill class="care-empty-slot" art="family" theme-class="care-state" kind="empty" title="当前地区暂无服务人员"
       :primary="regions.length > 1 ? '切换地区' : ''" @primary="openAreas" />
     <people-third v-else-if="thirdAppearance" :people="rows" @open="open" />
     <view v-else-if="secondAppearance" class="results">
@@ -296,7 +298,7 @@ const {
 }
 .cfilters .cf.on {
   color: #fff;
-  background: #16614d;
+  background: var(--care-brand, #155746);
 }
 .cfilters .cf:active {
   opacity: 0.72;
@@ -345,7 +347,7 @@ const {
 }
 .cc2 .ti {
   font-size: 10px;
-  color: var(--care-accent);
+  color: var(--care-link, #126349);
   background: #e4f1e9;
   padding: 2px 7px;
   border-radius: 8px;
@@ -398,7 +400,7 @@ const {
 .cc2 .pr {
   font-size: 19px;
   font-weight: 700;
-  color: #d96b3b;
+  color: var(--care-price, #b64f1d);
 }
 .cc2 .pr .small {
   font-size: 11px;
@@ -406,7 +408,7 @@ const {
 .cc2 .pr .i {
   font-style: normal;
   font-size: 10px;
-  color: #798d82;
+  color: var(--care-muted, #5f7369);
   font-weight: 400;
 }
 .cc2 .ac {
@@ -423,15 +425,16 @@ const {
   color: var(--care-muted);
 }
 .cc2 .ac .p {
-  background: var(--care-action);
+  background: var(--care-cta, linear-gradient(135deg, #217a5e, #104d40));
+  box-shadow: var(--care-cta-shadow, none);
   color: #fff;
 }
 .area-band { background:var(--care-hero); color:white; display:flex; align-items:center; justify-content:space-between; padding:0 24rpx; font-size:24rpx; }
 .city { max-width:58%; }
 .cfilters.rail { padding:0 var(--care-gutter); gap:24rpx; background:white; }
 .rail .cf { min-width:44px; text-align:center; color:#746a62; padding:0 4rpx; line-height:44px; font-size:27rpx; background:none; border-radius:0; position:relative; }
-.rail .cf.on { background:white; color:#b94711; text-shadow:.4px 0 0 currentColor; }
-.rail .cf::after { content:''; pointer-events:none; height:3px; width:22px; position:absolute; bottom:5px; left:50%; background:#e76f28; border-radius:3px; opacity:0; transform:translateX(-50%) scaleX(.92); transition:opacity 90ms cubic-bezier(.2,.8,.2,1),transform 90ms cubic-bezier(.2,.8,.2,1); }
+.rail .cf.on { background:white; color:var(--care-link, #ad390a); text-shadow:.4px 0 0 currentColor; }
+.rail .cf::after { content:''; pointer-events:none; height:3px; width:22px; position:absolute; bottom:5px; left:50%; background:var(--care-accent, #ef792b); border-radius:3px; opacity:0; transform:translateX(-50%) scaleX(.92); transition:opacity 90ms cubic-bezier(.2,.8,.2,1),transform 90ms cubic-bezier(.2,.8,.2,1); }
 .rail .cf.on::after { opacity:1; transform:translateX(-50%) scaleX(1); transition-duration:140ms; }
 .results { padding:0 var(--care-gutter) calc(28rpx + env(safe-area-inset-bottom)); }
 .person-card { display:flex; flex-wrap:wrap; align-items:flex-start; padding:24rpx; margin-top:var(--care-gutter); border-radius:var(--care-radius); background:white; gap:20rpx; }
@@ -452,15 +455,22 @@ const {
 .from text { color:var(--care-muted); font-size:22rpx; font-weight:400; margin-left:4rpx; }
 .ask,.choose { text-align:center; line-height:40px; border-radius:var(--care-button-radius, 9rpx); font-size:26rpx; }
 .ask { width:126rpx; color:var(--care-link); box-shadow:inset 0 0 0 1px #efbc9b; }
-.choose { color:white; width:168rpx; background:var(--care-action); }
+.choose { color:white; width:168rpx; background:var(--care-cta, linear-gradient(180deg,#cc4f0d,#b94208)); box-shadow:var(--care-cta-shadow, none); }
 @media (max-width:340px) { .intro,.rail .cf,.choose,.ask { font-size:12px; } .career,.rating-line { font-size:11px; } }
 .people-third {
   --care-background:#f4f5f9;
   --care-text:#272d32;
   --care-tint:#e8f8f6;
+  --care-brand:#0a7776;
+  --care-accent:#19928e;
+  --care-link:#096a69;
+  --care-action:#087772;
+  --care-cta:linear-gradient(180deg,#0d817c,#076e6a);
+  --care-cta-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 2px 6px rgba(8,119,114,.2);
+  --care-price:#bf4e1c;
   --care-status-ink:#272d32;
   --care-status-muted:#636d77;
-  --care-status-action:#ed742b;
+  --care-status-action:#087772;
 }
 .people-third .care-header { background:linear-gradient(white 40%,#f4f5f9); }
 .area-third,.location { display:flex; align-items:center; gap:14rpx; }

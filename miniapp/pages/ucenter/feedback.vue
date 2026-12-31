@@ -53,6 +53,11 @@ onLoad(options => { fromTab.value = options.tab === '1' })
 <style scoped>
 .feedback-page { min-height:100vh; background:#f3f3f5; }
 .feedback-form { padding:40rpx; }
+/* 本页根节点不是 .care-page，三套外观各给对应的主按钮回退色。 */
+.feedback-form button { background:var(--care-cta, linear-gradient(180deg,#217a5e,#104d40)); box-shadow:var(--care-cta-shadow, none); color:#fff; }
+.appearance-themed .feedback-form button { background:var(--care-cta, linear-gradient(180deg,#c94d0c,#b54108)); }
+.appearance-themed.appearance-c .feedback-form button { background:var(--care-cta, linear-gradient(180deg,#0d817c,#076e6a)); }
+.feedback-form button.button-hover { opacity:.82; }
 /* #ifdef PEIZHEN_PREVIEW */
 .opinions { box-sizing:border-box; padding-bottom:calc(118px + env(safe-area-inset-bottom)); line-height:1.55; font-size:14px; }
 .lead { display:flex; gap:20rpx; padding:38rpx 32rpx; background:linear-gradient(115deg,#ffeed7,#fff9f1); }

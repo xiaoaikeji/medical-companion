@@ -208,7 +208,7 @@ export function useLivePurchase() {
       if (row.state === successState(kind)) return succeed('支付已确认')
       if (unlock && row.retry_allowed) {
         mustQuery = false
-        return showPurchase('后台确认尚未扣款，可继续支付')
+        return showPurchase('已确认未扣款，可继续支付')
       }
       showPurchase(UNCONFIRMED)
     } catch (error) {
@@ -396,7 +396,7 @@ export function useLivePurchase() {
     target = { ...target, state: payment.state }
     if (payment.state === successState(kind)) return succeed('支付已确认')
     mustQuery = cashier === 'returned' || !payment.retry_allowed
-    showPurchase(mustQuery ? '后台尚未确认到账，请稍后查询，勿重复支付' : '支付未完成，后台确认尚未扣款，可重新支付')
+    showPurchase(mustQuery ? '尚未确认到账，请稍后查询，勿重复支付' : '支付未完成，已确认未扣款，可重新支付')
   }
   async function query() {
     if (view.value.stage !== 'purchase' || !target || !purchaseCard(kind, target, mustQuery).canQuery) return
@@ -405,7 +405,7 @@ export function useLivePurchase() {
       if (!row) return
       if (row.state === successState(kind)) return succeed('支付已确认')
       mustQuery = !row.retry_allowed
-      showPurchase(mustQuery ? '后台尚未确认到账，请稍后查询，勿重复支付' : '后台确认尚未扣款，可继续支付')
+      showPurchase(mustQuery ? '尚未确认到账，请稍后查询，勿重复支付' : '已确认未扣款，可继续支付')
     }, () => {
       // 查询结果不明时收回此前的可支付结论。
       mustQuery = mustQuery || target.state !== 'created'

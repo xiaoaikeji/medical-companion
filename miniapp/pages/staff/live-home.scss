@@ -499,13 +499,13 @@
 }
 
 .care-second.live-staff-home .mine-access {
-  --access-ink: #94430c;
-  --access-tint: #fff0e3;
+  --access-ink: var(--care-link, #ad390a);
+  --access-tint: var(--care-tint, #fff1e5);
 }
 
 .care-third.live-staff-home .mine-access {
-  --access-ink: #0f665b;
-  --access-tint: #e3f5f2;
+  --access-ink: var(--care-link, #096a69);
+  --access-tint: var(--care-tint, #e3f5f2);
 }
 
 .live-staff-home .mine-state {
@@ -781,6 +781,18 @@
   justify-content: center;
 }
 
+/* 当前页签的底色衬在图标后面，不占布局；圆角随各皮肤按钮。 */
+.live-staff-home .staff-tabbar-item.active .tab-icon-wrap::before {
+  content: '';
+  position: absolute;
+  top: -1px;
+  right: -10px;
+  bottom: -1px;
+  left: -10px;
+  border-radius: var(--care-button-radius, 999px);
+  background: var(--care-tint, #e8f4ef);
+}
+
 .live-staff-home .tab-glyph {
   position: relative;
   box-sizing: border-box;
@@ -946,7 +958,7 @@
 }
 
 .care-second.live-staff-home .staff-tabbar-item.active {
-  color: #b94711;
+  color: var(--care-link, #ad390a);
 }
 
 /* Explicit Theme C overrides over work.scss */
@@ -988,7 +1000,7 @@
 }
 
 .care-third.live-staff-home .staff-tabbar-item.active {
-  color: #0b6f6a;
+  color: var(--care-link, #096a69);
 }
 
 @media (max-width: 350px) {

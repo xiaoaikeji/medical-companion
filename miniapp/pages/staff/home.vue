@@ -437,7 +437,7 @@ onPullDownRefresh(async () => {
               <view class="mine-status">
                 <text class="role-pill" :class="{ resting: isResting }">{{ statusLabel }}</text>
               </view>
-              <view class="hero-sub">{{ statusSubtext || '当前正常接收新派单' }}</view>
+              <view v-if="statusSubtext" class="hero-sub">{{ statusSubtext }}</view>
             </view>
           </view>
           <view
@@ -515,7 +515,7 @@ onPullDownRefresh(async () => {
         @close="cancelSwitchBack"
       >
         <view class="confirm-body">
-          <view class="confirm-copy">确定切回用户端身份吗？切回后将返回“我的”页面，已接订单安排不受影响。如需再次进入工作台，请在用户端重新手动切换。</view>
+          <view class="confirm-copy">切换后返回「我的」，已接订单不受影响。</view>
           <view class="confirm-actions">
             <view class="bc-line confirm-btn" aria-role="button" @tap="cancelSwitchBack">取消</view>
             <view

@@ -250,7 +250,7 @@ export function useLiveContact() {
 
   function buildChanges() {
     const currentContact = contact.value
-    if (!currentContact) return { error: '请先重新读取本单联系信息' }
+    if (!currentContact) return { error: '请先重新加载本单联系信息' }
 
     if (typeof form.name !== 'string' || CONTROL_CHAR.test(form.name)) {
       return { error: '联系人姓名不能包含换行或控制字符' }
@@ -418,7 +418,7 @@ export function useLiveContact() {
       pendingPostWriteVerify = null
       if (ineligible.value) {
         notice.value = outcome.kind === 'saved'
-          ? '已重新读取最新订单状态，当前订单已不可继续修改。'
+          ? '此订单已无法修改。'
           : outcome.kind === 'conflict'
             ? '订单状态已变化，本次修改未生效，当前订单已不可修改。'
             : '本次修改结果未获确认，已读取最新订单状态，当前订单已不可修改。'
@@ -446,9 +446,9 @@ export function useLiveContact() {
             ? 'rejected'
             : 'ambiguous'
       rereadStatus.value = outcome.kind === 'saved'
-        ? '保存回执已返回，但暂时无法核对最新联系信息，请重新加载确认'
+        ? '保存请求已提交，但暂时无法核对最新联系信息，请重新加载确认'
         : outcome.kind === 'conflict'
-          ? '订单版本或状态已变化，暂时无法核对最新联系信息，请重新加载确认'
+          ? '订单已变化，暂时无法核对最新联系信息，请重新加载确认'
           : '本次保存结果未获确认，暂时无法核对最新联系信息，请重新加载确认'
     } else {
       pendingPostWriteVerify = null
@@ -476,7 +476,7 @@ export function useLiveContact() {
     }
     if (!nonNegativeInt(ctx.target.version) || ctx.target.version >= Number.MAX_SAFE_INTEGER) {
       pendingConfirm.value = null
-      formError.value = '当前订单版本暂不可修改，请重新加载'
+      formError.value = '当前订单暂不可修改，请重新加载'
       return
     }
 

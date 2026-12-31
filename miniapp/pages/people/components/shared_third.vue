@@ -77,12 +77,12 @@ const hasPrice = price => Number.isFinite(price) && price >= 0
 .city-main,.info { flex:1; min-width:0; }
 .city-label,.item-desc,.meta,.unit { color:#5b6773; }
 .city-value { font-size:max(16px,34rpx); font-weight:650; }
-.city-action,.item-tag { color:#126e6b; background:#e2f5f1; }
+.city-action,.item-tag { color:var(--care-link, #096a69); background:var(--care-tint, #e8f7f5); }
 .city-action { flex:none; padding:10rpx 22rpx; border-radius:var(--care-button-radius, 999px); font-weight:550; }
 .notice { margin-top:14rpx; padding-top:14rpx; border-top:1px solid #edf2f3; color:#536b6a; }
 .section-title { font-weight:650; font-size:max(15px,30rpx); margin:30rpx 4rpx 16rpx; }
 .service-card { display:flex; gap:22rpx; align-items:flex-start; }
-.thumb { width:140rpx; height:140rpx; border-radius:16rpx; overflow:hidden; flex:none; background:#e2f5f1; display:flex; align-items:center; justify-content:center; font-size:42rpx; color:#147875; }
+.thumb { width:140rpx; height:140rpx; border-radius:16rpx; overflow:hidden; flex:none; background:var(--care-tint, #e8f7f5); display:flex; align-items:center; justify-content:center; font-size:42rpx; color:var(--care-link, #096a69); }
 .thumb-img { width:100%; height:100%; }
 .item-name { font-size:max(16px,32rpx); font-weight:650; }
 .meta,.item-footer { display:flex; flex-wrap:wrap; gap:10rpx; align-items:center; }
@@ -90,9 +90,9 @@ const hasPrice = price => Number.isFinite(price) && price >= 0
 .item-tag { padding:2rpx 12rpx; border-radius:8rpx; }
 .reason { color:#a34c13; margin-top:8rpx; }
 .item-footer { margin-top:16rpx; }
-.price { color:#e16621; font-weight:650; font-size:max(17px,34rpx); }
+.price { color:var(--care-price, #bf4e1c); font-weight:650; font-size:max(17px,34rpx); }
 .unit { font-size:max(12px,24rpx); font-weight:400; }
-.action { margin-left:auto; color:white; background:#10807a; border-radius:var(--care-button-radius, 999px); padding:10rpx 22rpx; }
-.note { background:#e9f8f6; color:#126e6b; }
+.action { margin-left:auto; color:white; background:var(--care-cta, linear-gradient(180deg,#0d817c,#076e6a)); box-shadow:var(--care-cta-shadow, none); border-radius:var(--care-button-radius, 999px); padding:10rpx 22rpx; }
+.note { background:var(--care-tint, #e8f7f5); color:var(--care-link, #096a69); box-shadow:none; }
 .pressed { opacity:.76; }
 </style>

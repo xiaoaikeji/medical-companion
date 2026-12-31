@@ -1,4 +1,5 @@
 <script setup>
+import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
 import { ref } from 'vue'
 const edit = ref('')
 const value = ref('')
@@ -6,7 +7,6 @@ const message = ref('')
 const labels = { identity: '身份证', medical: '医保卡' }
 
 // #ifdef PEIZHEN_PREVIEW
-import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
 import { computed, watch } from 'vue'
 import { onLoad, onHide, onUnload } from '@dcloudio/uni-app'
 import { privatePage, user, back, consume, toast } from '@/store/local.js'
@@ -559,9 +559,10 @@ const { openItem, closeItem, submitItem, selected, hint, states, status, failed,
   </view>
   <!-- #endif -->
   <!-- #ifndef PEIZHEN_PREVIEW -->
-  <view class="care-page bc">
-    <view class="care-header"><custom-page-header inverse back title="证件管理" /></view>
-    <custom-page-status v-if="!selected" compact theme-class="care-state" :title="status"
+  <view class="care-page bc" :class="{ 'care-second': secondAppearance, 'care-third': thirdAppearance, 'care-empty-screen': !selected }">
+    <view class="care-header"><custom-page-header :inverse="!secondAppearance && !thirdAppearance" back title="证件管理" /></view>
+    <custom-page-status v-if="!selected" fill class="care-empty-slot" theme-class="care-state" :title="status"
+      :kind="failed ? 'error' : (secondAppearance || thirdAppearance) ? 'lock' : 'page'"
       :primary="failed ? '重新加载' : ''" @primary="reload" />
     <template v-else>
       <view class="bc-hero">

@@ -19,7 +19,7 @@ const orgTheme = computed(() => thirdAppearance.value ? 'contact-third' : second
 const careOrganization = computed(() => preview.value && careAppearance.value && !secondAppearance.value && !thirdAppearance.value)
 // #endif
 // #ifndef PEIZHEN_PREVIEW
-import { firstAppearance } from '@/store/appearance.js'
+import { firstAppearance, thirdAppearance } from '@/store/appearance.js'
 const orgTitle = '关于我们'
 const showDesk = false
 const orgTheme = appearanceClass
@@ -64,28 +64,35 @@ onShow(checkAppAccess)
 <template>
   <!-- #ifdef PEIZHEN_PREVIEW -->
   <view v-if="(secondAppearance && aboutState !== 'profile') || (thirdAppearance && !showDesk)"
-    class="care-page" :class="secondAppearance ? 'care-second' : 'contact-state'">
+    class="care-page care-empty-screen" :class="secondAppearance ? 'care-second' : 'contact-state'">
     <view class="care-header"><custom-page-header :title="orgTitle" back /></view>
     <custom-page-status v-if="aboutState === 'loading'" class="entry" theme-class="entry-second" kind="loading" title="正在读取机构资料…" />
     <custom-page-status v-else-if="aboutState === 'error'" class="entry" theme-class="entry-second" kind="error"
       title="暂时无法读取机构资料" description="请稍后重试。" primary="重试" secondary="返回"
       @primary="checkAppAccess()" @secondary="leaveOrganization" />
     <custom-service-paused v-else-if="aboutState === 'pause'" />
-    <custom-page-status v-else class="entry" theme-class="entry-second" kind="empty" title="暂无机构资料"
-      description="机构简介和联系方式尚未发布" primary="返回" @primary="leaveOrganization" />
+    <custom-page-status v-else class="entry care-empty-slot" theme-class="entry-second" kind="empty" art="organization" fill
+      title="暂无机构资料" primary="返回" @primary="leaveOrganization" />
   </view>
   <template v-else>
   <!-- #endif -->
-  <view v-if="careOrganization && aboutState !== 'profile'" class="care-page">
+  <view v-if="careOrganization && aboutState !== 'profile'" class="care-page care-empty-screen">
     <view class="care-header"><custom-page-header title="关于我们" inverse back /></view>
     <custom-page-status v-if="aboutState === 'loading'" theme-class="care-state" kind="loading" title="正在读取机构资料…" />
     <custom-page-status v-else-if="aboutState === 'error'" theme-class="care-state" kind="error"
       title="暂时无法读取机构资料" description="请稍后重试。" primary="重试" secondary="返回"
       @primary="checkAppAccess()" @secondary="leaveOrganization" />
     <custom-service-paused v-else-if="aboutState === 'pause'" />
-    <custom-page-status v-else theme-class="care-state" kind="empty" title="暂无机构资料"
-      description="机构简介和联系方式尚未发布" primary="返回" @primary="leaveOrganization" />
+    <custom-page-status v-else class="care-empty-slot" theme-class="care-state" kind="empty" art="organization" fill
+      title="暂无机构资料" primary="返回" @primary="leaveOrganization" />
   </view>
+  <!-- #ifndef PEIZHEN_PREVIEW -->
+  <view v-else-if="aboutState === 'empty'" class="care-page care-empty-screen" :class="thirdAppearance ? 'care-third' : 'care-second'">
+    <view class="organization-header"><custom-page-header :title="orgTitle" back /></view>
+    <custom-page-status class="care-empty-slot" theme-class="care-state" kind="empty" art="organization" fill
+      title="暂无机构资料" />
+  </view>
+  <!-- #endif -->
   <view v-else class="organization-page" :class="orgTheme">
     <view class="organization-header"><custom-page-header :title="orgTitle" back /></view>
     <!-- #ifdef PEIZHEN_PREVIEW -->
@@ -172,6 +179,12 @@ onShow(checkAppAccess)
 .appearance-themed.organization-page { background: var(--appearance-surface); }
 .appearance-themed .organization-card { border-radius: var(--appearance-radius); }
 .appearance-themed .route-link { color: var(--appearance-accent); background: var(--appearance-tint); }
+.appearance-themed .phone-field { color: var(--appearance-accent); }
+/* #ifndef PEIZHEN_PREVIEW */
+.organization-page:not(.appearance-themed) .route-link, .organization-page:not(.appearance-themed) .phone-field { color: var(--care-link, #126349); }
+.organization-page:not(.appearance-themed) .route-link { background: var(--care-tint, #eaf3ed); }
+.organization-page:not(.appearance-themed) .link-pressed { background: #f1f6f3; }
+/* #endif */
 /* #ifdef PEIZHEN_PREVIEW */
 .organization-page.contact-third { background:linear-gradient(155deg,#f4a34e,#ffc36a 73%,#ffad52); color:#202124; }
 .contact-cover { position:relative; height:680rpx; overflow:hidden; }

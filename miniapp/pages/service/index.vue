@@ -106,7 +106,7 @@ onPullDownRefresh(async () => {
 
 <template>
   <page-meta :page-style="(sheet || picking) ? 'overflow:hidden' : ''" />
-  <view v-if="pageVisible && thirdAppearance" class="prices-third">
+  <view v-if="pageVisible && thirdAppearance" class="prices-third care-palette-third">
     <view class="price-header"><custom-page-header title="服务价格" back /></view>
     <price-third :byline="byline" :groups="priceGroups" :category="serviceCategory" :region="region" :switchable="regions.length > 1"
       :failed="error" :loading="loading" :status="directory?.status" :picking="picking" @group="chooseGroup" @service="viewProject"
@@ -129,11 +129,10 @@ onPullDownRefresh(async () => {
         <text class="list-title">{{ focus.title }}</text>
         <text class="bc-link all-services" aria-role="button" @tap="showAll">全部服务 ›</text>
       </view>
-      <view class="list-note"><view class="place"><custom-region dark :location="location" @open="events.openAreas" /></view>查看服务内容和预约条件</view>
+      <view class="list-note"><view class="place"><custom-region dark :location="location" @open="events.openAreas" /></view></view>
     </view>
     <view v-if="!focus" class="region">
       <view class="place"><custom-region :second="secondAppearance" :location="location" @open="events.openAreas" /></view>
-      <text>请选择服务项目</text>
     </view>
     <custom-catalog :second="secondAppearance" :focus="focus || null" :category="serviceCategory" :directory="directory"
       @select="select" @service="openService" @retry="retry" @orders="events.orders" @next="events.nextPage" />
@@ -154,10 +153,10 @@ onPullDownRefresh(async () => {
 /* #endif */
 .region { background:linear-gradient(135deg,#123d30,var(--care-brand) 55%,var(--care-accent)); border-radius:0 0 20px 20px; color:#deeae3; padding:2px 16px; display:flex; justify-content:space-between; align-items:center; font-size:11px; }
 .place { max-width:55%; }
-.prices-third { min-height:100vh; background:#f4f5f8; color:#29272a; }
+.prices-third { min-height:100vh; background:var(--care-background); color:var(--care-text); }
 .price-header { position:sticky; top:0; z-index:5; background:white; }
 .care-second { background:white; }
-.care-second .region { background:var(--care-brand); color:white; border-radius:0; margin:0; padding:0 20rpx; }
+.care-second .region { background:var(--care-rail, #bf4509); color:white; border-radius:0; margin:0; padding:0 20rpx; }
 .care-second .place { background:transparent; }
 .focused-list { padding:12rpx 20rpx 10rpx; font-size:24rpx; color:var(--care-muted); }
 .list-title { font-size:32rpx; font-weight:650; color:var(--care-text); }

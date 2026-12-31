@@ -13,25 +13,25 @@ const SCREEN_META = Object.freeze({
     badge: '需人工核实',
     tone: 'danger',
     headline: '存在待人工核实事项',
-    summary: '检测到需平台或客服复核的事项，请先联系客服核实后再重新检查。本页仅核对条件，不会提交注销。',
+    summary: '请联系客服核实后重新检查。',
   }),
   pending: Object.freeze({
     badge: '待处理',
     tone: 'warning',
     headline: '尚有待处理事项',
-    summary: '检测到未完结的订单、权益或资金事项，请处理完结后再刷新核对。本页仅核对条件，不会提交注销。',
+    summary: '请先处理下列订单、权益或资金事项，再重新检查。',
   }),
   needs_waiver: Object.freeze({
     badge: '待核对免费权益',
     tone: 'accent',
-    headline: '未见阻塞事项，尚有免费权益待核对',
-    summary: '未发现未完结订单、待退付费权益或未结资金；如需查看剩余免费优惠券与可用积分，可手动展开核对。核对权益不会提交注销，也不会放弃任何权益。',
+    headline: '请核对剩余优惠券和积分',
+    summary: '核对不会放弃或扣除任何权益。',
   }),
   none_seen: Object.freeze({
-    badge: '未见阻塞项',
+    badge: '已检查',
     tone: 'clear',
-    headline: '暂未发现阻塞事项',
-    summary: '本次检查未发现未完结订单、待核对权益或未结资金；本页仅用于注销前条件核对，不支持提交注销申请。',
+    headline: '暂无待处理事项',
+    summary: '未发现未完结订单、待核对权益或未结资金。',
   }),
 })
 
@@ -39,7 +39,7 @@ const PROGRESS_META = Object.freeze({
   none: Object.freeze({
     label: '暂无注销申请',
     tone: 'normal',
-    note: '当前账号正常使用中。本页仅提供注销前条件核对，不支持发起注销申请。',
+    note: '',
   }),
   pending: Object.freeze({
     label: '已有处理中的注销申请',
@@ -54,7 +54,7 @@ const PROGRESS_META = Object.freeze({
   rejected: Object.freeze({
     label: '历史注销申请未通过',
     tone: 'info',
-    note: '上次注销申请未通过，原账号仍保留；本页仅可核对当前注销条件。',
+    note: '原账号仍保留。',
   }),
   done: Object.freeze({
     label: '历史申请状态待核实',

@@ -402,18 +402,18 @@ function returnToPreviousPage() {
 
 function buildWriteErrorNotice(kind, actionLabel) {
   if (kind === 'conflict') {
-    return actionLabel + '未生效：状态或版本已变化，系统未自动重试。已重新读取最新信息，请核对后再操作。'
+    return actionLabel + '未生效，状态已变化。未自动重试，请核对后再操作。'
   }
   if (kind === 'session_refreshed') {
-    return '登录状态已刷新，' + actionLabel + '未自动重发。已重新读取最新信息，请核对后再操作。'
+    return '登录状态已刷新，' + actionLabel + '未自动重发。请核对最新信息后再操作。'
   }
   if (kind === 'missing') {
-    return '未找到对应记录，' + actionLabel + '未生效。已重新读取最新信息，请核对。'
+    return '未找到对应记录，' + actionLabel + '未生效。请核对最新信息。'
   }
   if (kind === 'rejected') {
-    return actionLabel + '未获通过，系统未自动重试。已重新读取最新信息，请核对内容。'
+    return actionLabel + '未获通过，未自动重试。请核对内容。'
   }
-  return actionLabel + '结果未获确认，系统未自动重试。已重新读取最新信息，请先核对后再决定是否继续操作。'
+  return actionLabel + '结果待确认，未自动重试。请核对后再操作。'
 }
 
 export function useLiveStaffLeave(options = {}) {
@@ -849,7 +849,7 @@ export function useLiveStaffLeave(options = {}) {
             : '已恢复为接单中，当前身份状态已刷新。'
         } else {
           noticeTone.value = 'warning'
-          notice.value = '接单状态回执已返回，但最新身份状态与回执不一致，请重新核对当前状态。'
+          notice.value = '当前接单状态与本次修改不一致，请核对。'
         }
         return
       }
@@ -862,10 +862,10 @@ export function useLiveStaffLeave(options = {}) {
         )
         if (matched) {
           noticeTone.value = 'success'
-          notice.value = '请假申请已提交并完成回读核对，当前状态为待处理。'
+          notice.value = '请假申请已提交，等待处理。'
         } else {
           noticeTone.value = 'warning'
-          notice.value = '请假申请回执已返回，但最新记录与回执不一致，请核对下方列表。'
+          notice.value = '请假申请已提交，但最新记录不一致，请核对下方列表。'
         }
         return
       }
@@ -873,20 +873,20 @@ export function useLiveStaffLeave(options = {}) {
         const matched = leaves.value.find(item => item.no === outcome.receipt.no && item.status === 'withdrawn')
         if (matched) {
           noticeTone.value = 'success'
-          notice.value = '请假申请已撤销并完成回读核对。'
+          notice.value = '请假申请已撤销。'
         } else {
           noticeTone.value = 'warning'
-          notice.value = '撤销回执已返回，但最新记录状态与回执不一致，请核对下方列表。'
+          notice.value = '撤销请求已提交，但最新记录状态不一致，请核对下方列表。'
         }
         return
       }
       if (outcome.kind === 'request_exit_ok') {
         if (exitResultState.value === 'loaded' && exitResult.value?.status === 'pending') {
           noticeTone.value = 'success'
-          notice.value = '退出申请已提交并完成回读核对，客服核实通过前原服务安排仍保留。'
+          notice.value = '退出申请已提交，客服核实通过前原服务安排仍保留。'
         } else {
           noticeTone.value = 'warning'
-          notice.value = '退出申请回执已返回，但最新处理结果与回执不一致，请重新核对本页状态。'
+          notice.value = '退出申请已提交，但最新处理结果不一致，请核对本页状态。'
         }
         return
       }
@@ -897,8 +897,8 @@ export function useLiveStaffLeave(options = {}) {
 
     if (!ready.value && !loading.value && scope.error.value && !scopeDenied.value) {
       readbackWarning.value = outcome.isSuccess
-        ? outcome.actionLabel + '回执已返回，但暂时无法回读最新信息，请点击重新加载核对，勿重复提交。'
-        : outcome.actionLabel + '结果待核实，且暂时无法回读最新信息，请点击重新加载核对，勿重复提交。'
+        ? outcome.actionLabel + '已提交，请重新加载核对结果，勿重复提交。'
+        : outcome.actionLabel + '结果待核实，请重新加载，勿重复提交。'
     }
   }
 

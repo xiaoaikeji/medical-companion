@@ -589,15 +589,15 @@ function closePanel() {
   margin-top: 10px;
   margin-bottom: 10px;
 }
-.notice-success {
+.live-income .bc-alert.notice-success {
   background: #e7f6ed;
   color: #19684d;
 }
-.notice-info {
+.live-income .bc-alert.notice-info {
   background: #eaf4fb;
   color: #1f5578;
 }
-.notice-warning {
+.live-income .bc-alert.notice-warning {
   background: #fff4e6;
   color: #85400d;
 }
@@ -841,8 +841,8 @@ function closePanel() {
   box-sizing: border-box;
 }
 .li-check.checked {
-  background: var(--care-accent);
-  border-color: var(--care-accent);
+  background: var(--care-brand, var(--care-accent));
+  border-color: var(--care-brand, var(--care-accent));
 }
 .li-check.checked::after {
   content: '';
@@ -907,7 +907,7 @@ function closePanel() {
   background: var(--care-background);
   color: var(--care-muted);
 }
-.li-cancel-btn {
+.bc-line.li-cancel-btn {
   color: #a33723;
   border-color: #e4b7ad;
 }

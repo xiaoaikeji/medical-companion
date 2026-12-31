@@ -58,7 +58,7 @@ onUnmounted(() => clearTimeout(timer))
   overflow-wrap: anywhere;
   text-align: center;
   font-size: 17px;
-  color: #1a5a47;
+  color: var(--care-brand, #1a5a47);
   font-weight: 600;
 }
 .close {
@@ -69,14 +69,17 @@ onUnmounted(() => clearTimeout(timer))
   line-height: 44px;
   border-radius: 50%;
   font-size: 24px;
-  color: #648476;
+  color: var(--care-muted, #648476);
   font-weight: 400;
 }
 .content {
   max-height: 68vh;
 }
-.pressed { background: #edf6f0; color: #1a5a47; }
-.grip { width: 32px; height: 4px; margin: 0 auto; border-radius: 4px; background: #dce7df; }
+.pressed { background: var(--care-tint, #edf6f0); color: var(--care-link, #1a5a47); }
+.grip { width: 32px; height: 4px; margin: 0 auto; border-radius: 4px; background: var(--care-border, #dce7df); }
+/* B 的弹层标题与遮罩在正式版也用中性色。 */
+.shade.second { background: rgba(0,0,0,.48); }
+.sheet.second .top { color: var(--care-text, #2b2622); }
 .shade.closing { animation: fade-out .18s ease-out forwards; }
 .sheet.closing { pointer-events: none; animation: slide-out .18s ease-out forwards; }
 @keyframes fade-out {

@@ -1,5 +1,5 @@
 /* B 沿用预约页的草稿、操作栏与弹层，尺寸按 375 视口换算。 */
-.checkout.care-second { padding-bottom:calc(115px + env(safe-area-inset-bottom)); background:#f0f0f0; }
+.checkout.care-second { padding-bottom:calc(115px + env(safe-area-inset-bottom)); background:var(--care-background, #f8f6f3); }
 .steps { height:222rpx; padding:60rpx 40rpx 0; background:var(--care-hero); color:white; }
 .progress { height:26rpx; background:linear-gradient(90deg,transparent,white 13%); border:1px solid white; border-radius:32rpx; }
 .step-names { display:flex; text-align:center; font-size:24rpx; margin-top:37rpx; font-weight:550; }
@@ -54,7 +54,7 @@
 .check { box-sizing:border-box; margin-right:7rpx; width:28rpx; height:28rpx; border:1px solid #848484; border-radius:50%; text-align:center; line-height:24rpx; font-size:21rpx; }
 .checked { background:var(--care-brand); border-color:var(--care-brand); color:white; }
 .care-second .bc-bar .bc-primary { font-size:30rpx; padding:9px; }
-.care-second .submit.waiting { background:#f6f6f6; color:#6c6c6c; }
+.care-second .submit.waiting { background:#f6f6f6; color:#6c6c6c; box-shadow:none; }
 .region-choice { width:calc(33.333% - 6px); overflow-wrap:anywhere; min-height:44px; }
 .explanation { font-size:28rpx; line-height:1.75; padding:26rpx; background:#fff6e9; border:1px solid #f7c590; color:#a44210; border-radius:9rpx; margin-bottom:28rpx; }
 .care-second .calendar .time,.care-second .calendar .day,.care-second .choice { color:var(--care-text); background:#faf9f7; border-color:#f2e6dc; }

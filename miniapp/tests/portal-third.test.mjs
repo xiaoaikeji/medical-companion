@@ -28,7 +28,7 @@ test('C15–C20 新组件只渲染页面传入的资料，公共入口不向联�
     assert.doesNotMatch(source, /@\/(?:store|request|mock)\/|\b(?:uni|wx)\.|getApp\(/, item)
   }
   for (const path of ['App.vue', 'components/custom-page-status/custom-page-status.vue',
-    'pages/family/index.vue', 'pages/family/edit.vue', 'pages/ucenter/feedback.vue',
+    'pages/family/index.vue', 'pages/family/edit.vue', 'pages/family/documents.vue', 'pages/ucenter/feedback.vue',
     'pages/common/service_paused.vue', 'pages/common/webview.vue']) {
     const live = read(path).replace(/^[ \t]*(?:\/\/|<!--|\/\*) #ifdef PEIZHEN_PREVIEW[\s\S]*?^[ \t]*(?:\/\/|<!--|\/\*) #endif.*$/gm, '')
     assert.doesNotMatch(live, /entry-third|_third\.vue|@\/store\/local/, path)
@@ -36,6 +36,10 @@ test('C15–C20 新组件只渲染页面传入的资料，公共入口不向联�
       assert.match(live, /@import "\.\/pages\/care-third\.scss";/)
       assert.doesNotMatch(live, /staff\/work\.scss|@\/mock\//)
       assert.match(read('pages/care-third.scss'), /\.care-third\s*\{[\s\S]*?\.care-header\s*\{[^}]*background: white/)
+    } else if (path.startsWith('pages/family/')) {
+      assert.match(live, /'care-second': secondAppearance, 'care-third': thirdAppearance/, path)
+      assert.doesNotMatch(live, /family-third|FamilyThird|@\/mock\//, path)
+      assert.match(read('pages/family/directory.js'), /!firstAppearance\.value\)\) stop\('当前入口不可用'\)/)
     } else assert.doesNotMatch(live, /care-third/, path)
   }
 })

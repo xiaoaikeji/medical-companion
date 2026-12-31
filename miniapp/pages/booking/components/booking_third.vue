@@ -121,7 +121,7 @@ const fallback = ref(false)
 .intro { flex:1; min-width:0; }
 .title { font-size:36rpx; font-weight:650; line-height:1.35; }
 .duration { color:#486164; margin-top:10rpx; font-size:26rpx; }
-.more,.city { color:#137574; font-size:max(13px,26rpx); gap:12rpx; min-height:44px; }
+.more,.city { color:var(--care-link, #096a69); font-size:max(13px,26rpx); gap:12rpx; min-height:44px; }
 .more::after,.value::after { content:''; flex:none; width:11rpx; height:11rpx; border-top:3rpx solid; border-right:3rpx solid; transform:rotate(45deg); }
 .sheet { margin:0 24rpx 24rpx; padding:0 32rpx 8rpx; background:white; border-radius:30rpx; }
 .head { justify-content:space-between; gap:20rpx; min-height:104rpx; }
@@ -134,7 +134,7 @@ const fallback = ref(false)
 .row,.remark-label { border-top:1rpx solid #edf0f3; min-height:max(46px,100rpx); justify-content:space-between; gap:16rpx; padding:18rpx 0; }
 .required::after { content:'*'; margin-left:6rpx; color:#df542d; }
 .row text { flex:none; }
-.value,.row input { flex:1; min-width:0; justify-content:flex-end; gap:16rpx; color:#136e6f; text-align:right; font-size:inherit; }
+.value,.row input { flex:1; min-width:0; justify-content:flex-end; gap:16rpx; color:var(--care-link, #096a69); text-align:right; font-size:inherit; }
 .row input { color:#22262a; min-height:32px; }
 .value::after { color:#acb2bc; margin-right:4rpx; }
 .muted { color:#858c97; }

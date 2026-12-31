@@ -1063,6 +1063,10 @@ const primaryBarLabel = computed(() => {
 .live-staff-service .bar-primary:active {
   transform: scale(0.98);
 }
+.live-staff-service .bar-refresh.bc-muted:active,
+.live-staff-service .bar-primary.bc-muted:active {
+  transform: none;
+}
 .live-staff-service .confirm-body {
   padding: 4px 2px 12px;
 }
@@ -1089,9 +1093,10 @@ const primaryBarLabel = computed(() => {
   color: var(--care-muted);
   margin-top: 4px;
 }
-.live-staff-service .danger-btn {
+.live-staff-service .bc-primary.danger-btn {
   background: #ac412b;
   color: #ffffff;
+  box-shadow: none;
 }
 
 .care-second.live-staff-service {
@@ -1122,7 +1127,7 @@ const primaryBarLabel = computed(() => {
   .interrupt-input {
     background: #faf8f6;
   }
-  .danger-btn {
+  .bc-primary.danger-btn {
     background: #c33219;
   }
   .reason-chip.bc-on,
@@ -1143,6 +1148,10 @@ const primaryBarLabel = computed(() => {
   .hero-pill {
     background: #e1fbf7;
     color: #09635f;
+  }
+  .hero-pill.pill-active {
+    background: #fff5de;
+    color: #77501b;
   }
   .segment-item {
     background: #f2f7f7;

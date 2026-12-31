@@ -109,7 +109,7 @@ const STEPS = [
   { title: '填报资料', desc: '填写本人姓名、联系电话与真实服务范围。' },
   { title: '技能与材料', desc: '按平台开放目录选择技能或资质，并按要求上传证明。' },
   { title: '阅读协议', desc: '查看并显式勾选同意实际服务人员入驻协议。' },
-  { title: '等待审核', desc: '提交后可在本页查看进度、补交或查看已签署协议。' },
+  { title: '等待审核', desc: '如需补充材料，请按审核提示提交。' },
 ]
 
 function statusKind() {
@@ -202,7 +202,7 @@ function statusKind() {
             <text class="lj-rule-chip">{{ skill.requirements.expiryLabel }}</text>
           </view>
         </view>
-        <view class="bc-note lj-tight">单项技能最多上传 {{ optionsView.maxPhotos }} 张本地证明照片。</view>
+        <view class="bc-note lj-tight">每项技能最多上传 {{ optionsView.maxPhotos }} 张证明照片。</view>
       </view>
       <view class="bc-bar lj-bar">
         <view class="bc-line lj-btn-side" :class="{ 'bc-muted': busy }" aria-role="button" @tap="emit('refresh')">
@@ -437,7 +437,7 @@ function statusKind() {
               <text class="lj-num lj-meta-tag">{{ s.photoCount }} 张图 · {{ s.expiryText }}</text>
             </view>
           </view>
-          <view class="bc-note lj-tight">提交后进入平台审核，不会自动重试。若网络异常请先重读本人申请状态。</view>
+          <view class="bc-note lj-tight">提交后如遇网络异常，请先查看申请进度。</view>
           <view class="lj-sheet-actions">
             <view class="bc-line lj-btn-side" aria-role="button" @tap="emit('cancel-apply-confirm')">返回修改</view>
             <view class="bc-primary bc-grow lj-btn" :class="{ 'bc-muted': submittingApply }" aria-role="button" @tap="emit('confirm-submit-application')">
@@ -601,7 +601,7 @@ function statusKind() {
               @input="emit('resubmit-area-ids', $event.detail.value)"
             />
           </view>
-          <view class="bc-note lj-tight">说明：当前进度接口未返回地区名称清单，填写前请确认对应地区编号。</view>
+          <view class="bc-note lj-tight">不清楚地区编号时，请联系平台确认。</view>
         </template>
         <view
           class="lj-agree-check lj-spaced-top"

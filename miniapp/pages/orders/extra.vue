@@ -308,7 +308,7 @@ const {
           </view>
         </template>
         <view class="verify-actions">
-          <view class="bc-line verify-btn" aria-role="button" @tap="reload">重新读取</view>
+          <view class="bc-line verify-btn" aria-role="button" @tap="reload">重新加载</view>
           <view class="bc-primary verify-btn" aria-role="button" @tap="acknowledgeVerification">已核对最新状态</view>
         </view>
       </view>
@@ -320,7 +320,7 @@ const {
         <view class="bc-alert notice-warning">{{ blockedReason }}</view>
         <view class="verify-actions">
           <view class="bc-line verify-btn" aria-role="button" @tap="openOriginalOrder">返回原订单</view>
-          <view class="bc-primary verify-btn" aria-role="button" @tap="reload">重新读取</view>
+          <view class="bc-primary verify-btn" aria-role="button" @tap="reload">重新加载</view>
         </view>
       </view>
 
@@ -350,7 +350,7 @@ const {
           <template v-if="phase === 'buyer_waiting'">服务人员同意后，你还需补款才能延长服务。</template>
           <template v-else-if="phase === 'worker_proposal'">同意方案后，还需生成补款单并付款。</template>
           <template v-else-if="phase === 'approved'">生成补款单不会扣款，付款后服务才会延长。</template>
-          <template v-else>当前加时状态暂无法识别，请重新读取或返回原订单核实。</template>
+          <template v-else>当前加时状态暂无法识别，请重新加载或返回原订单核实。</template>
         </view>
         <view
           v-if="canAct && (phase === 'buyer_waiting' || phase === 'approved')"

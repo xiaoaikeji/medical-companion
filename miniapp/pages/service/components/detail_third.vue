@@ -173,7 +173,7 @@ const otherFees = computed(() => [props.item.excluded || props.item.feeNotice])
 .top,.meta,.match,.brief,.tabs,.tab,.step,.comparison,.save { display:flex; align-items:center; }
 .top,.meta,.match { justify-content:space-between; gap:16rpx; }
 .subject { min-width:0; font-size:42rpx; font-weight:650; overflow-wrap:anywhere; }
-.price { flex:none; font-size:42rpx; font-weight:650; color:#df6b26; }
+.price { flex:none; font-size:42rpx; font-weight:650; color:var(--care-price, #bf4e1c); }
 .price .price-unit { margin-left:5rpx; font-size:25rpx; }
 .meta { color:#60666b; font-size:max(12px,26rpx); }
 .save { flex:none; min-height:44px; gap:8rpx; color:#6d5c49; }
@@ -191,7 +191,7 @@ const otherFees = computed(() => [props.item.excluded || props.item.feeNotice])
 .content { background:#fff; font-size:max(13px,28rpx); line-height:1.75; color:#494e52; }
 .match { min-height:44px; margin:0 56rpx; border-bottom:1px solid #edf1ee; }
 .match .match-text:first-child { flex:none; }
-.who,.help { color:#137b7f; }
+.who,.help { color:var(--care-link, #096a69); }
 .copy { padding:30rpx 56rpx 64rpx; }
 .topic { color:#222; font-weight:600; margin:24rpx 0 12rpx; }
 .tag { margin-left:22rpx; font-size:24rpx; color:#b85521; }
@@ -215,8 +215,8 @@ const otherFees = computed(() => [props.item.excluded || props.item.feeNotice])
 .help { line-height:48px; text-align:center; font-size:28rpx; }
 .bottom { position:fixed; z-index:4; left:0; bottom:0; right:0; border-radius:36rpx 36rpx 0 0; background:white; box-shadow:0 -4rpx 26rpx #32443a0b; padding:20rpx 52rpx calc(18rpx + env(safe-area-inset-bottom)); }
 .space { height:calc(150rpx + env(safe-area-inset-bottom)); background:white; }
-.reserve { line-height:max(44px,96rpx); font-size:max(16px,34rpx); color:white; background:#ed752d; border-radius:var(--care-button-radius, 999px); }
-.reserve.reserve-disabled { background:#e8ecec; color:#62676a; }
+.reserve { line-height:max(44px,96rpx); font-size:max(16px,34rpx); color:white; background:var(--care-cta, linear-gradient(180deg,#0d817c,#076e6a)); box-shadow:var(--care-cta-shadow, none); border-radius:var(--care-button-radius, 999px); }
+.reserve.reserve-disabled { background:#e8ecec; color:#62676a; box-shadow:none; }
 .reserve::after { border:0; }
 .press { opacity:.72; }
 .reserve:not(.reserve-disabled) { transition:opacity 110ms cubic-bezier(.2,.8,.2,1),transform 110ms cubic-bezier(.2,.8,.2,1); }

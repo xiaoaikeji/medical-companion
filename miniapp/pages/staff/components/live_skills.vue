@@ -133,7 +133,6 @@ const emit = defineEmits([
 
       <view v-if="!skills.length" class="ls-empty">
         <view class="ls-empty-title">暂无技能或资质记录</view>
-        <view class="ls-empty-desc">能力登记、核验结果与有效期以平台核实为准。</view>
       </view>
 
       <view v-else class="ls-list">
@@ -189,12 +188,11 @@ const emit = defineEmits([
     <view class="bc-card ls-card">
       <view class="ls-section-head">
         <text class="bc-title ls-title">接单项目偏好</text>
-        <text class="ls-section-sub">{{ projects.length ? projects.length + ' 项' + (projectsHasMore ? '（有更多）' : '') : '暂无项目' }}</text>
+        <text v-if="projects.length" class="ls-section-sub">{{ projects.length }} 项{{ projectsHasMore ? '（有更多）' : '' }}</text>
       </view>
 
       <view v-if="!projects.length" class="ls-empty">
-        <view class="ls-empty-title">暂无可查看的项目</view>
-        <view class="ls-empty-desc">仅展示平台返回的服务项目与个人接单意愿。</view>
+        <view class="ls-empty-title">暂无接单项目</view>
       </view>
 
       <view v-else class="ls-list">
@@ -240,7 +238,6 @@ const emit = defineEmits([
         >{{ loadingMoreProjects ? '正在加载…' : '加载更多项目' }}</view>
       </view>
 
-      <view class="bc-note ls-foot">接单意愿仅表示个人对新单的偏好，不代表项目可售状态，也不会解除平台限制或改变已接订单。</view>
     </view>
 
     <custom-panel
@@ -313,7 +310,7 @@ const emit = defineEmits([
               <view class="ls-photo-plus" aria-hidden="true">+</view>
               <view class="ls-photo-copy">
                 <view class="ls-photo-title">{{ pickingPhoto ? '正在打开相册…' : '点击选择证明图片' }}</view>
-                <view class="ls-photo-sub">仅限本人点击选择，不查看历史证明</view>
+                <view class="ls-photo-sub">请上传本人证明</view>
               </view>
               <text class="ls-photo-act">选择 ›</text>
             </template>
@@ -359,10 +356,10 @@ const emit = defineEmits([
 
         <view class="bc-note ls-sheet-tip">
           <template v-if="activeSkill.requirements && !activeSkill.requirements.reviewRequired">
-            该项当前支持免审生效，提交确认后以平台返回状态为准。{{ activeSkill.effective ? '未填新可选材料不会移除原已生效记录。' : '' }}
+            此项免审。{{ activeSkill.effective ? '未填新可选材料不会移除原已生效记录。' : '' }}
           </template>
           <template v-else>
-            提交后进入平台审核，审核通过并生效前不会替换原有效状态或有效期。不会自动重试提交。
+            审核通过并生效前，原资质和有效期不变。
           </template>
         </view>
 
@@ -697,12 +694,6 @@ const emit = defineEmits([
   color: var(--care-text);
 }
 
-.ls-empty-desc {
-  margin-top: 6px;
-  font-size: 12px;
-  line-height: 1.55;
-  color: var(--care-muted);
-}
 
 .ls-skill-item,
 .ls-proj-item {
@@ -769,8 +760,15 @@ const emit = defineEmits([
 
 .ls-action-btn.primary {
   border-color: transparent;
-  background: var(--care-action);
+  background: var(--care-cta, var(--care-action, #155746));
+  background-origin: border-box;
+  box-shadow: var(--care-cta-shadow, none);
   color: #fff;
+}
+
+.ls-action-btn.primary.disabled,
+.bc-primary.disabled {
+  box-shadow: none;
 }
 
 .ls-block {
@@ -1089,7 +1087,7 @@ const emit = defineEmits([
   display: flex;
   align-items: center;
   justify-content: center;
-  background: rgba(0, 0, 0, 0.05);
+  background: var(--care-tint, rgba(0, 0, 0, 0.05));
   color: var(--care-link);
   font-size: 22px;
   line-height: 1;

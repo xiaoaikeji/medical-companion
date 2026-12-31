@@ -354,7 +354,7 @@ const checkInButtonText = computed(() => {
             </template>
           </view>
 
-          <view class="bc-note">仅在你点击时获取一次位置与相机照片；如遇禁拍或拒绝授权，可展开下方异常签到。</view>
+          <view class="bc-note">点击签到时仅获取一次位置和照片。禁拍或未授权时可用异常签到。</view>
 
           <view class="field-block">
             <view class="proof-label"><text class="req">*</text> 到场说明</view>
@@ -434,7 +434,7 @@ const checkInButtonText = computed(() => {
               </view>
             </template>
             <view v-else class="bc-alert notice-success">
-              当前定位与现场标识照片均已齐全，无需异常签到，可直接确认到场签到。
+              定位和照片已就绪，可确认签到。
             </view>
           </view>
         </view>
@@ -568,7 +568,7 @@ const checkInButtonText = computed(() => {
             hover-class="bc-press"
             @tap="canReportAbsence && emit('open-absence')"
           >联系不上用户，上报平台</view>
-          <view class="bc-note">上报是否可受理以服务端校验结果为准，期间不开始服务计时。</view>
+          <view class="bc-note">等待受理期间不计服务时长。</view>
         </view>
 
         <view class="bc-bar action-bar">
@@ -1138,6 +1138,16 @@ const checkInButtonText = computed(() => {
   .code-wrap {
     background: #faf8f6;
   }
+  .status-chip,
+  .proof-clear {
+    background: var(--care-background, #f8f6f3);
+  }
+  .status-chip.ok {
+    background: #e7f6ed;
+  }
+  .code-wrap.invalid {
+    background: #fff5f3;
+  }
   .absence-btn {
     border-color: #f3bd9e;
     color: #a63e28;
@@ -1159,6 +1169,9 @@ const checkInButtonText = computed(() => {
   .photo-slot,
   .code-wrap {
     background: #f0faf9;
+  }
+  .code-wrap.invalid {
+    background: #fff5f3;
   }
   .bc-alert.notice-warning {
     background: #fff4e6;

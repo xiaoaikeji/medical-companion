@@ -188,7 +188,7 @@ function verificationText(outcome) {
   const { kind, action } = outcome || {}
   if (kind === 'saved') {
     return action === 'purchase'
-      ? '补款单回执已返回，但最新订单或补款记录与回执不完全一致，请核对最新状态。'
+      ? '已提交补款申请，订单或补款记录有变化，请核对后再操作。'
       : '提交后订单或加时状态又有变化，请核对最新安排。'
   }
   if (kind === 'conflict') {
@@ -418,7 +418,7 @@ export function useLiveExtra() {
         if (!ctx.current()) return
         if (!isRecord(page) || !Array.isArray(page.items)) {
           verifiedList = false
-          listError = '加时补款记录状态异常，请重新读取或返回原订单核实'
+          listError = '加时补款记录状态异常，请重新加载或返回原订单核实'
           break
         }
         let pageValid = true
@@ -433,13 +433,13 @@ export function useLiveExtra() {
         }
         if (!pageValid) {
           verifiedList = false
-          listError = '加时补款记录状态异常，请重新读取或返回原订单核实'
+          listError = '加时补款记录状态异常，请重新加载或返回原订单核实'
           break
         }
         if (page.next_before_id === null) break
         if (!positiveInt(page.next_before_id)) {
           verifiedList = false
-          listError = '加时补款记录状态异常，请重新读取或返回原订单核实'
+          listError = '加时补款记录状态异常，请重新加载或返回原订单核实'
           break
         }
         if (pageIndex === MAX_SUPPLEMENT_PAGES - 1) {
@@ -456,7 +456,7 @@ export function useLiveExtra() {
         return
       }
       verifiedList = false
-      listError = '加时补款记录暂时无法核实，请重新读取后再操作'
+      listError = '加时补款记录暂时无法核实，请重新加载后再操作'
     }
 
     let createdFallback = null
@@ -649,10 +649,10 @@ export function useLiveExtra() {
         if (ineligible.value) {
           uncertainPaymentSegment.value = ''
           notice.value = outcome.action === 'pay_supplement'
-            ? '已重新读取最新订单状态，当前订单已不可继续办理加时。请返回原订单核对补款与支付记录。'
+            ? '此订单已无法加时。请返回原订单核对补款与支付记录。'
             : outcome.action === 'query_supplement'
-              ? '已重新读取最新订单状态，当前订单已不可继续办理加时。请返回原订单核对支付结果。'
-              : '已重新读取最新订单状态，未发起支付，当前订单已不可继续办理加时。'
+              ? '此订单已无法加时。请返回原订单核对支付结果。'
+              : '未发起支付，此订单已无法加时。'
           noticeTone.value = 'warning'
           return
         }
@@ -679,7 +679,7 @@ export function useLiveExtra() {
       }
       if (ineligible.value) {
         notice.value = outcome.kind === 'saved'
-          ? '已重新读取最新订单状态，当前订单已不可继续办理加时。请返回原订单核对记录。'
+          ? '此订单已无法加时。请返回原订单核对记录。'
           : outcome.kind === 'conflict'
             ? '订单状态已变化，本次操作未生效，当前订单已不可办理加时。'
             : '本次操作结果未获确认，已读取最新订单状态，当前订单已不可办理加时。'
@@ -755,7 +755,7 @@ export function useLiveExtra() {
           }
         } else if (fallback && fallback.number === outcome.receipt.segmentNumber) {
           highlightedSupplementNo.value = fallback.number
-          const message = '已查到补款单 ' + fallback.number + '（' + fallback.statusText + ' · ' + fallback.paymentText + '），但最新列表或原单版本仍需核对，请前往原订单确认。'
+          const message = '已查到补款单 ' + fallback.number + '（' + fallback.statusText + ' · ' + fallback.paymentText + '），请返回原订单核对。'
           needsVerification.value = true
           verificationMessage.value = message
           notice.value = message
@@ -808,9 +808,9 @@ export function useLiveExtra() {
         action: outcome.action,
       }
       rereadStatus.value = outcome.kind === 'saved'
-        ? '操作回执已返回，但暂时无法核对最新加时状态，请重新加载确认'
+        ? '已提交，请重新加载确认加时状态'
         : outcome.kind === 'conflict'
-          ? '订单版本或状态已变化，暂时无法核对最新加时状态，请重新加载确认'
+          ? '订单已变化，暂时无法核对最新加时状态，请重新加载确认'
           : '本次操作结果未获确认，暂时无法核对最新加时状态，请重新加载确认'
     } else {
       pendingPostWriteVerify = null
@@ -828,7 +828,7 @@ export function useLiveExtra() {
       return false
     }
     if (!overtime.value?.expectedEndIso) {
-      formError.value = '当前预计结束时间待核实，请先重新读取'
+      formError.value = '当前预计结束时间待核实，请先重新加载'
       return false
     }
     formError.value = ''
@@ -1224,7 +1224,7 @@ export function useLiveExtra() {
     if (!nonNegativeInt(ctx.target.version) || ctx.target.version >= Number.MAX_SAFE_INTEGER) {
       pendingConfirm.value = null
       pendingConfirmProof = null
-      formError.value = '当前订单版本暂不可操作，请重新加载'
+      formError.value = '当前订单暂不可操作，请重新加载'
       return false
     }
 

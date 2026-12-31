@@ -62,7 +62,7 @@ const { rows, region, regions, sheet, location, status, openAreas, closeAreas, s
 </script>
 <template>
   <page-meta :page-style="sheet ? 'overflow:hidden' : ''" />
-  <view v-if="valid" class="care-page bc" :class="{ 'care-second': secondAppearance, 'saved-third': thirdAppearance }">
+  <view v-if="valid" class="care-page bc" :class="{ 'care-second': secondAppearance, 'saved-third': thirdAppearance, 'saved-fill': status ? status.kind !== 'loading' : !rows.length }">
     <view class="care-header">
       <custom-page-header :inverse="!secondAppearance && !thirdAppearance" back title="我的收藏" />
       <view v-if="thirdAppearance">
@@ -94,8 +94,9 @@ const { rows, region, regions, sheet, location, status, openAreas, closeAreas, s
       <view class="bc-chip services" :class="{ 'bc-on': group === 's' }" @tap="group = 's'">服务项目</view>
       <view class="bc-chip people" :class="{ 'bc-on': group === 'p' }" @tap="group = 'p'">服务人员</view>
     </view>
-    <view v-else-if="secondAppearance" class="location"><custom-region dark :location="location" @open="openAreas" /><text>按当前地区查看可约情况</text></view>
-    <custom-page-status v-if="status" theme-class="care-state" :kind="status.kind" :title="status.title"
+    <view v-else-if="secondAppearance" class="location"><custom-region dark :location="location" @open="openAreas" /></view>
+    <custom-page-status v-if="status" :fill="status.kind !== 'loading'" :class="{ 'saved-status': status.kind !== 'loading' }"
+      theme-class="care-state" :kind="status.kind" :title="status.title"
       :primary="status.action || ''" @primary="reload" />
     <saved-third v-else-if="thirdAppearance && rows.length" :group="group" :rows="rows"
       @visit="visit" @remove="remove" />
@@ -111,7 +112,7 @@ const { rows, region, regions, sheet, location, status, openAreas, closeAreas, s
         <view class="bc-chip remove" aria-role="button" @tap.stop="remove(r.key)">取消收藏</view>
       </view>
     </view>
-    <custom-page-status v-else theme-class="care-state" kind="empty" title="暂无收藏"
+    <custom-page-status v-else fill class="saved-status" theme-class="care-state" kind="empty" art="favorite" title="暂无收藏"
       description="在项目详情或人员主页点星标即可收藏"
       :primary="location || secondAppearance || thirdAppearance ? (group === 'p' ? '去选人员' : '去选服务') : ''" @primary="browse" />
     <!-- #ifndef PEIZHEN_PREVIEW -->
@@ -128,6 +129,8 @@ const { rows, region, regions, sheet, location, status, openAreas, closeAreas, s
   </view>
 </template>
 <style scoped>
+.saved-fill { padding-bottom:env(safe-area-inset-bottom); display:flex; flex-direction:column; box-sizing:border-box; min-height:100vh; }
+.saved-status { display:flex; flex:1 0 auto; flex-direction:column; }
 .more { text-align:center; line-height:44px; }
 .bc-options .bc-chip { box-sizing:border-box; min-height:44px; display:flex; align-items:center; justify-content:center; }
 .bc-options .bc-chip.bc-on { color:#16614d; background:#e7f3ee; box-shadow:inset 0 0 0 1px #16614d; }
@@ -151,6 +154,8 @@ const { rows, region, regions, sheet, location, status, openAreas, closeAreas, s
   --care-background:#f4f5f9;
   --care-text:#272d32;
   --care-tint:#e8f8f6;
+  --care-brand:#0a7776;
+  --care-accent:#19928e;
   --care-status-ink:#272d32;
   --care-status-muted:#636d77;
   --care-status-action:#ed742b;

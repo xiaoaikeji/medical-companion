@@ -125,9 +125,9 @@ function uncertainOutcomeMessage(kind, outcome) {
 }
 
 function driftedOutcomeMessage(kind) {
-  if (kind === 'avatar') return '已重新读取最新资料，头像与回执不一致，请核对'
-  if (kind === 'phone') return '已重新读取最新资料，手机号与回执不一致，请核对'
-  return '已重新读取最新资料，昵称与回执不一致，请核对'
+  if (kind === 'avatar') return '最新头像与本次修改不一致，请核对'
+  if (kind === 'phone') return '最新手机号与本次修改不一致，请核对'
+  return '最新昵称与本次修改不一致，请核对'
 }
 
 export function useLiveAccount({ reviewTimeoutMs = DEFAULT_REVIEW_TIMEOUT_MS } = {}) {
@@ -655,7 +655,7 @@ export function useLiveAccount({ reviewTimeoutMs = DEFAULT_REVIEW_TIMEOUT_MS } =
 
       if (pendingPostWriteVerify) {
         pendingPostWriteVerify = false
-        notice.value = '已重新读取最新资料，请核对当前信息'
+        notice.value = '请核对最新资料'
         noticeTone.value = 'warning'
       }
 

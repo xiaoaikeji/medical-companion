@@ -43,16 +43,14 @@ const emit = defineEmits(['more', 'retry', 'visit'])
   <!-- #endif -->
   <!-- #ifndef PEIZHEN_PREVIEW -->
   <view v-if="state === 'loading' || state === 'idle'" class="blank" role="status">正在加载订单…</view>
-  <view v-else-if="state === 'guest' || state === 'role_denied' || state === 'blocked' || state === 'error'" class="blank failure">
+  <view v-else-if="state === 'guest' || state === 'role_denied' || state === 'blocked' || state === 'error'" class="blank failure order-empty">
     <view class="failure-icon">!</view>
     <view>{{ message || '订单加载失败' }}</view>
     <view v-if="hint">{{ hint }}</view>
     <view v-if="retryable" class="action retry" aria-role="button" hover-class="pressed" @tap="emit('retry')">重新加载</view>
   </view>
-  <view v-else-if="!rows.length" class="blank">
-    <image class="receipt" src="/static/care/order-blank.svg" aria-hidden="true" />
-    <view>{{ filter ? '暂无' + filter + '订单' : '暂无订单' }}</view>
-  </view>
+  <custom-page-status v-else-if="!rows.length" class="care-empty-slot" fill theme-class="care-state" art="calendar" kind="empty"
+    :title="filter ? '暂无' + filter + '订单' : '暂无订单'" />
   <view v-else class="records">
     <view v-for="(o,i) in rows" :id="'order-' + i" :key="o.no" class="record" hover-class="pressed" :hover-stay-time="65" @tap="emit('visit', o)">
       <view class="top">
@@ -97,7 +95,8 @@ const emit = defineEmits(['more', 'retry', 'visit'])
 .amount { font-size:34rpx; color:var(--care-price); font-weight:650; margin-left:9rpx; }
 .buttons { margin-left:auto; gap:4rpx; }
 .action { display:inline-flex; align-items:center; justify-content:center; box-sizing:border-box; min-height:44px; min-width:44px; padding:0 20rpx; font-size:max(13px,26rpx); color:var(--care-link); position:relative; }
-.primary::after { content:''; position:absolute; inset:5px 0; border:1px solid #ed925e; border-radius:var(--care-button-radius, 9rpx); }
+.primary::after { content:''; position:absolute; inset:5px 0; border:1px solid var(--care-accent, #ef792b); border-radius:var(--care-button-radius, 9rpx); }
 .cancel { color:var(--care-muted); padding:0 12rpx; }
 .pressed { opacity:.72; }
+.blank.order-empty { display:flex; flex:1 0 auto; flex-direction:column; justify-content:center; align-items:center; padding:24px 16px; }
 </style>

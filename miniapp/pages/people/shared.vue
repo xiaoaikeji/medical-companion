@@ -187,7 +187,7 @@ onReachBottom(nextPage)
   <!-- #endif -->
 </template>
 <style scoped>
-.shared-third { --care-background:#f4f5f9; --care-text:#272d32; --care-action:#10807a; --care-price:#e16621; --care-status-action:#147875; }
+.shared-third { --care-background:#f4f5f9; --care-text:#272d32; --care-action:#087772; --care-price:#bf4e1c; --care-status-action:#087772; --care-brand:#0a7776; --care-accent:#19928e; --care-link:#096a69; --care-tint:#e8f7f5; --care-cta:linear-gradient(180deg,#0d817c,#076e6a); --care-cta-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 2px 6px rgba(8,119,114,.2); }
 .shared-third .care-header { background:white; }
 .shared-third .bc-bar { border:none; box-shadow:0 -5rpx 20rpx #2233440b; }
 .shared-third .bc-bar .bc-line,.shared-third .reserve { min-height:44px; border-radius:var(--care-button-radius, 999px); font-size:max(14px,28rpx); }

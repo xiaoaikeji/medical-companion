@@ -71,7 +71,7 @@ const heroSubtitle = computed(() => {
   if (row.kind === 'invitation') {
     return props.expired
       ? '已过回复截止时间，请返回工作台查看最新安排'
-      : '请在截止前确认是否接单，接受前不展示联系信息与详细地址'
+      : '请在截止前确认是否接单'
   }
   return row.statusHint
 })
@@ -212,7 +212,7 @@ const heroSubtitle = computed(() => {
             </view>
           </template>
           <view v-else class="bc-note">暂未提供预估佣金，最终以实际履约及结算规则为准。</view>
-          <view class="bc-note privacy-note">为保护隐私，接受邀请前仅展示脱敏对象信息，不展示联系人、电话和详细地址。</view>
+          <view class="bc-note privacy-note">接单后可查看联系人、电话和详细地址。</view>
         </view>
 
         <view class="bc-bar action-bar">
@@ -556,6 +556,9 @@ const heroSubtitle = computed(() => {
 .live-staff-detail .action-bar .bc-primary:active {
   transform: scale(0.98);
 }
+.live-staff-detail .action-bar .bc-muted:active {
+  transform: none;
+}
 .live-staff-detail .reject-btn {
   flex: 0 0 auto;
   border-color: #e3b8ab;
@@ -590,9 +593,10 @@ const heroSubtitle = computed(() => {
   min-height: 44px;
   text-align: center;
 }
-.live-staff-detail .decline-confirm {
+.live-staff-detail .bc-primary.decline-confirm {
   background: #ac412b;
   color: #ffffff;
+  box-shadow: none;
 }
 
 .care-second.live-staff-detail {
@@ -613,8 +617,8 @@ const heroSubtitle = computed(() => {
     color: #a63e28;
     background: #fff;
   }
-  .decline-confirm {
-    background: var(--care-action);
+  .bc-primary.decline-confirm {
+    background: #c33219;
   }
   .reason-chip.bc-on {
     background: var(--care-tint);

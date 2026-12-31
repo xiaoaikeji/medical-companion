@@ -13,6 +13,6 @@
   .application { padding:20rpx 24rpx; background:var(--care-tint); color:var(--care-link); border-radius:16rpx; }
   .application .bc-note { margin-bottom:0; }
   .bc-primary.send,.confirm { margin-top:24rpx; }
-  .bc-bar .bc-muted { background:#eff1f5; color:var(--care-muted); opacity:1; }
+  .bc-bar .bc-muted { background:#eff1f5; color:var(--care-muted); opacity:1; box-shadow:none; }
   .dev { color:var(--care-muted); }
 }

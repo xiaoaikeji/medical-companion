@@ -85,34 +85,41 @@ const shortcuts = computed(() => props.entries || [])
     <!-- #endif -->
     <custom-catalog home second :category="category" :featured="featured" :directory="directory"
       @select="emit('select', $event)" @service="emit('service', $event)" @retry="emit('retry')" @orders="emit('orders')" />
+    <!-- #ifdef PEIZHEN_PREVIEW -->
     <view class="footer">
-      <!-- #ifdef PEIZHEN_PREVIEW -->
       <picker class="scenario" aria-label="开发预览，切换地区和服务场景" :range="scenarios" @change="emit('scenario', $event.detail.value)">
         <view class="scenario-text">{{ appName }} · {{ banner ? banner.footer : '切换场景' }}</view>
       </picker>
-      <!-- #endif -->
-      <!-- #ifndef PEIZHEN_PREVIEW -->
-      <view v-if="appName" class="scenario"><view class="scenario-text">{{ appName }}</view></view>
-      <!-- #endif -->
       <view class="links">
-        <!-- #ifdef PEIZHEN_PREVIEW -->
         <text @tap="emit('shared')">长者陪伴</text>
         <text v-if="showRecruitment" @tap="emit('join')">{{ applied ? '查看入驻进度' : '服务人员入驻' }}</text>
-        <!-- #endif -->
         <view><custom-consultation>咨询客服</custom-consultation></view>
       </view>
     </view>
+    <!-- #endif -->
+    <!-- #ifndef PEIZHEN_PREVIEW -->
+    <view class="help-footer">
+      <view class="help-panel">
+        <custom-consultation label="联系客服">
+          <view class="help-entry" hover-class="bc-press">
+            <image class="help-icon" src="/static/care/support.svg" mode="aspectFit" aria-hidden="true" />
+            <text>联系客服</text>
+          </view>
+        </custom-consultation>
+      </view>
+    </view>
+    <!-- #endif -->
     <custom-appearance-tab-bar current="/pages/index/index" />
     <custom-region panel second :location="location" @close="emit('closeRegion')" @select="emit('selectArea', $event)" />
   </view>
 </template>
 
 <style scoped>
-.second-nav { position:sticky; top:0; z-index:6; display:flex; align-items:center; padding-left:20rpx; background:var(--care-brand); color:white; gap:12rpx; }
+.second-nav { position:sticky; top:0; z-index:6; display:flex; align-items:center; padding-left:20rpx; background:var(--care-brand, #ce500e); background-image:var(--care-hero, linear-gradient(180deg,#d85c16,#c84b0b)); color:white; gap:12rpx; }
 .city-box { min-width:0; max-width:50%; }
 .brand,.sign,.plan-name { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-weight:650; }
 .brand { font-size:28rpx; }
-.mast { background:linear-gradient(var(--care-brand) 32rpx,white 32rpx); }
+.mast { background:linear-gradient(#c84b0b 32rpx,white 32rpx); }
 .cover { position:relative; overflow:hidden; margin:0 var(--care-gutter); height:220rpx; border-radius:20rpx; color:#bd481d;
   background:radial-gradient(ellipse 115% 160% at 9% -19%,white 36%,#fcf8eb 57%,#fff4e3 60%,#fffaf1 61%,transparent 67%),linear-gradient(155deg,#fff 25%,#ffebcc 48%,#f2a45f 64%,#fff1d3 83%,white 97%);
   box-shadow:0 4rpx 12rpx #36180f33; }
@@ -125,11 +132,9 @@ const shortcuts = computed(() => props.entries || [])
 .guide { position:absolute; top:4rpx; right:78rpx; width:222rpx; }
 .shortcuts { display:flex; margin:var(--care-gutter) 0; }
 .shortcut { flex:1; position:relative; text-align:center; font-size:25rpx; color:#1c1b1b; font-weight:500; }
-.disc { display:flex; justify-content:center; align-items:center; border-radius:50%; background:linear-gradient(145deg,#f4cd85,#ed884e); width:87rpx; height:87rpx; margin:0 auto 19rpx; }
-.shortcut.advisor .disc { background:linear-gradient(25deg,#ffda8e,#ea8445); }
+.disc { display:flex; justify-content:center; align-items:center; border-radius:50%; background:linear-gradient(180deg,var(--care-accent, #ef792b) 0,var(--care-brand, #ce500e) 34%,var(--care-action, #bf4509) 100%); box-shadow:var(--care-cta-shadow, 0 3px 8px rgba(173,57,10,.22)); width:87rpx; height:87rpx; margin:0 auto 19rpx; }
 .shortcut.advisor .glyph { transform:translateY(7rpx); }
-.shortcut.care .disc { background:linear-gradient(140deg,#fff1ae 10%,#ed7637 86%); }
-.glyph { width:50rpx; height:50rpx; filter:brightness(0) invert(1) drop-shadow(0 2rpx 2rpx #96461773); }
+.glyph { width:50rpx; height:50rpx; filter:brightness(0) invert(1) drop-shadow(0 2rpx 2rpx #8f2e0666); }
 .flag { position:absolute; top:35rpx; left:54rpx; border:1px solid #fff; border-radius:30rpx; color:white; font-size:16rpx; background:#db7029; padding:0 5rpx; }
 /* #ifdef PEIZHEN_PREVIEW */
 .offers { position:relative; padding-bottom:22rpx; }
@@ -156,4 +161,11 @@ const shortcuts = computed(() => props.entries || [])
 .scenario { font-weight:600; font-size:28rpx; }
 .scenario .scenario-text, .links { line-height:44px; }
 .links { display:flex; font-size:22rpx; justify-content:center; gap:25rpx; }
+/* #ifndef PEIZHEN_PREVIEW */
+.help-footer { padding:var(--care-gutter, 20rpx) var(--care-gutter, 20rpx) 24rpx; text-align:center; }
+.help-panel { overflow:hidden; border-radius:16rpx; background:#fff; box-shadow:0 4rpx 16rpx rgba(112,62,26,.07); }
+.help-entry { display:flex; align-items:center; justify-content:center; gap:8px; min-height:48px; color:var(--care-link, #a8400c); font-size:14px; line-height:20px; }
+/* 滤镜先把图标压成黑色，再调成接近 --care-link 的深橙。 */
+.help-icon { flex:none; width:18px; height:18px; filter:brightness(0) invert(26.6%) sepia(100%) saturate(528%) hue-rotate(-25deg); }
+/* #endif */
 </style>

@@ -963,7 +963,7 @@ const showDetails = computed(() => {
 .itinerary .service-line:last-child { margin-bottom:0; }
 .bc .bc-between .bc-link { flex:none; line-height:44px; text-align:right; }
 /* #endif */
-.timeline { background:linear-gradient(white,#fff2e7); padding:2rpx 32rpx 60rpx; }
+.timeline { background:linear-gradient(white,var(--care-tint, #fff1e5)); padding:2rpx 32rpx 60rpx; }
 .timeline .status { color:var(--care-text); font-size:42rpx; }
 .timeline .bc-sub,.timeline .hint { color:var(--care-link); font-size:max(13px,25rpx); line-height:1.55; }
 .progress { display:flex; margin:34rpx -8rpx 0; }
@@ -1022,13 +1022,14 @@ const showDetails = computed(() => {
   --care-background:#f4f5f9;
   --care-text:#21242a;
   --care-muted:#606b77;
-  --care-link:#147875;
-  --care-price:#dc5c15;
-  --care-action:#ed742b;
+  --care-link:#096a69;
+  --care-accent:#19928e;
+  --care-price:#bf4e1c;
+  --care-action:#087772;
   --care-tint:#e9f9f6;
   --care-gold:#4dbcb4;
   --care-border:#ebeff2;
-  --care-status-action:#ed742b;
+  --care-status-action:#087772;
   --care-status-ink:#244145;
   --care-radius:28rpx;
   --care-shadow:none;
@@ -1049,7 +1050,7 @@ const showDetails = computed(() => {
   .bc-line { color:var(--care-link); border-color:#86cbc6; }
   .bc-primary,.bc-line { padding:16rpx 26rpx; font-weight:500; }
   .bc-chip { min-height:44px; color:var(--care-link); background:var(--care-tint); }
-  .bc-on { color:#fff; background:#177f80; }
+  .bc-on { color:#fff; background:var(--care-action, #087772); }
   .bc-on .bc-note,.bc-on>text { color:inherit; }
   .bc-input { color:var(--care-text); min-height:44px; }
   .bc-between { gap:20rpx; margin-top:22rpx; }

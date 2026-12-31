@@ -8,13 +8,13 @@ const emit = defineEmits(['action', 'retry', 'history'])
 const icons = { guest: 'lock', role_denied: 'lock', loading: 'loading' }
 </script>
 <template>
-  <view class="care-page live-purchase" :class="{ 'care-second': second, 'care-third': third }">
+  <view class="care-page live-purchase care-empty-screen" :class="{ 'care-second': second, 'care-third': third }">
     <view class="care-header">
       <custom-page-header :inverse="!second && !third" back :title="view.kind === 'member' ? '开通会员' : view.kind === 'pass' ? '购买套餐卡' : '购买'" />
     </view>
     <template v-if="!['choose', 'review', 'purchase'].includes(view.stage)">
       <custom-page-status
-        compact
+        fill class="care-empty-slot"
         theme-class="care-state"
         :kind="icons[view.stage] || (view.stage === 'done' ? 'page' : 'error')"
         :title="view.title || '正在核验账号…'"
@@ -23,7 +23,7 @@ const icons = { guest: 'lock', role_denied: 'lock', loading: 'loading' }
         @primary="view.stage === 'error' ? emit('retry') : emit('history')"
       />
     </template>
-    <view v-else class="lp-body">
+    <view v-else class="lp-body care-empty-slot">
       <view v-if="view.message" class="lp-note" role="status">{{ view.message }}</view>
       <template v-if="view.stage === 'choose'">
         <view v-if="view.areas.length" class="lp-card">
@@ -33,7 +33,9 @@ const icons = { guest: 'lock', role_denied: 'lock', loading: 'loading' }
           </view>
         </view>
         <view v-if="view.hint" class="lp-empty">{{ view.hint }}</view>
-        <view v-else-if="!view.plans.length && !view.busy" class="lp-empty">{{ view.kind === 'member' ? '当前暂无可购买的会员升级' : '当前地区暂无可购买的套餐卡' }}</view>
+        <custom-page-status v-else-if="!view.plans.length && !view.busy" fill class="care-empty-slot" theme-class="care-state"
+          kind="empty" :art="view.kind === 'member' ? 'points' : 'pass'"
+          :title="view.kind === 'member' ? '当前暂无可购买的会员升级' : '当前地区暂无可购买的套餐卡'" />
         <view v-for="plan in view.plans" :key="plan.key" class="lp-card" :class="{ on: view.selected?.key === plan.key }" aria-role="button" @tap="emit('action', 'selectPlan', plan.key)">
           <view class="lp-row"><text class="lp-title">{{ plan.name }}</text><text class="lp-price">{{ plan.price }}</text></view>
           <view v-if="plan.due" class="lp-sub">{{ plan.due }}</view>
@@ -59,7 +61,7 @@ const icons = { guest: 'lock', role_denied: 'lock', loading: 'loading' }
             <text>{{ view.couponId === coupon.id ? '已选' : '' }}</text>
           </view>
           <button v-if="view.moreCoupons" class="lp-button plain" :disabled="view.busy" @tap="emit('action', 'moreCoupons')">加载更多优惠券</button>
-          <view class="lp-sub">是否适用及抵扣金额以后台核对结果为准</view>
+          <view class="lp-sub">可用优惠和抵扣金额以结算为准</view>
         </view>
         <button v-if="view.selected" class="lp-button" :disabled="view.busy" @tap="emit('action', 'quote')">{{ view.busy ? '处理中…' : '核对费用' }}</button>
       </template>

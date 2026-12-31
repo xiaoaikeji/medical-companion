@@ -30,6 +30,8 @@ const emit = defineEmits(['retry', 'select-tab', 'toggle', 'more', 'purchase'])
     <custom-page-status
       v-if="state !== 'ready'"
       compact
+      :fill="state !== 'loading' && state !== 'idle'"
+      :class="{ 'lc-fill-status': state !== 'loading' && state !== 'idle' }"
       theme-class="care-state"
       :kind="state === 'loading' || state === 'idle' ? 'loading' : (state === 'guest' || state === 'role_denied' ? 'lock' : 'error')"
       :title="state === 'loading' || state === 'idle' ? '正在核验账号…' : (statusTitle || '暂时无法读取')"
@@ -62,8 +64,6 @@ const emit = defineEmits(['retry', 'select-tab', 'toggle', 'more', 'purchase'])
       </view>
 
       <view v-if="tab === 'cards'" class="lc-body">
-        <view class="lc-helper">这里展示你持有的卡，包括亲友送给你的卡</view>
-
         <custom-page-status
           v-if="!cardsPage.loaded && cardsPage.loading"
           compact
@@ -73,7 +73,8 @@ const emit = defineEmits(['retry', 'select-tab', 'toggle', 'more', 'purchase'])
         />
         <custom-page-status
           v-else-if="!cardsPage.loaded && cardsPage.error"
-          compact
+          fill
+          class="lc-fill-status"
           theme-class="care-state"
           kind="error"
           :title="cardsPage.error"
@@ -82,11 +83,12 @@ const emit = defineEmits(['retry', 'select-tab', 'toggle', 'more', 'purchase'])
         />
         <custom-page-status
           v-else-if="cardsPage.loaded && !cards.length"
-          compact
+          fill
+          class="lc-fill-status"
           theme-class="care-state"
           kind="empty"
+          art="pass"
           title="暂无套餐卡"
-          description="当前账号名下暂无持有的套餐卡"
         />
         <template v-else>
           <view class="lc-list">
@@ -179,8 +181,6 @@ const emit = defineEmits(['retry', 'select-tab', 'toggle', 'more', 'purchase'])
       </view>
 
       <view v-else class="lc-body">
-        <view class="lc-helper">这里也能查到买给亲友的卡</view>
-
         <custom-page-status
           v-if="!purchasesPage.loaded && purchasesPage.loading"
           compact
@@ -190,7 +190,8 @@ const emit = defineEmits(['retry', 'select-tab', 'toggle', 'more', 'purchase'])
         />
         <custom-page-status
           v-else-if="!purchasesPage.loaded && purchasesPage.error"
-          compact
+          fill
+          class="lc-fill-status"
           theme-class="care-state"
           kind="error"
           :title="purchasesPage.error"
@@ -199,11 +200,12 @@ const emit = defineEmits(['retry', 'select-tab', 'toggle', 'more', 'purchase'])
         />
         <custom-page-status
           v-else-if="purchasesPage.loaded && !purchases.length"
-          compact
+          fill
+          class="lc-fill-status"
           theme-class="care-state"
           kind="empty"
+          art="receipt"
           title="暂无购卡记录"
-          description="当前账号暂无发起或支付的购卡记录"
         />
         <template v-else>
           <view class="lc-list">

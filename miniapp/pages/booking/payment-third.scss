@@ -1,11 +1,13 @@
 /* 预约收款和结果共用的原单摘要，样式只进入本目录两页。 */
 .cashier-c {
-  --care-brand:#14817f;
+  --care-brand:#0a7776;
   --care-background:#f4f5f9;
-  --care-price:#df6019;
+  --care-price:#bf4e1c;
   --care-muted:#636d78;
   --care-text:#21242a;
-  --care-action:#ed742b;
+  --care-action:#087772;
+  --care-link:#096a69;
+  --care-accent:#19928e;
   font-size:max(14px,28rpx);
   line-height:1.5;
   padding-bottom:calc(168rpx + env(safe-area-inset-bottom));

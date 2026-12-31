@@ -81,7 +81,7 @@ function simulate(e) {
   }
   if (!current.value) return
   if (third.value && Number(e.currentTarget?.dataset?.version) !== current.value.version)
-    return toast('评价已更新，请查看当前版本')
+    return toast('评价已更新，请查看最新内容')
   const err = moderate(o.value, current.value.version, event)
   if (err) toast(err)
   if (current.value.state === '需修改') begin()

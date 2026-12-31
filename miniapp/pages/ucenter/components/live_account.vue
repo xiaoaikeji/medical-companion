@@ -337,8 +337,12 @@ const nicknameHint = computed(() => {
   text-align: center;
 }
 .live-second {
-  --avatar-bg: #f2f2f2;
-  --avatar-ink: #b9b5b0;
+  --avatar-bg: var(--care-tint, #fff1e5);
+  --avatar-ink: #d98c52;
+}
+.live-third {
+  --avatar-bg: var(--care-tint, #e8f7f5);
+  --avatar-ink: #5fa6a2;
 }
 .live-second .bc-card {
   padding-left: 32rpx;

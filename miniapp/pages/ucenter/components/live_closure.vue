@@ -60,6 +60,7 @@ function isCouponSelected(id) {
         </view>
         <view class="bc-head lc-headline">{{ check.headline }}</view>
         <view class="lc-hero-summary">{{ check.summary }}</view>
+        <view class="lc-hero-summary">两端共用账号。此处仅核对条件，不能提交或撤回注销申请。</view>
         <view class="lc-owner">
           <text class="lc-owner-role">当前身份：{{ ownerSummary.roleLabel }}</text>
           <text class="lc-owner-text">{{ ownerSummary.summaryText }}</text>
@@ -97,10 +98,6 @@ function isCouponSelected(id) {
           <text class="lc-tag" :class="'lc-tag-' + check.progress.tone">{{ check.progress.statusLabel }}</text>
         </view>
         <view class="bc-row">
-          <text class="lc-label">当前状态</text>
-          <text class="bc-val">{{ check.progress.statusLabel }}</text>
-        </view>
-        <view class="bc-row">
           <text class="lc-label">账号状态</text>
           <text class="bc-val">{{ check.progress.accountLabel }}</text>
         </view>
@@ -112,12 +109,7 @@ function isCouponSelected(id) {
           <text class="lc-label">申请时间</text>
           <text class="bc-val lc-num">{{ check.progress.requestedAtText }}</text>
         </view>
-        <view class="bc-note">{{ check.progress.note }}</view>
-      </view>
-
-      <view v-if="!check.groups.length" class="bc-card">
-        <view class="bc-title lc-title">条件检查结果</view>
-        <view class="bc-note">未发现未完结订单、待退付费权益、未结资金或待核对免费权益。</view>
+        <view v-if="check.progress.note" class="bc-note">{{ check.progress.note }}</view>
       </view>
 
       <view v-for="group in check.groups" :key="group.key" class="bc-card lc-group">
@@ -199,7 +191,7 @@ function isCouponSelected(id) {
       <view v-if="check.canPreview || previewView" class="bc-card lc-benefits-card">
         <view class="bc-title lc-title">免费权益明细核对</view>
         <view class="bc-alert lc-inline-alert lc-notice-info">
-          核对权益仅用于确认当前剩余免费优惠券与可用积分明细，不会提交注销申请，也不会放弃或扣除任何权益。
+          核对不会提交注销申请，也不会扣除优惠券或积分。
         </view>
 
         <template v-if="!previewView">
@@ -302,12 +294,6 @@ function isCouponSelected(id) {
         </template>
       </view>
 
-      <view class="bc-card">
-        <view class="bc-title lc-title">核对说明</view>
-        <view class="bc-note">
-          本页仅用于查看注销前条件与核对剩余免费权益明细，不提供提交注销、放弃权益或撤回注销申请功能。用户端与服务人员端属于同一账号；如遇需人工核实事项，请联系客服处理。
-        </view>
-      </view>
 
       <view class="bc-bar lc-bar">
         <view class="bc-grow">
