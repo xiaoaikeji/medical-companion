@@ -139,6 +139,7 @@ class NotificationReplySequenceTest < ActionDispatch::IntegrationTest
 
       get edit_admins_app_reply_content_path(@a, reply_id)
       assert_response :success
+      assert_select "[data-reply-editor] section.card > .card-header > h2.card-title", text: "内容与发送设置", count: 1
       assert_select "#reply-scope option[value=all][selected]", text: "更新全部"
       assert_select "[data-reply-impacts]:not(.d-none)", count: 1
 

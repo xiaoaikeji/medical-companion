@@ -1,4 +1,6 @@
 <% content_for :title, "订单提醒" %>
+<% card_title = "下单人公众号提醒" %>
+<% card_help = "下单小程序指定的公众号只提醒下单人，代家人预约也一样。未指定公众号、未绑定模板或下单人未关注时不发。重新开启只提醒新事项。重要性只影响新提醒的跟进，不决定是否发送。重要提醒重试用尽仍失败或发送结果不明时，客服在共享待办跟进。" %>
 <%= render layout: "admins/shared/list_page_header", locals: { title: "订单提醒", icon: :bell } do %>
   <%= admin_action_link "返回微信模板绑定", @return_path, icon: :arrow_left if @return_path %>
 <% end %>
@@ -7,13 +9,17 @@
   <%= render "admins/shared/enhanced_select_assets" %>
   <%= form_with scope: :buyer_rule, url: admins_buyer_notices_path(@context || {}), method: :patch,
         class: "card settings-sheet", id: "buyer-notices-form", data: { admin_form: true, unsaved: response.status >= 400 } do |form| %>
-    <%= render layout: "admins/shared/configuration_card", locals: { settings: true } do %>
+    <%= render layout: "admins/shared/configuration_card", locals: { title: card_title, title_help: card_help, settings: true } do %>
       <% if @error %><div class="alert alert-danger" tabindex="-1" role="alert"><%= @error %></div><% end %>
       <%= render "fields", form: form %>
     <% end %>
   <% end %>
 <% else %>
   <section class="card settings-sheet" id="buyer-notices-readonly">
+    <div class="card-header flex-wrap gap-2">
+      <h2 class="card-title"><%= card_title %></h2>
+      <%= render "admins/shared/field_help", label: "查看#{card_title}说明", text: card_help %>
+    </div>
     <div class="card-body"><%= render "fields", form: nil %></div>
   </section>
 <% end %>

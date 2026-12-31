@@ -16,6 +16,7 @@ class PointCorrectionsTest < ActionDispatch::IntegrationTest
   test "manual form and signed correction stay separate through preview, rollback and retry" do
     get new_admins_user_point_path(@user)
     assert_select "#adjustment_amount"
+    assert_select "#content form.card > .card-header > h2.card-title", count: 1, text: "调整内容"
     refute_includes response.body, "纠正"
     refute_includes response.body, "原操作编号"
     post preview_admins_user_points_path(@user), params: { form_token: field(:form_token),
@@ -26,6 +27,7 @@ class PointCorrectionsTest < ActionDispatch::IntegrationTest
     get correct_admins_user_point_path(@user, @original)
     assert_response :ok
     assert_select "h1", text: "纠正积分"
+    assert_select "#content form.card > .card-header > h2.card-title", count: 1, text: "纠正内容"
     assert_select "dd", text: "人工增加 100"
     assert_select "dt", text: "冻结积分"
     assert_select "dd", text: "人工扣减 -100"

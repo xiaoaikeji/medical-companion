@@ -8,10 +8,11 @@
 
 <%= form_with model: @administrator, scope: :account, url: admins_account_path, method: :patch, class: "card", data: { admin_form: true } do |form| %>
   <input type="text" autocomplete="username" value="<%= @administrator.username %>" hidden>
-  <div class="card-header gap-3">
-    <span class="avatar bg-primary-lt rounded-circle flex-shrink-0" aria-hidden="true"><%= @administrator.display_name.first %></span>
-    <div class="d-flex flex-wrap align-items-center gap-2">
-      <span class="fw-semibold fs-3 text-break"><span class="visually-hidden">用户名 </span><%= @administrator.username %></span>
+  <div class="card-header flex-wrap gap-2">
+    <h2 class="card-title">登录密码</h2>
+    <div class="card-actions d-flex flex-wrap align-items-center gap-2">
+      <span class="avatar avatar-sm bg-primary-lt rounded-circle flex-shrink-0" aria-hidden="true"><%= @administrator.display_name.first %></span>
+      <span class="fw-semibold text-break"><span class="visually-hidden">用户名 </span><%= @administrator.username %></span>
       <span class="badge bg-secondary-lt"><span class="visually-hidden">角色 </span><%= @administrator.role_name %></span>
     </div>
   </div>

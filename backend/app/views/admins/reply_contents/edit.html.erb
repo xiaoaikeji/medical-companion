@@ -14,7 +14,7 @@
   <div class="alert alert-danger" data-reply-error hidden role="alert"></div>
   <div class="row g-3 align-items-start">
     <div class="col-12 col-lg-8"><section class="card">
-      <div class="card-header flex-wrap gap-2"><h2 class="card-title text-break"><%= @app.display_name %></h2><span class="text-secondary small text-break"><%= @app.appid %></span></div><div class="card-body">
+      <div class="card-header flex-wrap gap-2"><h2 class="card-title">内容与发送设置</h2><span class="text-secondary small text-break"><%= @app.display_name %> · <%= @app.appid %></span></div><div class="card-body">
         <label class="form-label required" for="reply-name">内容名称</label><div class="mb-3"><input id="reply-name" class="form-control" maxlength="60" value="<%= @reply['name'] %>" placeholder="例如 活动说明" required data-reply-field="name" data-required-message="请填写回复内容名称"></div>
         <%= render "admins/shared/notification_send_interval", value: @reply["send_interval"], hint: "同一粉丝在间隔内只收到一次这组回复。留空或填 0 表示不限。" %>
         <% if params[:id] %>

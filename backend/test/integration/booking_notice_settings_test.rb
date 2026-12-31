@@ -21,7 +21,7 @@ class BookingNoticeSettingsTest < ActionDispatch::IntegrationTest
     assert_select "#buyer-notices-form [data-admin-submit]", count: 1
     assert_select "#buyer-notices input[value='0'][checked]", count: EVENTS.size
     assert_select "#buyer-notices input[value='1'][checked]", count: 0
-    help = css_select("#buyer-notices-title button[data-bs-toggle=tooltip]").sole["title"]
+    help = css_select("#buyer-notices-form > .card-header button[data-bs-toggle=tooltip]").sole["title"]
     assert_match(/下单小程序指定的公众号只提醒下单人，代家人预约也一样/, help)
     assert_match(/未指定公众号、未绑定模板或下单人未关注时不发/, help)
     assert_match(/重新开启只提醒新事项.*重要性只影响新提醒的跟进，不决定是否发送/, help)

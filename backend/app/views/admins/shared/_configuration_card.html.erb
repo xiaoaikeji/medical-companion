@@ -10,6 +10,7 @@
   <%= render "admins/shared/form_errors", record: record, focusable: local_assigns[:settings] if local_assigns[:record] %>
   <%= yield %>
 </div>
+<%= local_assigns[:after_body] %>
 <% settings = local_assigns[:settings] %>
 <% if settings %>
   <% content_for :head do %><%= javascript_include_tag "admins/settings", defer: true %><% end %>

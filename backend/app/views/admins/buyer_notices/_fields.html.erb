@@ -1,12 +1,9 @@
 <%# locals: (form:) %>
 <% content_for :head do %><%= javascript_include_tag "admins/directory", defer: true %><% end %>
 <% fields = @notice_fields %>
-<section id="buyer-notices" aria-labelledby="buyer-notices-scope">
+<section id="buyer-notices" aria-label="下单人公众号提醒">
   <div class="settings-row d-grid gap-2 column-gap-md-3 align-items-end border-bottom pb-2 mb-1" id="buyer-notices-title">
-    <h2 class="card-title mb-0 d-flex align-items-center gap-1" id="buyer-notices-scope">
-      适用于所有公众号
-      <%= render "admins/shared/field_help", label: "查看下单人公众号提醒说明", text: "下单小程序指定的公众号只提醒下单人，代家人预约也一样。未指定公众号、未绑定模板或下单人未关注时不发。重新开启只提醒新事项。重要性只影响新提醒的跟进，不决定是否发送。重要提醒重试用尽仍失败或发送结果不明时，客服在共享待办跟进。" %>
-    </h2>
+    <span class="form-label mb-0">适用于所有公众号</span>
     <div class="settings-control d-flex gap-2 text-secondary fs-5" aria-hidden="true">
       <span class="col">发送提醒</span><span class="col">重要性</span>
     </div>

@@ -18,10 +18,11 @@
     <%= hidden_field_tag "presentation[lock_version]", @presentation_version || @app.lock_version %>
     <%= render "admins/shared/form_errors", record: @presentation, focusable: true %>
     <section class="card mb-3" aria-label="外观与底部导航">
+    <div class="card-header"><h2 class="card-title">外观与底部导航</h2></div>
     <div class="card-body contains-inline">
       <div class="mini-program-editor d-grid gap-4">
         <fieldset>
-          <legend class="card-title mb-3">当前外观</legend>
+          <legend class="subheader mb-3">当前外观</legend>
           <div class="form-selectgroup d-grid grid-cols-3 gap-2 gap-sm-3">
             <% MiniProgramPresentation::APPEARANCES.each do |value| %>
               <label class="form-selectgroup-item">
@@ -37,7 +38,7 @@
           </div>
         </fieldset>
         <fieldset class="d-flex flex-column">
-          <legend class="card-title mb-3">底部导航</legend>
+          <legend class="subheader mb-3">底部导航</legend>
           <div class="row gx-3 small text-secondary d-none d-sm-flex pb-2" aria-hidden="true">
             <span class="col-3">入口</span><span class="col-4">显示名称</span><span class="col-2">排序</span><span class="col-3 text-center">显示状态</span>
           </div>

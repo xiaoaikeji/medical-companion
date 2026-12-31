@@ -9,6 +9,8 @@
     { class: class_names("form-control", "is-invalid": invalid), aria: { invalid: (true if invalid), describedby: (error_id if invalid) } }
   end
   field_error = ->(field) { admin_field_error(@form.errors[:base].join("；"), id: error_id) if field == @error_field }
+  card_title = { "conditions" => "预约范围与下单要求", "limits" => "订单各环节时限",
+                 "reminders" => "材料补交与预约提醒", "records" => "家庭档案与行程间隔" }.fetch(@section)
 %>
 <% if @form %>
   <%= render "admins/shared/enhanced_select_assets" %>
@@ -18,7 +20,7 @@
         disable_confirmation: ("close-directory" if @effective_hospital && @section == "conditions"), disable_field: "booking_settings[hospital_enabled]", disable_value: "0" } do |form| %>
     <%= hidden_field_tag :confirm_close, "0" %>
     <% @form.tokens.slice(*Directory::SettingsForm::SECTIONS.fetch(@section).last).each do |kind, token| %><%= hidden_field_tag "setting_token[#{kind}]", token %><% end %>
-    <%= render layout: "admins/shared/configuration_card", locals: { record: @form, settings: true } do %>
+    <%= render layout: "admins/shared/configuration_card", locals: { title: card_title, record: @form, settings: true } do %>
       <% case @section %>
       <% when "conditions" %>
         <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :default_area_id, label: "默认地区",
@@ -153,6 +155,7 @@
   <% end %>
 <% else %>
   <section class="card settings-sheet" id="booking-settings-readonly">
+    <div class="card-header flex-wrap gap-2"><h2 class="card-title"><%= card_title %></h2></div>
     <div class="card-body">
       <% case @section %>
       <% when "conditions" %>

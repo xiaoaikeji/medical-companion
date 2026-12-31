@@ -96,6 +96,7 @@
       <% if (editor = ServiceCommission.editor(s, current_admin)) %>
         <%= render "commission", f: f, editor: editor %>
       <% else %>
+        <div class="card-header"><h2 class="card-title">服务佣金</h2></div>
         <div class="card-body text-warning">请先核实项目和平台原有的佣金设置。</div>
       <% end %>
     </section>

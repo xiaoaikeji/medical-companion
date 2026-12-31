@@ -20,6 +20,7 @@
       <%= hidden_field_tag :form_token, @form_token %>
     <% end %>
     <% focus_field = (original ? [:remark] : %i[direction amount remark]).find { |field| @adjustment.errors[field].any? } %>
+    <div class="card-header"><h2 class="card-title"><%= "核对" if @confirm_token %><%= action %>内容</h2></div>
     <div class="card-body">
       <% if original %>
         <%= render "correction", original: original %>

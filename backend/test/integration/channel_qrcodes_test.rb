@@ -220,6 +220,7 @@ class ChannelQrcodesTest < ActionDispatch::IntegrationTest
     code = OfficialAccountQrcode.sole
     layout = -> { css_select(".card-body > .row .col-md-6 .form-label").map { |node| node.text.squish.delete_suffix(" *") } }
     get new_admins_app_channel_qrcode_path(@a)
+    assert_select "#content form.card > .card-header > h2.card-title", count: 1, text: "二维码与扫码回复"
     new_layout = layout.call
     assert_identity = lambda do
       assert_select "input#channel-account[data-channel-account][disabled]:not([name])[value=?]", @a.display_name
@@ -234,6 +235,7 @@ class ChannelQrcodesTest < ActionDispatch::IntegrationTest
     get edit_admins_app_channel_qrcode_path(@a, code, q: "北院区", page: 1)
     assert_equal %w[公众号 AppID 渠道码名称 扫码时发送 回复内容], new_layout
     assert_equal new_layout, layout.call
+    assert_select "#content form.card > .card-header > h2.card-title", count: 1, text: "二维码与扫码回复"
     assert_identity.call
     assert_select "input#official_account_qrcode_name[data-channel-name][disabled]:not([name])[value=?]", name
     assert_select "label[for=official_account_qrcode_name]", "渠道码名称"

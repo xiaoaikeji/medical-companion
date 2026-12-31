@@ -525,7 +525,8 @@ class BookingSettingsFlowTest < ActionDispatch::IntegrationTest
   # One card, one level of tabs, and the active tab names the page.
   def assert_single_card(title)
     assert_select "#content .card", count: 1
-    assert_select "#content .card .card-header, #content [role=tablist], #content .collapse", count: 0
+    assert_select "#content .card > .card-header > h2.card-title", count: 1
+    assert_select "#content [role=tablist], #content .collapse", count: 0
     assert_select "#content .nav-tabs", count: 1
     assert_select "#content .page-title", text: title
     assert_select "nav[aria-label=业务设置] a.active[aria-current=page]", count: 1, text: title
