@@ -16,6 +16,15 @@ const isRoleError = error => ['role_changed', 'role_unavailable', 'staff_unavail
 const isDeniedError = error => isRoleError(error) || error?.statusCode === 403 || error?.statusCode === 404
 const formatMoney = cents => '¥' + amount(cents)
 
+function currentAppId() {
+  const appId = typeof uni !== 'undefined' ? uni.getAccountInfoSync?.()?.miniProgram?.appId : ''
+  return typeof appId === 'string' && appId && appId !== 'touristappid' ? appId : ''
+}
+
+function sameScope(a, b) {
+  return !!a && !!b && a.owner === b.owner && a.appId === b.appId && a.number === b.number
+}
+
 function formatTime(value) {
   if (typeof value !== 'string') return ''
   const ms = Date.parse(value)
@@ -37,7 +46,8 @@ function validateOrderContext(ctx) {
       (row.amount_due !== null && !nonNegativeInt(row.amount_due)) ||
       (row.paid !== null && !nonNegativeInt(row.paid)) ||
       !nonNegativeInt(row.refunded) ||
-      (row.paid !== null && row.refunded > row.paid)) {
+      (row.paid !== null && row.refunded > row.paid) ||
+      (row.payment_started !== undefined && typeof row.payment_started !== 'boolean')) {
     throw new Error('invalid_order_context')
   }
 }
@@ -103,7 +113,19 @@ function isValidPaymentReceipt(receipt, expectedTarget) {
     hasOwn(states, receipt.status) &&
     QUERY_PAYMENT_STATES.has(receipt.payment_status) &&
     receipt.review === (receipt.payment_status === 'review') &&
-    receipt.extension_review === false
+    receipt.extension_review === false &&
+    (receipt.retry_eligible === undefined ||
+      (typeof receipt.retry_eligible === 'boolean' &&
+        (!receipt.retry_eligible || (receipt.status === 'pending_payment' && receipt.payment_status === 'unpaid'))))
+}
+
+function canReceiptUnlockRetry(receipt, expectedTarget) {
+  return isValidPaymentReceipt(receipt, expectedTarget) &&
+    receipt.retry_eligible === true &&
+    receipt.status === 'pending_payment' &&
+    receipt.payment_status === 'unpaid' &&
+    receipt.paid === 0 &&
+    receipt.paid_at === null
 }
 
 function isValidCoverReceipt(receipt, expectedTarget) {
@@ -243,6 +265,19 @@ export function useLivePay() {
   let navigating = false
   let activeFlight = null
   let settledFlight = null
+  let pendingGuard = null
+  let retryUnlock = null
+
+  function orderScope(target) {
+    return { owner: target.owner, appId: currentAppId(), number: target.number }
+  }
+
+  function matchesRetryUnlock(target, row) {
+    return !!retryUnlock &&
+      sameScope(retryUnlock, orderScope(target)) &&
+      retryUnlock.version === target.version &&
+      retryUnlock.amount_due === row.amount_due
+  }
 
   function clearFlight() {
     activeFlight = null
@@ -261,6 +296,8 @@ export function useLivePay() {
     remaining.value = Math.max(0, Math.ceil((deadline - Date.now() - clockSkew) / 1000))
     if (remaining.value > 0) return
     stopCountdown()
+    retryUnlock = null
+    payTarget = null
     if (pendingConfirm.value?.kind === 'pay') {
       confirmIntents.delete(pendingConfirm.value)
       pendingConfirm.value = null
@@ -298,6 +335,7 @@ export function useLivePay() {
     noticeTone.value = ''
     rereadStatus.value = ''
     navigating = false
+    retryUnlock = null
     if (!inPostActionReload) {
       reloadSeq += 1
       reloading.value = false
@@ -310,6 +348,9 @@ export function useLivePay() {
     navigateToResult(number, () => {
       if (!ctx.current()) return
       navigating = false
+      retryUnlock = null
+      payTarget = null
+      if (payMode.value === 'pay') pendingGuard = orderScope(ctx.target)
       uncertain.value = true
       noticeTone.value = 'warning'
       notice.value = '本次操作已结束，暂时无法打开结果页，请刷新核对最新订单状态'
@@ -320,26 +361,44 @@ export function useLivePay() {
     if (!ctx || !ctx.current()) return
     validateOrderContext(ctx)
     const { row, target } = ctx
-    if (activeFlight && (activeFlight.owner !== target.owner || activeFlight.number !== target.number)) {
+    const currentScope = orderScope(target)
+    if (activeFlight && (activeFlight.owner !== currentScope.owner || activeFlight.appId !== currentScope.appId || activeFlight.number !== currentScope.number)) {
       clearFlight()
       settledFlight = null
+      pendingGuard = null
+      retryUnlock = null
       ctx.deny()
       return
     }
-    if (settledFlight && (settledFlight.owner !== target.owner || settledFlight.number !== target.number)) {
+    if (settledFlight && (settledFlight.owner !== currentScope.owner || settledFlight.appId !== currentScope.appId || settledFlight.number !== currentScope.number)) {
       settledFlight = null
     }
+    if (pendingGuard && !sameScope(pendingGuard, currentScope)) pendingGuard = null
+    if (retryUnlock && !sameScope(retryUnlock, currentScope)) retryUnlock = null
     const mode = classifyPayMode(row)
+    if (row.payment_started === false || mode === 'settled' || mode === 'closed' || mode === 'cover') {
+      if (sameScope(pendingGuard, currentScope)) pendingGuard = null
+    }
+    const guarded = mode === 'pay' && (
+      row.payment_started === true ||
+      (row.payment_started === undefined && sameScope(pendingGuard, currentScope))
+    )
     loadedCtx = ctx
-    payTarget = mode === 'pay' ? buildCashTarget(target, row) : null
+    payTarget = mode === 'pay' && !guarded ? buildCashTarget(target, row) : null
     coverTarget = mode === 'cover' ? buildCoverTarget(target, row) : null
     queryTarget = positiveInt(row.amount_due) ? buildCashTarget(target, row) : null
     loadId += 1
     order.value = formatOrder(row)
     payMode.value = mode
     supportsQuery.value = queryTarget !== null
+    uncertain.value = guarded
     startCountdown(row, mode)
-    if (!activeFlight && settledFlight && settledFlight.owner === target.owner && settledFlight.number === target.number) {
+    if (expired.value) {
+      payTarget = null
+      retryUnlock = null
+    }
+    if (!activeFlight && settledFlight && settledFlight.owner === currentScope.owner &&
+        settledFlight.appId === currentScope.appId && settledFlight.number === currentScope.number) {
       const number = settledFlight.number
       settledFlight = null
       goToResult(ctx, number)
@@ -370,7 +429,7 @@ export function useLivePay() {
     (uncertain.value || expired.value || payMode.value === 'settled' || payMode.value === 'closed' || payMode.value === 'query'))
   const canOpenDetail = computed(() => hasOrder.value && !busy.value && !pendingConfirm.value)
   const pageTitle = computed(() => {
-    if (expired.value) return '核实付款结果'
+    if (expired.value || (payMode.value === 'pay' && uncertain.value)) return '核实付款结果'
     if (payMode.value === 'pay') return '确认支付'
     if (payMode.value === 'cover') return '确认权益结清'
     if (payMode.value === 'query') return '核实付款结果'
@@ -387,20 +446,20 @@ export function useLivePay() {
         note: flightKind.value === 'cover' ? '正在核对权益，请勿重复提交。' : '正在核对结果，请勿重复支付。',
       }
     }
-    if (uncertain.value) {
-      return {
-        tone: 'waiting',
-        label: '结果待核实',
-        amountText: x.dueText,
-        note: supportsQuery.value ? '请先查询付款结果或刷新原订单，勿重复支付。' : '请先刷新原订单核对最新状态，勿重复提交。',
-      }
-    }
     if (expired.value) {
       return {
         tone: 'waiting',
         label: '付款时间已到',
         amountText: x.dueText,
         note: '请查询原单付款结果或刷新状态，勿重复支付。',
+      }
+    }
+    if (uncertain.value) {
+      return {
+        tone: 'waiting',
+        label: '结果待核实',
+        amountText: x.dueText,
+        note: supportsQuery.value ? '请先查询付款结果或刷新原订单，勿重复支付。' : '请先刷新原订单核对最新状态，勿重复提交。',
       }
     }
     if (payMode.value === 'pay') {
@@ -559,24 +618,70 @@ export function useLivePay() {
 
     const freshOk = loadId !== prevLoadId && loadedCtx && loadedCtx === scope.context.value && loadedCtx.current()
     if (freshOk) {
+      let unlocked = false
+      if (outcome.kind === 'queried' && outcome.unlockCandidate) {
+        const cand = outcome.unlockCandidate
+        const freshRow = loadedCtx.row
+        const freshTarget = loadedCtx.target
+        tick()
+        const receiptEnd = typeof cand.expires_at === 'string' ? Date.parse(cand.expires_at) : NaN
+        const receiptExpired = !Number.isFinite(receiptEnd) || receiptEnd <= Date.now() + clockSkew
+        const missingDeadline = freshRow.payment_expires_at === null
+        if (payMode.value === 'pay' &&
+            !expired.value &&
+            !receiptExpired &&
+            !missingDeadline &&
+            freshTarget.owner === cand.owner &&
+            currentAppId() === cand.appId &&
+            freshTarget.number === cand.number &&
+            freshTarget.version === cand.version &&
+            freshRow.amount_due === cand.amount_due) {
+          retryUnlock = Object.freeze({
+            owner: freshTarget.owner,
+            appId: cand.appId,
+            number: freshTarget.number,
+            version: freshTarget.version,
+            amount_due: freshRow.amount_due,
+          })
+          pendingGuard = null
+          uncertain.value = false
+          payTarget = buildCashTarget(freshTarget, freshRow)
+          unlocked = true
+        }
+      }
+
       if (outcome.kind === 'queried') {
         noticeTone.value = payMode.value === 'settled' ? 'success' : 'warning'
         notice.value = payMode.value === 'settled'
           ? '已刷新最新订单状态，请核对支付结果。'
           : payMode.value === 'closed'
             ? '已刷新最新订单状态，本单已关闭。'
-            : '已查询并刷新原订单，当前仍未确认付款完成，请勿重复支付。'
+            : unlocked
+              ? '已核实原单尚未付款，如需继续请重新确认支付。'
+              : '已查询并刷新原订单，当前仍未确认付款完成，请勿重复支付。'
       } else if (outcome.kind === 'conflict') {
         noticeTone.value = 'warning'
         notice.value = expired.value
           ? '付款时间已到，已刷新原订单，请以当前状态为准。'
           : '订单状态或版本已变化，已为您刷新最新订单。'
       } else {
+        retryUnlock = null
+        payTarget = null
+        uncertain.value = true
         noticeTone.value = 'warning'
         notice.value = '付款结果待核实，请查看最新订单。'
       }
-      if (payMode.value === 'query' || outcome.kind === 'ambiguous') {
-        uncertain.value = outcome.kind === 'ambiguous'
+
+      if (outcome.kind === 'queried' && !unlocked && payMode.value === 'pay') {
+        const freshRow = loadedCtx.row
+        if (freshRow.payment_started === true ||
+            (freshRow.payment_started === undefined && sameScope(pendingGuard, orderScope(loadedCtx.target)))) {
+          retryUnlock = null
+          payTarget = null
+          uncertain.value = true
+        }
+      } else if (outcome.kind === 'queried' && payMode.value === 'query') {
+        uncertain.value = false
       }
     } else if (scope.failed.value) {
       rereadStatus.value = outcome.kind === 'conflict'
@@ -597,14 +702,19 @@ export function useLivePay() {
       return
     }
     if (kind === 'pay' ? target !== payTarget : target !== coverTarget) return
+    if (kind === 'pay' && (expired.value || (loadedCtx.row.payment_started === true && !matchesRetryUnlock(target, loadedCtx.row)))) {
+      return
+    }
 
+    const flightAppId = currentAppId()
+    retryUnlock = null
     confirmIntents.delete(token)
     pendingConfirm.value = null
     notice.value = ''
     noticeTone.value = ''
     submitting.value = true
     const op = ++operationId
-    const myFlight = { op, kind, owner, number }
+    const myFlight = { op, kind, owner, appId: flightAppId, number }
     activeFlight = myFlight
     cashierPending.value = true
     flightKind.value = kind
@@ -627,8 +737,14 @@ export function useLivePay() {
     if (op === operationId && ctx.current()) {
       if (caught) {
         if (isDeniedError(caught)) {
+          pendingGuard = null
+          retryUnlock = null
           ctx.deny()
           return
+        }
+        if (kind === 'pay') {
+          pendingGuard = { owner, appId: flightAppId, number }
+          payTarget = null
         }
         uncertain.value = true
         noticeTone.value = 'warning'
@@ -648,6 +764,10 @@ export function useLivePay() {
         ? isRecord(result) && isValidPaymentReceipt(result.payment, target)
         : isValidCoverReceipt(result, target)
       if (!valid) {
+        if (kind === 'pay') {
+          pendingGuard = { owner, appId: flightAppId, number }
+          payTarget = null
+        }
         uncertain.value = true
         noticeTone.value = 'warning'
         notice.value = kind === 'cover'
@@ -660,16 +780,25 @@ export function useLivePay() {
     }
 
     if (caught && isDeniedError(caught)) {
+      pendingGuard = null
+      retryUnlock = null
+      settledFlight = null
       if (loadedCtx && loadedCtx === scope.context.value && loadedCtx.current()) {
         loadedCtx.deny()
       }
       return
     }
+    if (kind === 'pay') {
+      pendingGuard = { owner, appId: flightAppId, number }
+    }
     if (loadedCtx && loadedCtx === scope.context.value && loadedCtx.current() &&
-        loadedCtx.target.owner === owner && loadedCtx.target.number === number) {
+        loadedCtx.target.owner === owner && loadedCtx.target.number === number &&
+        currentAppId() === flightAppId) {
       goToResult(loadedCtx, number)
+    } else if (!loadedCtx && !scope.context.value) {
+      settledFlight = { owner, appId: flightAppId, number }
     } else {
-      settledFlight = { owner, number }
+      settledFlight = null
     }
   }
 
@@ -678,6 +807,8 @@ export function useLivePay() {
     const target = queryTarget
     if (!ctx || ctx !== loadedCtx || !ctx.current() || !canQuery.value || !target || navigating) return
 
+    const queryAppId = currentAppId()
+    retryUnlock = null
     notice.value = ''
     noticeTone.value = ''
     querying.value = true
@@ -686,8 +817,19 @@ export function useLivePay() {
     let caught = null
     try {
       const receipt = await ctx.request(queryAppointmentPayment, target)
-      if (op !== operationId || !ctx.current()) return
-      outcome = { kind: isValidPaymentReceipt(receipt, target) ? 'queried' : 'ambiguous' }
+      if (op !== operationId || !ctx.current() || currentAppId() !== queryAppId) return
+      const valid = isValidPaymentReceipt(receipt, target)
+      const unlockCandidate = canReceiptUnlockRetry(receipt, target)
+        ? {
+          owner: target.owner,
+          appId: queryAppId,
+          number: receipt.number,
+          version: receipt.version,
+          amount_due: receipt.amount_due,
+          expires_at: receipt.expires_at,
+        }
+        : null
+      outcome = { kind: valid ? 'queried' : 'ambiguous', unlockCandidate }
     } catch (error) {
       caught = error
     } finally {
@@ -699,13 +841,17 @@ export function useLivePay() {
     if (op !== operationId || !ctx.current()) return
     if (caught) {
       if (isDeniedError(caught)) {
+        pendingGuard = null
+        retryUnlock = null
         ctx.deny()
         return
       }
       if (caught?.statusCode === 409) {
-        await runPostActionReload({ kind: 'conflict' })
+        await runPostActionReload({ kind: 'conflict', unlockCandidate: null })
         return
       }
+      retryUnlock = null
+      payTarget = null
       uncertain.value = true
       noticeTone.value = 'warning'
       notice.value = caught?.code === 'confirmation_required'

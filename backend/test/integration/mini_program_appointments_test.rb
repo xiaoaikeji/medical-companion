@@ -22,7 +22,7 @@ class MiniProgramAppointmentsTest < ActionDispatch::IntegrationTest
       get @path, headers: @primary
       assert_response :ok
       assert_includes response.headers["Cache-Control"], "no-store"
-      %w[patient phone hospital address user_id app_id lock_version order_no].each do |leaked|
+      %w[patient phone hospital address user_id app_id lock_version order_no payment_no].each do |leaked|
         refute_includes response.body, leaked
       end
 
@@ -44,13 +44,14 @@ class MiniProgramAppointmentsTest < ActionDispatch::IntegrationTest
       get detail_path(@order), headers: @primary
       assert_response :ok
       assert_includes response.headers["Cache-Control"], "no-store"
-      %w[patient phone hospital address user_id app_id lock_version order_no].each do |leaked|
+      %w[patient phone hospital address user_id app_id lock_version order_no payment_no].each do |leaked|
         refute_includes response.body, leaked
       end
       assert_equal body["items"].first.merge(
         "version" => @order.lock_version,
         "paid" => 0,
         "refunded" => 0,
+        "payment_started" => false,
         "completed_at" => nil,
         "payment_expires_at" => @order.expires_at.utc.iso8601(3)
       ), response.parsed_body.except("server_time")
@@ -126,6 +127,7 @@ class MiniProgramAppointmentsTest < ActionDispatch::IntegrationTest
     get detail_path(zero_order), headers: @primary
     assert_response :ok
     assert_equal [ 0, 0, "settling" ], response.parsed_body.values_at("amount_due", "paid", "payment_status")
+    assert_same false, response.parsed_body["payment_started"]
     assert_nil response.parsed_body["payment_expires_at"]
 
     get detail_path(waiting), headers: @primary
@@ -153,6 +155,45 @@ class MiniProgramAppointmentsTest < ActionDispatch::IntegrationTest
     get detail_path(@order), headers: @primary, env: { "RAW_POST_DATA" => '{"user_id":1}' }
     assert_response :bad_request
     assert_equal "invalid_query", response.parsed_body["code"]
+  end
+
+  test "detail exposes strictly boolean payment_started without leaking payment_no or credentials" do
+    assert @order.checkout.present? && @order.expires_at.future? && @order.payable.positive?
+    get detail_path(@order), headers: @primary
+    assert_response :ok
+    assert_same false, response.parsed_body["payment_started"]
+    refute_includes response.body, "payment_no"
+
+    payment_no = "20261231000000000001"
+    config_ref = "0123456789abcdef" * 4
+    Order.where(id: @order.id).update_all(
+      payment_no: payment_no,
+      payment: {
+        "channel" => "wechat",
+        "version" => "v3",
+        "mch_id" => "1900000001",
+        "config_ref" => config_ref,
+        "appid" => "wx0000000000000001",
+        "payer_id" => "openid_synthetic_0001"
+      }
+    )
+    leaked_tokens = [ "payment_no", payment_no, "mch_id", "1900000001", "config_ref", config_ref, "wx0000000000000001", "payer_id", "openid_synthetic_0001" ]
+
+    assert_no_queries_match(/\A\s*(?:INSERT|UPDATE|DELETE)\b/i) do
+      get @path, headers: @primary
+      assert_response :ok
+      assert_not response.parsed_body["items"].first.key?("payment_started")
+      leaked_tokens.each { |token| refute_includes response.body, token }
+
+      get detail_path(@order), headers: @primary
+      assert_response :ok
+      assert_same true, response.parsed_body["payment_started"]
+      assert_equal "unpaid", response.parsed_body["payment_status"]
+      leaked_tokens.each { |token| refute_includes response.body, token }
+
+      get detail_path(@order), headers: @foreign_token
+      assert_response :not_found
+    end
   end
 
   test "returns 409 appointment_mismatch on corrupted snapshot without leaking details" do

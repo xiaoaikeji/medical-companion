@@ -912,3 +912,281 @@ test('预览模式完整保留原功能，正式模式隔离其余业务、补�
     /store\/(?:local|booking|orders)|utils\/settlement|\/mock\/|payAppointmentSupplement|queryAppointmentSupplementPayment|careIcons\.payment|setStorage|getStorage|console\.|\bonLoad\b|\bonShow\b|\bonHide\b|\bonUnload\b/,
   )
 })
+
+test('appointments 请求层仅在详情校验并透出可选布尔 payment_started，不透出 payment_no', async () => {
+  const appts = accountRuntime('appointments', 'readAppointments,readAppointment', [
+    ok(makeOrder({ payment_started: false, payment_no: '261231999888' })),
+    ok(makeOrder({ payment_started: true, payment_no: '261231999888' })),
+    ok(makeOrder({ payment_no: '261231999888' })),
+    ok(makeOrder({ payment_started: null })),
+    ok(makeOrder({ payment_started: 1 })),
+    ok(makeOrder({ payment_started: 'true' })),
+    ok({ items: [makeOrder({ payment_started: true, payment_no: '261231999888' })], next_before_id: null }),
+  ])
+  const detailFalse = await appts.readAppointment(ORDER_NO)
+  assert.equal(detailFalse.payment_started, false)
+  assert.equal('payment_no' in detailFalse, false)
+
+  const detailTrue = await appts.readAppointment(ORDER_NO)
+  assert.equal(detailTrue.payment_started, true)
+  assert.equal('payment_no' in detailTrue, false)
+
+  const detailLegacy = await appts.readAppointment(ORDER_NO)
+  assert.equal('payment_started' in detailLegacy, false)
+  assert.equal('payment_no' in detailLegacy, false)
+
+  for (let i = 0; i < 3; i += 1) {
+    await assert.rejects(() => appts.readAppointment(ORDER_NO))
+  }
+
+  const list = await appts.readAppointments()
+  assert.equal('payment_started' in list.items[0], false)
+  assert.equal('payment_no' in list.items[0], false)
+})
+
+test('原单超时后跨隐藏重进与重读持续拦截，未启动及旧接口无号不锁死，非布尔被拒绝', async () => {
+  // 1. payment_started: false 允许首次支付，超时后重进仍 payment_started: true 且 unpaid 必须保持锁定
+  const started = createHarness({
+    kind: 'pay',
+    roleScoped: true,
+    clock: fakeClock(SERVER_NOW),
+    orders: [
+      timedOrder({ payment_started: false }),
+      timedOrder({ payment_started: true }),
+      timedOrder({ payment_started: true }),
+    ],
+    replies: [Error('cashier_timeout')],
+  })
+  await started.show()
+  assert.equal(started.canPay.value, true)
+  assert.equal(started.pageTitle.value, '确认支付')
+  assert.equal(started.requestPay(), true)
+  await started.confirmAction()
+  assert.equal(started.uncertain.value, true)
+  assert.equal(started.canPay.value, false)
+  assert.equal(started.canQuery.value, true)
+  assert.equal(started.posts('checkout').length, 1)
+
+  started.hide()
+  await started.show()
+  assert.equal(started.uncertain.value, true)
+  assert.equal(started.canPay.value, false)
+  assert.equal(started.canQuery.value, true)
+  assert.equal(started.pageTitle.value, '核实付款结果')
+  assert.equal(started.requestPay(), false)
+  await started.reload()
+  assert.equal(started.canPay.value, false)
+  assert.equal(started.canQuery.value, true)
+  assert.equal(started.posts('checkout').length, 1)
+
+  // 2. 旧接口省略 payment_started 时靠内存守卫跨隐藏重进拦截；但服务端明确返回 false 时放开（不误锁无号单）
+  const legacy = createHarness({
+    kind: 'pay',
+    roleScoped: false,
+    clock: fakeClock(SERVER_NOW),
+    orders: [timedOrder(), timedOrder(), timedOrder({ payment_started: false })],
+    replies: [Error('cashier_timeout')],
+  })
+  await legacy.show()
+  assert.equal(legacy.canPay.value, true)
+  assert.equal(legacy.requestPay(), true)
+  await legacy.confirmAction()
+  legacy.hide()
+  await legacy.show()
+  assert.equal(legacy.canPay.value, false)
+  assert.equal(legacy.canQuery.value, true)
+  assert.equal(legacy.requestPay(), false)
+  await legacy.reload()
+  assert.equal(legacy.canPay.value, true)
+  assert.equal(legacy.uncertain.value, false)
+
+  // 3. 冷重进直接见到 payment_started: true + unpaid 立即拦截；非布尔 payment_started 拒绝加载
+  const cold = createHarness({
+    kind: 'pay',
+    clock: fakeClock(SERVER_NOW),
+    orders: [timedOrder({ payment_started: true })],
+  })
+  await cold.show()
+  assert.equal(cold.canPay.value, false)
+  assert.equal(cold.canQuery.value, true)
+  assert.equal(cold.pageTitle.value, '核实付款结果')
+  assert.equal(cold.requestPay(), false)
+
+  const badFlag = createHarness({
+    kind: 'pay',
+    clock: fakeClock(SERVER_NOW),
+    orders: [timedOrder({ payment_started: 'true' })],
+  })
+  await badFlag.show()
+  assert.equal(badFlag.order.value, null)
+  assert.equal(badFlag.canPay.value, false)
+  assert.equal(badFlag.failed.value, true)
+})
+
+test('仅显式手动查单返回匹配 retry_eligible===true 且重读一致未过期时才放开一次重试，其余情况绝不解锁', async () => {
+  const unpaidEligible = (overrides = {}) => makePaymentReceipt({
+    version: 1,
+    status: 'pending_payment',
+    payment_status: 'unpaid',
+    paid: 0,
+    paid_at: null,
+    retry_eligible: true,
+    ...overrides,
+  })
+
+  // 1. 合法 retry_eligible: true + 一致重读解锁，不自动重提；发起重试后解锁立即消耗，隐藏重进也重置解锁
+  const unlockFlow = createHarness({
+    kind: 'pay',
+    roleScoped: true,
+    clock: fakeClock(SERVER_NOW),
+    orders: [
+      timedOrder({ version: 1, payment_started: true }),
+      timedOrder({ version: 1, payment_started: true }),
+      timedOrder({ version: 1, payment_started: true }),
+      timedOrder({ version: 1, payment_started: true }),
+      timedOrder({ version: 1, payment_started: true }),
+    ],
+    replies: [
+      ok(unpaidEligible()),
+      Error('retry_timeout'),
+      ok(unpaidEligible()),
+    ],
+  })
+  await unlockFlow.show()
+  assert.equal(unlockFlow.canPay.value, false)
+  assert.equal(unlockFlow.canQuery.value, true)
+  await unlockFlow.queryPayment()
+  assert.equal(unlockFlow.posts('checkout').length, 0)
+  assert.equal(unlockFlow.canPay.value, true)
+  assert.equal(unlockFlow.uncertain.value, false)
+  assert.equal(unlockFlow.pageTitle.value, '确认支付')
+
+  // 发起重试后立即消耗解锁，超时后再次跨隐藏重进锁定
+  assert.equal(unlockFlow.requestPay(), true)
+  await unlockFlow.confirmAction()
+  assert.equal(unlockFlow.posts('checkout').length, 1)
+  assert.equal(unlockFlow.canPay.value, false)
+  unlockFlow.hide()
+  await unlockFlow.show()
+  assert.equal(unlockFlow.canPay.value, false)
+  assert.equal(unlockFlow.canQuery.value, true)
+
+  // 解锁后未支付直接隐藏重进，解锁同样失效
+  await unlockFlow.queryPayment()
+  assert.equal(unlockFlow.canPay.value, true)
+  unlockFlow.hide()
+  await unlockFlow.show()
+  assert.equal(unlockFlow.canPay.value, false)
+  assert.equal(unlockFlow.canQuery.value, true)
+
+  // 2. 不解锁矩阵：retry_eligible false/缺失、USERPAYING、查单失败/409、错单号/金额/旧版本/回执与重读版本不一致
+  const lockedCases = [
+    { reply: ok(unpaidEligible({ retry_eligible: false })), fresh: timedOrder({ version: 1, payment_started: true }) },
+    { reply: ok(unpaidEligible({ retry_eligible: undefined })), fresh: timedOrder({ version: 1, payment_started: true }) },
+    { reply: ok(makePaymentReceipt({ version: 1, payment_status: 'paying', paid: null, retry_eligible: true })), fresh: timedOrder({ version: 1, payment_started: true }) },
+    { reply: ok(makePaymentReceipt({ version: 1, payment_status: 'paying', paid: null })), fresh: timedOrder({ version: 1, payment_status: 'paying', paid: null, payment_started: true }) },
+    { reply: { statusCode: 500, data: { message: 'boom' } }, fresh: timedOrder({ version: 1, payment_started: true }) },
+    { reply: { statusCode: 409, data: { code: 'version_conflict' } }, fresh: timedOrder({ version: 2, payment_started: true }) },
+    { reply: ok(unpaidEligible({ number: OTHER_NO })), fresh: timedOrder({ version: 1, payment_started: true }) },
+    { reply: ok(unpaidEligible({ amount_due: 5300 })), fresh: timedOrder({ version: 1, payment_started: true }) },
+    { reply: ok(unpaidEligible({ version: 0 })), fresh: timedOrder({ version: 1, payment_started: true }) },
+    { reply: ok(unpaidEligible({ version: 1 })), fresh: timedOrder({ version: 2, payment_started: true }) },
+  ]
+  for (const item of lockedCases) {
+    const h = createHarness({
+      kind: 'pay',
+      roleScoped: true,
+      clock: fakeClock(SERVER_NOW),
+      orders: [timedOrder({ version: 1, payment_started: true }), item.fresh],
+      replies: [item.reply],
+    })
+    await h.show()
+    assert.equal(h.canPay.value, false)
+    await h.queryPayment()
+    assert.equal(h.canPay.value, false)
+    assert.equal(h.requestPay(), false)
+    assert.equal(h.posts('checkout').length, 0)
+  }
+
+  // 3. 收银台返回时自动查单即使带 retry_eligible: true 也不解锁（模拟跳转结果页失败留在原页）
+  const autoReturn = createHarness({
+    kind: 'pay',
+    roleScoped: false,
+    clock: fakeClock(SERVER_NOW),
+    orders: [timedOrder({ payment_started: false }), timedOrder({ payment_started: true })],
+    replies: [ok(makeCheckout({ version: 1 })), ok(unpaidEligible({ version: 1 }))],
+  })
+  autoReturn.uni.redirectTo = opts => { opts.fail?.() }
+  await autoReturn.show()
+  assert.equal(autoReturn.requestPay(), true)
+  await autoReturn.confirmAction()
+  assert.equal(autoReturn.posts('query').length, 1)
+  assert.equal(autoReturn.canPay.value, false)
+  assert.equal(autoReturn.canQuery.value, true)
+  autoReturn.hide()
+  await autoReturn.show()
+  assert.equal(autoReturn.canPay.value, false)
+  assert.equal(autoReturn.canQuery.value, true)
+
+  // 4. 已到期订单即使返回 retry_eligible: true 也不解锁
+  const expiredClock = fakeClock('2027-01-02T12:00:01.000Z')
+  const expiredCase = createHarness({
+    kind: 'pay',
+    roleScoped: true,
+    clock: expiredClock,
+    orders: [
+      timedOrder({ version: 1, payment_started: true, server_time: '2027-01-02T12:00:01.000Z' }),
+      timedOrder({ version: 1, payment_started: true, server_time: '2027-01-02T12:00:01.000Z' }),
+    ],
+    replies: [ok(unpaidEligible({ version: 1, expires_at: FUTURE_EXPIRES }))],
+  })
+  await expiredCase.show()
+  assert.equal(expiredCase.expired.value, true)
+  assert.equal(expiredCase.hero.value.label, '付款时间已到')
+  await expiredCase.queryPayment()
+  assert.equal(expiredCase.canPay.value, false)
+  assert.equal(expiredCase.requestPay(), false)
+
+  // 5. 内存守卫按 owner/app/number 隔离；已付/关闭/零元流程不受 payment_started 影响
+  const scopedOrder = createHarness({
+    kind: 'pay',
+    roleScoped: false,
+    clock: fakeClock(SERVER_NOW),
+    orders: [timedOrder(), timedOrder({ number: OTHER_NO })],
+    replies: [Error('timeout')],
+  })
+  await scopedOrder.show()
+  assert.equal(scopedOrder.requestPay(), true)
+  await scopedOrder.confirmAction()
+  scopedOrder.hide()
+  await scopedOrder.show()
+  assert.equal(scopedOrder.canPay.value, true)
+
+  const scopedApp = createHarness({
+    kind: 'pay',
+    roleScoped: false,
+    clock: fakeClock(SERVER_NOW),
+    orders: [timedOrder(), timedOrder()],
+    replies: [Error('timeout')],
+  })
+  await scopedApp.show()
+  assert.equal(scopedApp.requestPay(), true)
+  await scopedApp.confirmAction()
+  scopedApp.hide()
+  scopedApp.app.value = 'testB'
+  await scopedApp.show()
+  assert.equal(scopedApp.canPay.value, true)
+
+  for (const [row, mode, cover] of [
+    [makeOrder({ status: 'pending_confirmation', payment_status: 'paid', paid: 5200, payment_started: true }), 'settled', false],
+    [makeOrder({ status: 'cancelled', payment_status: 'closed', paid: 0, payment_started: true }), 'closed', false],
+    [makeZeroOrder({ payment_started: false }), 'cover', true],
+  ]) {
+    const u = createHarness({ kind: 'pay', orders: [row] })
+    await u.show()
+    assert.equal(u.payMode.value, mode)
+    assert.equal(u.canPay.value, false)
+    assert.equal(u.canCover.value, cover)
+    assert.equal(u.uncertain.value, false)
+  }
+})
