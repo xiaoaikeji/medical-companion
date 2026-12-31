@@ -19,7 +19,7 @@ class MiniProgramPresentation
   # B 原图位的标题可用宽度为 386rpx，字号 39rpx。
   SECOND_BANNER_TEXT = { "line_one" => [ "第一行标题", 9 ], "line_two" => [ "第二行标题", 9 ] }.freeze
   SECOND_SHORTCUTS = { "half_day_service_id" => "半天陪诊", "agency" => "代办服务", "care" => "护理服务" }.freeze
-  # 各外观共用一套首页配置；上面的 A/B 字段仅供旧客户端和恢复使用。
+  # 各外观共用一套首页配置；旧字段只在首次统一保存前读取，之后仅留作历史恢复。
   HOME_SHORTCUTS = { "half_day_service_id" => "半天陪诊", "agency" => "代办服务", "care" => "护理服务", "family" => "长者陪伴" }.freeze
   # 原 B 横幅没有按钮文字，合并时补一个。
   DEFAULT_BUTTON = "查看详情"
@@ -95,8 +95,9 @@ class MiniProgramPresentation
   end
 
   def public_service_banner
-    row = service_banner
+    row = home_saved ? home_promo : service_banner
     return unless appearance == "A" && row.is_a?(Hash) && row["enabled"] == true
+    return if home_saved && !row["service_id"].is_a?(Integer)
     return unless (id = Directory.id(row["service_id"])) && BANNER_TEXT.all? { |key, (_, limit)| banner_text?(row[key], limit) }
 
     { service_id: id, line_one: row["line_one"], line_two: row["line_two"], button: row["button"] }
@@ -107,13 +108,14 @@ class MiniProgramPresentation
     return {} unless appearance == "B"
 
     result = {}
-    row = second_banner.to_h
+    # 旧版 B 最多显示九个字，超长时不发布旧版横幅，也不回退到历史项目。
+    row = (home_saved ? home_promo : second_banner).to_h
     id = row["service_id"]
     if row["enabled"] == true && id.is_a?(Integer) && Directory.id(id) &&
         SECOND_BANNER_TEXT.all? { |key, (_, limit)| banner_text?(row[key], limit) } && catalog.available?(id)
       result[:second_banner] = row.slice("service_id", "line_one", "line_two")
     end
-    entries = second_shortcuts.to_h.select do |key, target|
+    entries = (home_saved ? home_shortcuts : second_shortcuts).to_h.select do |key, target|
       next false unless target.is_a?(Integer) && Directory.id(target) && SECOND_SHORTCUTS.key?(key)
 
       key == "half_day_service_id" ? catalog.available?(target) : catalog.category?(target)
@@ -166,7 +168,8 @@ class MiniProgramPresentation
   def public_service_shortcuts(catalog)
     return {} unless appearance == "A"
 
-    service_shortcuts.to_h.slice(*SERVICE_SHORTCUTS.keys).select { |_, id| id.is_a?(Integer) && catalog.category?(id) }
+    entries = home_saved ? home_shortcuts : service_shortcuts
+    entries.to_h.slice(*SERVICE_SHORTCUTS.keys).select { |_, id| id.is_a?(Integer) && catalog.category?(id) }
   end
 
   validate :validate_shortcuts, if: -> { @changed_shortcuts.present? }

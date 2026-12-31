@@ -181,8 +181,41 @@ class MiniProgramServicesTest < ActionDispatch::IntegrationTest
     data = read
     assert_equal({}, data.fetch("home_shortcuts"))
     refute data.key?("home_promo")
-    assert data.key?("second_banner")
+    assert_empty data.slice("second_banner", "second_shortcuts")
     assert_empty read(app: @b).slice("home_promo", "home_shortcuts")
+  end
+
+  test "saved home targets replace old client bindings without publishing history or changing other apps" do
+    target = service("新项目", @home)
+    old = { "enabled" => true, "service_id" => @row.id, "line_one" => "原项目", "line_two" => "旧标题", "button" => "详情" }
+    promo = old.merge("service_id" => target.id, "line_one" => "新项目", "private" => "内部信息")
+    slots = { "care" => @home.id, "family" => @root.id, "half_day_service_id" => target.id }
+    config = { service_banner: old, second_banner: old, service_shortcuts: { care: @root.id },
+      second_shortcuts: { agency: @root.id }, home_promo: promo, home_shortcuts: slots }
+    legacy = %w[service_banner service_shortcuts second_banner second_shortcuts]
+    @a.update!(page_presentation: config.merge(appearance: "A"))
+    assert_equal({ "service_banner" => promo.except("enabled", "private"),
+      "service_shortcuts" => slots.except("half_day_service_id") }, read.slice(*legacy))
+    @a.update!(page_presentation: config.merge(appearance: "B"))
+    assert_equal({ "second_banner" => promo.except("enabled", "private", "button"),
+      "second_shortcuts" => slots.except("family") }, read.slice(*legacy))
+    [ read(app: @b), read(page: 2), read(category_id: @home.id), read(@row.id) ].each do |data|
+      assert_empty data.slice(*legacy)
+    end
+    @a.update!(page_presentation: config.merge(appearance: "C"))
+    assert_empty read.slice(*legacy)
+    @a.update!(page_presentation: config.merge(appearance: "B", home_promo: promo.merge("line_one" => "字" * 11)))
+    data = read
+    assert_equal target.id, data.dig("home_promo", "service_id")
+    refute data.key?("second_banner")
+    @home.update_column(:state, "disabled")
+    %w[A B].each do |appearance|
+      @a.update!(page_presentation: config.merge(appearance: appearance, home_shortcuts: { care: @home.id }))
+      assert_empty read.slice(*legacy)
+      @a.update!(page_presentation: config.merge(appearance: appearance, home_promo: {}, home_shortcuts: {}))
+      assert_empty read.slice(*legacy)
+      assert_equal old, @a.reload.page_presentation.fetch("service_banner")
+    end
   end
 
   test "public list and detail share ordered first-level categories, price and explicitly public fields" do
