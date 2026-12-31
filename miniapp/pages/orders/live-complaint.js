@@ -210,7 +210,7 @@ export function useLiveComplaint() {
     const item = items.value.find(row => row.no === no)
     if (!item) return
     if (!item.canWithdraw || item.orderVersion !== ctx.target.version || !isPositiveInt(item.version)) {
-      if (item.open) notice.value = '订单或投诉版本已变化，请先刷新核对后再撤销'
+      if (item.open) notice.value = '订单或投诉已更新，请刷新核对后再撤销'
       return
     }
     notice.value = ''
@@ -327,13 +327,13 @@ export function useLiveComplaint() {
       } catch {
         if (token === writeToken && loadedCtx === ctx && ctx.current()) {
           uncertain.value = true
-          notice.value = '记录刷新失败，请先刷新核对最新状态后再操作'
+          notice.value = '刷新失败，请重试后再操作'
         }
         return
       }
       if (token === writeToken && loadedCtx === ctx && ctx.current()) {
         uncertain.value = true
-        notice.value = '记录暂未刷新，请先刷新核对最新状态后再操作'
+        notice.value = '记录暂未刷新，请核对后再操作'
         return
       }
       if (!loadedCtx || loadedCtx !== scope.context.value || !loadedCtx.current() ||
@@ -347,7 +347,7 @@ export function useLiveComplaint() {
         if (!matched) uncertain.value = true
         notice.value = matched
           ? '投诉已记录（编号 ' + matched.no + '）'
-          : '已刷新投诉记录，暂未查到刚提交的记录，请核对后再操作'
+          : '暂未查到本次投诉，请先核对，勿重复提交'
       } else {
         const matched = items.value.find(item => item.no === action.no)
         const withdrawn = matched?.status === 'withdrawn' && matched.version >= receipt.complaint_version

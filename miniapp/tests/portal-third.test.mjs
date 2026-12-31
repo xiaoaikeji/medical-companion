@@ -37,9 +37,15 @@ test('C15–C20 新组件只渲染页面传入的资料，公共入口不向联�
       assert.doesNotMatch(live, /staff\/work\.scss|@\/mock\//)
       assert.match(read('pages/care-third.scss'), /\.care-third\s*\{[\s\S]*?\.care-header\s*\{[^}]*background: white/)
     } else if (path.startsWith('pages/family/')) {
-      assert.match(live, /'care-second': secondAppearance, 'care-third': thirdAppearance/, path)
-      assert.doesNotMatch(live, /family-third|FamilyThird|@\/mock\//, path)
-      assert.match(read('pages/family/directory.js'), /!firstAppearance\.value\)\) stop\('当前入口不可用'\)/)
+      assert.match(live, /class="care-page bc" :class="\{ 'care-second': secondAppearance, 'care-third': thirdAppearance/, path)
+      assert.match(live, /:inverse="!secondAppearance && !thirdAppearance"/, path)
+      assert.doesNotMatch(live, /family-third|FamilyThird|@\/mock\/|secondAppearance \|\| thirdAppearance\) \? 'lock'/, path)
+      if (!path.endsWith('/index.vue')) assert.match(live, /<custom-panel\b[^>]*:second="!!secondAppearance"/, path)
+    } else if (path === 'pages/ucenter/feedback.vue') {
+      assert.match(live, /'care-second': secondAppearance, 'care-third': thirdAppearance/)
+      assert.match(live, /art="feedback"/)
+      assert.equal(live.match(/open-type="feedback"/g)?.length, 1)
+      assert.doesNotMatch(live, /<textarea|@tap=|@click=/)
     } else if (path === 'pages/common/webview.vue') {
       assert.match(live, /'care-second': secondAppearance, 'care-third': thirdAppearance/)
       assert.match(live, /class="care-page care-empty-screen care-safe-end"/)
@@ -47,6 +53,13 @@ test('C15–C20 新组件只渲染页面传入的资料，公共入口不向联�
       assert.match(live, /kind="error"[\s\S]*?@primary="retry" @secondary="leaveWebpage"/)
     } else assert.doesNotMatch(live, /care-third/, path)
   }
+})
+
+test('家庭档案按应用、登录和本人身份验证，不按外观限制', () => {
+  const directory = read('pages/family/directory.js')
+  assert.doesNotMatch(directory, /store\/appearance|(?:first|second|third)Appearance/)
+  assert.match(directory, /!isSessionAppCurrent\(\)[\s\S]*?!signedIn\.value[\s\S]*?owner !== profile\.value\?\.user_no[\s\S]*?role !== buyerRole\(\)/)
+  assert.match(directory, /configurationStatus\.value === 'disabled'\) stop\(/)
 })
 
 test('C15 昵称整行输入，原生核验与手机号授权仍由账号页处理', () => {

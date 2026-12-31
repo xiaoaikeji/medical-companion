@@ -89,7 +89,7 @@ const statusKind = computed(() => {
 const statusTitle = computed(() => {
   if (props.terminalError?.title) return props.terminalError.title
   if (props.invalidQuery) return '无法打开到场页面'
-  return '暂时无法读取安排'
+  return props.error || '暂时无法读取安排'
 })
 
 const statusDescription = computed(() => props.error || '请返回服务单详情查看最新进度')
@@ -110,7 +110,7 @@ const heroTitle = computed(() => {
 const heroSubtitle = computed(() => {
   if (props.phase === 'checkin') {
     return props.detail?.arrival?.state === 'rejected'
-      ? '上次到场核实未通过，请重新提交现场凭证或异常签到'
+      ? '请重新提交现场凭证或申请异常签到，等待客服核实'
       : '签到仅记录到场，验证 6 位验证码后才正式开始计时'
   }
   if (props.phase === 'pending') return '客服正在核实实际到场时间，核实通过后仍须验证开始'
@@ -119,7 +119,7 @@ const heroSubtitle = computed(() => {
       ? props.detail.arrival.lateText + '，请核对 6 位验证码开始服务'
       : '请向用户获取 6 位验证码后验证开始服务'
   }
-  if (props.phase === 'blocked') return '当前到场流程已受限，暂不可继续办理签到或验码，请等待平台核实'
+  if (props.phase === 'blocked') return '请等待平台核实'
   if (props.phase === 'pending_confirmation') return '当前订单尚待确认，暂不可签到或开始服务'
   if (props.phase === 'in_service') return '本轮服务已正式开始，请返回服务单详情查看'
   return '当前服务状态暂不支持签到或验码操作，请刷新核对'
@@ -165,7 +165,7 @@ const checkInButtonText = computed(() => {
       theme-class="care-state"
       kind="page"
       title="已验证并开始服务"
-      description="服务已正式开始，正在返回服务单详情刷新查看。"
+      description="正在返回服务单详情。"
       primary="返回服务单详情"
       @primary="emit('back')"
     />
@@ -177,7 +177,7 @@ const checkInButtonText = computed(() => {
       theme-class="care-state"
       :kind="statusKind"
       :title="statusTitle"
-      :description="statusDescription"
+      :description="statusDescription === statusTitle ? '' : statusDescription"
       :primary="canRetry ? '重新加载' : '返回详情'"
       :secondary="canRetry ? '返回详情' : ''"
       @primary="canRetry ? emit('reload') : emit('back')"
@@ -188,7 +188,7 @@ const checkInButtonText = computed(() => {
       <view class="bc-hero arrival-hero">
         <view class="bc-between hero-row">
           <view class="bc-head">{{ heroTitle }}</view>
-          <text class="hero-pill" :class="'tone-' + detail.arrivalTone">{{ detail.arrivalLabel }}</text>
+          <text v-if="detail.arrivalLabel !== heroTitle" class="hero-pill" :class="'tone-' + detail.arrivalTone">{{ detail.arrivalLabel }}</text>
         </view>
         <view class="bc-sub">{{ heroSubtitle }}</view>
         <view v-if="showSteps" class="step-track">
@@ -213,7 +213,7 @@ const checkInButtonText = computed(() => {
 
       <view v-if="needsVerification" class="bc-card verify-notice-card">
         <view class="bc-title">状态待核对</view>
-        <view class="bc-alert notice-warning" role="alert">{{ notice || '办理结果暂未确认，已重新读取最新状态，请仔细核对后再操作。' }}</view>
+        <view class="bc-alert notice-warning" role="alert">{{ notice || '办理结果暂未确认，请核对最新状态后再操作。' }}</view>
         <view class="inline-actions">
           <view
             class="bc-line action-btn"
@@ -231,15 +231,11 @@ const checkInButtonText = computed(() => {
       </view>
 
       <view v-if="resting" class="bc-alert bc-spaced notice-info" role="status">
-        当前处于休息状态，仍可办理已分配服务单的到场签到与开始验证。
+        休息期间仍可为已接订单签到、验码。
       </view>
 
       <view v-if="phase === 'blocked'" class="bc-alert bc-spaced notice-warning" role="alert">
-        当前到场流程已受限，已禁用签到、联系登记、失联上报与验码操作。
-      </view>
-
-      <view v-if="phase === 'checkin' && detail.arrival && detail.arrival.state === 'rejected'" class="bc-alert bc-spaced notice-warning" role="alert">
-        上次到场核实未通过，请重新获取凭证或提交异常签到供客服核实。
+        暂不能签到、登记联系结果、上报失联或验码。
       </view>
 
       <view class="bc-card summary-card">
@@ -277,7 +273,7 @@ const checkInButtonText = computed(() => {
           <text class="bc-val tabular">{{ detail.number }}</text>
         </view>
         <view class="bc-row detail-row compact-row">
-          <text class="field-label">派单轮次</text>
+          <text class="field-label">派单编号</text>
           <text class="bc-val tabular">{{ detail.attemptNo }}</text>
         </view>
       </view>
@@ -534,7 +530,7 @@ const checkInButtonText = computed(() => {
           </view>
 
           <view class="bc-note" :class="{ 'bc-bad': !!codeError }" :role="codeError ? 'alert' : 'status'">
-            {{ codeError || '请下单人确认到场后提供 6 位验证码。本页不保存验证码，切换页面后会自动清空。' }}
+            {{ codeError || '请下单人确认到场后提供验证码。离开页面后自动清空，不会保存。' }}
           </view>
         </view>
 
@@ -596,7 +592,7 @@ const checkInButtonText = computed(() => {
       <!-- 只读状态：待确认 / 服务中 / 受限 / 其他 -->
       <template v-else>
         <view class="bc-card">
-          <view class="bc-title">当前履约状态</view>
+          <view class="bc-title">服务进度</view>
           <view class="bc-row detail-row">
             <text class="field-label">订单状态</text>
             <text class="bc-val">{{ detail.statusLabel }}</text>

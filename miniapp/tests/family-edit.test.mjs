@@ -26,7 +26,7 @@ async function open(replies = []) {
   return { ...context, edit, index }
 }
 
-test('外观 A 只能从当前名单主动进入，拒绝旧参数、伪造、重放、错号和缺上限', async () => {
+test('编辑只能从当前名单主动进入，拒绝旧参数、伪造、重放、错号和缺上限', async () => {
   assert.match(formal('pages/family/index.vue'), /@tap="openEdit\(p.id\)"/)
   const ctx = familySession([list(), ok({ items: [other] })])
   const index = ctx.mount('index')
@@ -217,7 +217,7 @@ test('冲突重读不把之前的本人确认移到新版，校验失败与同�
 test('取消返回、换号、切应用、停用、身份不可核实和迟到成功清理私密草稿', async () => {
   for (const lose of [ctx => ctx.edit.unload(), ctx => { ctx.app.value = 'testB' },
     ctx => { ctx.profile.value = { user_no: 'b' } }, ctx => { ctx.configurationStatus.value = 'disabled' },
-    ctx => ctx.edit.changed(ctx.unverifiedRenewals), ctx => { ctx.firstAppearance.value = false }]) {
+    ctx => ctx.edit.changed(ctx.unverifiedRenewals), ctx => { ctx.signedIn.value = false }]) {
     const late = delayed(receipt)
     const ctx = await open([late.handler])
     ctx.edit.form.phone = '10000000000'

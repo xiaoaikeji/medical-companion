@@ -334,11 +334,10 @@ const {
             v-model="form.phone"
             :maxlength="-1"
             :disabled="!canSave"
-            placeholder="留空则保持原号码不变"
+            placeholder="填写完整号码，留空不变"
             :cursor-spacing="120"
           />
         </view>
-        <view class="bc-note">如需换号，请填写完整的新号码。</view>
       </view>
 
       <view class="bc-card">
@@ -361,7 +360,7 @@ const {
             :maxlength="-1"
             auto-height
             :disabled="!canSave"
-            placeholder="可填写会合方式等补充说明"
+            placeholder="可补充会合地点或方式"
             :cursor-spacing="120"
           />
           <view v-if="willClearRemark" class="bc-alert clear-remark-tip">

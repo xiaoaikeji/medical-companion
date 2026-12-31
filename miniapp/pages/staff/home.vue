@@ -171,7 +171,7 @@ onPullDownRefresh(async () => {
             <view class="bc-line inline-retry" aria-role="button" @tap="retryAppointments">重新加载</view>
           </view>
           <view v-else-if="!todayAppointments.length" class="inline-state">
-            {{ isResting ? '今日暂无已加载的服务安排，休息期间仍可查看原有服务单。' : '当前已加载的服务单中，今日暂无安排。' }}
+            {{ hasMoreAppointments ? '已加载的服务单中暂无今日安排' : '今日暂无服务安排' }}
           </view>
           <template v-else>
             <view
@@ -206,7 +206,7 @@ onPullDownRefresh(async () => {
             <view class="bc-line inline-retry" aria-role="button" @tap="retryInvitations">重新加载</view>
           </view>
           <view v-else-if="!invitationPreview.length" class="inline-state">
-            当前暂无待处理邀请
+            暂无待处理邀请
           </view>
           <template v-else>
             <view
@@ -286,7 +286,7 @@ onPullDownRefresh(async () => {
           >
             <view class="work-head">
               <view class="field-title">{{ row.service }}</view>
-              <text class="deadline" :class="{ expired: row.expired }">{{ row.deadlineShort }}</text>
+              <text v-if="row.expired" class="deadline expired">{{ row.deadlineShort }}</text>
             </view>
             <view class="meta">
               <image :src="careIcons.calendar" mode="aspectFit" aria-hidden="true" />
@@ -302,7 +302,7 @@ onPullDownRefresh(async () => {
             </view>
             <view class="meta">
               <image :src="careIcons.clock" mode="aspectFit" aria-hidden="true" />
-              <text>响应截止 {{ row.deadlineText }}</text>
+              <text>回复截止 {{ row.deadlineText }}</text>
             </view>
             <view class="work-foot">
               <view class="commission-box">

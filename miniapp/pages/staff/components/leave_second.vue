@@ -163,7 +163,7 @@ function onPreviewChange(event) {
           placeholder-class="reason-placeholder"
           @input="onReasonInput"
         />
-        <view class="privacy-note">仅本人和有权后台人员可见，不向用户展示</view>
+        <view class="privacy-note">请假原因仅本人和获授权的工作人员可见</view>
       </view>
 
       <view v-if="preview.visible" class="preview-block">
@@ -228,13 +228,12 @@ function onPreviewChange(event) {
           <image class="head-icon" src="/static/care/staff-case.svg" aria-hidden="true" />
           <text class="section-title">处理进度</text>
         </view>
-        <text class="head-sub">{{ leaves.length ? leaves.length + ' 条记录' : '暂无记录' }}</text>
+        <text v-if="leaves.length" class="head-sub">{{ leaves.length }} 条记录</text>
       </view>
 
       <view v-if="!leaves.length" class="empty-box">
         <image class="empty-art" src="/static/care/order-blank.svg" aria-hidden="true" />
         <view class="empty-title">暂无请假记录</view>
-        <view class="empty-desc">提交请假后，可在此查看状态与逐单处理进度。</view>
       </view>
 
       <view v-else class="leave-list">
@@ -820,13 +819,6 @@ function onPreviewChange(event) {
   font-size: max(14px, 28rpx);
   font-weight: 600;
   color: var(--care-text);
-}
-
-.empty-desc {
-  margin-top: 8rpx;
-  font-size: max(12px, 24rpx);
-  color: var(--care-muted);
-  line-height: 1.5;
 }
 
 .leave-item {

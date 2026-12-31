@@ -8,7 +8,7 @@
 .care-second .bc-card { padding:0 24rpx; margin:var(--care-gutter); overflow-wrap:anywhere; }
 .care-second .service-card { position:relative; margin-top:-30rpx; min-height:114rpx; font-size:28rpx; font-weight:600; }
 .mark { font-size:25rpx; color:var(--care-price); margin-right:12rpx; }
-.info,.base-price,.plan,.hint { color:#696560; font-weight:400; font-size:24rpx; }
+.info,.base-price,.care-second .plan,.hint { color:#696560; font-weight:400; font-size:24rpx; }
 .info { white-space:pre; }
 .care-second .contacts { padding:0 20rpx; }
 .care-second.checkout .contacts .bc-row { min-height:115rpx; }
@@ -34,8 +34,8 @@
 .switch.assigned { justify-content:flex-end; background:var(--care-brand); }
 .switch::before { content:''; width:46rpx; height:46rpx; border-radius:50%; background:white; box-shadow:1px 1px 5px #0003; }
 .base-price { min-height:64rpx; }
-.plan { padding:8rpx 16rpx; border-radius:9rpx; min-height:80rpx; background:#fcf7ee; }
-.plan,.plan .bc-val { color:#8c400f; }
+.care-second .plan { padding:8rpx 16rpx; border-radius:9rpx; min-height:80rpx; background:#fcf7ee; }
+.care-second .plan,.care-second .plan .bc-val { color:#8c400f; }
 .bill { min-height:80rpx; font-size:30rpx; font-weight:650; color:var(--care-price); font-variant-numeric:tabular-nums; }
 .bill text:last-child { font-size:32rpx; }
 .care-second .preference { padding:8rpx 24rpx 16rpx; }

@@ -132,7 +132,7 @@ export function useServiceBrowser(view) {
     }
     const title = error.statusCode === 429 ? '请求过于频繁，请稍后重试'
       : error.stage === 'session' || error.statusCode === 401 ? '登录状态未确认'
-        : page ? '后续项目加载失败' : '服务加载失败'
+        : page ? '更多服务加载失败' : '服务加载失败'
     failure.value = { title, action: '重新加载' }
   }
 
@@ -335,7 +335,7 @@ export function useServiceBrowser(view) {
   }
 
   const status = computed(() => {
-    if (configurationStatus.value === 'error') return { title: '暂时无法读取应用配置', action: '重新加载' }
+    if (configurationStatus.value === 'error') return { title: '小程序加载失败', action: '重新加载' }
     if ((ready.value && !browsing.value) || configurationStatus.value === 'loading' || savingArea.value) return { kind: 'loading', title: '正在确认服务地区…' }
     if ((companion || (home && secondAppearance.value) || (thirdAppearance.value && !detail)) && !area.value) {
       if (areaError.value) return { title: areaError.value, action: confirmBrowsing.value ? '游客浏览' : '重新加载' }

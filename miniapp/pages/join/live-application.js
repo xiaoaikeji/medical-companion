@@ -33,32 +33,24 @@ const POSITIVE_INT_RE = /^[1-9]\d*$/
 
 const ENTRY_META = Object.freeze({
   closed: Object.freeze({
-    badge: '暂未开放',
     tone: 'muted',
     title: '暂未开放服务人员入驻',
-    summary: '当前平台暂未开放新的服务人员入驻申请。',
-    next: '请留意平台后续开放通知，可稍后重新查看。',
+    summary: '请留意后续开放通知。',
   }),
   agreement_unavailable: Object.freeze({
-    badge: '协议待就绪',
     tone: 'warning',
     title: '入驻协议暂不可用',
-    summary: '当前服务人员入驻协议尚未发布或暂停使用，暂不可提交新申请。',
-    next: '请稍后点击重新查看，或联系平台核实。',
+    summary: '暂不能提交新申请，请稍后再试或联系平台。',
   }),
   catalog_unavailable: Object.freeze({
-    badge: '目录待就绪',
     tone: 'warning',
-    title: '入驻配置暂不可用',
-    summary: '当前可申请的服务地区或技能目录尚未就绪，暂不可提交新申请。',
-    next: '请稍后点击重新查看，或联系平台核实。',
+    title: '服务地区或技能暂不可选',
+    summary: '暂不能提交新申请，请稍后再试或联系平台。',
   }),
   archived: Object.freeze({
-    badge: '档案已归档',
     tone: 'stopped',
     title: '人员档案已归档',
-    summary: '当前账号关联的服务人员档案已归档，暂不可进入工作台或重新发起入驻申请。',
-    next: '如有疑问，请联系平台核实处理。',
+    summary: '暂不能进入工作台或重新申请入驻。如有疑问，请联系平台。',
   }),
 })
 
@@ -120,7 +112,7 @@ function parsePositiveId(raw) {
 
 function parseAreaIdsText(raw, mainAreaId) {
   if (typeof raw !== 'string' || CONTROL_CHAR_RE.test(raw)) {
-    return { ok: false, reason: '下级范围编号格式无效' }
+    return { ok: false, reason: '下属地区编号格式无效' }
   }
   const trimmed = raw.trim()
   if (!trimmed) return { ok: true, ids: [] }
@@ -129,9 +121,9 @@ function parseAreaIdsText(raw, mainAreaId) {
   const seen = new Set()
   for (let i = 0; i < parts.length; i += 1) {
     const id = parsePositiveId(parts[i])
-    if (!id) return { ok: false, reason: '下级范围请填写正整数编号，多个编号用逗号或空格分隔' }
-    if (id === mainAreaId) return { ok: false, reason: '下级范围不能包含主服务地区编号' }
-    if (seen.has(id)) return { ok: false, reason: '下级范围编号不能重复' }
+    if (!id) return { ok: false, reason: '请填写有效的下属地区编号，多个编号用逗号或空格分隔' }
+    if (id === mainAreaId) return { ok: false, reason: '下属地区不能与主服务地区相同' }
+    if (seen.has(id)) return { ok: false, reason: '下属地区编号不能重复' }
     seen.add(id)
     ids.push(id)
   }
@@ -139,7 +131,7 @@ function parseAreaIdsText(raw, mainAreaId) {
 }
 
 function validateNameInput(raw) {
-  if (typeof raw !== 'string' || CONTROL_CHAR_RE.test(raw)) return { ok: false, message: '姓名格式无效，请勿包含控制字符' }
+  if (typeof raw !== 'string' || CONTROL_CHAR_RE.test(raw)) return { ok: false, message: '姓名中有无法识别的字符，请重新填写' }
   const trimmed = raw.trim()
   if (!trimmed) return { ok: false, message: '请填写申请人姓名' }
   if (Array.from(trimmed).length > 100) return { ok: false, message: '申请人姓名不能超过 100 字' }
@@ -147,7 +139,7 @@ function validateNameInput(raw) {
 }
 
 function validatePhoneInput(raw) {
-  if (typeof raw !== 'string' || CONTROL_CHAR_RE.test(raw)) return { ok: false, message: '联系电话格式无效，请勿包含控制字符' }
+  if (typeof raw !== 'string' || CONTROL_CHAR_RE.test(raw)) return { ok: false, message: '电话中有无法识别的字符，请重新填写' }
   const trimmed = raw.trim()
   if (!trimmed) return { ok: false, message: '请填写联系电话' }
   if (trimmed.length > 30 || !PHONE_RE.test(trimmed)) return { ok: false, message: '请填写有效的联系电话' }
@@ -210,36 +202,33 @@ function projectAcceptedAgreementView(agreement) {
 function projectApplicationSkill(skill) {
   let statusLabel = '未提交'
   let statusTone = 'muted'
-  let statusNote = '当前尚未提交该项技能材料，可按要求补充提交。'
+  let statusNote = ''
   if (skill.status === 0) {
     statusLabel = '待审核'
     statusTone = 'warn'
-    statusNote = '材料已提交，正在等待平台审核。'
   } else if (skill.status === 1) {
     statusLabel = '已通过'
     statusTone = skill.effective ? 'ok' : 'warn'
     if (!skill.enabled) {
-      statusNote = '该项能力当前未启用，暂不可提交或用于接单。'
-    } else if (skill.effective) {
-      statusNote = skill.expires_at ? '当前有效，按所列有效期生效。' : '当前有效。'
-    } else {
-      statusNote = '主状态为已通过，但当前未生效，可能已到期或待补齐材料。'
+      statusNote = '暂不能提交材料或用此项接单。'
+    } else if (!skill.effective) {
+      statusNote = '请核对有效期及所需材料。'
     }
   } else if (skill.status === 2) {
     statusLabel = '已驳回'
     statusTone = 'danger'
-    statusNote = '该项审核未通过，请按原因修改后重新提交。'
+    statusNote = '请按驳回原因修改后重新提交。'
   } else if (skill.status === 3) {
     statusLabel = '已停用'
     statusTone = 'muted'
-    statusNote = '该项已停用，当前不可提交或使用。'
+    statusNote = '暂不能提交材料或用此项接单。'
   }
 
   let renewal = null
   if (skill.renewal === 'pending') {
     renewal = Object.freeze({
       status: 'pending',
-      label: '续审待审核',
+      label: '续审中',
       tone: 'warn',
       reason: '',
       note: skill.effective ? '新材料审核通过前保留原有效状态。' : '等待续审通过并生效。',
@@ -258,7 +247,7 @@ function projectApplicationSkill(skill) {
       label: skill.status === 3 ? '历史续审已通过' : '最近续审已通过',
       tone: skill.effective ? 'ok' : 'muted',
       reason: '',
-      note: skill.effective ? '当前有效状态以上方主状态为准。' : '当前未生效，以上方主状态为准。',
+      note: '',
     })
   }
 
@@ -306,54 +295,40 @@ function projectApplicationView(appPage) {
   const skills = hasDetail ? appPage.skills.map(projectApplicationSkill) : []
   const hasSubmittableSkill = skills.some(item => item.canSubmit)
 
-  let badge = '状态待核实'
   let tone = 'muted'
-  let title = '入驻申请状态'
-  let summary = '当前申请状态请以平台核实为准。'
-  let next = '可点击刷新进度查看最新状态。'
+  let title = '申请状态待核实'
+  let next = '请刷新进度或联系平台。'
   if (appPage.status === 0) {
-    badge = '审核中'
     tone = 'pending'
     title = '入驻审核中'
-    summary = '已提交入驻申请，平台正在核实资料，结果将在此页更新。'
     next = hasSubmittableSkill
-      ? '如下方技能支持补充或提交，可按要求办理；其余内容请等待平台审核。'
-      : '请耐心等待平台审核，期间无需重复提交。'
+      ? '审核期间可补充下方的技能材料，无需重复申请。'
+      : '请等待审核结果，无需重复申请。'
   } else if (appPage.status === 2) {
-    badge = '已驳回'
     tone = 'reject'
     title = '入驻申请已驳回'
-    summary = '本次申请未通过审核，请按驳回原因核对并修改资料。'
     next = appPage.can_resubmit
-      ? '可先补充需调整的技能材料，再点击「修改并补交」沿原申请重新提交。'
-      : '当前记录暂不支持在线补交，请联系平台核实。'
+      ? '请按驳回原因补充材料，再点「修改并补交」。'
+      : '无法在线补交，请联系平台。'
   } else if (appPage.status === 1) {
-    badge = '已通过'
     tone = 'ready'
     title = '入驻审核已通过'
-    summary = '您已具备服务人员资格，当前状态正常。'
     next = '身份不会自动切换。请到「我的」切换至服务人员端。'
   } else if (appPage.status === 4) {
-    badge = '休息中'
     tone = 'rest'
     title = '入驻审核已通过 · 休息中'
-    summary = '您已具备服务人员资格，当前处于休息状态，不会自动接新单。'
-    next = '身份不会自动切换。请到「我的」切换至服务人员端查看排班。'
+    next = '休息期间不会自动接新单。身份不会自动切换，请到「我的」切换身份后查看排班。'
   } else if (appPage.status === 3) {
-    badge = '已停用'
     tone = 'stopped'
     title = '服务人员已停用'
-    summary = '当前服务人员资格已停用，暂不可进入工作台，也无需重复申请。'
-    next = '如需恢复资格或了解详情，请联系平台核实。'
+    next = '暂不能进入工作台。如需恢复资格，请联系平台，无需重新申请。'
   }
 
   const hasOnlineRecord = appPage.applied_at !== null
   return Object.freeze({
     status: appPage.status,
-    badge,
     tone,
     title,
-    summary,
     next,
     hasOnlineRecord,
     appliedAtText: hasOnlineRecord ? formatIsoTime(appPage.applied_at) : '',
@@ -610,7 +585,7 @@ export function useLiveApplication(options = {}) {
         clearPrivateData()
         phase.value = 'error'
         statusTitle.value = '应用状态暂未确认'
-        statusDescription.value = '请稍后点击重新加载'
+        statusDescription.value = '请稍后重试'
       }
     },
     { flush: 'sync' },
@@ -672,7 +647,7 @@ export function useLiveApplication(options = {}) {
         ...option,
         expiryDate: draft.expiryDate,
         expiryPast: Boolean(parsed && !parsed.ok),
-        expiryPreview: parsed?.ok ? '提交为北京时间 ' + parsed.displayText : '',
+        expiryPreview: parsed?.ok ? '有效期至（北京时间）' + parsed.displayText : '',
         filePaths: Object.freeze([...draft.filePaths]),
         brokenPhotos: Object.freeze({ ...draft.brokenPhotos }),
         remainingPhotos: Math.max(0, maxPhotos - draft.filePaths.length),
@@ -691,7 +666,7 @@ export function useLiveApplication(options = {}) {
       name: applyName.value.trim(),
       phone: applyPhone.value.trim(),
       mainAreaText: mainArea ? mainArea.pathLabel : '',
-      subAreasText: subAreaNames.length ? subAreaNames.join('、') : '未另选下级范围',
+      subAreasText: subAreaNames.length ? subAreaNames.join('、') : '未选',
       skills: Object.freeze(selectedApplySkills.value.map(skill => Object.freeze({
         id: skill.id,
         name: skill.name,
@@ -705,7 +680,7 @@ export function useLiveApplication(options = {}) {
   )
   const followupExpiryPast = computed(() => Boolean(followupExpiryParsed.value && !followupExpiryParsed.value.ok))
   const followupExpiryPreview = computed(() =>
-    followupExpiryParsed.value?.ok ? '提交为北京时间 ' + followupExpiryParsed.value.displayText : '',
+    followupExpiryParsed.value?.ok ? '有效期至（北京时间）' + followupExpiryParsed.value.displayText : '',
   )
   const resubmitSummary = computed(() => {
     if (!resubmitConfirmOpen.value) return null
@@ -717,7 +692,7 @@ export function useLiveApplication(options = {}) {
       nameText: name || '保持不变',
       phoneText: phone || '保持不变',
       areaText: resubmitChangeArea.value
-        ? '主地区 #' + mainId + (subIds?.ok && subIds.ids.length ? ' · 下级 #' + subIds.ids.join('、#') : ' · 无下级范围')
+        ? '主地区 #' + mainId + (subIds?.ok && subIds.ids.length ? ' · 下属地区 #' + subIds.ids.join('、#') : ' · 未选下属地区')
         : '保持不变',
     })
   })
@@ -747,7 +722,7 @@ export function useLiveApplication(options = {}) {
       clearPrivateData()
       phase.value = 'role_denied'
       statusTitle.value = '当前为服务人员身份'
-      statusDescription.value = '请返回我的页面切换为用户身份后再查看或申请服务人员入驻。'
+      statusDescription.value = '请到「我的」切换为用户身份后再申请或查看进度'
       return { ok: false }
     }
     if (freshRole?.role !== 'user' || currentBuyerRole() !== freshRole) {
@@ -793,7 +768,7 @@ export function useLiveApplication(options = {}) {
       clearPrivateData()
       phase.value = 'error'
       statusTitle.value = '应用状态暂未确认'
-      statusDescription.value = '请稍后点击重新加载'
+      statusDescription.value = '请稍后重试'
       return false
     }
     const needsProfile = !pinnedOwner || !nonEmptyText(profile.value?.user_no) ||
@@ -807,7 +782,7 @@ export function useLiveApplication(options = {}) {
         clearPrivateData()
         phase.value = 'error'
         statusTitle.value = '应用状态暂未确认'
-        statusDescription.value = '请稍后点击重新加载'
+        statusDescription.value = '请稍后重试'
         return false
       }
       if (unverifiedRenewals.value !== renewalsBefore) {
@@ -846,7 +821,7 @@ export function useLiveApplication(options = {}) {
       } else {
         phase.value = 'guest'
         statusTitle.value = '请先登录'
-        statusDescription.value = '请返回我的页面登录后查看入驻申请或申请加入。'
+        statusDescription.value = '请到「我的」登录后再申请或查看进度'
       }
       return false
     }
@@ -906,7 +881,7 @@ export function useLiveApplication(options = {}) {
       clearPrivateData()
       phase.value = 'error'
       statusTitle.value = '暂时无法读取入驻状态'
-      statusDescription.value = '请检查网络与登录状态后点击重新加载。'
+      statusDescription.value = '请检查网络和登录状态。'
       return false
     } finally {
       if (ticket === epoch) loading.value = false
@@ -919,10 +894,10 @@ export function useLiveApplication(options = {}) {
     if (!ok) {
       const saved = outcome.kind === 'apply_saved' || outcome.kind === 'resubmit_saved' || outcome.kind === 'skill_saved'
       if (phase.value === 'error') {
-        statusTitle.value = saved ? '操作已返回，进度暂未核实' : '提交结果未获确认'
+        statusTitle.value = saved ? '已提交，进度待确认' : '提交结果未获确认'
         statusDescription.value = saved
-          ? '请勿重复提交，点击重新加载查看最新进度。'
-          : '未自动重试，请勿重复提交；稍后点击重新加载核对本人申请状态。'
+          ? '请勿重复提交，请先查看申请进度。'
+          : '请勿重复提交，稍后再查看申请进度。'
       }
       return false
     }
@@ -931,72 +906,72 @@ export function useLiveApplication(options = {}) {
     let tone = 'warning'
     if (outcome.kind === 'apply_saved') {
       if (entry.value === 'existing' && applicationView.value?.status === 0) {
-        message = '入驻申请已提交，当前正在等待平台审核。'
+        message = '入驻申请已提交，请等待审核。'
         tone = 'success'
       } else {
-        message = '入驻申请已提交，已刷新最新进度，请以当前显示为准。'
+        message = '入驻申请已提交。'
         tone = 'info'
       }
     } else if (outcome.kind === 'apply_failed') {
       if (outcome.reasonKind === 'conflict') {
-        message = '入驻开放状态、协议或配置已变化，本次申请未生效，已刷新最新状态，请重新核对。'
+        message = '入驻条件或协议已变化，本次申请未生效，请重新核对。'
       } else if (outcome.reasonKind === 'session_refreshed') {
-        message = '登录状态已刷新，本次申请未自动重发，已重新读取最新状态，请核对后再操作。'
+        message = '已重新登录，申请未自动提交，请核对申请进度。'
       } else if (outcome.reasonKind === 'photo') {
-        message = '证明图片无法读取或超出要求（仅支持 JPG/PNG/WebP，总计不超过 10 MB），已刷新最新配置，请重新选择图片并确认协议后提交。'
+        message = '请重选证明照片并确认协议。仅支持 JPG、PNG 或 WebP，合计不超过 10 MB。'
       } else if (outcome.reasonKind === 'validation') {
-        message = '申请资料未通过校验，已刷新最新配置，请核对后重新确认协议并提交。'
+        message = '请核对申请资料，重新确认协议后提交。'
       } else if (outcome.reasonKind === 'role_changed') {
-        message = '身份状态已更新，本次提交未生效，已重新读取最新状态。'
+        message = '身份已变化，本次提交未生效。'
       } else if (entry.value === 'existing') {
-        message = '上次提交结果未获确认，已核对到您已有入驻申请记录，请勿重复提交。'
+        message = '已有入驻申请记录，请先核对，勿重复提交。'
       } else {
-        message = '提交结果未获确认，未自动重试。已重新读取最新状态，请核对后再决定是否重新提交。'
+        message = '提交结果待确认，请先查看进度，勿重复提交。'
       }
     } else if (outcome.kind === 'resubmit_saved') {
       if (entry.value === 'existing' && applicationView.value?.status === 0) {
-        message = '已重新提交入驻申请，当前正在等待平台审核。'
+        message = '已重新提交申请，请等待审核。'
         tone = 'success'
       } else {
-        message = '重新提交已返回，已刷新最新申请进度，请以当前显示为准。'
+        message = '已重新提交，请查看申请进度。'
         tone = 'info'
       }
     } else if (outcome.kind === 'resubmit_failed') {
       if (outcome.reasonKind === 'conflict') {
-        message = '申请状态或版本已变化，本次补交未生效，已刷新最新申请进度。'
+        message = '申请已变化，本次补交未生效，请重新核对。'
       } else if (outcome.reasonKind === 'session_refreshed') {
-        message = '登录状态已刷新，本次补交未自动重发，已刷新最新申请进度，请核对后再操作。'
+        message = '已重新登录，材料未自动补交，请核对申请进度。'
       } else if (outcome.reasonKind === 'validation') {
-        message = '补交资料未通过校验，已刷新最新申请进度，请核对后重试。'
+        message = '请核对补交的资料后重试。'
       } else if (outcome.reasonKind === 'role_changed') {
-        message = '身份状态已更新，本次补交未生效，已重新读取最新状态。'
+        message = '身份已变化，本次补交未生效。'
       } else {
-        message = '重新提交结果未获确认，未自动重试。已刷新最新申请进度，请核对后再操作。'
+        message = '补交结果待确认，请先核对申请进度。'
       }
     } else if (outcome.kind === 'skill_saved') {
       if (!outcome.reviewRequired) {
-        message = '已提交「' + outcome.skillName + '」，该项已生效，已刷新最新申请进度。'
+        message = '已提交「' + outcome.skillName + '」，该项已生效。'
         tone = 'success'
       } else if (outcome.prevStatus === 1) {
-        message = '已提交「' + outcome.skillName + '」续审材料，当前待平台审核，已刷新最新申请进度。'
+        message = '已提交「' + outcome.skillName + '」续审材料，请等待审核。'
         tone = 'info'
       } else {
-        message = '已提交「' + outcome.skillName + '」审核材料，当前待平台审核，已刷新最新申请进度。'
+        message = '已提交「' + outcome.skillName + '」审核材料，请等待审核。'
         tone = 'info'
       }
     } else if (outcome.kind === 'skill_failed') {
       if (outcome.reasonKind === 'conflict') {
-        message = '申请状态或技能版本已变化，本次提交未生效，已刷新最新申请进度。'
+        message = '申请或技能要求已变化，本次提交未生效。'
       } else if (outcome.reasonKind === 'session_refreshed') {
-        message = '登录状态已刷新，本次提交未自动重发，已刷新最新申请进度，请核对后再操作。'
+        message = '已重新登录，材料未自动提交，请核对申请进度。'
       } else if (outcome.reasonKind === 'photo') {
-        message = '证明图片无法读取或格式不符，已刷新最新申请进度，请重新选择图片后提交。'
+        message = '无法读取证明照片，请重新选择后提交。'
       } else if (outcome.reasonKind === 'validation') {
-        message = '技能材料未通过校验，已刷新最新申请进度，请核对要求后重试。'
+        message = '请核对技能材料后重试。'
       } else if (outcome.reasonKind === 'role_changed') {
-        message = '身份状态已更新，本次提交未生效，已重新读取最新状态。'
+        message = '身份已变化，本次提交未生效。'
       } else {
-        message = '提交结果未获确认，未自动重试。已刷新最新申请进度，请核对后再操作。'
+        message = '提交结果待确认，请先核对申请进度。'
       }
     }
 
@@ -1038,7 +1013,7 @@ export function useLiveApplication(options = {}) {
       if (op !== opSeq || !visible.value || unloaded.value) return false
       if (!checkSession()) return false
       if (error?.statusCode === 409) {
-        await load({ noticeMessage: '入驻协议或配置已更新，已重新读取最新状态，请重新核对。', noticeKind: 'warning' })
+        await load({ noticeMessage: '入驻协议或要求已更新，请重新核对。', noticeKind: 'warning' })
         return false
       }
       if (error?.statusCode === 403) {
@@ -1046,7 +1021,7 @@ export function useLiveApplication(options = {}) {
         return false
       }
       if (isRoleOrAccessError(error)) {
-        await load({ noticeMessage: '身份状态已更新，已重新读取最新入驻状态。', noticeKind: 'warning' })
+        await load({ noticeMessage: '身份已变化，请核对入驻进度。', noticeKind: 'warning' })
         return false
       }
       agreementError.value = '入驻协议暂时无法读取，请点击重试或刷新页面。'
@@ -1178,7 +1153,7 @@ export function useLiveApplication(options = {}) {
     if (!canEditApply()) return false
     if (!rawAgreement || !agreementView.value) {
       applyErrorField.value = 'agree'
-      applyFormError.value = '请先加载并阅读实际入驻协议后再勾选同意'
+      applyFormError.value = '请先阅读入驻协议，再勾选同意'
       return false
     }
     applyAgree.value = !applyAgree.value
@@ -1237,7 +1212,7 @@ export function useLiveApplication(options = {}) {
       const files = Array.isArray(result?.tempFiles) ? result.tempFiles : []
       const paths = files.map(item => item?.tempFilePath).filter(Boolean)
       if (!paths.length || !paths.every(isSafeLocalPhotoPath)) {
-        errMsg = '所选图片路径不可用，请重新选择'
+        errMsg = '无法读取照片，请重新选择'
       } else {
         validPaths = paths.slice(0, count)
       }
@@ -1331,9 +1306,9 @@ export function useLiveApplication(options = {}) {
   }
 
   function validateApplyForm() {
-    if (!rawOptionsPage) return { ok: false, field: 'options', message: '入驻配置已失效，请刷新后重试' }
+    if (!rawOptionsPage) return { ok: false, field: 'options', message: '入驻要求已更新，请刷新后重试' }
     if (!rawAgreement || !agreementView.value) {
-      return { ok: false, field: 'agree', message: '请先加载并阅读实际入驻协议' }
+      return { ok: false, field: 'agree', message: '请先阅读入驻协议' }
     }
     const nameCheck = validateNameInput(applyName.value)
     if (!nameCheck.ok) return { ok: false, field: 'name', message: nameCheck.message }
@@ -1346,7 +1321,7 @@ export function useLiveApplication(options = {}) {
       rawOptionsPage.areas.some(area => area.id === id && area.ancestors.includes(applyAreaId.value)),
     )
     if (!validSubIds || new Set(applyAreaIds.value).size !== applyAreaIds.value.length) {
-      return { ok: false, field: 'area', message: '下级服务范围与所选主地区不匹配，请重新选择' }
+      return { ok: false, field: 'area', message: '请选择主服务地区内的下属地区' }
     }
     if (!applySkillIds.value.length) {
       return { ok: false, field: 'skills', message: '请至少选择一项申请技能或资质' }
@@ -1374,7 +1349,7 @@ export function useLiveApplication(options = {}) {
           return {
             ok: false,
             field: 'skill-' + id,
-            message: '「' + option.name + '」有效期需不早于今日（北京时间），请重新选择',
+            message: '「' + option.name + '」请选择今天或以后的日期（北京时间）',
           }
         }
         choice.expires_at = parsed.iso
@@ -1490,7 +1465,7 @@ export function useLiveApplication(options = {}) {
       if (op !== opSeq || !visible.value || unloaded.value) return false
       if (!checkSession()) return false
       if (error?.statusCode === 404) {
-        acceptedAgreementMessage.value = '当前记录暂无可查看的原已签署入驻协议。'
+        acceptedAgreementMessage.value = '暂无已签署的入驻协议。'
         return false
       }
       if (error?.statusCode === 403) {
@@ -1498,7 +1473,7 @@ export function useLiveApplication(options = {}) {
         return false
       }
       if (isRoleOrAccessError(error)) {
-        await load({ noticeMessage: '身份状态已更新，已重新读取最新状态。', noticeKind: 'warning' })
+        await load({ noticeMessage: '身份已变化，请重新核对。', noticeKind: 'warning' })
         return false
       }
       acceptedAgreementMessage.value = '已签署协议暂时无法读取，请稍后重试。'
@@ -1581,7 +1556,7 @@ export function useLiveApplication(options = {}) {
   function validateResubmitForm() {
     const payload = { confirm: true }
     if (CONTROL_CHAR_RE.test(resubmitName.value)) {
-      return { ok: false, message: '姓名格式无效，请勿包含控制字符' }
+      return { ok: false, message: '姓名中有无法识别的字符，请重新填写' }
     }
     if (resubmitName.value.trim()) {
       const nameCheck = validateNameInput(resubmitName.value)
@@ -1589,7 +1564,7 @@ export function useLiveApplication(options = {}) {
       payload.name = nameCheck.value
     }
     if (CONTROL_CHAR_RE.test(resubmitPhone.value)) {
-      return { ok: false, message: '联系电话格式无效，请勿包含控制字符' }
+      return { ok: false, message: '电话中有无法识别的字符，请重新填写' }
     }
     if (resubmitPhone.value.trim()) {
       const phoneCheck = validatePhoneInput(resubmitPhone.value)
@@ -1598,7 +1573,7 @@ export function useLiveApplication(options = {}) {
     }
     if (resubmitChangeArea.value) {
       const mainAreaId = parsePositiveId(resubmitAreaId.value)
-      if (!mainAreaId) return { ok: false, message: '请填写有效的主服务地区编号（正整数）' }
+      if (!mainAreaId) return { ok: false, message: '请填写有效的主服务地区编号' }
       const subResult = parseAreaIdsText(resubmitAreaIdsText.value, mainAreaId)
       if (!subResult.ok) return { ok: false, message: subResult.reason }
       payload.area_id = mainAreaId
@@ -1781,7 +1756,7 @@ export function useLiveApplication(options = {}) {
     }
     if (photo && !isSafeLocalPhotoPath(photo)) {
       followupErrorField.value = 'photo'
-      followupError.value = '所选图片路径不可用，请重新选择'
+      followupError.value = '无法读取照片，请重新选择'
       return false
     }
     const form = { skill_id: rawSkill.id }
@@ -1795,7 +1770,7 @@ export function useLiveApplication(options = {}) {
       const parsed = beijingDateToExpiresAt(expiryRaw, now())
       if (!parsed.ok) {
         followupErrorField.value = 'expiry'
-        followupError.value = '有效期需不早于今日（北京时间），请重新选择'
+        followupError.value = '请选择今天或以后的日期（北京时间）'
         return false
       }
       form.expires_at = parsed.iso
@@ -1881,7 +1856,7 @@ export function useLiveApplication(options = {}) {
         clearPrivateData()
         phase.value = 'error'
         statusTitle.value = '应用状态暂未确认'
-        statusDescription.value = '请稍后点击重新加载'
+        statusDescription.value = '请稍后重试'
         return false
       }
       if (profile.value?.user_no !== saved.owner || unverifiedRenewals.value !== saved.renewal) {
@@ -1968,7 +1943,7 @@ export function useLiveApplication(options = {}) {
           freshRole,
           freshApp,
           freshOptions,
-          '返回后检测到入驻状态、协议或版本已变化，已清空原草稿与所选图片，请重新核对。',
+          '入驻要求或协议已变化，原草稿和所选照片已清空，请重新填写。',
         )
       }
 
@@ -2014,7 +1989,7 @@ export function useLiveApplication(options = {}) {
         freshRole,
         freshApp,
         null,
-        '返回后检测到申请状态、版本或技能要求已变化，已清空原草稿与所选图片，请重新核对。',
+        '申请或技能要求已变化，原草稿和所选照片已清空，请重新核对。',
       )
     } catch (error) {
       if (ticket !== epoch || !visible.value || unloaded.value) return false

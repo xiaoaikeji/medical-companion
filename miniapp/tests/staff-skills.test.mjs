@@ -632,7 +632,7 @@ test('B D05 · 返修：逐城区县表缺项不拿别城或全市回填，对�
   const missingBoth = mountSkills({ workerId: 'chen' })
   assert.equal(missingBoth.vm.regionInfo.value.auditScope, '待平台核实')
   assert.equal(missingBoth.vm.regionInfo.value.auditScopeUnverified, true)
-  assert.equal(missingBoth.vm.regionInfo.value.auditScopeNote, '未同步城市清单，以平台核准为准')
+  assert.equal(missingBoth.vm.regionInfo.value.auditScopeNote, '服务城市待平台核准')
 })
 
 test('B D05 · 返修：正常提交同步监听不误报，仅一次提醒；外部变更仍关表提醒；失权静默清空不重入', () => {

@@ -831,7 +831,7 @@ test('409 冲突、confirmation_required、断网/500/回执异常、漂移与�
   await refreshed.confirmAction()
   assert.equal(refreshed.posts('purchase').length, 0)
   assert.equal(refreshed.needsVerification.value, true)
-  assert.match(refreshed.verificationMessage.value, /未自动重发/)
+  assert.equal(refreshed.verificationMessage.value, '登录已恢复，未再次提交，请核对加时安排。')
 
   // 断网、500、畸形回执均要求人工核对，且不声称成功或延长
   for (const ambiguous of [

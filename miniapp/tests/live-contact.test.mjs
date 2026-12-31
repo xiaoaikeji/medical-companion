@@ -585,7 +585,7 @@ test('断网/500/回执异常/并发漂移与回读失败都不暗示成功且�
   assert.equal(refreshed.contactPosts().length, 0)
   assert.equal(refreshed.needsVerification.value, true)
   assert.notEqual(refreshed.noticeTone.value, 'success')
-  assert.match(refreshed.verificationMessage.value, /未自动重发/)
+  assert.equal(refreshed.verificationMessage.value, '登录已恢复，未再次提交修改，请核对联系信息。')
 
   // synthetic malformed receipt via requestOverride (bypasses projectContact to test page-layer check too)
   let firstPost = true

@@ -49,7 +49,7 @@ function unknownIds(services, ids) {
     <view class="bc-card head-card">
       <view class="bc-between head-line">
         <view class="bc-title head-title">{{ editor.title }}</view>
-        <text class="source-tag" :class="editor.source">{{ editor.sourceLabel }}</text>
+        <text v-if="editor.source !== 'none'" class="source-tag" :class="editor.source">{{ editor.sourceLabel }}</text>
       </view>
       <view class="bc-note">
         {{
@@ -81,7 +81,6 @@ function unknownIds(services, ids) {
 
     <view v-if="needsVerification" class="bc-card">
       <view class="bc-alert notice-warning" role="alert">{{ notice }}</view>
-      <view class="bc-note">系统已重新读取最新已保存排班，请核对上方内容后再决定是否继续修改。</view>
       <view class="action-row">
         <view class="bc-line action-btn" aria-role="button" hover-class="bc-press" @tap="emit('reload')">重新读取</view>
         <view class="bc-primary action-btn" aria-role="button" hover-class="bc-press" @tap="emit('acknowledge')">

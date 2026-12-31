@@ -235,7 +235,7 @@ const {
       <view class="live-hero-card" :class="'is-' + hero.tone">
         <view class="live-hero-label">{{ hero.label }}</view>
         <view class="live-hero-amount">{{ hero.amountText }}</view>
-        <view class="live-hero-note">{{ hero.note }}</view>
+        <view v-if="hero.note" class="live-hero-note">{{ hero.note }}</view>
         <view v-if="countdown" class="live-hero-note live-countdown">剩余付款时间 {{ countdown }}</view>
         <view class="live-tear" />
       </view>
@@ -243,7 +243,7 @@ const {
     <view v-else class="live-hero" :class="'is-' + hero.tone">
       <view class="live-hero-label">{{ hero.label }}</view>
       <view class="live-hero-amount">{{ hero.amountText }}</view>
-      <view class="live-hero-note">{{ hero.note }}</view>
+      <view v-if="hero.note" class="live-hero-note">{{ hero.note }}</view>
       <view v-if="countdown" class="live-hero-note live-countdown">剩余付款时间 {{ countdown }}</view>
     </view>
 
@@ -309,7 +309,7 @@ const {
         class="bc-line live-sub-btn"
         aria-role="button"
         @tap="openResult"
-      >查看结果页</view>
+      >查看支付结果</view>
       <view
         v-if="canQuery"
         class="bc-line live-sub-btn"

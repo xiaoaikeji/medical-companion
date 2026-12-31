@@ -13,7 +13,7 @@ const native = computed(() => ready.value && !loginRequired.value && !contact.va
 function open() {
   if (!ready.value) {
     checkAppAccess()
-    return uni.showToast({ title: '正在读取客服配置，请稍后再点', icon: 'none' })
+    return uni.showToast({ title: '客服暂时无法打开，请稍后再试', icon: 'none' })
   }
   if (loginRequired.value) return uni.navigateTo({ url: '/pages/ucenter/login?target=consultation' })
   openEnterpriseChat()

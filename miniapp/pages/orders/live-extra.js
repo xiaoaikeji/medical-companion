@@ -197,14 +197,14 @@ function verificationText(outcome) {
       : '订单或加时状态已变化，本次操作未生效，请核对最新安排。'
   }
   if (kind === 'session_refreshed') {
-    return '登录状态已刷新，本次操作未自动重发，请先核对最新状态。'
+    return '登录已恢复，未再次提交，请核对加时安排。'
   }
   if (kind === 'rejected') {
     return '本次操作未获通过，请核对最新加时安排后再试。'
   }
   return action === 'purchase'
-    ? '生成补款单结果待确认，未自动重试。请先核对最新加时与补款记录。'
-    : '本次操作结果待确认，未自动重试。请先核对最新加时安排。'
+    ? '补款单待确认，请先核对加时与补款记录，勿重复提交。'
+    : '结果待确认，请先核对加时安排，勿重复提交。'
 }
 
 function buildConfirmation(kind, target, plan, { fromLabel = '', requestedMinutes = null, rounded = false, phase = '' } = {}) {
@@ -824,7 +824,7 @@ export function useLiveExtra() {
     if (!minutes) {
       previewProof = null
       preview.value = null
-      formError.value = '请输入有效的正整数加时分钟数'
+      formError.value = '加时分钟数须为大于 0 的整数'
       return false
     }
     if (!overtime.value?.expectedEndIso) {
@@ -867,7 +867,7 @@ export function useLiveExtra() {
       else if (error?.statusCode === 400 || error?.statusCode === 422) {
         formError.value = '当前加时时长暂不可试算，请调整分钟数或刷新状态后重试'
       } else {
-        formError.value = '试算结果暂未获确认，请重新获取试算或刷新状态'
+        formError.value = '暂时无法确认费用，请重新试算或刷新'
       }
     } finally {
       if (op === operationId && ctx.current()) previewing.value = false

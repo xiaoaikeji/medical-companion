@@ -240,12 +240,12 @@ function classifyImpact(o, workerId) {
   return {
     category: 'payment_hold',
     categoryLabel: '付款待核实',
-    kindLabel: '付款占位复核',
+    kindLabel: '核实付款结果',
     tone: 'hold',
     timeText: formatSpanText(sMs, eMs),
     serviceName: '',
     no: '',
-    note: '付款结果未明，不展示订单详情，由客服复核',
+    note: '请等待客服核实，期间保留该时段',
   }
 }
 
@@ -259,7 +259,7 @@ function classifyCase(c) {
   if (c.kind === '撤回邀请') {
     return { category: 'invite', categoryLabel: '待接邀请', kindLabel: '撤回邀请', tone: 'warn' }
   }
-  return { category: 'payment_hold', categoryLabel: '付款待核实', kindLabel: c.kind || '付款占位复核', tone: 'hold' }
+  return { category: 'payment_hold', categoryLabel: '付款待核实', kindLabel: c.kind || '核实付款结果', tone: 'hold' }
 }
 
 const bRangeError = computed(() => {

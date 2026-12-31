@@ -353,7 +353,7 @@ export function useLivePay() {
       if (payMode.value === 'pay') pendingGuard = orderScope(ctx.target)
       uncertain.value = true
       noticeTone.value = 'warning'
-      notice.value = '本次操作已结束，暂时无法打开结果页，请刷新核对最新订单状态'
+      notice.value = '暂时无法查看支付结果，请刷新订单状态'
     })
   }
 
@@ -443,7 +443,7 @@ export function useLivePay() {
         tone: 'waiting',
         label: flightKind.value === 'cover' ? '权益结清确认中' : '付款结果核对中',
         amountText: x.dueText,
-        note: flightKind.value === 'cover' ? '正在核对权益，请勿重复提交。' : '正在核对结果，请勿重复支付。',
+        note: flightKind.value === 'cover' ? '请勿重复提交。' : '请勿重复支付。',
       }
     }
     if (expired.value) {
@@ -451,7 +451,7 @@ export function useLivePay() {
         tone: 'waiting',
         label: '付款时间已到',
         amountText: x.dueText,
-        note: '请查询原单付款结果或刷新状态，勿重复支付。',
+        note: '请先查询付款结果，勿重复支付。',
       }
     }
     if (uncertain.value) {
@@ -459,7 +459,7 @@ export function useLivePay() {
         tone: 'waiting',
         label: '结果待核实',
         amountText: x.dueText,
-        note: supportsQuery.value ? '请先查询付款结果或刷新原订单，勿重复支付。' : '请先刷新原订单核对最新状态，勿重复提交。',
+        note: supportsQuery.value ? '请先查询付款结果，勿重复支付。' : '请先刷新订单，勿重复提交。',
       }
     }
     if (payMode.value === 'pay') {
@@ -467,7 +467,7 @@ export function useLivePay() {
         tone: 'pay',
         label: '应付金额',
         amountText: x.dueText,
-        note: '请核对订单和金额。',
+        note: '',
       }
     }
     if (payMode.value === 'cover') {
@@ -475,7 +475,7 @@ export function useLivePay() {
         tone: 'cover',
         label: '现金应付',
         amountText: x.dueText,
-        note: '本单无需付款，请确认使用权益。',
+        note: '使用权益，无需微信支付。',
       }
     }
     if (payMode.value === 'query') {
@@ -484,7 +484,7 @@ export function useLivePay() {
         tone: 'waiting',
         label: heading,
         amountText: x.dueText,
-        note: supportsQuery.value ? '请勿重复支付，可查询原单付款结果或刷新状态。' : '请勿重复支付，当前金额待核实，请刷新或返回订单查看。',
+        note: supportsQuery.value ? '请先查询付款结果，勿重复支付。' : '金额待核实，请刷新订单，勿重复支付。',
       }
     }
     if (payMode.value === 'settled') {
@@ -493,7 +493,7 @@ export function useLivePay() {
           tone: 'success',
           label: '原单已支付',
           amountText: x.paidText,
-          note: x.showRefundRow ? '退款状态：' + x.refund + '，请以订单详情为准。' : '当前订单已完成现金支付，无需再次付款。',
+          note: x.showRefundRow ? x.refund + '，可在订单详情查看。' : '无需再次付款。',
         }
       }
       if (x.coveredConfirmed) {
@@ -501,14 +501,14 @@ export function useLivePay() {
           tone: 'success',
           label: '权益已结清',
           amountText: x.dueText,
-          note: x.showRefundRow ? '退款状态：' + x.refund + '，请以订单详情为准。' : '本单已按权益结清，不产生现金支付。',
+          note: x.showRefundRow ? x.refund + '，可在订单详情查看。' : '无需现金支付。',
         }
       }
       return {
         tone: 'waiting',
         label: '金额待核实',
         amountText: x.dueText,
-        note: '订单状态已更新，请刷新或查看结果页核对金额。',
+        note: '请刷新订单核对金额，勿重复支付。',
       }
     }
     if (payMode.value === 'closed') {
@@ -516,7 +516,7 @@ export function useLivePay() {
         tone: 'closed',
         label: '交易已关闭',
         amountText: x.dueText,
-        note: '本单未完成付款，当前不可继续支付。',
+        note: '本单未付款，无法继续支付。',
       }
     }
     if (x.statusCode === 'coordinating') {
@@ -524,30 +524,30 @@ export function useLivePay() {
         tone: 'waiting',
         label: '待客服协调',
         amountText: x.dueText,
-        note: '方案与金额确认前暂不收费，也不可结清。',
+        note: '方案和金额确认前暂不收费。',
       }
     }
     if (!x.hasAmount) {
       return {
         tone: 'waiting',
-        label: '金额待确定',
+        label: '应付金额',
         amountText: '待确定',
-        note: '原单金额尚未确定，不能发起支付或权益结清。',
+        note: '暂时无法付款或使用权益。',
       }
     }
     if (x.statusCode === 'pending_settlement') {
       return {
         tone: 'waiting',
-        label: '暂不可权益结清',
+        label: '暂时无法使用权益',
         amountText: x.dueText,
-        note: '当前金额或支付状态不符合零元权益结清条件，请返回订单核对。',
+        note: '请返回订单核对金额和支付状态。',
       }
     }
     return {
       tone: 'waiting',
       label: x.status,
       amountText: x.dueText,
-      note: '当前订单不支持发起付款或权益结清，请返回订单详情查看。',
+      note: '暂时无法付款或使用权益，请查看订单详情。',
     }
   })
   const statusText = computed(() => reloading.value ? '正在刷新订单状态…' : rereadStatus.value || scope.message.value)
@@ -563,7 +563,7 @@ export function useLivePay() {
       title: '确认支付本单',
       confirmLabel: '微信支付',
       cancelLabel: '暂不支付',
-      note: '确认后将打开微信支付。付款后请核对订单状态。',
+      note: '请核对订单和金额，确认后将打开微信支付。',
       items: Object.freeze([
         Object.freeze({ label: '服务项目', value: x.name }),
         Object.freeze({ label: '订单号', value: x.no }),
@@ -653,23 +653,23 @@ export function useLivePay() {
       if (outcome.kind === 'queried') {
         noticeTone.value = payMode.value === 'settled' ? 'success' : 'warning'
         notice.value = payMode.value === 'settled'
-          ? '已刷新最新订单状态，请核对支付结果。'
+          ? '订单已刷新，请核对支付结果。'
           : payMode.value === 'closed'
-            ? '已刷新最新订单状态，本单已关闭。'
+            ? '交易已关闭。'
             : unlocked
-              ? '已核实原单尚未付款，如需继续请重新确认支付。'
-              : '已查询并刷新原订单，当前仍未确认付款完成，请勿重复支付。'
+              ? '已核实尚未付款，可重新确认支付。'
+              : '付款结果仍待核实，请勿重复支付。'
       } else if (outcome.kind === 'conflict') {
         noticeTone.value = 'warning'
         notice.value = expired.value
-          ? '付款时间已到，已刷新原订单，请以当前状态为准。'
-          : '订单状态或版本已变化，已为您刷新最新订单。'
+          ? '付款时间已到，订单已刷新。'
+          : '订单有变动，已刷新。'
       } else {
         retryUnlock = null
         payTarget = null
         uncertain.value = true
         noticeTone.value = 'warning'
-        notice.value = '付款结果待核实，请查看最新订单。'
+        notice.value = '付款结果待核实，请勿重复支付。'
       }
 
       if (outcome.kind === 'queried' && !unlocked && payMode.value === 'pay') {
@@ -685,8 +685,8 @@ export function useLivePay() {
       }
     } else if (scope.failed.value) {
       rereadStatus.value = outcome.kind === 'conflict'
-        ? '订单版本已变化，暂时无法读取最新状态，请重新加载'
-        : '查询后暂时无法读取最新订单状态，请重新加载确认'
+        ? '订单有变动，请重新加载'
+        : '暂时无法确认付款结果，请重新加载'
     }
   }
 
@@ -749,13 +749,13 @@ export function useLivePay() {
         uncertain.value = true
         noticeTone.value = 'warning'
         if (caught?.statusCode === 409) {
-          notice.value = '订单状态或版本已变化，未自动重试，请刷新核对最新状态'
+          notice.value = '订单有变动，未自动重试，请刷新核对'
         } else if (caught?.code === 'confirmation_required') {
-          notice.value = '登录状态已刷新，本次操作未自动重发，请先刷新核对原订单状态'
+          notice.value = '登录已恢复，未自动重发，请刷新核对订单'
         } else if (kind === 'cover') {
-          notice.value = '权益结清结果暂未确认，未自动重试，请刷新核对原订单状态'
+          notice.value = '权益结清结果待核实，未自动重试，请刷新订单'
         } else {
-          notice.value = '付款结果暂未确认，未自动重试，请刷新状态或查询付款结果'
+          notice.value = '付款结果待核实，未自动重试，请先查询'
         }
         return
       }
@@ -977,18 +977,18 @@ export function useLiveResult() {
         return {
           tone: 'waiting',
           heading: '支付金额待核实',
-          note: '请刷新或返回订单详情核对金额。',
+          note: '请刷新订单核对金额，勿重复支付。',
           canQueryPayment: false,
         }
       }
       const isCancelledOrRefunded = x.statusCode === 'cancelled' || x.showRefundRow
       const refundSuffix = x.showRefundRow
-        ? '退款状态：' + x.refund + (x.hasRefunded ? '（已退 ' + x.refundedText + '）' : '') + '。'
+        ? x.refund + (x.hasRefunded ? '（已退 ' + x.refundedText + '）' : '') + '。'
         : ''
       return {
         tone: 'success',
         heading: isCancelledOrRefunded ? '原单已支付' : '支付成功',
-        note: '当前订单状态：' + x.status + '。' + refundSuffix,
+        note: '订单' + x.status + '。' + refundSuffix,
         canQueryPayment: false,
       }
     }
@@ -997,18 +997,18 @@ export function useLiveResult() {
         return {
           tone: 'waiting',
           heading: '权益状态待核实',
-          note: '请刷新或返回订单详情核对金额。',
+          note: '请刷新订单核对金额，勿重复提交。',
           canQueryPayment: false,
         }
       }
       const isCancelledOrRefunded = x.statusCode === 'cancelled' || x.showRefundRow
       const refundSuffix = x.showRefundRow
-        ? '退款状态：' + x.refund + (x.hasRefunded ? '（已退 ' + x.refundedText + '）' : '') + '。'
+        ? x.refund + (x.hasRefunded ? '（已退 ' + x.refundedText + '）' : '') + '。'
         : ''
       return {
         tone: 'success',
-        heading: isCancelledOrRefunded ? '原单已权益结清' : '权益已结清',
-        note: '本单按权益结清，非现金支付。订单状态：' + x.status + '。' + refundSuffix,
+        heading: isCancelledOrRefunded ? '原单权益已结清' : '权益已结清',
+        note: '非现金支付，订单' + x.status + '。' + refundSuffix,
         canQueryPayment: false,
       }
     }
@@ -1016,7 +1016,7 @@ export function useLiveResult() {
       return {
         tone: 'closed',
         heading: '交易已关闭',
-        note: '本单未完成付款，已关闭。',
+        note: '本单未付款，无法继续支付。',
         canQueryPayment: false,
       }
     }
@@ -1024,7 +1024,7 @@ export function useLiveResult() {
       return {
         tone: 'waiting',
         heading: '付款结果核实中',
-        note: x.isPositiveAmount ? '请勿重复支付，可点击查询付款结果或稍后刷新。' : '当前金额待核实，请刷新或返回订单详情查看。',
+        note: x.isPositiveAmount ? '请先查询付款结果，勿重复支付。' : '金额待核实，请刷新订单，勿重复支付。',
         canQueryPayment: x.isPositiveAmount,
       }
     }
@@ -1032,7 +1032,7 @@ export function useLiveResult() {
       return {
         tone: 'waiting',
         heading: '款项待核账',
-        note: x.isPositiveAmount ? '付款结果存在待核对记录，请勿重复支付，可查询付款结果或返回订单查看。' : '付款结果待核账，请刷新或返回订单详情核对。',
+        note: x.isPositiveAmount ? '请先查询付款结果，勿重复支付。' : '请刷新订单核对，勿重复支付。',
         canQueryPayment: x.isPositiveAmount,
       }
     }
@@ -1040,7 +1040,7 @@ export function useLiveResult() {
       return {
         tone: 'waiting',
         heading: '待权益结清',
-        note: '本单尚未完成权益结清，如需继续确认，请返回订单详情处理。',
+        note: '请返回订单详情确认使用权益。',
         canQueryPayment: false,
       }
     }
@@ -1048,8 +1048,8 @@ export function useLiveResult() {
       tone: 'waiting',
       heading: x.statusCode === 'pending_payment' ? '尚未支付' : '未支付',
       note: x.statusCode === 'pending_payment' && x.isPositiveAmount
-        ? '如果微信已扣款，请先查询付款结果，避免重复支付。'
-        : '当前订单状态：' + x.status + '，请返回订单详情核对。',
+        ? '若微信已扣款，请先查询结果，勿重复支付。'
+        : '订单' + x.status + '，请返回订单详情核对。',
       canQueryPayment: x.statusCode === 'pending_payment' && x.isPositiveAmount,
     }
   })
@@ -1078,21 +1078,21 @@ export function useLiveResult() {
         const done = order.value?.paidConfirmed || order.value?.coveredConfirmed
         noticeTone.value = done ? 'success' : 'warning'
         notice.value = done
-          ? '已刷新最新订单状态。'
+          ? '订单状态已刷新。'
           : order.value?.paymentCode === 'closed'
-            ? '已刷新最新订单状态，交易已关闭。'
-            : '已查询并刷新原订单，请以当前订单状态为准。'
+            ? '交易已关闭。'
+            : '已查询，请核对订单状态。'
       } else if (kind === 'conflict') {
         noticeTone.value = 'warning'
-        notice.value = '订单状态或版本已变化，已为您刷新最新订单。'
+        notice.value = '订单有变动，已刷新。'
       } else {
         noticeTone.value = 'warning'
-        notice.value = '付款结果待核实，请查看最新订单。'
+        notice.value = '付款结果待核实，请勿重复支付。'
       }
     } else if (scope.failed.value) {
       rereadStatus.value = kind === 'conflict'
-        ? '订单版本已变化，暂时无法读取最新状态，请重新加载'
-        : '查询后暂时无法读取最新订单状态，请重新加载确认'
+        ? '订单有变动，请重新加载'
+        : '暂时无法确认付款结果，请重新加载'
     }
   }
 

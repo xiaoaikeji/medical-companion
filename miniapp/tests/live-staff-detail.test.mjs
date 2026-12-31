@@ -566,7 +566,7 @@ test('double tap sends only one write and failures lock repeated writes until fr
   assert.equal(conflict.canRespond.value, false)
   assert.equal(conflict.openAccept(), false)
   assert.doesNotMatch(conflict.notice.value, /PRIVATE_SERVER_MSG/)
-  assert.match(conflict.notice.value, /版本已变化|状态或版本/)
+  assert.equal(conflict.notice.value, '邀请已变化，本次回复未生效，请刷新或返回工作台核对。')
 
   await conflict.reload()
   assert.equal(conflict.canRespond.value, true)

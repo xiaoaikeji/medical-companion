@@ -111,7 +111,7 @@ const {
         v-model="value"
         placeholder="区县、街道及详细地址"
       />
-      <view class="bc-note">仅用于这次上门。订单提交后，微信地址的更改不影响原单。</view>
+      <view class="bc-note">下单后，修改微信地址不会更改本单地址。</view>
     </view>
     <template v-else>
       <view class="bc-card">
@@ -129,7 +129,6 @@ const {
         ><view class="bc-title">其他医院</view>
         <textarea v-if="secondAppearance || thirdAppearance" class="bc-input manual long-entry" :cursor-spacing="130" auto-height maxlength="140" v-model="value" placeholder="填写医院全名及院区" />
         <input v-else class="bc-input manual" :cursor-spacing="120" v-model="value" placeholder="填写医院全名及院区" />
-        <view class="bc-note">仅用于本单，不加入医院库。未明确区县时只匹配全市人员。</view>
       </view>
     </template>
     <view class="bc-bar"
@@ -170,7 +169,7 @@ const {
         v-model="value"
         placeholder="区县、街道及详细地址"
       />
-      <view class="bc-note">仅用于这次上门。订单提交后，微信地址的更改不影响原单。</view>
+      <view class="bc-note">下单后，修改微信地址不会更改本单地址。</view>
     </view>
     <template v-else>
       <view class="bc-card">
@@ -203,7 +202,6 @@ const {
         ><view class="bc-title">其他医院</view>
         <textarea v-if="secondAppearance || thirdAppearance" class="bc-input manual long-entry" :cursor-spacing="130" auto-height maxlength="100" v-model="value" placeholder="填写医院全名及院区" />
         <input v-else class="bc-input manual" :cursor-spacing="120" maxlength="100" v-model="value" placeholder="填写医院全名及院区" />
-        <view class="bc-note">仅用于本单，不加入医院库。未明确区县时只匹配全市人员。</view>
       </view>
     </template>
     <view v-if="home || canManualHospital" class="bc-bar"

@@ -10,7 +10,6 @@ import { familyError, saveFamily, canRemove, familyHint } from '@/utils/family.j
 const valid = privatePage()
 const editing = false
 const hasPhone = false
-const editTheme = computed(() => thirdAppearance.value ? 'care-third' : '')
 // #endif
 const panel = ref('')
 const message = ref('')
@@ -208,7 +207,6 @@ function remove(confirmed = false) {
 }
 // #endif
 // #ifndef PEIZHEN_PREVIEW
-const editTheme = ''
 import { useFamilyDirectory } from './directory.js'
 import { familyHint } from '@/utils/family-hint.js'
 
@@ -342,7 +340,7 @@ function toggleContact() {
             v-model="form.phone"
             confirm-type="done"
             :cursor-spacing="120"
-            placeholder="选填，可不留手机"
+            placeholder="选填"
             placeholder-style="color:#726f6b"
           />
         </view>
@@ -533,13 +531,13 @@ function toggleContact() {
   <view v-if="!valid" class="care-page bc care-empty-screen care-safe-end" :class="{ 'care-second': secondAppearance, 'care-third': thirdAppearance }">
     <view class="care-header"><custom-page-header :inverse="!secondAppearance && !thirdAppearance" back :title="editTitle" /></view>
     <custom-page-status fill class="care-empty-panel" theme-class="care-state" :title="status"
-      :kind="failed ? 'error' : (secondAppearance || thirdAppearance) ? 'lock' : 'page'"
+      :kind="failed ? 'error' : 'page'"
       :primary="failed ? '重新加载' : ''" @primary="reload" />
   </view>
   <!-- #endif -->
-  <view class="care-page bc" :class="editTheme" v-else-if="valid">
+  <view class="care-page bc" :class="{ 'care-second': secondAppearance, 'care-third': thirdAppearance }" v-else-if="valid">
     <view class="care-header"
-      ><custom-page-header :inverse="!editTheme" back :title="editTitle"
+      ><custom-page-header :inverse="!secondAppearance && !thirdAppearance" back :title="editTitle"
     /></view>
     <view class="bc-card">
       <view class="bc-title">基础信息</view>
@@ -572,7 +570,7 @@ function toggleContact() {
       </view>
       <!-- #endif -->
       <view v-if="!hasPhone" class="bc-row"
-        >联系电话<input :cursor-spacing="120" password v-model="form.phone" type="number" placeholder="选填，可不留手机"
+        >联系电话<input :cursor-spacing="120" password v-model="form.phone" type="number" placeholder="选填"
       /></view>
     </view>
     <view class="bc-card">
@@ -626,7 +624,7 @@ function toggleContact() {
     <view class="bc-bar"
       ><view class="bc-primary bc-grow save" @tap="save(false)">{{ saveTitle }}</view></view
     >
-    <custom-panel v-if="panel" :sensitive="sensitive" :second="false" :title="panel === '重名' ? '已有同名档案' : panel + '档案'" @close="closePanel">
+    <custom-panel v-if="panel" :sensitive="sensitive" :second="!!secondAppearance" :title="panel === '重名' ? '已有同名档案' : panel + '档案'" @close="closePanel">
       <!-- #ifdef PEIZHEN_PREVIEW -->
       <template v-if="thirdAppearance && (panel === '重名' || panel === '同名并更换本人')">
         <view v-for="person in matches" :key="person.id" class="bc-row existing" @tap="pickExisting(person.id)">

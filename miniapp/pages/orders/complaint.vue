@@ -207,7 +207,7 @@ const {
           placeholder="请说明经过和诉求（不含手机号或证件号）"
         />
         <view class="bc-between live-meta">
-          <view class="bc-note">本次只提交文字投诉，不会发起退款。</view>
+          <view class="bc-note">投诉不会自动申请退款。</view>
           <text class="live-count">{{ textLength }}/300</text>
         </view>
         <view v-if="formError" class="bc-alert">{{ formError }}</view>
@@ -285,11 +285,11 @@ const {
             <view class="live-summary-head">{{ pendingAction.type }}</view>
             <view class="live-summary-body">{{ pendingAction.description }}</view>
           </view>
-          <view class="bc-note">确认提交这笔订单的投诉？提交后不会自动退款。</view>
+          <view class="bc-note">提交投诉不会自动退款。</view>
         </template>
         <template v-else>
           <view class="application">{{ pendingAction.type }} · {{ pendingAction.no }}</view>
-          <view class="bc-note">将保留处理记录，确认撤销本次投诉吗？</view>
+          <view class="bc-note">撤销后会保留处理记录。</view>
         </template>
         <view class="bc-between live-confirm-bar">
           <view class="bc-line bc-grow" aria-role="button" @tap="cancelConfirm">取消</view>

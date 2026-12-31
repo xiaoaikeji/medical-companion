@@ -4,7 +4,7 @@ import { careIcons } from '@/config/care-icons.js'
 
 const props = defineProps({
   theme: { type: String, required: true },
-  account: Object, epoch: String, ready: Boolean, familyReady: Boolean,
+  account: Object, epoch: String, ready: Boolean,
   benefits: Array, links: Array, walletEntry: Boolean, staffLabel: String, roleShortcut: Boolean,
   back: Boolean, showBar: Boolean, saving: Boolean, binding: Boolean,
   actions: { type: Array, default: () => [] }, recovery: Boolean,
@@ -110,11 +110,11 @@ const orderLinks = [
         </view>
       </view>
 
-      <view v-if="ready && theme !== 'B'" class="section items">
-        <view v-if="familyReady" class="mi family" hover-class="touch" aria-role="button" @tap="emit('family')">
+      <view v-if="ready" class="section items">
+        <view class="mi family" :class="{ end: theme === 'B' }" hover-class="touch" aria-role="button" @tap="emit('family')">
           <image class="art" src="/static/care/tabbar/b-profile.svg" /><text class="mn">常用就诊人</text>
         </view>
-        <view class="mi saved end" hover-class="touch" aria-role="button" @tap="emit('saved')">
+        <view v-if="theme !== 'B'" class="mi saved end" hover-class="touch" aria-role="button" @tap="emit('saved')">
           <image class="art" :src="careIcons.favorite" /><text class="mn">我的收藏</text>
         </view>
       </view>

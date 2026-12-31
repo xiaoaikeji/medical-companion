@@ -97,7 +97,7 @@ export function useLivePurchase() {
     if (at !== epoch || !visible || !guard()) return false
     if (configurationStatus.value === 'ready') return true
     proof = null
-    status('error', '应用状态暂未确认', '请稍后重试')
+    status('error', '小程序加载失败，请稍后重试')
     return false
   }
   const lost = error => error?.statusCode === 403 || error?.code === 'role_changed'
@@ -224,7 +224,7 @@ export function useLivePurchase() {
     if (!fresh(at)) return
     const row = page.items[0]
     if (!row || row.id !== id || (number && row.number !== number)) {
-      return status('missing', '未找到该购买记录', '请到购买记录中核对')
+      return status('missing', '未找到该购买记录', '请核对购买账号和订单')
     }
     resume = { id, number: row.number }
     target = { id, number: row.number, due: row.due, state: row.state, name: row.title ?? row.name }
@@ -241,7 +241,7 @@ export function useLivePurchase() {
     const at = epoch
     if (!kind) return status('blocked', '链接无效，请返回后重新进入')
     if (!guard()) return
-    if (!signedIn.value) return status('guest', '请先登录', '返回“我的”页面登录后再购买')
+    if (!signedIn.value) return status('guest', '请到「我的」登录后再购买')
     try {
       // 先等原写入结束，避免刷新配置打断收银台后的核对。
       if (writing) {
@@ -277,7 +277,7 @@ export function useLivePurchase() {
     } catch (error) {
       if (at !== epoch || !visible) return
       if (lost(error)) return block()
-      if (guard()) status('error', '暂时无法读取', failureText(error))
+      if (guard()) status('error', failureText(error))
     }
   }
   // 改变任何选择都作废原报价。
@@ -380,7 +380,7 @@ export function useLivePurchase() {
     }
     if (finished) return succeed(finished)
     target = { id: result.id, number: result.number, due: result.due, state: result.state, name }
-    showPurchase('订单已提交，确认金额后再点击支付')
+    showPurchase('订单已提交，请核对金额后付款')
   }
   async function pay() {
     if (view.value.stage !== 'purchase' || !target || !purchaseCard(kind, target, mustQuery).canPay) return

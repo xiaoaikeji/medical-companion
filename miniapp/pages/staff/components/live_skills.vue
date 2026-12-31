@@ -128,7 +128,7 @@ const emit = defineEmits([
     <view class="bc-card ls-card">
       <view class="ls-section-head">
         <text class="bc-title ls-title">技能与资质</text>
-        <text class="ls-section-sub">{{ skills.length ? skills.length + ' 项记录' : '暂无记录' }}</text>
+        <text v-if="skills.length" class="ls-section-sub">{{ skills.length }} 项记录</text>
       </view>
 
       <view v-if="!skills.length" class="ls-empty">
@@ -153,11 +153,10 @@ const emit = defineEmits([
           </view>
 
           <view class="ls-block ls-status-block">
-            <view class="ls-block-label">当前状态</view>
             <view class="ls-badges">
               <text class="ls-badge" :class="item.statusTone">{{ item.statusLabel }}</text>
               <text class="ls-badge" :class="item.effectiveTone">{{ item.effectiveLabel }}</text>
-              <text v-if="!item.enabled" class="ls-badge muted">能力未启用</text>
+              <text v-if="!item.enabled" class="ls-badge muted">未启用</text>
             </view>
             <view class="ls-expiry">{{ item.expiresAtText }}</view>
             <view class="ls-note">{{ item.statusNote }}</view>
@@ -165,7 +164,7 @@ const emit = defineEmits([
           </view>
 
           <view v-if="item.canSubmit && item.requirements" class="ls-block ls-rules-block">
-            <view class="ls-block-label">本次提交规则</view>
+            <view class="ls-block-label">提交要求</view>
             <view class="ls-rule-chips">
               <text class="ls-rule-chip">{{ item.requirements.reviewLabel }}</text>
               <text class="ls-rule-chip">{{ item.requirements.proofLabel }}</text>
@@ -177,12 +176,10 @@ const emit = defineEmits([
             <view class="ls-block-label">续审进度</view>
             <view class="ls-renewal-title">{{ item.renewal.label }}</view>
             <view v-if="item.renewal.reason" class="ls-reason" role="alert">退回原因：{{ item.renewal.reason }}</view>
-            <view class="ls-note">{{ item.renewal.note }}</view>
+            <view v-if="item.renewal.note" class="ls-note">{{ item.renewal.note }}</view>
           </view>
         </view>
       </view>
-
-      <view class="bc-note ls-foot">续证通过并生效后，才会更新原资质。</view>
     </view>
 
     <view class="bc-card ls-card">
@@ -207,7 +204,7 @@ const emit = defineEmits([
               <text class="ls-pref-key">本人意愿：</text>
               <text class="ls-pref-val" :class="{ on: item.accepting }">{{ item.preferenceLabel }}</text>
             </view>
-            <view class="ls-note" :class="{ danger: item.blocked }">{{ item.note }}</view>
+            <view v-if="item.note" class="ls-note" :class="{ danger: item.blocked }">{{ item.note }}</view>
           </view>
           <view
             v-if="item.canChange"
@@ -301,7 +298,7 @@ const emit = defineEmits([
               />
               <view v-else class="ls-photo-thumb ls-photo-fallback" aria-hidden="true">已选</view>
               <view class="ls-photo-copy">
-                <view class="ls-photo-title">{{ draftPhotoBroken ? '预览暂不可用，可重新选择' : '已选择本次待上传图片' }}</view>
+                <view class="ls-photo-title">{{ draftPhotoBroken ? '预览暂不可用，可重新选择' : '已选择证明图片' }}</view>
                 <view class="ls-photo-sub">{{ pickingPhoto ? '正在打开相册…' : '仅在提交时上传，不保存在本地' }}</view>
               </view>
               <text class="ls-photo-act">重选</text>
@@ -356,7 +353,7 @@ const emit = defineEmits([
 
         <view class="bc-note ls-sheet-tip">
           <template v-if="activeSkill.requirements && !activeSkill.requirements.reviewRequired">
-            此项免审。{{ activeSkill.effective ? '未填新可选材料不会移除原已生效记录。' : '' }}
+            此项免审。{{ activeSkill.effective ? '不补充选填材料也会保留原有记录。' : '' }}
           </template>
           <template v-else>
             审核通过并生效前，原资质和有效期不变。

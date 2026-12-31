@@ -34,7 +34,7 @@ const AVAILABILITY_META = Object.freeze({
     actionLabel: '暂停接单',
     targetStatus: 4,
     targetLabel: '休息中',
-    note: '当前正常接收新派单。切换为休息中不会退出登录，也不会取消或放弃已接服务订单。',
+    note: '暂停接单不影响登录和已接订单。',
   }),
   4: Object.freeze({
     status: 4,
@@ -43,7 +43,7 @@ const AVAILABILITY_META = Object.freeze({
     actionLabel: '恢复接单',
     targetStatus: 1,
     targetLabel: '接单中',
-    note: '当前暂停接收新派单，已接服务订单仍可正常查看与履约。',
+    note: '休息期间不接新单，已接订单仍可查看和办理。',
   }),
 })
 
@@ -51,27 +51,27 @@ const PREVIEW_KIND_META = Object.freeze({
   invited: Object.freeze({
     label: '待接邀请',
     tone: 'warn',
-    note: '已发给你的派单邀请，提交请假后待平台跟进处理',
+    note: '提交请假后由平台跟进',
   }),
   accepted: Object.freeze({
     label: '已接服务',
     tone: 'orange',
-    note: '已分配服务，提交后仍保留原安排，待客服核实',
+    note: '提交后保留原安排，等待客服核实',
   }),
   serving: Object.freeze({
     label: '服务中',
     tone: 'danger',
-    note: '服务已开始，需由客服核实并协调交接',
+    note: '需由客服核实并协调交接',
   }),
   held: Object.freeze({
-    label: '付款暂留',
+    label: '等待付款',
     tone: 'hold',
-    note: '待完成支付占位时段，不展示订单详情',
+    note: '下单人付款前暂时保留该时段',
   }),
   payment_unknown: Object.freeze({
     label: '付款待核实',
     tone: 'hold',
-    note: '付款结果待核实，不展示订单详情，由客服复核',
+    note: '由客服核实付款结果',
   }),
 })
 
@@ -683,7 +683,7 @@ export function useLiveStaffLeave(options = {}) {
         code: 'missing',
         retryable: true,
         title: '未找到本轮服务安排',
-        description: '当前服务安排不存在、已改派、已结束或派单轮次已失效，请返回工作台查看最新列表。',
+        description: '本次安排可能已改派、已结束或已失效，请返回工作台核对。',
       })
       loadCompletedCount += 1
       return
@@ -737,7 +737,7 @@ export function useLiveStaffLeave(options = {}) {
   )
   const error = computed(() =>
     scope.error.value ||
-    (invalidQuery.value ? '页面参数无效，仅支持无参数进入请假页，或携带完整的 12 位订单号与派单轮次进入退出申请页。' : '') ||
+    (invalidQuery.value ? '请从工作台进入请假页，或在服务单详情中申请退出。' : '') ||
     (terminalError.value ? terminalError.value.description : ''),
   )
   const canRetry = computed(() => {
@@ -846,7 +846,7 @@ export function useLiveStaffLeave(options = {}) {
           noticeTone.value = 'success'
           notice.value = outcome.expectedStatus === 4
             ? '已切换为休息中，当前暂停接收新派单；已接订单与登录状态不受影响。'
-            : '已恢复为接单中，当前身份状态已刷新。'
+            : '已恢复接单。'
         } else {
           noticeTone.value = 'warning'
           notice.value = '当前接单状态与本次修改不一致，请核对。'
@@ -996,7 +996,7 @@ export function useLiveStaffLeave(options = {}) {
       const result = await ctx.request(previewStaffLeave, { start_at: startAt, end_at: endAt })
       if (myPreview !== previewSeq || myLoad !== loadSeq || activeContext(ctx) !== ctx) return false
       if (!isRecord(result) || result.start_at !== startAt || result.end_at !== endAt) {
-        leaveFormError.value = '预览返回时段与所选不一致，请重新预览'
+        leaveFormError.value = '预览时段与所选时间不一致，请重新预览'
         return false
       }
       const projected = projectPreview(result)
@@ -1052,7 +1052,7 @@ export function useLiveStaffLeave(options = {}) {
       ]),
       note: targetStatus === 4
         ? '仅暂停接收新派单，不会退出登录，也不会取消或退出已接订单。'
-        : '恢复后将重新进入可接新派单状态，系统会同步刷新当前身份。',
+        : '恢复后可以接收新派单。',
     })
     return true
   }
@@ -1172,7 +1172,7 @@ export function useLiveStaffLeave(options = {}) {
       danger: true,
       rows: Object.freeze([
         Object.freeze({ label: '订单号', value: route.number }),
-        Object.freeze({ label: '派单轮次', value: route.attempt_no }),
+        Object.freeze({ label: '派单编号', value: route.attempt_no }),
         Object.freeze({ label: '当前状态', value: exitOrder.value?.statusLabel || '' }),
         Object.freeze({ label: '退出原因', value: validated.value }),
       ]),

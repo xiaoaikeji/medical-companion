@@ -25,7 +25,7 @@ async function fromList(page, replies = [], record = page === 'documents' ? docu
   return { ...ctx, index, view }
 }
 
-test('证件管理及删除仅接原外观 A 入口，正式页面无预览样例、证件原文或订单授权操作', () => {
+test('三套外观的证件管理及删除入口均无预览样例、证件原文、恢复或订单授权操作', () => {
   const index = formal('pages/family/index.vue')
   const edit = formal('pages/family/edit.vue')
   const docs = formal('pages/family/documents.vue')
@@ -33,7 +33,48 @@ test('证件管理及删除仅接原外观 A 入口，正式页面无预览样�
   assert.match(edit, /@tap="openDocs\(detail.id\)"/)
   assert.match(edit, /@tap="remove\(false\)"[\s\S]*?@tap="remove\(true\)"/)
   assert.match(docs, /仅显示保存状态[\s\S]*?sensitive[\s\S]*?password[\s\S]*?确认清空/)
-  assert.doesNotMatch(index + edit + docs, /store\/local|@\/mock|utils\/family\.js|DEMO-|虚构|核验后查看|\{\{\s*value\s*\}\}|\.id\s*\}\}/)
+  assert.doesNotMatch(index + edit + docs, /store\/local|@\/mock|utils\/family\.js|DEMO-|虚构|核验后查看|\{\{\s*value\s*\}\}|\.id\s*\}\}|restorePatient|readArchivedPatients/)
+})
+
+test('三套外观从名单进入编辑和证件页，按本人身份补证件，旧入口和切号后的确认均失效', async () => {
+  for (const theme of ['A', 'B', 'C']) {
+    const ctx = familySession([ok(role), directory(), directory(), details, directory(), documents(),
+      documents(3, [1, 2]), directory(3), documents(3, [1, 2])], theme)
+    await ctx.readSessionRole()
+    const index = ctx.mount('index')
+    await index.show()
+    index.openEdit(row.id)
+    index.hide()
+    assert.match(ctx.routes[0].url, /^\/pages\/family\/edit\?entry=\d+$/)
+    const edit = ctx.mount('edit', ctx.entry())
+    await edit.show()
+    assert.equal(edit.detail.value.id, row.id)
+    edit.openDocs(row.id)
+    edit.hide()
+    assert.match(ctx.routes[1].url, /^\/pages\/family\/documents\?entry=\d+$/)
+    const docs = ctx.mount('documents', ctx.entry())
+    await docs.show()
+    assert.deepEqual(plain(docs.states.value), { identity: true, medical: false })
+    assert.doesNotMatch(JSON.stringify(docs.selected.value), /不得显示/)
+    await ctx.mount('documents', ctx.entry()).show()
+    assert.equal(ctx.calls.length, 6)
+    docs.openItem('medical')
+    docs.value.value = 'TEST-CARD'
+    await docs.submitItem(true)
+    assert.deepEqual(plain(docs.states.value), { identity: true, medical: true })
+    assert.deepEqual(plain(ctx.writesToServer().map(c => c.data)), [{ version: 2, insurance_number: 'TEST-CARD' }])
+    assert.ok(ctx.calls.slice(1).every(c => c.header['X-Role-Version'] === role.role_version))
+    docs.openItem('identity')
+    assert.equal(docs.value.value, '')
+    docs.value.value = 'TEST-STALE'
+    ctx.profile.value = { user_no: 'b' }
+    docs.changed()
+    await docs.submitItem(true)
+    assert.equal(docs.value.value + docs.edit.value, '')
+    assert.ok(!docs.selected.value)
+    assert.equal(ctx.writesToServer().length, 1)
+    assert.equal(ctx.writes.length, 0)
+  }
 })
 
 test('证件入口绑定应用、当前本人、已选标识和页别，名单与编辑页可达，直达和重复使用不读档', async () => {

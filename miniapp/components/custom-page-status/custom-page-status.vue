@@ -16,11 +16,11 @@ const emit = defineEmits(['primary', 'secondary'])
 </script>
 
 <template>
-  <view class="page-status" :class="[themeClass ?? appearanceClass, { compact: compact && !fill, 'is-fill': fill, 'empty-result': fill && (kind === 'empty' || kind === 'error'), standalone: !themeClass || themeClass.startsWith('appearance-themed') }]">
+  <view class="page-status" :class="[themeClass ?? appearanceClass, { compact: compact && !fill, 'is-fill': fill, 'empty-result': fill && (kind === 'empty' || kind === 'error' || kind === 'pause'), standalone: !themeClass || themeClass.startsWith('appearance-themed') }]">
     <view class="status-card">
       <view class="status-message" role="status">
         <view
-          v-if="kind === 'empty' && ['pass', 'member', 'receipt', 'favorite', 'ticket', 'points', 'calendar', 'family', 'service', 'organization', 'invitation', 'provider'].includes(art)"
+          v-if="(kind === 'pause' && art === 'pause') || (kind === 'empty' && ['feedback', 'pass', 'member', 'receipt', 'favorite', 'ticket', 'points', 'calendar', 'family', 'service', 'organization', 'invitation', 'provider'].includes(art))"
           class="art"
           :class="'art-' + art"
           aria-hidden="true"
@@ -108,6 +108,14 @@ const emit = defineEmits(['primary', 'secondary'])
             </view>
             <view class="staff-emblem"><view class="care-heart" /></view>
           </template>
+          <template v-else-if="art === 'feedback'">
+            <view class="bubble echo" />
+            <view class="bubble voice"><view class="ellipsis" /></view>
+          </template>
+          <template v-else-if="art === 'pause'">
+            <view class="dial"><view class="hand" /></view>
+            <view class="pause-badge" />
+          </template>
           <view class="art-glint" />
           <view class="art-glint is-small" />
           <view class="art-dot" />
@@ -127,6 +135,7 @@ const emit = defineEmits(['primary', 'secondary'])
         <button v-if="primary" class="status-action status-primary" @tap="emit('primary')">{{ primary }}</button>
         <button v-if="secondary" class="status-action status-secondary" @tap="emit('secondary')">{{ secondary }}</button>
       </view>
+      <slot />
     </view>
   </view>
 </template>
@@ -225,7 +234,7 @@ const emit = defineEmits(['primary', 'secondary'])
 }
 .status-title { font-size: 34rpx; font-weight: 600; line-height: 1.45; color: #182531; }
 .status-description { font-size: 27rpx; line-height: 1.65; color: #556271; }
-.status-actions { display: flex; flex-direction: column; gap: 12rpx; max-width: 344rpx; margin: 32rpx auto 0; }
+.status-actions { display: flex; flex-direction: column; gap: 14px; max-width: 344rpx; margin: 32rpx auto 0; }
 .status-action { width: 100%; min-height: 88rpx; margin: 0; border-radius: 16rpx; font-size: 28rpx; line-height: 88rpx; }
 .status-action::after { border: 0; }
 .status-primary { background: var(--status-action); color: #fff; font-weight: 600; }
@@ -247,7 +256,7 @@ const emit = defineEmits(['primary', 'secondary'])
 .care-state .status-title { font-size: 18px; color: var(--care-status-ink, #183e31); }
 .care-state .status-description { font-size: 13px; color: var(--care-status-muted, #60786d); max-width: 265px; }
 .care-state .status-actions { margin-top: 24px; width: 156px; max-width: 100%; }
-.care-state .status-action { border-radius: var(--care-button-radius, 999px); }
+.care-state .status-action { border-radius: var(--care-button-radius, 999px); line-height: 44px; min-height: 44px; font-size: 15px; }
 .care-state .status-primary {
   background: var(--care-cta, var(--care-status-action, linear-gradient(115deg, #308869, #185840)));
   line-height: 44px;
@@ -310,6 +319,31 @@ const emit = defineEmits(['primary', 'secondary'])
   margin-bottom: 12px;
   background: radial-gradient(ellipse closest-side, var(--care-tint, #e6f2ec) 45%, rgba(255, 255, 255, 0));
 }
+.art .dial, .art .pause-badge, .art .bubble { position:absolute; box-sizing:border-box; }
+.art .dial {
+  left:28px; top:12px; width:84px; height:84px; border:6px solid var(--art-accent); border-radius:50%;
+  background:linear-gradient(145deg, #fff 50%, var(--care-tint)); box-shadow:0 4px 0 var(--art-brand), inset 0 2px 4px #234c441c;
+}
+.dial::before, .dial::after, .hand, .hand::before {
+  position:absolute; content:''; background:var(--art-brand); border-radius:5px;
+}
+.dial::before, .dial::after { width:4px; height:7px; top:5px; left:34px; opacity:.5; }
+.dial::after { transform:rotate(-90deg); top:34px; left:7px; }
+.hand { top:33px; left:33px; width:6px; height:6px; }
+.hand::before { top:-21px; left:1px; width:4px; height:24px; transform-origin:2px 24px; transform:rotate(49deg); }
+.hand::after { content:''; position:absolute; top:-14px; left:1px; width:4px; height:18px; background:var(--art-brand); border-radius:5px; transform-origin:2px 17px; transform:rotate(-53deg); }
+.art .pause-badge {
+  top:61px; right:21px; width:40px; height:40px; border:3px solid white; border-radius:50%;
+  background:linear-gradient(160deg,var(--art-accent),var(--art-brand)); box-shadow:0 3px 8px #1d343328;
+}
+.pause-badge::before { position:absolute; top:10px; left:11px; content:''; width:4px; height:14px; border-radius:2px; background:white; box-shadow:8px 0 white; }
+.art .bubble { border-radius:19px; }
+.art .echo { width:68px; height:52px; top:35px; right:17px; background:#f3c87a; transform:rotate(6deg); }
+.art .voice { width:84px; height:62px; top:17px; left:18px; transform:rotate(-6deg); background:linear-gradient(145deg,var(--art-accent),var(--art-brand)); box-shadow:0 5px 10px #17353526; }
+.bubble::after { content:''; position:absolute; bottom:-8px; width:18px; height:18px; background:inherit; border-radius:3px; }
+.echo::after { right:11px; transform:skewY(32deg); }
+.voice::after { left:12px; transform:skewY(-32deg); background:var(--art-brand); }
+.ellipsis { width:8px; height:8px; background:white; margin:27px auto 0; border-radius:50%; box-shadow:-16px 0 white, 16px 0 white; }
 .care-state.compact .art { transform: scale(.65); margin: -20px 0 -14px; }
 .art-ground, .art-glint, .art-dot, .art-line, .art-star, .art-back,
 .pass-back, .pass-stripe, .pass-front, .pass-chip,
@@ -541,7 +575,7 @@ const emit = defineEmits(['primary', 'secondary'])
 .entry-second .status-card { padding:0; border:0; background:transparent; }
 .entry-second .status-title { color:var(--care-text); font-size:17px; }
 .entry-second .status-description { font-size:13px; color:var(--care-muted); max-width:265px; }
-.entry-second .status-actions { max-width:176px; gap:4px; }
+.entry-second .status-actions { max-width:176px; }
 .entry-second .status-action { font-size:14px; min-height:44px; line-height:44px; border-radius:var(--care-button-radius, 9rpx); }
 .entry-second .status-secondary { background:transparent; color:var(--care-muted); }
 .entry-second .seal.pause .seal-mark { box-sizing:content-box; width:6px; height:15px; border:solid white; border-width:0 4px; }
@@ -561,7 +595,7 @@ const emit = defineEmits(['primary', 'secondary'])
 .entry-third .status-card { border:0; padding:60rpx 36rpx 48rpx; box-shadow:0 8rpx 28rpx #23395008; }
 .entry-third .status-title { color:#252f37; font-size:18px; }
 .entry-third .status-description { font-size:14px; color:#576777; line-height:1.6; }
-.entry-third .status-actions { gap:12px; max-width:420rpx; }
+.entry-third .status-actions { max-width:420rpx; }
 .entry-third .status-action { border-radius:var(--care-button-radius, 999px); font-size:15px; line-height:44px; min-height:44px; }
 .entry-third .status-symbol.error, .entry-third .status-symbol.empty {
   width:32rpx; height:36rpx; border:3rpx solid; border-radius:6rpx;

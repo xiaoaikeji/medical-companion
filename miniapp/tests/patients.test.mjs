@@ -201,12 +201,13 @@ test('旧响应无上限、已满、切号、切应用或暂停时不发送草�
   }
 })
 
-function familyPage(replies, name = 'edit', query = {}) {
+function familyPage(replies, name = 'edit', query = {}, theme = 'A') {
   const session = runtime(replies)
   session.profile.value = { user_no: 'a' }
   const hooks = {}, changes = [], navigation = []
   const ctx = {
-    ...session, firstAppearance: ref(true), ref, shallowRef: ref, reactive: form => form,
+    ...session, ref, shallowRef: ref, reactive: form => form,
+    firstAppearance: ref(theme === 'A'), secondAppearance: ref(theme === 'B'), thirdAppearance: ref(theme === 'C'),
     computed: get => ({ get value() { return get() } }),
     watch: (source, fn) => changes.push({ source, fn }),
     onLoad: fn => { hooks.load = fn }, onShow: fn => { hooks.show = fn },
@@ -232,7 +233,7 @@ function familyPage(replies, name = 'edit', query = {}) {
   }
 }
 
-test('接口家庭档案注册名单、编辑和证件，保留原图位，旧参数、非 A、游客不读档', async () => {
+test('三套外观共用名单、新建和证件入口，旧参数、游客和停用应用不读档', async () => {
   const live = file => readFileSync(new URL('../' + file, import.meta.url), 'utf8')
     .replace(/^[ \t]*(?:\/\/|<!--|\/\*) #ifdef PEIZHEN_PREVIEW[\s\S]*?^[ \t]*(?:\/\/|<!--|\/\*) #endif.*$/gm, '')
   const config = JSON.parse(live('pages.json').replace(/^\s*\/\/.*$/gm, ''))
@@ -245,18 +246,23 @@ test('接口家庭档案注册名单、编辑和证件，保留原图位，旧�
   assert.match(index, /openDocs\(p.id\)/)
   assert.match(edit, /remove\(true\)/)
   assert.doesNotMatch(index + edit + live('pages/family/documents.vue'), /store\/local|utils\/family\.js|@\/mock|保存并选择|选择此人|pickExisting|@tap="choose|\.id\s*}}/)
-  for (const page of ['index', 'edit']) {
-    for (const query of [{ id: '12' }, { pick: 'x' }, {}]) {
-      const v = familyPage([directory], page, query)
-      if (!Object.keys(query).length) v.firstAppearance.value = false
-      await v.show()
-      assert.equal(v.valid.value, false)
-      assert.equal(v.calls.length, 0)
+  for (const theme of ['A', 'B', 'C']) {
+    for (const page of ['index', 'edit']) {
+      for (const query of [{ id: '12' }, { pick: 'x' }, { entry: '1' }]) {
+        const old = familyPage([directory], page, query, theme)
+        await old.show()
+        assert.equal(old.valid.value, false)
+        assert.equal(old.calls.length, 0)
+      }
+      for (const state of ['guest', 'disabled', 'ready']) {
+        const v = familyPage([directory], page, {}, theme)
+        if (state === 'guest') v.signedIn.value = false
+        if (state === 'disabled') v.configurationStatus.value = 'disabled'
+        await v.show()
+        assert.equal(v.valid.value, state === 'ready', theme + ' ' + page + ' ' + state)
+        assert.deepEqual(v.calls.map(c => c.method), state === 'ready' ? ['GET'] : [])
+      }
     }
-    const v = familyPage([directory], page)
-    v.signedIn.value = false
-    await v.show()
-    assert.equal(v.calls.length, 0)
   }
 })
 

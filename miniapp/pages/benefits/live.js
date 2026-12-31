@@ -226,7 +226,7 @@ export function useBenefits({ tab, records }) {
   })
   const countText = computed(() => {
     const page = pages.value.owned
-    if (!page.loaded) return '我的优惠券'
+    if (!page.loaded) return ''
     return (page.cursor ? '已加载的券中可用 ' : '可用 ') + page.items.filter(row => row.status === 'available').length + ' 张'
   })
   const couponBlocks = computed(() => {
@@ -322,7 +322,7 @@ export function useBenefits({ tab, records }) {
       attempts.get(id).verified = true
       review.value = null
     } catch {
-      if (current(ticket)) claimNotice.value = '已收到领券回执，暂时无法核对持有记录'
+      if (current(ticket)) claimNotice.value = '暂时无法核对领券结果，请勿重复领取'
     }
   }
   async function retryResult() {

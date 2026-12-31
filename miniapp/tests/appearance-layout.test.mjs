@@ -155,3 +155,26 @@ test('两端详情与表单的主状态有可伸展的容器，不给已隐藏�
     assert.match(page, /<custom-page-status\b[^>]*\bfill\b[^>]*care-empty-panel/, route)
   }
 })
+
+test('状态页主次操作等高且留出间隔，服务暂停沿用停用前主题并居中呈现', () => {
+  const status = read('components/custom-page-status/custom-page-status.vue')
+  const pause = read('components/custom-service-paused/custom-service-paused.vue')
+  assert.match(status, /\.status-actions\s*\{[^}]*flex-direction:\s*column;[^}]*gap:\s*14px;/)
+  assert.doesNotMatch(status, /\.entry-(?:second|third) \.status-actions\s*\{[^}]*gap:/)
+  assert.match(status, /\.care-state \.status-action\s*\{[^}]*min-height:\s*44px;/)
+  assert.match(pause, /pausedAppearanceClass === 'appearance-themed'/)
+  assert.match(pause, /pausedAppearanceClass === 'appearance-themed appearance-c'/)
+  assert.match(pause, /<custom-page-status fill class="care-empty-panel" theme-class="care-state" kind="pause" art="pause"/)
+  assert.doesNotMatch(pause, /@tap|primary=|<button|@primary|navigateTo/)
+})
+
+test('优惠券的汇总只在内容区可用时出现，保留领券、分页重试和展开使用条件', () => {
+  const page = read('pages/benefits/index.vue')
+  const start = page.indexOf('class="ledger-tabs wallet-tabs"')
+  const live = page.slice(start, page.indexOf('<!-- #endif -->', start))
+  assert.match(live, /v-if="!emptyBenefit && !couponPanel" class="wallet-summary"/)
+  assert.match(live, /ticket\.discount[\s\S]*ticket\.threshold[\s\S]*ticket\.period[\s\S]*ticket\.claimPeriod/)
+  assert.match(live, /@tap\.stop="collect\(ticket\.id, ticket\.version, ticket\.visit\)"/)
+  assert.match(live, /@tap="expand\('owned', ticket\.id\)"[\s\S]*scopeText/)
+  assert.match(live, /@more="more\(block\.key\)"/)
+})

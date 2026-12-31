@@ -53,7 +53,7 @@ const statusKind = computed(() => {
 const statusTitle = computed(() => {
   if (props.terminalError?.title) return props.terminalError.title
   if (props.invalidQuery) return '无法打开该详情'
-  return '暂时无法显示详情'
+  return props.error || '暂时无法显示详情'
 })
 
 const statusDescription = computed(() => props.error || '请返回工作台查看最新安排')
@@ -100,7 +100,7 @@ const heroSubtitle = computed(() => {
       theme-class="care-state"
       kind="page"
       :title="submittedResult === 'accepted' ? '已接受本轮邀请' : '已拒绝本轮邀请'"
-      :description="submittedResult === 'accepted' ? '回复已提交，请返回工作台刷新查看最新服务安排。' : '拒接回复已提交，请返回工作台刷新查看最新列表。'"
+      description="请返回工作台查看最新安排。"
       primary="返回工作台"
       @primary="emit('back')"
     />
@@ -112,7 +112,7 @@ const heroSubtitle = computed(() => {
       theme-class="care-state"
       :kind="statusKind"
       :title="statusTitle"
-      :description="statusDescription"
+      :description="statusDescription === statusTitle ? '' : statusDescription"
       :primary="canRetry ? '重新加载' : '返回工作台'"
       :secondary="canRetry ? '返回工作台' : ''"
       @primary="canRetry ? emit('reload') : emit('back')"
@@ -128,11 +128,6 @@ const heroSubtitle = computed(() => {
             class="hero-pill deadline-pill"
             :class="{ urgent: deadlineUrgent }"
           >{{ deadlineLabel }}</text>
-          <text
-            v-else
-            class="hero-pill status-pill"
-            :class="'tone-' + detail.statusTone"
-          >{{ detail.statusLabel }}</text>
         </view>
         <view class="bc-sub">{{ heroSubtitle }}</view>
       </view>
@@ -145,7 +140,7 @@ const heroSubtitle = computed(() => {
       >{{ notice }}</view>
 
       <view v-if="resting" class="bc-alert bc-spaced notice-info" role="status">
-        {{ detail.kind === 'invitation' ? '当前处于休息状态，请核对排班后再决定是否接受本次邀请。' : '当前处于休息状态，仍可查看并履约已分配订单。' }}
+        {{ detail.kind === 'invitation' ? '当前处于休息状态，请核对排班后再决定是否接受本次邀请。' : '休息期间仍可查看和办理已接订单。' }}
       </view>
 
       <view
@@ -157,7 +152,6 @@ const heroSubtitle = computed(() => {
       <view class="bc-card">
         <view class="bc-between service-head">
           <view class="service-name">{{ detail.service }}</view>
-          <text class="bc-tag">{{ detail.kind === 'invitation' ? '待答复' : detail.statusLabel }}</text>
         </view>
         <view class="bc-row detail-row">
           <text class="field-label">预约开始</text>
@@ -193,7 +187,7 @@ const heroSubtitle = computed(() => {
           <text class="bc-val tabular">{{ detail.number }}</text>
         </view>
         <view class="bc-row detail-row compact-row">
-          <text class="field-label">派单轮次</text>
+          <text class="field-label">派单编号</text>
           <text class="bc-val tabular">{{ detail.attemptNo }}</text>
         </view>
       </view>
@@ -265,11 +259,11 @@ const heroSubtitle = computed(() => {
             <text class="field-label">联系电话</text>
             <text class="bc-val tabular">{{ detail.contact.phone }}</text>
           </view>
-          <view class="bc-note privacy-note">仅限当前已分配服务联系使用，离开页面后自动清理。</view>
+          <view class="bc-note privacy-note">联系方式仅限本单使用，离开页面后自动清除。</view>
         </view>
 
         <view class="bc-card">
-          <view class="bc-title">履约与到场</view>
+          <view class="bc-title">服务进度</view>
           <view class="bc-row detail-row">
             <text class="field-label">当前状态</text>
             <text class="state-badge" :class="'tone-' + detail.statusTone">{{ detail.statusLabel }}</text>
@@ -336,7 +330,7 @@ const heroSubtitle = computed(() => {
       >
         <view class="confirm-body">
           <template v-if="confirming === 'accept'">
-            <view class="bc-note">请核对本轮邀请信息，确认后将提交接单回复并返回工作台刷新。</view>
+            <view class="bc-note">请核对以下信息，接单后将返回工作台。</view>
             <view class="bc-row detail-row">
               <text class="field-label">服务项目</text>
               <text class="bc-val">{{ detail.service }}</text>
@@ -377,7 +371,7 @@ const heroSubtitle = computed(() => {
           </template>
 
           <template v-else>
-            <view class="bc-note">请选择拒接原因。确认后将释放本次预留时段并返回工作台刷新。</view>
+            <view class="bc-note">请选择拒接原因。确认后将释放预留时段并返回工作台。</view>
             <view class="bc-options reason-options">
               <view
                 v-for="item in declineOptions"
@@ -446,10 +440,6 @@ const heroSubtitle = computed(() => {
   background: #ffebe3;
   color: #a33723;
 }
-.live-staff-detail .status-pill {
-  background: rgba(255, 255, 255, 0.2);
-  color: #ffffff;
-}
 .live-staff-detail .service-head {
   align-items: flex-start;
   flex-wrap: wrap;
@@ -464,11 +454,6 @@ const heroSubtitle = computed(() => {
   color: var(--care-text);
   line-height: 1.45;
   overflow-wrap: anywhere;
-}
-.live-staff-detail .bc-tag {
-  flex: none;
-  white-space: nowrap;
-  font-weight: 500;
 }
 .live-staff-detail .detail-row,
 .live-staff-detail .commission-row {
@@ -608,14 +593,6 @@ const heroSubtitle = computed(() => {
     border-radius: 0;
     background: linear-gradient(white, #fff0df);
   }
-  .status-pill {
-    background: var(--care-tint);
-    color: var(--care-link);
-  }
-  .bc-tag {
-    background: var(--care-tint);
-    color: var(--care-link);
-  }
   .reject-btn {
     border-color: #f3bd9e;
     color: #a63e28;
@@ -637,10 +614,6 @@ const heroSubtitle = computed(() => {
     padding: 32rpx;
     background: var(--care-hero);
     border-radius: var(--care-radius);
-  }
-  .status-pill {
-    background: #e1fbf7;
-    color: #09635f;
   }
   .reject-btn {
     border-color: #e3b8ab;

@@ -173,13 +173,13 @@ const listNote = privacyNote
   <view v-if="!valid" class="care-page bc care-empty-screen care-safe-end" :class="{ 'care-second': secondAppearance, 'care-third': thirdAppearance }">
     <view class="care-header"><custom-page-header :inverse="!secondAppearance && !thirdAppearance" back title="家庭档案" /></view>
     <custom-page-status fill class="care-empty-panel" theme-class="care-state" :title="status"
-      :kind="failed ? 'error' : (secondAppearance || thirdAppearance) ? 'lock' : 'page'"
+      :kind="failed ? 'error' : 'page'"
       :primary="failed ? '重新加载' : ''" @primary="reload" />
   </view>
   <!-- #endif -->
-  <view class="care-page bc" :class="{ 'care-empty-screen': !people.length, 'care-safe-end': !people.length && !canAdd, 'with-add': !people.length && canAdd }" v-else-if="valid">
+  <view class="care-page bc" :class="{ 'care-second': secondAppearance, 'care-third': thirdAppearance, 'care-empty-screen': !people.length, 'care-safe-end': !people.length && !canAdd, 'with-add': !people.length && canAdd }" v-else-if="valid">
     <view class="care-header"
-      ><custom-page-header inverse back :title="listTitle"
+      ><custom-page-header :inverse="!secondAppearance && !thirdAppearance" back :title="listTitle"
     /></view>
     <view class="bc-note bc-spaced"
       >{{ listNote }} ·

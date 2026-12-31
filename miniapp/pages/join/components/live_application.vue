@@ -106,9 +106,9 @@ const emit = defineEmits([
 ])
 
 const STEPS = [
-  { title: '填报资料', desc: '填写本人姓名、联系电话与真实服务范围。' },
-  { title: '技能与材料', desc: '按平台开放目录选择技能或资质，并按要求上传证明。' },
-  { title: '阅读协议', desc: '查看并显式勾选同意实际服务人员入驻协议。' },
+  { title: '填写资料', desc: '填写真实姓名、联系电话和服务范围。' },
+  { title: '技能与材料', desc: '选择技能或资质，按要求上传证明。' },
+  { title: '阅读协议', desc: '阅读入驻协议，同意后勾选。' },
   { title: '等待审核', desc: '如需补充材料，请按审核提示提交。' },
 ]
 
@@ -142,7 +142,6 @@ function statusKind() {
 
     <template v-else-if="entryView">
       <view class="lj-hero" :class="'lj-tone-' + entryView.tone">
-        <text class="lj-pill" :class="'lj-pill-' + entryView.tone">{{ entryView.badge }}</text>
         <view class="bc-head lj-headline">{{ entryView.title }}</view>
         <view class="lj-hero-summary">{{ entryView.summary }}</view>
       </view>
@@ -152,10 +151,6 @@ function statusKind() {
         :class="'lj-notice-' + (noticeTone || 'info')"
         :role="noticeTone === 'warning' ? 'alert' : 'status'"
       >{{ notice }}</view>
-      <view class="bc-card">
-        <view class="bc-title lj-title">处理说明</view>
-        <view class="bc-note lj-body-copy">{{ entryView.next }}</view>
-      </view>
       <view class="bc-bar lj-bar">
         <view class="bc-primary bc-grow lj-btn" :class="{ 'bc-muted': busy }" aria-role="button" @tap="emit('refresh')">
           重新查看
@@ -165,10 +160,9 @@ function statusKind() {
 
     <template v-else-if="entry === 'open' && optionsView && step === 'intro'">
       <view class="lj-hero lj-tone-ready">
-        <text class="lj-pill lj-pill-ready">开放申请中</text>
-        <view class="bc-head lj-headline">服务人员申请入驻</view>
+        <view class="bc-head lj-headline">入驻申请已开放</view>
         <view class="lj-hero-summary">
-          当前开放 {{ optionsView.areas.length }} 个服务地区节点、{{ optionsView.skills.length }} 项技能与资质。
+          {{ optionsView.areas.length }} 个服务地区 · {{ optionsView.skills.length }} 项技能与资质
         </view>
       </view>
       <view
@@ -189,7 +183,7 @@ function statusKind() {
       </view>
       <view class="bc-card">
         <view class="bc-between lj-card-head">
-          <view class="bc-title lj-title">当前开放技能与资质</view>
+          <view class="bc-title lj-title">可申请的技能与资质</view>
           <text class="lj-meta-tag lj-num">{{ optionsView.skills.length }} 项</text>
         </view>
         <view v-for="skill in optionsView.skills" :key="skill.id" class="lj-option-row">
@@ -258,7 +252,7 @@ function statusKind() {
 
       <view class="bc-card" :class="{ 'lj-card-err': applyErrorField === 'area' }">
         <view class="bc-title lj-title">服务范围</view>
-        <view class="bc-note lj-tight">请选择主服务地区 <text class="lj-req">*</text>（切换主地区将清空已选下级范围）</view>
+        <view class="bc-note lj-tight">请选择主服务地区 <text class="lj-req">*</text>（切换后需重选下属地区）</view>
         <view class="bc-options">
           <view
             v-for="area in optionsView.areas"
@@ -272,7 +266,7 @@ function statusKind() {
         </view>
         <template v-if="applyAreaId && applySubAreas.length">
           <view class="bc-rule" />
-          <view class="bc-note lj-tight">可兼顾的下级服务范围（选填，可多选）</view>
+          <view class="bc-note lj-tight">可服务的下属地区（选填，可多选）</view>
           <view class="bc-options">
             <view
               v-for="sub in applySubAreas"
@@ -292,7 +286,7 @@ function statusKind() {
           <view class="bc-title lj-title">申请技能与材料 <text class="lj-req">*</text></view>
           <text class="lj-meta-tag lj-num">已选 {{ applySkillIds.length }} 项</text>
         </view>
-        <view class="bc-note lj-tight">请选择至少一项技能或资质，并按要求上传证明照片与有效期。</view>
+        <view class="bc-note lj-tight">至少选一项，按要求上传证明照片并填写有效期。</view>
         <view class="bc-options">
           <view
             v-for="skill in optionsView.skills"
@@ -373,7 +367,7 @@ function statusKind() {
               <text>›</text>
             </view>
           </picker>
-          <view v-if="skill.expiryPast" class="lj-err-text">有效期需不早于今日（北京时间），请重新选择。</view>
+          <view v-if="skill.expiryPast" class="lj-err-text">请选择今天或以后的日期（北京时间）。</view>
           <view v-else-if="skill.expiryPreview" class="bc-note lj-tight lj-num">{{ skill.expiryPreview }}</view>
         </view>
       </view>
@@ -429,7 +423,7 @@ function statusKind() {
           <view class="bc-row lj-sum-row"><text class="lj-label">申请人姓名</text><text class="bc-val">{{ applyConfirmSummary.name }}</text></view>
           <view class="bc-row lj-sum-row"><text class="lj-label">联系电话</text><text class="bc-val lj-num">{{ applyConfirmSummary.phone }}</text></view>
           <view class="bc-row lj-sum-row"><text class="lj-label">主服务地区</text><text class="bc-val">{{ applyConfirmSummary.mainAreaText }}</text></view>
-          <view class="bc-row lj-sum-row"><text class="lj-label">下级服务范围</text><text class="bc-val">{{ applyConfirmSummary.subAreasText }}</text></view>
+          <view class="bc-row lj-sum-row"><text class="lj-label">下属地区</text><text class="bc-val">{{ applyConfirmSummary.subAreasText }}</text></view>
           <view class="bc-row lj-sum-row"><text class="lj-label">入驻协议</text><text class="bc-val">已阅读并同意</text></view>
           <view class="lj-sum-skills">
             <view class="lj-sub-label">申请技能清单</view>
@@ -451,9 +445,8 @@ function statusKind() {
 
     <template v-else-if="entry === 'existing' && applicationView">
       <view class="lj-hero" :class="'lj-tone-' + applicationView.tone">
-        <text class="lj-pill" :class="'lj-pill-' + applicationView.tone">{{ applicationView.badge }}</text>
         <view class="bc-head lj-headline">{{ applicationView.title }}</view>
-        <view class="lj-hero-summary">{{ applicationView.summary }}</view>
+        <view class="lj-hero-summary">{{ applicationView.next }}</view>
         <view v-if="applicationView.reason" class="lj-reject-box" role="alert">
           <view class="lj-reject-label">驳回原因</view>
           <view class="lj-reject-text">{{ applicationView.reason }}</view>
@@ -470,10 +463,6 @@ function statusKind() {
       <view class="bc-card">
         <view class="bc-title lj-title">申请信息</view>
         <view class="bc-row lj-sum-row">
-          <text class="lj-label">当前状态</text>
-          <text class="bc-val">{{ applicationView.badge }}</text>
-        </view>
-        <view class="bc-row lj-sum-row">
           <text class="lj-label">申请时间</text>
           <text class="bc-val lj-num">{{ applicationView.hasOnlineRecord ? applicationView.appliedAtText : '线下建档记录' }}</text>
         </view>
@@ -483,18 +472,17 @@ function statusKind() {
             <text class="bc-val lj-num">#{{ applicationView.areaId }}</text>
           </view>
           <view v-if="applicationView.areaIds.length" class="bc-row lj-sum-row">
-            <text class="lj-label">下级服务范围编号</text>
+            <text class="lj-label">下属地区编号</text>
             <text class="bc-val lj-num">{{ applicationView.areaIds.map(id => '#' + id).join('、') }}</text>
           </view>
         </template>
-        <view class="bc-note lj-tight">{{ applicationView.next }}</view>
         <view
           v-if="applicationView.canViewAcceptedAgreement"
           class="bc-line lj-inline-btn"
           :class="{ 'bc-muted': busy }"
           aria-role="button"
           @tap="emit('open-accepted-agreement')"
-        >{{ loadingAcceptedAgreement ? '正在读取协议…' : '查看原已签署入驻协议' }}</view>
+        >{{ loadingAcceptedAgreement ? '正在读取协议…' : '查看已签署的入驻协议' }}</view>
         <view v-if="acceptedAgreementMessage" class="bc-alert lj-notice-warning lj-spaced-top" role="alert">
           {{ acceptedAgreementMessage }}
         </view>
@@ -522,15 +510,15 @@ function statusKind() {
           <view class="lj-chips-sm">
             <text class="lj-badge" :class="'lj-badge-' + skill.statusTone">{{ skill.statusLabel }}</text>
             <text class="lj-badge" :class="'lj-badge-' + skill.effectiveTone">{{ skill.effectiveLabel }}</text>
-            <text v-if="!skill.enabled" class="lj-badge lj-badge-muted">能力未启用</text>
+            <text v-if="!skill.enabled" class="lj-badge lj-badge-muted">暂未开放</text>
           </view>
           <view class="bc-note lj-tight lj-num">{{ skill.expiresAtText }}</view>
-          <view class="bc-note lj-tight">{{ skill.statusNote }}</view>
+          <view v-if="skill.statusNote" class="bc-note lj-tight">{{ skill.statusNote }}</view>
           <view v-if="skill.statusReason" class="lj-err-text" role="alert">驳回原因：{{ skill.statusReason }}</view>
           <view v-if="skill.renewal" class="lj-renewal" :class="'lj-renewal-' + skill.renewal.tone">
             <view class="lj-renewal-title">{{ skill.renewal.label }}</view>
             <view v-if="skill.renewal.reason" class="lj-err-text" role="alert">退回原因：{{ skill.renewal.reason }}</view>
-            <view class="bc-note lj-tight">{{ skill.renewal.note }}</view>
+            <view v-if="skill.renewal.note" class="bc-note lj-tight">{{ skill.renewal.note }}</view>
           </view>
           <view v-if="skill.requirements" class="lj-chips-sm lj-spaced-top">
             <text class="lj-rule-chip">{{ skill.requirements.reviewLabel }}</text>
@@ -542,7 +530,6 @@ function statusKind() {
 
       <view v-if="applicationView.canResubmit && resubmitOpen" class="bc-card">
         <view class="bc-title lj-title">修改并补交</view>
-        <view class="bc-note lj-tight">仅填写需要更正的字段，留空项将沿用原申请内容。</view>
         <view v-if="resubmitFormError" class="bc-alert lj-notice-warning lj-spaced-top" role="alert">
           {{ resubmitFormError }}
         </view>
@@ -578,7 +565,7 @@ function statusKind() {
           <view class="lj-box" :class="{ 'lj-box-on': resubmitChangeArea }">
             <text v-if="resubmitChangeArea" class="lj-tick">✓</text>
           </view>
-          <text class="bc-grow lj-agree-label">同时调整服务地区编号（需输入开放地区编号）</text>
+          <text class="bc-grow lj-agree-label">修改服务地区（需填写已开放地区的编号）</text>
         </view>
         <template v-if="resubmitChangeArea">
           <view class="bc-row lj-field-row">
@@ -588,12 +575,12 @@ function statusKind() {
               :value="resubmitAreaId"
               :disabled="submittingResubmit"
               type="number"
-              placeholder="正整数编号"
+              placeholder="请输入地区编号"
               @input="emit('resubmit-area-id', $event.detail.value)"
             />
           </view>
           <view class="bc-row lj-field-row">
-            <text class="lj-label">下级范围编号</text>
+            <text class="lj-label">下属地区编号</text>
             <input
               class="lj-input lj-num"
               :value="resubmitAreaIdsText"
@@ -614,7 +601,7 @@ function statusKind() {
           <view class="lj-box" :class="{ 'lj-box-on': resubmitConfirmed }">
             <text v-if="resubmitConfirmed" class="lj-tick">✓</text>
           </view>
-          <text class="bc-grow lj-agree-label">我已核对并确认沿原申请重新提交</text>
+          <text class="bc-grow lj-agree-label">我已核对资料，确认重新提交原申请</text>
         </view>
         <view class="lj-sheet-actions">
           <view class="bc-line lj-btn-side" :class="{ 'bc-muted': submittingResubmit }" aria-role="button" @tap="emit('close-resubmit')">
@@ -643,7 +630,7 @@ function statusKind() {
         v-if="acceptedAgreementOpen && acceptedAgreementView"
         sensitive
         :second="secondAppearance"
-        title="原已签署入驻协议"
+        title="已签署的入驻协议"
         @close="emit('close-accepted-agreement')"
       >
         <view class="lj-sheet">
@@ -673,7 +660,7 @@ function statusKind() {
           <view class="bc-row lj-sum-row"><text class="lj-label">姓名</text><text class="bc-val">{{ resubmitSummary.nameText }}</text></view>
           <view class="bc-row lj-sum-row"><text class="lj-label">联系电话</text><text class="bc-val lj-num">{{ resubmitSummary.phoneText }}</text></view>
           <view class="bc-row lj-sum-row"><text class="lj-label">服务地区</text><text class="bc-val lj-num">{{ resubmitSummary.areaText }}</text></view>
-          <view class="bc-note lj-tight">确认后将沿原申请重新进入平台审核，不会自动重试。</view>
+          <view class="bc-note lj-tight">确认后，平台将重新审核原申请。</view>
           <view class="lj-sheet-actions">
             <view class="bc-line lj-btn-side" aria-role="button" @tap="emit('cancel-resubmit-confirm')">返回修改</view>
             <view class="bc-primary bc-grow lj-btn" :class="{ 'bc-muted': submittingResubmit }" aria-role="button" @tap="emit('confirm-resubmit')">
@@ -765,7 +752,7 @@ function statusKind() {
                 <text>›</text>
               </view>
             </picker>
-            <view v-if="followupExpiryPast" class="lj-err-text">有效期需不早于今日（北京时间），请重新选择。</view>
+            <view v-if="followupExpiryPast" class="lj-err-text">请选择今天或以后的日期（北京时间）。</view>
             <view v-else-if="followupExpiryPreview" class="bc-note lj-tight lj-num">{{ followupExpiryPreview }}</view>
           </template>
 
@@ -807,41 +794,7 @@ function statusKind() {
   background: linear-gradient(125deg, #d9f5f2, #f0fcfa);
   color: var(--care-text);
 }
-.lj-pill {
-  display: inline-block;
-  padding: 3px 10px;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 600;
-  background: rgba(255, 255, 255, 0.22);
-  color: #fff;
-}
-.lj-second .lj-pill,
-.lj-third .lj-pill {
-  background: var(--care-tint);
-  color: var(--care-link);
-}
-.lj-second .lj-pill-reject,
-.lj-third .lj-pill-reject {
-  background: #fcebe8;
-  color: #b23b2a;
-}
-.lj-second .lj-pill-warning,
-.lj-third .lj-pill-warning,
-.lj-second .lj-pill-pending,
-.lj-third .lj-pill-pending {
-  background: #fff3df;
-  color: #8a5216;
-}
-.lj-second .lj-pill-stopped,
-.lj-third .lj-pill-stopped,
-.lj-second .lj-pill-muted,
-.lj-third .lj-pill-muted {
-  background: #eceef0;
-  color: #4f5860;
-}
 .lj-headline {
-  margin-top: 8px;
   font-size: 19px;
   line-height: 1.4;
 }
@@ -882,11 +835,6 @@ function statusKind() {
 .lj-tight {
   margin: 4px 0 0;
   line-height: 1.5;
-}
-.lj-body-copy {
-  margin: 10px 0 0;
-  font-size: 13px;
-  color: var(--care-text);
 }
 .lj-spaced-top {
   margin-top: 10px;

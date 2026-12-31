@@ -791,7 +791,7 @@ const {
         <view class="bc-row"
           >服务费用<text>¥{{ money(d.price) }}</text></view
         >
-        <view class="bc-row plan" hover-class="bc-press" @tap="openPlans"
+        <view class="bc-row" aria-role="button" hover-class="bc-press" @tap="openPlans"
           >结算与优惠<text class="bc-val">{{ planDisplay }} ›</text></view
         >
         <view class="bc-row" v-if="total.off"
@@ -1081,7 +1081,7 @@ const {
         </template>
         <!-- #endif -->
         <template v-if="panel === '本次照护'">
-          <view class="bc-note">仅确认本次内容，修改不会写回家庭档案。</view>
+          <view class="bc-note">修改仅对本单生效，不影响家庭档案。</view>
           <!-- #ifdef PEIZHEN_PREVIEW -->
           <view v-for="(v, k) in preferences" :key="k" class="bc-row"
             >{{ v }}<input v-model="fields[k]" :cursor-spacing="120" placeholder="选填" /><text

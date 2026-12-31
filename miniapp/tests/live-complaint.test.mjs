@@ -424,10 +424,10 @@ test('withdrawal requires confirmation, sends matching versions, reloads, and bl
   assert.equal(ui.pendingAction.value, null)
   ui.openWithdraw(staleOrder.no)
   assert.equal(ui.pendingAction.value, null)
-  assert.match(ui.notice.value, /版本已变化/)
+  assert.equal(ui.notice.value, '订单或投诉已更新，请刷新核对后再撤销')
   ui.openWithdraw(zeroVer.no)
   assert.equal(ui.pendingAction.value, null)
-  assert.match(ui.notice.value, /版本已变化/)
+  assert.equal(ui.notice.value, '订单或投诉已更新，请刷新核对后再撤销')
   assert.equal(ui.writesCalls().length, 0)
 
   ui.openWithdraw(CLAIM_NO)

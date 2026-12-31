@@ -99,7 +99,7 @@ onPullDownRefresh(async () => {
     <list-third v-if="thirdAppearance" :guest="!owner" :disabled-account="lab.disabled" :rows="rows" :state="orderState" :filter="filter" :now="now"
       @login="requestTabLogin(url)" @visit="visit" @retry="fetchOrders()" @more="showMore" />
     <custom-page-status v-else-if="!owner" theme-class="care-state" kind="lock" title="登录后查看订单"
-      description="登录后可查看本人的预约和服务进度" primary="去登录" @primary="requestTabLogin(url)" />
+      primary="去登录" @primary="requestTabLogin(url)" />
     <list-second v-else-if="secondAppearance" :rows="rows" :state="orderState" :filter="filter" :now="now"
       @visit="visit" @retry="fetchOrders()" @more="showMore" />
     <custom-page-status v-else-if="orderState === 'error'" theme-class="care-state" kind="error"
@@ -107,7 +107,6 @@ onPullDownRefresh(async () => {
     <custom-page-status v-else-if="orderState === 'loading'" theme-class="care-state" kind="loading" title="正在加载订单…" />
     <custom-page-status v-else-if="!rows.length" theme-class="care-state" kind="empty"
       :title="filter === '全部' ? '暂无订单' : '暂无' + filter + '订单'"
-      :description="filter === '全部' ? '预约成功后，可在这里查看服务进度' : '切换到全部订单，查看其他服务记录'"
       :primary="filter === '全部' ? '浏览服务' : '查看全部订单'" @primary="showMore" />
     <view v-else>
       <view v-for="order in rows" :key="order.no" class="bc-panel ocard" @tap="visit(order)">

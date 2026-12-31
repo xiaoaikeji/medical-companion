@@ -356,15 +356,15 @@ export function buildValidatedForm(editor, mode, draftSlots) {
 
 function outcomeMessage(outcome) {
   if (outcome.kind === 'conflict') {
-    return '排班或预约占用已变化，本次操作未生效且未自动重试。已重新读取最新排班，请核对后再操作。'
+    return '排班或预约占用已变化，本次操作未生效且未自动重试。排班已刷新，请核对后再操作。'
   }
   if (outcome.kind === 'session_refreshed') {
-    return '登录状态已刷新，本次操作未自动重发。已重新读取最新排班，请核对后再操作。'
+    return '登录状态已刷新，本次操作未自动重发。排班已刷新，请核对后再操作。'
   }
   if (outcome.kind === 'rejected') {
-    return '本次排班调整未获通过且未自动重试。已重新读取最新排班，请核对内容。'
+    return '本次排班调整未获通过且未自动重试。排班已刷新，请核对内容。'
   }
-  return '保存结果尚未确认，系统未自动重试。已重新读取最新排班，请核对当前时段。'
+  return '保存结果尚未确认，系统未自动重试。排班已刷新，请核对当前时段。'
 }
 
 export function useLiveSchedule() {
@@ -413,7 +413,7 @@ export function useLiveSchedule() {
       const raw = await ctx.request(readStaffScheduleEdit, nextDay)
       if (op !== readOp || !ctx.current() || current() !== ctx || selectedDay.value !== nextDay) return false
       if (!raw || raw.day !== nextDay) {
-        dateError.value = '返回的排班日期不一致，请重试'
+        dateError.value = '排班日期与所选日期不一致，请重试'
         return false
       }
       schedule.value = projectScheduleView(raw)
@@ -767,14 +767,14 @@ export function useLiveShiftEditor() {
           needsVerification.value = false
           noticeTone.value = 'success'
           notice.value = outcome.receipt.contact_required
-            ? '排班已保存并完成回读核对。共有 ' +
+            ? '排班已保存。共有 ' +
               outcome.receipt.affected.length +
               ' 段已有预约受影响，原预约未自动调整，请等待客服协调。'
-            : '排班已保存并完成回读核对。'
+            : '排班已保存。'
         } else {
           needsVerification.value = true
           noticeTone.value = 'warning'
-          notice.value = '保存回执已返回，但重新读取的最新排班与回执不一致，请核对当前时段。'
+          notice.value = '最新排班与刚保存的时段不一致，请核对。'
         }
       } else {
         needsVerification.value = true
@@ -784,8 +784,8 @@ export function useLiveShiftEditor() {
     } else if (!ready.value && !loading.value && error.value) {
       readbackWarning.value =
         outcome.kind === 'saved'
-          ? '保存回执已返回，但暂时无法回读最新排班，请点击重新加载核对，勿重复提交。'
-          : '本次操作结果待核实且暂时无法回读最新排班，请点击重新加载核对，勿重复提交。'
+          ? '排班已保存，暂时无法核对。请重新加载，勿重复提交。'
+          : '暂时无法确认是否已保存。请重新加载核对，勿重复提交。'
     }
   }
 
@@ -843,7 +843,7 @@ export function useLiveShiftEditor() {
       } else if (err?.code === 'confirmation_required') {
         outcome = { kind: 'session_refreshed', expectedOwner }
       } else if (err?.statusCode === 400 || err?.statusCode === 422) {
-        formError.value = '当前排班调整未通过校验，请核对时段和服务限制后再试'
+        formError.value = '请核对排班时段和服务限制后再试'
       } else {
         formError.value = '预览暂时失败，请检查草稿或重新读取排班后再试'
       }

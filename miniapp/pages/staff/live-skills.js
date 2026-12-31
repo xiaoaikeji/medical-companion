@@ -120,7 +120,7 @@ function validateSkillRow(row) {
 }
 
 export function validateMaintenancePayload(raw) {
-  const invalid = () => { throw new Error('资料校验失败，请重新加载') }
+  const invalid = () => { throw new Error('资料暂不可用，请重新加载') }
   if (!hasKeys(raw, ['revision', 'profile', 'skills']) || !isRevision(raw.revision) || !Array.isArray(raw.skills)) {
     invalid()
   }
@@ -237,27 +237,27 @@ export function projectSkillItem(row) {
   if (row.status === 0) {
     statusLabel = '待审核'
     statusTone = 'warn'
-    statusNote = '当前申请正在审核中，通过并生效前暂不可用于接单'
+    statusNote = '审核通过并生效后才可用于接单'
   } else if (row.status === 1) {
     statusLabel = '已通过'
     statusTone = row.effective ? 'ok' : 'warn'
     if (!row.enabled) {
-      statusNote = '该项能力当前未启用，暂不可提交或用于接单匹配'
+      statusNote = '暂不能提交材料或用于接单'
     } else if (row.effective) {
       statusNote = row.expires_at
-        ? '当前有效，按所列有效期与平台规则参与接单匹配'
-        : '当前有效，按平台规则参与接单匹配'
+        ? '有效期内可按平台规则接单'
+        : '可按平台规则接单'
     } else {
-      statusNote = '主状态为已通过，但当前未生效（可能已到期或待补齐材料），暂不可用于新单匹配'
+      statusNote = '暂不能用于接新单，请核对有效期和证明材料'
     }
   } else if (row.status === 2) {
     statusLabel = '已驳回'
     statusTone = 'danger'
-    statusNote = '审核未通过，未生效；可按要求修改后重新提交'
+    statusNote = '请按要求修改后重新提交'
   } else if (row.status === 3) {
     statusLabel = '已停用'
     statusTone = 'muted'
-    statusNote = '该项已停用，当前不可提交，也不可用于接单匹配'
+    statusNote = '不能再提交材料或用于接单'
   }
 
   const expiresMs = row.expires_at ? parseIsoUtcMs(row.expires_at) : null
@@ -295,10 +295,10 @@ export function projectSkillItem(row) {
       tone: 'warn',
       reason: '',
       note: row.status === 3
-        ? '该项已停用，历史续审仍待核实，仅作展示，当前不可接单。'
+        ? '此项已停用，暂不能用于接单。'
         : row.effective
-          ? '原有效状态与有效期在续审通过并生效前保持不变。'
-          : '当前未生效，需等待续审通过并生效后才会恢复。',
+          ? '续审生效前，原资质和有效期不变。'
+          : '续审通过并生效后才能恢复。',
     })
   } else if (row.renewal === 'rejected') {
     renewal = Object.freeze({
@@ -307,10 +307,10 @@ export function projectSkillItem(row) {
       tone: 'danger',
       reason: row.reason || '',
       note: row.status === 3
-        ? '该项已停用，续审驳回记录仅作展示，不可自行重新提交。'
+        ? '此项已停用，不能重新提交。'
         : row.effective
-          ? '原有效状态与有效期仍按当前主状态计算，可按原因补交材料。'
-          : '当前未生效，需按要求补交并通过后才会恢复。',
+          ? '原资质和有效期不变，可按退回原因补交材料。'
+          : '请按要求补交材料，审核通过后才能恢复。',
     })
   } else if (row.renewal === 'approved') {
     renewal = Object.freeze({
@@ -319,10 +319,10 @@ export function projectSkillItem(row) {
       tone: row.effective ? 'ok' : 'muted',
       reason: '',
       note: row.status === 3
-        ? '仅作历史记录展示，当前以已停用状态为准。'
+        ? '此项现已停用，不能用于接单。'
         : row.effective
-          ? '当前有效状态与有效期以上方主状态为准。'
-          : '历史续审曾通过，但当前未生效，以上方主状态为准。',
+          ? ''
+          : '此项目前不能用于接单。',
     })
   }
 
@@ -352,10 +352,10 @@ export function projectProjectItem(row) {
   const stateLabel = row.state === 'selling' ? '项目在售' : '项目已停售'
   const stateTone = row.state === 'selling' ? 'ok' : 'muted'
   const note = row.blocked
-    ? '平台已限制，个人不可自行解除'
+    ? '不能自行解除限制，请联系平台'
     : !row.can_change
       ? '当前不可自助修改接单意愿'
-      : '仅表示个人新单意愿，不影响已接订单'
+      : ''
   return Object.freeze({
     id: row.id,
     name: row.name,
@@ -528,7 +528,7 @@ export function useLiveSkills(options = {}) {
     }
     if (!isSafeLocalPhotoPath(path)) {
       skillErrorField.value = 'photo'
-      skillFormError.value = '所选图片路径不可用，请重新选择'
+      skillFormError.value = '所选图片不可用，请重新选择'
       return false
     }
     draftPhoto.value = path
@@ -674,7 +674,7 @@ export function useLiveSkills(options = {}) {
       seenCursors: freshSeenCursors,
       lastId: null,
     })
-    if (!validatedPage) throw new Error('项目列表校验失败，请重新加载')
+    if (!validatedPage) throw new Error('项目列表暂不可用，请重新加载')
 
     freshSeenCursors.add(null)
     for (let i = 0; i < validatedPage.items.length; i += 1) {
@@ -791,7 +791,7 @@ export function useLiveSkills(options = {}) {
       })
       if (!page) {
         projectsNeedsReload.value = true
-        projectsMoreError.value = '项目分页数据重复或异常，已拒绝合并，请重新加载核对'
+        projectsMoreError.value = '项目列表重复或异常，请重新加载核对'
         return false
       }
       seenProjectCursors.add(cursor)
@@ -1086,7 +1086,7 @@ export function useLiveSkills(options = {}) {
           }
         } else {
           noticeTone.value = 'warning'
-          notice.value = '提交已返回，但最新技能状态已有变化，请以当前显示为准'
+          notice.value = '提交后技能状态有变化，请核对'
         }
         return
       }
@@ -1101,18 +1101,18 @@ export function useLiveSkills(options = {}) {
         sameRequirements(freshItem.requirements, outcome.draft.requirements)
 
       if (canKeepForm) {
-        skillFormError.value = '提交内容未通过校验，请核对证明图片或有效期后重新提交'
+        skillFormError.value = '请核对证明图片或有效期后重新提交'
         return
       }
 
       clearSkillDraft()
       noticeTone.value = 'warning'
       if (outcome.kind === 'conflict') {
-        notice.value = '资料版本或状态已变化，本次提交未生效，已刷新最新技能状态'
+        notice.value = '资料已变化，本次提交未生效，请核对最新技能状态'
       } else if (outcome.kind === 'session_refreshed') {
         notice.value = '登录状态已恢复，本次提交未自动重发，已刷新最新状态请核对'
       } else if (outcome.kind === 'validation') {
-        notice.value = '提交内容未通过校验且状态已变化，已刷新最新技能状态请核对'
+        notice.value = '提交未通过，技能状态有变化，请核对'
       } else {
         notice.value = '提交结果未获确认，未自动重试，已刷新最新技能状态请核对'
       }
@@ -1127,7 +1127,7 @@ export function useLiveSkills(options = {}) {
       maintenanceNeedsReload.value = true
       noticeTone.value = 'warning'
       notice.value = outcome.kind === 'saved'
-        ? '提交回执已返回，但暂时无法重新核对最新状态，请重新加载确认'
+        ? '材料已提交，暂时无法核对结果，请重新加载'
         : '提交未获确认且暂时无法刷新最新状态，请先重新加载核对'
     }
   }
@@ -1286,8 +1286,8 @@ export function useLiveSkills(options = {}) {
         projectsNeedsReload.value = true
         noticeTone.value = 'warning'
         notice.value = receiptMatches
-          ? '偏好修改回执已返回，但重新读取项目列表核对失败，请重新加载确认'
-          : '修改结果未获确认且重新读取项目列表失败，请重新加载确认'
+          ? '修改已提交，暂时无法核对，请重新加载'
+          : '暂时无法确认修改结果，请重新加载'
         return receiptMatches
       }
 
@@ -1295,29 +1295,29 @@ export function useLiveSkills(options = {}) {
       const found = reread.foundRow
       if (!receiptMatches) {
         noticeTone.value = 'warning'
-        notice.value = '修改回执状态异常，已重新读取项目列表，请以当前显示为准'
+        notice.value = '修改结果待确认，请核对最新项目列表'
         return false
       }
       if (!found && reread.nextBeforeId !== null) {
         noticeTone.value = 'warning'
-        notice.value = '已刷新前部项目列表，暂未定位到原项目，请继续加载或重新核对'
+        notice.value = '暂未找到该项目，请加载更多项目或重新核对'
       } else if (!found) {
         noticeTone.value = 'warning'
-        notice.value = '已重新读取项目列表，未找到原项目记录，请以当前列表为准'
+        notice.value = '未找到原项目，请核对最新列表'
       } else if (found.blocked) {
         noticeTone.value = 'warning'
-        notice.value = '已重新读取项目列表，「' + found.name + '」当前已被平台限制，个人不可自行解除，请以当前显示为准'
+        notice.value = '「' + found.name + '」已被平台限制，你无法自行解除'
       } else if (found.accepting !== draft.targetAccepting) {
         noticeTone.value = 'warning'
-        notice.value = '已重新读取项目列表，「' + found.name + '」的接单意愿与本次提交不一致，请以当前显示为准'
+        notice.value = '「' + found.name + '」的接单意愿与本次提交不一致，请核对'
       } else if (found.revision !== validReceipt.revision || found.can_change !== validReceipt.can_change ||
                  found.state !== validReceipt.state) {
         noticeTone.value = 'warning'
-        notice.value = '已重新读取项目列表，「' + found.name + '」状态或版本又有变化，请以当前显示为准'
+        notice.value = '「' + found.name + '」的状态又有变化，请核对'
       } else {
         noticeTone.value = 'success'
         notice.value = '已更新「' + found.name + '」的接单意愿为' +
-          (found.accepting ? '愿意接新单' : '暂不接新单') + '（仅影响新单偏好）'
+          (found.accepting ? '愿意接新单' : '暂不接新单')
       }
       return true
     } catch (err) {
@@ -1345,7 +1345,7 @@ export function useLiveSkills(options = {}) {
       applyProjectsState(reread)
       noticeTone.value = 'warning'
       if (err?.statusCode === 409) {
-        notice.value = '项目状态或版本已变化，本次偏好修改未生效，已刷新最新列表'
+        notice.value = '项目有变化，本次偏好修改未生效，请核对最新列表'
       } else if (err?.code === 'confirmation_required') {
         notice.value = '登录状态已恢复，本次修改未自动重发，已刷新最新列表请核对'
       } else if (err?.statusCode === 400 || err?.statusCode === 422) {

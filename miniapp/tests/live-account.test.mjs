@@ -694,7 +694,7 @@ test('invalid inputs send zero requests and uncertain writes never declare succe
   h.onNicknameInput('测试401')
   assert.equal(await h.saveNickname(), false)
   assert.equal(h.noticeTone.value, 'warning')
-  assert.match(h.notice.value, /未自动重发/)
+  assert.equal(h.notice.value, '登录已恢复，未再次提交，请核对最新资料')
   assert.equal(h.nicknamePuts().length, 2)
 
   // Re-read drift: warning instead of success.
@@ -872,7 +872,7 @@ test('logout requires confirmation, respects logout_storage_failed, and distingu
   assert.equal(await localOnly.confirmLogout(), true)
   assert.equal(localOnly.storage.value.token, undefined)
   assert.deepEqual(localOnly.storage.value, { revocations: ['logout-10000001'] })
-  assert.equal(localOnly.toasts.at(-1).title, '本机已退出，服务器注销待重试')
+  assert.equal(localOnly.toasts.at(-1).title, '本机已退出，退出状态待确认')
   assert.deepEqual(localOnly.navCalls, [{ method: 'switchTab', url: '/pages/index/index' }])
 })
 

@@ -155,7 +155,7 @@ function view(key) {
     return
   }
   if (!doc.startsWith('DEMO-')) {
-    message.value = '证件身份核验服务尚未接入，当前仅展示尾号'
+    message.value = '暂时无法核验身份，只能查看证件尾号'
     return
   }
   revealedDoc.value = doc
@@ -562,7 +562,7 @@ const { openItem, closeItem, submitItem, selected, hint, states, status, failed,
   <view class="care-page bc" :class="{ 'care-second': secondAppearance, 'care-third': thirdAppearance, 'care-empty-screen': !selected, 'care-safe-end': !selected }">
     <view class="care-header"><custom-page-header :inverse="!secondAppearance && !thirdAppearance" back title="证件管理" /></view>
     <custom-page-status v-if="!selected" fill class="care-empty-panel" theme-class="care-state" :title="status"
-      :kind="failed ? 'error' : (secondAppearance || thirdAppearance) ? 'lock' : 'page'"
+      :kind="failed ? 'error' : 'page'"
       :primary="failed ? '重新加载' : ''" @primary="reload" />
     <template v-else>
       <view class="bc-hero">
@@ -578,7 +578,7 @@ const { openItem, closeItem, submitItem, selected, hint, states, status, failed,
       </view>
       <view class="bc-note bc-spaced">保存不等于授权。更正或清空后，相关未完成订单的该项授权将失效。</view>
       <view class="bc-alert bc-spaced" v-if="message">{{ message }}</view>
-      <custom-panel v-if="edit" :second="false" sensitive :title="selected.name + ' · ' + labels[edit]" @close="closeItem">
+      <custom-panel v-if="edit" :second="!!secondAppearance" sensitive :title="selected.name + ' · ' + labels[edit]" @close="closeItem">
         <view class="bc-note">{{ hint }}</view>
         <view v-if="states[edit]" class="bc-options">
           <view class="bc-chip" :class="{ 'bc-on': !clearing }" @tap="clearing && toggleClear()">更正</view>

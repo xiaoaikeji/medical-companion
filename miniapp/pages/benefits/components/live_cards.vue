@@ -174,8 +174,8 @@ const emit = defineEmits(['retry', 'select-tab', 'toggle', 'more', 'purchase'])
             hover-class="lc-tap"
             aria-role="button"
             @tap="emit('more', 'cards')"
-          >已加载 {{ cards.length }}+ 张 · 点此加载更多</view>
-          <view v-else class="lc-more">已显示全部 {{ cards.length }} 张套餐卡</view>
+          >已加载 {{ cards.length }} 张 · 加载更多</view>
+          <view v-else class="lc-more">共 {{ cards.length }} 张套餐卡</view>
         </template>
       </view>
 
@@ -250,7 +250,7 @@ const emit = defineEmits(['retry', 'select-tab', 'toggle', 'more', 'purchase'])
 
               <view v-if="expandedId === item.id" class="lc-detail">
                 <view class="lc-detail-row">
-                  <text class="lc-detail-label">记录编号</text>
+                  <text class="lc-detail-label">购卡单号</text>
                   <text class="lc-detail-val is-break">{{ item.number }}</text>
                 </view>
                 <view class="lc-detail-row">
@@ -258,7 +258,7 @@ const emit = defineEmits(['retry', 'select-tab', 'toggle', 'more', 'purchase'])
                   <text class="lc-detail-val">{{ item.createdLabel }}</text>
                 </view>
                 <view class="lc-detail-row">
-                  <text class="lc-detail-label">记录状态</text>
+                  <text class="lc-detail-label">订单状态</text>
                   <text class="lc-detail-val">{{ item.stateLabel }}</text>
                 </view>
                 <view class="lc-detail-row">
@@ -277,7 +277,6 @@ const emit = defineEmits(['retry', 'select-tab', 'toggle', 'more', 'purchase'])
                   <text class="lc-detail-label">已退金额</text>
                   <text class="lc-detail-val">{{ item.refundedAmount }}</text>
                 </view>
-                <view v-if="item.reconcileNote" class="lc-detail-note">{{ item.reconcileNote }}</view>
               </view>
             </view>
           </view>
@@ -299,8 +298,8 @@ const emit = defineEmits(['retry', 'select-tab', 'toggle', 'more', 'purchase'])
             hover-class="lc-tap"
             aria-role="button"
             @tap="emit('more', 'purchases')"
-          >已加载 {{ purchases.length }}+ 条 · 点此加载更多</view>
-          <view v-else class="lc-more">已显示全部 {{ purchases.length }} 条购卡记录</view>
+          >已加载 {{ purchases.length }} 条 · 加载更多</view>
+          <view v-else class="lc-more">共 {{ purchases.length }} 条购卡记录</view>
         </template>
       </view>
     </template>

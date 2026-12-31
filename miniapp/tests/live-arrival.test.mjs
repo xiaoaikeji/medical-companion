@@ -901,7 +901,7 @@ test('409 conflict, confirmation_required, network uncertainty, response drift, 
   assert.equal(await conflict.liveConfirmAction(), false)
   assert.equal(conflict.posts().length, 1)
   assert.doesNotMatch(conflict.liveNotice.value, /RAW_CONFLICT/)
-  assert.match(conflict.liveNotice.value, /版本已变化|状态或版本/)
+  assert.equal(conflict.liveNotice.value, '服务安排已变化，本次操作未生效，请核对最新状态。')
 
   // Network error -> sets needsVerification until explicitly acknowledged.
   const netErr = createHarness({

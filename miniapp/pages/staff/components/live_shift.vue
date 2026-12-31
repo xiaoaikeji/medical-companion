@@ -47,7 +47,7 @@ const emit = defineEmits(['step', 'select', 'today', 'retry', 'edit'])
     <view v-else-if="schedule" class="bc-card">
       <view class="bc-between card-head">
         <view class="bc-title head-title">{{ schedule.title }}</view>
-        <text class="source-tag" :class="schedule.source">{{ schedule.sourceLabel }}</text>
+        <text v-if="schedule.source !== 'none'" class="source-tag" :class="schedule.source">{{ schedule.sourceLabel }}</text>
       </view>
       <view class="bc-row state-row">
         <text class="field-label">排班状态</text>
@@ -63,8 +63,8 @@ const emit = defineEmits(['step', 'select', 'today', 'retry', 'edit'])
       <view v-else class="bc-note empty-note">
         {{
           schedule.state === 'rest'
-            ? '当天已设为全天休息，不接受新预约。'
-            : '当天尚未设置排班，如需接单请添加工作时段。'
+            ? '当天不接受新预约。'
+            : '如需接单，请添加工作时段。'
         }}
       </view>
 

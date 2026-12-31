@@ -328,7 +328,7 @@ function scenario(e) {
         </view>
         <view :class="secondAppearance ? 'tiers' : 'bc-card'">
           <view :class="secondAppearance ? 'tiers-title' : 'bc-title'">等级权益</view>
-          <view v-if="area" class="bc-note">{{ area.path }} · 按单次服务金额核对</view>
+          <view v-if="area" class="bc-note">{{ area.path }} · 按单次服务金额计算优惠</view>
           <view v-for="item in pages.services.items" :key="item.id" class="bc-row">
             <text class="bc-grow">{{ item.name }}</text>
             <text>满 {{ money(item.minimum) }} 元减 {{ money(item.discount) }} 元</text>
@@ -365,7 +365,7 @@ function scenario(e) {
         </view>
         <custom-page-status v-if="emptyBenefit" class="care-empty-panel" fill theme-class="care-state" kind="empty"
           :art="emptyBenefit.art" :title="emptyBenefit.title" />
-        <benefit-more v-else :page="pages.fees" @more="more('fees')" :empty="fees.length ? '' : '暂无相应的会员购买记录'" />
+        <benefit-more v-else :page="pages.fees" @more="more('fees')" :empty="fees.length ? '' : '暂无会员购买记录'" />
       </view>
       <!-- #endif -->
     </template>
@@ -425,12 +425,12 @@ function scenario(e) {
       </template>
       <template v-else>
       <benefit-third v-if="thirdAppearance" :tab="tab" :title="(a.points < 0 ? '待补积分 ' : '可用积分 ') + Math.abs(a.points)"
-        :subtitle="'已冻结 ' + locked + ' 分 · 冻结时减少可用积分，抵扣时不再减。'"
+        :subtitle="'已冻结 ' + locked + ' 分' + (locked ? ' · 冻结后可用积分减少，抵扣时不再扣分。' : '')"
         :detail="a.points < 0 ? '新增积分优先补足欠分。' : ''" />
       <view v-else class="bc-hero"
         ><view>{{ a.points < 0 ? '待补积分' : '可用积分' }}</view
         ><view class="figure">{{ Math.abs(a.points) }}</view>
-        <view class="bc-sub">已冻结 {{ locked }} 分 · 冻结时减少可用积分，抵扣时不再减。</view>
+        <view class="bc-sub">已冻结 {{ locked }} 分<text v-if="locked"> · 冻结后可用积分减少，抵扣时不再扣分。</text></view>
         <view v-if="a.points < 0" class="bc-sub">新增积分优先补足欠分。</view>
       </view>
       <view class="bc-card"
@@ -447,7 +447,7 @@ function scenario(e) {
       >
       <view class="bc-card"
         ><view class="bc-title">变动明细</view
-        ><view v-if="!a.pointLog.length" class="bc-note">暂无积分流水</view>
+        ><view v-if="!a.pointLog.length" class="bc-note">暂无积分记录</view>
         <view v-for="l in entries" :key="l.id" class="bc-row movement">
           <view class="bc-grow">
             <view class="bc-between">
@@ -476,10 +476,10 @@ function scenario(e) {
         </view>
       </template>
       <benefit-third v-else-if="thirdAppearance" :tab="tab" :title="'可用积分 ' + points"
-        :subtitle="frozen === null ? '冻结积分详见批次' : '已冻结 ' + frozen + ' 分'" detail="冻结时减少可用积分，抵扣时不再减。" />
+        :subtitle="frozen === null ? '冻结积分详见批次' : '已冻结 ' + frozen + ' 分'" :detail="frozen ? '冻结后可用积分减少，抵扣时不再扣分。' : ''" />
       <view v-else class="bc-hero">
         <view>可用积分</view><view class="figure">{{ points }}</view>
-        <view class="bc-sub">{{ frozen === null ? '冻结积分详见批次' : '已冻结 ' + frozen + ' 分' }} · 冻结时减少可用积分，抵扣时不再减。</view>
+        <view class="bc-sub">{{ frozen === null ? '冻结积分详见批次' : '已冻结 ' + frozen + ' 分' }}<text v-if="frozen"> · 冻结后可用积分减少，抵扣时不再扣分。</text></view>
       </view>
       <custom-page-status v-if="emptyBenefit" class="care-empty-panel" fill theme-class="care-state" kind="empty"
         :art="emptyBenefit.art" :title="emptyBenefit.title" />
@@ -599,16 +599,13 @@ function scenario(e) {
       </template>
       <!-- #endif -->
       <!-- #ifndef PEIZHEN_PREVIEW -->
-      <template v-if="secondAppearance">
-        <view class="ledger-tabs">
-          <view v-for="(label, i) in ['领券中心','我的券','已用或过期']" :key="label" class="ledger-tab"
-            :class="{chosen:choice === i}" hover-class="bc-press" @tap="selectFilter(i)">{{ label }}</view>
-        </view>
-        <view class="ticket-tip"><text>{{ countText }}</text><text>每单限一张，与会员减免二选一</text></view>
-      </template>
-      <benefit-third v-else-if="thirdAppearance" :tab="tab" :title="countText" subtitle="单笔最多使用一张，优惠券与会员减免二选一" />
-      <view v-else class="bc-hero">
-        <view class="bc-head">{{ countText }}</view><view class="bc-sub">单笔最多使用一张，优惠券与会员减免二选一</view>
+      <view v-if="secondAppearance" class="ledger-tabs wallet-tabs">
+        <view v-for="(label, i) in ['领券中心','我的券','已用或过期']" :key="label" class="ledger-tab"
+          :class="{chosen:choice === i}" hover-class="bc-press" @tap="selectFilter(i)">{{ label }}</view>
+      </view>
+      <view v-if="!emptyBenefit && !couponPanel" class="wallet-summary">
+        <text v-if="countText" class="wallet-total">{{ countText }}</text>
+        <text>每单限用一张，与会员优惠二选一</text>
       </view>
       <view v-if="claimNotice" class="bc-alert bc-spaced" role="alert">
         {{ claimNotice }}
@@ -619,41 +616,35 @@ function scenario(e) {
       <custom-page-status v-else-if="couponPanel" class="care-empty-panel" fill theme-class="care-state"
         :kind="couponPanel" :title="couponPanel === 'error' ? '优惠券加载失败' : '正在加载优惠券…'"
         :primary="couponPanel === 'error' ? '重新加载' : ''" @primary="retryCoupons" />
-      <view v-for="block in emptyBenefit || couponPanel ? [] : couponBlocks" :key="block.key" :class="secondAppearance ? '' : 'bc-card'">
-        <view v-if="!secondAppearance" class="bc-title">{{ block.title }}</view>
-        <view v-for="ticket in block.tickets" :key="ticket.id" :class="secondAppearance ? 'ticket' : 'bc-row'">
-          <view class="bc-grow">
-            <view :class="secondAppearance ? 'ticket-body' : 'bc-between'">
-              <view :class="secondAppearance ? 'face' : 'bc-money'">
-                <view :class="{ 'face-value': secondAppearance }">¥<text>{{ ticket.discount }}</text></view>
-                <view class="bc-note">{{ ticket.threshold }}</view>
-              </view>
-              <view class="bc-grow ticket-info">
-                <view class="name">{{ ticket.name }}</view>
-                <view class="bc-note">{{ ticket.scope }}{{ secondAppearance && !block.owned ? '' : ' · ' + ticket.points }}</view>
-                <view class="bc-note">{{ ticket.period }}</view>
-                <view v-if="ticket.claimPeriod" class="bc-note">{{ ticket.claimPeriod }}</view>
-                <view v-if="ticket.names" class="bc-note">{{ ticket.names }}</view>
-              </view>
-              <template v-if="!secondAppearance && !block.owned && ticket.action">
-                <view v-if="thirdAppearance" class="coupon-claim" aria-role="button" hover-class="bc-press"
-                  @tap.stop="collect(ticket.id, ticket.version, ticket.visit)"><text>{{ ticket.action }}</text></view>
-                <view v-else class="bc-line" aria-role="button" hover-class="bc-press" @tap="collect(ticket.id, ticket.version, ticket.visit)">{{ ticket.action }}</view>
-              </template>
+      <view v-for="block in emptyBenefit || couponPanel ? [] : couponBlocks" :key="block.key" class="wallet-group">
+        <view v-if="!secondAppearance" class="wallet-heading">{{ block.title }}</view>
+        <view v-for="ticket in block.tickets" :key="ticket.id" class="voucher"
+          :class="{ 'voucher-spent': block.owned && ['expired','used','replaced'].includes(ticket.state) }">
+          <view class="voucher-top">
+            <view class="voucher-stub">
+              <view class="voucher-amount">¥<text>{{ ticket.discount }}</text></view>
+              <view class="voucher-limit">{{ ticket.threshold }}</view>
             </view>
-            <view v-if="secondAppearance && !block.owned" class="ticket-foot">
-              <view class="ticket-fold bc-grow">{{ ticket.points }}</view>
-              <view v-if="ticket.action" class="claim" hover-class="gold-press"
-                @tap="collect(ticket.id, ticket.version, ticket.visit)">{{ ticket.action }}</view>
-            </view>
-            <view v-if="block.owned" :class="secondAppearance ? 'ticket-foot' : 'bc-between'" @tap="expand('owned', ticket.id)">
-              <view class="ticket-fold bc-grow bc-link">{{ expandedId === ticket.id ? '收起' : '使用条件' }} ›</view>
-              <text class="ticket-state">{{ ticket.status }}</text>
-            </view>
-            <view v-if="block.owned && expandedId === ticket.id" :class="secondAppearance ? 'ticket-detail' : 'bc-note'">
-              {{ scopeText }}
+            <view class="voucher-summary">
+              <view class="voucher-name">{{ ticket.name }}</view>
+              <view>{{ ticket.scope }} · {{ ticket.points }}</view>
+              <view v-if="ticket.names">{{ ticket.names }}</view>
             </view>
           </view>
+          <view class="voucher-bottom">
+            <view class="voucher-time">
+              <view>{{ ticket.period }}</view>
+              <view v-if="ticket.claimPeriod">{{ ticket.claimPeriod }}</view>
+            </view>
+            <view v-if="!block.owned && ticket.action" class="voucher-redeem" aria-role="button" hover-class="bc-press"
+              @tap.stop="collect(ticket.id, ticket.version, ticket.visit)"><text>{{ ticket.action }}</text></view>
+          </view>
+          <view v-if="block.owned" class="coupon-toggle" aria-role="button" :aria-expanded="expandedId === ticket.id"
+            hover-class="bc-press" @tap="expand('owned', ticket.id)">
+            <view>{{ expandedId === ticket.id ? '收起条件' : '使用条件' }}<view class="voucher-arrow" :class="{up:expandedId === ticket.id}" /></view>
+            <text class="voucher-state">{{ ticket.status }}</text>
+          </view>
+          <view v-if="block.owned && expandedId === ticket.id" class="voucher-detail">{{ scopeText }}</view>
         </view>
         <benefit-more :page="pages[block.key]" @more="more(block.key)"
           :empty="block.tickets.length ? '' : block.owned ? '暂无相应优惠券' : '暂无可领活动'" />
@@ -674,6 +665,9 @@ function scenario(e) {
 </template>
 <style scoped lang="scss">
 @import "./benefits.scss";
+/* #ifndef PEIZHEN_PREVIEW */
+@import "./coupons.scss";
+/* #endif */
 .progress {
   margin: 20px 0 12px;
   height: 6px;

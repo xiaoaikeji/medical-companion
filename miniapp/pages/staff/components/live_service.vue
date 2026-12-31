@@ -89,18 +89,18 @@ const statusTitle = computed(() => {
   if (props.terminalError?.title) return props.terminalError.title
   if (props.invalidQuery) return '无法打开服务页'
   if (props.isAuthDenied) return '身份或权限已变化'
-  return '暂时无法读取服务'
+  return props.error || '暂时无法读取服务'
 })
 
 const statusDescription = computed(() => props.error || '请返回上一页核对最新安排')
 
-const heroPillText = computed(() => (props.activeSegment ? '加时分段进行中' : '服务中'))
+const heroPillText = computed(() => (props.activeSegment ? '本段加时进行中' : '服务中'))
 
 const overtimeStateTitle = computed(() => {
   if (props.overtimePhase === 'buyer_proposal') return '下单人已发起加时，待你确认'
   if (props.overtimePhase === 'worker_waiting') return '已发起加时，待下单人确认'
   if (props.overtimePhase === 'approved') return '双方已同意，待下单人补款'
-  return '加时与分段'
+  return '加时服务'
 })
 
 const feedbackCharCount = computed(() => Array.from(props.feedbackText || '').length)
@@ -122,7 +122,7 @@ function onPrimaryBarTap() {
 
 const primaryBarLabel = computed(() => {
   if (props.needsVerification) return '已核对最新状态'
-  if (props.activeSegment) return '结束加时分段'
+  if (props.activeSegment) return '结束本段加时'
   return props.submitting ? '正在提交…' : '提交服务完成'
 })
 </script>
@@ -176,7 +176,7 @@ const primaryBarLabel = computed(() => {
       theme-class="care-state"
       :kind="statusKind"
       :title="statusTitle"
-      :description="statusDescription"
+      :description="statusDescription === statusTitle ? '' : statusDescription"
       :primary="canRetry ? '重新加载' : '返回上一页'"
       :secondary="canRetry ? '返回上一页' : ''"
       @primary="canRetry ? emit('reload') : emit('back')"
@@ -219,17 +219,17 @@ const primaryBarLabel = computed(() => {
       >{{ notice }}</view>
 
       <view v-if="resting" class="bc-alert bc-spaced notice-info" role="status">
-        当前处于休息状态，仍可继续履约本单已分配服务。
+        休息期间仍可继续本单服务。
       </view>
 
       <view v-if="appointment.arrival && appointment.arrival.blocked" class="bc-alert bc-spaced notice-warning" role="alert">
-        当前到场记录存在受限提示，请核实后再继续办理。
+        到场操作受限，请核实后再继续。
       </view>
 
       <template v-if="needsVerification">
         <view class="bc-alert bc-spaced notice-warning" role="alert">{{ verificationMessage }}</view>
         <view class="bc-card">
-          <view class="bc-title">最新已核对状态</view>
+          <view class="bc-title">最新服务状态</view>
           <template v-if="overtime">
             <view class="bc-row detail-row">
               <text class="field-label">当前预计结束</text>
@@ -240,7 +240,7 @@ const primaryBarLabel = computed(() => {
               <text class="bc-val">{{ overtimePhase === 'idle' ? '无进行中申请' : overtimeStateTitle }}</text>
             </view>
             <view class="bc-row detail-row">
-              <text class="field-label">已付款分段</text>
+              <text class="field-label">已付款加时</text>
               <text class="bc-val tabular">{{ overtime.segments.length }} 段</text>
             </view>
           </template>
@@ -300,7 +300,7 @@ const primaryBarLabel = computed(() => {
             <text class="bc-val tabular">{{ appointment.number }}</text>
           </view>
           <view class="bc-row detail-row compact-row">
-            <text class="field-label">派单轮次</text>
+            <text class="field-label">派单编号</text>
             <text class="bc-val tabular">{{ appointment.attemptNo }}</text>
           </view>
           <view class="bc-note privacy-note">联系信息仅限当前服务使用，离开页面或提交完成/中断后自动收回。</view>
@@ -312,10 +312,10 @@ const primaryBarLabel = computed(() => {
         </view>
 
         <view v-else class="bc-card">
-          <view class="bc-title">加时与分段</view>
+          <view class="bc-title">加时服务</view>
 
           <view v-if="overtime.segments.length" class="segments-section">
-            <view class="sub-head">已付款加时分段（{{ overtime.segments.length }}）</view>
+            <view class="sub-head">已付款的加时段（{{ overtime.segments.length }}）</view>
             <view v-for="(seg, idx) in overtime.segments" :key="seg.segmentNumber" class="segment-item">
               <view class="bc-between segment-top">
                 <text class="segment-title">第 {{ idx + 1 }} 段 · {{ seg.minutes }} 分钟</text>
@@ -324,7 +324,7 @@ const primaryBarLabel = computed(() => {
                   <text class="state-badge" :class="'tone-' + seg.statusTone">{{ seg.statusLabel }}</text>
                 </view>
               </view>
-              <view class="bc-note tabular">分段单号 {{ seg.segmentNumber }}</view>
+              <view class="bc-note tabular">加时段编号 {{ seg.segmentNumber }}</view>
               <view class="bc-note tabular">计划时段 {{ seg.periodText }}</view>
               <view v-if="seg.startedAtText" class="bc-note tabular">实际开始 {{ seg.startedAtText }}</view>
               <view v-if="seg.endedAtText" class="bc-note tabular">实际结束 {{ seg.endedAtText }}</view>
@@ -338,7 +338,7 @@ const primaryBarLabel = computed(() => {
                 aria-role="button"
                 hover-class="bc-press"
                 @tap="canControlSegment && emit('segment-action', seg.segmentNumber, 'enter')"
-              >开始加时分段</view>
+              >开始本段加时</view>
               <view
                 v-else-if="seg.status === 'in_service'"
                 class="bc-line segment-btn"
@@ -346,7 +346,7 @@ const primaryBarLabel = computed(() => {
                 aria-role="button"
                 hover-class="bc-press"
                 @tap="canControlSegment && emit('segment-action', seg.segmentNumber, 'finish')"
-              >结束加时分段</view>
+              >结束本段加时</view>
             </view>
           </view>
 
@@ -368,10 +368,10 @@ const primaryBarLabel = computed(() => {
               <text class="bc-val tabular">{{ overtime.plan.periodText }}</text>
             </view>
             <view class="bc-row detail-row">
-              <text class="field-label">独立补款</text>
+              <text class="field-label">另需补款</text>
               <text class="bc-money tabular">{{ overtime.plan.payableText }}</text>
             </view>
-            <view class="bc-note">同意后需下单人完成独立补款；补款生效前原结束时间不变，不可提前开始加时分段。</view>
+            <view class="bc-note">请等下单人另行补款后再开始加时。补款生效前，原结束时间不变。</view>
             <view class="inline-actions">
               <view
                 class="bc-line action-btn"
@@ -434,7 +434,7 @@ const primaryBarLabel = computed(() => {
               <text class="field-label">应付补款</text>
               <text class="bc-money tabular">{{ overtime.plan.payableText }}</text>
             </view>
-            <view class="bc-note">当前尚未付款，不可开始加时分段，原预计结束时间不变。请等待下单人付款后刷新。</view>
+            <view class="bc-note">付款前不能开始加时，原预计结束时间不变。下单人付款后请刷新。</view>
             <view class="inline-actions">
               <view
                 class="bc-line action-btn"
@@ -511,7 +511,7 @@ const primaryBarLabel = computed(() => {
                 <text class="field-label">预计补款</text>
                 <text class="bc-money tabular">{{ preview.plan.payableText }}</text>
               </view>
-              <view class="bc-note">确认发起后仍需下单人同意并独立补款，生效前原结束时间不变。</view>
+              <view class="bc-note">下单人同意并另行补款后才可加时。补款生效前，原结束时间不变。</view>
               <view
                 class="bc-primary full-btn"
                 :class="{ 'bc-muted': !canProposeOvertime }"
@@ -582,7 +582,7 @@ const primaryBarLabel = computed(() => {
             >{{ pickingPhoto ? '正在选择照片…' : '选择 1 张照片（选填）' }}</view>
           </template>
           <view v-else class="bc-note">当前环境暂不支持选择照片，请填写文字反馈。</view>
-          <view class="bc-note privacy-note">最多上传 1 张本次用户主动选择的照片，请避开病历、证件和无关人员。</view>
+          <view class="bc-note privacy-note">仅上传你选择的 1 张照片，请避开病历、证件和无关人员。</view>
           <view v-if="feedbackError" class="bc-alert notice-warning" role="alert">{{ feedbackError }}</view>
         </view>
 
@@ -594,7 +594,7 @@ const primaryBarLabel = computed(() => {
             hover-class="bc-press"
             @tap="canInterrupt && emit('open-interrupt')"
           >
-            <text class="bc-bad">服务已中断，报告异常中断</text>
+            <text class="bc-bad">上报服务中断</text>
             <text class="bc-bad">›</text>
           </view>
           <view

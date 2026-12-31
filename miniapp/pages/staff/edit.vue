@@ -326,8 +326,8 @@ const {
       class="care-empty-panel"
       theme-class="care-state"
       kind="empty"
-      title="排班参数无效"
-      description="请从我的排班页面选择有效日期或每周星期后重新进入。"
+      title="无法打开排班"
+      description="请返回「我的排班」重新选择日期或星期。"
       primary="返回排班"
       @primary="goBack"
     />

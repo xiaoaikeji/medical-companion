@@ -62,7 +62,7 @@ const phoneText = computed(() => {
 const nicknameHint = computed(() => {
   if (props.reviewing) return props.queuedSave ? '核验通过后保存' : '正在核验昵称…'
   if (props.nicknameReviewed) return '昵称已通过核验'
-  return '修改后点击保存'
+  return ''
 })
 </script>
 
@@ -144,7 +144,7 @@ const nicknameHint = computed(() => {
           <text class="bc-val bc-link phone-val">{{ phoneText }}</text>
         </view>
       </custom-phone-authorization>
-      <view class="bc-note safety-note">验证账号不会修改家庭档案和订单联系电话。</view>
+      <view class="bc-note safety-note">修改手机号不影响家庭档案和订单中的联系电话。</view>
     </view>
 
     <view class="bc-card exit-card">
@@ -179,7 +179,7 @@ const nicknameHint = computed(() => {
       @close="emit('cancel-logout')"
     >
       <view class="confirm-body">
-        <view class="confirm-copy">仅退出当前登录，不会注销账号，下次登录仍可使用原资料。</view>
+        <view class="confirm-copy">退出后账号和资料会保留。</view>
         <view class="confirm-actions">
           <view class="bc-line confirm-btn" aria-role="button" @tap="emit('cancel-logout')">暂不退出</view>
           <view

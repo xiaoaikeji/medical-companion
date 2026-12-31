@@ -68,7 +68,7 @@ function projectProfile(raw) {
 
 function validateNickname(raw, savedNickname) {
   if (typeof raw !== 'string' || CONTROL_CHAR.test(raw)) {
-    return { error: '昵称不能包含换行或控制字符' }
+    return { error: '昵称中有换行或无法识别的字符' }
   }
   const trimmed = raw.trim()
   if (!trimmed) return { error: '请填写昵称' }
@@ -113,7 +113,7 @@ function uncertainRereadMessage(kind) {
 }
 
 function uncertainOutcomeMessage(kind, outcome) {
-  if (outcome.sessionRefreshed) return '登录状态已刷新，本次操作未自动重发，请核对最新资料'
+  if (outcome.sessionRefreshed) return '登录已恢复，未再次提交，请核对最新资料'
   if (outcome.rejected) {
     if (kind === 'avatar') return '头像未更新，请核对最新资料后重试'
     if (kind === 'phone') return '手机号未绑定，请核对最新资料后重试'
@@ -389,7 +389,7 @@ export function useLiveAccount({ reviewTimeoutMs = DEFAULT_REVIEW_TIMEOUT_MS } =
       return {
         kind: 'error',
         title: '退出尚未完成',
-        description: '本机登录凭据尚未清除，请重试退出。',
+        description: '请在本机重新退出登录。',
         primary: '重试退出',
         action: 'retry_logout',
       }
@@ -398,7 +398,7 @@ export function useLiveAccount({ reviewTimeoutMs = DEFAULT_REVIEW_TIMEOUT_MS } =
       return {
         kind: 'empty',
         title: '本机已退出登录',
-        description: '服务器注销待重试，请返回首页。',
+        description: '退出状态待确认，请返回首页。',
         primary: '返回首页',
         action: 'go_home',
       }
@@ -764,7 +764,7 @@ export function useLiveAccount({ reviewTimeoutMs = DEFAULT_REVIEW_TIMEOUT_MS } =
     }
     if (CONTROL_CHAR.test(nicknameDraft.value)) {
       clearReview()
-      nicknameError.value = '昵称不能包含换行或控制字符'
+      nicknameError.value = '昵称中有换行或无法识别的字符'
       return false
     }
     const trimmed = nicknameDraft.value.trim()
@@ -997,7 +997,7 @@ export function useLiveAccount({ reviewTimeoutMs = DEFAULT_REVIEW_TIMEOUT_MS } =
 
     if (pageVisible.value) {
       uni.showToast({
-        title: outcome === 'local_only' ? '本机已退出，服务器注销待重试' : '已退出登录',
+        title: outcome === 'local_only' ? '本机已退出，退出状态待确认' : '已退出登录',
         icon: 'none',
       })
       goHome()

@@ -296,12 +296,12 @@ function isVerifiedCompletionReceipt(receipt, target, expectedState) {
 function verificationText(outcome) {
   const { kind, action } = outcome || {}
   if (kind === 'saved') {
-    return '操作回执已返回，但最新服务或加时状态又有变化，请先核对当前状态。'
+    return '提交后服务或加时状态有变化，请先核对。'
   }
   if (kind === 'conflict') {
     return action === 'preview'
-      ? '服务状态或版本已变化，本次试算未生效，请先核对最新安排。'
-      : '服务状态或版本已变化，本次操作未生效，请先核对最新安排。'
+      ? '服务安排已变化，本次试算未生效，请先核对最新安排。'
+      : '服务安排已变化，本次操作未生效，请先核对最新安排。'
   }
   if (kind === 'session_refreshed') {
     return '登录状态已刷新，本次操作未自动重发，请先核对最新状态。'
@@ -327,10 +327,10 @@ function rereadFailureText(outcome) {
     return '中断上报结果未获确认，且暂时无法读取最新状态。请勿重复提交，稍后重新加载核实。'
   }
   if (kind === 'saved') {
-    return '操作回执已返回，但暂时无法读取最新状态，请稍后重新加载核对。'
+    return '已提交，暂时无法核对结果。请稍后重新加载。'
   }
   if (kind === 'conflict') {
-    return '服务状态或版本已变化，且暂时无法读取最新状态，请稍后重新加载核对。'
+    return '服务安排已变化，且暂时无法读取最新状态，请稍后重新加载核对。'
   }
   return '操作结果未获确认，且暂时无法读取最新状态。请勿重复操作，稍后重新加载核对。'
 }
@@ -551,7 +551,7 @@ export function useLiveStaffService() {
       return false
     }
     if (!isValidPhotoPath(outcome.path)) {
-      feedbackError.value = '所选照片路径无效，请重新选择'
+      feedbackError.value = '所选照片不可用，请重新选择'
       return false
     }
     feedbackPhoto.value = outcome.path
@@ -651,8 +651,8 @@ export function useLiveStaffService() {
         ineligibleState.value = Object.freeze({
           status: rawAppt.status,
           statusLabel,
-          title: '当前服务尚未进入服务中',
-          description: '本单当前状态为「' + statusLabel + '」，仅进行中的已分配服务可在此办理加时与完工，请返回上一页核对。',
+          title: '本单暂不能加时或提交完成',
+          description: '本单状态为「' + statusLabel + '」，请返回上一页核对服务安排。',
         })
         loadId += 1
         return
@@ -801,7 +801,7 @@ export function useLiveStaffService() {
   const completeBlockReason = computed(() => {
     if (!ready.value) return ''
     if (overtimeUnavailable.value) return '当前不可提交服务完成，请联系客服核实'
-    if (hasActiveSegment.value) return '请先结束进行中的加时分段，再提交服务完成'
+    if (hasActiveSegment.value) return '请先结束本段加时，再提交服务完成'
     if (overtimePhase.value && overtimePhase.value !== 'idle') return '请先处理或放弃进行中的加时申请，再提交服务完成'
     return ''
   })
@@ -830,7 +830,7 @@ export function useLiveStaffService() {
     () =>
       rereadStatus.value ||
       scope.error.value ||
-      (invalidQuery.value ? '链接参数无效，请返回上一页重新打开' : '') ||
+      (invalidQuery.value ? '请返回上一页重新打开' : '') ||
       (terminalError.value ? terminalError.value.description : '') ||
       (ineligibleState.value ? ineligibleState.value.description : ''),
   )
@@ -895,9 +895,9 @@ export function useLiveStaffService() {
     if (action === 'overtime_propose') return '加时申请已发起，等待下单人确认；补款生效前原结束时间不变。'
     if (action === 'overtime_agree') return '已同意加时方案，等待下单人补款；补款生效前原结束时间不变。'
     if (action === 'overtime_decline') return '已结束本次加时申请，原结束时间不变。'
-    if (action === 'segment_enter') return '已开始本段已付款加时服务。'
+    if (action === 'segment_enter') return '本段加时已开始。'
     if (action === 'segment_finish') return '已结束本段加时服务，当前待下单人确认。'
-    return '已更新最新状态。'
+    return '状态已更新。'
   }
 
   async function runPostWriteReload(outcome) {
@@ -954,7 +954,7 @@ export function useLiveStaffService() {
     }
     if (loadId !== prevLoadId && ineligibleState.value) {
       pendingPostWriteVerify = null
-      notice.value = '已重新读取最新状态，本单当前已不在服务中，请返回上一页核实。'
+      notice.value = '本单已不在服务中，请返回上一页核实。'
       noticeTone.value = 'warning'
       return
     }
@@ -964,7 +964,7 @@ export function useLiveStaffService() {
         terminalError.value = Object.freeze({
           kind: 'empty',
           title: outcome.action === 'complete' ? '完成提交结果待核实' : '中断上报结果待核实',
-          description: '未能直接确认本次提交结果，重新读取时本单已不在服务中，请返回上一页核实最新订单状态。',
+          description: '本单已不在服务中，请返回上一页核实最新订单状态。',
         })
       }
       return
@@ -979,7 +979,7 @@ export function useLiveStaffService() {
       terminalError.value = Object.freeze({
         kind: 'empty',
         title: action === 'complete' ? '完成提交结果待核实' : '中断上报结果待核实',
-        description: '本次请求返回异常，当前未能在服务中读取到本轮安排，请返回上一页核实最新订单状态。',
+        description: '未找到正在进行的服务，请返回上一页核实最新订单状态。',
       })
     } else {
       terminalError.value = Object.freeze({
@@ -1016,7 +1016,7 @@ export function useLiveStaffService() {
     if (!minutes) {
       previewProof.value = null
       preview.value = null
-      overtimeFormError.value = '请输入有效的正整数加时分钟数'
+      overtimeFormError.value = '加时分钟数须为大于 0 的整数'
       return false
     }
     const target = verifiedTarget.value
@@ -1107,7 +1107,7 @@ export function useLiveStaffService() {
       title: '确认发起加时申请',
       confirmLabel: '确认发起',
       cancelLabel: '返回修改',
-      warning: '提交后需下单人确认并完成独立补款；补款生效前原结束时间不变，不会自动发起扣款。',
+      warning: '提交后需下单人确认并另行补款；补款生效前原结束时间不变，不会自动发起扣款。',
       danger: false,
       items: Object.freeze(items),
     })
@@ -1137,7 +1137,7 @@ export function useLiveStaffService() {
       title: '确认同意加时方案',
       confirmLabel: '确认同意',
       cancelLabel: '再想想',
-      warning: '同意后仍需下单人完成独立补款；补款生效前原结束时间不变，且暂不可开始加时分段。',
+      warning: '同意后仍需下单人另行补款；补款生效前原结束时间不变，且暂不能开始加时。',
       danger: false,
       items: Object.freeze([
         { label: '发起方', value: '下单人' },
@@ -1221,15 +1221,15 @@ export function useLiveStaffService() {
     })
     pendingConfirm.value = Object.freeze({
       kind: isEnter ? 'segment_enter' : 'segment_finish',
-      title: isEnter ? '确认开始加时分段' : '确认结束加时分段',
+      title: isEnter ? '确认开始本段加时' : '确认结束本段加时',
       confirmLabel: isEnter ? '确认开始' : '确认结束',
       cancelLabel: '取消',
       warning: isEnter
-        ? '本分段已确认付款，开始后将记录本段实际开始时间，结束前不可提交整单完成。'
+        ? '本段加时已付款，开始后将记录实际开始时间。本段结束前不能提交整单完成。'
         : '结束后将记录本段实际结束时间并进入待确认状态。',
       danger: false,
       items: Object.freeze([
-        { label: '分段单号', value: seg.segmentNumber },
+        { label: '加时段编号', value: seg.segmentNumber },
         { label: '购买时长', value: seg.minutes + ' 分钟' },
         { label: '当前状态', value: seg.statusLabel },
         { label: '计划时段', value: seg.periodText },
@@ -1290,7 +1290,7 @@ export function useLiveStaffService() {
     }
     const photo = feedbackPhoto.value || null
     if (photo !== null && !isValidPhotoPath(photo)) {
-      feedbackError.value = '反馈照片路径无效，请重新选择或移除后再提交'
+      feedbackError.value = '反馈照片不可用，请重新选择或移除后再提交'
       return false
     }
     if (currentAppt.feedbackRequired && !trimmed && !photo) {
@@ -1304,7 +1304,7 @@ export function useLiveStaffService() {
       warnings.push('尚未到预计结束时间（' + currentOvertime.expectedEndText + '），请确认约定事项已完成且下单人同意提前结束。')
     }
     if (hasScheduledSegment.value) {
-      warnings.push('存在尚未开始的已付款加时分段，提交后未履行的时段将交由客服核实。')
+      warnings.push('还有已付款的加时段未开始，提交后由客服核实未服务的时段。')
     }
     warnings.push('提交后尚未正式完单，需等待下单人确认；本单联系信息与地址等敏感资料将收回。')
     pendingActionDraft.value = Object.freeze({
@@ -1419,7 +1419,7 @@ export function useLiveStaffService() {
         (enter && nextEnterableSegmentNo.value !== draft.segmentNumber)
       ) {
         clearConfirmState()
-        overtimeFormError.value = '分段状态已变化，请重新核对'
+        overtimeFormError.value = '本段加时状态已变化，请重新核对'
         return false
       }
     } else if (draft.kind === 'interrupt') {
@@ -1541,7 +1541,7 @@ export function useLiveStaffService() {
           submittedOutcome.value = Object.freeze({
             kind: 'interrupted',
             title: '已上报服务中断，待核实与确认',
-            description: '服务已记录异常中断，尚未正式完单。后续将由客服核实并等待下单人确认，本单敏感资料已收回。',
+            description: '本单尚未完成，需客服核实和下单人确认。敏感资料已收回。',
           })
           returnAfterSubmission('已上报中断，等待核实确认')
           return true
@@ -1555,7 +1555,7 @@ export function useLiveStaffService() {
           submittedOutcome.value = Object.freeze({
             kind: 'completed',
             title: '已提交完成，待下单人确认',
-            description: '本轮服务已提交完成，尚未正式完单，等待下单人确认；本单联系信息与地址等敏感资料已收回。',
+            description: '订单尚未正式完成，联系方式和地址等敏感资料已收回。',
           })
           returnAfterSubmission('已提交完成，待下单人确认')
           return true

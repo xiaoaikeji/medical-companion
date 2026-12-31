@@ -754,6 +754,39 @@ test('结果页直接读取无写入无跳转，正确区分已付/权益结清/
   assert.equal(verified.writes.length, 0)
 })
 
+test('外观 B 的支付金额和结果区分待付、待查、已结清和关闭，结果未知保留防重复提醒', async () => {
+  const due = makeOrder({ amount_due: 29800 })
+  for (const [row, payTone, resultTone] of [
+    [due, 'pay', 'waiting'],
+    [makeZeroOrder(), 'cover', 'waiting'],
+    [{ ...due, payment_status: 'paying', paid: null }, 'waiting', 'waiting'],
+    [{ ...due, payment_status: 'review', paid: null }, 'waiting', 'waiting'],
+    [{ ...due, status: 'pending_confirmation', payment_status: 'paid', paid: 29800 }, 'success', 'success'],
+    [makeZeroOrder({ status: 'completed', payment_status: 'covered' }), 'success', 'success'],
+    [{ ...due, status: 'cancelled', payment_status: 'closed' }, 'closed', 'closed'],
+  ]) {
+    const pay = createHarness({ appearance: 'B', orders: [row] })
+    const result = createHarness({ appearance: 'B', kind: 'result', orders: [row] })
+    await pay.show()
+    await result.show()
+    assert.equal(pay.hero.value.amountText, row.amount_due ? '¥298' : '¥0')
+    assert.equal(pay.hero.value.tone, payTone)
+    assert.equal(result.outcome.value.tone, resultTone)
+    if (payTone === 'waiting') assert.match(pay.hero.value.note, /勿重复支付/)
+    if (resultTone === 'waiting' && row.amount_due) assert.match(result.outcome.value.note, /勿重复支付/)
+  }
+})
+
+test('外观 B 标题与金额继承状态区配色，通用价格色不再覆盖金额', () => {
+  const css = source('pages/booking/live-payment.scss')
+  assert.doesNotMatch(css, /\.live-payment\s+\.live-hero\.is-\w+\s+\.live-hero-(amount|note)\b/)
+  for (const field of ['hero-label', 'hero-amount', 'hero-note', 'result-heading']) {
+    const selector = '.care-second.live-payment .live-' + field
+    assert.ok(css.includes(selector))
+    assert.match(css.split(selector)[1], /^[^{]*\{[^}]*color:\s*inherit;/)
+  }
+})
+
 test('返回原单详情按栈去重，避免重复压栈或错回其他订单', async () => {
   const fromSameDetail = createHarness({
     kind: 'result',

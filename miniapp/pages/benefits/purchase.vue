@@ -198,28 +198,28 @@ const saleBanner = computed(() => {
       tone: 'done',
       title: o.payment === '权益结清' ? '权益结清 · 已发卡' : '购卡已完成',
       desc: giftedOut.value
-        ? '本单已发卡，对应套餐卡已赠出，归当前受赠人持有。'
+        ? '该套餐卡已赠出，归领取人所有。'
         : issuedCard.value
-          ? '套餐卡已发放到本人账号，可前往持卡详情预约使用。'
-          : '本单已完成，以下为下单时的价格与权益快照。',
+          ? '已发卡，可在持卡详情中预约。'
+          : '本单已完成，价格和权益按下单时的记录显示。',
     }
   }
   return {
     tone: 'muted',
     title: '订单已取消',
-    desc: o.payment === '已关闭' ? '已确认未付款并关闭订单，原占用已释放。' : '本购卡单已取消，以下为原下单快照。',
+    desc: o.payment === '已关闭' ? '已确认未付款并关闭订单，原占用已释放。' : '已取消，以下为下单时的记录。',
   }
 })
 const cardAlert = computed(() => {
   if (!secondCard.value) return ''
   if (sale.value?.review) return sale.value.review
   if (error.value) return error.value
-  if (invalidPlanPrice.value) return '套餐价格配置异常，暂不可提交购卡，请返回核对。'
+  if (invalidPlanPrice.value) return '套餐价格异常，暂不可购卡，请返回核对。'
   if (sale.value && feeState.value.amountInvalid) return '原单金额记录异常，请核实后再操作。'
   if (!sale.value && price.value?.reason) return price.value.reason + '，请重新选择优惠后再确认。'
   if (!sale.value && cardAvailability.value.reason && !pendingCardSale.value)
     return cardAvailability.value.reason + '，当前暂不能继续购买。'
-  if (pendingCardSale.value) return '您有一笔同款待付款购卡单（' + pendingCardSale.value.no + '），请先处理原单，避免重复占用。'
+  if (pendingCardSale.value) return '您有一笔同款待付款购卡单（' + pendingCardSale.value.no + '），请先处理原订单，避免重复下单。'
   return ''
 })
 const cardPrimaryText = computed(() => {
@@ -834,13 +834,7 @@ const live = typeof useLivePurchase === 'function' ? useLivePurchase() : null
           <view class="pb-empty-title">{{
             q.no ? '购卡记录不存在或无权查看' : '套餐方案不存在或已下架'
           }}</view>
-          <view class="pb-empty-desc">
-            {{
-              q.no
-                ? '请核对当前登录账号，仅购买人本人可查看对应购卡单。'
-                : '您可以返回在售套餐重新选购，或查看本人已有持卡。'
-            }}
-          </view>
+          <view v-if="q.no" class="pb-empty-desc">请使用购卡账号查看订单。</view>
           <view class="pb-empty-actions">
             <view class="pb-dock-btn pb-empty-btn" hover-class="pb-tap" @tap="openCardsList">在售套餐</view>
             <view class="pb-outline-btn pb-empty-btn" hover-class="pb-tap" @tap="openMineCards">我的套餐</view>

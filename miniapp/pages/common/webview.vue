@@ -49,7 +49,7 @@ function leaveWebpage() {
       kind="loading" title="正在打开网页…" />
     <custom-page-status v-else-if="configurationStatus === 'error' || webviewFailed" fill class="care-empty-panel" theme-class="care-state"
       kind="error" :title="webviewFailed ? '暂时无法加载网页' : '暂时无法打开网页'"
-      description="请稍后重试。" primary="重试" :secondary="canGoBack ? '返回上一页' : '返回首页'"
+      primary="重试" :secondary="canGoBack ? '返回上一页' : '返回首页'"
       @primary="retry" @secondary="leaveWebpage" />
     <custom-page-status v-else fill class="care-empty-panel" theme-class="care-state" kind="empty" title="网页暂不可用"
       description="链接可能已失效，请从原入口重试。" :primary="canGoBack ? '返回上一页' : '返回首页'" @primary="leaveWebpage" />

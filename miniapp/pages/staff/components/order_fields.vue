@@ -6,8 +6,8 @@ defineEmits(['close', 'urgent'])
 </script>
 <template>
   <custom-panel sensitive :second="second" v-if="fields.length" title="本单授权资料" @close="$emit('close')">
-    <view v-if="second" class="policy">仅限本次履约使用，查看会留痕。离开页面自动隐藏。</view>
-    <view v-else class="bc-note">仅限本次履约使用，每次查看都会记录。离开页面后自动隐藏。</view>
+    <view v-if="second" class="policy">仅限本单服务使用，每次查看都会记录。离开页面后自动隐藏。</view>
+    <view v-else class="bc-note">仅限本单服务使用，每次查看都会记录。离开页面后自动隐藏。</view>
     <view v-for="field in fields" :key="field[0]" class="bc-row" :class="{ grant: second }"
       >{{ field[0] }}<text class="bc-val">{{ field[1] }}</text></view
     >

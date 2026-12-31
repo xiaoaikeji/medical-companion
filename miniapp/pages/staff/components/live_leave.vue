@@ -76,7 +76,7 @@ const statusTitle = computed(() => {
   if (props.scopeDenied) return '身份或权限已变化'
   if (props.terminalError?.title) return props.terminalError.title
   if (props.invalidQuery) return '无法打开该页面'
-  return '暂时无法读取信息'
+  return props.error || '暂时无法读取信息'
 })
 
 const statusDescription = computed(() => props.readbackWarning || props.error || '请返回工作台查看最新安排')
@@ -135,7 +135,7 @@ function onToggleAvailability() {
       theme-class="care-state"
       :kind="statusKind"
       :title="statusTitle"
-      :description="statusDescription"
+      :description="statusDescription === statusTitle ? '' : statusDescription"
       :primary="canRetry ? '重新加载' : '返回工作台'"
       :secondary="canRetry ? '返回工作台' : ''"
       @primary="canRetry ? emit('reload') : emit('back')"
@@ -168,7 +168,7 @@ function onToggleAvailability() {
             >{{ changingAvailability ? '调整中…' : availability.actionLabel }}</view>
           </view>
           <view class="bc-sub">{{ availability.note }}</view>
-          <view class="bc-sub hero-hint">暂停接单不是退出特定服务订单；如需退出单笔服务，请从该订单入口发起申请。</view>
+          <view class="bc-sub hero-hint">如需退出某一单，请在该服务单详情中申请。</view>
         </view>
 
         <view class="bc-card">
@@ -255,7 +255,7 @@ function onToggleAvailability() {
 
           <view v-if="preview" class="preview-box">
             <view class="bc-between preview-head">
-              <text class="preview-title">影响预约预览</text>
+              <text class="preview-title">受影响的预约</text>
               <text class="state-pill" :class="preview.total > 0 ? 'tone-warn' : 'tone-ok'">{{ preview.total }} 笔</text>
             </view>
             <view v-if="!preview.total" class="preview-empty">
@@ -315,7 +315,7 @@ function onToggleAvailability() {
         <view class="bc-card">
           <view class="bc-between section-head">
             <view class="bc-title section-title">请假记录</view>
-            <text class="bc-note section-meta">{{ leaves.length ? leaves.length + ' 条' : '暂无记录' }}</text>
+            <text v-if="leaves.length" class="bc-note section-meta">{{ leaves.length }} 条</text>
           </view>
 
           <view v-if="!leaves.length" class="empty-note">暂无请假记录</view>
@@ -350,7 +350,7 @@ function onToggleAvailability() {
       <template v-else-if="mode === 'exit'">
         <view class="bc-hero leave-hero">
           <view class="bc-head">申请退出本轮服务</view>
-          <view class="bc-sub">退出单笔服务须由客服核实确认，暂停接单不会退出或放弃已接订单。</view>
+          <view class="bc-sub">退出本单须经客服确认，暂停接单不会取消已接订单。</view>
         </view>
 
         <view v-if="exitOrderMissing" class="bc-alert bc-spaced notice-info" role="status">
@@ -379,7 +379,7 @@ function onToggleAvailability() {
             <text class="bc-val tabular">{{ exitOrder.number }}</text>
           </view>
           <view class="bc-row detail-row">
-            <text class="field-label">派单轮次</text>
+            <text class="field-label">派单编号</text>
             <text class="bc-val tabular">{{ exitOrder.attemptNo }}</text>
           </view>
         </view>
@@ -411,7 +411,7 @@ function onToggleAvailability() {
             :maxlength="maxReasonLength"
             :disabled="busy"
             :cursor-spacing="100"
-            placeholder="请说明无法继续履约本轮服务的原因，勿填写电话号码等敏感信息"
+            placeholder="请说明无法继续服务的原因，勿填写电话号码等敏感信息"
             @input="onExitReasonInput"
           />
           <view class="bc-note">客服核实通过前，原服务安排仍保留并由你负责。</view>

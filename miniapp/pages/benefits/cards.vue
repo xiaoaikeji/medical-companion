@@ -529,11 +529,11 @@ function book(g, id) {
   const liveGroup = allGroups.find((x) => (x.key || '') === targetKey) || null
   if (!liveGroup || left(liveGroup) <= 0) return
   if (!Array.isArray(liveGroup.ids) || !liveGroup.ids.includes(id)) return
-  if (catalogStatus.value === 'error') return toast('服务目录加载失败，请稍后重试')
-  if (catalogStatus.value === 'loading') return toast('服务目录加载中，请稍候再试')
+  if (catalogStatus.value === 'error') return toast('服务加载失败，请稍后重试')
+  if (catalogStatus.value === 'loading') return toast('服务加载中，请稍候再试')
   const svc = catalogStatus.value === 'unprovided' ? service(id) : liveService(id)
-  if (!svc) return toast('当前服务目录暂未开放此项目')
-  if (svc.stopped) return toast('该项目已停止履约，请联系客服处理')
+  if (!svc) return toast('该服务暂未开放')
+  if (svc.stopped) return toast('该服务已暂停，请联系客服')
   const params = { id, pass: card.value.id }
   if (liveGroup.key) params.group = liveGroup.key
   go('booking/index', params)
@@ -712,7 +712,6 @@ const {
           </view>
           <view v-if="!sellablePlans.length" class="cb-empty">
             <view class="cb-empty-title">暂无在售套餐</view>
-            <view class="cb-empty-desc">当前没有开放购买的套餐方案，您可查看已有套餐或稍后再来看看。</view>
             <view class="cb-empty-actions">
               <view class="cb-cta-soft cb-empty-btn" hover-class="cb-tap" @tap="openMine">我的套餐</view>
               <view class="cb-outline-btn cb-empty-btn" hover-class="cb-tap" @tap="back">返回上一页</view>
@@ -1030,7 +1029,6 @@ const {
         <view v-else class="cb-list-shell">
           <view class="cb-empty">
             <view class="cb-empty-title">套餐不存在或已下架</view>
-            <view class="cb-empty-desc">未能找到对应的套餐方案，您可以浏览当前在售套餐或查看本人持卡。</view>
             <view class="cb-empty-actions">
               <view
                 v-if="sellablePlans.length"
@@ -1135,7 +1133,6 @@ const {
           <view class="cm-empty-stage">
             <image class="cm-empty-crown" src="/static/care/member-crown.svg" mode="aspectFit" />
             <view class="cm-empty-title">登录后查看我的套餐</view>
-            <view class="cm-empty-desc">登录后可查看本人持有的套餐卡、余次、有效期与购卡记录。</view>
             <view id="b-mine-login" class="cm-cta-solid" hover-class="cb-tap" aria-role="button" @tap="requireUser()">
               立即登录
             </view>
@@ -1192,7 +1189,6 @@ const {
               <view v-if="!ownedSummaries.length" class="cm-empty-stage">
                 <image class="cm-empty-crown" src="/static/care/member-crown.svg" mode="aspectFit" />
                 <view class="cm-empty-title">还没有套餐卡</view>
-                <view class="cm-empty-desc">购买套餐后可在此查看余次、有效期并直接预约。</view>
                 <view
                   id="b-mine-empty-shop"
                   class="cm-cta-solid"
@@ -1213,7 +1209,7 @@ const {
               </view>
               <template v-else>
                 <view class="cm-helper-row">
-                  <text class="cm-helper-text">点开单张卡可预约使用，本人和家人都可用</text>
+                  <text class="cm-helper-text">可为自己或家人预约</text>
                 </view>
                 <view v-if="showMineFilters" class="cm-filter-row">
                   <view
@@ -1425,7 +1421,6 @@ const {
           <view class="cm-empty-stage">
             <image class="cm-empty-crown" src="/static/care/member-crown.svg" mode="aspectFit" />
             <view class="cm-empty-title">登录后查看持卡详情</view>
-            <view class="cm-empty-desc">登录后可核对本人持有的套餐卡余次、有效期与可用服务。</view>
             <view
               id="b-card-login"
               class="cm-cta-solid"
@@ -1446,7 +1441,7 @@ const {
         <view v-else-if="!card || !cardDetail" id="b-card-missing" class="cd-shell">
           <view class="cb-empty cd-missing-card">
             <view class="cb-empty-title">无法查看此套餐卡</view>
-            <view class="cb-empty-desc">该卡可能已赠出给他人、不存在，或不在当前登录账号名下。</view>
+            <view class="cb-empty-desc">请核对登录账号或确认是否已赠出。</view>
             <view class="cb-empty-actions">
               <view
                 id="b-card-back-mine"
@@ -1687,8 +1682,8 @@ const {
                     }}</text>
                     <text class="cd-action-desc">{{
                       card.void
-                        ? '退款、停履约或归属问题联系客服'
-                        : '延期、停履约或归属问题联系客服'
+                        ? '退款、服务中止或持卡人变更问题'
+                        : '延期、服务中止或持卡人变更问题'
                     }}</text>
                   </view>
                   <text class="cd-action-meta">联系客服 ›</text>

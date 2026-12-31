@@ -179,7 +179,7 @@ const certItems = computed(() => {
     if (isDisabled) {
       statusLabel = '已停用'
       statusTone = 'muted'
-      validityText = '该项已停用，当前不可用于接单匹配'
+      validityText = '此项已停用，不能用于接单'
     } else if (isRejected) {
       statusLabel = '已驳回'
       statusTone = 'danger'
@@ -215,7 +215,7 @@ const certItems = computed(() => {
           reason: '',
           note: effective
             ? '旧证未过期仍有效，新证通过并生效后才会替换。'
-            : '原证已失效，待新证审核通过并生效后恢复该项匹配。',
+            : '原证已失效，新证审核通过并生效后才可用于接单。',
         }
       } else if (rStatus === '已驳回') {
         renewal = {
@@ -297,7 +297,7 @@ const regionInfo = computed(() => {
       mainRegion: '待平台核实',
       auditScope: '待平台核实',
       auditScopeUnverified: true,
-      auditScopeNote: '未同步城市清单，以平台核准为准',
+      auditScopeNote: '服务城市待平台核准',
       onlyMainDesc: '仅限主地区已核准范围',
       preference: '按审核范围',
     }
@@ -322,10 +322,10 @@ const regionInfo = computed(() => {
 
   let auditScope = '待平台核实'
   let auditScopeUnverified = true
-  let auditScopeNote = '未同步城市清单，以平台核准为准'
+  let auditScopeNote = '服务城市待平台核准'
 
   if (citiesExplicitEmpty) {
-    auditScopeNote = '未同步有效城市，以平台核准为准'
+    auditScopeNote = '服务城市请向平台核实'
   } else if (hasDistrictMap) {
     const candidates = hasCities ? w.cities : Object.keys(w.districts)
     const explicit = candidates.filter((city) => Boolean(String(w.districts[city] || '').trim()))
@@ -333,9 +333,9 @@ const regionInfo = computed(() => {
     if (explicit.length > 0) {
       auditScope = explicit.map((city) => city + '（' + String(w.districts[city]).trim() + '）').join('、')
       auditScopeUnverified = false
-      auditScopeNote = missing.length ? missing.join('、') + '区县待核实，以平台核准为准' : ''
+      auditScopeNote = missing.length ? missing.join('、') + '区县待核实，接单以核准范围为限' : ''
     } else {
-      auditScopeNote = '逐城区县待核实，以平台核准为准'
+      auditScopeNote = '各市服务区县待核实，接单以核准范围为限'
     }
   } else if (hasCities) {
     if (w.cities.length === 1) {
@@ -350,7 +350,7 @@ const regionInfo = computed(() => {
     } else {
       auditScope = w.cities.join('、')
       auditScopeUnverified = false
-      auditScopeNote = '跨城下级区县待核实，以平台核准为准'
+      auditScopeNote = '跨城服务区县待核实，接单以核准范围为限'
     }
   }
 

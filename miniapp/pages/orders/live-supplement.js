@@ -387,7 +387,7 @@ export function evaluateSupplementPostReload(outcome, matched, { overtime, suppl
       uncertainSegment: '',
       highlightSegment: matched.number,
       noticeTone: 'warning',
-      notice: '补款正在核实中，渠道可能已扣款，暂未延长服务。请勿重复支付，可点击查询支付结果。',
+      notice: '补款正在核实中，可能已扣款，暂未延长服务。请勿重复支付，可点击查询支付结果。',
     }
   }
 
@@ -422,18 +422,18 @@ export function evaluateSupplementPostReload(outcome, matched, { overtime, suppl
         highlightSegment: matched.number,
         noticeTone: 'warning',
         notice: outcome.kind === 'session_refreshed'
-          ? '登录状态已刷新，未发起支付。请核对补款状态后再试。'
+          ? '登录已恢复，未发起支付。请核对补款状态后再试。'
           : '补款单状态或详情已变化，未发起支付，请核对最新记录。',
       }
     }
     if (outcome.action === 'pay_supplement') {
-      let notice = '支付结果待确认，未自动重试。渠道可能已扣款，请勿重复支付，先查询支付结果。'
+      let notice = '支付结果待确认，未自动重试。可能已扣款，请勿重复支付，先查询支付结果。'
       if (outcome.kind === 'session_refreshed') {
-        notice = '登录状态已刷新，未自动重试。如已发起支付请先查询支付结果，勿重复支付。'
+        notice = '登录已恢复，未自动重试。如已发起支付请先查询支付结果，勿重复支付。'
       } else if (outcome.cashier === 'cancelled') {
-        notice = '已取消本次支付窗口，但渠道可能已扣款。暂未延长服务，请勿重复支付，先查询支付结果。'
+        notice = '已取消支付，但可能已扣款。服务暂未延长，请勿重复支付，先查询支付结果。'
       } else if (outcome.cashier === 'failed') {
-        notice = '微信支付未返回成功，但渠道可能已扣款。暂未延长服务，请勿重复支付，先查询支付结果。'
+        notice = '微信支付结果待确认，可能已扣款。服务暂未延长，请勿重复支付，先查询支付结果。'
       } else if (outcome.cashier === 'returned') {
         notice = '支付结果尚未确认，暂未延长服务。请勿重复支付，请先查询支付结果。'
       }
@@ -467,13 +467,13 @@ export function evaluateSupplementPostReload(outcome, matched, { overtime, suppl
       }
       let notice = '查询结果暂未确认，未自动重试。请勿重复支付，稍后再查询或返回原订单核实。'
       if (outcome.kind === 'session_refreshed') {
-        notice = '登录状态已刷新，查询未自动重发。请勿重复支付，请重新查询支付结果。'
+        notice = '登录已恢复，请重新查询支付结果，勿重复支付。'
       } else if (outcome.kind === 'conflict' || outcome.kind === 'detail_mismatch') {
         notice = '补款单状态或详情已变化，暂未确认是否已扣款。请勿重复支付，请重新查询支付结果。'
       } else if (outcome.kind === 'queried' && outcome.receipt?.paymentStatus === 'unpaid') {
         notice = '暂未确认可以重新支付，请勿重复支付，稍后再查询。'
       } else if (outcome.kind === 'queried') {
-        notice = '查询回执与最新补款列表不一致，请勿重复支付，请重新查询或返回原订单核实。'
+        notice = '付款结果与补款记录不一致，请勿重复支付。请重新查询或核对原订单。'
       }
       return {
         needsVerification: false,

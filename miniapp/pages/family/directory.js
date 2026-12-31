@@ -1,7 +1,6 @@
 import { computed, ref, shallowRef, watch } from 'vue'
 import { onLoad, onShow, onHide, onUnload } from '@dcloudio/uni-app'
 import { configurationStatus } from '@/store/app-configuration.js'
-import { firstAppearance } from '@/store/appearance.js'
 import { isSessionAppCurrent, signedIn, profile, readProfile, unverifiedRenewals, currentBuyerRole, asBuyer } from '@/store/session.js'
 import { checkAppAccess } from '@/utils/app-access.js'
 import { readPatientDirectory, createPatient, readPatientDetails, updatePatient } from '@/request/patients.js'
@@ -31,7 +30,7 @@ export function useFamilyDirectory(editor, documents) {
   const people = computed(() => directory.value?.items || [])
   const limit = computed(() => directory.value?.limit)
   const canAdd = computed(() => !!limit.value && people.value.length < limit.value)
-  const restriction = computed(() => !limit.value ? '暂未取得档案上限，当前仅可查看' : '已达家庭档案上限，请先管理已有档案')
+  const restriction = computed(() => !limit.value ? '暂时只能查看已有档案' : '已达家庭档案上限，请先管理已有档案')
   const valid = computed(() => !!directory.value && configurationStatus.value === 'ready' &&
     !result.value && (!editor || (editing.value ? !!detail.value && !!limit.value : canAdd.value)))
   const status = computed(() => {
@@ -96,11 +95,10 @@ export function useFamilyDirectory(editor, documents) {
     else if (!signedIn.value) stop('请返回我的页面重新登录')
     else if (owner && owner !== profile.value?.user_no) stop('账号已变化，请重新进入')
     else if (configurationStatus.value === 'ready' && role !== buyerRole()) stop('身份已变化，请重新进入')
-    else if (configurationStatus.value === 'disabled' ||
-        (configurationStatus.value === 'ready' && !firstAppearance.value)) stop('当前入口不可用')
+    else if (configurationStatus.value === 'disabled') stop('当前入口不可用')
     return !unavailable.value
   }
-  watch([signedIn, () => profile.value?.user_no, configurationStatus, firstAppearance], checkOwner, { flush: 'sync' })
+  watch([signedIn, () => profile.value?.user_no, configurationStatus], checkOwner, { flush: 'sync' })
   watch(unverifiedRenewals, () => stop('登录状态已变化，请重新进入'), { flush: 'sync' })
   onLoad((query = {}) => {
     if (query.pick != null || query.id != null) return stop('当前入口不可用')
@@ -177,7 +175,7 @@ export function useFamilyDirectory(editor, documents) {
       if (editing.value || documents) {
         const row = next.items.find(p => p.id === target.value)
         if (!row) return stop('档案已不可用，请返回家庭档案')
-        if (!next.limit) return stop('暂未取得档案上限，请返回名单核对')
+        if (!next.limit) return stop('暂时无法修改，请返回档案列表重试')
         const record = await request(documents ? readPatientDocuments : readPatientDetails, next, row.id)
         if (!current(ticket)) return
         const changed = record.version !== version

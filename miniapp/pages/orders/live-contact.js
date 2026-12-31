@@ -127,7 +127,7 @@ function sameChanges(a, b) {
 function verificationText(kind) {
   if (kind === 'saved') return '保存后订单又有变化，请核对最新信息。'
   if (kind === 'conflict') return '订单已变化，本次修改未生效。'
-  if (kind === 'session_refreshed') return '登录状态已刷新，本次修改未自动重发。'
+  if (kind === 'session_refreshed') return '登录已恢复，未再次提交修改，请核对联系信息。'
   if (kind === 'rejected') return '本次修改未生效，请核对后再修改。'
   return '保存结果待确认，请先核对最新信息。'
 }
@@ -253,7 +253,7 @@ export function useLiveContact() {
     if (!currentContact) return { error: '请先重新加载本单联系信息' }
 
     if (typeof form.name !== 'string' || CONTROL_CHAR.test(form.name)) {
-      return { error: '联系人姓名不能包含换行或控制字符' }
+      return { error: '联系人姓名中有换行或无法识别的字符' }
     }
     const name = form.name.trim()
     if (!name) return { error: '请填写联系人姓名' }
@@ -266,7 +266,7 @@ export function useLiveContact() {
     const phone = form.phone.trim()
     let phoneChanged = false
     if (phone.length > 0) {
-      if (phone.includes('*')) return { error: '请填写完整的新联系电话，不要填写掩码尾号' }
+      if (phone.includes('*')) return { error: '请填写完整的新号码，不要带星号' }
       const digits = phone.replace(/\D/g, '').length
       if (phone.length > 30 || !PHONE_PATTERN.test(phone) || digits < 5 || digits > 15) {
         return { error: '请填写有效的新联系电话（5 至 15 位数字，可含 +、空格、括号或短横线）' }
@@ -283,7 +283,7 @@ export function useLiveContact() {
       }
     } else {
       if (typeof form.remark !== 'string' || CONTROL_CHAR.test(form.remark)) {
-        return { error: '预约备注不能包含换行或控制字符' }
+        return { error: '预约备注中有换行或无法识别的字符' }
       }
       remark = form.remark.trim()
       if (remark !== currentContact.remark.trim()) {
@@ -361,7 +361,7 @@ export function useLiveContact() {
     }
     if (!check.changes) {
       pendingConfirm.value = null
-      formError.value = '未检测到修改，请修改后再保存'
+      formError.value = '请先修改联系人或备注'
       return false
     }
     formError.value = ''
@@ -446,10 +446,10 @@ export function useLiveContact() {
             ? 'rejected'
             : 'ambiguous'
       rereadStatus.value = outcome.kind === 'saved'
-        ? '保存请求已提交，但暂时无法核对最新联系信息，请重新加载确认'
+        ? '已提交修改，请重新加载并核对联系信息'
         : outcome.kind === 'conflict'
           ? '订单已变化，暂时无法核对最新联系信息，请重新加载确认'
-          : '本次保存结果未获确认，暂时无法核对最新联系信息，请重新加载确认'
+          : '保存结果待确认，请重新加载并核对联系信息'
     } else {
       pendingPostWriteVerify = null
     }

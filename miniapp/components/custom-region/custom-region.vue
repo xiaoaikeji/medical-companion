@@ -48,7 +48,7 @@ watch(sheet, visible => { if (visible) search.value = '' })
       </view>
       <view v-if="!matches.length" class="care-message">未找到已开放地区</view>
       <view class="bc-note">请按实际服务地点选择地区</view>
-      <view v-if="location && location.guest" class="bc-note">游客手选仅用于本次浏览</view>
+      <view v-if="location && location.guest" class="bc-note">未登录时，所选地区仅在本次浏览时有效</view>
       <view class="bc-primary" @tap="sheet = false">取消</view>
     </custom-panel>
   </template>
@@ -58,7 +58,7 @@ watch(sheet, visible => { if (visible) search.value = '' })
       <view class="grip" /><view class="cp-h"><text class="b">选择服务地区</text><view class="cp-x" hover-class="pressed" aria-role="button" aria-label="关闭" @tap="sheet = false">✕</view></view>
       <view class="cp-t">{{ region ? '当前服务地区 · ' + region : '请选择实际需要服务的地区' }}</view>
       <!-- #ifndef PEIZHEN_PREVIEW -->
-      <view v-if="location && location.guest" class="cp-t">游客手选仅用于本次浏览</view>
+      <view v-if="location && location.guest" class="cp-t">未登录时，所选地区仅在本次浏览时有效</view>
       <input v-model="search" class="bc-input" placeholder="搜索已开放地区" />
       <view v-if="!options.length" class="care-message">未找到已开放地区</view>
       <!-- #endif -->

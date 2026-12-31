@@ -62,8 +62,12 @@ test('三个外观使用同一份真实菜单和原组件，未开放入口和�
   assert.match(mine, /emit\('orders'\)[^]*?我的订单/)
   assert.match(index, /@orders="openMyOrders"/)
   assert.doesNotMatch(index, /@tap="openMyOrders"/)
-  assert.match(mine, /familyReady[\s\S]*tabbar\/b-profile\.svg[\s\S]*常用就诊人/)
-  assert.match(index, /:family-ready="familyReady" @family="openFamily"/)
+  assert.match(mine, /v-if="ready" class="section items">\s*<view class="mi family"[^>]*@tap="emit\('family'\)"/)
+  assert.match(mine, /class="mi family"[\s\S]*tabbar\/b-profile\.svg[\s\S]*常用就诊人/)
+  assert.equal(mine.match(/emit\('family'\)/g).length, 1)
+  assert.match(mine, /v-if="ready && theme === 'B'" class="perk saved"/)
+  assert.match(mine, /v-if="theme !== 'B'" class="mi saved end"/)
+  assert.match(index, /:ready="personalReady"[^>]*@family="openFamily"/)
   for (const name of ['person','favorite','about','arrow','mobile','document']) assert.ok(readFileSync(new URL('..' + careIcons[name], import.meta.url)).length)
 })
 
@@ -94,30 +98,40 @@ test('正式版登录页三种外观各用本主题色，共用品牌标识和�
   assert.ok(readFileSync(new URL('../static/ucenter/companion-mark.svg', import.meta.url)).length)
 })
 
-test('常用就诊人仅在当前应用 A 核实本人后打开，连点、换应用、未就绪均拦截', () => {
-  const urls = []
-  let current = true
-  const p = page('index', 'openFamily, familyReady', {
-    isSessionAppCurrent: () => current, readProfile: async () => {},
-    uni: { navigateTo: ({ url }) => urls.push(url) },
-  })
-  p.openFamily()
-  p.signedIn.value = true
-  p.openFamily()
-  p.profile.value = { user_no: 'a' }
-  p.firstAppearance.value = false
-  p.openFamily()
-  p.firstAppearance.value = true
-  p.configurationStatus.value = 'error'
-  p.openFamily()
-  p.configurationStatus.value = 'ready'
-  current = false
-  p.openFamily()
-  assert.equal(urls.length, 0)
-  current = true
-  p.openFamily()
-  p.openFamily()
-  assert.deepEqual(urls, ['/pages/family/index'])
+test('三套外观仅在当前应用核实本人后打开常用就诊人，切换中、连点和未就绪均拦截', () => {
+  for (const theme of ['A', 'B', 'C']) {
+    const routes = [], switching = ref(false)
+    let current = true
+    const p = page('index', 'openFamily, personalReady', {
+      firstAppearance: ref(theme === 'A'), secondAppearance: ref(theme === 'B'), thirdAppearance: ref(theme === 'C'),
+      isSessionAppCurrent: () => current, useStaffEntry: () => ({ switching }),
+      uni: { navigateTo: options => routes.push(options), showToast() {} },
+    })
+    p.openFamily()
+    p.signedIn.value = true
+    p.openFamily()
+    p.profile.value = { user_no: 'a' }
+    for (const status of ['error', 'disabled', 'loading']) {
+      p.configurationStatus.value = status
+      assert.equal(p.personalReady.value, false)
+      p.openFamily()
+    }
+    p.configurationStatus.value = 'ready'
+    current = false
+    p.openFamily()
+    current = true
+    switching.value = true
+    p.openFamily()
+    assert.equal(routes.length, 0, theme)
+    switching.value = false
+    assert.equal(p.personalReady.value, true)
+    p.openFamily()
+    p.openFamily()
+    assert.equal(routes.length, 1, theme)
+    routes[0].fail()
+    p.openFamily()
+    assert.deepEqual(routes.map(r => r.url), ['/pages/family/index', '/pages/family/index'])
+  }
 })
 
 test('微信隐私拒绝不登录，再进入需主动登录，读取失败只重读本人资料，客服按原意图继续', async () => {
@@ -221,7 +235,7 @@ test('我的只传确认的展示字段，保留菜单显隐、排序和有效�
 })
 
 test('关于我们只在当前已确认无资料时显示原空态，加载、错误、停用均收回旧内容', () => {
-  const p = page('organization', 'aboutState, organization, careOrganization, leaveOrganization, imageRatio')
+  const p = page('organization', 'aboutState, organization, careOrganization, imageRatio')
   assert.equal(p.aboutState.value, 'empty')
   p.organizationProfile.value = { company_name: ' 机构 ', mobile: '0000', introduction: '公开资料' }
   assert.equal(p.organization.value.company_name, '机构')
@@ -233,8 +247,8 @@ test('关于我们只在当前已确认无资料时显示原空态，加载、�
   p.organizationProfile.value = { introduction: '  ', image_url: 'invalid' }
   p.imageRatio.value = 0
   assert.equal(p.aboutState.value, 'empty')
-  p.leaveOrganization()
-  assert.deepEqual(p.calls, ['back'])
+  assert.match(live('organization'), /<custom-page-header title="关于我们" inverse back/)
+  assert.doesNotMatch(live('organization'), /(?:primary|secondary)="返回"/)
 })
 
 test('收藏入口校验账号和应用，打开失败允许重试，连点只进一次', () => {

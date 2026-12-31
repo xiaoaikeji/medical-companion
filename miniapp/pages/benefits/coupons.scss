@@ -1,0 +1,66 @@
+/* 优惠券金额和门槛共用票根，日期独占下栏，长券名、有效期及范围允许换行。 */
+.care-equity {
+  .wallet-summary, .wallet-group { margin:var(--care-gutter); overflow-wrap:anywhere; }
+  .wallet-summary {
+    display:flex; align-items:center; flex-wrap:wrap; gap:4px 12px; justify-content:space-between;
+    padding:14px 16px; color:#eefaf4; background:var(--care-hero); border-radius:var(--care-radius);
+    font-size:13px; line-height:1.55;
+  }
+  .wallet-total { font-weight:650; font-size:18px; color:#ffe6ac; }
+  .wallet-heading { margin:18px 4px 10px; font-size:16px; font-weight:650; }
+  .wallet-group { --paper:#fff4dd; --price:#965414; --seam:#ead7b7; }
+  .voucher {
+    border-radius:var(--care-radius); overflow:hidden; background:#fff; box-shadow:var(--care-shadow);
+    font-size:13px; line-height:1.5; font-variant-numeric:tabular-nums;
+  }
+  .voucher + .voucher { margin-top:var(--care-gutter); }
+  .voucher-top, .voucher-bottom, .coupon-toggle { display:flex; align-items:center; justify-content:space-between; }
+  .voucher-top { align-items:stretch; }
+  .voucher-stub {
+    position:relative; width:29%; flex:none; display:flex; flex-direction:column; justify-content:center; align-items:center;
+    background:linear-gradient(125deg,var(--paper),#fffaf3); border-right:1px dashed var(--seam);
+    color:var(--price); text-align:center; gap:3px; padding:13px 4px;
+    &::before, &::after { content:''; position:absolute; width:12px; height:12px; right:-6px; border-radius:50%; }
+    &::before { top:-6px; background:var(--care-background); }
+    &::after { bottom:-6px; background:#fff; }
+  }
+  .voucher-amount { font-size:17px; font-weight:600; line-height:1.2; }
+  .voucher-amount text { font-size:clamp(24px,7.8vw,32px); margin-left:2px; }
+  .voucher-limit { font-size:12px; }
+  .voucher-summary {
+    flex:1; min-width:0; display:flex; flex-direction:column; justify-content:center;
+    padding:15px 14px; gap:5px; color:var(--care-muted);
+  }
+  .voucher-name { font-weight:650; font-size:16px; color:var(--care-text); }
+  .voucher-bottom { gap:12px; padding:4px 14px; border-top:1px dashed var(--care-border); }
+  .voucher-time { min-width:0; padding:6px 0; color:var(--care-muted); line-height:1.65; font-size:12px; }
+  .voucher-redeem { flex:none; display:flex; align-items:center; min-height:44px; }
+  .voucher-redeem text {
+    color:white; font-size:14px; font-weight:550; padding:6px 16px; background:var(--care-cta);
+    border-radius:var(--care-button-radius); box-shadow:var(--care-cta-shadow);
+  }
+  .coupon-toggle { min-height:44px; padding:0 14px; gap:10px; color:var(--care-link); font-weight:500; }
+  .voucher-arrow { display:inline-block; vertical-align:3px; margin-left:7px; width:7px; height:7px; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:rotate(45deg); }
+  .voucher-arrow.up { transform:rotate(225deg); vertical-align:0; }
+  .voucher-state { font-size:12px; border-radius:6px; padding:3px 9px; background:var(--care-tint); }
+  .voucher-detail { padding:10px 14px 14px; border-top:1px dashed var(--care-border); color:var(--care-muted); }
+  &.care-second {
+    .ledger-tabs.wallet-tabs { margin:var(--care-gutter); background:var(--care-rail); padding:3px; border-radius:var(--care-radius); }
+    .wallet-tabs .ledger-tab { position:relative; background:transparent; border:0; color:#fff; min-height:42px; font-weight:600; }
+    .wallet-tabs .chosen { color:var(--care-link); background:#fff; border-radius:var(--care-button-radius); }
+    .wallet-summary { padding:4px; background:transparent; color:var(--care-muted); }
+    .wallet-total { color:var(--care-link); }
+    .wallet-group { --paper:#ffdfbc; --price:#ae3b08; --seam:#efb880; }
+    .wallet-tabs + .care-empty-panel { margin-top:0; }
+  }
+  &.care-third {
+    .wallet-summary { background:#dcf5f1; color:#36595c; }
+    .wallet-total { color:#075f62; }
+    .wallet-group { --paper:#d5f3ef; --price:#006b6b; --seam:#8dcccb; }
+    .voucher-stub { background:linear-gradient(125deg,var(--paper),#edfafa); }
+  }
+  .wallet-group .voucher-spent {
+    --price:#676d71; --seam:#cdd0cf;
+    .voucher-stub, .voucher-state { background:#f1f3f3; color:var(--price); }
+  }
+}

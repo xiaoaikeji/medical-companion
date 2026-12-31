@@ -313,7 +313,7 @@ const {
         <view class="bc-sub">{{ order.no }}<text v-if="order.completed"> · {{ order.completed }} 完成</text></view>
       </view>
       <view v-if="!order.eligible" class="bc-card">
-        <view class="bc-note">仅正式完单的订单可评价</view>
+        <view class="bc-note">订单完成后可评价</view>
         <view class="bc-primary review-action" aria-role="button" @tap="reload">重新加载</view>
       </view>
       <template v-else>
@@ -369,7 +369,7 @@ const {
               @tap="setRating(n)"
             ><text class="bc-star" :class="{ filled: n <= draftRating }" /></view>
           </view>
-          <view class="bc-note">本次仅支持星级与文字评价，请勿填写姓名、病历、证件或联系方式。</view>
+          <view class="bc-note">请勿填写姓名、病历、证件或联系方式。</view>
           <textarea
             class="case-text content"
             :value="draftContent"

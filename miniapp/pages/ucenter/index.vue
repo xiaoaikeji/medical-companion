@@ -192,7 +192,6 @@ const personalReady = computed(() => account.value?.ready &&
 const logoutRecovery = computed(() => signedIn.value &&
   (configurationStatus.value === 'error' || (profileFailed.value && !profile.value?.user_no)) &&
   isSessionAppCurrent())
-const familyReady = computed(() => firstAppearance.value && personalReady.value)
 function openPersonal(url) {
   if (openingPersonal || switching.value || !personalReady.value || !isSessionAppCurrent()) return
   openingPersonal = true
@@ -201,9 +200,7 @@ function openPersonal(url) {
     uni.showToast({ title: '暂时无法打开，请重试', icon: 'none' })
   } })
 }
-function openFamily() {
-  if (familyReady.value) openPersonal('/pages/family/index')
-}
+function openFamily() { openPersonal('/pages/family/index') }
 function openSaved() { openPersonal('/pages/ucenter/saved') }
 function openSettings() { openPersonal('/pages/ucenter/account') }
 // 不带账号参数，收入页按当前会话重新核对本人。
@@ -355,7 +352,7 @@ async function finishLogout() {
       })
       return
     }
-    uni.showToast({ title: '本机已退出，服务器注销待重试', icon: 'none' })
+    uni.showToast({ title: '本机已退出，退出状态待确认', icon: 'none' })
   }
   uni.switchTab({ url: '/pages/index/index' })
 }
@@ -417,7 +414,7 @@ function confirmLogout() {
     :ready="personalReady" :account="account" :epoch="profile?.user_no"
     :role-shortcut="roleShortcut" :staff-label="personalReady ? entryLabel : ''" @identity="switchIdentity" @settings="openSettings"
     :wallet-entry="personalReady && !!incomeEntry" @wallet="openIncome"
-    :family-ready="familyReady" @family="openFamily" @saved="openSaved"
+    @family="openFamily" @saved="openSaved"
     :benefits="personalReady ? benefitLinks : []" @member="openBenefit" @orders="openMyOrders"
     :links="accountLinks" :actions="accountActions" :recovery="logoutRecovery" @retry="refreshPersonalCenter" :back="homeTabHidden" :show-bar="customTabBar"
     :saving="saving || !profile" :binding="binding" @login="requestTabLogin(myPage)" @logout="confirmLogout"

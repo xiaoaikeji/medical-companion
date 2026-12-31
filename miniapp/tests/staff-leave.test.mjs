@@ -371,7 +371,7 @@ test('B D08 · 四类重叠预约分别分类展示，且不泄漏隐私或付�
   assert.doesNotMatch(serialized, /王秘密|张机密|13800009999|李紧急|13900008888|某私密门牌号|310101199001010000|884422/)
   assert.doesNotMatch(serialized, /PZ-HOLD-SECRET|绝密项目名称/)
   const holdItem = pv.items.find((x) => x.category === 'payment_hold')
-  assert.equal(holdItem.kindLabel, '付款占位复核')
+  assert.equal(holdItem.kindLabel, '核实付款结果')
   assert.equal(holdItem.no, '')
   assert.equal(holdItem.serviceName, '')
 })

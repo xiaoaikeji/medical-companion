@@ -97,7 +97,7 @@ function purchaseRow(item) {
     refundText: item.refund_status === 'none'
       ? '无退款'
       : refundStatusLabel + ' · 已退 ' + refundedAmount,
-    reconcileNote: item.state === 'reconcile' ? '付款结果待核对，请以最终核账为准' : '',
+    reconcileNote: item.state === 'reconcile' ? '付款结果待确认，请勿重复付款' : '',
   }
 }
 
@@ -198,7 +198,7 @@ export function useLiveCards() {
   function ensureSession(requireReady = false) {
     if (unloaded || phase.value === 'blocked') return false
     if (demoMode) {
-      block('当前模式不支持读取正式套餐')
+      block('暂时无法查看套餐卡')
       return false
     }
     if (!isSessionAppCurrent()) {
@@ -246,7 +246,7 @@ export function useLiveCards() {
     () => {
       if (unloaded || phase.value === 'blocked') return
       if (demoMode) {
-        block('当前模式不支持读取正式套餐')
+        block('暂时无法查看套餐卡')
         return
       }
       if (configurationStatus.value === 'disabled') {
@@ -319,7 +319,7 @@ export function useLiveCards() {
     clearView()
     const gen = generation
     if (demoMode) {
-      block('当前模式不支持读取正式套餐')
+      block('暂时无法查看套餐卡')
       return
     }
     if (!isSessionAppCurrent()) {
@@ -337,7 +337,7 @@ export function useLiveCards() {
       }
       phase.value = 'guest'
       statusTitle.value = '登录后查看我的套餐'
-      statusHint.value = '请返回我的页面登录后查看本人的套餐卡与购卡记录'
+      statusHint.value = '请到「我的」登录'
       return
     }
     hadSession = true
@@ -389,7 +389,7 @@ export function useLiveCards() {
         }
         phase.value = 'role_denied'
         statusTitle.value = '当前不是用户身份'
-        statusHint.value = '请切换为用户身份后查看本人套餐卡与购卡记录'
+        statusHint.value = '请切换为用户身份查看套餐'
         return
       }
       if (role && active !== role) {

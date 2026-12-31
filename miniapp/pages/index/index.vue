@@ -147,7 +147,7 @@ onPullDownRefresh(async () => {
       :directory="area ? directory : null" @region="openAreas" @select="select" @service="openService"
       @retry="retry" @all="openDirectory" @shortcut="openShortcut" @close-region="closeAreas" @select-area="selectArea">
       <view v-if="configurationStatus === 'error'" class="area-row" role="status">
-        <text class="area-value">暂时无法读取应用配置</text>
+        <text class="area-value">小程序加载失败</text>
         <button class="area-action" @tap="checkAppAccess()">重新加载</button>
       </view>
       <template v-else-if="showAreas">
@@ -215,7 +215,7 @@ onPullDownRefresh(async () => {
     @join="showRecruitment && requireUser() && go('join/index')" @people="go('people/index')"
     @shared="go('people/shared')" @feedback="go('ucenter/feedback')" />
   <custom-page-status v-else theme-class="care-state" kind="error"
-    title="暂时无法读取应用配置" primary="重新加载" @primary="checkAppAccess()" />
+    title="小程序加载失败" primary="重新加载" @primary="checkAppAccess()" />
   <!-- #endif -->
 </template>
 

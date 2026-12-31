@@ -28,7 +28,7 @@ const emit = defineEmits([
             <text>用户端</text>
             <text class="member-link" aria-role="button" hover-class="touch" @tap.stop="emit('member')">{{ account.level }} ›</text>
           </view>
-          <view v-if="!account || !account.allowed" class="usub">{{ account ? '完善资料，享受专属服务' : guestNote }}</view>
+          <view v-if="!account || !account.allowed" class="usub">{{ account ? '编辑个人资料' : guestNote }}</view>
         </view>
         <view v-if="account && account.allowed" class="role-switch" aria-role="button" hover-class="role-pressed"
           :hover-start-time="0" @tap.stop="emit('roles')">
@@ -65,7 +65,7 @@ const emit = defineEmits([
       </view>
     </template>
     <view v-if="account && (previewMenu || familyReady)" class="bc-panel sec menu">
-      <view class="mi family" hover-class="touch" @tap="emit('family')"><image class="art" :src="careIcons.person" /><text class="mn">常用就诊人</text><text class="mdesc">管理家人就诊信息</text><image class="marrow" :src="careIcons.arrow" /></view>
+      <view class="mi family" hover-class="touch" @tap="emit('family')"><image class="art" :src="careIcons.person" /><text class="mn">常用就诊人</text><image class="marrow" :src="careIcons.arrow" /></view>
       <view class="mi saved end" hover-class="touch" @tap="emit('saved')"><image class="art" :src="careIcons.favorite" /><text class="mn">我的收藏</text><image class="marrow" :src="careIcons.arrow" /></view>
     </view>
     <view v-if="previewMenu || links.length" class="bc-panel sec menu">
@@ -165,7 +165,6 @@ const emit = defineEmits([
 .mi .art { width:21px; height:21px; margin-right:9px }
 .mn { min-width:0; font-size:14px; color:#233d30; overflow-wrap:anywhere; }
 .mbadge { font-size:10px; color:#896028; background:#fff2da; padding:3px 6px; border-radius:5px; margin-left:7px; }
-.mdesc { flex:1; text-align:right; font-size:11px; color:#6b8074; margin-left:8px; }
 
 .logout { margin:14px 12px; background:#fff; border-radius:12px; text-align:center; padding:12px; color:#D96B3B; font-size:13px }
 .umain:last-child { padding-bottom:20px; }

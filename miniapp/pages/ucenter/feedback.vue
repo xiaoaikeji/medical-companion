@@ -1,10 +1,9 @@
 <script setup>
 import { ref } from 'vue'
 import { onLoad } from '@dcloudio/uni-app'
-import { appearanceClass, customTabBar } from '@/store/appearance.js'
+import { appearanceClass, customTabBar, secondAppearance, thirdAppearance } from '@/store/appearance.js'
 // #ifdef PEIZHEN_PREVIEW
 import FeedbackThird from './components/feedback_third.vue'
-import { secondAppearance, thirdAppearance } from '@/store/appearance.js'
 // #endif
 const fromTab = ref(false)
 onLoad(options => { fromTab.value = options.tab === '1' })
@@ -40,9 +39,13 @@ onLoad(options => { fromTab.value = options.tab === '1' })
     </view>
     <template v-else>
     <!-- #endif -->
-    <view class="feedback-header"><custom-page-header title="意见反馈" back /></view>
-    <view class="feedback-form">
-      <button open-type="feedback" type="primary">通过微信提交意见反馈</button>
+    <view class="care-page care-empty-screen feedback-content"
+      :class="{ 'care-second': secondAppearance, 'care-third': thirdAppearance }">
+      <view class="care-header"><custom-page-header title="意见反馈" :inverse="!secondAppearance && !thirdAppearance" back /></view>
+      <custom-page-status fill class="care-empty-panel" theme-class="care-state" kind="empty" art="feedback"
+        title="反馈问题或建议" description="请勿提交身份证号、病历等隐私信息">
+        <button class="feedback-action" open-type="feedback">通过微信反馈</button>
+      </custom-page-status>
     </view>
     <!-- #ifdef PEIZHEN_PREVIEW -->
     </template>
@@ -51,13 +54,15 @@ onLoad(options => { fromTab.value = options.tab === '1' })
   </view>
 </template>
 <style scoped>
-.feedback-page { min-height:100vh; background:#f3f3f5; }
-.feedback-form { padding:40rpx; }
-/* 本页根节点不是 .care-page，三套外观各给对应的主按钮回退色。 */
-.feedback-form button { background:var(--care-cta, linear-gradient(180deg,#217a5e,#104d40)); box-shadow:var(--care-cta-shadow, none); color:#fff; }
-.appearance-themed .feedback-form button { background:var(--care-cta, linear-gradient(180deg,#c94d0c,#b54108)); }
-.appearance-themed.appearance-c .feedback-form button { background:var(--care-cta, linear-gradient(180deg,#0d817c,#076e6a)); }
-.feedback-form button.button-hover { opacity:.82; }
+.feedback-content { padding-bottom:env(safe-area-inset-bottom); }
+.withTab .feedback-content { padding-bottom:calc(58px + env(safe-area-inset-bottom)); }
+.feedback-action {
+  margin:24px auto 0; width:196px; max-width:100%; min-height:44px; line-height:44px;
+  background:var(--care-cta); color:#fff; border-radius:var(--care-button-radius); box-shadow:var(--care-cta-shadow);
+  font-size:15px; font-weight:600;
+}
+.feedback-action::after { border:0; }
+.feedback-action.button-hover { opacity:.82; }
 /* #ifdef PEIZHEN_PREVIEW */
 .opinions { box-sizing:border-box; padding-bottom:calc(118px + env(safe-area-inset-bottom)); line-height:1.55; font-size:14px; }
 .lead { display:flex; gap:20rpx; padding:38rpx 32rpx; background:linear-gradient(115deg,#ffeed7,#fff9f1); }

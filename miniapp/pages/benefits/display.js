@@ -21,7 +21,7 @@ export function membershipView(row) {
     name: row.level.name, source: sources[row.source],
     stats: '有效服务 ' + progress.count + ' 次 · 累计消费 ¥' + money(progress.amount) + ' · 按' + (amount ? '消费' : '次数') + '升级',
     distance: next ? '距' + next.name + '还差 ' + (amount ? '¥' + money(row.remaining) : row.remaining + ' 次有效服务')
-      : '当前没有更高的自动升级等级',
+      : '暂无可自动升级的等级',
     percent: next ? Math.min(100, progress[basis] * 100 / next[basis]) : null,
     offers: row.offers.map(item => ({
       key: item.target, title: item.title, due: '¥' + money(item.due),
@@ -44,8 +44,8 @@ export function purchaseView(row) {
 export function operationView(row) {
   return {
     id: row.id, name: operations[row.kind], at: time(row.created_at), kind: row.kind, amount: row.amount,
-    change: '账面积分变动 ' + signed(row.balance_delta) + ' · 冻结变动 ' + signed(row.held_delta),
-    note: row.kind === 'spend' ? '从冻结积分抵扣，不重复减少可用积分。' :
+    change: '积分余额变动 ' + signed(row.balance_delta) + ' · 冻结积分变动 ' + signed(row.held_delta),
+    note: row.kind === 'spend' ? '已用冻结积分抵扣，不重复扣分。' :
       row.kind === 'return' && row.amount > row.balance_delta ? '本次实际入账 ' + row.balance_delta + ' 分' : '',
   }
 }

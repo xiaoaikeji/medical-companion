@@ -936,9 +936,9 @@ export function useLiveStaffHome() {
     const appFailed = appointmentState.value === 'error'
     let footnote = ''
     if (invFailed || appFailed) {
-      footnote = '部分列表加载失败，仅统计已成功读取的数据。'
+      footnote = '部分列表加载失败，统计可能不全。'
     } else if (partial) {
-      footnote = '以上仅统计当前已加载数据，非全部总数。'
+      footnote = '仅统计已加载数据。'
     }
     return {
       todayDateLabel: formatDateBadge(todayKey.value),

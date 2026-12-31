@@ -11,7 +11,6 @@ const emit = defineEmits(['begin', 'dismiss', 'pick', 'write', 'submit', 'check'
     <view v-if="state.info" class="bc-note" role="status">{{ state.info }}</view>
     <view v-if="state.canCode" class="bc-note">请当面见到服务人员后，再查看开始服务验证码。</view>
     <view v-if="state.canCode" class="action bc-primary" role="button" @tap="emit('begin', 'code')">查看开始服务验证码</view>
-    <view v-if="state.canEarly" class="bc-note">仅在您同意本次服务提前结束时办理。</view>
     <view v-if="state.canEarly" class="action bc-line" role="button" @tap="emit('begin', 'early')">同意提前结束</view>
     <view v-if="state.canConfirm" class="bc-note">请在服务实际完成后确认。</view>
     <view v-if="state.canConfirm" class="action bc-primary" role="button" @tap="emit('begin', 'confirm')">确认服务完成</view>
@@ -19,7 +18,7 @@ const emit = defineEmits(['begin', 'dismiss', 'pick', 'write', 'submit', 'check'
   </view>
   <custom-panel v-if="state.panel" sensitive :title="titles[state.panel]" @close="emit('dismiss')">
     <template v-if="state.panel === 'cancel'">
-      <view class="bc-note">取消不代表已退款，退款情况请以订单的退款状态为准。</view>
+      <view class="bc-note">取消后可能尚未退款，请查看订单中的退款进度。</view>
       <view class="bc-options">
         <view v-for="item in state.reasons" :key="item.value" class="bc-chip" :class="{ 'bc-on': item.value === state.reason }"
           role="button" @tap="emit('pick', item.value)">{{ item.label }}</view>
@@ -44,7 +43,7 @@ const emit = defineEmits(['begin', 'dismiss', 'pick', 'write', 'submit', 'check'
       <view class="action bc-primary" role="button" @tap="emit('submit')">确认同意提前结束</view>
     </template>
     <template v-else>
-      <view class="bc-note">请确认本次服务已经实际完成。这是完成确认，不是同意提前结束服务。</view>
+      <view class="bc-note">确认后订单将完成。如需提前结束服务，请勿在此确认。</view>
       <view class="action bc-primary" role="button" @tap="emit('submit')">确认已实际完成</view>
     </template>
   </custom-panel>

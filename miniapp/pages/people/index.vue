@@ -34,6 +34,15 @@ watchEffect(() => {
 const filtered = computed(() =>
   people.value.filter((p) => selected.value === '全部' || p.tags.includes(selected.value))
 )
+const filters = computed(() => tags.value.map(name => ({ id: name, name })))
+const selectedSkill = selected
+const activeFilterIndex = computed(() => Math.max(0, tags.value.indexOf(selected.value)))
+const countLabel = computed(() => !error.value && !failed.value && region.value && catalog.value && filtered.value.length
+  ? filtered.value.length + ' 位服务人员' : '')
+const cityLabel = computed(() => region.value ? region.value + (region.value.length === 2 ? '市' : '') : '选择地区')
+const canSwitch = computed(() => regions.value.length > 1)
+function openAreas() { if (canSwitch.value) sheet.value = true }
+function selectSkill(tag) { selected.value = tag }
 function browse() {
   uni.switchTab({ url: '/pages/service/index' })
 }
@@ -55,79 +64,35 @@ const {
   selectSkill, openAreas, closeAreas, selectArea, nextPage, reload, open,
 } = usePeopleDirectory()
 const emptyScreen = computed(() => !rows.value.length || Boolean(status.value))
+const cityLabel = computed(() => thirdAppearance.value && region.value ? region.value : location.value.label)
+const canSwitch = computed(() => location.value.switchable)
 // #endif
 </script>
 <template>
   <page-meta :page-style="sheet ? 'overflow:hidden' : ''" />
-  <view class="care-page" :class="{ 'care-second': secondAppearance, 'people-third': thirdAppearance, 'care-empty-screen': emptyScreen, 'care-safe-end': emptyScreen && !showBar }">
-    <view class="care-header"
-      ><custom-page-header title="优选服务人员" :inverse="!secondAppearance && !thirdAppearance" back />
-      <!-- #ifdef PEIZHEN_PREVIEW -->
-      <view v-if="secondAppearance" class="area-band">
-        <view class="city"><custom-region second /></view><text>按服务地区选人</text>
-      </view>
-      <view v-if="thirdAppearance && regions.length" class="area-third">
-        <view class="location" :aria-role="regions.length > 1 ? 'button' : 'text'"
-          @tap="sheet = regions.length > 1">
-          <view class="pin" />{{ region || '选择地区' }}<view v-if="regions.length > 1" class="caret" />
+  <view class="care-page" :class="{ 'people-first': !secondAppearance && !thirdAppearance, 'care-second': secondAppearance, 'people-third': thirdAppearance, 'care-empty-screen': emptyScreen, 'care-safe-end': emptyScreen && !showBar }">
+    <view class="care-header">
+      <custom-page-header title="优选服务人员" :inverse="!secondAppearance && !thirdAppearance" back />
+      <view v-if="regions.length" class="directory-heading">
+        <view class="area-line">
+          <view class="location" :aria-role="canSwitch ? 'button' : 'text'" :aria-label="region || cityLabel" @tap="openAreas">
+            <view class="pin" aria-hidden="true" />
+            <text class="place-name">{{ cityLabel }}</text>
+            <view v-if="canSwitch" class="caret" aria-hidden="true" />
+          </view>
+          <text v-if="!emptyScreen && countLabel" class="result-count">{{ countLabel }}</text>
         </view>
-        <text v-if="!error && !failed && region && catalog">{{ filtered.length }} 位服务人员</text>
+        <scroll-view v-if="filters.length > 1" class="tag-strip" scroll-x enhanced :show-scrollbar="false"
+          :scroll-into-view="'filter-' + Math.max(0, activeFilterIndex - 2)">
+          <view class="cfilters">
+            <view v-for="(item, i) in filters" :id="'filter-' + i" :key="item.id ?? 'all'"
+              class="cf" :class="{ on: selectedSkill === item.id }" aria-role="button"
+              :aria-selected="selectedSkill === item.id" @tap="selectSkill(item.id)">
+              <text>{{ item.name }}</text>
+            </view>
+          </view>
+        </scroll-view>
       </view>
-      <scroll-view
-        v-if="!thirdAppearance || tags.length > 1"
-        class="tag-strip"
-        scroll-x
-        :scroll-into-view="'filter-' + Math.max(0, tags.indexOf(selected) - 2)"
-        enhanced
-        :show-scrollbar="false"
-        ><view class="cfilters" :class="{ rail: secondAppearance }">
-          <view
-            v-for="(tag, i) in tags"
-            :id="'filter-' + i"
-            :key="tag" aria-role="button" :aria-selected="selected === tag"
-            class="cf"
-            :class="{ on: selected === tag }"
-            @tap="selected = tag"
-            >
-            <image v-if="thirdAppearance && selected === tag" class="curve" src="/static/care/c-curve.svg" aria-hidden="true" />
-            <text>{{ tag }}</text></view
-          >
-        </view></scroll-view
-      >
-      <!-- #endif -->
-      <!-- #ifndef PEIZHEN_PREVIEW -->
-      <view v-if="secondAppearance" class="area-band">
-        <view class="city"><custom-region second :location="location" @open="openAreas" /></view><text>按当前地区查看</text>
-      </view>
-      <view v-if="thirdAppearance && regions.length" class="area-third">
-        <view class="location" :aria-role="regions.length > 1 ? 'button' : 'text'"
-          @tap="openAreas">
-          <view class="pin" />{{ region || '选择地区' }}<view v-if="regions.length > 1" class="caret" />
-        </view>
-        <text v-if="countLabel">{{ countLabel }}</text>
-      </view>
-      <scroll-view
-        v-if="(!thirdAppearance || filters.length > 1) && (!status || filters.length > 1)"
-        class="tag-strip"
-        scroll-x
-        :scroll-into-view="'filter-' + Math.max(0, activeFilterIndex - 2)"
-        enhanced
-        :show-scrollbar="false"
-        ><view class="cfilters" :class="{ rail: secondAppearance }">
-          <view
-            v-for="(item, i) in filters"
-            :id="'filter-' + i"
-            :key="item.id ?? 'all'" aria-role="button" :aria-selected="selectedSkill === item.id"
-            class="cf"
-            :class="{ on: selectedSkill === item.id }"
-            @tap="selectSkill(item.id)"
-            >
-            <image v-if="thirdAppearance && selectedSkill === item.id" class="curve" src="/static/care/c-curve.svg" aria-hidden="true" />
-            <text>{{ item.name }}</text></view
-          >
-        </view></scroll-view
-      >
-      <!-- #endif -->
     </view>
     <!-- #ifdef PEIZHEN_PREVIEW -->
     <custom-page-status
@@ -206,65 +171,44 @@ const emptyScreen = computed(() => !rows.value.length || Boolean(status.value))
         ></view
       >
     </view>
-    <view v-if="!secondAppearance && !thirdAppearance && regions.length > 1 && region" class="care-message" @tap="sheet = true">{{ region || '选择地区' }} · 切换服务地区 ›</view>
     <custom-region-third v-if="thirdAppearance && regions.length > 1" :choosing="sheet"
       :region="region" :regions="regions" :provinces="cityProvinces"
       @cancel="sheet = false" @confirm="sheet && selectRegion($event)" />
     <custom-region v-else-if="regions.length > 1" :second="secondAppearance" panel />
     <!-- #endif -->
     <!-- #ifndef PEIZHEN_PREVIEW -->
-    <view v-if="!secondAppearance && !thirdAppearance && regions.length" class="bc-card region-card">
-      <custom-region dark :location="location" @open="openAreas" />
-    </view>
     <custom-page-status v-if="status" fill class="care-empty-panel" art="provider" theme-class="care-state" :kind="status.kind" :title="status.title"
       :primary="status.action || ''" @primary="reload" />
     <custom-page-status v-else-if="!rows.length && selectedSkill !== null"
       fill class="care-empty-panel" art="provider" theme-class="care-state" kind="empty" title="暂无匹配的服务人员"
-      :description="region ? region + ' · 试试其他技能' : '试试其他技能'"
       primary="查看全部" @primary="selectSkill(null)" />
     <custom-page-status v-else-if="!rows.length"
       fill class="care-empty-panel" art="provider" theme-class="care-state" kind="empty" title="当前地区暂无服务人员"
       :primary="regions.length > 1 ? '切换地区' : ''" @primary="openAreas" />
     <people-third v-else-if="thirdAppearance" :people="rows" @open="open" />
-    <view v-else-if="secondAppearance" class="results">
-      <view v-for="p in rows" :key="p.id" class="person-card" hover-class="bc-press" @tap="open(p)">
-        <view class="portrait-box">
-          <view class="portrait initial">{{ p.initial }}</view>
-          <view class="rating-line">{{ p.score ? '★ ' + p.score : '暂无评价' }}</view>
-        </view>
-        <view class="bio">
-          <view class="person-name">{{ p.name }}</view>
-          <view v-if="p.metaLine" class="career">{{ p.metaLine }}</view>
-          <view v-if="p.tags.length" class="skills"><text v-for="t in p.tags" :key="t">{{ t }}</text></view>
-        </view>
-        <view class="actions">
-          <view class="from">¥{{ p.price }}<text>起</text></view>
-          <view @tap.stop><custom-consultation><view class="ask">咨询</view></custom-consultation></view>
-          <view class="choose" aria-role="button" hover-class="bc-press" @tap.stop="open(p)">查看主页</view>
-        </view>
-      </view>
-    </view>
-    <view v-else v-for="p in rows" :key="p.id" class="cc2" @tap="open(p)">
-      <view class="ct2">
-        <view class="av2 bc-empty-photo">{{ p.initial }}</view>
-        <view class="bs">
-          <view class="nr">
-            <text class="nm">{{ p.name }}</text>
-            <text v-if="p.title" class="ti">{{ p.title }}</text>
-          </view>
-          <view class="rt">
-            <text v-if="p.score" class="star bc-star filled rating" aria-hidden="true" />{{ p.ratingText }}
+    <view v-else class="person-list">
+      <view v-for="p in rows" :key="p.id" class="directory-card" hover-class="bc-press" @tap="open(p)">
+        <view class="identity">
+          <view class="initial" aria-hidden="true">{{ p.initial }}</view>
+          <view class="details">
+            <view class="headline">
+              <text class="name">{{ p.name }}</text>
+              <text v-if="p.title" class="role">{{ p.title }}</text>
+            </view>
+            <view class="reviews">
+              <text v-if="p.score" class="bc-star filled rating" aria-hidden="true" />{{ p.ratingText }}
+            </view>
           </view>
         </view>
-      </view>
-      <view v-if="p.tags.length" class="tg">
-        <text class="tag" v-for="t in p.tags" :key="t">{{ t }}</text>
-      </view>
-      <view class="cb2">
-        <view class="pr"><text class="small">¥</text>{{ p.price }}<text class="i">起</text></view>
-        <view class="ac">
-          <view @tap.stop><custom-consultation><view class="g btn">咨询</view></custom-consultation></view>
-          <view class="p btn" aria-role="button" @tap.stop="open(p)">查看主页</view>
+        <view v-if="p.tags.length" class="specialties">
+          <text v-for="tag in p.tags" :key="tag">{{ tag }}</text>
+        </view>
+        <view class="card-footer">
+          <view class="price"><text>¥</text>{{ p.price }}<text class="unit">起</text></view>
+          <view class="card-buttons">
+            <view @tap.stop><custom-consultation><view class="action">咨询</view></custom-consultation></view>
+            <view class="action primary" aria-role="button" hover-class="bc-press" @tap.stop="open(p)">查看主页</view>
+          </view>
         </view>
       </view>
     </view>
@@ -281,40 +225,56 @@ const emptyScreen = computed(() => !rows.value.length || Boolean(status.value))
   </view>
 </template>
 <style scoped>
-.cfilters {
-  display: flex;
-  gap: 8px;
-  padding: 12px 14px;
-  background: #fff;
-  overflow-x: auto;
-  width: max-content;
+/* 地区和筛选共用连续底色。短列表铺满容器，长列表由外层横向滚动。 */
+.care-page .care-header { background:var(--care-background); }
+.people-first .care-header {
+  color:white;
+  background:linear-gradient(112deg,#104c40,#155746 53%,#20765b);
+  border-radius:0 0 18px 18px;
 }
-.cfilters .cf {
-  font-size: 11px;
-  color: var(--care-muted);
-  white-space: nowrap;
-  padding: 6px 13px;
-  border-radius: 15px;
-  background: var(--care-background);
+.directory-heading { color:white; }
+.area-line,.location,.cfilters,.cf { display:flex; align-items:center; }
+.area-line { padding:0 16px; justify-content:space-between; gap:14px; }
+.location { min-height:44px; min-width:0; gap:8px; font-size:14px; font-weight:600; }
+.place-name { overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
+.pin {
+  display:flex; align-items:center; justify-content:center; flex:none;
+  width:13px; height:13px; margin-bottom:3px; border:1.6px solid currentColor;
+  border-radius:60% 60% 60% 14%; transform:rotate(-45deg);
 }
-.cfilters .cf.on {
-  color: #fff;
-  background: var(--care-brand, #155746);
+.pin::after { content:''; width:4px; height:4px; border-radius:50%; background:currentColor; }
+.caret { flex:none; width:6px; height:6px; border:solid currentColor; border-width:0 1.5px 1.5px 0; transform:rotate(45deg); margin:-3px 2px 0 1px; }
+.result-count { flex:none; font-size:12px; color:#e0f3e9; }
+.tag-strip { display:block; width:100%; padding-bottom:7px; box-sizing:border-box; }
+.cfilters { width:max-content; min-width:100%; gap:8px; padding:0 var(--care-gutter); }
+.cf { flex:none; min-height:44px; justify-content:center; font-size:13px; font-weight:500; white-space:nowrap; }
+.cf text { display:block; min-width:28px; text-align:center; padding:0 15px; line-height:31px; border-radius:999px; background:rgba(255,255,255,.13); }
+.cf.on text { color:var(--care-brand); background:white; text-shadow:.35px 0 currentColor; }
+.cf:active { opacity:.78; }
+.care-page.care-second .care-header { background:white; }
+.care-second .directory-heading { background:var(--care-hero); border-radius:0; }
+.care-second .result-count { color:white; }
+.care-second .tag-strip { padding:0; background:white; }
+.care-second .cfilters { gap:0; padding:0; }
+.care-second .cf { position:relative; flex:1 0 auto; color:#6d6056; font-size:14px; }
+.care-second .cf text { background:none; }
+.care-second .cf.on text { color:var(--care-link); }
+.care-second .cf::after {
+  content:''; position:absolute; bottom:4px; width:24px; height:3px; border-radius:2px;
+  background:var(--care-accent); opacity:0; transform:scaleX(.7); transition:transform .14s ease-out,opacity .14s;
 }
-.cfilters .cf:active {
-  opacity: 0.72;
-}
-.care-page:not(.care-second):not(.people-third) .cfilters .cf {
-  position: relative;
-}
-.care-page:not(.care-second):not(.people-third) .cfilters .cf::before {
-  content: '';
-  position: absolute;
-  top: -9px;
-  right: 0;
-  bottom: -9px;
-  left: 0;
-}
+.care-second .cf.on::after { opacity:1; transform:scaleX(1); }
+.people-third .directory-heading { background:linear-gradient(#e2f7f5,#f4f5f9); border-radius:0; color:var(--care-text); }
+.people-third .pin { color:var(--care-brand); }
+.people-third .result-count { color:#586974; }
+.people-third .tag-strip { margin:0 var(--care-gutter); width:calc(100% - 2 * var(--care-gutter)); border-radius:12px; background:white; padding:0; overflow:hidden; }
+.people-third .cfilters { gap:2px; padding:0 4px; }
+.people-third .cf { flex:1 0 auto; color:#53616d; }
+.people-third .cf text { flex:1; background:none; border-radius:9px; line-height:36px; }
+.people-third .cf.on text { color:white; background:var(--care-cta); text-shadow:none; }
+@media (prefers-reduced-motion:reduce) { .care-second .cf::after { transition:none; } }
+
+/* #ifdef PEIZHEN_PREVIEW */
 .cc2 {
   background: #fff;
   border-radius: 14px;
@@ -430,13 +390,6 @@ const emptyScreen = computed(() => !rows.value.length || Boolean(status.value))
   box-shadow: var(--care-cta-shadow, none);
   color: #fff;
 }
-.area-band { background:var(--care-hero); color:white; display:flex; align-items:center; justify-content:space-between; padding:0 24rpx; font-size:24rpx; }
-.city { max-width:58%; }
-.cfilters.rail { padding:0 var(--care-gutter); gap:24rpx; background:white; }
-.rail .cf { min-width:44px; text-align:center; color:#746a62; padding:0 4rpx; line-height:44px; font-size:27rpx; background:none; border-radius:0; position:relative; }
-.rail .cf.on { background:white; color:var(--care-link, #ad390a); text-shadow:.4px 0 0 currentColor; }
-.rail .cf::after { content:''; pointer-events:none; height:3px; width:22px; position:absolute; bottom:5px; left:50%; background:var(--care-accent, #ef792b); border-radius:3px; opacity:0; transform:translateX(-50%) scaleX(.92); transition:opacity 90ms cubic-bezier(.2,.8,.2,1),transform 90ms cubic-bezier(.2,.8,.2,1); }
-.rail .cf.on::after { opacity:1; transform:translateX(-50%) scaleX(1); transition-duration:140ms; }
 .results { padding:0 var(--care-gutter) calc(28rpx + env(safe-area-inset-bottom)); }
 .person-card { display:flex; flex-wrap:wrap; align-items:flex-start; padding:24rpx; margin-top:var(--care-gutter); border-radius:var(--care-radius); background:white; gap:20rpx; }
 .portrait-box { width:176rpx; flex:none; }
@@ -457,9 +410,49 @@ const emptyScreen = computed(() => !rows.value.length || Boolean(status.value))
 .ask,.choose { text-align:center; line-height:40px; border-radius:var(--care-button-radius, 9rpx); font-size:26rpx; }
 .ask { width:126rpx; color:var(--care-link); box-shadow:inset 0 0 0 1px #efbc9b; }
 .choose { color:white; width:168rpx; background:var(--care-cta, linear-gradient(180deg,#cc4f0d,#b94208)); box-shadow:var(--care-cta-shadow, none); }
-@media (max-width:340px) { .intro,.rail .cf,.choose,.ask { font-size:12px; } .career,.rating-line { font-size:11px; } }
+@media (max-width:340px) { .intro,.choose,.ask { font-size:12px; } .career,.rating-line { font-size:11px; } }
+/* #endif */
+/* #ifndef PEIZHEN_PREVIEW */
+.person-list { padding:var(--care-gutter); display:flex; flex-direction:column; gap:var(--care-gutter); }
+.directory-card {
+  padding:15px 14px 10px; background:var(--care-card); border-radius:var(--care-radius);
+  box-shadow:var(--care-shadow); overflow-wrap:anywhere;
+}
+.identity,.headline,.specialties,.card-footer,.card-buttons,.action { display:flex; align-items:center; }
+.identity { gap:12px; }
+.directory-card .initial {
+  display:flex; align-items:center; justify-content:center; flex:none; width:52px; height:52px;
+  border-radius:50%; background:var(--care-tint); color:var(--care-link); font-size:21px; font-weight:600;
+}
+.details { min-width:0; flex:1; }
+.headline { flex-wrap:wrap; gap:4px 8px; }
+.headline .name { min-width:0; font-size:17px; font-weight:650; line-height:24px; }
+.role { min-width:0; font-size:12px; color:var(--care-link); }
+.reviews { margin-top:4px; font-size:12px; line-height:18px; color:var(--care-muted); }
+.specialties { flex-wrap:wrap; gap:6px; margin-top:12px; }
+.specialties text { min-width:0; padding:3px 9px; font-size:12px; line-height:18px; color:var(--care-link); border-radius:6px; background:var(--care-background); }
+.card-footer { gap:6px; flex-wrap:wrap; margin-top:14px; padding-top:8px; border-top:1px solid var(--care-border); }
+.price { font-weight:650; color:var(--care-price); font-size:21px; font-variant-numeric:tabular-nums; }
+.price text { font-size:14px; margin-right:2px; }
+.price .unit { font-size:12px; margin:0 0 0 4px; font-weight:400; color:var(--care-muted); }
+.card-buttons { margin-left:auto; gap:8px; }
+.action {
+  position:relative; isolation:isolate; min-height:44px; padding:0 17px; justify-content:center;
+  color:var(--care-link); font-size:13px; font-weight:550; white-space:nowrap;
+}
+.action::before { content:''; position:absolute; z-index:-1; inset:4px 0; border-radius:var(--care-button-radius); border:1px solid #bcd6cd; }
+.primary { color:white; padding:0 19px; }
+.primary::before { background:var(--care-cta); box-shadow:var(--care-cta-shadow); border:none; }
+.care-second .directory-card .initial { border-radius:10px; background:linear-gradient(145deg,#fff2e5,#ffe1c7); }
+.care-second .specialties text { background:var(--care-tint); border-radius:4px; }
+.care-second .action:not(.primary)::before { border-color:#efbc9b; }
+.more { text-align:center; line-height:44px; }
+@media (max-width:340px) { .action { padding:0 13px; } }
+/* #endif */
 .people-third {
   --care-background:#f4f5f9;
+  --care-gutter:24rpx;
+  --care-radius:18rpx;
   --care-text:#272d32;
   --care-tint:#e8f8f6;
   --care-brand:#0a7776;
@@ -473,28 +466,5 @@ const emptyScreen = computed(() => !rows.value.length || Boolean(status.value))
   --care-status-muted:#636d77;
   --care-status-action:#087772;
 }
-.people-third .care-header { background:linear-gradient(white 40%,#f4f5f9); }
-.area-third,.location { display:flex; align-items:center; gap:14rpx; }
-.area-third { justify-content:space-between; padding:0 32rpx; background:linear-gradient(#e0f7f9,#f4f5f9); color:#566870; font-size:max(12px,25rpx); }
-.area-third text { flex:none; }
-.location { min-height:44px; overflow-wrap:anywhere; font-size:max(14px,28rpx); color:var(--care-text); }
-.pin { flex:none; width:.68em; height:.68em; border:.09em solid; border-radius:60% 60% 60% 15%; transform:rotate(-45deg); display:flex; align-items:center; justify-content:center; }
-.pin::after { content:''; width:.25em; height:.25em; background:currentColor; border-radius:50%; }
-.caret { border:8rpx solid transparent; border-top-color:currentColor; margin-top:8rpx; }
-.people-third .tag-strip { width:calc(100% - 48rpx); margin:0 24rpx; border-radius:18rpx 18rpx 0 0; overflow:hidden; background:linear-gradient(102deg,#167a70,#12767e); }
-.people-third .cfilters { padding:0; gap:0; background:transparent; }
-.people-third .cf { position:relative; flex:none; min-width:44px; padding:0 26rpx; background:none; text-align:center; color:white; line-height:max(44px,86rpx); font-size:max(13px,28rpx); }
-.people-third .cf.on { background:transparent; color:#0b746f; text-shadow:.4px 0 0 currentColor; }
-.people-third .curve { position:absolute; inset:0; width:100%; height:100%; }
-.people-third .cf text { position:relative; }
-.people-third .on:first-child::before,.people-third .on:last-child::before { content:''; position:absolute; top:0; bottom:0; width:50%; background:white; }
-.people-third .on:first-child::before { left:0; }
-.people-third .on:last-child::before { right:0; }
-.people-third .cf::after { content:''; pointer-events:none; position:absolute; width:20px; height:3px; background:#0b746f; border-radius:3px; left:50%; bottom:5px; opacity:0; transform:translateX(-50%) scaleX(.92); transition:opacity 90ms cubic-bezier(.2,.8,.2,1),transform 90ms cubic-bezier(.2,.8,.2,1); }
-.people-third .cf.on::after { opacity:1; transform:translateX(-50%) scaleX(1); transition-duration:140ms; }
-.more { text-align:center; line-height:44px; }
-@media (prefers-reduced-motion:reduce) {
-  .rail .cf::after,.rail .cf.on::after,.people-third .cf::after,.people-third .cf.on::after { transform:translateX(-50%); transition:none; }
-}
-.care-empty-screen .region-card { margin-bottom:0; }
+.care-page.people-third .care-header { background:white; }
 </style>

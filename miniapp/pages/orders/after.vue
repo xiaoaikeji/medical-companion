@@ -293,7 +293,7 @@ const {
       <view class="bc-card"
         ><view class="bc-title">处理进度</view
         ><view v-if="third && !history.length" class="bc-note">暂无申请记录</view>
-        <view v-else-if="!x.refunds?.length" class="bc-note">{{ pass && !o.used ? '本单未核销，无需申请退次。' : '暂无申请。提交后可在这里逐笔核对。' }}</view>
+        <view v-else-if="!x.refunds?.length" class="bc-note">{{ pass && !o.used ? '本单未核销，无需申请退次。' : '暂无申请记录' }}</view>
         <view v-for="r in history" :key="r.no" class="bc-case">
           <view v-if="third" class="bc-between case-head">
             <text class="meta">申请单 {{ r.no }}</text><text class="bc-link status">{{ r.conflict || r.status }}</text>
@@ -317,10 +317,10 @@ const {
           >
           <view v-if="r.shares.length && transferable" class="bc-note"
             >{{ r.exit ? '整卡退出' : '分组退'
-            }}{{ r.reference != null ? ' · 参考 ¥' + money(r.reference) : ' · 缺参考价值，待核实' }}</view
+            }}{{ r.reference != null ? ' · 参考 ¥' + money(r.reference) : ' · 退款金额待核实' }}</view
           >
           <view v-if="!r.closed && x.amount && (!third || r.status !== '待审核')" :class="secondAppearance ? 'case-note' : 'bc-note'">{{
-            r.status === '待补记' ? '渠道已退，待补记权益。请勿重复申请。' :
+            r.status === '待补记' ? '款项已退，权益待返还。请勿重复申请。' :
             r.status === '结果未知' ? '正在核实原退款，请勿重复申请。' :
             r.approved ? '已核准，等待原渠道退款结果。' : '申请已登记，等待审核。'
           }}</view>

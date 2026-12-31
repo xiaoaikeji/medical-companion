@@ -31,17 +31,14 @@
   line-height: 1.55;
   color: var(--care-muted);
 }
-.live-payment .live-hero.is-pay .live-hero-amount {
-  color: var(--care-price);
-}
-.live-payment .live-hero.is-cover .live-hero-amount,
-.live-payment .live-hero.is-success .live-hero-amount {
+.live-payment:not(.care-second) .live-hero.is-cover .live-hero-amount,
+.live-payment:not(.care-second) .live-hero.is-success .live-hero-amount {
   color: var(--care-link);
 }
-.live-payment .live-hero.is-waiting .live-hero-note {
+.live-payment:not(.care-second) .live-hero.is-waiting .live-hero-note {
   color: #85400d;
 }
-.live-payment .live-hero.is-closed .live-hero-amount {
+.live-payment:not(.care-second) .live-hero.is-closed .live-hero-amount {
   color: #636d78;
 }
 .live-payment .live-seal {
@@ -210,25 +207,54 @@
   text-align: center;
 }
 .care-second.live-payment .live-hero {
-  background: var(--care-hero);
+  background: var(--care-cta);
+  color: #fff;
   padding: 22px 16px 28px;
+}
+.care-second.live-payment .live-hero.is-waiting {
+  background: var(--care-tint);
+  color: #864110;
+}
+.care-second.live-payment .live-hero.is-success {
+  background: #e1f5ea;
+  color: #135e48;
+}
+.care-second.live-payment .live-hero.is-closed {
+  background: #e9edf0;
+  color: #46545e;
 }
 .care-second.live-payment .live-hero-label,
 .care-second.live-payment .live-hero-amount,
 .care-second.live-payment .live-hero-note,
 .care-second.live-payment .live-result-heading {
-  color: #fff;
-}
-.care-second.live-payment .live-hero.is-waiting .live-hero-note {
-  color: #fff5e9;
+  color: inherit;
 }
 .care-second.live-payment .live-hero + .bc-card,
 .care-second.live-payment .live-hero + .bc-alert {
   position: relative;
   margin-top: -14px;
 }
-.care-second.live-payment .live-seal {
-  border: 2px solid rgba(255, 255, 255, 0.72);
+.care-second.live-payment .live-seal.is-waiting {
+  background: transparent;
+  color: var(--care-link);
+}
+.care-second.live-payment .live-seal.is-waiting .live-seal-mark {
+  width: 50px;
+  height: 50px;
+  border-width: 4px;
+}
+.care-second.live-payment .live-seal.is-waiting .live-seal-mark::after {
+  top: 8px;
+  left: 19px;
+  width: 11px;
+  height: 13px;
+  border-width: 0 0 4px 4px;
+}
+.care-second.live-payment .live-seal.is-success {
+  background: #167754;
+}
+.care-second.live-payment .live-seal.is-closed {
+  background: #52616c;
 }
 .care-second.live-payment .live-method-check {
   border-color: var(--care-brand);

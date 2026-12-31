@@ -189,7 +189,7 @@ export function useLiveOrders() {
     clearView()
     const gen = generation
     if (demoMode) {
-      block('当前模式不支持读取正式订单')
+      block('暂时无法查看订单')
       return
     }
     if (!isSessionAppCurrent() || configurationStatus.value === 'disabled') {
@@ -203,7 +203,7 @@ export function useLiveOrders() {
       }
       phase.value = 'guest'
       statusTitle.value = '登录后查看订单'
-      statusHint.value = '请先登录当前账号后再查看本人预约订单'
+      statusHint.value = '请到「我的」登录'
       return
     }
     hadSession = true
@@ -241,7 +241,7 @@ export function useLiveOrders() {
         if (role) return block()
         phase.value = 'role_denied'
         statusTitle.value = '当前不是用户身份'
-        statusHint.value = '请切换为用户身份后查看本人预约订单'
+        statusHint.value = '请切换为用户身份查看订单'
         return
       }
       if (role && active !== role) return block()

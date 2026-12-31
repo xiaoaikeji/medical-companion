@@ -767,7 +767,7 @@ export function useLiveIncome() {
       if (epoch !== scopeEpoch || op !== entriesOp || !ctx.current()) return false
       const page = projectPage(raw, null, projectEntryItem)
       if (!page) {
-        entriesError.value = '收支明细返回异常，请重新加载'
+        entriesError.value = '收支明细加载失败，请重新加载'
         return false
       }
       entries.value = page.items
@@ -801,7 +801,7 @@ export function useLiveIncome() {
       if (epoch !== scopeEpoch || op !== entriesOp || !ctx.current()) return false
       const page = projectPage(raw, cursor, projectEntryItem)
       if (!page) {
-        entriesError.value = '更多收支明细返回异常，请刷新列表核对'
+        entriesError.value = '更多收支明细加载失败，请刷新列表核对'
         return false
       }
       const existing = entries.value
@@ -843,7 +843,7 @@ export function useLiveIncome() {
       if (epoch !== scopeEpoch || op !== withdrawalsOp || !ctx.current()) return false
       const page = projectPage(raw, null, row => projectWithdrawalItem(row, null))
       if (!page) {
-        withdrawalsError.value = '提现记录返回异常，请重新加载'
+        withdrawalsError.value = '提现记录加载失败，请重新加载'
         return false
       }
       withdrawals.value = page.items
@@ -876,7 +876,7 @@ export function useLiveIncome() {
       if (epoch !== scopeEpoch || op !== withdrawalsOp || !ctx.current()) return false
       const page = projectPage(raw, cursor, row => projectWithdrawalItem(row, null))
       if (!page) {
-        withdrawalsError.value = '更多提现记录返回异常，请刷新列表核对'
+        withdrawalsError.value = '更多提现记录加载失败，请刷新列表核对'
         return false
       }
       const existing = withdrawals.value
@@ -963,7 +963,7 @@ export function useLiveIncome() {
       if (epoch !== scopeEpoch || op !== rulesOp || !ctx.current()) return false
       const nextRules = projectRulesData(rawRules)
       if (!nextRules) {
-        rulesError.value = '提现规则返回异常，请重新加载'
+        rulesError.value = '提现规则加载失败，请重新加载'
         return false
       }
       summary.value = nextSummary
@@ -1166,7 +1166,7 @@ export function useLiveIncome() {
         return false
       }
       if (err?.statusCode === 400 || err?.statusCode === 422) {
-        formError.value = '提现信息未通过校验，请检查金额与收款资料后重试'
+        formError.value = '请核对提现金额与收款资料后重试'
         return false
       }
       formError.value = '暂时无法核对提现信息，未冻结资金，请稍后重试'
@@ -1315,7 +1315,7 @@ export function useLiveIncome() {
         if (!fresh || !isSameWithdrawalReceipt(fresh, meta)) {
           uncertainty = {
             message: fresh
-              ? '提现回执与最新记录不一致，请点击「重新核对」确认后再继续。'
+              ? '提现结果与最新记录不一致，请先「重新核对」。'
               : '提现申请已发送，但暂时无法核对最新状态。请勿重复提交，点击「重新核对」确认后再继续。',
             number: receipt.number,
             shouldRead: false,
@@ -1390,7 +1390,7 @@ export function useLiveIncome() {
       if (err?.code === 'intent_unsaved') {
         rejected = '本机暂时无法记录提现状态，本次未提交，请清理存储后重试。'
       } else if (!attempt.reused && [400, 422].includes(err?.statusCode)) {
-        rejected = '提现申请未通过校验，资金未冻结，请核对金额与收款资料后重试。'
+        rejected = '提现申请未提交成功，资金未冻结，请核对金额与收款资料后重试。'
       } else {
         uncertainty = {
           message: err?.code === 'confirmation_required'
@@ -1544,7 +1544,7 @@ export function useLiveIncome() {
 
         if (!fresh || fresh.status !== 6 || fresh.version < target.version) {
           uncertainty = {
-            message: '撤回回执已返回，但暂时无法核对最新状态。请点击「重新核对」确认后再继续。',
+            message: '已提交撤回申请，暂时无法核对结果。请点击「重新核对」。',
             number: target.number,
             shouldRead: false,
           }

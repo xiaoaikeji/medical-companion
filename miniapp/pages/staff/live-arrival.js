@@ -285,7 +285,7 @@ function buildPostReloadFeedback(outcome, view, freshVersion) {
       return {
         needsVerification: true,
         tone: 'warning',
-        notice: '签到回执已返回，但最新服务状态与回执不一致，请核对当前页面状态后再继续操作。',
+        notice: '签到结果与最新服务状态不一致，请核对后再继续。',
       }
     }
     if (action === 'contact') {
@@ -300,7 +300,7 @@ function buildPostReloadFeedback(outcome, view, freshVersion) {
       return {
         needsVerification: true,
         tone: 'warning',
-        notice: '联系登记回执已返回，但最新服务状态已变化，请核对当前页面状态。',
+        notice: '已提交联系登记，服务状态有变化，请核对。',
       }
     }
     if (action === 'absence') {
@@ -316,7 +316,7 @@ function buildPostReloadFeedback(outcome, view, freshVersion) {
       return {
         needsVerification: true,
         tone: 'warning',
-        notice: '失联上报回执已返回，但最新服务状态已变化，请核对当前页面状态。',
+        notice: '已上报失联，服务状态有变化，请核对。',
       }
     }
   }
@@ -324,7 +324,7 @@ function buildPostReloadFeedback(outcome, view, freshVersion) {
     return {
       needsVerification: false,
       tone: 'warning',
-      notice: '本轮服务状态或版本已变化，本次操作未生效，已刷新最新状态。',
+      notice: '服务安排已变化，本次操作未生效，请核对最新状态。',
     }
   }
   if (kind === 'session_refreshed') {
@@ -344,7 +344,7 @@ function buildPostReloadFeedback(outcome, view, freshVersion) {
   return {
     needsVerification: true,
     tone: 'warning',
-    notice: '办理结果暂未确认，未自动重试。已重新读取最新状态，请仔细核对后再操作。',
+    notice: '结果暂未确认，未自动重试。请核对最新状态后再操作。',
   }
 }
 
@@ -589,7 +589,7 @@ export function useLiveArrival() {
   const error = computed(() =>
     rereadError.value ||
     scope.error.value ||
-    (invalidQuery.value ? '链接参数无效，请返回服务单详情重新打开' : '') ||
+    (invalidQuery.value ? '请返回服务单详情重新打开' : '') ||
     (terminalError.value ? terminalError.value.description : ''),
   )
   const canRetry = computed(() =>
@@ -882,7 +882,7 @@ export function useLiveArrival() {
     const currentPhoto = photo.value
     if (currentPhoto && !isValidPhotoPath(currentPhoto)) {
       photo.value = ''
-      formError.value = '照片路径无效，请重新拍摄或使用异常签到'
+      formError.value = '照片不可用，请重新拍摄或使用异常签到'
       return false
     }
     const missing = []

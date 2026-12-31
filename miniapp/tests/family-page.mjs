@@ -16,7 +16,7 @@ function evaluate(file, context, names) {
 }
 
 // 多个页面共享同一份会话、请求和一次性选人状态。只替代导航、Vue 生命周期和网络。
-export function familySession(replies) {
+export function familySession(replies, theme = 'A') {
   const session = accountRuntime('patient-actions',
     'readPatientDocuments, savePatientDocument, archivePatient, readArchivedPatients, restorePatient', replies)
   Object.assign(session, evaluate('request/patients.js', session,
@@ -26,7 +26,8 @@ export function familySession(replies) {
   let hooks
   const ref = value => ({ value })
   const context = {
-    ...session, ...fields, familyHint, firstAppearance: ref(true),
+    ...session, ...fields, familyHint,
+    firstAppearance: ref(theme === 'A'), secondAppearance: ref(theme === 'B'), thirdAppearance: ref(theme === 'C'),
     ref, shallowRef: ref, computed: getter => ({ get value() { return getter() } }),
     reactive(value) {
       const current = hooks

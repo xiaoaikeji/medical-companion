@@ -228,7 +228,7 @@ const {
         ><text class="bc-tag">已占用</text>
       </view>
       <view class="bc-note" v-if="shifts.length && (jobs.length || leaves.length)"
-        >未占用时段 · {{ free }}。接单时还需校验项目、提前量和赶路间隔。</view
+        >未占用时段 · {{ free }}。接单时还需核对服务项目、提前预约时间和路程用时。</view
       >
       <view class="bc-note">已确认同一院区间隔 10 分钟，其他地点 30 分钟。</view>
       <view class="bc-between"

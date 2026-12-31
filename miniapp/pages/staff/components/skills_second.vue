@@ -74,13 +74,12 @@ function onBlockedTap(item) {
           <image class="head-icon tint-icon" src="/static/care/shield.png" aria-hidden="true" />
           <text class="section-title">技能与资质</text>
         </view>
-        <text class="head-sub">{{ certs.length ? certs.length + ' 项记录' : '暂无记录' }}</text>
+        <text v-if="certs.length" class="head-sub">{{ certs.length }} 项记录</text>
       </view>
 
       <view v-if="!certs.length" class="empty-box">
         <image class="empty-art" src="/static/care/order-blank.svg" aria-hidden="true" />
         <view class="empty-title">暂无技能或资质记录</view>
-        <view class="empty-desc">能力登记、核验结果与有效期以平台核实为准。</view>
       </view>
 
       <view v-else class="cert-list">
@@ -119,7 +118,7 @@ function onBlockedTap(item) {
         </view>
       </view>
 
-      <view class="section-foot">续审通过并生效前不替换原证，与整体资格分开计算。</view>
+      <view v-if="certs.length" class="section-foot">续审通过并生效前不替换原证，与整体资格分开计算。</view>
     </view>
 
     <view class="paper section-card">
@@ -188,11 +187,11 @@ function onBlockedTap(item) {
           <image class="head-icon" src="/static/care/staff-case.svg" aria-hidden="true" />
           <text class="section-title">接单项目偏好</text>
         </view>
-        <text class="head-sub">{{ projects.length ? summary.willingProjects + ' 项愿接' : '暂无项目' }}</text>
+        <text v-if="projects.length" class="head-sub">{{ summary.willingProjects }} 项愿接</text>
       </view>
 
       <view v-if="!projects.length" class="empty-box compact">
-        <view class="empty-title">暂无可配置项目</view>
+        <view class="empty-title">暂无接单项目</view>
         <view class="empty-desc">服务项目需经平台核定范围后再设置接单偏好。</view>
       </view>
 
@@ -219,7 +218,7 @@ function onBlockedTap(item) {
         </view>
       </view>
 
-      <view class="section-foot">仅改新单意愿，不解除平台限制，不等于获派单资格。</view>
+      <view v-if="projects.length" class="section-foot">修改偏好只影响新单，接单资格和平台限制不变。</view>
     </view>
 
     <view v-if="demoMode && (pendingReviewLabels.length || projects.length)" class="dev-zone">

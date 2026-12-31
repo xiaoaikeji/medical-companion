@@ -417,7 +417,7 @@ test('B09 masks 1-4 character document values in page and panel while keeping lo
     // 非 DEMO- 短值仍受未接入核验限制，不伪造成功。
     m.vm.view('medical')
     assert.equal(m.vm.visible.value, '')
-    assert.equal(m.vm.message.value, '证件身份核验服务尚未接入，当前仅展示尾号')
+    assert.equal(m.vm.message.value, '暂时无法核验身份，只能查看证件尾号')
   }
 
   // 清空短值可行且不加真实证件格式规则。

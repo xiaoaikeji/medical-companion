@@ -56,12 +56,9 @@ function isCouponSelected(id) {
 
     <template v-else-if="check && ownerSummary">
       <view class="lc-hero" :class="'lc-hero-' + check.tone">
-        <view class="lc-hero-top">
-          <text class="lc-pill" :class="'lc-pill-' + check.tone">{{ check.badge }}</text>
-        </view>
         <view class="bc-head lc-headline">{{ check.headline }}</view>
-        <view class="lc-hero-summary">{{ check.summary }}</view>
-        <view class="lc-hero-summary">两端共用账号。此处仅核对条件，不能提交或撤回注销申请。</view>
+        <view v-if="check.summary" class="lc-hero-summary">{{ check.summary }}</view>
+        <view class="lc-hero-summary">用户和服务人员共用账号。这里不能提交或撤回注销申请。</view>
         <view class="lc-owner">
           <text class="lc-owner-role">当前身份：{{ ownerSummary.roleLabel }}</text>
           <text class="lc-owner-text">{{ ownerSummary.summaryText }}</text>
@@ -118,7 +115,6 @@ function isCouponSelected(id) {
           <view class="bc-title lc-title">{{ group.title }}</view>
           <text class="lc-tag" :class="'lc-tag-' + group.tone">共 {{ group.items.length }} 项</text>
         </view>
-        <view class="bc-note lc-group-sub">{{ group.subtitle }}</view>
         <view v-for="item in group.items" :key="item.id" class="lc-issue">
           <view class="lc-issue-top">
             <view class="lc-issue-main">
@@ -128,7 +124,7 @@ function isCouponSelected(id) {
             <text class="lc-issue-count lc-num" :class="'lc-count-' + group.tone">{{ item.countText }}</text>
           </view>
           <view v-if="item.detailText" class="lc-issue-detail lc-num">{{ item.detailText }}</view>
-          <view class="bc-note lc-issue-hint">{{ item.hint }}</view>
+          <view v-if="item.hint" class="bc-note lc-issue-hint">{{ item.hint }}</view>
           <view v-if="item.numbers.length" class="lc-numbers-box">
             <view class="lc-numbers-head">
               <text>相关订单号</text>
@@ -159,7 +155,7 @@ function isCouponSelected(id) {
           >{{ row.value }}</text>
         </view>
         <view v-if="check.benefitsUnknown" class="bc-alert lc-inline-alert">
-          部分权益数据暂无法核实，已标为「待核实」，不按 0 计算。
+          标为「待核实」的权益不按 0 计算。
         </view>
       </view>
 
@@ -169,7 +165,7 @@ function isCouponSelected(id) {
           <text v-if="check.fundsUnknown" class="lc-tag lc-tag-danger">含待核实项</text>
         </view>
         <view v-if="check.fundsAllZero" class="bc-note">
-          未发现待结算收入、账户余额、冻结资金、提现在途或待追回款项（最低提现门槛 {{ check.minimumText }}）。
+          暂无余额或待处理款项，最低提现金额为 {{ check.minimumText }}。
         </view>
         <template v-else>
           <view v-for="row in check.fundsRows" :key="row.key" class="bc-row">
@@ -185,18 +181,18 @@ function isCouponSelected(id) {
           </view>
         </template>
         <view v-if="check.fundsUnknown" class="bc-alert lc-inline-alert">
-          部分资金数据暂无法核实，已标为「待核实」，不按 0 计算。
+          标为「待核实」的款项不按 0 计算。
         </view>
       </view>
 
       <view v-if="check.canPreview || previewView" class="bc-card lc-benefits-card">
         <view class="bc-title lc-title">免费权益明细核对</view>
-        <view class="bc-alert lc-inline-alert lc-notice-info">
+        <view v-if="!previewView" class="bc-alert lc-inline-alert lc-notice-info">
           核对不会提交注销申请，也不会扣除优惠券或积分。
         </view>
 
         <template v-if="!previewView">
-          <view v-if="check.freeSummaryText" class="bc-note">待核对概况：{{ check.freeSummaryText }}</view>
+          <view v-if="check.freeSummaryText" class="bc-note">待核对：{{ check.freeSummaryText }}</view>
           <view
             class="bc-line lc-full-btn"
             :class="{ 'bc-muted': !canPreview }"
@@ -213,7 +209,7 @@ function isCouponSelected(id) {
               :class="{ 'bc-muted': busy }"
               aria-role="button"
               @tap="emit('toggle-all')"
-            >{{ canConfirmNow ? '清空选择' : '全选全部' }}</view>
+            >{{ canConfirmNow ? '清空选择' : '全选' }}</view>
           </view>
 
           <view
@@ -254,7 +250,6 @@ function isCouponSelected(id) {
                 <text class="lc-coupon-name">可用积分</text>
                 <text class="lc-coupon-val lc-num">{{ previewView.points }} 分</text>
               </view>
-              <view class="bc-note lc-check-meta">仅核对当前积分数量，不会扣除或放弃</view>
             </view>
           </view>
 
@@ -274,13 +269,13 @@ function isCouponSelected(id) {
             aria-role="button"
             @tap="emit('confirm')"
           >{{ confirming ? '正在核对权益…' : '核对权益' }}</view>
-          <view class="bc-note lc-footnote">点击「核对权益」仅完成清单比对，不提交注销申请，不放弃任何权益。</view>
+          <view class="bc-note lc-footnote">核对不会提交注销申请，也不会放弃或扣除权益。</view>
         </template>
 
         <template v-else>
           <view class="bc-alert lc-inline-alert lc-notice-success" role="status">
             <view class="lc-done-title">已完成免费权益清单核对</view>
-            <view class="lc-done-desc">本次核对未提交注销申请，未放弃或扣除任何优惠券与积分，账号仍正常使用。</view>
+            <view class="lc-done-desc">未提交注销申请，账号、优惠券和积分均已保留。</view>
           </view>
           <view v-if="previewView.coupons.length" class="lc-matched-list">
             <view v-for="coupon in previewView.coupons" :key="coupon.id" class="lc-matched-row">
@@ -338,38 +333,6 @@ function isCouponSelected(id) {
   border-radius: var(--care-radius);
   background: linear-gradient(125deg, #d9f5f2, #f0fcfa);
   color: var(--care-text);
-}
-.lc-hero-top {
-  margin-bottom: 8px;
-}
-.lc-pill {
-  display: inline-block;
-  padding: 3px 10px;
-  border-radius: 999px;
-  font-size: 12px;
-  font-weight: 600;
-  background: rgba(255, 255, 255, 0.22);
-  color: #fff;
-}
-.lc-second .lc-pill,
-.lc-third .lc-pill {
-  background: var(--care-tint);
-  color: var(--care-link);
-}
-.lc-second .lc-pill-danger,
-.lc-third .lc-pill-danger {
-  background: #fcebe8;
-  color: #b23b2a;
-}
-.lc-second .lc-pill-warning,
-.lc-third .lc-pill-warning {
-  background: #fff3df;
-  color: #8a5216;
-}
-.lc-second .lc-pill-clear,
-.lc-third .lc-pill-clear {
-  background: #e7f6ed;
-  color: #19684d;
 }
 .lc-headline {
   font-size: 19px;
@@ -492,10 +455,6 @@ function isCouponSelected(id) {
 .lc-tag-accent {
   background: var(--care-tint, #e5f4ec);
   color: var(--care-link);
-}
-.lc-group-sub {
-  margin-top: 0;
-  margin-bottom: 8px;
 }
 .lc-issue {
   padding: 12px 0;

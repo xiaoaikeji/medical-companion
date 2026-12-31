@@ -182,11 +182,11 @@ function projectAppointmentView(raw, expected) {
     statusHint = '订单待确认，请留意平台确认与最新安排，暂未开始服务'
   } else if (raw.status === 'scheduled') {
     if (arrival?.blocked) statusHint = '当前到场流程受限，请联系客服核实后再处理'
-    else if (!arrival) statusHint = '尚未到场签到，请按预约时间提前准备并到场'
+    else if (!arrival) statusHint = '请按预约时间到场签到'
     else if (arrival.state === 'pending') statusHint = '到场签到待客服核实，核实通过后再开始服务'
     else if (arrival.state === 'rejected') statusHint = '到场签到未通过核实，请核对现场情况或联系客服'
-    else if (arrival.state === 'confirmed') statusHint = '已确认到场，请按流程核对后开始服务'
-    else statusHint = '已记录开始核验，请以当前订单状态为准'
+    else if (arrival.state === 'confirmed') statusHint = '已确认到场，请核对验证码后开始服务'
+    else statusHint = '已验码，请核对服务是否已开始'
   } else {
     statusHint = (startedMs !== null ? '服务进行中，已于 ' + localTime(startedMs) + ' 开始' : '服务进行中') +
       (raw.feedback_required ? '，本单需提交服务反馈' : '')
@@ -435,7 +435,7 @@ export function useLiveStaffDetail() {
   const loading = computed(() => scope.loading.value)
   const error = computed(() =>
     scope.error.value ||
-    (invalidQuery.value ? '链接参数无效，请返回工作台重新打开' : '') ||
+    (invalidQuery.value ? '请返回工作台重新打开' : '') ||
     (terminalError.value ? terminalError.value.description : ''),
   )
   const canRetry = computed(() =>
@@ -595,7 +595,7 @@ export function useLiveStaffDetail() {
           description: '本轮邀请不存在、已撤回或已完成处理，请返回工作台查看最新列表。',
         })
       } else if (err?.statusCode === 409) {
-        notice.value = '邀请状态或版本已变化，本次回复未生效，请刷新核对或返回工作台查看最新列表。'
+        notice.value = '邀请已变化，本次回复未生效，请刷新或返回工作台核对。'
         noticeTone.value = 'warning'
       } else if (err?.code === 'confirmation_required') {
         notice.value = '登录状态已刷新，本次操作未自动重发，请先刷新核对最新邀请状态。'

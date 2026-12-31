@@ -20,7 +20,7 @@ const symbols = ['wallet', 'visit', 'watch', 'report']
       <custom-account-avatar size="112rpx" :key="epoch" :guest="!account" :src="account ? account.avatar : ''" :disabled="saving" @login="emit('login')" @choose="emit('avatar', $event)" />
       <view class="meta">
         <view class="name">{{ account ? account.nickname : '点击登录' }}</view>
-        <view class="sub">{{ account ? '管理预约与服务进度' : '登录后查看订单与权益' }}</view>
+        <view v-if="!account" class="sub">登录后查看订单与权益</view>
       </view>
       <view v-if="account && account.allowed" class="staff" hover-class="bc-press" @tap.stop="emit('roles')">进入工作台 ›</view>
       <view v-else-if="account" class="edit">个人资料 ›</view>
@@ -29,7 +29,7 @@ const symbols = ['wallet', 'visit', 'watch', 'report']
       <view class="paper vip">
         <view class="member" hover-class="bc-press" @tap="emit('member')">
           <image class="crown" src="/static/care/order-crown.svg" />
-          <view class="meta"><view class="name">{{ account.level }}</view><view class="sub">查看等级和可用权益</view></view>
+          <view class="meta"><view class="name">{{ account.level }}</view></view>
           <view class="pill">查看 ›</view>
         </view>
         <view class="links">
@@ -56,12 +56,12 @@ const symbols = ['wallet', 'visit', 'watch', 'report']
       </view>
       <view class="paper family" hover-class="bc-press" @tap="emit('family')">
         <view class="icon"><image class="art" :src="careIcons.document" /></view>
-        <view class="meta"><view class="caption">家庭档案</view><view class="sub">查看和维护家人档案</view></view>
+        <view class="meta"><view class="caption">家庭档案</view></view>
         <text>管理档案 ›</text>
       </view>
       <view class="paper gift" hover-class="bc-press" @tap="emit('shop')">
         <image class="crown" src="/static/care/order-crown.svg" />
-        <view class="meta"><view class="caption">陪诊次卡</view><view class="sub">查看可选套餐和适用项目</view></view>
+        <view class="meta"><view class="caption">陪诊次卡</view></view>
         <view class="pill">去选购 ›</view>
       </view>
     </template>
@@ -116,9 +116,8 @@ const symbols = ['wallet', 'visit', 'watch', 'report']
 .paper { margin:0 28rpx 22rpx; background:white; border-radius:28rpx; }
 .vip { background:#fffcf6; overflow:hidden; }
 .member,.gift { padding:0 23rpx; min-height:140rpx; background:linear-gradient(105deg,#fff2cf,#f9ddbc); color:#89501f; }
-.member .sub,.gift .sub { color:#885d35; }
 .crown { width:78rpx; height:78rpx; flex:none; }
-.pill { border-radius:50px; background:linear-gradient(135deg,#ee9744,#ec7d35); color:white; font-size:25rpx; padding:14rpx 23rpx; }
+.pill { border-radius:50px; background:var(--care-cta); color:white; font-size:25rpx; padding:14rpx 23rpx; }
 .links { justify-content:space-around; }
 .item { flex-direction:column; flex:1; justify-content:center; min-width:0; font-size:max(12px,23rpx); gap:13rpx; min-height:156rpx; color:#544b44; }
 .vip .item { position:relative; }

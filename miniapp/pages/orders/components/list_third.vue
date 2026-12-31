@@ -22,7 +22,6 @@ const emit = defineEmits(['login', 'more', 'retry', 'visit'])
     </template>
     <template v-else>
       <view class="heading">{{ filter === '全部' ? '暂无订单' : '暂无' + filter + '订单' }}</view>
-      <view v-if="filter === '全部'" class="hint">预约后可在这里查看进度</view>
       <button class="start more" hover-class="pressed" @tap="emit('more')">{{ filter === '全部' ? '去预约' : '查看全部订单' }}</button>
     </template>
   </view>
