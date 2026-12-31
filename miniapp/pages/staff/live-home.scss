@@ -403,10 +403,159 @@
   margin: 0;
 }
 
+/* 我的：身份区 */
+.live-staff-home {
+  --mine-tone: brightness(0) saturate(100%) invert(35%) sepia(27%) saturate(969%) hue-rotate(106deg) brightness(90%);
+}
+
+.care-second.live-staff-home {
+  --mine-tone: brightness(0) saturate(100%) invert(48%) sepia(83%) saturate(1589%) hue-rotate(347deg) brightness(94%);
+}
+
+.care-third.live-staff-home {
+  --mine-tone: brightness(0) saturate(100%) invert(39%) sepia(56%) saturate(660%) hue-rotate(128deg) brightness(89%);
+}
+
+.live-staff-home.mine-deep .care-header {
+  background: #155746;
+}
+
+.live-staff-home .staff-hero.mine-header {
+  --mine-ink: #fff;
+  --mine-sub: #e5f6ec;
+  --mine-pill-bg: rgba(255, 255, 255, 0.2);
+  --mine-pill-ink: #fff;
+  position: relative;
+  overflow: hidden;
+  padding: 0 0 0 16px;
+  background: linear-gradient(110deg, #155746 12%, #288063);
+  color: var(--mine-ink);
+}
+
+.care-second.live-staff-home .staff-hero.mine-header {
+  --mine-ink: #402d23;
+  --mine-sub: #7d4a22;
+  --mine-pill-bg: rgba(255, 255, 255, 0.85);
+  --mine-pill-ink: #85501c;
+  background: linear-gradient(170deg, #fff1de, #ffdbb8);
+}
+
+.care-third.live-staff-home .staff-hero.mine-header {
+  --mine-ink: #192f3b;
+  --mine-sub: #47606e;
+  --mine-pill-bg: rgba(255, 255, 255, 0.9);
+  --mine-pill-ink: #0f665b;
+  background: linear-gradient(120deg, #f2fffc, #ccefe9);
+}
+
+/* 插画贴底并位于切换按钮下方；B、C 图框与 SVG 比例一致，避免 aspectFit 上下留白。 */
+.live-staff-home .mine-scene {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  width: 100px;
+  height: 70px;
+  pointer-events: none;
+}
+
+.care-second.live-staff-home .mine-scene {
+  width: 98px;
+}
+
+.live-staff-home .mine-scene.mine-lake {
+  width: 100%;
+  height: 108px;
+}
+
 .live-staff-home .mine-hero {
+  position: relative;
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 10px;
+  min-height: 120px;
+}
+
+.live-staff-home .mine-header .hero-identity {
+  padding: 12px 0;
+}
+
+.live-staff-home .mine-header .hero-name {
+  display: block;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--mine-ink);
+}
+
+.live-staff-home .mine-status {
+  display: flex;
+  margin-top: 5px;
+}
+
+.live-staff-home .mine-header .role-pill {
+  background: var(--mine-pill-bg);
+  color: var(--mine-pill-ink);
+  white-space: nowrap;
+}
+
+.live-staff-home .mine-header .role-pill.resting {
+  background: #fff2dc;
+  color: #7c4a12;
+}
+
+.live-staff-home .mine-header .hero-sub {
+  margin-top: 4px;
+  color: var(--mine-sub);
+}
+
+.live-staff-home.mine-deep .mine-header .hero-name,
+.live-staff-home.mine-deep .mine-header .hero-sub {
+  text-shadow: 0 1px 5px #134638;
+}
+
+.live-staff-home .switch-btn {
+  flex: none;
+  align-self: flex-start;
+  display: flex;
+  align-items: flex-start;
+  min-height: 44px;
+  margin-top: 5px;
+  white-space: nowrap;
+}
+
+.live-staff-home .switch-face {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  padding: 8px 10px;
+  border-radius: 18px 0 0 18px;
+  background: rgba(255, 255, 255, 0.95);
+  color: #19352d;
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 600;
+}
+
+.care-second.live-staff-home .switch-face {
+  color: #402d23;
+}
+
+.care-third.live-staff-home .switch-face {
+  color: #192f3b;
+}
+
+.live-staff-home .switch-icon {
+  width: 15px;
+  height: 15px;
+  flex: none;
+  filter: var(--mine-tone);
+}
+
+.live-staff-home .switch-btn:active,
+.live-staff-home .switch-btn.bc-muted {
+  background: transparent;
+  opacity: 0.65;
 }
 
 .live-staff-home .mine-avatar {
@@ -415,7 +564,7 @@
   flex: none;
   border-radius: 50%;
   overflow: hidden;
-  border: 2px solid rgba(255, 255, 255, 0.65);
+  border: 2px solid #fff;
 }
 
 .live-staff-home .mine-avatar-img {
@@ -427,18 +576,30 @@
   display: block;
 }
 
+/* 我的：菜单 */
 .live-staff-home .mine-menu {
-  padding: 4px 14px;
+  padding: 0 16px;
+  border: 0;
+}
+
+.care-second.live-staff-home .mine-menu {
+  border-radius: 12px;
 }
 
 .live-staff-home .mine-link {
   display: flex;
   align-items: center;
-  gap: 10px;
-  min-height: 50px;
+  gap: 12px;
+  width: 100%;
+  min-height: 52px;
+  padding: 6px 0;
+  box-sizing: border-box;
   border-bottom: 1px solid var(--care-border);
   color: var(--care-text);
   font-size: 15px;
+  line-height: 1.45;
+  font-weight: 400;
+  text-align: left;
 }
 
 .live-staff-home .mine-link:last-child {
@@ -474,6 +635,12 @@
   width: 20px;
   height: 20px;
   flex: none;
+  filter: var(--mine-tone);
+}
+
+/* 后台上传的图标保持原色。 */
+.live-staff-home .mine-icon.original {
+  filter: none;
 }
 
 .live-staff-home .mine-label {
@@ -482,21 +649,19 @@
   overflow-wrap: anywhere;
 }
 
+.live-staff-home .custom-link .mine-label {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+}
+
 .live-staff-home .mine-arrow {
   width: 12px;
   height: 12px;
   flex: none;
-  opacity: 0.55;
-}
-
-.live-staff-home .switch-card {
-  padding: 14px;
-}
-
-.live-staff-home .switch-btn {
-  width: 100%;
-  min-height: 44px;
-  margin-top: 8px;
+  opacity: 0.25;
+  filter: brightness(0);
 }
 
 .live-staff-home .confirm-body {
@@ -780,6 +945,23 @@
 @media (max-width: 350px) {
   .live-staff-home .staff-hero {
     padding: 16px 12px 12px;
+  }
+
+  .live-staff-home .staff-hero.mine-header {
+    padding: 0 0 0 12px;
+  }
+
+  .live-staff-home .mine-avatar {
+    width: 50px;
+    height: 50px;
+  }
+
+  .live-staff-home .mine-hero {
+    gap: 8px;
+  }
+
+  .live-staff-home .switch-face {
+    padding: 8px;
   }
 
   .live-staff-home .work-card {

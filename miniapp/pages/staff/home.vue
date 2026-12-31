@@ -71,7 +71,7 @@ const mineIcons = {
   schedule: careIcons.calendar,
   leave: careIcons.clock,
   skills: careIcons.shield,
-  income: careIcons.document,
+  income: '/static/care/profile/receipt.svg',
 }
 
 onPullDownRefresh(async () => {
@@ -100,7 +100,11 @@ onPullDownRefresh(async () => {
   <page-meta :page-style="switchConfirmOpen ? 'overflow:hidden' : ''" />
   <view
     class="care-page bc care-work live-staff-home"
-    :class="{ 'care-second': secondAppearance, 'care-third': thirdAppearance }"
+    :class="{
+      'care-second': secondAppearance,
+      'care-third': thirdAppearance,
+      'mine-deep': activeTab === 'mine' && !secondAppearance && !thirdAppearance,
+    }"
   >
     <view class="care-header">
       <custom-page-header :inverse="!secondAppearance && !thirdAppearance" :title="headerTitle" />
@@ -397,7 +401,10 @@ onPullDownRefresh(async () => {
 
       <!-- 我的 -->
       <template v-else>
-        <view class="staff-hero">
+        <view class="staff-hero mine-header">
+          <image v-if="thirdAppearance" class="mine-scene" src="/static/care/profile/clinic.svg" mode="aspectFit" aria-hidden="true" />
+          <image v-else-if="secondAppearance" class="mine-scene" src="/static/care/profile/dawn.svg" mode="aspectFit" aria-hidden="true" />
+          <image v-else class="mine-scene mine-lake" src="/static/care/profile/lake.svg" aria-hidden="true" />
           <view class="mine-hero">
             <view class="mine-avatar">
               <image
@@ -411,11 +418,22 @@ onPullDownRefresh(async () => {
               <view v-else class="bc-default-avatar mine-avatar-img" aria-hidden="true" />
             </view>
             <view class="hero-identity">
-              <view class="hero-name-row">
-                <text class="hero-name">{{ displayName }}</text>
+              <text class="hero-name">{{ displayName }}</text>
+              <view class="mine-status">
                 <text class="role-pill" :class="{ resting: isResting }">{{ statusLabel }}</text>
               </view>
               <view v-if="statusSubtext" class="hero-sub">{{ statusSubtext }}</view>
+            </view>
+            <view
+              class="switch-btn"
+              :class="{ 'bc-muted': switchingRole }"
+              aria-role="button"
+              @tap="requestSwitchBack"
+            >
+              <view class="switch-face">
+                <image class="switch-icon" src="/static/care/profile/swap.svg" mode="aspectFit" aria-hidden="true" />
+                <text>{{ switchingRole ? '正在切回用户端…' : '切回用户端' }}</text>
+              </view>
             </view>
           </view>
         </view>
@@ -442,6 +460,7 @@ onPullDownRefresh(async () => {
               <view class="mine-link">
                 <image
                   class="mine-icon"
+                  :class="{ original: link.image_url }"
                   :src="link.image_url || (link.link_type === 'contact' ? careIcons.support : link.link_type === 'location' ? careIcons.pin : careIcons.document)"
                   mode="aspectFit"
                   aria-hidden="true"
@@ -451,17 +470,6 @@ onPullDownRefresh(async () => {
               </view>
             </custom-page-link>
           </view>
-        </view>
-
-        <view class="bc-card switch-card">
-          <view class="bc-title">身份切换</view>
-          <view class="bc-note">切回用户端后，将退出当前工作台并返回个人中心；已接订单安排不受影响。</view>
-          <view
-            class="bc-line switch-btn"
-            :class="{ 'bc-muted': switchingRole }"
-            aria-role="button"
-            @tap="requestSwitchBack"
-          >{{ switchingRole ? '正在切回用户端…' : '切回用户端' }}</view>
         </view>
       </template>
 
@@ -492,7 +500,7 @@ onPullDownRefresh(async () => {
         @close="cancelSwitchBack"
       >
         <view class="confirm-body">
-          <view class="confirm-copy">确定切回用户端身份吗？切回后将返回“我的”页面，如需再次进入工作台，请在用户端重新手动切换。</view>
+          <view class="confirm-copy">确定切回用户端身份吗？切回后将返回“我的”页面，已接订单安排不受影响。如需再次进入工作台，请在用户端重新手动切换。</view>
           <view class="confirm-actions">
             <view class="bc-line confirm-btn" aria-role="button" @tap="cancelSwitchBack">取消</view>
             <view
