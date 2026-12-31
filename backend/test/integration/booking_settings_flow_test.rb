@@ -247,6 +247,8 @@ class BookingSettingsFlowTest < ActionDispatch::IntegrationTest
 
     assert_response :unprocessable_content
     assert_single_card "履约时限"
+    assert_select "#booking-settings-form[action=?]", path
+    assert_select "#booking-settings-unsectioned, #booking_settings_patient_limit, #booking_settings_max_days", count: 0
     assert_select "#booking-settings-form[data-unsaved=true][data-error-field=?]", "booking_settings[payment_minutes]"
     assert_select "#booking_settings_payment_minutes.is-invalid[value='0']"
     assert_select "#booking_settings_reply_minutes[value='30']"
@@ -271,6 +273,81 @@ class BookingSettingsFlowTest < ActionDispatch::IntegrationTest
     assert_response :unprocessable_content
     assert_single_card "档案行程"
     assert_select "#booking_settings_patient_limit.is-invalid[value='0']"
+  end
+
+  test "an older full form keeps every draft and signed version across cards until it is corrected" do
+    state = form(@writer)
+    drafts = { "max_days" => "7", "payment_minutes" => "25", "patient_limit" => "0" }
+
+    submit(state, drafts)
+
+    assert_response :unprocessable_content
+    assert_single_card "档案行程"
+    assert_select "#booking-settings-unsectioned"
+    assert_select "#close-directory", count: 1
+    page = rendered_state
+    assert_equal state[:tokens], page[:tokens]
+    assert_equal state[:values].merge(drafts), page[:values]
+    assert_empty Log.where(category: "settings")
+
+    submit(page, "patient_limit" => "12")
+
+    assert_redirected_to admins_booking_settings_path
+    assert_equal [ 7, 25, 12 ], settings.values_at("max_days", "payment_minutes", "patient_limit")
+    assert_equal %w[directory.max_days directory.patient_limit directory.payment_minutes],
+      Log.where(category: "settings").pluck(:action).sort
+  end
+
+  test "a stale older form keeps its old versions on retry and writes none of its drafts" do
+    state = form(@writer)
+    submit(form(@peer), "payment_minutes" => "20")
+    assert_redirected_to admins_booking_settings_path
+    sign_in @writer
+    submit(state, "payment_minutes" => "30", "patient_limit" => "12")
+    assert_response :unprocessable_content
+    page = rendered_state
+    assert_equal state[:tokens], page[:tokens]
+
+    submit(page)
+
+    assert_response :unprocessable_content
+    assert_select "[role=alert]", text: /付款时限已变化/
+    assert_equal state[:tokens], rendered_state[:tokens]
+    assert_equal 20, settings["payment_minutes"]
+    assert_not settings.key?("patient_limit")
+  end
+
+  test "a corrected older form cannot write after the grant is revoked" do
+    state = form(@writer)
+    submit(state, "payment_minutes" => "25", "patient_limit" => "0")
+    assert_response :unprocessable_content
+    page = rendered_state
+    grant = Setting.find_by!(key: "admin_user_access:#{@writer.id}")
+    grant.update!(settings: grant.settings.merge("app_ids" => []))
+
+    submit(page, "patient_limit" => "12")
+
+    assert_response :forbidden
+    assert_select "#booking-settings-form", count: 0
+    assert_not settings.key?("payment_minutes")
+    assert_not settings.key?("patient_limit")
+  end
+
+  test "a retried older form omits the settings it never signed" do
+    state = form(@writer)
+    absent = %w[reply_minutes material_minutes material_lead booking_leads]
+    absent.each { |key| [ :values, :tokens ].each { |part| state[part].delete(key) } }
+    submit(state, "patient_limit" => "0")
+    assert_response :unprocessable_content
+    page = rendered_state
+    assert_equal state[:tokens], page[:tokens]
+    assert_equal state[:values].keys.sort, page[:values].keys.sort
+
+    submit(page, "patient_limit" => "12")
+
+    assert_redirected_to admins_booking_settings_path
+    assert_equal 12, settings["patient_limit"]
+    assert_equal %w[directory.patient_limit], Log.where(category: "settings").pluck(:action)
   end
 
   test "unknown pages are not found" do
@@ -565,6 +642,23 @@ class BookingSettingsFlowTest < ActionDispatch::IntegrationTest
                 "max_days" => html.at_css("#booking_settings_max_days")["value"].to_s,
                 "default_area_id" => html.at_css("#booking_settings_default_area_id option[selected]")&.[]("value").to_s,
                 "hospital_enabled" => html.at_css("#booking_settings_hospital_enabled_1[checked]") ? "1" : "0" } }
+  end
+
+  # What a browser would send back from a rejected older form.
+  def rendered_state
+    assert_select "#booking-settings-form[action=?]", admins_booking_settings_path
+    html = css_select("#booking-settings-form").sole
+    tokens = html.css("input[name^='setting_token[']").to_h { |input| [ input["name"][/\[(.+)\]/, 1], input["value"] ] }
+    values = {}
+    html.css("[name^='booking_settings[']").each do |field|
+      key = field["name"][/\[(.+)\]/, 1]
+      if field.name == "select"
+        values[key] = field.at_css("option[selected]")&.[]("value").to_s
+      elsif !field["type"].in?(%w[radio checkbox]) || field["checked"]
+        values[key] = field["value"].to_s
+      end
+    end
+    { tokens: tokens, values: values }
   end
 
   def submit(state, values = nil, confirm: "0", **additional)

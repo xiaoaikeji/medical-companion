@@ -13,14 +13,25 @@
 <% if @form %>
   <%= render "admins/shared/enhanced_select_assets" %>
   <% content_for :head do %><%= javascript_include_tag "admins/directory", defer: true %><% end %>
-  <%= form_with model: @form, scope: :booking_settings, url: admins_booking_settings_path(section: @section), method: :patch,
+  <% sections = @unsectioned ? Directory::SettingsForm::SECTIONS.keys : [ @section ] %>
+  <%# A retried old form repeats only what it signed, so an absent field cannot block or clear. %>
+  <% posted = ->(field) { !@unsectioned || @form.tokens.key?(field) } %>
+  <%= form_with model: @form, scope: :booking_settings, url: admins_booking_settings_path(@unsectioned ? {} : { section: @section }), method: :patch,
         id: "booking-settings-form", class: "card settings-sheet", data: { admin_form: true, unsaved: response.status >= 400, error_field: ("booking_settings[#{@error_field}]" if @error_field),
-        disable_confirmation: ("close-directory" if @effective_hospital && @section == "conditions"), disable_field: "booking_settings[hospital_enabled]", disable_value: "0" } do |form| %>
+        disable_confirmation: ("close-directory" if @effective_hospital && sections.include?("conditions")), disable_field: "booking_settings[hospital_enabled]", disable_value: "0" } do |form| %>
     <%= hidden_field_tag :confirm_close, "0" %>
-    <% @form.tokens.slice(*Directory::SettingsForm::SECTIONS.fetch(@section).last).each do |kind, token| %><%= hidden_field_tag "setting_token[#{kind}]", token %><% end %>
+    <% @form.tokens.slice(*sections.flat_map { |key| Directory::SettingsForm::SECTIONS.fetch(key).last }).each do |kind, token| %><%= hidden_field_tag "setting_token[#{kind}]", token %><% end %>
     <%= render layout: "admins/shared/configuration_card", locals: { title: title, record: @form, settings: true } do %>
-      <% case @section %>
+      <% if @unsectioned %>
+        <div class="alert alert-warning" id="booking-settings-unsectioned">这是旧版页面提交的内容，尚未保存。下方列出本次提交的全部分组，请核对后一起保存。如提示设置已变化，请先记下要改的内容，再点上方分组重新打开填写。</div>
+      <% end %>
+      <% sections.each do |section| %>
+      <% if @unsectioned && Directory::SettingsForm::SECTIONS.fetch(section).last.any?(&posted) %>
+        <h3 class="h4 mt-3"><%= Directory::SettingsForm::SECTIONS.fetch(section).first %></h3>
+      <% end %>
+      <% case section %>
       <% when "conditions" %>
+        <% if posted.("default_area_id") %>
         <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :default_area_id, label: "默认地区",
               help: "各小程序共用。没有有效的上次手选时才用默认地区；只可设置已开放入口。", help_trigger: "hover focus click" } do %>
           <div class="input-group flex-nowrap">
@@ -34,6 +45,8 @@
           <%= field_error.("default_area_id") %>
           <% if @form.errors.any? %><div class="form-hint">当前生效：<%= @effective_default&.full_path || "未设置" %></div><% end %>
         <% end %>
+        <% end %>
+        <% if posted.("max_days") %>
         <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :max_days, label: "最远可约", help: "今天另算，最远天数从明天起计。留空会暂停新预约，不影响已约订单。", help_trigger: "hover focus click" } do %>
           <div class="input-group flex-nowrap">
             <%= form.number_field :max_days, min: 1, max: 99999, placeholder: "留空会暂停新预约", **control.("max_days") %>
@@ -41,6 +54,8 @@
           </div>
           <%= field_error.("max_days") %>
         <% end %>
+        <% end %>
+        <% if posted.("verify_mobile") %>
         <%= render layout: "admins/shared/settings_row", locals: { label: "下单时验证手机号",
               help: "只核对下单账号是否已验证手机号。每单仍要填写联系人电话，可以和账号手机号不同。", help_trigger: "hover focus click" } do %>
           <%= render "admins/shared/segments", form: form, field: :verify_mobile, label: "下单时验证手机号",
@@ -48,6 +63,8 @@
           <%= field_error.("verify_mobile") %>
           <% if @form.verify_mobile.blank? %><div class="form-hint">尚未设置，提交预约前请明确选择。</div><% end %>
         <% end %>
+        <% end %>
+        <% if posted.("hospital_enabled") %>
         <%= render layout: "admins/shared/settings_row", locals: { label: "小程序医院列表",
               help: "关闭后各小程序不再展示可选院区，后台仍能维护；院区资料及各自状态不变。", help_trigger: "hover focus click" } do %>
           <%= render "admins/shared/segments", form: form, field: :hospital_enabled, label: "小程序医院列表", choices: { "1" => "显示", "0" => "隐藏" }, value: @form.hospital_enabled? ? "1" : "0",
@@ -55,7 +72,9 @@
           <%= field_error.("hospital_enabled") %>
           <% if @form.errors.any? %><div class="form-hint">当前生效：<%= @effective_hospital ? "已开启" : "已关闭" %></div><% end %>
         <% end %>
+        <% end %>
       <% when "limits" %>
+        <% if posted.("reply_minutes") %>
         <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :reply_minutes, label: "协调答复时限",
               help: "下单人收到方案后开始计时，最晚到计划开始时间。超时未答复会关闭未付的协调申请。付款另行计时。", help_trigger: "hover focus click" } do %>
           <div class="input-group flex-nowrap">
@@ -64,6 +83,8 @@
           </div>
           <%= field_error.("reply_minutes") %>
         <% end %>
+        <% end %>
+        <% if posted.("payment_minutes") %>
         <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :payment_minutes, required: true, label: "付款时限",
               help: "从开放付款起算。待协调、用卡或应付为零时不计时。调整只影响之后开放付款的订单。", help_trigger: "hover focus click" } do %>
           <div class="input-group flex-nowrap">
@@ -72,6 +93,8 @@
           </div>
           <%= field_error.("payment_minutes") %>
         <% end %>
+        <% end %>
+        <% if posted.("accept_minutes") %>
         <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :accept_minutes, required: true, label: "接单时限",
               help: "从每次发出邀请起算。到期未接会自动撤回。修改只影响之后发出的邀请。", help_trigger: "hover focus click" } do %>
           <div class="input-group flex-nowrap">
@@ -80,6 +103,8 @@
           </div>
           <%= field_error.("accept_minutes") %>
         <% end %>
+        <% end %>
+        <% if posted.("wait_minutes") %>
         <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :wait_minutes, required: true, label: "失联等待时长",
               help: "从预约时间和实际到场时间中较晚的时间起算。到时仍联系不上才可上报客服。调整只影响之后确认的签到。", help_trigger: "hover focus click" } do %>
           <div class="input-group flex-nowrap">
@@ -88,6 +113,8 @@
           </div>
           <%= field_error.("wait_minutes") %>
         <% end %>
+        <% end %>
+        <% if posted.("complete_hours") %>
         <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :complete_hours, required: true, label: "自动完单时限",
               help: "从服务人员提交完成起算。异议处理期间暂停，全部解决后继续计时。修改只影响之后提交的订单。", help_trigger: "hover focus click" } do %>
           <div class="input-group flex-nowrap">
@@ -96,9 +123,11 @@
           </div>
           <%= field_error.("complete_hours") %>
         <% end %>
+        <% end %>
       <% when "reminders" %>
         <% { material_minutes: "从客服确认清单起算。未设置时由客服跟进。超时保留原单，不自动取消或退款。修改不影响已有截止时间。",
              material_lead: "距截止时间还有多少分钟时提醒下单人。留空或本单没有截止时间时不自动提醒。" }.each do |field, help| %>
+          <% next unless posted.(field.to_s) %>
           <%= render layout: "admins/shared/settings_row", locals: { form: form, field: field, label: Directory::Change::LABELS.fetch(field.to_s),
                 help: help, help_trigger: "hover focus click" } do %>
             <div class="input-group flex-nowrap">
@@ -109,6 +138,7 @@
           <% end %>
         <% end %>
         <% lead_input_error = @form.errors[:base].any? { |message| message.start_with?("请填写预约开始前的分钟数") } %>
+        <% if posted.("booking_leads") %>
         <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :booking_leads, label: "预约开始前提醒时间",
               help: "多个时间用逗号分隔，不能重复或填 0。仅用于新确认或改期的预约，错过不补发。发送开关在「#{user_access.global_admin? ? "微信模板绑定" : "订单提醒"}」中设置。",
               help_trigger: "hover focus click" } do %>
@@ -124,7 +154,9 @@
             <%= field_error.("booking_leads") %>
           <% end %>
         <% end %>
+        <% end %>
       <% when "records" %>
+        <% if posted.("patient_limit") %>
         <%= render layout: "admins/shared/settings_row", locals: { form: form, field: :patient_limit, required: true, label: "家庭档案上限",
               help: "每个账号最多保存的有效档案数，含本人。新增和恢复共用额度。调低上限不会删除已有档案，低于新上限后才能再增加。" } do %>
           <div class="input-group flex-nowrap">
@@ -133,7 +165,9 @@
           </div>
           <%= field_error.("patient_limit") %>
         <% end %>
+        <% end %>
         <% Directory::Change::TRAVEL_LABELS.each do |key, label| %>
+          <% next unless posted.(key) %>
           <% hint = key == "same_site_minutes" ? "相邻两单均已确认是同一院区才使用，前后分别核对。" : "不同院区、上门或未确认院区时使用。赶路不计入服务时长。" %>
           <%= render layout: "admins/shared/settings_row", locals: { form: form, field: key.to_sym, required: true, label: label, help: hint, help_trigger: "hover focus click" } do %>
             <div class="input-group flex-nowrap">
@@ -144,9 +178,10 @@
           <% end %>
         <% end %>
       <% end %>
+      <% end %>
     <% end %>
   <% end %>
-  <% if @effective_hospital && @section == "conditions" %>
+  <% if @effective_hospital && sections.include?("conditions") %>
     <%= render "admins/shared/confirmation_modal", modal_id: "close-directory", title: "确认关闭小程序医院列表",
           description: "所有小程序将停止展示可选院区，后台仍可维护。确认后本次设置一并保存；取消不会写入。",
           confirm_label: "确认并保存", color: "warning", confirm_icon: :alert, form_id: "booking-settings-form", confirm_data: { confirm_input: "confirm_close" } %>

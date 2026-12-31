@@ -45,7 +45,10 @@ module Admins
     def failed(message, field = nil)
       @form.errors.add(:base, message)
       @error_field = field
-      @section = SECTIONS.find { |_, (_, keys)| keys.include?(field) }&.first || @section unless @scoped
+      # An old one-page form can hold drafts in several groups. Show every posted
+      # field again with its signed version, so none is lost or saved out of sight.
+      @unsectioned = !@scoped
+      @section = SECTIONS.find { |_, (_, keys)| keys.include?(field) }&.first || @section if @unsectioned
       @booking = Setting.uncached { Directory.booking }
       load_effective
       render :show, status: :unprocessable_content

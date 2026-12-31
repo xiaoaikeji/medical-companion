@@ -582,7 +582,86 @@ class PeizhenMembershipsTest < ActionDispatch::IntegrationTest
     assert_select "td[data-label=升级条件] [data-list-text], td[data-label=默认优惠] [data-list-text]", count: 0
   end
 
+  test "a level without referenced services never reads the catalog" do
+    offer_services([], {})
+    unexpected = ->(*, **) { raise "catalog must not be read" }
+    queries = with_replaced(Catalog, :options, unexpected) do
+      service_queries { get admins_user_membership_path(@user) }
+    end
+    assert_response :success
+    assert_select "dd", text: "全部项目"
+    assert_select "dt", text: "项目例外", count: 0
+    assert_empty queries
+  end
+
+  test "service names keep their punctuation and only referenced codes are read" do
+    category = Category.create!(name: "门诊", kind: "service")
+    %w[SV-DOT SV-OTHER SV-PAUSED].each do |code|
+      Service.create!(name: "门诊 · 全程 · #{code}", code: code, category: category, duration: 60, enabled: true,
+        price: 3000, rules: { "requires_presence" => true, "no_skill_required" => true })
+    end
+    Service.find_by!(code: "SV-PAUSED").update!(enabled: false)
+    offer_services(%w[SV-DOT SV-GONE SV-PAUSED], { "SV-DOT" => "off" })
+
+    queries = service_queries { get admins_user_membership_path(@user) }
+
+    assert_response :success
+    assert_select "dd span", text: "门诊 · 全程 · SV-DOT（SV-DOT）"
+    assert_select "dd span", text: "门诊 · 全程 · SV-DOT（SV-DOT） 不优惠"
+    assert_select "dd span", text: "SV-GONE"
+    assert_select "dd span", text: "SV-PAUSED"
+    refute_includes response.body, "门诊 · 全程 · SV-PAUSED"
+    refute_includes response.body, "SV-OTHER"
+    assert_operator queries.size, :<=, 2
+    assert queries.all? { |sql| sql.match?(/"services"\."code" (IN|=)/) }, queries.join("\n")
+  end
+
+  test "without catalog permission only the stored codes are shown and no name is read" do
+    category = Category.create!(name: "门诊", kind: "service")
+    Service.create!(name: "门诊陪诊", code: "SV-VISIT", category: category, duration: 60, enabled: true, price: 3000,
+      rules: { "requires_presence" => true, "no_skill_required" => true })
+    offer_services(%w[SV-VISIT], { "SV-VISIT" => "off" })
+
+    queries = with_replaced(Catalog, :access, ->(*, **) { [] }) do
+      service_queries { get admins_user_membership_path(@user) }
+    end
+
+    assert_response :success
+    assert_select "dd span", text: "SV-VISIT"
+    assert_select "dd span", text: "SV-VISIT 不优惠"
+    refute_includes response.body, "门诊陪诊"
+    assert_empty queries
+  end
+
   private
+
+  def offer_services(services, overrides)
+    publish
+    levels = Memberships::Rules.current.levels.map do |level|
+      level.merge("minimum" => 20_000, "discount" => 1500, "services" => services, "overrides" => overrides)
+    end
+    Memberships::Rules.publish!(actor: @admin, version: 1, basis: "count", mode: "difference", levels: levels, reason: "调整")
+    Memberships::Account.write(@user, actor: @admin, action: :gift) do |a|
+      a.gift!(code: "silver", reason: "回访", expected: a.revision, key: "services")
+    end
+  end
+
+  def service_queries
+    queries = []
+    record = ->(*, payload) { queries << payload[:sql] if payload[:sql].include?('FROM "services"') }
+    ActiveSupport::Notifications.subscribed(record, "sql.active_record") { yield }
+    queries
+  end
+
+  def with_replaced(target, name, replacement)
+    original = target.method(name)
+    target.define_singleton_method(name, &replacement)
+    begin
+      yield
+    ensure
+      target.define_singleton_method(name, original)
+    end
+  end
 
   def account = Memberships::Account.read(@user)
   def write(&block) = Memberships::Account.write(@user, &block)

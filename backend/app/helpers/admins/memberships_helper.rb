@@ -96,16 +96,31 @@ module Admins::MembershipsHelper
 
   # Names follow the catalog permission. Without it the stored code is shown alone.
   def member_service_names(values)
-    @member_catalog ||= begin
-      Catalog.source ? Catalog.options(admin: current_admin).items : {}
-    rescue Catalog::Error
-      {}
-    end
+    return if values.empty?
+
+    names = member_catalog_names(values.map(&:first))
     spans = values.map do |id, suffix|
-      name = @member_catalog[id]&.name&.split(" · ")&.first
+      name = names[id]
       tag.span([ name ? "#{name}（#{id}）" : id, suffix ].compact.join(" "))
     end
-    tag.div(safe_join(spans), class: "d-flex flex-wrap column-gap-3 row-gap-1") if spans.any?
+    tag.div(safe_join(spans), class: "d-flex flex-wrap column-gap-3 row-gap-1")
+  end
+
+  # Service catalog labels carry more than the name, so read the referenced
+  # services' own names. Other sources already give each item its name.
+  def member_catalog_names(ids)
+    return {} unless Catalog.source
+
+    if Catalog.source == PeizhenCatalog
+      return {} unless Catalog.access(current_admin, Catalog.source.kind).intersect?(%i[read select])
+
+      Service.for_sale.where(code: ids).pluck(:code, :name).to_h
+    else
+      @member_catalog ||= Catalog.options(admin: current_admin).items
+      @member_catalog.slice(*ids).transform_values(&:name)
+    end
+  rescue Catalog::Denied, Catalog::Error
+    {}
   end
 
   def member_exceptions(item)

@@ -10,6 +10,34 @@ document.addEventListener("DOMContentLoaded", () => {
   const keyword = () => root.querySelector(".list-search input[name=q]");
   let pending;
 
+  // Row dialogs live inside the list. Replacing it under one would remove the
+  // dialog and strand its backdrop, so a response waits until every dialog has
+  // fully closed. These events also cover the fade in and out.
+  const dialogs = new Set();
+  let waiting = [];
+  const inDialog = () => dialogs.size > 0 || !!root.querySelector(".modal.show");
+  async function dialogsClosed() {
+    let waited = false;
+    while (inDialog()) {
+      waited = true;
+      await new Promise(resolve => waiting.push(resolve));
+    }
+    return waited;
+  }
+  function releaseDialog(target) {
+    dialogs.delete(target);
+    waiting.splice(0).forEach(resolve => resolve());
+  }
+  root.addEventListener("show.bs.modal", event => {
+    if (event.defaultPrevented) return;
+    dialogs.add(event.target);
+    // A later listener may veto opening, in which case there is no hidden event.
+    Promise.resolve().then(() => {
+      if (event.defaultPrevented) releaseDialog(event.target);
+    });
+  });
+  root.addEventListener("hidden.bs.modal", event => releaseDialog(event.target));
+
   function transition(previous, before) {
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const current = rows();
@@ -46,8 +74,15 @@ document.addEventListener("DOMContentLoaded", () => {
 
   function render(next, page) {
     const previous = rows();
-    const focusRow = previous.findIndex(row => row.contains(document.activeElement));
-    const focusSearch = document.activeElement === keyword();
+    const focused = document.activeElement;
+    const focusRow = previous.findIndex(row => row.contains(focused));
+    const focusSearch = focused === keyword();
+    // A closed dialog hands focus back to its row button. Find that button again.
+    let opener;
+    if (focused?.matches?.("button") && root.contains(focused)) {
+      if (focused.dataset.bsTarget) opener = `[data-bs-target="${CSS.escape(focused.dataset.bsTarget)}"]`;
+      else if (focused.form?.id) opener = `#${CSS.escape(focused.form.id)} button`;
+    }
     const before = previous[0].parentElement.getBoundingClientRect().height;
     root.querySelectorAll("select[data-filter-links]").forEach(select => select.tomselect?.destroy());
     root.querySelectorAll('[data-bs-toggle="tooltip"], [data-list-text-more]').forEach(el => window.tabler.Tooltip.getInstance(el)?.dispose());
@@ -58,13 +93,14 @@ document.addEventListener("DOMContentLoaded", () => {
     root.querySelectorAll('[data-bs-toggle="tooltip"]').forEach(el => window.tabler.Tooltip.getOrCreateInstance(el));
     if (focusSearch) keyword().focus({ preventScroll: true });
     if (focusRow >= 0) rows()[focusRow]?.querySelector("a.active")?.focus({ preventScroll: true });
+    else if (opener) root.querySelector(opener)?.focus({ preventScroll: true });
     transition(previous, before);
     if (page) root.querySelector(".list-search").scrollIntoView({ block: "start" });
   }
 
   async function update(url, { back = false, page = false } = {}) {
     // History can move while a row dialog is open. A full load also clears its backdrop.
-    if (back && root.querySelector(".modal.show")) return location.replace(url);
+    if (back && inDialog()) return location.replace(url);
     pending?.controller.abort();
     const controller = new AbortController();
     pending = { url, controller };
@@ -72,6 +108,7 @@ document.addEventListener("DOMContentLoaded", () => {
     try {
       const response = await fetch(url, { headers: { "X-Requested-With": "XMLHttpRequest", Accept: "text/html" }, signal: controller.signal });
       const html = await response.text();
+      const held = await dialogsClosed();
       if (controller.signal.aborted) return;
       const next = new DOMParser().parseFromString(html, "text/html").getElementById(root.id);
       if (response.redirected || response.status === 401 || response.status === 403) {
@@ -79,9 +116,11 @@ document.addEventListener("DOMContentLoaded", () => {
         return;
       }
       if (!response.ok || !next) throw new Error();
-      render(next, page);
+      // After a dialog, keep the reader where they were instead of jumping to the top.
+      render(next, page && !held);
       if (!back && url.href !== location.href) history.pushState(null, "", url);
     } catch {
+      await dialogsClosed();
       if (controller.signal.aborted) return;
       if (back) return location.replace(url);
       root.querySelectorAll("select[data-filter-links]").forEach(select => {
@@ -139,10 +178,16 @@ document.addEventListener("DOMContentLoaded", () => {
     else url.searchParams.delete("q");
     update(url);
   });
-  window.addEventListener("popstate", () => update(new URL(location.href), { back: true }));
-  window.addEventListener("pagehide", () => {
+  function discard() {
     pending?.controller.abort();
     pending = null;
     root.removeAttribute("aria-busy");
+  }
+  // A confirmed row action is leaving this page, so a response still waiting
+  // must not redraw it. Listen on window, after anything that can cancel submit.
+  window.addEventListener("submit", event => {
+    if (!event.defaultPrevented && root.contains(event.target) && !event.target.matches("form.list-search")) discard();
   });
+  window.addEventListener("popstate", () => update(new URL(location.href), { back: true }));
+  window.addEventListener("pagehide", discard);
 });
